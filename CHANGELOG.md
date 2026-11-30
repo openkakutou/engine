@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.78.0] - 2026-11-30
+
 ### Added
 - The unmodified MUGEN 1.1 `common1.cns` and Ikemen GO `common1.cns.zss` are checked state by state: every controller and trigger they use is supported, and Kung Fu Man stands, walks, jumps, guards, gets hit, falls, lies down and gets up with each of them.
 - Library users can ask whether the engine acts on a controller type and which unknown triggers or unparsable expressions a controller's triggers and parameters hold.
@@ -741,7 +743,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.25.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.78.0...HEAD
+[2.78.0]: https://github.com/openkakutou/engine/compare/v2.77.15...v2.78.0
 [2.25.0]: https://github.com/openkakutou/engine/compare/v2.24.0...v2.25.0
 [2.24.0]: https://github.com/openkakutou/engine/compare/v2.23.0...v2.24.0
 [2.23.0]: https://github.com/openkakutou/engine/compare/v2.22.2...v2.23.0
