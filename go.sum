@@ -1,5 +1,5 @@
-github.com/openkakutou/character v0.23.2 h1:ImWsdrXEggNsJ3F8We3YXVTEiEWbGtIVWpfKy1Q3TEY=
-github.com/openkakutou/character v0.23.2/go.mod h1:dZMETO3f7Nq9gWE8/KyNBvKT9jIGICKLYMAPWoh3xgU=
+github.com/openkakutou/character v0.24.0 h1:TM09mdosMv4jxZNmfr50sc2JmHfnwObTck6Q1SL0PWU=
+github.com/openkakutou/character v0.24.0/go.mod h1:dZMETO3f7Nq9gWE8/KyNBvKT9jIGICKLYMAPWoh3xgU=
 github.com/openkakutou/sff v0.10.1 h1:iyBuIqsaTzODJbm2mvdqZJ9J2fS64Brkq5wkPfWCd+0=
 github.com/openkakutou/sff v0.10.1/go.mod h1:82EBFkUd/eXXNgfvrHvk2ITwul+X3IEao9jwYGQL44U=
 github.com/openkakutou/snd v0.7.2 h1:CZdAs+a6E6Zp2HSIe9xMXu23vjQk3t6855E6B77kVzU=
