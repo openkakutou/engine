@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/statemachine"
 )
 
 func TestNeutralize_ControllersWithUnknownOrUnparsableTriggers_GetNeverTrueTriggers(t *testing.T) {
@@ -13,7 +14,7 @@ func TestNeutralize_ControllersWithUnknownOrUnparsableTriggers_GetNeverTrueTrigg
 		{Type: "ChangeState", Triggers: []string{"time = 0"}, Parameters: map[string]string{"value": "nosuchparam"}}, // unknown in evaluated parameter
 		{Type: "VarSet", Triggers: []string{"1 +* ("}},                                                               // unparsable
 		{Type: "VarSet", Triggers: []string{"time = 0"}},                                                             // fine
-		{Type: "HitDef", Triggers: []string{"1"}, Parameters: map[string]string{"animtype": "light"}},                // unsupported type: params not evaluated
+		{Type: "HitDef", Triggers: []string{"1"}, Parameters: map[string]string{"animtype": "light"}},                // keyword parameter: not an expression
 		{Type: "VarSet"}, // no triggers: untouched
 	}}}
 
@@ -71,27 +72,6 @@ func TestExposureOf_HitDef_CountedAsSupported(t *testing.T) {
 	}
 }
 
-func TestInspectController_UnsupportedGetHitVarVariable_IsUnknownTrigger(t *testing.T) {
-	ctrl := cns.Controller{Type: "ChangeState", Triggers: []string{"GetHitVar(xaccel) > 0 && GetHitVar(hittime) > 0"}}
-	unknown, unparsable := inspectController(ctrl)
-	if unparsable || !reflect.DeepEqual(unknown, []string{"gethitvar(xaccel)"}) {
-		t.Errorf("unknown = %v unparsable = %v, want [gethitvar(xaccel)] false", unknown, unparsable)
-	}
-}
-
-func TestInspectController_PlaySndHalves_AreInspectedSeparately(t *testing.T) {
-	ctrl := cns.Controller{Type: "PlaySnd", Triggers: []string{"1"}, Parameters: map[string]string{"value": "0, NoSuchA % 3"}}
-	unknown, _ := inspectController(ctrl)
-	if !reflect.DeepEqual(unknown, []string{"nosucha"}) {
-		t.Errorf("unknown = %v, want [nosucha]", unknown)
-	}
-	ctrl.Parameters["value"] = "NoSuchB, 1"
-	unknown, _ = inspectController(ctrl)
-	if !reflect.DeepEqual(unknown, []string{"nosuchb"}) {
-		t.Errorf("unknown = %v, want [nosuchb]", unknown)
-	}
-}
-
 func TestNeutralize_UnknownTriggerInMovementParameter_NeutralizesTheController(t *testing.T) {
 	original := map[int]cns.StateDef{0: {Number: 0, Controllers: []cns.Controller{
 		{Type: "VelSet", Triggers: []string{"1"}, Parameters: map[string]string{"x": "nosuchtrigger"}},
@@ -106,19 +86,6 @@ func TestNeutralize_UnknownTriggerInMovementParameter_NeutralizesTheController(t
 		if !reflect.DeepEqual(got[0].Controllers[i].Triggers, want) {
 			t.Errorf("controller %d Triggers = %v, want %v", i, got[0].Controllers[i].Triggers, want)
 		}
-	}
-}
-
-func TestInspectController_OpponentAndContactTriggers_AreNoLongerUnknown(t *testing.T) {
-	ctrl := cns.Controller{Type: "ChangeState", Triggers: []string{
-		"P2BodyDist X < 40 && P2Dist Y > -5 && P2StateNo = 5000 && P2MoveType = H && P2StateType != A && P2Life > 0",
-		"MoveContact && MoveHit && !MoveGuarded && !MoveReversed && HitFall && CanRecover && NumEnemy && NumTarget",
-		"HitDefAttr = SCA, NA && p2,time > 1 && enemy,life && enemyNear(0),anim = 5120 && target,getHitVar(hittime)",
-		"GetHitVar(yvel) != 0 || GetHitVar(fall) || GetHitVar(fall.yvel) = 0 || GetHitVar(ctrltime) || GetHitVar(yaccel)",
-	}}
-	unknown, unparsable := inspectController(ctrl)
-	if unparsable || len(unknown) != 0 {
-		t.Errorf("unknown = %v unparsable = %v, want none", unknown, unparsable)
 	}
 }
 
@@ -148,12 +115,36 @@ func TestNeutralize_HitByAttributeValues_AreNotTriggers(t *testing.T) {
 		{Type: "NotHitBy", Triggers: []string{"1"}, Parameters: map[string]string{"value": "SCA", "time": "1"}},
 		{Type: "HitBy", Triggers: []string{"1"}, Parameters: map[string]string{"value2": "SCA, NA"}},
 	} {
-		if unknown, _ := inspectController(ctrl); len(unknown) != 0 {
+		if unknown, _ := statemachine.UnknownTriggers(ctrl); len(unknown) != 0 {
 			t.Errorf("%s unknown triggers = %v, want none", ctrl.Type, unknown)
 		}
 		got, _ := neutralize(map[int]cns.StateDef{170: {Number: 170, Controllers: []cns.Controller{ctrl}}})
 		if !reflect.DeepEqual(got[170].Controllers[0].Triggers, ctrl.Triggers) {
 			t.Errorf("%s neutralized: triggers %v", ctrl.Type, got[170].Controllers[0].Triggers)
 		}
+	}
+}
+
+func TestNeutralize_UnknownOrUnparsableParameterOutsideValueAndXY_NeverFires(t *testing.T) {
+	original := map[int]cns.StateDef{0: {Number: 0, Controllers: []cns.Controller{
+		{Type: "ChangeState", Triggers: []string{"1"}, Parameters: map[string]string{"value": "200", "anim": "nosuchanim"}},
+		{Type: "HitDef", Triggers: []string{"1"}, Parameters: map[string]string{"damage": "nosuchdamage, 0"}},
+		{Type: "VelSet", Triggers: []string{"1"}, Parameters: map[string]string{"x": "1 +"}},
+		{Type: "HitDef", Triggers: []string{"1"}, Parameters: map[string]string{"damage": "20, 0", "priority": "3, Hit"}},
+	}}}
+
+	got, unparsable := neutralize(original)
+
+	never := []string{"0"}
+	for _, i := range []int{0, 1, 2} {
+		if !reflect.DeepEqual(got[0].Controllers[i].Triggers, never) {
+			t.Errorf("controller %d Triggers = %v, want %v", i, got[0].Controllers[i].Triggers, never)
+		}
+	}
+	if !reflect.DeepEqual(got[0].Controllers[3].Triggers, []string{"1"}) {
+		t.Errorf("clean HitDef Triggers = %v, want unchanged", got[0].Controllers[3].Triggers)
+	}
+	if unparsable != 1 {
+		t.Errorf("unparsable = %d, want 1", unparsable)
 	}
 }

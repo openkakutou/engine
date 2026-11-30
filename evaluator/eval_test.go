@@ -512,6 +512,10 @@ func TestIsKnownTrigger(t *testing.T) {
 		{"time", true, false},
 		{"inventedtrigger", false, false},
 		{"inventedtrigger", true, false},
+		{"camerapos", false, true},
+		{"screenpos", false, true},
+		{"parentdist", false, true},
+		{"rootdist", false, true},
 	}
 	for _, tc := range tests {
 		if got := IsKnownTrigger(tc.name, tc.call); got != tc.want {

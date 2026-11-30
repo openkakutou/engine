@@ -361,9 +361,10 @@ func evalIdentifier(name string, ctx *Context) (Value, error) {
 		return Value{}, fmt.Errorf("evaluator: %s must be compared to a state letter, e.g. StateType = S", name)
 	case "hitdefattr":
 		return Value{}, fmt.Errorf("evaluator: HitDefAttr must be compared to an attribute, e.g. HitDefAttr = SCA, NA")
-	case "pos", "vel", "p2dist", "p2bodydist":
-		return Value{}, fmt.Errorf("evaluator: %s needs an axis, e.g. %s X", name, name)
 	default:
+		if axisTriggers[name] {
+			return Value{}, fmt.Errorf("evaluator: %s needs an axis, e.g. %s X", name, name)
+		}
 		if v, ok, err := evalFighterTrigger(name, ctx); ok {
 			return v, err
 		}

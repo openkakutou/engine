@@ -83,8 +83,9 @@ v = 0
 value = 1
 `
 
-// tickErrorCNS fails at runtime: its ChangeState value is not an expression
-// (a change to a missing state is no error: it enters an empty state).
+// tickErrorCNS fails at runtime: its ChangeState value parses and names only
+// known triggers, but Command is not a value (it is compared to a command name).
+// A change to a missing state is no error: it enters an empty state.
 const tickErrorCNS = `[Statedef 0]
 type = S
 physics = S
@@ -93,5 +94,5 @@ ctrl = 1
 [State 0, Bad]
 type = ChangeState
 trigger1 = Time = 3
-value = 999 +* (
+value = 999 + Command
 `

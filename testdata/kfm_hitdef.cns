@@ -3,7 +3,7 @@
 ; Provenance: the [State 200, 1] HitDef parameter lines below are copied
 ; verbatim from Ikemen GO's bundled Kung Fu Man,
 ;   Ikemen_GO/chars/kfm/kfm.cns, lines 269-292 (its [State 200, 1] HitDef).
-; Ikemen GO license: MIT (Ikemen_GO/License.txt, "MIT License, Copyright (c)
+; Ikemen GO license: MIT (testdata/reference/LICENCE-ikemen-go.txt, "MIT License, Copyright (c)
 ; 2016 Suehiro, 2018 K4thos, ... "), which covers the bundled kfm data.
 ; Only Ikemen GO sources are copied into this repo, never MUGEN's own files.
 ;

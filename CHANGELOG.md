@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- The unmodified MUGEN 1.1 `common1.cns` and Ikemen GO `common1.cns.zss` are checked state by state: every controller and trigger they use is supported, and Kung Fu Man stands, walks, jumps, guards, gets hit, falls, lies down and gets up with each of them.
+- Library users can ask whether the engine acts on a controller type and which unknown triggers or unparsable expressions a controller's triggers and parameters hold.
+
+### Fixed
+- The conformance report checks every parameter Ikemen GO reads as an expression, HitDef included, not only a few of them, and counts a parameter that does not parse; a controller with such a parameter is switched off instead of stopping the run. Misspelt keys, which Ikemen GO ignores, and keyword values (`attr`, `statetype`, `F60`...) are not reported.
+- `CameraPos`, `ScreenPos`, `ParentDist` and `RootDist` are no longer reported as unknown triggers.
+
 ## [2.77.15] - 2026-11-25
 
 ### Fixed

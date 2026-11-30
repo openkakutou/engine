@@ -51,9 +51,15 @@ files.
    the facing. The second side runs the same script offset by half its length.
 4. **Neutralization.** The engine stops on an unknown trigger, so the run uses
    a copy of the state table in which a controller whose triggers mention a
-   trigger rejected by `evaluator.IsKnownTrigger` -- or, when its type is
-   supported, whose evaluated parameters (`value`, `v`) do -- gets its triggers
-   replaced by `0` (never true). A controller whose trigger fails to parse is
+   trigger rejected by `evaluator.IsKnownTrigger` -- or, when the engine
+   handles its type (HitDef included), whose expression parameters do -- gets
+   its triggers replaced by `0` (never true). `statemachine.UnknownTriggers`
+   decides: it reads every parameter Ikemen GO's compiler reads (a list
+   generated from its source; a misspelt key, which Ikemen GO ignores, is
+   skipped, and so is everything under `Null`), split into its list parts,
+   except the keyword parameters Ikemen GO reads as words (`attr`, `hitflag`,
+   `statetype`, `flag`, `postype`...), and after a fightfx or sound prefix
+   (`F60`, `S5, 0`). A controller whose trigger or parameter fails to parse is
    neutralized too and counted under "controllers with an unparsable trigger". The engine is never modified.
 5. **Exposure.** Per fighter per tick, from the state the fighter is in when
    the tick starts: +1 for each unsupported controller type present in that
@@ -80,8 +86,11 @@ files.
 - Neutralized controllers do not run, so they change the run: a neutralized
   `ChangeState` can keep a fighter out of states the real engine would reach,
   hiding the exposure behind them. Raise coverage, then re-run.
-- Only the `value` and `v` parameters of supported types are inspected; a
-  parameter that does not parse is ignored (PlaySnd's `group,sample` pair is split and each half inspected).
+- The keyword parameters are a list kept by hand from Ikemen GO's compiler; a
+  keyword parameter missing from it shows up as an unknown trigger (a false
+  positive, never a silent miss). SuperPause's `movetime`, `pausebg` and
+  `endcmdbuftime`, which Ikemen GO reads loosely, are still treated strictly
+  (item 090).
 - Negative states split across several files are not merged (Ikemen GO merges
   them for characters flagged with an Ikemen version); the first file wins.
 - Controllers with an unparsable trigger are counted over the whole state table, not only the
