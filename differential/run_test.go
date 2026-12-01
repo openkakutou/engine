@@ -1,6 +1,8 @@
 package differential
 
 import (
+	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 	"os"
 	"path/filepath"
 	"strings"
@@ -283,5 +285,29 @@ func TestRunEngine_Errors(t *testing.T) {
 	m.LeftBound, m.RightBound = 5, 5
 	if _, err := RunEngine(m, referenceDir); err == nil {
 		t.Error("an empty stage must fail")
+	}
+}
+
+func TestFighterOf_UsesIkemenConventions(t *testing.T) {
+	var ctx evaluator.Context
+	ctx.StateNo, ctx.Anim, ctx.Health, ctx.Power, ctx.Ctrl = 40, 41, 900, 250, true
+	ctx.MoveType, ctx.StateType = 'A', 'A'
+	ctx.Facing = match.FacingLeft
+	ctx.Position = match.Position{X: 12.5, Y: 30}
+	ctx.Velocity = match.Velocity{X: -2, Y: 4}
+
+	got := FighterOf(ctx)
+
+	want := Fighter{StateNo: 40, Anim: 41, X: 12.5, Y: -30, VelX: 2, VelY: -4, Life: 900, Power: 250, Ctrl: true, MoveType: "A", StateType: "A"}
+	if got != want {
+		t.Fatalf("FighterOf = %+v, want %+v", got, want)
+	}
+}
+
+func TestFighterOf_UnsetTypesAreEmpty(t *testing.T) {
+	got := FighterOf(evaluator.Context{})
+
+	if got.MoveType != "" || got.StateType != "" {
+		t.Fatalf("move type %q, state type %q, want both empty", got.MoveType, got.StateType)
 	}
 }

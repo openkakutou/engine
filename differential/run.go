@@ -87,15 +87,16 @@ func startingFighters(m Match, programs [2]engine.FighterProgram) [2]match.Fight
 func snapshot(tick, roundState int, runtimes [2]engine.FighterRuntime) Frame {
 	frame := Frame{Tick: tick, RoundState: roundState}
 	for i := range runtimes {
-		frame.P[i] = fighterOf(runtimes[i].Context)
+		frame.P[i] = FighterOf(runtimes[i].Context)
 	}
 	return frame
 }
 
-// fighterOf converts a context to Ikemen GO's conventions: the engine's y
+// FighterOf converts a context to Ikemen GO's conventions: the engine's y
 // and vertical velocity are positive upward, Ikemen GO's negative; Ikemen
-// GO's velocity x is relative to the facing, the engine's is absolute.
-func fighterOf(ctx evaluator.Context) Fighter {
+// GO's velocity x is relative to the facing, the engine's is absolute. A
+// caller running its own match (the game) builds its frames with it.
+func FighterOf(ctx evaluator.Context) Fighter {
 	velX := ctx.Velocity.X
 	if ctx.Facing == match.FacingLeft {
 		velX = 0 - velX

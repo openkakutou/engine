@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- A program running its own match (the game) can write its fighters' state in Ikemen GO's trace format, to compare it with the same Ikemen GO recordings.
+
 ## [2.80.0] - 2026-12-01
 
 ### Added
