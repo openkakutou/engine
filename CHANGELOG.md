@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.81.0] - 2026-12-01
+
 ### Added
 - A program running its own match (the game) can write its fighters' state in Ikemen GO's trace format, to compare it with the same Ikemen GO recordings.
 
@@ -757,7 +759,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.80.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.81.0...HEAD
+[2.81.0]: https://github.com/openkakutou/engine/compare/v2.80.0...v2.81.0
 [2.80.0]: https://github.com/openkakutou/engine/compare/v2.79.0...v2.80.0
 [2.79.0]: https://github.com/openkakutou/engine/compare/v2.78.0...v2.79.0
 [2.78.0]: https://github.com/openkakutou/engine/compare/v2.77.15...v2.78.0
