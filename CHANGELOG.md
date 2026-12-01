@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- The round runner keeps each tick's result (sounds, events) for the caller, and reports which side failed to start.
+
 ## [2.79.0] - 2026-12-01
 
 ### Added

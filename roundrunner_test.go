@@ -1,9 +1,12 @@
 package engine
 
 import (
+	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
@@ -114,5 +117,68 @@ func TestNewRoundRunner_AFighterWithoutStatesIsAnError(t *testing.T) {
 	_, err := NewRoundRunner([2]FighterProgram{}, starts, 99*60, round.DefaultTimings, 1)
 	if err == nil || !strings.Contains(err.Error(), "side 0") {
 		t.Errorf("error = %v, want one naming side 0", err)
+	}
+}
+
+// stepTo steps the runner with no input until it has played n ticks.
+func stepTo(t *testing.T, r *RoundRunner, n int) {
+	t.Helper()
+	for i := 0; i < n; i++ {
+		if err := r.Step([2]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+			t.Fatalf("Step %d: %v", i, err)
+		}
+	}
+}
+
+func TestRoundRunner_LastIsTheZeroValueBeforeTheFirstStep(t *testing.T) {
+	r := kfmRunner(t, round.DefaultTimings)
+	if !reflect.DeepEqual(r.Last, TickResult{}) {
+		t.Errorf("Last before any Step = %+v, want the zero value", r.Last)
+	}
+}
+
+func TestRoundRunner_LastCarriesTheSoundsOfTheTickThenIsReplaced(t *testing.T) {
+	r := kfmRunner(t, round.DefaultTimings)
+	// Kung Fu Man's round start plays common sound 5,2 on its 78th tick.
+	stepTo(t, r, 78)
+	want := []evaluator.SoundEvent{{Group: 5, Sample: 2, Common: true, Channel: -1}}
+	if !reflect.DeepEqual(r.Last.Sounds[match.SideP1], want) {
+		t.Fatalf("Last.Sounds[P1] = %+v, want %+v", r.Last.Sounds[match.SideP1], want)
+	}
+	stepTo(t, r, 1)
+	if len(r.Last.Sounds[match.SideP1]) != 0 {
+		t.Errorf("Last.Sounds[P1] after a silent tick = %+v, want none (replaced, not accumulated)", r.Last.Sounds[match.SideP1])
+	}
+}
+
+func TestRoundRunner_LastIsKeptWhenStepFailsAfterTheRoundIsOver(t *testing.T) {
+	r := kfmRunner(t, round.DefaultTimings)
+	stepTo(t, r, 78)
+	r.Over = true
+	before := r.Last
+	if err := r.Step([2]input.TickInput{}, TickConfig{Bounds: testBounds()}); err == nil {
+		t.Fatal("Step after the end succeeded")
+	}
+	if !reflect.DeepEqual(r.Last, before) {
+		t.Errorf("Last changed by a failing Step: %+v, want %+v", r.Last, before)
+	}
+}
+
+func TestNewRoundRunner_TheErrorNamesTheFailingSideTyped(t *testing.T) {
+	prog := loadReferenceProgram(t, kfmCnsDef)
+	starts := [2]match.FighterState{{Side: match.SideP1, Health: 1000}, {Side: match.SideP2, Health: 1000}}
+	_, err := NewRoundRunner([2]FighterProgram{prog, {}}, starts, 99*60, round.DefaultTimings, 1)
+	var sideErr *SideError
+	if !errors.As(err, &sideErr) {
+		t.Fatalf("error = %v, want a *SideError", err)
+	}
+	if sideErr.Side != match.SideP2 {
+		t.Errorf("Side = %v, want P2", sideErr.Side)
+	}
+	if !strings.HasPrefix(err.Error(), "side 1: ") {
+		t.Errorf("text = %q, want it to start with \"side 1: \"", err.Error())
+	}
+	if !errors.Is(err, sideErr.Err) || sideErr.Err == nil {
+		t.Errorf("the underlying error is not reachable: %v", sideErr.Err)
 	}
 }

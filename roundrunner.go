@@ -28,9 +28,22 @@ type RoundRunner struct {
 	// EndsMatch tells whether a decided round ends the match (the fighters
 	// see it as RoundProgress.MatchOver); nil means it never does.
 	EndsMatch func(round.RoundResult) bool
+	// Last is the last Step's tick result: its sounds, events and round
+	// result, kept until the next Step.
+	Last TickResult
 
 	tick int
 }
+
+// SideError tells which side's fighter failed to start a round.
+type SideError struct {
+	Side match.Side
+	Err  error
+}
+
+func (e *SideError) Error() string { return fmt.Sprintf("side %d: %v", e.Side, e.Err) }
+
+func (e *SideError) Unwrap() error { return e.Err }
 
 // NewRoundRunner starts round 1 of a match: each fighter at its starting
 // state (NewRoundRuntime), a timer of roundTimer ticks and the match's random
@@ -45,7 +58,7 @@ func NewRoundRunner(programs [2]FighterProgram, starts [2]match.FighterState, ro
 	for i := range r.Runtimes {
 		r.Runtimes[i], err = programs[i].NewRoundRuntime(starts[i])
 		if err != nil {
-			return nil, fmt.Errorf("side %d: %w", i, err)
+			return nil, &SideError{Side: match.Side(i), Err: err}
 		}
 		r.State.Fighters[i].StateNo = r.Runtimes[i].Context.StateNo
 	}
@@ -76,6 +89,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	if err != nil {
 		return err
 	}
+	r.Last = res
 	r.State, r.Runtimes = res.State, res.Fighters
 	if res.Round.Outcome != round.OutcomeNone && r.Decided.Outcome == round.OutcomeNone {
 		r.Decided = res.Round
