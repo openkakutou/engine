@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.79.0] - 2026-12-01
+
 ### Added
 - Two Kung Fu Man matches recorded in Ikemen GO (the `.cns` and the `.zss` version, both players scripted, fixed seed) are replayed through the engine and compared frame by frame. Each run reports how many frames match Ikemen GO before the first difference and over the whole match, and that first difference with both values. CI fails when either figure changes without being recorded. A tool records new reference matches from an Ikemen GO nightly build.
 - Library users can drive a round the way a match does (intro, fight start, poses, round end) through one round runner, with the engine's default combo window.
@@ -747,7 +749,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.78.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.79.0...HEAD
+[2.79.0]: https://github.com/openkakutou/engine/compare/v2.78.0...v2.79.0
 [2.78.0]: https://github.com/openkakutou/engine/compare/v2.77.15...v2.78.0
 [2.25.0]: https://github.com/openkakutou/engine/compare/v2.24.0...v2.25.0
 [2.24.0]: https://github.com/openkakutou/engine/compare/v2.23.0...v2.24.0
