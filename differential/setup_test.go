@@ -1,0 +1,152 @@
+package differential
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Excerpts of Ikemen GO nightly's stages/stage0.def and data/fight.def (the
+// values and their layout), with a decoy key in another section of each.
+const fakeStage = `[Info]
+leftbound = -5
+[PlayerInfo]
+;--- Player 1 ---
+ ;p1startx is typically -70 and p2startx is 70.
+p1startx = -70          ;Starting x coordinates
+p1starty = 0
+;--- Player 2 ---
+p2startx = 70
+;--- Common ---
+leftbound  = -1000 ;Left bound (x-movement)
+rightbound =  1000 ;Right bound
+[Bound]
+rightbound = 5
+`
+
+const fakeFightDef = `[Lifebar]
+ctrl.time = 999
+[Round]
+start.waittime = 30         ;Time to wait before starting intro
+ctrl.time = 50              ;Time players get control after starting fight
+over.waittime = 45
+over.wintime = 45
+over.time = 300
+[Other]
+over.time = 1
+`
+
+func fakeIkemen(t *testing.T, stage, fightDef string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range map[string]string{"stages/stage0.def": stage, "data/fight.def": fightDef} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func setupMatch() Match {
+	return Match{
+		P1: "chars/kfm/kfm.def", P2: "chars/kfm_zss/kfm_zss.def", Stage: "stages/stage0.def",
+		P1X: -70, P2X: 70, LeftBound: -1000, RightBound: 1000,
+		Timings: Timings{StartWaitTime: 30, CtrlTime: 50, OverTime: 300},
+	}
+}
+
+func TestCheckSetup_PassesAndReturnsTheValuesTheRecorderNeeds(t *testing.T) {
+	got, err := CheckSetup(setupMatch(), fakeIkemen(t, fakeStage, fakeFightDef))
+	if err != nil {
+		t.Fatalf("CheckSetup: %v", err)
+	}
+	want := Setup{P1: "chars/kfm/kfm.def", P2: "chars/kfm_zss/kfm_zss.def", Stage: "stages/stage0.def"}
+	if got != want {
+		t.Errorf("setup = %+v, want %+v", got, want)
+	}
+}
+
+// A key the fight.def leaves out has Ikemen GO's default: a match asking for
+// the default passes, one asking for another value fails.
+func TestCheckSetup_AKeyTheFightDefLeavesOutIsIkemensDefault(t *testing.T) {
+	const bare = "[Round]\nstart.waittime = 30\nctrl.time = 50\n"
+	m := setupMatch()
+	m.Timings.OverTime = 0
+	if _, err := CheckSetup(m, fakeIkemen(t, fakeStage, bare)); err != nil {
+		t.Errorf("default over.time: %v", err)
+	}
+	m.Timings.OverTime = 300
+	_, err := CheckSetup(m, fakeIkemen(t, fakeStage, bare))
+	if err == nil || !strings.Contains(err.Error(), "over.time") {
+		t.Errorf("error = %v, want a mismatch on over.time (default 210)", err)
+	}
+}
+
+func TestCheckSetup_MismatchesNameTheKeyBothValuesAndTheFile(t *testing.T) {
+	cases := map[string]struct {
+		edit          func(*Match)
+		stage, fight  string
+		key, a, b, in string
+	}{
+		"left bound":  {func(m *Match) { m.LeftBound = -900 }, fakeStage, fakeFightDef, "leftbound", "-900", "-1000", "stage0.def"},
+		"right bound": {func(m *Match) { m.RightBound = 800 }, fakeStage, fakeFightDef, "rightbound", "800", "1000", "stage0.def"},
+		"p1 start":    {func(m *Match) { m.P1X = -60 }, fakeStage, fakeFightDef, "p1startx", "-60", "-70", "stage0.def"},
+		"p2 start":    {func(m *Match) { m.P2X = 65 }, fakeStage, fakeFightDef, "p2startx", "65", "70", "stage0.def"},
+		"ctrl time":   {func(m *Match) { m.Timings.CtrlTime = 40 }, fakeStage, fakeFightDef, "ctrl.time", "40", "50", "fight.def"},
+		"over time":   {func(m *Match) { m.Timings.OverTime = 0 }, fakeStage, fakeFightDef, "over.time", "210", "300", "fight.def"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			m := setupMatch()
+			c.edit(&m)
+			_, err := CheckSetup(m, fakeIkemen(t, c.stage, c.fight))
+			if err == nil {
+				t.Fatal("want an error")
+			}
+			for _, part := range []string{c.key, c.a, c.b, c.in} {
+				if !strings.Contains(err.Error(), part) {
+					t.Errorf("error %q lacks %q", err, part)
+				}
+			}
+		})
+	}
+}
+
+// A 0 in match.json is Ikemen GO's default, 30 for start.waittime, which the
+// file's 30 equals.
+func TestCheckSetup_ZeroStandsForTheDefault(t *testing.T) {
+	m := setupMatch()
+	m.Timings.StartWaitTime = 0
+	if _, err := CheckSetup(m, fakeIkemen(t, fakeStage, fakeFightDef)); err != nil {
+		t.Errorf("CheckSetup: %v", err)
+	}
+}
+
+func TestCheckSetup_FileAndKeyErrors(t *testing.T) {
+	m := setupMatch()
+	dir := fakeIkemen(t, fakeStage, fakeFightDef)
+	if err := os.Remove(filepath.Join(dir, "data", "fight.def")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CheckSetup(m, dir); err == nil || !strings.Contains(err.Error(), "fight.def") {
+		t.Errorf("missing fight.def: %v", err)
+	}
+	m.Stage = "stages/absent.def"
+	if _, err := CheckSetup(m, fakeIkemen(t, fakeStage, fakeFightDef)); err == nil || !strings.Contains(err.Error(), "absent.def") {
+		t.Errorf("missing stage: %v", err)
+	}
+	m = setupMatch()
+	noKey := strings.Replace(fakeStage, "p2startx = 70", "", 1)
+	if _, err := CheckSetup(m, fakeIkemen(t, noKey, fakeFightDef)); err == nil || !strings.Contains(err.Error(), "p2startx") {
+		t.Errorf("stage without p2startx: %v", err)
+	}
+	m.P1 = "kfm/kfm.def"
+	if _, err := CheckSetup(m, fakeIkemen(t, fakeStage, fakeFightDef)); err == nil || !strings.Contains(err.Error(), "chars/") {
+		t.Errorf("p1 outside chars/: %v", err)
+	}
+}

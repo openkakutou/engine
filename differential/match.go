@@ -1,0 +1,199 @@
+package differential
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/round"
+)
+
+// Files of a match folder under testdata/differential.
+const (
+	matchFile    = "match.json"
+	inputsFile   = "inputs.txt"
+	traceFile    = "ikemen.jsonl"
+	baselineFile = "baseline.json"
+)
+
+// Timings are the round's announcement times, as a fight.def's [Round]
+// section gives them; a zero value is Ikemen GO's default.
+type Timings struct {
+	StartWaitTime int `json:"startWaitTime"`
+	CtrlTime      int `json:"ctrlTime"`
+	OverWaitTime  int `json:"overWaitTime"`
+	OverWinTime   int `json:"overWinTime"`
+	OverTime      int `json:"overTime"`
+}
+
+// round is the timings with Ikemen GO's defaults for the zero values.
+func (t Timings) round() round.Timings {
+	out := round.Timings{
+		StartWaitTime: t.StartWaitTime, CtrlTime: t.CtrlTime,
+		OverWaitTime: t.OverWaitTime, OverWinTime: t.OverWinTime, OverTime: t.OverTime,
+	}
+	defaults := round.DefaultTimings
+	if out.StartWaitTime == 0 {
+		out.StartWaitTime = defaults.StartWaitTime
+	}
+	if out.CtrlTime == 0 {
+		out.CtrlTime = defaults.CtrlTime
+	}
+	if out.OverWaitTime == 0 {
+		out.OverWaitTime = defaults.OverWaitTime
+	}
+	if out.OverWinTime == 0 {
+		out.OverWinTime = defaults.OverWinTime
+	}
+	if out.OverTime == 0 {
+		out.OverTime = defaults.OverTime
+	}
+	return out
+}
+
+// Match is one scripted match: who plays, where, and the inputs. P1 and P2
+// are character .def paths relative to the reference folder
+// (testdata/reference, standing for Ikemen GO's data/).
+type Match struct {
+	P1 string `json:"p1"`
+	P2 string `json:"p2"`
+	// Stage is the stage .def as Ikemen GO names it (record.sh passes it to
+	// -s and checks the bounds and start positions below against it).
+	Stage      string  `json:"stage"`
+	Seed       int32   `json:"seed"`
+	P1X        float64 `json:"p1x"`
+	P2X        float64 `json:"p2x"`
+	LeftBound  int     `json:"leftbound"`
+	RightBound int     `json:"rightbound"`
+	Timings    Timings `json:"timings"`
+
+	// Script is read from inputs.txt, not from match.json.
+	Script [][2]input.TickInput `json:"-"`
+}
+
+// LoadMatch reads match.json and inputs.txt of a match folder.
+func LoadMatch(dir string) (Match, error) {
+	var m Match
+	raw, err := os.ReadFile(filepath.Join(dir, matchFile))
+	if err != nil {
+		return m, fmt.Errorf("reading match: %w", err)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&m); err != nil {
+		return m, fmt.Errorf("parsing %s: %w", filepath.Join(dir, matchFile), err)
+	}
+	if m.P1 == "" || m.P2 == "" {
+		return m, fmt.Errorf("%s: p1 and p2 are required", filepath.Join(dir, matchFile))
+	}
+	if m.LeftBound >= m.RightBound {
+		return m, fmt.Errorf("%s: leftbound %d must be below rightbound %d (the stage bounds)", filepath.Join(dir, matchFile), m.LeftBound, m.RightBound)
+	}
+	if m.Stage == "" {
+		return m, fmt.Errorf("%s: stage is required", filepath.Join(dir, matchFile))
+	}
+	m.Script, err = readScript(filepath.Join(dir, inputsFile))
+	return m, err
+}
+
+func readScript(path string) ([][2]input.TickInput, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("reading inputs: %w", err)
+	}
+	defer f.Close()
+	script, err := ParseScript(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if len(script) == 0 {
+		return nil, fmt.Errorf("%s: the script has no frame", path)
+	}
+	return script, nil
+}
+
+// Baseline is the pair of figures a match must keep: the frames identical
+// before the first divergence, and the frames identical over the whole match.
+type Baseline struct {
+	IdenticalFrames int `json:"identicalFrames"`
+	MatchingFrames  int `json:"matchingFrames"`
+}
+
+// ReadBaseline reads a match's baseline.json; ok is false when the file does
+// not exist.
+func ReadBaseline(dir string) (b Baseline, ok bool, err error) {
+	path := filepath.Join(dir, baselineFile)
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return b, false, nil
+	}
+	if err != nil {
+		return b, false, fmt.Errorf("reading baseline: %w", err)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&b); err != nil {
+		return Baseline{}, false, fmt.Errorf("parsing %s: %w", path, err)
+	}
+	return b, true, nil
+}
+
+// WriteBaseline records the figures a match must keep.
+func WriteBaseline(dir string, b Baseline) error {
+	raw, err := json.Marshal(b)
+	if err != nil {
+		return fmt.Errorf("encoding baseline: %w", err)
+	}
+	path := filepath.Join(dir, baselineFile)
+	if err := os.WriteFile(path, append(raw, '\n'), 0o644); err != nil {
+		return fmt.Errorf("writing baseline: %w", err)
+	}
+	return nil
+}
+
+// CheckBaseline fails when either figure of res differs from the baseline, a
+// rise as well as a fall: the baseline moves with the change that moves it.
+func CheckBaseline(dir string, res Result, b Baseline) error {
+	if res.IdenticalFrames == b.IdenticalFrames && res.MatchingFrames == b.MatchingFrames {
+		return nil
+	}
+	return fmt.Errorf("identical frames %d (baseline %d), matching frames %d (baseline %d): if the change is meant, record it with go run ./cmd/ikemen-trace compare -update-baseline %s",
+		res.IdenticalFrames, b.IdenticalFrames, res.MatchingFrames, b.MatchingFrames, dir)
+}
+
+// CompareMatch runs the engine on a match folder and compares it with the
+// folder's recorded Ikemen GO trace. A folder without trace gives an error
+// that satisfies errors.Is(err, fs.ErrNotExist).
+func CompareMatch(dir, referenceDir string) (Result, error) {
+	m, err := LoadMatch(dir)
+	if err != nil {
+		return Result{}, err
+	}
+	ikemen, err := readTraceFile(filepath.Join(dir, traceFile))
+	if err != nil {
+		return Result{}, err
+	}
+	engine, err := RunEngine(m, referenceDir)
+	if err != nil {
+		return Result{}, fmt.Errorf("running the engine on %s: %w", dir, err)
+	}
+	return Compare(ikemen, engine), nil
+}
+
+func readTraceFile(path string) ([]Frame, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("opening trace: %w", err)
+	}
+	defer f.Close()
+	frames, err := ReadTrace(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return frames, nil
+}

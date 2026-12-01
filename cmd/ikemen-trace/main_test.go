@@ -1,0 +1,198 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/openkakutou/engine/v2/differential"
+)
+
+const (
+	matches   = "../../testdata/differential"
+	reference = "../../testdata/reference"
+	fixture   = "../../testdata/differential/fixtures/ikemen-stdout-kfm.txt"
+)
+
+// copyMatch copies a committed match folder (without baseline.json) to a
+// temp folder.
+func copyMatch(t *testing.T, name string) string {
+	t.Helper()
+	dst := t.TempDir()
+	for _, file := range []string{"match.json", "inputs.txt", "ikemen.jsonl"} {
+		raw, err := os.ReadFile(filepath.Join(matches, name, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dst, file), raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dst
+}
+
+func runCmd(args ...string) (string, error) {
+	var out bytes.Buffer
+	err := run(args, &out)
+	return out.String(), err
+}
+
+func TestReplay_WritesTheReplayAndPrintsItsFrameCount(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "m.replay")
+	printed, err := runCmd("replay", "-match", filepath.Join(matches, "kfm-mirror"), "-out", out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := differential.LoadMatch(filepath.Join(matches, "kfm-mirror"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 8+2+4+37 header, 8+4+4 sync, then 8 controllers of 8 bytes a frame.
+	info, err := os.Stat(out)
+	if err != nil || info.Size() != int64(67+64*len(m.Script)) {
+		t.Errorf("replay size = %v (%v), want %d", info, err, 67+64*len(m.Script))
+	}
+	if strings.TrimSpace(printed) != "1015" {
+		t.Errorf("printed %q, want the frame count 1015", printed)
+	}
+}
+
+func TestExtract_WritesTheTraceOfTheRealStdout(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "ikemen.jsonl")
+	if _, err := runCmd("extract", "-in", fixture, "-out", out); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := bytes.Count(raw, []byte("\n")); n != 504 {
+		t.Errorf("trace has %d lines, want 504", n)
+	}
+}
+
+func TestExtract_FramesMustMatchTheScript(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "ikemen.jsonl")
+	if _, err := runCmd("extract", "-in", fixture, "-out", out, "-frames", "504"); err != nil {
+		t.Errorf("right count: %v", err)
+	}
+	_, err := runCmd("extract", "-in", fixture, "-out", out, "-frames", "1015")
+	if err == nil || !strings.Contains(err.Error(), "504") || !strings.Contains(err.Error(), "1015") {
+		t.Errorf("error = %v, want one naming 504 and 1015", err)
+	}
+}
+
+func TestCompare_PrintsBothFiguresAndWritesTheBaseline(t *testing.T) {
+	dir := copyMatch(t, "kfm-mirror")
+	out, err := runCmd("compare", "-ref", reference, "-update-baseline", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "95 of 1015") || !strings.Contains(out, "165 of 1015 matching") {
+		t.Errorf("report = %q, want 95 identical and 165 matching of 1015", out)
+	}
+	got, ok, err := differential.ReadBaseline(dir)
+	if err != nil || !ok || got != (differential.Baseline{IdenticalFrames: 95, MatchingFrames: 165}) {
+		t.Errorf("baseline = %+v, %v, %v, want 95 and 165", got, ok, err)
+	}
+}
+
+func TestCompare_WithoutUpdateLeavesTheBaselineAlone(t *testing.T) {
+	dir := copyMatch(t, "kfm-mirror")
+	if _, err := runCmd("compare", "-ref", reference, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := differential.ReadBaseline(dir); ok {
+		t.Error("a baseline was written without -update-baseline")
+	}
+}
+
+func TestCompare_RefusesToLowerABaselineUnlessAllowed(t *testing.T) {
+	dir := copyMatch(t, "kfm-mirror")
+	high := differential.Baseline{IdenticalFrames: 95, MatchingFrames: 900}
+	if err := differential.WriteBaseline(dir, high); err != nil {
+		t.Fatal(err)
+	}
+	_, err := runCmd("compare", "-ref", reference, "-update-baseline", dir)
+	if err == nil || !strings.Contains(err.Error(), "-allow-lower") {
+		t.Fatalf("error = %v, want a refusal naming -allow-lower", err)
+	}
+	if got, _, _ := differential.ReadBaseline(dir); got != high {
+		t.Errorf("baseline changed to %+v despite the refusal", got)
+	}
+	if _, err := runCmd("compare", "-ref", reference, "-update-baseline", "-allow-lower", dir); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := differential.ReadBaseline(dir); got.MatchingFrames != 165 {
+		t.Errorf("baseline = %+v, want matching 165 after -allow-lower", got)
+	}
+}
+
+func TestCompare_RaisingABaselineIsAllowed(t *testing.T) {
+	dir := copyMatch(t, "kfm-mirror")
+	if err := differential.WriteBaseline(dir, differential.Baseline{IdenticalFrames: 10, MatchingFrames: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCmd("compare", "-ref", reference, "-update-baseline", dir); err != nil {
+		t.Errorf("raising: %v", err)
+	}
+}
+
+func TestUsageErrors(t *testing.T) {
+	cases := map[string][]string{
+		"no subcommand":      {},
+		"unknown subcommand": {"frobnicate"},
+		"replay no flags":    {"replay"},
+		"extract no out":     {"extract", "-in", fixture},
+		"compare no folder":  {"compare"},
+	}
+	for name, args := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := runCmd(args...); err == nil {
+				t.Error("want an error")
+			}
+		})
+	}
+}
+
+func writeIkemen(t *testing.T, overTime string) string {
+	t.Helper()
+	dir := t.TempDir()
+	files := map[string]string{
+		"stages/stage0.def": "[PlayerInfo]\np1startx = -70\np2startx = 70\nleftbound = -1000\nrightbound = 1000\n",
+		"data/fight.def":    "[Round]\nstart.waittime = 30\nctrl.time = 50\nover.waittime = 45\nover.wintime = 45\nover.time = " + overTime + "\n",
+	}
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func TestSetup_PrintsTheValuesTheRecorderNeeds(t *testing.T) {
+	out, err := runCmd("setup", "-match", filepath.Join(matches, "kfm_zss-mirror"), "-ikemen", writeIkemen(t, "300"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "p1=chars/kfm_zss/kfm_zss.def\np2=chars/kfm_zss/kfm_zss.def\nstage=stages/stage0.def\n"
+	if out != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+}
+
+func TestSetup_FailsOnAMismatchAndWithoutFlags(t *testing.T) {
+	_, err := runCmd("setup", "-match", filepath.Join(matches, "kfm-mirror"), "-ikemen", writeIkemen(t, "250"))
+	if err == nil || !strings.Contains(err.Error(), "over.time") {
+		t.Errorf("error = %v, want a mismatch on over.time", err)
+	}
+	if _, err := runCmd("setup", "-match", filepath.Join(matches, "kfm-mirror")); err == nil {
+		t.Error("setup without -ikemen must fail")
+	}
+}

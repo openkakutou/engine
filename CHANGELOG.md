@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Two Kung Fu Man matches recorded in Ikemen GO (the `.cns` and the `.zss` version, both players scripted, fixed seed) are replayed through the engine and compared frame by frame. Each run reports how many frames match Ikemen GO before the first difference and over the whole match, and that first difference with both values. CI fails when either figure changes without being recorded. A tool records new reference matches from an Ikemen GO nightly build.
+- Library users can drive a round the way a match does (intro, fight start, poses, round end) through one round runner, with the engine's default combo window.
+
 ## [2.78.0] - 2026-11-30
 
 ### Added

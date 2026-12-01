@@ -1,0 +1,98 @@
+package engine
+
+import (
+	"fmt"
+
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
+)
+
+// DefaultComboWindow is the combo window, in ticks, a match gives Tick.
+const DefaultComboWindow = 20
+
+// RoundRunner plays one round the way Ikemen GO runs it: the fighters start
+// in state 5900 without control, the round clock counts the intros down, the
+// fight starts with control, the round is decided once, and the clock ends it
+// through the poses. What a caller adds around it (camera, screen edges,
+// training, slow motion, scores) stays its own.
+type RoundRunner struct {
+	Programs [2]FighterProgram
+	State    match.MatchState
+	Runtimes [2]FighterRuntime
+	Clock    *round.Clock
+	// Decided is the round's result, latched the first tick Tick decides it.
+	Decided round.RoundResult
+	// Over is set when the clock ends the round: Step then fails.
+	Over bool
+	// EndsMatch tells whether a decided round ends the match (the fighters
+	// see it as RoundProgress.MatchOver); nil means it never does.
+	EndsMatch func(round.RoundResult) bool
+
+	tick int
+}
+
+// NewRoundRunner starts round 1 of a match: each fighter at its starting
+// state (NewRoundRuntime), a timer of roundTimer ticks and the match's random
+// seed.
+func NewRoundRunner(programs [2]FighterProgram, starts [2]match.FighterState, roundTimer int, timings round.Timings, seed int32) (*RoundRunner, error) {
+	state, err := round.ResetRound(1, roundTimer, starts[0], starts[1])
+	if err != nil {
+		return nil, err
+	}
+	state.RandSeed = seed
+	r := &RoundRunner{Programs: programs, State: *state, Clock: round.NewClock(timings)}
+	for i := range r.Runtimes {
+		r.Runtimes[i], err = programs[i].NewRoundRuntime(starts[i])
+		if err != nil {
+			return nil, fmt.Errorf("side %d: %w", i, err)
+		}
+		r.State.Fighters[i].StateNo = r.Runtimes[i].Context.StateNo
+	}
+	return r, nil
+}
+
+// Step plays one tick: the inputs wait while the clock says so, Tick runs with
+// the round's progress, then the clock starts the fight, sends the fighters to
+// their poses or ends the round. cfg's Tick and Round are set here, its
+// ComboWindow when 0.
+func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
+	if r.Over {
+		return fmt.Errorf("engine: the round is over")
+	}
+	r.tick++
+	if r.Clock.InputWait() {
+		in = [2]input.TickInput{}
+	}
+	progress := RoundProgress{State: r.Clock.State(), Result: r.Decided}
+	if r.EndsMatch != nil {
+		progress.MatchOver = r.Decided.Outcome != round.OutcomeNone && r.EndsMatch(r.Decided)
+	}
+	cfg.Tick, cfg.Round = r.tick, &progress
+	if cfg.ComboWindow == 0 {
+		cfg.ComboWindow = DefaultComboWindow
+	}
+	res, err := Tick(r.State, r.Programs, r.Runtimes, in, cfg)
+	if err != nil {
+		return err
+	}
+	r.State, r.Runtimes = res.State, res.Fighters
+	if res.Round.Outcome != round.OutcomeNone && r.Decided.Outcome == round.OutcomeNone {
+		r.Decided = res.Round
+	}
+	return r.stepClock()
+}
+
+func (r *RoundRunner) stepClock() error {
+	intro := IntroAsserted(&r.Runtimes[0]) || IntroAsserted(&r.Runtimes[1])
+	settled := Settled(&r.Runtimes[0]) && Settled(&r.Runtimes[1])
+	switch r.Clock.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled) {
+	case round.EventFightStart:
+		return StartFight(r.Programs, &r.State, &r.Runtimes)
+	case round.EventPoses:
+		return EnterPoses(r.Programs, &r.State, &r.Runtimes, r.Decided)
+	case round.EventRoundOver:
+		r.Over = true
+	}
+	return nil
+}

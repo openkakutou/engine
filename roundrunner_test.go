@@ -1,0 +1,118 @@
+package engine
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
+)
+
+func kfmRunner(t *testing.T, timings round.Timings) *RoundRunner {
+	t.Helper()
+	prog := loadReferenceProgram(t, kfmCnsDef)
+	starts := [2]match.FighterState{
+		{Side: match.SideP1, Position: match.Position{X: -70}, Facing: match.FacingRight, Health: 1000},
+		{Side: match.SideP2, Position: match.Position{X: 70}, Facing: match.FacingLeft, Health: 1000},
+	}
+	r, err := NewRoundRunner([2]FighterProgram{prog, prog}, starts, 99*60, timings, 7)
+	if err != nil {
+		t.Fatalf("NewRoundRunner: %v", err)
+	}
+	return r
+}
+
+func TestRoundRunner_StartsInState5900AndReachesTheFight(t *testing.T) {
+	r := kfmRunner(t, round.DefaultTimings)
+	if s := r.Runtimes[0].Context.StateNo; s != 5900 || r.Runtimes[0].Context.Ctrl {
+		t.Fatalf("round start: state %d ctrl %v, want 5900 without control", s, r.Runtimes[0].Context.Ctrl)
+	}
+	if r.State.RandSeed != 7 {
+		t.Errorf("seed = %d, want 7", r.State.RandSeed)
+	}
+	cfg := TickConfig{Bounds: testBounds()}
+	for tick := 0; r.Clock.State() != 2; tick++ {
+		if tick > 600 {
+			t.Fatal("the fight never started")
+		}
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, rt := range r.Runtimes {
+		if !rt.Context.Ctrl || rt.Context.StateNo != 0 {
+			t.Errorf("side %d at the fight start: state %d ctrl %v, want 0 with control", i, rt.Context.StateNo, rt.Context.Ctrl)
+		}
+	}
+}
+
+// After a KO, the players' inputs wait from over.waittime on: a held walk
+// must stop acting then, and not before.
+func TestRoundRunner_IgnoresInputsDuringInputWait(t *testing.T) {
+	timings := round.Timings{StartWaitTime: 5, CtrlTime: 5, OverWaitTime: 30, OverWinTime: 200, OverTime: 200}
+	r := kfmRunner(t, timings)
+	cfg := TickConfig{Bounds: testBounds()}
+	walk := [2]input.TickInput{{Right: true}}
+	koDone := false
+	walkedBeforeWait, stoppedInWait := false, false
+	for tick := 0; tick < 600 && !stoppedInWait; tick++ {
+		if r.Clock.State() == 2 && !koDone && tick > 150 {
+			r.State.Fighters[match.SideP2].Health = 0
+			r.Runtimes[1].Context.Health = 0
+			koDone = true
+		}
+		waiting := r.Clock.InputWait()
+		if err := r.Step(walk, cfg); err != nil {
+			t.Fatal(err)
+		}
+		state := r.Runtimes[0].Context.StateNo
+		switch {
+		case !waiting && state == 20:
+			walkedBeforeWait = true
+		case waiting && walkedBeforeWait && state == 0:
+			stoppedInWait = true
+		}
+	}
+	if !walkedBeforeWait {
+		t.Fatal("P1 never walked before the input wait: the test proves nothing")
+	}
+	if !stoppedInWait {
+		t.Error("P1 kept walking during the input wait: its inputs were not ignored")
+	}
+}
+
+func TestRoundRunner_RoundOverStopsTheRunner(t *testing.T) {
+	timings := round.Timings{StartWaitTime: 5, CtrlTime: 5, OverWaitTime: 5, OverWinTime: 5, OverTime: 5}
+	r := kfmRunner(t, timings)
+	r.EndsMatch = func(round.RoundResult) bool { return true }
+	cfg := TickConfig{Bounds: testBounds()}
+	koDone := false
+	for tick := 0; tick < 1000 && !r.Over; tick++ {
+		if r.Clock.State() == 2 && !koDone && tick > 150 {
+			r.State.Fighters[match.SideP2].Health = 0
+			r.Runtimes[1].Context.Health = 0
+			koDone = true
+		}
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !r.Over {
+		t.Fatal("the round never ended")
+	}
+	if r.Decided.Outcome != round.OutcomeKO || r.Decided.Winner != match.SideP1 {
+		t.Errorf("decided = %+v, want a KO won by P1", r.Decided)
+	}
+	if err := r.Step([2]input.TickInput{}, cfg); err == nil || !strings.Contains(err.Error(), "over") {
+		t.Errorf("Step after the end = %v, want an error saying the round is over", err)
+	}
+}
+
+func TestNewRoundRunner_AFighterWithoutStatesIsAnError(t *testing.T) {
+	starts := [2]match.FighterState{{Side: match.SideP1, Health: 1000}, {Side: match.SideP2, Health: 1000}}
+	_, err := NewRoundRunner([2]FighterProgram{}, starts, 99*60, round.DefaultTimings, 1)
+	if err == nil || !strings.Contains(err.Error(), "side 0") {
+		t.Errorf("error = %v, want one naming side 0", err)
+	}
+}

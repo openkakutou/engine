@@ -1,0 +1,95 @@
+// Package differential compares the engine with Ikemen GO frame by frame.
+// Both play the same input script from the same seed; Ikemen GO's side is a
+// trace recorded once (differential/record) and committed, the engine's side
+// is run on every test. See docs/differential.md.
+package differential
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+
+	"github.com/openkakutou/engine/v2/input"
+)
+
+// ParseScript reads an input script: one line per run, "<frames> <p1> <p2>",
+// each player field "-" (nothing) or the letters of the held directions
+// (U D L R, absolute screen directions) and buttons (a b c x y z s). "#"
+// starts a comment. The result has one entry per frame.
+func ParseScript(r io.Reader) ([][2]input.TickInput, error) {
+	var frames [][2]input.TickInput
+	scanner := bufio.NewScanner(r)
+	for lineNo := 1; scanner.Scan(); lineNo++ {
+		line, _, _ := strings.Cut(scanner.Text(), "#")
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		run, err := parseRun(fields)
+		if err != nil {
+			return nil, fmt.Errorf("script line %d: %w", lineNo, err)
+		}
+		count, _ := strconv.Atoi(fields[0])
+		for i := 0; i < count; i++ {
+			frames = append(frames, run)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("reading script: %w", err)
+	}
+	return frames, nil
+}
+
+// parseRun reads the inputs of the two players of one line's fields.
+func parseRun(fields []string) ([2]input.TickInput, error) {
+	var run [2]input.TickInput
+	if len(fields) != 3 {
+		return run, fmt.Errorf("want <frames> <p1> <p2>, got %d fields", len(fields))
+	}
+	count, err := strconv.Atoi(fields[0])
+	if err != nil {
+		return run, fmt.Errorf("frame count %q is not a number", fields[0])
+	}
+	if count <= 0 {
+		return run, fmt.Errorf("frame count %d must be positive", count)
+	}
+	for side := range run {
+		run[side], err = parsePlayer(fields[1+side])
+		if err != nil {
+			return run, err
+		}
+	}
+	return run, nil
+}
+
+// parsePlayer reads one player field: "-" or direction and button letters.
+func parsePlayer(token string) (input.TickInput, error) {
+	var in input.TickInput
+	if token == "-" {
+		return in, nil
+	}
+	for _, letter := range token {
+		switch letter {
+		case 'U':
+			in.Up = true
+		case 'D':
+			in.Down = true
+		case 'L':
+			in.Left = true
+		case 'R':
+			in.Right = true
+		default:
+			button := string(letter)
+			if _, ok := buttonBits[button]; !ok {
+				return in, fmt.Errorf("unknown input letter %q in %q", letter, token)
+			}
+			if in.Buttons == nil {
+				in.Buttons = map[string]bool{}
+			}
+			in.Buttons[button] = true
+		}
+	}
+	return in, nil
+}

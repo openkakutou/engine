@@ -1,0 +1,142 @@
+package differential
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func writeFile(t *testing.T, dir, name, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const sampleMatchJSON = `{"p1":"chars/kfm/kfm.def","p2":"chars/kfm_zss/kfm_zss.def","seed":1234,
+"p1x":-70,"p2x":70,"leftbound":-1000,"rightbound":1000,
+"stage":"stages/stage0.def","timings":{"startWaitTime":30,"ctrlTime":50}}`
+
+func TestLoadMatch_ReadsTheConfigAndTheScript(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "match.json", sampleMatchJSON)
+	writeFile(t, dir, "inputs.txt", "3 R -\n")
+	m, err := LoadMatch(dir)
+	if err != nil {
+		t.Fatalf("LoadMatch: %v", err)
+	}
+	if m.P1 != "chars/kfm/kfm.def" || m.P2 != "chars/kfm_zss/kfm_zss.def" || m.Seed != 1234 {
+		t.Errorf("match = %+v", m)
+	}
+	if m.P1X != -70 || m.P2X != 70 || m.LeftBound != -1000 || m.RightBound != 1000 {
+		t.Errorf("positions and bounds = %+v", m)
+	}
+	if m.Stage != "stages/stage0.def" {
+		t.Errorf("stage = %q", m.Stage)
+	}
+	if m.Timings.StartWaitTime != 30 || m.Timings.CtrlTime != 50 {
+		t.Errorf("timings = %+v", m.Timings)
+	}
+	if len(m.Script) != 3 {
+		t.Errorf("script has %d frames, want 3", len(m.Script))
+	}
+}
+
+func TestLoadMatch_Errors(t *testing.T) {
+	cases := map[string]struct{ matchJSON, inputs, want string }{
+		"unknown key":    {`{"p1":"a","p2":"b","bogus":1}`, "1 - -\n", "bogus"},
+		"bad json":       {`{`, "1 - -\n", "match.json"},
+		"no p2":          {`{"p1":"a","leftbound":-1,"rightbound":1}`, "1 - -\n", "p2"},
+		"empty bounds":   {`{"p1":"a","p2":"b","leftbound":5,"rightbound":5}`, "1 - -\n", "bound"},
+		"no stage":       {`{"p1":"a","p2":"b","leftbound":-1,"rightbound":1}`, "1 - -\n", "stage"},
+		"bad inputs":     {sampleMatchJSON, "1 Q -\n", "inputs.txt"},
+		"empty inputs":   {sampleMatchJSON, "# none\n", "no frame"},
+		"missing inputs": {sampleMatchJSON, "", "inputs.txt"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, dir, "match.json", c.matchJSON)
+			if name != "missing inputs" {
+				writeFile(t, dir, "inputs.txt", c.inputs)
+			}
+			_, err := LoadMatch(dir)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("error = %v, want one mentioning %q", err, c.want)
+			}
+		})
+	}
+	if _, err := LoadMatch(filepath.Join(t.TempDir(), "absent")); err == nil {
+		t.Error("a folder without match.json must fail")
+	}
+}
+
+func TestRoundTimings_ZeroValuesTakeIkemenDefaults(t *testing.T) {
+	m := Match{Timings: Timings{StartWaitTime: 30, CtrlTime: 50}}
+	got := m.Timings.round()
+	if got.StartWaitTime != 30 || got.CtrlTime != 50 {
+		t.Errorf("given values changed: %+v", got)
+	}
+	// Ikemen GO's defaults, fs.go:3301-3310: over.waittime 45, over.wintime 45, over.time 210.
+	if got.OverWaitTime != 45 || got.OverWinTime != 45 || got.OverTime != 210 {
+		t.Errorf("defaults = %+v, want 45, 45, 210", got)
+	}
+}
+
+func TestBaseline_ReadWriteAndAbsence(t *testing.T) {
+	dir := t.TempDir()
+	if _, ok, err := ReadBaseline(dir); err != nil || ok {
+		t.Fatalf("absent baseline: ok=%v err=%v, want not ok and no error", ok, err)
+	}
+	if err := WriteBaseline(dir, Baseline{IdenticalFrames: 412, MatchingFrames: 530}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "baseline.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(raw)); got != `{"identicalFrames":412,"matchingFrames":530}` {
+		t.Errorf("baseline.json = %s", got)
+	}
+	got, ok, err := ReadBaseline(dir)
+	if err != nil || !ok || got != (Baseline{412, 530}) {
+		t.Errorf("ReadBaseline = %+v, %v, %v, want 412, 530", got, ok, err)
+	}
+	writeFile(t, dir, "baseline.json", `{"identicalFrames":"many"}`)
+	if _, _, err := ReadBaseline(dir); err == nil {
+		t.Error("a malformed baseline must fail")
+	}
+}
+
+// Every committed match folder has what the gate needs, and the script is as
+// long as the recorded trace (Ikemen GO read one replay frame per tick).
+func TestCommittedMatches_AreCompleteAndConsistent(t *testing.T) {
+	dirs, err := filepath.Glob(filepath.Join("..", "testdata", "differential", "*", "match.json"))
+	if err != nil || len(dirs) < 2 {
+		t.Fatalf("match folders = %v, %v, want at least 2", dirs, err)
+	}
+	for _, matchFile := range dirs {
+		dir := filepath.Dir(matchFile)
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			m, err := LoadMatch(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The fight starts at tick 208; the script must outlast it by a real play.
+			if len(m.Script) < 208+600 {
+				t.Errorf("script has %d frames, want at least 808", len(m.Script))
+			}
+			trace, err := readTraceFile(filepath.Join(dir, traceFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(trace) != len(m.Script) {
+				t.Errorf("trace has %d frames, script %d", len(trace), len(m.Script))
+			}
+			if _, ok, err := ReadBaseline(dir); err != nil || !ok {
+				t.Errorf("baseline: ok=%v err=%v", ok, err)
+			}
+		})
+	}
+}
