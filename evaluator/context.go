@@ -299,6 +299,10 @@ type Context struct {
 	HasAttackMul   bool
 	PushPriority   int
 	PushAffectTeam int
+	// LifeMax is the fighter's life max in this match (system.go:4342-4398:
+	// its [Data] life scaled by the team options), set by the engine each
+	// tick; 0 reads its [Data] life constant.
+	LifeMax int
 	// Round is the number of the round being fought, read by RoundNo.
 	Round int
 	// RandSeed is the state of the match's random generator, which both
@@ -319,6 +323,10 @@ type Context struct {
 	// empty in a one-on-one match, where P2 is the only other player. It
 	// shares the buffer the tick reuses: read it before the next tick.
 	Players []Opponent
+	// Team is where the fighter stands in its team, set by the engine each
+	// tick, for TeamMode, TeamSize, NumPartner, PlayerNo and the redirections
+	// by slot.
+	Team TeamInfo
 	// MoveContactTime is Ikemen GO's |mctime|: 0 until this fighter's HitDef
 	// lands, then 1 from the tick it lands, growing by one after each unfrozen
 	// tick and reset when a state is entered (unless its StateDef says
@@ -342,10 +350,12 @@ type Context struct {
 	// persist resets) waits until the pause ends (char.go:6943-6944,
 	// applied at 12529 before the current state runs).
 	StateEntryPending bool
-	// HasTarget reports that the fighter hit the opponent and the opponent has
-	// not left its hit states since: the fighter's target list, which in a
-	// one-on-one match holds at most the opponent (NumTarget, "target,").
-	HasTarget bool
+	// HasTarget reports that the fighter hit an enemy and that enemy has not
+	// left its hit states since: the fighter's target (NumTarget, "target,"),
+	// the opponent in a one-on-one match, in a team match the enemy of slot
+	// TargetSlot, set by the engine each tick.
+	HasTarget  bool
+	TargetSlot int
 	// Locals is the frame of local variables ($name) the expression runs
 	// in; see LocalFrame. The zero value has none.
 	Locals LocalFrame
@@ -434,6 +444,11 @@ type GetHit struct {
 	// (TargetBind), for GetHitVar(isbound).
 	BindTime int
 	HitID    int
+	// TeamSide is Ikemen GO's ghv.teamside plus 2 (the HitDef's teamside the
+	// hit carried, -1 for neutral, 0 or 1; GetHitVarSet sets it), so that its
+	// zero value reads ghv's default of -2: GetHitVar(teamside) reads it less 1
+	// (bytecode.go:3652-3653, char.go:1224).
+	TeamSide int
 }
 
 // SoundEvent is one PlaySnd controller execution recorded onto a fighter's

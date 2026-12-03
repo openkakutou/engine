@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/openkakutou/character/zss"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
@@ -125,5 +126,156 @@ func TestE2E_TeamRunnerSimul_OneMemberKnockedOutThenTimeoutDecidedByRatio(t *tes
 	want := round.RoundResult{Outcome: round.OutcomeTimeout, Winner: match.SideP1}
 	if r.Decided != want {
 		t.Errorf("decided = %+v, want %+v (ratio 1.0 against 0.5)", r.Decided, want)
+	}
+}
+
+// teamProbe is a state a fighter of a 2v2 Simul match enters first: it records
+// what its team triggers and redirections read in its variables, then goes to
+// state 7001 if all of them read as Ikemen GO's do (the checks hold for every
+// fighter of the match, from either seat), else to 7002. The numbers come from
+// Ikemen GO's source: NumPartner, NumEnemy, TeamSize, TeamMode, TeamSide,
+// MemberNo, PlayerNo, NumPlayer, Standby, partner(n), enemy(n), PlayerNoExist,
+// PlayerIndexExist, PlayerIDExist and playerid(id) (char.go:5384-5449, 6002-
+// 6040, 6179-6184, 6423-6443; bytecode.go:2655-2735, 3883-3940; system.go:
+// 1732-1813).
+const teamProbe = `
+[Statedef 7000]
+type = S
+movetype = I
+physics = S
+anim = 0
+ctrl = 0
+
+[State 7000, nearest enemy]
+type = VarSet
+trigger1 = Time = 0
+v = 0
+value = enemynear(0),PlayerNo
+
+[State 7000, farther enemy]
+type = VarSet
+trigger1 = Time = 0
+v = 1
+value = enemynear(1),PlayerNo
+
+[State 7000, partner]
+type = VarSet
+trigger1 = Time = 0
+v = 2
+value = partner,PlayerNo
+
+[State 7000, p2]
+type = VarSet
+trigger1 = Time = 0
+v = 3
+value = p2,PlayerNo
+
+[State 7000, check]
+type = ChangeState
+trigger1 = Time = 0
+trigger1 = NumPartner = 1 && NumEnemy = 2 && TeamSize = 2 && NumPlayer = 4
+trigger1 = TeamMode = Simul && TeamMode != Single && TeamMode != Tag && !Standby
+trigger1 = TeamSide = (PlayerNo - 1) % 2 + 1
+trigger1 = partner,PlayerNo = PlayerNo + 2 - 4 * (MemberNo - 1)
+trigger1 = partner,partner,PlayerNo = PlayerNo
+trigger1 = enemy,TeamSide != TeamSide && enemy(1),TeamSide != TeamSide && enemy(2),TeamSide = 0 && partner(1),PlayerNo = 0
+trigger1 = PlayerNoExist(4) && !PlayerNoExist(5) && PlayerIndexExist(3) && !PlayerIndexExist(4)
+trigger1 = PlayerIDExist(ID) && PlayerID(ID),PlayerNo = PlayerNo
+value = 7001
+
+[State 7000, fail]
+type = ChangeState
+trigger1 = Time = 0
+value = 7002
+
+[Statedef 7001]
+type = S
+movetype = I
+physics = S
+anim = 0
+ctrl = 0
+
+[Statedef 7002]
+type = S
+movetype = I
+physics = S
+anim = 0
+ctrl = 0
+`
+
+// teamProbeStates is teamProbe without its state 7000, for a character whose
+// state 7000 is written in .zss.
+const teamProbeStates = `
+[Statedef 7001]
+type = S
+movetype = I
+physics = S
+anim = 0
+ctrl = 0
+
+[Statedef 7002]
+type = S
+movetype = I
+physics = S
+anim = 0
+ctrl = 0
+`
+
+// teamProbeZss is teamProbe's check written in .zss.
+const teamProbeZss = `
+[Statedef 7000; type: S; movetype: I; physics: S; anim: 0; ctrl: 0;]
+if time = 0 {
+	varSet{v: 0; value: enemynear(0),PlayerNo}
+	varSet{v: 1; value: enemynear(1),PlayerNo}
+	varSet{v: 2; value: partner,PlayerNo}
+	varSet{v: 3; value: p2,PlayerNo}
+	if numPartner = 1 && numEnemy = 2 && teamSize = 2 && numPlayer = 4 && teamMode = simul && !standby && teamSide = (playerNo - 1) % 2 + 1 && partner,playerNo = playerNo + 2 - 4 * (memberNo - 1) && playerNoExist(4) && !playerNoExist(5) && playerIDExist(id) && playerID(id),playerNo = playerNo {
+		changeState{value: 7001}
+	}
+	changeState{value: 7002}
+}
+`
+
+// A .cns and a .zss state read the team triggers in a 2v2 Simul match of the
+// reference characters (kfm_zss at P1 and P4, kfm at P2 and P3, P2's own
+// states written in .zss) and each takes the state change Ikemen GO's values
+// lead to; the redirections to the nearest enemies, the partner and P2 read the
+// players the positions say (distances along the facing, char.go:15015-15080).
+func TestE2E_Simul2v2_TeamTriggersInCnsAndZssStatesDriveTheStateChange(t *testing.T) {
+	kfmZss := programWith(t, loadReferenceProgram(t, kfmZssDef), teamProbe)
+	kfm := programWith(t, loadReferenceProgram(t, kfmCnsDef), teamProbe)
+	kfmZssProbe := programWith(t, loadReferenceProgram(t, kfmCnsDef), teamProbeStates).WithScripts([]zss.Script{mustScript(t, teamProbeZss)})
+	at7000 := func(x float64, facing match.Facing) match.FighterState {
+		f := at(x, facing)
+		f.StateNo = 7000
+		return f
+	}
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {kfmZss, at7000(-100, match.FacingRight)},
+		1: {kfmZssProbe, at7000(-60, match.FacingLeft)},
+		2: {kfm, at7000(-110, match.FacingRight)},
+		3: {kfmZss, at7000(400, match.FacingLeft)},
+	})
+	m.State.RandSeed = 1
+	res := tickTeams(t, m, 1, noInput)
+	for slot := 0; slot < 4; slot++ {
+		if got := res.State.Fighters[slot].StateNo; got != 7001 {
+			t.Errorf("slot %d is in state %d after its probe, want 7001 (every team trigger as Ikemen GO reads it)", slot, got)
+		}
+	}
+	// Positions: P1 -100 right, P2 -60 left, P3 -110 right, P4 400 left.
+	// enemynear(0), enemynear(1), partner, p2 by player number.
+	want := map[int][4]int{
+		0: {2, 4, 3, 2},
+		1: {1, 3, 4, 1},
+		2: {2, 4, 1, 2},
+		3: {1, 3, 2, 1},
+	}
+	for slot, vars := range want {
+		for i, w := range vars {
+			if got := m.Runtimes[slot].Context.Vars[i]; got != w {
+				t.Errorf("slot %d var(%d) = %d, want %d", slot, i, got, w)
+			}
+		}
 	}
 }

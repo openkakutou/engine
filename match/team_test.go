@@ -179,3 +179,25 @@ func TestTeamState_StartLife_SingleFacingSingle_IgnoresSingleVsTeamLife(t *testi
 		t.Errorf("LifeMax = %v, want 1000 and 1000", ts.LifeMax[:2])
 	}
 }
+
+// setTeamMode (script.go:6894-6906): a Simul or Tag side of one fighter is
+// stored as Single, the other modes as given.
+func TestTeam_Effective_SimulOrTagOfOneIsSingle(t *testing.T) {
+	cases := []struct {
+		team Team
+		want TeamMode
+	}{
+		{Team{Mode: TeamSingle, Size: 1}, TeamSingle},
+		{Team{Mode: TeamSimul, Size: 1}, TeamSingle},
+		{Team{Mode: TeamTag, Size: 1}, TeamSingle},
+		{Team{Mode: TeamSimul, Size: 2}, TeamSimul},
+		{Team{Mode: TeamTag, Size: 3}, TeamTag},
+		{Team{Mode: TeamTurns, Size: 1}, TeamTurns},
+		{Team{Mode: TeamTurns, Size: 4}, TeamTurns},
+	}
+	for _, tc := range cases {
+		if got := tc.team.Effective(); got != tc.want {
+			t.Errorf("%+v.Effective() = %v, want %v", tc.team, got, tc.want)
+		}
+	}
+}

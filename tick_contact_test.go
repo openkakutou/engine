@@ -245,8 +245,9 @@ func TestTick_LandedHit_RecordsTheFallAndVelocityGetHitVars(t *testing.T) {
 		s := newHitScenario(t, tc.tweak)
 		s.step()
 		// Every case is a first hit of 23 (ghv.hitcount, ghv.damage) by an
-		// S, NA HitDef (ghv.attr).
-		tc.want.HitCount, tc.want.Damage, tc.want.Attr = 1, 23, sNA(t)
+		// S, NA HitDef (ghv.attr) of P1, whose teamside is 0 (ghv.teamside, kept
+		// plus 2).
+		tc.want.HitCount, tc.want.Damage, tc.want.Attr, tc.want.TeamSide = 1, 23, sNA(t), 2
 		if got := s.ctx(match.SideP2).GetHit; got != tc.want {
 			t.Errorf("%s: defender GetHit = %+v, want %+v", tc.name, got, tc.want)
 		}

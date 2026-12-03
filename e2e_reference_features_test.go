@@ -26,7 +26,12 @@ const strikeAnim = 9001
 // kfmWith is the reference kfm plus the .cns states of src and strikeAnim.
 func kfmWith(t *testing.T, src string) FighterProgram {
 	t.Helper()
-	prog := loadReferenceProgram(t, kfmCnsDef)
+	return programWith(t, loadReferenceProgram(t, kfmCnsDef), src)
+}
+
+// programWith is prog plus the .cns states of src and strikeAnim.
+func programWith(t *testing.T, prog FighterProgram, src string) FighterProgram {
+	t.Helper()
 	parsed, err := cns.Parse(strings.NewReader(src))
 	if err != nil {
 		t.Fatal(err)

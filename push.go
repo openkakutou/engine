@@ -14,8 +14,8 @@ import (
 // (char.go:14792).
 const cornerEpsilon = 0.0001
 
-// pushFighters is Ikemen GO's CharList.pushDetection for the one pair of a
-// one-on-one match (char.go:14551-14779, commit 54d4148a), run by Tick after
+// pushFighters is Ikemen GO's CharList.pushDetection for one pair of fighters
+// (char.go:14551-14779, commit 54d4148a), run by Tick after
 // both fighters moved and before hit detection (char.go:14954-14960): when
 // both have playerpush, their size boxes overlap (on X by more than 0) and
 // their Clsn2 boxes in frames overlap too, they are pushed apart along X by
@@ -31,8 +31,12 @@ func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.
 	if !p1.PlayerPush || !p2.PlayerPush {
 		return
 	}
-	// Enemies are skipped when either pushes only its own team (char.go:14575-14580).
-	if p1.PushAffectTeam < 0 || p2.PushAffectTeam < 0 {
+	// Teammates push unless both push only enemies, enemies are skipped when
+	// either pushes only its own team (char.go:14570-14580).
+	if p1.Side == p2.Side && p1.PushAffectTeam > 0 && p2.PushAffectTeam > 0 {
+		return
+	}
+	if p1.Side != p2.Side && (p1.PushAffectTeam < 0 || p2.PushAffectTeam < 0) {
 		return
 	}
 	l1, r1, b1, t1 := sizeBox(p1)

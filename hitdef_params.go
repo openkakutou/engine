@@ -30,7 +30,7 @@ var hitDefNumbers = map[string]bool{
 	"p1getp2facing": true, "p2getp1facing": true, "forcestand": true, "forcenofall": true,
 	"ground.cornerpush.veloff": true, "air.cornerpush.veloff": true, "down.cornerpush.veloff": true,
 	"guard.cornerpush.veloff": true, "airguard.cornerpush.veloff": true,
-	"mindist": true, "maxdist": true, "snap": true,
+	"mindist": true, "maxdist": true, "snap": true, "teamside": true,
 }
 
 // resolveHitDef is hitDef with its number parameters evaluated in the

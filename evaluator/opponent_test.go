@@ -454,7 +454,7 @@ func TestEval_SurveyTriggers(t *testing.T) {
 }
 
 func TestEval_ConstantsStageVarAndPlayerIDExist(t *testing.T) {
-	ctx := Context{}
+	ctx := Context{P2: Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideP2}}}
 	for expr, want := range map[string]float64{
 		"floor(pi * 1000)": 3141, "floor(e * 1000)": 2718,
 		`stagevar(info.name) = "Training"`: 0, `stagevar(info.author) != "x"`: 1, "stagevar(camera.boundleft)": 0,

@@ -292,11 +292,14 @@ type FighterRuntime struct {
 	SkippedCalls []string
 	// HitDef is the fighter's active HitDef, armed when its controller runs
 	// and kept while Context.HitDefAttr is (a state change without
-	// hitdefpersist clears both); HitDefHit is set once it has hit, as Ikemen
-	// GO's hitdefTargets keeps a HitDef from hitting the same opponent twice
-	// (char.go:869, 11193-11195).
-	HitDef    cns.Controller
-	HitDefHit bool
+	// hitdefpersist clears both). HitDefHits has a bit set for each slot it
+	// has hit, as Ikemen GO's hitdefTargets keeps a HitDef from hitting the
+	// same fighter twice (char.go:869, 11193-11195); every bit is set once a
+	// HitOnce HitDef has hit. HitDefSide is the HitDef's teamside, its
+	// fighter's own unless the HitDef gives one.
+	HitDef     cns.Controller
+	HitDefHits uint8
+	HitDefSide match.Side
 	// Projectiles are the fighter's live projectiles, its helpers' included.
 	Projectiles []Projectile
 	// Helpers are the player's helpers; NextHelper numbers them.
@@ -548,7 +551,7 @@ type slotsTick struct {
 func p2Slot(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int) int {
 	best, bestKnockedOut, bestDist := -1, false, 0.0
 	for other := 0; other < match.MaxPlayers; other++ {
-		if !state.IsPresent(other) || match.SideOfSlot(other) == match.SideOfSlot(slot) {
+		if !state.IsPresent(other) || !isEnemy(state, slot, other) {
 			continue
 		}
 		knockedOut := runtimes[other].Context.StateNo == 5150
@@ -595,6 +598,7 @@ func tickSlots(
 		setRoundProgress(&runtimes[i].Context, cfg.Round)
 		runtimes[i].Context.NumProjectiles = len(runtimes[i].Projectiles)
 		runtimes[i].Context.ProjectileIDs = projectileIDs(runtimes[i].Projectiles)
+		setTeamPlace(&state, &runtimes[i], i)
 	}
 	shareSnapshots(&state, runtimes, live)
 	screen := screenEdges(cfg)
@@ -671,11 +675,12 @@ func tickSlots(
 		frames[i] = outs[i].Frame
 	}
 	// Ikemen GO pushes the fighters apart before hit detection, in
-	// collisionDetection (char.go:14954-14960); every pair of enemies, not the
-	// teammates (char.go:3921, 14570-14574). See decision 031.
+	// collisionDetection (char.go:14954-14960); every pair, the teammates
+	// too unless both push enemies only (char.go:3921, 14570-14580). See
+	// decision 031.
 	for _, a := range live {
 		for _, b := range live {
-			if a < b && match.SideOfSlot(a) != match.SideOfSlot(b) {
+			if a < b {
 				pushFighters(&runtimes[a].Context, &runtimes[b].Context, [2]air.Frame{frames[a], frames[b]}, cfg.Bounds)
 			}
 		}
@@ -707,7 +712,7 @@ func tickSlots(
 	// A ReversalDef beats the HitDef it reverses (char.go:11226-11240).
 	for _, a := range live {
 		for _, d := range live {
-			if match.SideOfSlot(a) == match.SideOfSlot(d) {
+			if !isEnemy(&state, a, d) {
 				continue
 			}
 			if err := reverse(&state, &frames, programs, runtimes, a, d, cfg, &hitSounds); err != nil {
@@ -715,17 +720,15 @@ func tickSlots(
 			}
 		}
 	}
-	// A HitDef hits every enemy whose boxes it touches this tick; one that
-	// has spent itself on an earlier tick hits no more.
-	// shortcut: a HitDef that touches a second enemy on a later tick does not
-	// hit it, where Ikemen GO's hitdefTargets only keeps it from hitting the
-	// same enemy twice (char.go:869, 11193-11195).
+	// A HitDef hits every fighter it affects (affectteam, teamside) whose
+	// boxes it touches this tick, once each (hitdefTargets, char.go:869,
+	// 11193-11195).
 	for _, a := range live {
 		if !hitDefReady(&runtimes[a]) {
 			continue
 		}
 		for _, d := range live {
-			if match.SideOfSlot(a) == match.SideOfSlot(d) {
+			if a == d {
 				continue
 			}
 			if err := landHit(&state, touching, programs, runtimes, a, d, cfg, &hitSounds); err != nil {
@@ -736,14 +739,14 @@ func tickSlots(
 	if !paused {
 		for _, a := range live {
 			for _, b := range live {
-				if a < b && match.SideOfSlot(a) != match.SideOfSlot(b) {
+				if a < b && isEnemy(&state, a, b) {
 					tradeProjectiles(programs, runtimes, a, b, cfg.Tick)
 				}
 			}
 		}
 		for _, a := range live {
 			for _, d := range live {
-				if match.SideOfSlot(a) == match.SideOfSlot(d) {
+				if a == d {
 					continue
 				}
 				if err := hitWithProjectiles(&state, programs, runtimes, a, d, frames[d].Clsn2, cfg, &hitSounds); err != nil {
@@ -754,7 +757,7 @@ func tickSlots(
 	}
 	for _, a := range live {
 		for _, d := range live {
-			if match.SideOfSlot(a) == match.SideOfSlot(d) {
+			if a == d {
 				continue
 			}
 			if err := hitWithHelpers(&state, programs, runtimes, a, d, frames[d].Clsn2, cfg, &hitSounds); err != nil {
@@ -828,6 +831,16 @@ func sharePower(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	}
 }
 
+// setTeamPlace tells the fighter of slot where it stands in its team, what
+// its life max is and which enemy is its target, for the team and LifeMax
+// triggers.
+func setTeamPlace(state *match.TeamState, rt *FighterRuntime, slot int) {
+	team := state.Teams[match.SideOfSlot(slot)]
+	rt.Context.Team = evaluator.TeamInfo{Slot: slot, Mode: team.Effective(), Size: team.Size}
+	rt.Context.LifeMax = state.LifeMax[slot]
+	rt.Context.TargetSlot = rt.targetSlot
+}
+
 // targetSlot is the slot the fighter's Target* controllers act on: the enemy
 // it has hit, else its P2.
 func targetSlot(rt *FighterRuntime, p2 int) int {
@@ -870,13 +883,14 @@ func refreshSnapshot(state *match.TeamState, runtimes *[match.MaxPlayers]Fighter
 // contacts reports, per attacker slot, the defender slots (one bit each)
 // whose hurt boxes the attacker's hit boxes touch this tick and whose HitBy
 // slots let the attacker's HitDef through (Ikemen GO checkHitByAllSlots,
-// char.go:10997-11042, in hit detection). Only enemies are paired: a HitDef
-// has no friendly fire by default (affectteam 1, char.go:1114-1116).
+// char.go:10997-11042, in hit detection). Every pair is checked: whether the
+// attacker's HitDef affects the defender (affectteam, teamside) is for
+// landHit to say.
 func contacts(state *match.TeamState, live []int, frames *[match.MaxPlayers]air.Frame, runtimes *[match.MaxPlayers]FighterRuntime) [match.MaxPlayers]uint8 {
 	var touching [match.MaxPlayers]uint8
 	for _, a := range live {
 		for _, d := range live {
-			if match.SideOfSlot(a) == match.SideOfSlot(d) {
+			if a == d {
 				continue
 			}
 			events := hitdetect.DetectPair(nil, state.Fighters[a], state.Fighters[d], frames[a], frames[d])
@@ -928,8 +942,10 @@ type fighterTickOutput struct {
 	Frame     air.Frame
 	HasHitDef bool
 	HitDef    cns.Controller
-	Sounds    []evaluator.SoundEvent
-	Warnings  []string
+	// HitSide is the teamside of that HitDef.
+	HitSide  match.Side
+	Sounds   []evaluator.SoundEvent
+	Warnings []string
 	// Frozen reports the fighter was in hit pause (attacker freeze or
 	// defender shake) this tick: only controllers flagged ignorehitpause
 	// ran, Time/AnimElapsed were held, and Tick skips its physics.
@@ -1031,12 +1047,16 @@ func riseFromLyingDown(ctx *evaluator.Context, prog FighterProgram, runs *stateR
 // taking the guard damage and the guard reaction, else it takes the hit.
 func landHit(state *match.TeamState, touching [match.MaxPlayers]uint8, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defender int, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
 	rt := &runtimes[attacker]
-	if touching[attacker]&(1<<defender) == 0 {
+	bit := uint8(1) << defender
+	if touching[attacker]&bit == 0 || rt.HitDefHits&bit != 0 {
+		return nil
+	}
+	if !affectsSide(rt.HitDef, rt.HitDefSide, state.Fighters[defender].Side) {
 		return nil
 	}
 	hit, guarded, params := strike(state, runtimes, attacker, defender, rt.HitDef, &rt.Context, cfg, hitSounds)
 	if hit.Hit {
-		rt.HitDefHit = true
+		rt.HitDefHits = spendHitDef(rt.HitDef, rt.HitDefHits, bit)
 	}
 	if err := applyHitReaction(programs, runtimes, striker{slot: attacker, rt: rt}, defender, params, hit, guarded); err != nil {
 		return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(attacker), err)
@@ -1125,19 +1145,19 @@ func hitSpark(attacker, defender *evaluator.Context, params map[string]string, g
 // HitDefAttr (a state change without hitdefpersist) disarms it.
 func armHitDef(rt *FighterRuntime, out fighterTickOutput) {
 	if rt.Context.HitDefAttr == 0 {
-		rt.HitDef, rt.HitDefHit = cns.Controller{}, false
+		rt.HitDef, rt.HitDefHits = cns.Controller{}, 0
 		return
 	}
 	if out.HasHitDef && !out.Frozen {
-		rt.HitDef, rt.HitDefHit = out.HitDef, false
+		rt.HitDef, rt.HitDefSide, rt.HitDefHits = out.HitDef, out.HitSide, 0
 	}
 }
 
 // hitDefReady reports whether the fighter's HitDef can hit this tick: armed,
-// not spent on a hit yet, and the fighter attacking (Ikemen GO hitActive,
+// not spent on a HitOnce hit, and the fighter attacking (Ikemen GO hitActive,
 // moveType not I, char.go:12984, 11168-11171).
 func hitDefReady(rt *FighterRuntime) bool {
-	return rt.HitDef.Type != "" && !rt.HitDefHit && rt.Context.MoveType != 'I'
+	return rt.HitDef.Type != "" && rt.HitDefHits != allSlots && rt.Context.MoveType != 'I'
 }
 
 // damageMultiplier is the attacker's attack over the defender's final
@@ -1410,6 +1430,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		Frame:     frame,
 		HasHitDef: runs.hasHitDef,
 		HitDef:    runs.hitDef,
+		HitSide:   runs.hitSide,
 		Sounds:    sounds,
 		Warnings:  warnings,
 	}, nil
@@ -1429,6 +1450,7 @@ type stateRuns struct {
 	skippedCalls []string
 	hasHitDef    bool
 	hitDef       cns.Controller
+	hitSide      match.Side
 	entered      bool // a state was entered (not left pending) after the tick began
 }
 
@@ -1446,6 +1468,7 @@ func (r *stateRuns) add(step stateStep, ctx *evaluator.Context, frozen bool) {
 	// Its number parameters are evaluated now, as the HitDef runs (item 065);
 	// the last HitDef run in the tick wins.
 	r.hasHitDef, r.hitDef = true, resolveHitDef(step.HitDef, ctx)
+	r.hitSide = hitDefSide(r.hitDef, ctx)
 	if frozen || ctx.StateChanged {
 		return
 	}
@@ -1938,6 +1961,7 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 		Vars:             ctx.Vars,
 		FVars:            ctx.FVars,
 		SysVars:          ctx.SysVars,
+		Team:             ctx.Team,
 	}
 }
 
@@ -1989,6 +2013,15 @@ type striker struct {
 	rt   *FighterRuntime
 	// projectile is the projectile that hit, nil for a HitDef.
 	projectile *Projectile
+}
+
+// hitSide is the teamside of the HitDef that hit: the projectile's or the
+// fighter's.
+func (s striker) hitSide() match.Side {
+	if s.projectile != nil {
+		return s.projectile.Side
+	}
+	return s.rt.HitDefSide
 }
 
 // knockbackFacing is the direction the defender is knocked toward (byf,
@@ -2043,6 +2076,7 @@ func applyHitReaction(programs *[match.MaxPlayers]FighterProgram, runtimes *[mat
 		ctx.GetHit.HitCount = hitCount
 		ctx.GetHit.Damage = hit.HealthBefore - hit.HealthAfter
 		ctx.GetHit.Attr = params.Attr
+		ctx.GetHit.TeamSide = int(by.hitSide()) + 2
 	}()
 	defender := programs[defenderSlot]
 	if guarded {

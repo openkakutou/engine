@@ -1,0 +1,363 @@
+package evaluator
+
+import (
+	"fmt"
+	"math"
+
+	"github.com/openkakutou/engine/v2/match"
+)
+
+// TeamInfo is where a fighter stands in its team, set by the engine before
+// every tick for the team triggers (Ikemen GO's playerNo and the team
+// tables sys.tmode, numSimul and numTurns). Its zero value is player 1 of a
+// one-on-one match.
+type TeamInfo struct {
+	// Slot is the fighter's player number less one, its root's for a helper
+	// (match.TeamState's slot).
+	Slot int
+	// Mode is the mode of the fighter's side as TeamMode reads it: a Simul
+	// or Tag side of one fighter is single (match.Team.Effective).
+	Mode match.TeamMode
+	// Size is the members of the side, TeamSize; 0 reads as 1.
+	Size int
+}
+
+// slotsInIDOrder is the order Ikemen GO gives the players their ids in: the
+// odd player numbers (P1, P3, P5, P7), then the even ones, from the first id
+// (initPlayerID, system.go:2235-2262).
+var slotsInIDOrder = [match.MaxPlayers]int{0, 2, 4, 6, 1, 3, 5, 7}
+
+// knockedOutState is the state a knocked out player is in (SCF_over_ko, which
+// the p2 list leaves out, char.go:15032-15037).
+const knockedOutState = 5150
+
+// selfSlot is the slot of the fighter's player. In a one-on-one match, where
+// Players is empty and P2 is the only other player, it is the side.
+func (c *Context) selfSlot() int {
+	if len(c.Players) > 0 {
+		return c.Team.Slot
+	}
+	return int(c.Side)
+}
+
+// rootAt is the player of slot (never a helper): self when it is the
+// fighter's own, else its snapshot; ok is false for an empty slot.
+func (c *Context) rootAt(slot int) (snapshot Opponent, self, ok bool) {
+	if slot < 0 || slot >= match.MaxPlayers {
+		return Opponent{}, false, false
+	}
+	if slot == c.selfSlot() {
+		return Opponent{}, true, true
+	}
+	if len(c.Players) > 0 {
+		return c.Players[slot], false, c.Players[slot].Valid
+	}
+	if c.P2.Valid && slot == int(c.P2.Side) {
+		return c.P2, false, true
+	}
+	return Opponent{}, false, false
+}
+
+// presentSlots has a bit set for each slot that holds a player.
+func (c *Context) presentSlots() uint8 {
+	var present uint8
+	for slot := 0; slot < match.MaxPlayers; slot++ {
+		if _, _, ok := c.rootAt(slot); ok {
+			present |= 1 << slot
+		}
+	}
+	return present
+}
+
+// idOf is the player id of the player in slot, which must be present.
+func idOf(slot int, present uint8) int {
+	id := firstPlayerID
+	for _, s := range slotsInIDOrder {
+		if s == slot {
+			return id
+		}
+		if present&(1<<s) != 0 {
+			id++
+		}
+	}
+	return id
+}
+
+// slotOfID is the slot of the player with that id, ok false for none
+// (playerID, system.go:1732-1749; the helpers' ids are not modelled).
+func slotOfID(id int, present uint8) (slot int, ok bool) {
+	for _, s := range slotsInIDOrder {
+		if present&(1<<s) != 0 && idOf(s, present) == id {
+			return s, true
+		}
+	}
+	return 0, false
+}
+
+// playerID is the fighter's own player id, the one of its root for a helper.
+func (c *Context) playerID() int {
+	return idOf(c.selfSlot(), c.presentSlots())
+}
+
+// teamSize is TeamSize (char.go:6430-6443); a neutral player has no team.
+// shortcut: the attached characters a neutral player counts are not modelled.
+func (c *Context) teamSize() int {
+	if c.Side < 0 {
+		return 0
+	}
+	return max(c.Team.Size, 1)
+}
+
+// teamMode is the mode TeamMode reads: single for a neutral player
+// (bytecode.go:2722-2734).
+func (c *Context) teamMode() match.TeamMode {
+	if c.Side < 0 {
+		return match.TeamSingle
+	}
+	return c.Team.Mode
+}
+
+// numPartner is char.go:6179-6184: the other members of a Simul or Tag team,
+// on the field or not, KO or not.
+func (c *Context) numPartner() int {
+	mode := c.teamMode()
+	if mode != match.TeamSimul && mode != match.TeamTag {
+		return 0
+	}
+	return c.Team.Size - 1
+}
+
+// teamLeader is char.go:6423-6428: the fighter's own player number in a
+// Single or Turns team or when neutral, else the leader of its team, the
+// first member of the side.
+// shortcut: the leader a Tag switch designates (changeTagLeader,
+// char.go:6517-6582) is not read yet.
+func (c *Context) teamLeader() int {
+	mode := c.teamMode()
+	if mode == match.TeamSingle || mode == match.TeamTurns {
+		return c.Team.Slot + 1
+	}
+	return c.Team.Slot&1 + 1
+}
+
+// isEnemy is char.go:5506-5526 for a player on side: not a neutral one and
+// not of the fighter's own team.
+func (c *Context) isEnemy(side match.Side) bool {
+	return side >= 0 && side != c.Side
+}
+
+// numEnemy is char.go:6002-6012: the enemies of every team, knocked out or
+// not.
+func (c *Context) numEnemy() int {
+	if len(c.Players) == 0 {
+		if c.P2.Valid {
+			return 1
+		}
+		return 0
+	}
+	n := 0
+	for slot := range c.Players {
+		if c.Players[slot].Valid && c.isEnemy(c.Players[slot].Side) {
+			n++
+		}
+	}
+	return n
+}
+
+// numPlayer is char.go:6027-6040: every player and helper.
+func (c *Context) numPlayer() int {
+	n := 1 + len(c.Helpers)
+	for slot := 0; slot < match.MaxPlayers; slot++ {
+		if other, self, ok := c.rootAt(slot); ok && !self {
+			n += 1 + len(other.Helpers)
+		}
+	}
+	return n
+}
+
+// playerIndex is the index-th character of Ikemen GO's creation order
+// (system.go:1760-1780): the players by slot, then the helpers, ok false past
+// the last. self is true for the fighter's own player.
+// shortcut: the helpers follow the players grouped by player, not in their
+// global creation order across players, which is not tracked.
+func (c *Context) playerIndex(index int) (snapshot Opponent, self, ok bool) {
+	if index < 0 {
+		return Opponent{}, false, false
+	}
+	for slot := 0; slot < match.MaxPlayers; slot++ {
+		snapshot, self, ok = c.rootAt(slot)
+		if !ok {
+			continue
+		}
+		if index == 0 {
+			return snapshot, self, true
+		}
+		index--
+	}
+	for slot := 0; slot < match.MaxPlayers; slot++ {
+		other, self, ok := c.rootAt(slot)
+		if !ok {
+			continue
+		}
+		helpers := other.Helpers
+		if self {
+			helpers = c.Helpers
+		}
+		if index < len(helpers) {
+			return helpers[index], false, true
+		}
+		index -= len(helpers)
+	}
+	return Opponent{}, false, false
+}
+
+// maxPartnerIndex is the last partner(n) there is: Ikemen GO's table holds
+// four players per side and one is the fighter's own (char.go:5385).
+const maxPartnerIndex = 4
+
+// partner is partner(n) (char.go:5384-5411): n counts from 0 over the other
+// roots of the fighter's own player-number side, in member order, whatever
+// their state; none for an empty slot or a neutral player.
+func (c *Context) partner(n int) (Opponent, bool) {
+	n = max(n, 0)
+	if n > maxPartnerIndex {
+		return Opponent{}, false
+	}
+	self := c.selfSlot()
+	slot := self&1 + n<<1
+	switch {
+	case n == self>>1:
+		slot = self + 2
+	case n > self>>1:
+		slot += 2
+	}
+	other, isSelf, ok := c.rootAt(slot)
+	if !ok || isSelf || other.Side < 0 {
+		return Opponent{}, false
+	}
+	return other, true
+}
+
+// sortedEnemies is the slots of the enemies in the order of the nearest-enemy
+// lists (enemyNear, char.go:15015-15080): the root players by distance along
+// the fighter's facing, ties to the lower slot (the lower player id). The p2
+// list (p2list, true for P2 and the P4, P6 and P8 triggers) puts an enemy
+// behind the fighter 30 farther and leaves out the knocked out ones; the
+// other list (enemyNear(n)) keeps every root player. It returns the slots
+// and how many.
+func (c *Context) sortedEnemies(p2list bool) (slots [match.MaxPlayers]int, count int) {
+	var dists [match.MaxPlayers]float64
+	for slot := 0; slot < match.MaxPlayers; slot++ {
+		other, self, ok := c.rootAt(slot)
+		if !ok || self || !c.isEnemy(other.Side) {
+			continue
+		}
+		if p2list && other.StateNo == knockedOutState {
+			continue
+		}
+		dist := (other.Position.X - c.Position.X) * facingSign(c.Facing)
+		if p2list && dist < 0 {
+			dist -= 30
+		}
+		dist = math.Abs(dist)
+		at := count
+		for at > 0 && dists[at-1] > dist {
+			slots[at], dists[at] = slots[at-1], dists[at-1]
+			at--
+		}
+		slots[at], dists[at] = slot, dist
+		count++
+	}
+	return slots, count
+}
+
+// nthEnemy is enemy(n) (char.go:5428-5449): the n-th enemy in player-number
+// order; none for a negative n.
+func (c *Context) nthEnemy(n int) (Opponent, bool) {
+	if n < 0 {
+		return Opponent{}, false
+	}
+	for slot := 0; slot < match.MaxPlayers; slot++ {
+		other, self, ok := c.rootAt(slot)
+		if !ok || self || !c.isEnemy(other.Side) {
+			continue
+		}
+		if n == 0 {
+			return other, true
+		}
+		n--
+	}
+	return Opponent{}, false
+}
+
+// nthNearest is the n-th enemy of the nearest-enemy list, enemyNear(n)
+// (char.go:5451-5462) or, with p2list, the one P2, P4, P6 and P8 read.
+func (c *Context) nthNearest(n int, p2list bool) (Opponent, bool) {
+	if n < 0 {
+		return Opponent{}, false
+	}
+	slots, count := c.sortedEnemies(p2list)
+	if n >= count {
+		return Opponent{}, false
+	}
+	other, _, _ := c.rootAt(slots[n])
+	return other, true
+}
+
+// evalPlayerExists is PlayerIDExist(id) (system.go:1752-1758), PlayerNoExist(n)
+// (system.go:1805-1813) and PlayerIndexExist(i) (system.go:1785-1791).
+// shortcut: helpers have no id of their own yet, so PlayerIDExist knows only
+// the players.
+func evalPlayerExists(n callNode, ctx *Context) (Value, bool, error) {
+	if len(n.args) != 1 {
+		return Value{}, true, fmt.Errorf("evaluator: %s() expects 1 argument, got %d", n.name, len(n.args))
+	}
+	arg, err := evalNode(n.args[0], ctx)
+	if err != nil {
+		return Value{}, true, err
+	}
+	switch n.name {
+	case "playeridexist":
+		_, found := slotOfID(arg.Int(), ctx.presentSlots())
+		return boolValue(found), true, nil
+	case "playernoexist":
+		_, _, found := ctx.rootAt(arg.Int() - 1)
+		return boolValue(found), true, nil
+	}
+	_, _, found := ctx.playerIndex(arg.Int())
+	return boolValue(found), true, nil
+}
+
+// teamModes are the words the TeamMode trigger is compared to
+// (system.go:218-231).
+var teamModes = map[string]match.TeamMode{
+	"single": match.TeamSingle, "simul": match.TeamSimul, "turns": match.TeamTurns, "tag": match.TeamTag,
+}
+
+// nthPlayerName is the player the P3 to P8 name triggers read
+// (bytecode.go:3115-3150): P3, P5 and P7 are the partners 0 to 2, P4, P6 and
+// P8 the 2nd to 4th of the p2 list.
+func nthPlayerName(trigger string, ctx *Context) (Opponent, bool) {
+	switch trigger {
+	case "p3name":
+		return ctx.partner(0)
+	case "p5name":
+		return ctx.partner(1)
+	case "p7name":
+		return ctx.partner(2)
+	case "p4name":
+		return ctx.nthNearest(1, true)
+	case "p6name":
+		return ctx.nthNearest(2, true)
+	}
+	return ctx.nthNearest(3, true)
+}
+
+// MaxLife is the fighter's life max: the match's (LifeMax) when the engine
+// gives one, else its [Data] life constant (1000 by default).
+func (c *Context) MaxLife() int {
+	if c.LifeMax > 0 {
+		return c.LifeMax
+	}
+	return constOr(c, "data.life", 1000)
+}

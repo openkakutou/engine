@@ -57,6 +57,7 @@ func tickHelpers(state *match.TeamState, rt *FighterRuntime, prog FighterProgram
 			h.Context.Parent = snapshotOf(parent.Context.FighterState, &parent.Context)
 		}
 		h.Context.Helpers = rt.Context.Helpers
+		h.Context.Team, h.Context.Players = rt.Context.Team, rt.Context.Players
 		h.Context.RoundState, h.Context.RoundEnd = rt.Context.RoundState, rt.Context.RoundEnd
 		// A helper with keyctrl reads the player's input, so its commands are
 		// the player's (char.go:5672); the others read none.
@@ -170,9 +171,13 @@ func helperSnapshots(dst []evaluator.Opponent, helpers []Helper) []evaluator.Opp
 func hitWithHelpers(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, defClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
 	rt := &runtimes[attacker]
 	defender := &runtimes[defenderSlot].Context
+	bit := uint8(1) << defenderSlot
 	for i := range rt.Helpers {
 		h := &rt.Helpers[i]
-		if !hitDefReady(&h.FighterRuntime) {
+		if !hitDefReady(&h.FighterRuntime) || h.HitDefHits&bit != 0 {
+			continue
+		}
+		if !affectsSide(h.HitDef, h.HitDefSide, state.Fighters[defenderSlot].Side) {
 			continue
 		}
 		if !hitBoxesTouch(h.Context.Position, h.Context.Facing, h.Frame.Clsn1, defender, defClsn2) {
@@ -182,10 +187,10 @@ func hitWithHelpers(state *match.TeamState, programs *[match.MaxPlayers]FighterP
 			continue
 		}
 		hit, guarded, params := strike(state, runtimes, attacker, defenderSlot, h.HitDef, &h.Context, cfg, hitSounds)
-		h.HitDefHit = hit.Hit
 		if !hit.Hit {
 			continue
 		}
+		h.HitDefHits = spendHitDef(h.HitDef, h.HitDefHits, bit)
 		return applyHitReaction(programs, runtimes, striker{slot: attacker, rt: &h.FighterRuntime}, defenderSlot, params, hit, guarded)
 	}
 	return nil

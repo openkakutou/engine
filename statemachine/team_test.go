@@ -1,0 +1,106 @@
+package statemachine
+
+import (
+	"testing"
+
+	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
+)
+
+// bytecode.go:8262-8270, 9559-9565, 15905-15915: 0 is neutral (-1), 1 and 2
+// the teams (0 and 1), anything else no side.
+func TestTeamSideParam_MapsZeroToTwoOntoNeutralAndTheTeams(t *testing.T) {
+	cases := []struct {
+		raw   string
+		side  match.Side
+		valid bool
+	}{
+		{"0", -1, true}, {"1", match.SideP1, true}, {"2", match.SideP2, true},
+		{"3", 0, false}, {"-1", 0, false}, {"1 + 1", match.SideP2, true},
+	}
+	for _, tc := range cases {
+		ctx := evaluator.Context{}
+		side, valid, err := TeamSideParam(tc.raw, &ctx)
+		if err != nil || side != tc.side || valid != tc.valid {
+			t.Errorf("TeamSideParam(%q) = %v, %v, %v, want %v, %v", tc.raw, side, valid, err, tc.side, tc.valid)
+		}
+	}
+	if _, _, err := TeamSideParam("nosuchtrigger", &evaluator.Context{}); err == nil {
+		t.Error("TeamSideParam of an unknown trigger returned no error")
+	}
+}
+
+func TestModifyPlayer_TeamSide_ChangesTheFightersSideAndIgnoresOtherNumbers(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want match.Side
+	}{{"2", match.SideP2}, {"0", -1}, {"1", match.SideP1}, {"3", match.SideP1}, {"-1", match.SideP1}} {
+		ctx := evaluator.Context{}
+		run(t, &ctx, "ModifyPlayer", map[string]string{"teamside": tc.raw})
+		if ctx.Side != tc.want {
+			t.Errorf("ModifyPlayer teamside = %s: Side %v, want %v", tc.raw, ctx.Side, tc.want)
+		}
+	}
+	ctx := evaluator.Context{FighterState: match.FighterState{Side: match.SideP2}}
+	run(t, &ctx, "ModifyPlayer", map[string]string{})
+	if ctx.Side != match.SideP2 {
+		t.Errorf("ModifyPlayer without teamside changed the side to %v", ctx.Side)
+	}
+}
+
+func TestGetHitVarSet_TeamSide_IsReadBackByGetHitVar(t *testing.T) {
+	ctx := evaluator.Context{}
+	read := func() float64 {
+		v, err := evaluator.Evaluate("GetHitVar(teamside)", ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Float()
+	}
+	if got := read(); got != -1 {
+		t.Errorf("GetHitVar(teamside) before any hit = %v, want -1 (ghv.teamside -2, char.go:1224)", got)
+	}
+	run(t, &ctx, "GetHitVarSet", map[string]string{"teamside": "2"})
+	if got := read(); got != 2 {
+		t.Errorf("GetHitVar(teamside) after GetHitVarSet teamside = 2: %v, want 2", got)
+	}
+	run(t, &ctx, "GetHitVarSet", map[string]string{"teamside": "0"})
+	if got := read(); got != 0 {
+		t.Errorf("GetHitVar(teamside) after GetHitVarSet teamside = 0: %v, want 0", got)
+	}
+}
+
+func TestProjectile_TeamSide_IsTheThrowersUnlessGiven(t *testing.T) {
+	for _, tc := range []struct {
+		params map[string]string
+		want   match.Side
+	}{
+		{map[string]string{}, match.SideP2},
+		{map[string]string{"teamside": "1"}, match.SideP1},
+		{map[string]string{"teamside": "0"}, -1},
+		{map[string]string{"teamside": "5"}, match.SideP2},
+	} {
+		ctx := evaluator.Context{FighterState: match.FighterState{Side: match.SideP2}}
+		tc.params["projanim"] = "100"
+		run(t, &ctx, "Projectile", tc.params)
+		if len(ctx.NewProjectiles) != 1 || ctx.NewProjectiles[0].TeamSide != tc.want {
+			t.Errorf("Projectile %v: spawns %+v, want one with TeamSide %v", tc.params, ctx.NewProjectiles, tc.want)
+		}
+	}
+}
+
+// The life max the match gives (system.go:4342-4398) caps LifeAdd and LifeSet
+// in place of the character's [Data] life.
+func TestLifeSet_WithAMatchLifeMax_StopsThere(t *testing.T) {
+	ctx := evaluator.Context{LifeMax: 750}
+	ctx.Health = 100
+	run(t, &ctx, "LifeSet", map[string]string{"value": "5000"})
+	if ctx.Health != 750 {
+		t.Errorf("Health = %d, want 750", ctx.Health)
+	}
+	ctx.Health = 700
+	run(t, &ctx, "LifeAdd", map[string]string{"value": "500"})
+	if ctx.Health != 750 {
+		t.Errorf("Health after LifeAdd = %d, want 750", ctx.Health)
+	}
+}

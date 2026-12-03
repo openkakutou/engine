@@ -64,6 +64,9 @@ type Opponent struct {
 	SysVars [maxSysVars]int
 	// Consts is the opponent's constants, for its size box and Const(...).
 	Consts *Constants
+	// Team is its place in its team (PlayerNo, TeamSize, partner(n) read
+	// through a redirection).
+	Team TeamInfo
 }
 
 // context is the opponent as the Context an expression redirected to it
@@ -102,6 +105,7 @@ func (o *Opponent) context() Context {
 		Vars:             o.Vars,
 		FVars:            o.FVars,
 		SysVars:          o.SysVars,
+		Team:             o.Team,
 	}
 }
 
@@ -112,7 +116,7 @@ func (o *Opponent) context() Context {
 var redirectKinds = map[string]bool{
 	"p2": true, "enemy": true, "enemynear": true, "target": true,
 	"root": true, "parent": true, "helper": true, "playerid": true,
-	"player": true, "partner": true, "stateowner": false,
+	"player": true, "partner": true, "playerindex": true, "stateowner": false,
 }
 
 // IsRedirect reports whether word (any case) is a redirection keyword, which
@@ -151,16 +155,14 @@ func (hitDefAttrNode) isNode() {}
 // does not carry (its commands, its random draws) reads as a fighter with
 // none would, rather than stopping the match.
 func evalRedirect(n redirectNode, ctx *Context) (Value, error) {
-	if n.kind == "playerid" || n.kind == "player" {
+	if n.kind == "playerid" || n.kind == "player" || n.kind == "playerindex" {
 		return evalPlayerRedirect(n, ctx)
 	}
 	target, found, err := redirectTarget(n, ctx)
 	if err != nil || !found {
 		return intValue(0), err
 	}
-	redirected := target.context()
-	// The match's own state reads the same from every fighter.
-	redirected.Round, redirected.GameTime = ctx.Round, ctx.GameTime
+	redirected := redirectedTo(target, ctx)
 	// The fighter's own side (its root, parent or helpers) faces the same
 	// opponent in a one-on-one match.
 	if n.kind == "root" || n.kind == "parent" || n.kind == "helper" {
@@ -169,9 +171,19 @@ func evalRedirect(n redirectNode, ctx *Context) (Value, error) {
 	return evalNode(n.inner, &redirected)
 }
 
-// evalPlayerRedirect is playerid(id), (the players' ids, see "id") and
-// player(n) (player 1 or 2, char.go playerID): the fighter itself or its
-// opponent, nothing for any other.
+// redirectedTo is the Context an expression redirected to target reads:
+// target as the fighter it is, the match's own state, which reads the same
+// from every fighter, and the players, for the redirections it makes in turn.
+func redirectedTo(target Opponent, ctx *Context) Context {
+	redirected := target.context()
+	redirected.Round, redirected.GameTime, redirected.Players = ctx.Round, ctx.GameTime, ctx.Players
+	return redirected
+}
+
+// evalPlayerRedirect is player(n) (the player of that number, char.go:
+// 5496-5503), playerid(id) (system.go:1732-1749) and playerindex(i)
+// (system.go:1760-1780): the fighter itself, its root for a helper, or
+// another player, nothing for any other.
 // shortcut: helpers have no id of their own yet.
 func evalPlayerRedirect(n redirectNode, ctx *Context) (Value, error) {
 	if n.arg == nil {
@@ -181,26 +193,43 @@ func evalPlayerRedirect(n redirectNode, ctx *Context) (Value, error) {
 	if err != nil {
 		return Value{}, err
 	}
-	first := firstPlayerID
-	if n.kind == "player" {
-		first = 1
+	target, self, found := playerRedirectTarget(n.kind, v.Int(), ctx)
+	if !found {
+		return intValue(0), nil
 	}
-	if !ctx.IsHelper && v.Int() == first+int(ctx.Side) {
+	if self && !ctx.IsHelper {
 		return evalNode(n.inner, ctx)
 	}
-	if ctx.P2.Valid && v.Int() == first+int(ctx.P2.Side) {
-		redirected := ctx.P2.context()
-		redirected.Round, redirected.GameTime = ctx.Round, ctx.GameTime
-		return evalNode(n.inner, &redirected)
+	if self {
+		target = ctx.Root
 	}
-	return intValue(0), nil
+	redirected := redirectedTo(target, ctx)
+	return evalNode(n.inner, &redirected)
+}
+
+// playerRedirectTarget is the player a player, playerid or playerindex
+// redirection of value names; self when it is the fighter's own.
+func playerRedirectTarget(kind string, value int, ctx *Context) (target Opponent, self, found bool) {
+	switch kind {
+	case "player":
+		return ctx.rootAt(value - 1)
+	case "playerindex":
+		return ctx.playerIndex(value)
+	}
+	slot, ok := slotOfID(value, ctx.presentSlots())
+	if !ok {
+		return Opponent{}, false, false
+	}
+	return ctx.rootAt(slot)
 }
 
 // redirectTarget is the Opponent a redirection reads, found false when there is
 // none. With one opponent, p2 and enemy(0) and enemyNear(0) are it, enemy(n)
 // and enemyNear(n) for n > 0 do not exist (char.go:5428-5462), and target(id)
-// is it while it is a target (see isTarget). It returns the snapshot by value:
-// a pointer into ctx would make ctx escape to the heap.
+// is it while it is a target (see isTarget); in a team match the enemies and
+// partners come from Players (see Context.nthEnemy, nthNearest, partner). It
+// returns the snapshot by value: a pointer into ctx would make ctx escape to
+// the heap.
 func redirectTarget(n redirectNode, ctx *Context) (target Opponent, found bool, err error) {
 	index := 0
 	if n.arg != nil {
@@ -213,16 +242,27 @@ func redirectTarget(n redirectNode, ctx *Context) (target Opponent, found bool, 
 	switch n.kind {
 	case "p2":
 		found = ctx.P2.Valid
-	case "enemy", "enemynear":
+	case "enemy":
+		if len(ctx.Players) > 0 {
+			target, found = ctx.nthEnemy(index)
+			return target, found, nil
+		}
+		found = ctx.P2.Valid && index == 0
+	case "enemynear":
+		if len(ctx.Players) > 0 {
+			target, found = ctx.nthNearest(index, false)
+			return target, found, nil
+		}
 		found = ctx.P2.Valid && index == 0
 	case "target":
 		if n.arg == nil {
 			index = -1
 		}
-		found = isTarget(ctx, index)
+		target, found = ctx.target(index)
+		return target, found, nil
 	case "partner":
-		// A one-on-one fighter has no partner (char.go partner).
-		return Opponent{}, false, nil
+		target, found = ctx.partner(index)
+		return target, found, nil
 	case "parent":
 		return ctx.Parent, ctx.Parent.Valid, nil
 	case "root":
@@ -240,15 +280,22 @@ func redirectTarget(n redirectNode, ctx *Context) (target Opponent, found bool, 
 	return ctx.P2, found, nil
 }
 
-// isTarget reports that the opponent is the fighter's target: it has hit it and
-// the opponent is still in a hit state, the only way Ikemen GO keeps a target
-// (char.go:10387-10404); and, when id is not negative, that its last hit carried
-// that HitDef id (char.go:6211-6224).
-func isTarget(ctx *Context, id int) bool {
-	if !ctx.HasTarget || !ctx.P2.Valid || ctx.P2.MoveType != 'H' {
-		return false
+// target is the fighter's target when it has hit it and the enemy is still in
+// a hit state, the only way Ikemen GO keeps a target (char.go:10387-10404);
+// and, when id is not negative, when its last hit carried that HitDef id
+// (char.go:6211-6224). In a one-on-one match the target is the opponent.
+func (c *Context) target(id int) (Opponent, bool) {
+	if !c.HasTarget {
+		return Opponent{}, false
 	}
-	return id < 0 || ctx.P2.GetHit.HitID == id
+	target := c.P2
+	if len(c.Players) > 0 {
+		target = c.Players[c.TargetSlot]
+	}
+	if !target.Valid || target.MoveType != 'H' {
+		return Opponent{}, false
+	}
+	return target, id < 0 || target.GetHit.HitID == id
 }
 
 // facingSign is the multiplier of a facing-relative X: 1 facing right, -1 left.

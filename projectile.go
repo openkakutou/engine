@@ -53,7 +53,10 @@ type Projectile struct {
 	KeepsOnHit                      bool
 	Velocity, Accel, VelMul, RemVel [2]float64
 	HitDef                          cns.Controller
-	contact                         bool
+	// Side is the projectile's teamside, its thrower's unless the Projectile
+	// gave one.
+	Side    match.Side
+	contact bool
 }
 
 // spawnProjectiles turns the Projectile controllers the thrower (the player
@@ -70,7 +73,7 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 			RemoveTime: s.RemoveTime, HitAnim: s.HitAnim, RemAnim: s.RemAnim, CancelAnim: s.CancelAnim,
 			Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
 			Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
-			HitDef: cns.Controller{Type: "HitDef", Parameters: s.HitDef},
+			HitDef: cns.Controller{Type: "HitDef", Parameters: s.HitDef}, Side: s.TeamSide,
 		})
 	}
 	thrower.NewProjectiles = nil
@@ -203,6 +206,9 @@ func hitWithProjectiles(state *match.TeamState, programs *[match.MaxPlayers]Figh
 		}
 		attr, err := evaluator.ParseAttr(p.HitDef.Parameters["attr"], true)
 		if err != nil || !evaluator.HittableBy(defender.HitBy, attr) {
+			continue
+		}
+		if !affectsSide(p.HitDef, p.Side, state.Fighters[defenderSlot].Side) {
 			continue
 		}
 		from := rt.Context
@@ -340,7 +346,7 @@ func hitTmp(c *evaluator.Context) int {
 // which its owner's ProjCancelTime reads. A player's projectiles never trade
 // with each other, nor one with a negative id.
 // shortcut: the surviving projectile's hit pause and the team checks of
-// affectteam are not applied.
+// affectteam are not applied; only enemies trade.
 func tradeProjectiles(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slotA, slotB, tick int) {
 	a, b := &runtimes[slotA], &runtimes[slotB]
 	if len(a.Projectiles) == 0 || len(b.Projectiles) == 0 {

@@ -22,9 +22,15 @@ import (
 // Ikemen GO pushes only when the Clsn2 boxes overlap too (char.go:14641-14645).
 var pushBody = air.Frame{Clsn2: []air.ClsnBox{{Left: -20, Top: -60, Right: 20, Bottom: 0}}}
 
+// pushCtx is a fighter on P1's side when it faces right, P2's when it faces
+// left: the pairs below are enemies unless a test says otherwise.
 func pushCtx(x, y float64, facing match.Facing, stateType byte) evaluator.Context {
+	side := match.SideP1
+	if facing == match.FacingLeft {
+		side = match.SideP2
+	}
 	return evaluator.Context{
-		FighterState: match.FighterState{Position: match.Position{X: x, Y: y}, Facing: facing, Health: 1000},
+		FighterState: match.FighterState{Side: side, Position: match.Position{X: x, Y: y}, Facing: facing, Health: 1000},
 		StateType:    stateType, MoveType: 'I', PlayerPush: true, PushAffectTeam: 1,
 	}
 }
@@ -212,4 +218,37 @@ func withoutPush(states map[int]cns.StateDef) {
 		def.Controllers = append([]cns.Controller{off}, def.Controllers...)
 		states[n] = def
 	}
+}
+
+// Partners are skipped only if both push enemies only (affectteam 1, the
+// default; char.go:14570-14574): one asking for both (0) or its own team
+// (-1) is enough.
+func TestPushFighters_Partners_PushOnlyIfOneAffectsItsTeam(t *testing.T) {
+	cases := []struct {
+		name         string
+		affectA, aff int
+		want1, want2 float64
+	}{
+		{"both enemies only", 1, 1, 0, 20},
+		{"one both", 0, 1, -6, 26},
+		{"one friends only", 1, -1, -6, 26},
+		{"both friends only", -1, -1, -6, 26},
+	}
+	for _, tc := range cases {
+		a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingRight, 'S')
+		a.PushAffectTeam, b.PushAffectTeam = tc.affectA, tc.aff
+		p1, p2 := runPush(a, b, testBounds())
+		if !approx(p1, tc.want1) || !approx(p2, tc.want2) {
+			t.Errorf("%s: X after push = %v, %v, want %v, %v", tc.name, p1, p2, tc.want1, tc.want2)
+		}
+	}
+}
+
+// Enemies are skipped when either pushes its own team only, whatever the
+// other asks (char.go:14575-14580).
+func TestPushFighters_EnemiesWhereOneAsksForBoth_StillPush(t *testing.T) {
+	a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S')
+	a.PushAffectTeam = 0
+	p1, p2 := runPush(a, b, testBounds())
+	wantXs(t, p1, p2, -6, 26)
 }

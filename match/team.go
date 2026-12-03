@@ -48,6 +48,16 @@ func (t Team) alone() bool {
 	return t.Mode == TeamSingle || (t.Mode != TeamTurns && t.Size == 1)
 }
 
+// Effective is the mode the side fights in as the TeamMode trigger reads it:
+// Single for a Simul or Tag side of one fighter (setTeamMode,
+// script.go:6894-6906), else its own.
+func (t Team) Effective() TeamMode {
+	if t.alone() {
+		return TeamSingle
+	}
+	return t.Mode
+}
+
 func (t Team) validate() error {
 	switch t.Mode {
 	case TeamSingle:

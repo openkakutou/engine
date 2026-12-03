@@ -91,7 +91,7 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 	case "matchno":
 		return intValue(1), true, nil
 	case "lifemax":
-		return intValue(float64(constOr(ctx, "data.life", 1000))), true, nil
+		return intValue(float64(ctx.MaxLife())), true, nil
 	case "powermax":
 		return intValue(float64(ctx.PowerMax())), true, nil
 	case "camerazoom":
@@ -118,16 +118,27 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		// helper is on its player's.
 		return intValue(float64(int(ctx.Side) + 1)), true, nil
 	case "numpartner":
-		// bytecode.go OC_numpartner: a one-on-one match has no partner.
-		return intValue(0), true, nil
+		return intValue(float64(ctx.numPartner())), true, nil // bytecode.go:2661-2662
+	case "teamsize":
+		return intValue(float64(ctx.teamSize())), true, nil // bytecode.go:3940-3941
+	case "teamleader":
+		return intValue(float64(ctx.teamLeader())), true, nil // bytecode.go:3938-3939
+	case "memberno":
+		// bytecode.go:3883-3884: the slot of the member in its team.
+		return intValue(float64(ctx.Team.Slot>>1 + 1)), true, nil
+	case "playerno":
+		return intValue(float64(ctx.Team.Slot + 1)), true, nil // bytecode.go:3902-3903
+	case "numplayer":
+		return intValue(float64(ctx.numPlayer())), true, nil
 	case "numproj":
 		// char.go:6186-6191 counts live projectiles.
 		return intValue(float64(ctx.NumProjectiles)), true, nil
 	case "hitpausetime":
 		return intValue(float64(ctx.HitPauseTime)), true, nil // bytecode.go:2615-2616
 	case "id":
-		// The players' IDs start at HelperMax, 56 (system.go:2277-2325).
-		return intValue(float64(firstPlayerID + int(ctx.Side))), true, nil
+		// The players' IDs start at HelperMax, 56, odd player numbers first
+		// (initPlayerID, system.go:2235-2262).
+		return intValue(float64(ctx.playerID())), true, nil
 	case "standby":
 		// bytecode.go:3936-3937 reads SCF_standby, which only Tag mode sets
 		// (bytecode.go:5888-5894); a one-on-one fighter is never on standby.
@@ -160,11 +171,7 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 	case "p2life":
 		return opponentInt(ctx, float64(ctx.P2.Health)), true, nil
 	case "numenemy":
-		// char.go:6002-6014: the enemies of a one-on-one match are the opponent.
-		if ctx.P2.Valid {
-			return intValue(1), true, nil
-		}
-		return intValue(0), true, nil
+		return intValue(float64(ctx.numEnemy())), true, nil // char.go:6002-6012
 	case "numtarget":
 		return numTarget(ctx, -1), true, nil
 	case "movecontact":
@@ -210,7 +217,7 @@ func opponentInt(ctx *Context, v float64) Value {
 // numTarget is Char.numTarget (char.go:6211): 1 while the opponent is the
 // fighter's target (and carries HitDef id when id is not negative), else 0.
 func numTarget(ctx *Context, id int) Value {
-	if isTarget(ctx, id) {
+	if _, ok := ctx.target(id); ok {
 		return intValue(1)
 	}
 	return intValue(0)
@@ -342,17 +349,8 @@ func evalFighterCall(n callNode, ctx *Context) (v Value, ok bool, err error) {
 			}
 		}
 		return intValue(float64(count)), true, nil
-	case "playeridexist":
-		// The players' ids (see "id"). shortcut: helpers have no id of their
-		// own yet, so only the players exist.
-		if len(n.args) != 1 {
-			return Value{}, true, fmt.Errorf("evaluator: playeridexist() expects 1 argument, got %d", len(n.args))
-		}
-		id, err := evalNode(n.args[0], ctx)
-		if err != nil {
-			return Value{}, true, err
-		}
-		return boolValue(id.Int() == firstPlayerID || id.Int() == firstPlayerID+1), true, nil
+	case "playeridexist", "playernoexist", "playerindexexist":
+		return evalPlayerExists(n, ctx)
 	case "stagevar":
 		// compiler.go:4044-4100. shortcut: the engine does not know the
 		// stage's info or bounds here: a number reads 0 and a name "" (see
@@ -653,7 +651,7 @@ func roundEndTrigger(name string, ctx *Context) bool {
 	case "wintime", "losetime":
 		return won && !end.KO
 	case "winperfect":
-		return won && ctx.Health >= constOr(ctx, "data.life", 1000)
+		return won && ctx.Health >= ctx.MaxLife()
 	}
 	return won
 }

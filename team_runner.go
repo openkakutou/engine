@@ -61,11 +61,24 @@ func NewTeamRunner(sides [2]TeamSetup, options match.TeamOptions, roundTimer int
 }
 
 // NextRound starts the next round: every member back at its starting state
-// with its life at its max (system.go:4460-4479), a fresh clock and the
-// random seed where the last round left it.
-// shortcut: Power starts again at 0 as a one-on-one round does (decision 015).
+// with its life at its max (system.go:4460-4479), a fresh clock, the random
+// seed where the last round left it and each member's power as the last round
+// left it: only round 1 starts the power from 0 (system.go:4425-4435).
 func (r *TeamRunner) NextRound() error {
-	return r.start(r.Match.State.Round+1, r.Match.State.RandSeed)
+	var power [match.MaxPlayers]int
+	for slot := range power {
+		power[slot] = r.Match.State.Fighters[slot].Power
+	}
+	if err := r.start(r.Match.State.Round+1, r.Match.State.RandSeed); err != nil {
+		return err
+	}
+	for slot := range power {
+		if r.Match.State.IsPresent(slot) {
+			r.Match.State.Fighters[slot].Power = power[slot]
+			r.Match.Runtimes[slot].Context.Power = power[slot]
+		}
+	}
+	return nil
 }
 
 func (r *TeamRunner) start(roundNo int, seed int32) error {

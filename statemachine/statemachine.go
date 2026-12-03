@@ -63,6 +63,8 @@ const (
 	ControllerTypeGravity      = "Gravity"
 	ControllerTypeNull         = "Null"
 	ControllerTypePlayerPush   = "PlayerPush"
+	ControllerTypeModifyPlayer = "ModifyPlayer"
+	ControllerTypeGetHitVarSet = "GetHitVarSet"
 )
 
 // DefaultMaxPower is the power cap of a fighter with no [Data] power, kept

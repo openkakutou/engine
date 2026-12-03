@@ -21,7 +21,7 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	rt := &runtimes[reverser]
 	att := &runtimes[attacker]
 	rev := &rt.Context
-	if rev.ReversalAttr == 0 || !hitDefReady(att) || !evaluator.ReversalMatches(rev.ReversalAttr, att.Context.HitDefAttr) {
+	if rev.ReversalAttr == 0 || !hitDefReady(att) || att.HitDefHits&(1<<reverser) != 0 || !evaluator.ReversalMatches(rev.ReversalAttr, att.Context.HitDefAttr) {
 		return nil
 	}
 	if !hitdetect.BoxesOverlap(rev.Position, rev.Facing, frames[reverser].Clsn1, att.Context.Position, att.Context.Facing, frames[attacker].Clsn1) {
@@ -30,7 +30,7 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	hitDef := resolveHitDef(cns.Controller{Type: "ReversalDef", Parameters: rev.Reversal}, rev)
 	params := combat.ParseHitDef(hitDef.Parameters)
 	rev.ReversalAttr, rev.Reversal = 0, nil
-	att.HitDefHit = true
+	att.HitDefHits = allSlots
 	att.Context.MoveReversedTime = 1
 	rev.HasTarget = true
 	rt.targetSlot = attacker

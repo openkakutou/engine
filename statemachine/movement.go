@@ -383,9 +383,13 @@ func clampHealth(health int, ctx *evaluator.Context) int {
 	return min(max(health, 0), MaxHealth(ctx))
 }
 
-// MaxHealth is the fighter's life, its [Data] life constant (1000 by
+// MaxHealth is the fighter's life: its life max in the match when the engine
+// gives one (Context.LifeMax), else its [Data] life constant (1000 by
 // default).
 func MaxHealth(ctx *evaluator.Context) int {
+	if ctx.LifeMax > 0 {
+		return ctx.LifeMax
+	}
 	return ctx.Consts.Lookup("data.life").Int()
 }
 

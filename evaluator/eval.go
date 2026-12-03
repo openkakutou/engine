@@ -303,11 +303,10 @@ func evalNode(n node, ctx *Context) (Value, error) {
 		return evalOldTime(tn, ctx)
 
 	case teamModeNode:
-		// A one-on-one match is single (compiler.go:4229-4255); an unknown
-		// mode is false.
-		single := tn.mode == "single"
-		known := single || tn.mode == "simul" || tn.mode == "turns" || tn.mode == "tag"
-		return boolValue(known && single != tn.not), nil
+		// bytecode.go:2722-2734, compiler.go:4229-4255; an unknown mode is
+		// false.
+		mode, known := teamModes[tn.mode]
+		return boolValue(known && (mode == ctx.teamMode()) != tn.not), nil
 
 	case intervalNode:
 		return evalInterval(tn, ctx)
@@ -523,6 +522,8 @@ func evalGetHitVar(n callNode, ctx *Context) (Value, error) {
 		return intValue(float64(g.DownRecoverTime)), nil
 	case "hitid", "chainid":
 		return intValue(float64(g.HitID)), nil
+	case "teamside":
+		return intValue(float64(g.TeamSide - 1)), nil
 	case "guarded":
 		return boolValue(g.Guarded), nil
 	case "isbound":
@@ -953,7 +954,10 @@ func arithResult(left, right Value, result float64) Value {
 
 // nameTriggers are the triggers that read a character's name as a string
 // (compiler.go:3396-3413): only compared to a quoted name.
-var nameTriggers = map[string]bool{"name": true, "p1name": true, "p2name": true, "p3name": true, "p4name": true, "authorname": true}
+var nameTriggers = map[string]bool{
+	"name": true, "p1name": true, "p2name": true, "p3name": true, "p4name": true,
+	"p5name": true, "p6name": true, "p7name": true, "p8name": true, "authorname": true,
+}
 
 // nameComparison recognizes "Name = \"text\"" (or !=, either operand order)
 // for the name triggers, also redirected ("enemy,name = \"text\""), then
@@ -1004,7 +1008,7 @@ func evalNameComparison(name, text string, redirect *redirectNode, not bool, ctx
 	if err != nil || !found {
 		return boolValue(false), err
 	}
-	redirected := target.context()
+	redirected := redirectedTo(target, ctx)
 	return boolValue(compareName(name, text, not, &redirected)), nil
 }
 
@@ -1022,8 +1026,12 @@ func compareName(name, text string, not bool, ctx *Context) bool {
 			return false
 		}
 		value = ctx.P2.Name
-	case "p3name", "p4name":
-		return false // a one-on-one match has no partners
+	case "p3name", "p4name", "p5name", "p6name", "p7name", "p8name":
+		other, found := nthPlayerName(name, ctx)
+		if !found {
+			return false
+		}
+		value = other.Name
 	}
 	return strings.EqualFold(value, text) != not
 }

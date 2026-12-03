@@ -78,7 +78,7 @@ func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	// The defence rises for every enemy already being hit (char.go:9430-9440:
 	// every fighter of another team).
 	for other := 0; other < match.MaxPlayers; other++ {
-		if !state.IsPresent(other) || match.SideOfSlot(other) == match.SideOfSlot(slot) {
+		if !state.IsPresent(other) || !isEnemy(state, slot, other) {
 			continue
 		}
 		opponent := &runtimes[other].Context

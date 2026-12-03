@@ -1,6 +1,8 @@
 package statemachine
 
 import (
+	"fmt"
+
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 )
@@ -71,6 +73,16 @@ func applyProjectile(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Cont
 	for k, v := range ctrl.Parameters {
 		if !projectileKeys[k] {
 			s.HitDef[k] = v
+		}
+	}
+	s.TeamSide = ctx.Side
+	if raw, ok := ctrl.Parameters["teamside"]; ok {
+		side, valid, err := TeamSideParam(raw, &ctx)
+		if err != nil {
+			return ctx, fmt.Errorf("%s teamside %q: %w", ctrl.Type, raw, err)
+		}
+		if valid {
+			s.TeamSide = side
 		}
 	}
 	if !hasRemAnim {

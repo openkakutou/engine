@@ -1,5 +1,7 @@
 package evaluator
 
+import "github.com/openkakutou/engine/v2/match"
+
 // ProjectileSpawn is a Projectile controller that ran: what the engine needs
 // to create the projectile, its numbers evaluated when the controller ran
 // (Ikemen GO projectileSub, compiler_functions.go:2404-2585). Velocities and
@@ -19,6 +21,9 @@ type ProjectileSpawn struct {
 	Offset                          [2]float64
 	// HitDef is the projectile's HitDef parameters, as written.
 	HitDef map[string]string
+	// TeamSide is the projectile's teamside: its thrower's side unless the
+	// controller gives one (bytecode.go:9559-9565).
+	TeamSide match.Side
 }
 
 // ProjContact is when a player's projectiles with ID last hit and were last
