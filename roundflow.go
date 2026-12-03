@@ -14,10 +14,10 @@ const roundStartState = 5900
 // fight) without one.
 func setRoundProgress(ctx *evaluator.Context, p *RoundProgress) {
 	if p == nil {
-		ctx.RoundState, ctx.RoundEnd = 2, evaluator.RoundEnd{}
+		ctx.RoundState, ctx.RoundEnd, ctx.RoundTimerMax = 2, evaluator.RoundEnd{}, 0
 		return
 	}
-	ctx.RoundState = p.State
+	ctx.RoundState, ctx.RoundTimerMax = p.State, p.TimerMax
 	ctx.RoundEnd = evaluator.RoundEnd{MatchOver: p.MatchOver}
 	switch p.Result.Outcome {
 	case round.OutcomeKO:

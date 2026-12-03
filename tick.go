@@ -100,11 +100,11 @@ type StateFile struct {
 // skips a state already declared (:7538-7539, and in stateCompileZSS for a
 // non-negative state: `if _, ok := states[c.stateNo]; !ok || c.stateNo < 0`).
 //
-// shortcut: Ikemen GO appends a negative state defined in several .zss files
-// (:8466-8467); here the first file's negative state wins, as the conformance
-// harness already does for .cns. Upgrade when a real character splits -1 or
-// -3 across files and the later part matters (kfm_zss's AI.zss -1, the AI
-// code, is dropped).
+// A negative state a .zss file defines keeps the controllers of every file
+// that defines it, in file order, and runs them one after the other (:8466-
+// 8467); a negative .cns state follows the rule above.
+// shortcut: Ikemen GO also appends a negative .cns state for a character
+// flagged ikemenversion; here a later one is dropped.
 func NewFighterProgramFromFiles(files []StateFile, animations []air.Animation, commands cmd.CommandFile) FighterProgram {
 	return newFighterProgramFromFiles(files, animations, commands, nil)
 }
@@ -205,34 +205,50 @@ type stateStep struct {
 // step runs the controllers of state number against ctx -- the .cns
 // StateDef or the .zss Statedef block, whichever the program defines --
 // outside a hit pause, or, when frozen, only what ignorehitpause lets run.
+// A negative state a .cns file and a later .zss file both define runs the
+// .cns controllers, then the .zss ones unless they changed the state
+// (Ikemen GO appends the .zss file's, compiler.go:8466-8467).
 func (p FighterProgram) step(ctx evaluator.Context, number int, frozen bool) (stateStep, error) {
 	// The four calls are written out, not picked through a function
 	// variable: an indirect call makes p.hasState escape, one allocation per
 	// call (decision 009's discipline).
 	if _, ok := p.States[number]; ok {
-		var r statemachine.Result
-		var err error
-		if frozen {
-			r, err = statemachine.StepStateDuringHitPauseWith(ctx, number, p.States, p.hasState)
-		} else {
-			r, err = statemachine.StepStateWith(ctx, number, p.States, p.hasState)
+		if number < 0 && p.script.Defines(number) {
+			return p.stepAppended(ctx, number, frozen)
 		}
-		out := stateStep{Context: r.Context, Sounds: r.Sounds, Unsupported: r.Unsupported, Warnings: r.Warnings}
-		controllers := p.States[number].Controllers
-		for _, i := range r.Applied {
-			// The last HitDef that ran wins (bytecode.go:8631-8650).
-			if strings.EqualFold(controllers[i].Type, statemachine.ControllerTypeHitDef) {
-				out.HitDef = controllers[i]
-				out.HasHitDef = true
-			}
-		}
-		return out, err
+		return p.stepStates(ctx, number, frozen)
 	}
 	// An empty state has no controllers: it runs as nothing, as in Ikemen GO
 	// (the state is a StateBytecode with no controllers, char.go:6884-6887).
 	if !p.hasState(number) {
 		return stateStep{Context: ctx}, nil
 	}
+	return p.stepScript(ctx, number, frozen)
+}
+
+// stepStates runs state number of the .cns table.
+func (p FighterProgram) stepStates(ctx evaluator.Context, number int, frozen bool) (stateStep, error) {
+	var r statemachine.Result
+	var err error
+	if frozen {
+		r, err = statemachine.StepStateDuringHitPauseWith(ctx, number, p.States, p.hasState)
+	} else {
+		r, err = statemachine.StepStateWith(ctx, number, p.States, p.hasState)
+	}
+	out := stateStep{Context: r.Context, Sounds: r.Sounds, Unsupported: r.Unsupported, Warnings: r.Warnings}
+	controllers := p.States[number].Controllers
+	for _, i := range r.Applied {
+		// The last HitDef that ran wins (bytecode.go:8631-8650).
+		if strings.EqualFold(controllers[i].Type, statemachine.ControllerTypeHitDef) {
+			out.HitDef = controllers[i]
+			out.HasHitDef = true
+		}
+	}
+	return out, err
+}
+
+// stepScript runs state number of the .zss script.
+func (p FighterProgram) stepScript(ctx evaluator.Context, number int, frozen bool) (stateStep, error) {
 	var r zssexec.Result
 	var err error
 	if frozen {
@@ -241,6 +257,35 @@ func (p FighterProgram) step(ctx evaluator.Context, number int, frozen bool) (st
 		r, err = zssexec.StepState(ctx, number, p.script, p.hasState)
 	}
 	return stateStep{Context: r.Context, HasHitDef: r.HasHitDef, HitDef: r.HitDef, Sounds: r.Sounds, Unsupported: r.Unsupported, SkippedCalls: r.SkippedCalls, Warnings: r.Warnings}, err
+}
+
+// stepAppended runs the negative state number defined by both formats: its
+// .cns controllers, then its .zss ones unless the .cns ones changed the state.
+// ctx.StateChanged, which an earlier negative state may have set, is kept.
+func (p FighterProgram) stepAppended(ctx evaluator.Context, number int, frozen bool) (stateStep, error) {
+	changedBefore := ctx.StateChanged
+	ctx.StateChanged = false
+	out, err := p.stepStates(ctx, number, frozen)
+	if err != nil {
+		return stateStep{}, err
+	}
+	if !out.Context.StateChanged {
+		// Cloned: the script step reuses the buffer the .cns step reported in.
+		first := out
+		first.Unsupported = slices.Clone(out.Unsupported)
+		out, err = p.stepScript(first.Context, number, frozen)
+		if err != nil {
+			return stateStep{}, err
+		}
+		out.Sounds = append(first.Sounds, out.Sounds...)
+		out.Warnings = append(first.Warnings, out.Warnings...)
+		out.Unsupported = appendMissing(first.Unsupported, out.Unsupported)
+		if !out.HasHitDef {
+			out.HasHitDef, out.HitDef = first.HasHitDef, first.HitDef
+		}
+	}
+	out.Context.StateChanged = out.Context.StateChanged || changedBefore
+	return out, nil
 }
 
 // NewFighterProgram builds a FighterProgram with its animation lookup
@@ -464,6 +509,9 @@ type RoundProgress struct {
 	State     int
 	Result    round.RoundResult
 	MatchOver bool
+	// TimerMax is the round's timer at its start, in ticks, for the
+	// TimeElapsed and TimeRemaining triggers; 0 reads as an untimed round.
+	TimerMax int
 }
 
 // Tick advances a full simulation tick for both fighters -- the one
@@ -863,12 +911,33 @@ func sharePower(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 // triggers.
 func setTeamPlace(state *match.TeamState, rt *FighterRuntime, slot int) {
 	team := state.Teams[match.SideOfSlot(slot)]
-	rt.Context.Team = evaluator.TeamInfo{Slot: slot, Mode: team.Effective(), Size: team.Size}
+	rt.Context.Team = evaluator.TeamInfo{
+		Slot: slot, Mode: team.Effective(), Size: team.Size,
+		LifeShare:         state.Options.LifeShare,
+		TurnsRecoveryBase: state.Options.TurnsRecoveryBase, TurnsRecoveryBonus: state.Options.TurnsRecoveryBonus,
+	}
+	rt.Context.RoundTimer = state.RoundTimer
+	rt.Context.PauseTime, rt.Context.SuperTime = state.PauseTime, state.SuperTime
+	rt.Context.PauseTrigger = pauseTrigger(state, rt)
 	rt.Context.LifeMax = state.LifeMax[slot]
 	rt.Context.TargetSlot = rt.targetSlot
 	rt.Context.Standby = state.IsStandby(slot)
 	rt.Context.Team.MemberNo = state.MemberNo[slot]
 	rt.Context.Team.Leader = state.Leader[match.SideOfSlot(slot)]
+}
+
+// pauseTrigger is the PauseTime trigger, Ikemen GO's pauseTimeTrigger
+// (char.go:6278-6286): the super pause, else the pause, the fighter is held by,
+// the longer of the two.
+func pauseTrigger(state *match.TeamState, rt *FighterRuntime) int {
+	held := 0
+	if state.SuperTime > 0 && rt.SuperMoveTime <= 0 {
+		held = state.SuperTime
+	}
+	if state.PauseTime > 0 && rt.PauseMoveTime <= 0 && held < state.PauseTime {
+		held = state.PauseTime
+	}
+	return held
 }
 
 // targetSlot is the slot the fighter's Target* controllers act on: the enemy

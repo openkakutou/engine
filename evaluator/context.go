@@ -127,6 +127,15 @@ type Context struct {
 	// tick; RoundEnd is the decided round, for Win, Lose and DrawGame.
 	RoundState int
 	RoundEnd   RoundEnd
+	// RoundTimer is the ticks left on the round's timer and RoundTimerMax its
+	// full length, 0 for an untimed round: the clock TimeRemaining and
+	// TimeElapsed read. PauseTime and SuperTime are the match's pauses, read
+	// by GameVar.
+	RoundTimer, RoundTimerMax int
+	PauseTime, SuperTime      int
+	// PauseTrigger is the PauseTime trigger: the pause the fighter is held
+	// by (char.go:6278-6286), 0 for one that moves through it.
+	PauseTrigger int
 	// HitCount is the hits the fighter's moves landed since it entered a
 	// state without hitcountpersist (HitCount, UniqHitCount).
 	HitCount int

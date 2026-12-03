@@ -9,10 +9,10 @@ import (
 )
 
 func TestUnknownTriggers_UnsupportedGetHitVarVariable_IsUnknownTrigger(t *testing.T) {
-	ctrl := cns.Controller{Type: "ChangeState", Triggers: []string{"GetHitVar(xaccel) > 0 && GetHitVar(hittime) > 0"}}
+	ctrl := cns.Controller{Type: "ChangeState", Triggers: []string{"GetHitVar(zvel) > 0 && GetHitVar(hittime) > 0"}}
 	unknown, unparsable := UnknownTriggers(ctrl)
-	if unparsable || !reflect.DeepEqual(unknown, []string{"gethitvar(xaccel)"}) {
-		t.Errorf("unknown = %v unparsable = %v, want [gethitvar(xaccel)] false", unknown, unparsable)
+	if unparsable || !reflect.DeepEqual(unknown, []string{"gethitvar(zvel)"}) {
+		t.Errorf("unknown = %v unparsable = %v, want [gethitvar(zvel)] false", unknown, unparsable)
 	}
 }
 

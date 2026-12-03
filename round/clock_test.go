@@ -136,3 +136,32 @@ func TestClock_IntroCountsDownToTheFightThenBelowZero(t *testing.T) {
 		t.Errorf("decided intro = %d, want -1", c.Intro())
 	}
 }
+
+// Hold turns the last tick back: a round that would end this tick ends the
+// tick after, however many times it is held (system.go:3545-3547).
+func TestClock_HoldAtTheRoundEnd_DelaysTheEndByOneTickEachTime(t *testing.T) {
+	c := NewClock(DefaultTimings)
+	stepUntil(c, false, false, EventFightStart, 100)
+	end := stepUntil(c, false, true, EventRoundOver, 1000)
+	if end < 0 {
+		t.Fatal("the round never ended")
+	}
+	c = NewClock(DefaultTimings)
+	stepUntil(c, false, false, EventFightStart, 100)
+	ticks := 0
+	held := 0
+	for ticks < 1000 {
+		ticks++
+		if c.Step(false, true, true) != EventRoundOver {
+			continue
+		}
+		if held == 3 {
+			break
+		}
+		c.Hold()
+		held++
+	}
+	if ticks != end+3 {
+		t.Errorf("the round ended after %d ticks held 3 times, want %d (%d unheld plus 3)", ticks, end+3, end)
+	}
+}

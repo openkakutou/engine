@@ -182,7 +182,7 @@ func collectTriggerNames(n node, names *[]TriggerName, seen map[TriggerName]bool
 		add(TriggerName{Name: tn.name})
 	case callNode:
 		add(TriggerName{Name: tn.name, Call: true})
-		if tn.name == "const" || tn.name == "map" || tn.name == "mugenversion" || tn.name == "gameoption" {
+		if tn.name == "const" || tn.name == "map" || tn.name == "mugenversion" || tn.name == "gameoption" || tn.name == "gamevar" {
 			return // its argument is a name, not a trigger
 		}
 		if tn.name == "gethitvar" {
@@ -353,6 +353,10 @@ func evalIdentifier(name string, ctx *Context) (Value, error) {
 		// Ikemen GO: the fighter runs another player's states (a throw's
 		// custom state).
 		return boolValue(ctx.InOpponentStates), nil
+	case "inrunstate":
+		// shortcut: the RunState controller is not implemented, so no state
+		// is ever run by it.
+		return boolValue(false), nil
 	case "hitshakeover":
 		return boolValue(ctx.GetHit.HitShakeTime <= 0), nil
 	case "hitover":
@@ -532,6 +536,14 @@ func evalGetHitVar(n callNode, ctx *Context) (Value, error) {
 	case "isbound":
 		// bytecode.go:3511: bound by the opponent's TargetBind.
 		return boolValue(g.BindTime > 0), nil
+	case "keepstate":
+		// shortcut: the HitDef parameter keepstate is not modelled, so no hit
+		// keeps the defender's state.
+		return boolValue(false), nil
+	case "xaccel", "zaccel":
+		// shortcut: a HitDef's own hit acceleration is not modelled; the
+		// default, 0, is what data/system.zss:11 adds to the velocity.
+		return floatValue(0), nil
 	default:
 		return Value{}, &unknownGetHitVarError{name: id.name}
 	}

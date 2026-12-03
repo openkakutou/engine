@@ -28,6 +28,9 @@ type TeamInfo struct {
 	Leader int
 	// LifeShare is Options.Team.LifeShare, for GameOption.
 	LifeShare bool
+	// TurnsRecoveryBase and TurnsRecoveryBonus are Options.Turns.Recovery.Base
+	// and .Bonus, percentages of the life max, for GameOption.
+	TurnsRecoveryBase, TurnsRecoveryBonus float64
 }
 
 // slotsInIDOrder is the order Ikemen GO gives the players their ids in: the

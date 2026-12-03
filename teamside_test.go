@@ -68,12 +68,13 @@ func TestTickTeams_EveryFighterReadsItsPlaceInItsTeam(t *testing.T) {
 		5: {bodyProgram(), at(250, match.FacingLeft)},
 	})
 	tickTeams(t, m, 1, noInput)
+	// Options.Turns.Recovery.Bonus is Ikemen GO's default 27.5 (defaultConfig.ini:95).
 	want := map[int]evaluator.TeamInfo{
-		0: {Slot: 0, Mode: match.TeamSimul, Size: 2},
-		1: {Slot: 1, Mode: match.TeamTag, Size: 3},
-		2: {Slot: 2, Mode: match.TeamSimul, Size: 2, MemberNo: 1},
-		3: {Slot: 3, Mode: match.TeamTag, Size: 3, MemberNo: 1},
-		5: {Slot: 5, Mode: match.TeamTag, Size: 3, MemberNo: 2},
+		0: {Slot: 0, Mode: match.TeamSimul, Size: 2, TurnsRecoveryBonus: 27.5},
+		1: {Slot: 1, Mode: match.TeamTag, Size: 3, TurnsRecoveryBonus: 27.5},
+		2: {Slot: 2, Mode: match.TeamSimul, Size: 2, MemberNo: 1, TurnsRecoveryBonus: 27.5},
+		3: {Slot: 3, Mode: match.TeamTag, Size: 3, MemberNo: 1, TurnsRecoveryBonus: 27.5},
+		5: {Slot: 5, Mode: match.TeamTag, Size: 3, MemberNo: 2, TurnsRecoveryBonus: 27.5},
 	}
 	for slot, info := range want {
 		if got := m.Runtimes[slot].Context.Team; got != info {

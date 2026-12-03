@@ -99,8 +99,9 @@ func TestNewTeamState_Defaults_AreIkemenGOs(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Team.LifeShare 0, Team.PowerShare 1, Team.SingleVsTeamLife 100
-	// (defaultConfig.ini:64-68).
-	want := TeamOptions{LifeShare: false, PowerShare: true, SingleVsTeamLife: 100}
+	// (defaultConfig.ini:64-68), Turns.Recovery.Base 0 and .Bonus 27.5
+	// (defaultConfig.ini:93-95).
+	want := TeamOptions{LifeShare: false, PowerShare: true, SingleVsTeamLife: 100, TurnsRecoveryBase: 0, TurnsRecoveryBonus: 27.5}
 	if ts.Options != want {
 		t.Errorf("Options = %+v, want %+v", ts.Options, want)
 	}

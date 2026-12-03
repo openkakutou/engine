@@ -41,5 +41,6 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | common1.cns | d3c28a9f20794098fd7d2655f7027449cd7fc9a261c0998ccf9738c3f19e208c | MUGEN 1.1 install data/common1.cns | Elecbyte (MUGEN) |
 | common1.cns.zss | d801465c831877ce8c8833a30ab500307501599a88b9abbf662b95d25f6341d0 | Ikemen-GO @ 54d4148a data/common1.cns.zss | MIT (LICENCE-ikemen-go.txt) |
 | tag.zss | 4fd31fe4e5bdb3a6a2d3b4d3dd5b7173abd5ef58f1bfc2fc4704098358039104 | Ikemen-GO @ 54d4148a data/tag.zss | MIT (LICENCE-ikemen-go.txt) |
+| system.zss | 50c1264c0cf5f4e0fb86860b5fef9c3e60c614de0004e7cdc701557d294d56a5 | Ikemen-GO @ 54d4148a data/system.zss | MIT (LICENCE-ikemen-go.txt) |
 | LICENCE-ikemen-go-screenpack.txt | 231698bd8541d1a4503cec171bdc88c1dbbd92c146840730d5e840a1adb095f5 | Ikemen-GO-Screenpack @ c3d5059a LICENCE.txt | as stated in the file |
 | LICENCE-ikemen-go.txt | 0779202d0207f16bb50a76f04da4d5458c78d69e48a423f75536154006a1f558 | Ikemen-GO @ 54d4148a LICENCE.txt | MIT |

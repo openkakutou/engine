@@ -47,7 +47,13 @@ type tagE2E struct {
 
 func newTagE2E(t *testing.T) *tagE2E {
 	t.Helper()
-	prog := loadTagReferenceProgram(t, kfmZssDef)
+	return newTagE2EOf(t, kfmZssDef)
+}
+
+// newTagE2EOf is newTagE2E for the character of the given .def.
+func newTagE2EOf(t *testing.T, defPath string) *tagE2E {
+	t.Helper()
+	prog := loadTagReferenceProgram(t, defPath)
 	member := func(x float64, facing match.Facing) TeamMember {
 		return TeamMember{Program: prog, Start: match.FighterState{Position: match.Position{X: x}, Facing: facing, Health: 1000}}
 	}
@@ -181,4 +187,29 @@ func TestE2E_Tag2v2_ShiftCommandBringsThePartnerInAndTheLeaderOut(t *testing.T) 
 	if got := e.fighter(0).Position.X; got != -480 || !e.r.Match.State.IsStandby(0) {
 		t.Errorf("P1 at X %v standby %v, want waiting at -480 on standby", got, e.r.Match.State.IsStandby(0))
 	}
+}
+
+// kfm is a .cns character: its own Statedef -1 (in kfm.cmd) and -3 stand in
+// the state table beside tag.zss's -4 and -2, which Ikemen GO appends to the
+// character's negative states (compiler.go:8466-8467), so kfm tags like
+// kfm_zss does: the partner leaves the screen at the start, comes in with the
+// TagShiftFwd command and the leader goes out.
+func TestE2E_Tag2v2WithACnsCharacter_TagsThroughTagZss(t *testing.T) {
+	e := newTagE2EOf(t, kfmCnsDef)
+	e.until(1000, "P3 waiting outside", func() bool { return e.fighter(2).StateNo == stateTagWaitingOutside })
+	if !e.r.Match.State.IsStandby(2) || !e.r.Match.State.IsStandby(3) || e.r.Match.State.IsStandby(0) {
+		t.Errorf("Standby = %04b, want P3 and P4 only", e.r.Match.State.Standby)
+	}
+	for i := 0; i < 30; i++ {
+		e.step("")
+	}
+	e.step(tagShiftFwdButton)
+	st := e.r.Match.State
+	if !st.IsStandby(0) || st.IsStandby(2) || st.Leader[0] != 1 {
+		t.Errorf("Standby = %04b leader member %d, want P1 out, P3 in and leading", st.Standby, st.Leader[0])
+	}
+	if got := e.fighter(2).StateNo; got != stateTagEnteringScreen {
+		t.Errorf("P3 state = %d, want %d", got, stateTagEnteringScreen)
+	}
+	e.until(400, "P1 waiting outside", func() bool { return e.fighter(0).StateNo == stateTagWaitingOutside })
 }

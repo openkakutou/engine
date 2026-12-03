@@ -91,12 +91,19 @@ type TeamOptions struct {
 	// SingleVsTeamLife is the percentage of its life max a Single side gets
 	// when it faces a team (system.go:4352-4358).
 	SingleVsTeamLife int `json:"singleVsTeamLife"`
+	// TurnsRecoveryBase and TurnsRecoveryBonus are the life, as percentages
+	// of its life max, a Turns member that won a round recovers: the base, and
+	// a bonus scaled by the share of the round's time left (Options.Turns.
+	// Recovery.Base and .Bonus, read by data/system.zss:71-72).
+	TurnsRecoveryBase  float64 `json:"turnsRecoveryBase"`
+	TurnsRecoveryBonus float64 `json:"turnsRecoveryBonus"`
 }
 
 // DefaultTeamOptions are Ikemen GO's defaults: no life share, power share on,
-// a Single side's life unchanged against a team (defaultConfig.ini:64-68).
+// a Single side's life unchanged against a team (defaultConfig.ini:64-68), a
+// Turns recovery of 0 and 27.5 (defaultConfig.ini:93-95).
 func DefaultTeamOptions() TeamOptions {
-	return TeamOptions{PowerShare: true, SingleVsTeamLife: 100}
+	return TeamOptions{PowerShare: true, SingleVsTeamLife: 100, TurnsRecoveryBonus: 27.5}
 }
 
 // TeamState is the live state of a match with several fighters per side: the

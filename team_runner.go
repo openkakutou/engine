@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
@@ -19,10 +20,14 @@ type TeamMember struct {
 }
 
 // TeamSetup is one side of a team round: its team and the members on the
-// field at the start, in member order (see match.NewTeamState).
+// field at the start, in member order (see match.NewTeamState). A Turns side
+// has one member on the field, the first of its team, and Queue holds the
+// others in the order they come in: Team.Size is 1 plus the length of Queue.
+// A side of any other mode has no Queue.
 type TeamSetup struct {
 	Team    match.Team
 	Members []TeamMember
+	Queue   []TeamMember
 }
 
 // TeamRunner is RoundRunner for a team match: it plays a round the same way,
@@ -42,6 +47,7 @@ type TeamRunner struct {
 	Last TeamTickResult
 
 	sides      [2]TeamSetup
+	retired    [2]int
 	options    match.TeamOptions
 	roundTimer int
 	timings    round.Timings
@@ -51,13 +57,86 @@ type TeamRunner struct {
 // NewTeamRunner starts round 1 of a team match: each member at its starting
 // state (NewRoundRuntime) with its life max from the team options, a timer of
 // roundTimer ticks and the match's random seed. It returns an error if a
-// team, its members, or a member's program is invalid.
+// team, its members (the queue of a Turns side too), or a member's program is
+// invalid.
 func NewTeamRunner(sides [2]TeamSetup, options match.TeamOptions, roundTimer int, timings round.Timings, seed int32) (*TeamRunner, error) {
+	for side := range sides {
+		// The runner takes the members' slices over: it replaces the first
+		// of a Turns side as the members come in.
+		sides[side].Members = slices.Clone(sides[side].Members)
+		if err := checkQueue(sides[side]); err != nil {
+			return nil, fmt.Errorf("engine: NewTeamRunner: side %v: %w", match.Side(side), err)
+		}
+	}
 	r := &TeamRunner{sides: sides, options: options, roundTimer: roundTimer, timings: timings}
 	if err := r.start(1, seed); err != nil {
 		return nil, err
 	}
 	return r, nil
+}
+
+// checkQueue checks the queue of a side: only a Turns side has one, and its
+// size counts it; each member of it must start a round.
+func checkQueue(setup TeamSetup) error {
+	if setup.Team.Mode != match.TeamTurns {
+		if len(setup.Queue) != 0 {
+			return fmt.Errorf("a queue of %d members on a team of mode %d, only Turns has one", len(setup.Queue), setup.Team.Mode)
+		}
+		return nil
+	}
+	if setup.Team.Size != 1+len(setup.Queue) {
+		return fmt.Errorf("turns team of size %d, with a queue of %d members, want a size of 1 plus the queue", setup.Team.Size, len(setup.Queue))
+	}
+	for i, m := range setup.Queue {
+		if _, err := m.Program.NewRoundRuntime(m.Start); err != nil {
+			return fmt.Errorf("queue member %d: %w", i, err)
+		}
+	}
+	return nil
+}
+
+// MembersLeft is the members of a side that can still fight: all of them but
+// for a Turns side, whose count is the queue plus the member on the field
+// unless it has lost the decided round (it leaves at NextRound). A Turns side
+// at 0 has lost the match.
+func (r *TeamRunner) MembersLeft(side match.Side) int {
+	setup := r.sides[side]
+	if setup.Team.Mode != match.TeamTurns {
+		return setup.Team.Size
+	}
+	left := len(setup.Queue)
+	if !r.turnsSideLost(side) {
+		left++
+	}
+	return left
+}
+
+// MemberOnField is the place, from 0 in the side's order, of the member a
+// Turns side has on the field; 0 for a side of another mode.
+func (r *TeamRunner) MemberOnField(side match.Side) int {
+	return r.retired[side]
+}
+
+// TurnsMatchWins is the round wins that win the match against a Turns side,
+// the number of its members (external/script/main.lua:1131-1145); ok is false
+// when the other side is not Turns, whose wins the caller gives from its
+// options.
+func (r *TeamRunner) TurnsMatchWins(side match.Side) (wins int, ok bool) {
+	enemy := r.sides[side^1].Team
+	return enemy.Size, enemy.Mode == match.TeamTurns
+}
+
+// turnsSideLost reports a Turns side that lost the decided round, by KO or on
+// time: its member leaves for the next one of its queue, whether or not it is
+// alive (effectiveLoss, system.go:3659-3670, 4480-4505). A drawn round loses
+// no side.
+// shortcut: maxDrawsReached is not modelled, so a draw never loses a side.
+func (r *TeamRunner) turnsSideLost(side match.Side) bool {
+	if r.sides[side].Team.Mode != match.TeamTurns {
+		return false
+	}
+	outcome := r.Decided.Outcome
+	return (outcome == round.OutcomeKO || outcome == round.OutcomeTimeout) && r.Decided.Winner != side
 }
 
 // NextRound starts the next round: every member back at its starting state
@@ -67,22 +146,64 @@ func NewTeamRunner(sides [2]TeamSetup, options match.TeamOptions, roundTimer int
 // standby of the members, their order and the leaders stay as the last round
 // left them: Ikemen GO resets only the teamLeader, at the first round
 // (script.go:3149), and keeps flags and memberNo (char.go:6460-6461).
+//
+// When a Turns side lost the decided round, its member leaves and the next of
+// its queue comes in at its starting position with its life max and the power
+// of the member that left, up to its power max (system.go:4417-4433,
+// 6304-6320, 6450-6454), while the members of the other sides keep their life
+// (system.go:4480-4505). It returns an error if such a side has no member
+// left.
 func (r *TeamRunner) NextRound() error {
 	var power [match.MaxPlayers]int
+	var health [match.MaxPlayers]int
 	for slot := range power {
 		power[slot] = r.Match.State.Fighters[slot].Power
+		health[slot] = r.Match.State.Fighters[slot].Health
 	}
 	last := r.Match.State
+	var entering [2]bool
+	changeover := false
+	for side := range r.sides {
+		if !r.turnsSideLost(match.Side(side)) {
+			continue
+		}
+		if err := r.retireMember(match.Side(side)); err != nil {
+			return err
+		}
+		entering[side], changeover = true, true
+	}
 	if err := r.start(last.Round+1, last.RandSeed); err != nil {
 		return err
 	}
 	r.Match.State.Standby, r.Match.State.MemberNo, r.Match.State.Leader = last.Standby, last.MemberNo, last.Leader
 	for slot := range power {
-		if r.Match.State.IsPresent(slot) {
-			r.Match.State.Fighters[slot].Power = power[slot]
-			r.Match.Runtimes[slot].Context.Power = power[slot]
+		if !r.Match.State.IsPresent(slot) {
+			continue
 		}
+		rt := &r.Match.Runtimes[slot]
+		fighter := &r.Match.State.Fighters[slot]
+		fighter.Power = power[slot]
+		if entering[match.SideOfSlot(slot)] {
+			fighter.Power = min(power[slot], rt.Context.PowerMax())
+		} else if changeover {
+			// Never starts knocked out: system.go:4490-4492 gives it 1 at least.
+			fighter.Health = max(health[slot], 1)
+			rt.Context.Health = fighter.Health
+		}
+		rt.Context.Power = fighter.Power
 	}
+	return nil
+}
+
+// retireMember replaces the member of a Turns side on the field by the next
+// of its queue, or returns an error when the queue is empty.
+func (r *TeamRunner) retireMember(side match.Side) error {
+	setup := &r.sides[side]
+	if len(setup.Queue) == 0 {
+		return fmt.Errorf("engine: NextRound: side %v has no member left", side)
+	}
+	setup.Members[0], setup.Queue = setup.Queue[0], setup.Queue[1:]
+	r.retired[side]++
 	return nil
 }
 
@@ -141,6 +262,8 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		in = [match.MaxPlayers]input.TickInput{}
 	}
 	progress := roundProgressOf(r.Clock, r.Decided, r.EndsMatch)
+	progress.MatchOver = progress.MatchOver || r.turnsMatchLost()
+	progress.TimerMax = r.roundTimer
 	cfg = roundTickConfig(cfg, r.tick, &progress)
 	res, err := TickTeams(&r.Match, &in, cfg)
 	if err != nil {
@@ -153,17 +276,35 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	return r.stepClock()
 }
 
+// turnsMatchLost reports a Turns side that lost the decided round with no
+// member left: the match is over (system.go:1715-1719 with the match wins of
+// the enemy's number of members, main.lua:1131-1145).
+func (r *TeamRunner) turnsMatchLost() bool {
+	for side := range r.sides {
+		if r.turnsSideLost(match.Side(side)) && r.MembersLeft(match.Side(side)) == 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *TeamRunner) stepClock() error {
 	m := &r.Match
-	intro, settled := false, true
+	intro, settled, notOver := false, true, false
 	for slot := 0; slot < match.MaxPlayers; slot++ {
 		if !m.State.IsPresent(slot) {
 			continue
 		}
 		intro = intro || IntroAsserted(&m.Runtimes[slot])
+		notOver = notOver || m.Runtimes[slot].Context.Asserted.Has("roundnotover")
 		settled = settled && (m.State.IsStandby(slot) || Settled(&m.Runtimes[slot]))
 	}
-	switch r.Clock.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled) {
+	event := r.Clock.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled)
+	if event == round.EventRoundOver && notOver {
+		r.Clock.Hold()
+		event = round.EventNone
+	}
+	switch event {
 	case round.EventFightStart:
 		return r.eachActive(func(slot int) error {
 			return startFighter(m.Programs[slot], &m.Runtimes[slot], &m.State.Fighters[slot])

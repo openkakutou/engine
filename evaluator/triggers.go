@@ -91,6 +91,27 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		return boolValue(ctx.RoundEnd.Decided && ctx.RoundEnd.Draw), true, nil
 	case "matchover":
 		return boolValue(ctx.RoundEnd.MatchOver), true, nil
+	case "roundtime":
+		// sys.tickCount (bytecode.go:3920-3921), 0 on the first tick of the
+		// round (resetFrameTime, system.go:2695-2698); the tick count the
+		// caller gives (TickConfig.Tick) starts at 1.
+		return intValue(float64(max(ctx.GameTime-1, 0))), true, nil
+	case "pausetime":
+		return intValue(float64(ctx.PauseTrigger)), true, nil
+	case "timeremaining":
+		// system.go:3268-3273: the timer's ticks, -1 for an untimed round.
+		if ctx.RoundTimerMax <= 0 {
+			return intValue(-1), true, nil
+		}
+		return intValue(float64(ctx.RoundTimer)), true, nil
+	case "timeelapsed":
+		// system.go:3259-3266: the ticks the timer has counted.
+		// shortcut: an untimed round reads 0, where Ikemen GO counts the
+		// ticks played (curPlayTime), which the engine does not.
+		if ctx.RoundTimerMax <= 0 {
+			return intValue(0), true, nil
+		}
+		return intValue(float64(ctx.RoundTimerMax - ctx.RoundTimer)), true, nil
 	case "winspecial", "winhyper", "winclutch":
 		// shortcut: the finishing move's kind is not tracked.
 		return boolValue(false), true, nil
@@ -312,7 +333,9 @@ func evalComponent(n componentNode, ctx *Context) (Value, error) {
 		// fighter above the ground has a negative Pos Y.
 		return floatValue(-y), nil
 	default:
-		return Value{}, fmt.Errorf("evaluator: %s Z is not supported: fighters have no depth", n.name)
+		// shortcut: fighters have no depth, so every Z reads 0, where it is
+		// the z position of a stage with a z axis in Ikemen GO.
+		return floatValue(0), nil
 	}
 }
 
@@ -437,8 +460,12 @@ func evalFighterCall(n callNode, ctx *Context) (v Value, ok bool, err error) {
 		return evalMinMax(n, ctx)
 	case "randomrange":
 		return evalRandomRange(n, ctx)
+	case "round":
+		return evalRound(n, ctx)
 	case "gameoption":
 		return evalGameOption(n, ctx)
+	case "gamevar":
+		return evalGameVar(n, ctx)
 	case "abs":
 		return evalUnaryMath(n, ctx, func(a Value) (Value, error) {
 			if a.Kind == KindFloat {
@@ -446,6 +473,10 @@ func evalFighterCall(n callNode, ctx *Context) (v Value, ok bool, err error) {
 			}
 			return intValue(math.Abs(a.Number)), nil
 		})
+	case "float":
+		// compiler.go: float(x) makes the value a float, so that a division
+		// does not truncate.
+		return evalUnaryMath(n, ctx, func(a Value) (Value, error) { return floatValue(a.Number), nil })
 	case "floor":
 		return evalUnaryMath(n, ctx, func(a Value) (Value, error) { return roundedInt(a, math.Floor), nil })
 	case "ceil":
@@ -564,9 +595,10 @@ func evalRandomRange(n callNode, ctx *Context) (Value, bool, error) {
 	return intValue(float64(RandomRange(ctx, int32(lo.Int()), int32(hi.Int())))), true, nil
 }
 
-// evalGameOption is GameOption(name) for the one option the engine has,
-// Options.Team.LifeShare (tag.zss:292); its argument is a name read as
-// written, like Const's.
+// evalGameOption is GameOption(name) for the options the engine has,
+// Options.Team.LifeShare (tag.zss:292) and Options.Turns.Recovery.Base and
+// .Bonus (system.zss:71-72); its argument is a name read as written, like
+// Const's.
 // shortcut: every other game option reads 0.
 func evalGameOption(n callNode, ctx *Context) (Value, bool, error) {
 	if len(n.args) != 1 {
@@ -576,10 +608,56 @@ func evalGameOption(n callNode, ctx *Context) (Value, bool, error) {
 	if !ok {
 		return Value{}, true, fmt.Errorf("evaluator: GameOption() expects an option name, e.g. GameOption(Options.Team.LifeShare)")
 	}
-	if id.name == "options.team.lifeshare" && ctx.Team.LifeShare {
-		return intValue(1), true, nil
+	switch id.name {
+	case "options.team.lifeshare":
+		if ctx.Team.LifeShare {
+			return intValue(1), true, nil
+		}
+		return intValue(0), true, nil
+	case "options.turns.recovery.base":
+		return floatValue(ctx.Team.TurnsRecoveryBase), true, nil
+	case "options.turns.recovery.bonus":
+		return floatValue(ctx.Team.TurnsRecoveryBonus), true, nil
 	}
 	return intValue(0), true, nil
+}
+
+// evalGameVar is GameVar(name) (compiler.go:4891-4920): the match's pause and
+// super pause times; its argument is a name read as written.
+// shortcut: every other game variable reads 0 (persistlife, introtime...).
+func evalGameVar(n callNode, ctx *Context) (Value, bool, error) {
+	if len(n.args) != 1 {
+		return Value{}, true, fmt.Errorf("evaluator: GameVar() expects 1 argument, got %d", len(n.args))
+	}
+	id, ok := n.args[0].(identifierNode)
+	if !ok {
+		return Value{}, true, fmt.Errorf("evaluator: GameVar() expects a variable name, e.g. GameVar(PauseTime)")
+	}
+	switch id.name {
+	case "pausetime":
+		return intValue(float64(ctx.PauseTime)), true, nil
+	case "superpausetime":
+		return intValue(float64(ctx.SuperTime)), true, nil
+	}
+	return intValue(0), true, nil
+}
+
+// evalRound is Round(value, places): the value rounded half up to that many
+// decimals, as a float (BytecodeExp.round, bytecode.go:2165-2172).
+func evalRound(n callNode, ctx *Context) (Value, bool, error) {
+	if len(n.args) != 2 {
+		return Value{}, true, fmt.Errorf("evaluator: Round() expects 2 arguments, got %d", len(n.args))
+	}
+	value, err := evalNode(n.args[0], ctx)
+	if err != nil {
+		return Value{}, true, err
+	}
+	places, err := evalNode(n.args[1], ctx)
+	if err != nil {
+		return Value{}, true, err
+	}
+	shift := math.Pow(10, places.Number)
+	return floatValue(float64(float32(math.Floor(value.Number*shift+0.5) / shift))), true, nil
 }
 
 // evalLog is Log(a, b): the logarithm of b in base a (BytecodeExp.log).

@@ -53,16 +53,18 @@ import (
 // skipped, not an error, and the caller decides whether to report them. An
 // unreadable file or one that fails to parse is an error naming it.
 //
-// shortcut: Ikemen GO merges the controllers of a negative state defined in
-// several files for characters flagged ikemenversion (:7269, :7538) and for
-// every .zss (:8466); here the first file's negative state wins. Upgrade if
-// a real character's -1 split across files shows up in the results.
+// A negative state (-4 to -1) defined in several files keeps the controllers
+// of all of them, in file order, when a .zss file defines it (:8466-8467);
+// a .cns file's is dropped when an earlier file declared the number (:7538).
+// shortcut: Ikemen GO also appends a .cns negative state for a character
+// flagged ikemenversion (:7269, :7538); here it is dropped. Upgrade if a real
+// character's -1 split across .cns files shows up in the results.
 func LoadFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := []string{path.Dir(slashed(defName))}
 	for _, dir := range searchDirs {
 		dirs = append(dirs, slashed(dir))
 	}
-	return assembleFighterProgram(fsAccess{fsys}, ch, dirs, false)
+	return assembleFighterProgram(fsAccess{fsys}, ch, dirs, nil)
 }
 
 // LoadTagFighterProgramFS is LoadFighterProgramFS for a member of a Tag team:
@@ -79,29 +81,66 @@ func LoadFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, s
 // common.const changes the constants a one-on-one baseline reads.
 //
 // shortcut: of Ikemen GO's Common.States only tag.zss is loaded (functions.zss,
-// action.zss, system.zss... are not); a character's own negative state
-// defined in a .cns file hides tag.zss's, which appends to a .zss one only.
+// action.zss, system.zss... are not).
 func LoadTagFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := []string{path.Dir(slashed(defName))}
 	for _, dir := range searchDirs {
 		dirs = append(dirs, slashed(dir))
 	}
-	return assembleFighterProgram(fsAccess{fsys}, ch, dirs, true)
+	return assembleFighterProgram(fsAccess{fsys}, ch, dirs, tagCommon)
 }
 
 // LoadTagFighterProgram is LoadTagFighterProgramFS over the disk, as
 // LoadFighterProgram is LoadFighterProgramFS.
 func LoadTagFighterProgram(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
-	return assembleFighterProgram(osAccess{}, ch, dirs, true)
+	return assembleFighterProgram(osAccess{}, ch, dirs, tagCommon)
 }
 
-// Ikemen GO's common data a Tag fighter loads (defaultConfig.ini [Common]).
+// commonData is the part of Ikemen GO's common data (defaultConfig.ini
+// [Common]) a team mode's fighters load on top of their character's files: a
+// states file, loaded last, and data/common.const; commands says whether
+// data/common.cmd is appended to the character's commands too.
+type commonData struct {
+	states   string
+	commands bool
+}
+
+// The common data of a Tag fighter and of a Turns fighter.
+var (
+	tagCommon   = &commonData{states: "tag.zss", commands: true}
+	turnsCommon = &commonData{states: "system.zss"}
+)
+
 const (
-	tagStatesFile   = "tag.zss"
 	commonCmdFile   = "common.cmd"
 	commonConstFile = "common.const"
 )
+
+// LoadTurnsFighterProgramFS is LoadFighterProgramFS for a fighter of a match
+// with a Turns side, a member of it or one facing it: the program also holds Ikemen GO's data/system.zss, whose Statedef -4
+// and +1 hold the life recovery of the member that won a round (system.zss:
+// 63-89), loaded last as LoadTagFighterProgramFS loads tag.zss, and the
+// constants of data/common.const.
+//
+// shortcut: of Ikemen GO's Common.States only system.zss is loaded for a
+// Turns fighter and none for the other modes, whose fighters stay as
+// LoadFighterProgramFS makes them (a Statedef +1 loaded costs every tick, and
+// system.zss only acts, for the engine's purposes, in Turns).
+func LoadTurnsFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
+	dirs := []string{path.Dir(slashed(defName))}
+	for _, dir := range searchDirs {
+		dirs = append(dirs, slashed(dir))
+	}
+	return assembleFighterProgram(fsAccess{fsys}, ch, dirs, turnsCommon)
+}
+
+// LoadTurnsFighterProgram is LoadTurnsFighterProgramFS over the disk, as
+// LoadFighterProgram is LoadFighterProgramFS.
+func LoadTurnsFighterProgram(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
+	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
+	return assembleFighterProgram(osAccess{}, ch, dirs, turnsCommon)
+}
 
 // LoadFighterProgram is LoadFighterProgramFS over the disk: defPath and
 // searchDirs are OS paths, used as the caller wrote them (relative ones are
@@ -109,7 +148,7 @@ const (
 // with those paths.
 func LoadFighterProgram(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
-	return assembleFighterProgram(osAccess{}, ch, dirs, false)
+	return assembleFighterProgram(osAccess{}, ch, dirs, nil)
 }
 
 // fileAccess is what the search needs of a file tree, so that one resolution
@@ -196,7 +235,7 @@ func (osAccess) open(name string) (io.ReadCloser, error) {
 
 // assembleFighterProgram is the one implementation behind both loaders; dirs is
 // the .def's folder followed by the search folders.
-func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []string, tag bool) (prog FighterProgram, missing []string, err error) {
+func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []string, common *commonData) (prog FighterProgram, missing []string, err error) {
 	entries := append([]string{}, ch.StateFiles...)
 	entries = append(entries, ch.CommandFile, ch.StateCommonFile)
 
@@ -220,32 +259,34 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 		stateFiles = append(stateFiles, file)
 	}
 	stateFiles = append(stateFiles, StateFile{States: ch.StateDefs})
-	commands, common := ch.Commands, ""
-	if tag {
-		tagStates, found, err := loadStateFile(files, dirs, tagStatesFile)
+	commands, commonConst := ch.Commands, ""
+	if common != nil {
+		commonStates, found, err := loadStateFile(files, dirs, common.states)
 		if err != nil {
 			return FighterProgram{}, nil, err
 		}
 		if found {
-			stateFiles = append(stateFiles, tagStates)
+			stateFiles = append(stateFiles, commonStates)
 		} else {
-			missing = append(missing, tagStatesFile)
+			missing = append(missing, common.states)
 		}
-		var commonFound bool
-		commands, commonFound, err = withCommonCommands(files, dirs, commands)
-		if err != nil {
-			return FighterProgram{}, nil, err
+		if common.commands {
+			var commonFound bool
+			commands, commonFound, err = withCommonCommands(files, dirs, commands)
+			if err != nil {
+				return FighterProgram{}, nil, err
+			}
+			if !commonFound {
+				missing = append(missing, commonCmdFile)
+			}
 		}
-		if !commonFound {
-			missing = append(missing, commonCmdFile)
-		}
-		common = commonConstFile
+		commonConst = commonConstFile
 	}
-	constants, found, err := loadConstants(files, dirs, ch.ConstantsFile, common)
+	constants, found, err := loadConstants(files, dirs, ch.ConstantsFile, commonConst)
 	if err != nil {
 		return FighterProgram{}, nil, err
 	}
-	if common != "" && !found[0] {
+	if commonConst != "" && !found[0] {
 		missing = append(missing, commonConstFile)
 	}
 	if ch.ConstantsFile != "" && !found[1] {

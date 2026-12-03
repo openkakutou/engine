@@ -113,3 +113,12 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 	}
 	return EventNone
 }
+
+// Hold takes back the tick the last Step counted, so that the round does not
+// end while a fighter asserts roundNotOver: Ikemen GO turns sys.intro back one
+// tick at fadeoutStart for as long as the flag is asserted (system.go:3545-3547).
+// shortcut: the clock holds at the tick that ends the round, where Ikemen GO
+// holds fadeOut.duration ticks before it (the fade out is not modelled).
+func (c *Clock) Hold() {
+	c.intro++
+}

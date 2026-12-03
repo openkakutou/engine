@@ -452,3 +452,61 @@ func TestTick_ZssStateMinus4AndPlus1_RunAroundTheCurrentState(t *testing.T) {
 		t.Errorf("var(0) = %d, want 1234: -4, -2, the state, then +1", v)
 	}
 }
+
+// Ikemen GO compiles a .zss file's negative Statedef onto the one an earlier
+// file defined, a .cns one included (compiler.go:8466-8467 appends whenever
+// the number is negative), while a .cns file's negative Statedef is appended
+// only for a character flagged ikemenversion and else dropped when the
+// number is already declared (compiler.go:7538-7539, negoverride): so the
+// controllers run in file order, the .cns -2 then the .zss one that follows.
+func TestNewFighterProgramFromFiles_NegativeStateInCnsThenZss_RunsBothInFileOrder(t *testing.T) {
+	cnsFile := StateFile{States: []cns.StateDef{
+		{Number: 0, Ctrl: true},
+		{Number: -2, Controllers: []cns.Controller{setVar("1", 0, 5)}},
+	}}
+	zssFile := StateFile{Script: ptr(mustScript(t, "[Statedef -2]\nif var(0) = 5 {\nvarSet{v: 1; value: 6}\n}"))}
+	prog := NewFighterProgramFromFiles([]StateFile{cnsFile, zssFile}, nil, cmd.CommandFile{})
+	result, err := tickP1Only(t, prog, newP1Runtime(t, prog))
+	if err != nil {
+		t.Fatalf("Tick: %v", err)
+	}
+	vars := result.Fighters[match.SideP1].Context.Vars
+	if vars[0] != 5 || vars[1] != 6 {
+		t.Errorf("var(0), var(1) = %d, %d, want 5, 6: the .cns -2 sets var(0), then the .zss -2 reads it", vars[0], vars[1])
+	}
+}
+
+func TestNewFighterProgramFromFiles_NegativeStateInZssThenCns_RunsTheZssOnly(t *testing.T) {
+	zssFile := StateFile{Script: ptr(mustScript(t, "[Statedef -2]\nvarSet{v: 1; value: 6}"))}
+	cnsFile := StateFile{States: []cns.StateDef{
+		{Number: 0, Ctrl: true},
+		{Number: -2, Controllers: []cns.Controller{setVar("1", 0, 5)}},
+	}}
+	prog := NewFighterProgramFromFiles([]StateFile{zssFile, cnsFile}, nil, cmd.CommandFile{})
+	result, err := tickP1Only(t, prog, newP1Runtime(t, prog))
+	if err != nil {
+		t.Fatalf("Tick: %v", err)
+	}
+	vars := result.Fighters[match.SideP1].Context.Vars
+	if vars[0] != 0 || vars[1] != 6 {
+		t.Errorf("var(0), var(1) = %d, %d, want 0, 6: the later .cns -2 is dropped (compiler.go:7538-7539)", vars[0], vars[1])
+	}
+}
+
+func TestNewFighterProgramFromFiles_ChangeStateInCnsNegativeState_StopsTheZssPartAfterIt(t *testing.T) {
+	cnsFile := StateFile{States: []cns.StateDef{
+		{Number: 0, Ctrl: true},
+		{Number: 20, Type: cns.StateTypeStanding},
+		{Number: -2, Controllers: []cns.Controller{changeStateTo("1", "20")}},
+	}}
+	zssFile := StateFile{Script: ptr(mustScript(t, "[Statedef -2]\nvarSet{v: 1; value: 6}"))}
+	prog := NewFighterProgramFromFiles([]StateFile{cnsFile, zssFile}, nil, cmd.CommandFile{})
+	result, err := tickP1Only(t, prog, newP1Runtime(t, prog))
+	if err != nil {
+		t.Fatalf("Tick: %v", err)
+	}
+	ctx := result.Fighters[match.SideP1].Context
+	if ctx.StateNo != 20 || ctx.Vars[1] != 0 {
+		t.Errorf("StateNo, var(1) = %d, %d, want 20, 0: a ChangeState ends the state's controllers (bytecode.go changeState)", ctx.StateNo, ctx.Vars[1])
+	}
+}

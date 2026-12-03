@@ -163,6 +163,12 @@ func (prog CompiledScript) Header(number int) (cns.StateDef, bool) {
 	return block.header, true
 }
 
+// Defines reports whether the script has a Statedef numbered number.
+func (prog CompiledScript) Defines(number int) bool {
+	_, ok := prog.statedefs[number]
+	return ok
+}
+
 // Errors returns the parse error of every block that has one, in file
 // order, each naming its block.
 func (prog CompiledScript) Errors() []error {
