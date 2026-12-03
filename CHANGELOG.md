@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Team matches as in Ikemen GO: Simul and Tag teams of up to four fighters a side, and Turns teams where the next fighter enters after a KO with the outgoing fighter's power. A side loses when all its fighters are down; a timeout compares the teams' average life. Teammates share their power, do not push or hit each other unless the move says so, and Tag partners switch in and out with Ikemen GO's own tag script. Every team trigger, redirection and controller Ikemen GO has works, and the comparison with Ikemen GO now also plays a Simul and a Tag match.
+
+### Changed
+- A character written in the MUGEN format now also runs the shared negative states of Ikemen GO's common script files, as Ikemen GO does.
+
 ## [2.81.0] - 2026-12-01
 
 ### Added
