@@ -24,7 +24,7 @@ func squadPlayer(slot int, x float64) Opponent {
 			Health: 1000 + slot, StateNo: 0,
 		},
 		Name: "N" + string(rune('1'+slot)),
-		Team: TeamInfo{Slot: slot, Mode: match.TeamSimul, Size: 2},
+		Team: TeamInfo{Slot: slot, Mode: match.TeamSimul, Size: 2, MemberNo: slot >> 1},
 	}
 }
 
@@ -94,7 +94,7 @@ func TestEval_TeamTriggers_ByMode(t *testing.T) {
 	}{
 		{"Turns of 3", TeamInfo{Slot: 1, Mode: match.TeamTurns, Size: 3}, 1,
 			map[string]float64{"numpartner": 0, "teamsize": 3, "teamleader": 2, "teammode = turns": 1, "teammode = single": 0, "memberno": 1}},
-		{"Tag of 3", TeamInfo{Slot: 4, Mode: match.TeamTag, Size: 3}, 0,
+		{"Tag of 3", TeamInfo{Slot: 4, Mode: match.TeamTag, Size: 3, MemberNo: 2}, 0,
 			map[string]float64{"numpartner": 2, "teamsize": 3, "teamleader": 1, "teammode = tag": 1, "memberno": 3, "playerno": 5}},
 		{"Single", TeamInfo{Slot: 0, Mode: match.TeamSingle, Size: 1}, 0,
 			map[string]float64{"numpartner": 0, "teamsize": 1, "teamleader": 1, "teammode = single": 1, "teammode != single": 0}},
@@ -395,4 +395,22 @@ func TestEval_LifeMax_IsTheMatchesWhenSetElseTheCharactersDataLife(t *testing.T)
 	if got := evalFloat(t, "winperfect", ctx); got != 1 {
 		t.Errorf("winperfect at the full life max = %v, want 1", got)
 	}
+}
+
+func TestEval_StandbyPlayer_ReadsStandbyAndNoCtrlAndIsNoEnemy(t *testing.T) {
+	ctx := squad(0, [4]float64{0, 100, -50, 300})
+	ctx.Ctrl = true
+	checkTriggers(t, ctx, map[string]float64{"standby": 0, "ctrl": 1, "numenemy": 2})
+	ctx.Standby = true
+	ctx.Players[1].Standby = true
+	checkTriggers(t, ctx, map[string]float64{"standby": 1, "ctrl": 0, "numenemy": 1, "enemy(0),playerno": 4, "enemynear(0),playerno": 4, "p3name = \"N3\"": 1})
+}
+
+func TestEval_TeamLeader_FollowsTheSidesLeaderMember(t *testing.T) {
+	ctx := squad(0, [4]float64{0, 100, -50, 300})
+	ctx.Team.Leader = 1
+	checkTriggers(t, ctx, map[string]float64{"teamleader": 3})
+	ctx = squad(1, [4]float64{0, 100, -50, 300})
+	ctx.Team.Leader = 1
+	checkTriggers(t, ctx, map[string]float64{"teamleader": 4})
 }

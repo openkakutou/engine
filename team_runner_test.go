@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
@@ -172,5 +173,48 @@ func TestTeamRunner_NextRound_ResetsEveryMemberToItsLifeMaxAndKeepsTheSeedStream
 		if got := r.Match.Runtimes[slot].Context.Health; got != 1000 {
 			t.Errorf("slot %d runtime health = %d, want 1000", slot, got)
 		}
+	}
+}
+
+func tagRunner(t *testing.T) *TeamRunner {
+	t.Helper()
+	tag := match.Team{Mode: match.TeamTag, Size: 2}
+	sides := [2]TeamSetup{bodySetup(tag, -300, -200), bodySetup(tag, 300, 200)}
+	for _, side := range sides {
+		for i := range side.Members {
+			// A round starts in 5900 without control (system.go:2580-2595).
+			prog := bodyProgram()
+			prog.States[5900] = cns.StateDef{Number: 5900, Type: cns.StateTypeStanding, Anim: 0}
+			side.Members[i].Program = prog
+		}
+	}
+	r, err := NewTeamRunner(sides, match.DefaultTeamOptions(), 99*60, fastTimings, 5)
+	if err != nil {
+		t.Fatalf("NewTeamRunner: %v", err)
+	}
+	return r
+}
+
+// A member on standby is not "actively fighting" (char.go:5559-5565): it gets
+// no control when the fight starts.
+func TestTeamRunner_StandbyMember_GetsNoControlAtTheFightStart(t *testing.T) {
+	r := tagRunner(t)
+	r.Match.State.SetStandby(2, true)
+	r.stepUntil(t, 2000, func() bool { return r.Clock.State() == 2 })
+	if !r.Match.Runtimes[0].Context.Ctrl || r.Match.Runtimes[2].Context.Ctrl {
+		t.Errorf("ctrl of slots 0, 2 = %v, %v, want true, false", r.Match.Runtimes[0].Context.Ctrl, r.Match.Runtimes[2].Context.Ctrl)
+	}
+}
+
+func TestTeamRunner_NextRound_KeepsStandbyOrderAndLeader(t *testing.T) {
+	r := tagRunner(t)
+	r.Match.State.SetStandby(2, true)
+	r.Match.State.ChangeTagLeader(2, 2)
+	if err := r.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	st := r.Match.State
+	if st.Round != 2 || !st.IsStandby(2) || st.Leader[0] != 1 || st.MemberNo[2] != 0 || st.MemberNo[0] != 1 {
+		t.Errorf("round %d standby %08b leader %v MemberNo %v, want round 2, slot 2 on standby, leader member 1, slot 2 first", st.Round, st.Standby, st.Leader, st.MemberNo)
 	}
 }

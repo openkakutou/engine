@@ -424,9 +424,9 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 		return call, nil
 	}
 	switch call.name {
-	case "var", "sysvar", "fvar", "sysfvar":
+	case "var", "sysvar", "fvar", "sysfvar", "map":
 	default:
-		return nil, fmt.Errorf("evaluator: %q cannot be assigned with :=; only var, sysvar, fvar and sysfvar can", name)
+		return nil, fmt.Errorf("evaluator: %q cannot be assigned with :=; only var, sysvar, fvar, sysfvar and map can", name)
 	}
 	if len(args) != 1 {
 		return nil, fmt.Errorf("evaluator: %s() expects 1 argument, got %d", call.name, len(args))

@@ -1,8 +1,12 @@
 package statemachine
 
 import (
+	"slices"
+	"sort"
+	"strings"
 	"testing"
 
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -102,5 +106,32 @@ func TestLifeSet_WithAMatchLifeMax_StopsThere(t *testing.T) {
 	run(t, &ctx, "LifeAdd", map[string]string{"value": "500"})
 	if ctx.Health != 750 {
 		t.Errorf("Health after LifeAdd = %d, want 750", ctx.Health)
+	}
+}
+
+func TestModifyPlayerAndGetHitVarSet_ParametersTheyDoNotRead_AreReportedUnsupported(t *testing.T) {
+	for _, typ := range []string{"ModifyPlayer", "GetHitVarSet"} {
+		ctx := evaluator.Context{}
+		_, err := ApplyController(cns.Controller{Type: typ, Parameters: map[string]string{"teamside": "1", "lifemax": "500", "RedirectID": "56", "persistent": "0"}}, &ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lower := strings.ToLower(typ)
+		got := append([]string{}, ctx.Unsupported...)
+		sort.Strings(got)
+		want := []string{lower + ":lifemax", lower + ":redirectid"}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: Unsupported = %v, want %v (teamside is read, persistent is the state machine's)", typ, got, want)
+		}
+	}
+}
+
+func TestModifyPlayer_OnlyTeamSide_ReportsNothing(t *testing.T) {
+	ctx := evaluator.Context{}
+	if _, err := ApplyController(cns.Controller{Type: "ModifyPlayer", Parameters: map[string]string{"teamside": "2"}}, &ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(ctx.Unsupported) != 0 {
+		t.Errorf("Unsupported = %v, want none", ctx.Unsupported)
 	}
 }

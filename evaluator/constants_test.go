@@ -471,3 +471,18 @@ func TestEval_ConstWarmPath_AllocatesNothing(t *testing.T) {
 		t.Errorf("allocated %v times per call, want 0", allocs)
 	}
 }
+
+func TestParseConstantFiles_LaterFileOverridesEarlierOne(t *testing.T) {
+	c, err := ParseConstantFiles(
+		strings.NewReader("[Constants]\nTagInVelX = 12.5\nShared = 1\n"),
+		strings.NewReader("[Constants]\nShared = 2\n[Data]\nlife = 800\n"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]float64{"taginvelx": 12.5, "shared": 2, "data.life": 800} {
+		if got := c.Lookup(name).Float(); got != want {
+			t.Errorf("%s = %v, want %v", name, got, want)
+		}
+	}
+}

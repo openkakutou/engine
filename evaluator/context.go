@@ -47,6 +47,13 @@ type Context struct {
 	Time int
 	// Ctrl reports whether the fighter currently has control.
 	Ctrl bool
+	// GameMode is what the GameMode trigger reads, compared to a quoted name;
+	// the engine has no game modes, so it is empty unless the caller sets it.
+	GameMode string
+	// Standby reports the fighter waiting out of the fight (Tag): the engine
+	// sets it from the match state before every tick. The ctrl trigger reads
+	// false on standby.
+	Standby bool
 	// Anim is the fighter's current animation number.
 	Anim int
 	// AnimElapsed is the number of simulation ticks elapsed since Anim
@@ -151,6 +158,9 @@ type Context struct {
 	// TargetOps are the Target* controllers that ran this tick, which the
 	// engine applies to the fighter's target.
 	TargetOps []TargetOp
+	// TagOps are the TagIn and TagOut controllers that ran this tick, whose
+	// effects on the match the engine applies after the fighter's turn.
+	TagOps []TagOp
 	// IsHelper is set on a helper, HelperID its helper id.
 	IsHelper bool
 	HelperID int
@@ -570,3 +580,41 @@ func (c *Context) ShownAnims() map[int]air.Animation {
 	}
 	return c.Anims
 }
+
+// TagOp is a TagIn or TagOut that ran (bytecode.go:5827-5978): what it does
+// to the fighter it targets and to the team, its numbers already evaluated
+// in Ikemen GO's parameter order. -1 stands for a parameter not given.
+type TagOp struct {
+	// In is TagIn; false is TagOut.
+	In bool
+	// Target is the slot of the fighter (redirectid) the controller acts
+	// on, the running fighter's own without one.
+	Target int
+	// State, when not -1, sends a target other than the running fighter into
+	// that state (the running fighter's own is changed at once).
+	State int
+	// Ctrl is 0 or 1 to set a target other than the running fighter's
+	// control (TagIn only).
+	Ctrl int
+	// Member is the place (0 for the first) to swap the target with when
+	// HasMember; Leader the slot (TagIn's leader less 1) to make leader when
+	// HasLeader. Either may be out of range: the engine then ignores or
+	// warns as Ikemen GO does.
+	Member, Leader       int
+	HasMember, HasLeader bool
+	// Standby is 1 to put the target on standby, 0 to bring it in, -1 to
+	// leave it.
+	Standby int
+	// Partner is partnerTag's n, -1 for none; PartnerState the state it
+	// enters and PartnerCtrl its control (0 or 1), -1 for none.
+	Partner, PartnerState, PartnerCtrl int
+}
+
+// SlotOfID is the slot of the player with that id, for a redirectid; ok is
+// false for none (playerID, system.go:1732-1749).
+func (c *Context) SlotOfID(id int) (slot int, ok bool) {
+	return slotOfID(id, c.presentSlots())
+}
+
+// SelfSlot is the slot of the fighter's player.
+func (c *Context) SelfSlot() int { return c.selfSlot() }

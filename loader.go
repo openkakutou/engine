@@ -8,10 +8,12 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/openkakutou/character"
+	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/character/zss"
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -60,8 +62,46 @@ func LoadFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, s
 	for _, dir := range searchDirs {
 		dirs = append(dirs, slashed(dir))
 	}
-	return assembleFighterProgram(fsAccess{fsys}, ch, dirs)
+	return assembleFighterProgram(fsAccess{fsys}, ch, dirs, false)
 }
+
+// LoadTagFighterProgramFS is LoadFighterProgramFS for a member of a Tag team:
+// the program also holds what Ikemen GO's Tag mode needs of its common data,
+// searched in the same folders (searchDirs: data/): the default switching
+// states of data/tag.zss (loaded last, so a state of the character's own wins,
+// as defaultConfig.ini's Common.States are compiled after the character's,
+// compiler.go:8808-8817), the commands of data/common.cmd (TagShiftFwd and
+// TagShiftBack, appended to the character's, compiler.go:8621-8634) and the
+// constants of data/common.const (StateTag*, TagInTime..., under the
+// character's own). One-on-one and the other team modes load none of them, so
+// their fighters stay as LoadFighterProgramFS makes them: tag.zss guards its
+// code on the Tag team mode, but a loaded Statedef -2 costs every tick and
+// common.const changes the constants a one-on-one baseline reads.
+//
+// shortcut: of Ikemen GO's Common.States only tag.zss is loaded (functions.zss,
+// action.zss, system.zss... are not); a character's own negative state
+// defined in a .cns file hides tag.zss's, which appends to a .zss one only.
+func LoadTagFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
+	dirs := []string{path.Dir(slashed(defName))}
+	for _, dir := range searchDirs {
+		dirs = append(dirs, slashed(dir))
+	}
+	return assembleFighterProgram(fsAccess{fsys}, ch, dirs, true)
+}
+
+// LoadTagFighterProgram is LoadTagFighterProgramFS over the disk, as
+// LoadFighterProgram is LoadFighterProgramFS.
+func LoadTagFighterProgram(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
+	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
+	return assembleFighterProgram(osAccess{}, ch, dirs, true)
+}
+
+// Ikemen GO's common data a Tag fighter loads (defaultConfig.ini [Common]).
+const (
+	tagStatesFile   = "tag.zss"
+	commonCmdFile   = "common.cmd"
+	commonConstFile = "common.const"
+)
 
 // LoadFighterProgram is LoadFighterProgramFS over the disk: defPath and
 // searchDirs are OS paths, used as the caller wrote them (relative ones are
@@ -69,7 +109,7 @@ func LoadFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, s
 // with those paths.
 func LoadFighterProgram(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
-	return assembleFighterProgram(osAccess{}, ch, dirs)
+	return assembleFighterProgram(osAccess{}, ch, dirs, false)
 }
 
 // fileAccess is what the search needs of a file tree, so that one resolution
@@ -156,7 +196,7 @@ func (osAccess) open(name string) (io.ReadCloser, error) {
 
 // assembleFighterProgram is the one implementation behind both loaders; dirs is
 // the .def's folder followed by the search folders.
-func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []string) (prog FighterProgram, missing []string, err error) {
+func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []string, tag bool) (prog FighterProgram, missing []string, err error) {
 	entries := append([]string{}, ch.StateFiles...)
 	entries = append(entries, ch.CommandFile, ch.StateCommonFile)
 
@@ -180,46 +220,112 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 		stateFiles = append(stateFiles, file)
 	}
 	stateFiles = append(stateFiles, StateFile{States: ch.StateDefs})
-	prog = NewFighterProgramFromFiles(stateFiles, ch.Animations, ch.Commands)
-	prog.IkemenVersion = parseIkemenVersion(ch.IkemenVersion)
-	prog.MugenVersion = parseMugenVersion(ch.MugenVersion)
-	prog.Name, prog.Author = ch.Name, ch.Author
-	prog.Constants, err = loadConstants(files, dirs, ch.ConstantsFile)
+	commands, common := ch.Commands, ""
+	if tag {
+		tagStates, found, err := loadStateFile(files, dirs, tagStatesFile)
+		if err != nil {
+			return FighterProgram{}, nil, err
+		}
+		if found {
+			stateFiles = append(stateFiles, tagStates)
+		} else {
+			missing = append(missing, tagStatesFile)
+		}
+		var commonFound bool
+		commands, commonFound, err = withCommonCommands(files, dirs, commands)
+		if err != nil {
+			return FighterProgram{}, nil, err
+		}
+		if !commonFound {
+			missing = append(missing, commonCmdFile)
+		}
+		common = commonConstFile
+	}
+	constants, found, err := loadConstants(files, dirs, ch.ConstantsFile, common)
 	if err != nil {
 		return FighterProgram{}, nil, err
 	}
-	if prog.Constants == nil && ch.ConstantsFile != "" {
+	if common != "" && !found[0] {
+		missing = append(missing, commonConstFile)
+	}
+	if ch.ConstantsFile != "" && !found[1] {
 		missing = append(missing, ch.ConstantsFile)
 	}
+	prog = newFighterProgramFromFiles(stateFiles, ch.Animations, commands, constants)
+	prog.IkemenVersion = parseIkemenVersion(ch.IkemenVersion)
+	prog.MugenVersion = parseMugenVersion(ch.MugenVersion)
+	prog.Name, prog.Author = ch.Name, ch.Author
 	return prog, missing, nil
 }
 
 // loadConstants reads the character's constants file, the .def's "cns"
 // entry, searched in the same folders as a state file (Ikemen GO
-// src/char.go:4403 LoadFile dirs {def, "", "data/"}). It returns nil when the
-// entry is empty or found in no folder, and the character keeps Ikemen GO's
-// defaults.
-func loadConstants(files fileAccess, dirs []string, entry string) (*evaluator.Constants, error) {
-	if entry == "" {
-		return nil, nil
+// src/char.go:4403 LoadFile dirs {def, "", "data/"}), over the common
+// constants file when common names one that is found (commonFound). It
+// returns nil when the entry is empty or found in no folder and there is no
+// common file, and the character keeps Ikemen GO's defaults.
+func loadConstants(files fileAccess, dirs []string, entry, common string) (constants *evaluator.Constants, found [2]bool, err error) {
+	var readers []io.Reader
+	if common != "" {
+		name, ok, err := searchFile(files, dirs, common)
+		if err != nil {
+			return nil, found, fmt.Errorf("constants file %q: %w", common, err)
+		}
+		if ok {
+			f, err := files.open(name)
+			if err != nil {
+				return nil, found, fmt.Errorf("opening constants file %q: %w", common, err)
+			}
+			defer f.Close()
+			readers, found[0] = append(readers, f), true
+		}
 	}
-	name, ok, err := searchFile(files, dirs, slashed(entry))
+	if entry != "" {
+		name, ok, err := searchFile(files, dirs, slashed(entry))
+		if err != nil {
+			return nil, found, fmt.Errorf("constants file %q: %w", entry, err)
+		}
+		if ok {
+			f, err := files.open(name)
+			if err != nil {
+				return nil, found, fmt.Errorf("opening constants file %q: %w", entry, err)
+			}
+			defer f.Close()
+			readers, found[1] = append(readers, f), true
+		}
+	}
+	if len(readers) == 0 {
+		return nil, found, nil
+	}
+	constants, err = evaluator.ParseConstantFiles(readers...)
 	if err != nil {
-		return nil, fmt.Errorf("constants file %q: %w", entry, err)
+		return nil, found, fmt.Errorf("constants files of %q: %w", entry, err)
+	}
+	return constants, found, nil
+}
+
+// withCommonCommands appends the commands of data/common.cmd to the
+// character's, as Ikemen GO appends its text to the character's .cmd
+// (compiler.go:8621-8634); found is false when no folder holds the file.
+func withCommonCommands(files fileAccess, dirs []string, commands cmd.CommandFile) (cmd.CommandFile, bool, error) {
+	name, ok, err := searchFile(files, dirs, commonCmdFile)
+	if err != nil {
+		return commands, false, fmt.Errorf("command file %q: %w", commonCmdFile, err)
 	}
 	if !ok {
-		return nil, nil
+		return commands, false, nil
 	}
 	f, err := files.open(name)
 	if err != nil {
-		return nil, fmt.Errorf("opening constants file %q: %w", entry, err)
+		return commands, false, fmt.Errorf("opening command file %q: %w", commonCmdFile, err)
 	}
 	defer f.Close()
-	constants, err := evaluator.ParseConstants(f)
+	common, err := cmd.Parse(f)
 	if err != nil {
-		return nil, fmt.Errorf("constants file %q: %w", name, err)
+		return commands, false, fmt.Errorf("parsing command file %q: %w", name, err)
 	}
-	return constants, nil
+	commands.Commands = append(slices.Clone(commands.Commands), common.Commands...)
+	return commands, true, nil
 }
 
 // loadStateFile finds entry in dirs, falling back to "<entry>.zss", and

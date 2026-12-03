@@ -82,7 +82,7 @@ func (p FighterProgram) WithScripts(scripts []zss.Script) FighterProgram {
 	for _, script := range scripts {
 		all.Blocks = append(all.Blocks, script.Blocks...)
 	}
-	p.script = zssexec.Compile(all)
+	p.script = zssexec.CompileWith(all, p.Constants)
 	return p
 }
 
@@ -106,6 +106,13 @@ type StateFile struct {
 // -3 across files and the later part matters (kfm_zss's AI.zss -1, the AI
 // code, is dropped).
 func NewFighterProgramFromFiles(files []StateFile, animations []air.Animation, commands cmd.CommandFile) FighterProgram {
+	return newFighterProgramFromFiles(files, animations, commands, nil)
+}
+
+// newFighterProgramFromFiles is NewFighterProgramFromFiles for a character
+// with constants, which a .zss Statedef numbered by an expression needs
+// (zssexec.CompileWith).
+func newFighterProgramFromFiles(files []StateFile, animations []air.Animation, commands cmd.CommandFile, consts *evaluator.Constants) FighterProgram {
 	states := map[int]cns.StateDef{}
 	zssNumbers := map[int]bool{}
 	var scripts []zss.Script
@@ -132,7 +139,9 @@ func NewFighterProgramFromFiles(files []StateFile, animations []air.Animation, c
 			states[def.Number] = def
 		}
 	}
-	return NewFighterProgram(states, animations, commands).WithScripts(scripts)
+	prog := NewFighterProgram(states, animations, commands)
+	prog.Constants = consts
+	return prog.WithScripts(scripts)
 }
 
 // entryHeader is a Statedef header as enterState applies it.
@@ -546,12 +555,22 @@ type slotsTick struct {
 // falls back to the last valid one (p2EnemyBackup, char.go:5464-5474,
 // 6777-6783); a P2-less fighter is not representable yet, and in a one-on-one
 // match it would change the baselines; upgrade with the evaluator's "no P2";
-// the distance is in stage units, without localcoord scaling; the standby of
-// Tag does not exist yet.
+// the distance is in stage units, without localcoord scaling; with every
+// enemy on standby (Tag) the nearest of them stays the P2, where Ikemen GO
+// has none.
 func p2Slot(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int) int {
+	if best := nearestEnemy(state, runtimes, slot, false); best >= 0 {
+		return best
+	}
+	return nearestEnemy(state, runtimes, slot, true)
+}
+
+// nearestEnemy is p2Slot's search; withStandby counts the enemies on standby
+// too, the fallback when every enemy is on standby (Ikemen GO then has no P2).
+func nearestEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int, withStandby bool) int {
 	best, bestKnockedOut, bestDist := -1, false, 0.0
 	for other := 0; other < match.MaxPlayers; other++ {
-		if !state.IsPresent(other) || !isEnemy(state, slot, other) {
+		if !state.IsPresent(other) || !(isEnemy(state, slot, other) || (withStandby && state.Fighters[other].Side >= 0 && state.Fighters[other].Side != state.Fighters[slot].Side)) {
 			continue
 		}
 		knockedOut := runtimes[other].Context.StateNo == 5150
@@ -634,6 +653,14 @@ func tickSlots(
 		}
 		state.Fighters[target] = runtimes[target].Context.FighterState
 		sharePower(&state, runtimes, target, targetPower)
+		if len(runtimes[i].Context.TagOps) > 0 {
+			state.Fighters[i] = runtimes[i].Context.FighterState
+			if err := applyTagOps(&state, programs, runtimes, i, &outs[i].Warnings); err != nil {
+				return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
+			}
+			state.Fighters[i] = runtimes[i].Context.FighterState
+			syncTeamPlaces(&state, runtimes, live)
+		}
 		// What the controllers did to position, velocity, facing, health and
 		// power is the fighter's new match state: hit detection below and the
 		// next fighter's tick see it, as in Ikemen GO where a controller's
@@ -680,7 +707,7 @@ func tickSlots(
 	// decision 031.
 	for _, a := range live {
 		for _, b := range live {
-			if a < b {
+			if a < b && fights(&state, a, b) {
 				pushFighters(&runtimes[a].Context, &runtimes[b].Context, [2]air.Frame{frames[a], frames[b]}, cfg.Bounds)
 			}
 		}
@@ -712,7 +739,7 @@ func tickSlots(
 	// A ReversalDef beats the HitDef it reverses (char.go:11226-11240).
 	for _, a := range live {
 		for _, d := range live {
-			if !isEnemy(&state, a, d) {
+			if !isEnemy(&state, a, d) || !fights(&state, a, d) {
 				continue
 			}
 			if err := reverse(&state, &frames, programs, runtimes, a, d, cfg, &hitSounds); err != nil {
@@ -746,7 +773,7 @@ func tickSlots(
 		}
 		for _, a := range live {
 			for _, d := range live {
-				if a == d {
+				if a == d || state.IsStandby(d) {
 					continue
 				}
 				if err := hitWithProjectiles(&state, programs, runtimes, a, d, frames[d].Clsn2, cfg, &hitSounds); err != nil {
@@ -757,7 +784,7 @@ func tickSlots(
 	}
 	for _, a := range live {
 		for _, d := range live {
-			if a == d {
+			if a == d || state.IsStandby(d) {
 				continue
 			}
 			if err := hitWithHelpers(&state, programs, runtimes, a, d, frames[d].Clsn2, cfg, &hitSounds); err != nil {
@@ -839,6 +866,9 @@ func setTeamPlace(state *match.TeamState, rt *FighterRuntime, slot int) {
 	rt.Context.Team = evaluator.TeamInfo{Slot: slot, Mode: team.Effective(), Size: team.Size}
 	rt.Context.LifeMax = state.LifeMax[slot]
 	rt.Context.TargetSlot = rt.targetSlot
+	rt.Context.Standby = state.IsStandby(slot)
+	rt.Context.Team.MemberNo = state.MemberNo[slot]
+	rt.Context.Team.Leader = state.Leader[match.SideOfSlot(slot)]
 }
 
 // targetSlot is the slot the fighter's Target* controllers act on: the enemy
@@ -890,7 +920,7 @@ func contacts(state *match.TeamState, live []int, frames *[match.MaxPlayers]air.
 	var touching [match.MaxPlayers]uint8
 	for _, a := range live {
 		for _, d := range live {
-			if a == d {
+			if a == d || !fights(state, a, d) {
 				continue
 			}
 			events := hitdetect.DetectPair(nil, state.Fighters[a], state.Fighters[d], frames[a], frames[d])
@@ -953,8 +983,9 @@ type fighterTickOutput struct {
 }
 
 // specialStates are the negative states run every tick before the current
-// one, in Ikemen GO's order (char.go actionRun).
-var specialStates = [...]int{-3, -2, -1}
+// one, in Ikemen GO's order (char.go actionRun): -4, which no pause or helper
+// limit stops, then -3, -2 and -1.
+var specialStates = [...]int{-4, -3, -2, -1}
 
 // inGuardState is Ikemen GO's inGuardState (char.go:9958-9961): the guard
 // start, guarding, guard end and guard hit states.
@@ -1300,7 +1331,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	for _, number := range specialStates {
 		// A helper runs one only with its keyctrl (char.go:12506-12527), and a
 		// fighter in its opponent's states runs only its own -2.
-		if !prog.hasState(number) || (ctx.IsHelper && !ctx.KeyCtrl[-1-number]) || (ctx.InOpponentStates && number != -2) {
+		if !prog.hasState(number) || (ctx.IsHelper && number != -4 && !ctx.KeyCtrl[-1-number]) || (ctx.InOpponentStates && number != -2 && number != -4) {
 			continue
 		}
 		special, err := prog.step(ctx, number, frozen)
@@ -1350,6 +1381,20 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	sounds, warnings, unsupported, skippedCalls = runs.sounds, runs.warnings, runs.unsupported, runs.skippedCalls
 	if !frozen {
 		if err := riseFromLyingDown(&newCtx, prog, &runs); err != nil {
+			return fighterTickOutput{}, err
+		}
+		sounds, warnings, unsupported, skippedCalls = runs.sounds, runs.warnings, runs.unsupported, runs.skippedCalls
+	}
+	// State +1 (stored as -10) runs after the current state, even in a pause
+	// (char.go:12551-12561); a state change it makes is entered and run too.
+	if prog.hasState(zssexec.RelativeState) {
+		after, err := prog.step(newCtx, zssexec.RelativeState, frozen)
+		if err != nil {
+			return fighterTickOutput{}, err
+		}
+		newCtx = after.Context
+		runs.add(after, &newCtx, frozen)
+		if err := runs.followChanges(progs, &newCtx, frozen); err != nil {
 			return fighterTickOutput{}, err
 		}
 		sounds, warnings, unsupported, skippedCalls = runs.sounds, runs.warnings, runs.unsupported, runs.skippedCalls
@@ -1619,7 +1664,7 @@ func hasAnimation(prog FighterProgram, number int) bool {
 // fighter (char.go:12306); the air jump (45) and the round-over jump lock
 // (char.go:12309) are not done.
 func basicActions(ctx *evaluator.Context, prog FighterProgram, d input.Directions, asserted evaluator.AssertFlags) {
-	if asserted.Has("nohardcodedkeys") {
+	if asserted.Has("nohardcodedkeys") || ctx.Standby {
 		return
 	}
 	// The guard entry comes first (char.go:12306): the fighter could guard
@@ -1933,6 +1978,7 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 		Anim:             ctx.Anim,
 		PrevStateNo:      ctx.PrevStateNo,
 		Ctrl:             ctx.Ctrl,
+		Standby:          ctx.Standby,
 		StateType:        ctx.StateType,
 		MoveType:         ctx.MoveType,
 		GetHit:           ctx.GetHit,

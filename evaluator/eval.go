@@ -182,7 +182,7 @@ func collectTriggerNames(n node, names *[]TriggerName, seen map[TriggerName]bool
 		add(TriggerName{Name: tn.name})
 	case callNode:
 		add(TriggerName{Name: tn.name, Call: true})
-		if tn.name == "const" || tn.name == "map" || tn.name == "mugenversion" {
+		if tn.name == "const" || tn.name == "map" || tn.name == "mugenversion" || tn.name == "gameoption" {
 			return // its argument is a name, not a trigger
 		}
 		if tn.name == "gethitvar" {
@@ -215,7 +215,9 @@ func collectTriggerNames(n node, names *[]TriggerName, seen map[TriggerName]bool
 	case unaryNode:
 		collectTriggerNames(tn.operand, names, seen)
 	case assignNode:
-		collectTriggerNames(tn.index, names, seen)
+		if tn.target != "map" { // a map's index is its name
+			collectTriggerNames(tn.index, names, seen)
+		}
 		collectTriggerNames(tn.value, names, seen)
 	case componentNode:
 		add(TriggerName{Name: tn.name})
@@ -345,7 +347,8 @@ func evalIdentifier(name string, ctx *Context) (Value, error) {
 	case "animelem":
 		return Value{}, fmt.Errorf("evaluator: AnimElem must be compared to an element number, e.g. AnimElem = 3")
 	case "ctrl":
-		return boolValue(ctx.Ctrl), nil
+		// Ctrl is false on standby (char.go:5750-5753).
+		return boolValue(ctx.Ctrl && !ctx.Standby), nil
 	case "incustomstate":
 		// Ikemen GO: the fighter runs another player's states (a throw's
 		// custom state).
@@ -665,6 +668,9 @@ func (c *Context) AssignVar(target string, idx int, v Value) (Value, error) {
 // pushed first, then the value; compiler.go:1331-1345) and returns the
 // stored value as char.go:8333 varSet does.
 func evalAssign(n assignNode, ctx *Context) (Value, error) {
+	if n.target == "map" {
+		return evalMapAssign(n, ctx)
+	}
 	idxVal, err := evalNode(n.index, ctx)
 	if err != nil {
 		return Value{}, err
@@ -674,6 +680,26 @@ func evalAssign(n assignNode, ctx *Context) (Value, error) {
 		return Value{}, err
 	}
 	return ctx.AssignVar(n.target, idxVal.Int(), value)
+}
+
+// evalMapAssign runs "map(name) := v": the value is stored under the name,
+// written as an identifier or a quoted string, and is the expression's value.
+func evalMapAssign(n assignNode, ctx *Context) (Value, error) {
+	var name string
+	switch arg := n.index.(type) {
+	case identifierNode:
+		name = arg.name
+	case stringNode:
+		name = arg.value
+	default:
+		return Value{}, fmt.Errorf("evaluator: map assignment expects a name, e.g. map(combo) := 1")
+	}
+	value, err := evalNode(n.value, ctx)
+	if err != nil {
+		return Value{}, err
+	}
+	ctx.SetMap(name, value)
+	return value, nil
 }
 
 // evalConst reads Const(name). Like GetHitVar, its argument is a name read as
@@ -957,6 +983,7 @@ func arithResult(left, right Value, result float64) Value {
 var nameTriggers = map[string]bool{
 	"name": true, "p1name": true, "p2name": true, "p3name": true, "p4name": true,
 	"p5name": true, "p6name": true, "p7name": true, "p8name": true, "authorname": true,
+	"gamemode": true,
 }
 
 // nameComparison recognizes "Name = \"text\"" (or !=, either operand order)
@@ -1021,6 +1048,8 @@ func compareName(name, text string, not bool, ctx *Context) bool {
 	switch name {
 	case "authorname":
 		value = ctx.AuthorName
+	case "gamemode":
+		value = ctx.GameMode
 	case "p2name":
 		if !ctx.P2.Valid {
 			return false

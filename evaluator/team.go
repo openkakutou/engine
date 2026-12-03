@@ -20,6 +20,14 @@ type TeamInfo struct {
 	Mode match.TeamMode
 	// Size is the members of the side, TeamSize; 0 reads as 1.
 	Size int
+	// MemberNo is the fighter's place in its team, 0 for the first
+	// (MemberNo less one), which a Tag order change moves.
+	MemberNo int
+	// Leader is the member (slot>>1) leading the side, TeamLeader less one
+	// of its slot (sys.teamLeader, char.go:6423-6428).
+	Leader int
+	// LifeShare is Options.Team.LifeShare, for GameOption.
+	LifeShare bool
 }
 
 // slotsInIDOrder is the order Ikemen GO gives the players their ids in: the
@@ -129,21 +137,20 @@ func (c *Context) numPartner() int {
 
 // teamLeader is char.go:6423-6428: the fighter's own player number in a
 // Single or Turns team or when neutral, else the leader of its team, the
-// first member of the side.
-// shortcut: the leader a Tag switch designates (changeTagLeader,
-// char.go:6517-6582) is not read yet.
+// first member of the side until a Tag
+// leader a Tag switch designates (changeTagLeader, char.go:6517-6582).
 func (c *Context) teamLeader() int {
 	mode := c.teamMode()
 	if mode == match.TeamSingle || mode == match.TeamTurns {
 		return c.Team.Slot + 1
 	}
-	return c.Team.Slot&1 + 1
+	return c.Team.Leader<<1 + c.Team.Slot&1 + 1
 }
 
-// isEnemy is char.go:5506-5526 for a player on side: not a neutral one and
-// not of the fighter's own team.
-func (c *Context) isEnemy(side match.Side) bool {
-	return side >= 0 && side != c.Side
+// isEnemy is char.go:5506-5526 for a player: not a neutral one, not of the
+// fighter's own team and not on standby.
+func (c *Context) isEnemy(other *Opponent) bool {
+	return other.Side >= 0 && other.Side != c.Side && !other.Standby
 }
 
 // numEnemy is char.go:6002-6012: the enemies of every team, knocked out or
@@ -157,7 +164,7 @@ func (c *Context) numEnemy() int {
 	}
 	n := 0
 	for slot := range c.Players {
-		if c.Players[slot].Valid && c.isEnemy(c.Players[slot].Side) {
+		if c.Players[slot].Valid && c.isEnemy(&c.Players[slot]) {
 			n++
 		}
 	}
@@ -249,7 +256,7 @@ func (c *Context) sortedEnemies(p2list bool) (slots [match.MaxPlayers]int, count
 	var dists [match.MaxPlayers]float64
 	for slot := 0; slot < match.MaxPlayers; slot++ {
 		other, self, ok := c.rootAt(slot)
-		if !ok || self || !c.isEnemy(other.Side) {
+		if !ok || self || !c.isEnemy(&other) {
 			continue
 		}
 		if p2list && other.StateNo == knockedOutState {
@@ -279,7 +286,7 @@ func (c *Context) nthEnemy(n int) (Opponent, bool) {
 	}
 	for slot := 0; slot < match.MaxPlayers; slot++ {
 		other, self, ok := c.rootAt(slot)
-		if !ok || self || !c.isEnemy(other.Side) {
+		if !ok || self || !c.isEnemy(&other) {
 			continue
 		}
 		if n == 0 {

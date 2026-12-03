@@ -82,25 +82,40 @@ type CompiledScript struct {
 // in declaration order is the one every lookup returns, except for a
 // negative Statedef: its later definitions run after it, in order.
 func Compile(script zss.Script) CompiledScript {
+	return CompileWith(script, nil)
+}
+
+// RelativeState is the number a "+1" Statedef is stored under: the global
+// state run after the current one every tick (compiler.go; char.go:12551-12561
+// runs states[-10]).
+const RelativeState = -10
+
+// CompileWith is Compile for a character with constants: a Statedef whose
+// number is an expression ("const(StateTagEnteringScreen)", tag.zss:84) is
+// indexed under its value, and "+1" under RelativeState. Without constants
+// such a Statedef has no state number to index under, as in Compile.
+func CompileWith(script zss.Script, consts *evaluator.Constants) CompiledScript {
 	prog := CompiledScript{
 		statedefs: make(map[int]*compiledBlock),
 		functions: make(map[string]*compiledBlock),
 	}
 	for _, b := range script.Blocks {
-		cb := compileBlock(b)
+		number, numbered := b.Number, true
+		if b.Kind == zss.BlockKindStatedef && b.NumberRaw != "" {
+			number, numbered = stateNumberOf(b.NumberRaw, consts)
+		}
+		cb := compileBlock(b, number)
 		prog.entries = append(prog.entries, cb)
 		switch b.Kind {
 		case zss.BlockKindStatedef:
-			// A symbolic or relative number (NumberRaw) has no state number
-			// to index under; Number is 0 for it.
-			if b.NumberRaw != "" {
+			if !numbered {
 				break
 			}
-			first, exists := prog.statedefs[b.Number]
+			first, exists := prog.statedefs[number]
 			switch {
 			case !exists:
-				prog.statedefs[b.Number] = cb
-			case b.Number < 0:
+				prog.statedefs[number] = cb
+			case number < 0:
 				// A negative state defined again appends its controllers
 				// (compiler.go:8462-8478).
 				last := first
@@ -117,6 +132,23 @@ func Compile(script zss.Script) CompiledScript {
 		}
 	}
 	return prog
+}
+
+// stateNumberOf is the number of a Statedef written as an expression, ok false
+// when it cannot be known: "+1" is RelativeState, an expression needs the
+// character's constants.
+func stateNumberOf(raw string, consts *evaluator.Constants) (number int, ok bool) {
+	if strings.TrimSpace(raw) == "+1" {
+		return RelativeState, true
+	}
+	if consts == nil {
+		return 0, false
+	}
+	v, err := evaluator.EvaluateMut(raw, &evaluator.Context{Consts: consts})
+	if err != nil {
+		return 0, false
+	}
+	return v.Int(), true
 }
 
 // Header returns the Statedef header of state number as the cns.StateDef the
@@ -307,6 +339,9 @@ type runner struct {
 	prog     CompiledScript
 	exists   func(int) bool
 	hitPause bool
+	// brk and cont are set by break and continue until the enclosing for
+	// block takes them (sys.loopBreak, sys.loopContinue).
+	brk, cont bool
 }
 
 // skippedCalls collects Result.SkippedCalls during a Step. It is a
@@ -341,6 +376,9 @@ func (r *runner) stmts(stmts []stmt, fr frame, depth int, ctrls bool) (bool, err
 		if stopped {
 			return true, nil
 		}
+		if r.brk || r.cont {
+			return false, nil
+		}
 	}
 	return false, nil
 }
@@ -370,6 +408,10 @@ func (r *runner) stmt(s stmt, fr frame, depth int) (bool, error) {
 
 	case callStmt:
 		return r.call(st, fr, depth)
+
+	case loopStmt:
+		r.brk, r.cont = st.breaks, !st.breaks
+		return false, nil
 
 	case ctrlStmt:
 		// The last HitDef that runs wins (bytecode.go:8631-8650).
@@ -411,6 +453,9 @@ func (r *runner) block(b *blockStmt, fr frame, depth int) (bool, error) {
 			return false, nil
 		}
 	}
+	if b.loop {
+		return r.loop(b, fr, depth)
+	}
 	if b.hasCond {
 		v, err := evaluator.EvaluateMutShortCircuit(b.cond, r.ctx)
 		if err != nil {
@@ -429,6 +474,61 @@ func (r *runner) block(b *blockStmt, fr frame, depth int) (bool, error) {
 	}
 	if b.persistIdx >= 0 {
 		r.ctx.Persistent[b.persistIdx] = b.persistN
+	}
+	return false, nil
+}
+
+// maxLoop is Ikemen GO's MaxLoop (bytecode.go:15): a loop is stopped after as
+// many iterations.
+const maxLoop = 2500
+
+// loop runs a for block (StateBlock.Run, bytecode.go:5148-5240): the control
+// variable goes from the begin value to the end value inclusive by the step;
+// a loop that starts out of range does not run, a step of 0 runs until break
+// or maxLoop, and break and continue act on the innermost loop.
+func (r *runner) loop(b *blockStmt, fr frame, depth int) (bool, error) {
+	var bounds [3]int
+	for i, expr := range b.forExprs {
+		v, err := evaluator.EvaluateMutShortCircuit(expr, r.ctx)
+		if err != nil {
+			return false, fmt.Errorf("evaluating for expression %q: %w", expr, err)
+		}
+		bounds[i] = v.Int()
+	}
+	begin, end, step := bounds[0], bounds[1], bounds[2]
+	inRange := func() bool {
+		if step > 0 {
+			return begin <= end
+		}
+		if step < 0 {
+			return begin >= end
+		}
+		return true
+	}
+	if b.forSlot >= 0 {
+		localStack[fr.base+b.forSlot] = evaluator.IntValue(begin)
+	}
+	if !inRange() {
+		return false, nil
+	}
+	for count := 0; count < maxLoop; count++ {
+		changed, err := r.stmts(b.body, fr, depth, !r.hitPause || b.ctrlsIgnoreHitPause)
+		if err != nil || changed {
+			return changed, err
+		}
+		broke := r.brk
+		r.brk, r.cont = false, false
+		if b.forSlot >= 0 {
+			begin = localStack[fr.base+b.forSlot].Int() + step
+		} else {
+			begin += step
+		}
+		if broke || !inRange() {
+			break
+		}
+		if b.forSlot >= 0 {
+			localStack[fr.base+b.forSlot] = evaluator.IntValue(begin)
+		}
 	}
 	return false, nil
 }

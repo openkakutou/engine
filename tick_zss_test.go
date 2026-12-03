@@ -441,3 +441,14 @@ func TestTick_ZssIgnoreHitPauseHitDef_StartsNoHitWhileFrozenButLandsOnceUnfrozen
 		t.Errorf("unfrozen attacker: defender health = %d, want %d", got, 1000-50)
 	}
 }
+
+// State -4 runs every tick before -3, -2 and -1, and state +1 after the current
+// state (char.go:12503-12561; +1 is stored as -10): the four run in that order.
+func TestTick_ZssStateMinus4AndPlus1_RunAroundTheCurrentState(t *testing.T) {
+	script := "[Statedef -4]\nvar(0) := var(0) * 10 + 1;\n[Statedef -2]\nvar(0) := var(0) * 10 + 2;\n[Statedef +1]\nvar(0) := var(0) * 10 + 4;\n"
+	prog := FighterProgram{States: stateWith(ctrl("VarSet", "var(0)", "var(0) * 10 + 3"))}.WithScripts([]zss.Script{mustScript(t, script)})
+	result := tickWithP1Program(t, prog, match.FighterState{Position: match.Position{X: -10}, Health: 1000}, 0)
+	if v := result.Fighters[match.SideP1].Context.Vars[0]; v != 1234 {
+		t.Errorf("var(0) = %d, want 1234: -4, -2, the state, then +1", v)
+	}
+}

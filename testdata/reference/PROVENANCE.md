@@ -36,7 +36,10 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | chars/kfm_zss/kfm_zss.def | 79cf72a836db6ab371dc87357622ea8ad5b4b969bf7618229202a30efe3d7157 | Ikemen-GO-Screenpack @ c3d5059a chars/kfm_zss/kfm_zss.def | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm_zss/movelist.dat | 2f7d3dc2fd50bde1826158333a2a357cf880dff5986cad3280ad1b83e986aefc | Ikemen-GO-Screenpack @ c3d5059a chars/kfm_zss/movelist.dat | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm_zss/readme.txt | f084aa6ec127804568fb0f409fbfd1bc5ab71aaa448283dbaf732f42e86301ac | Ikemen-GO-Screenpack @ c3d5059a chars/kfm_zss/readme.txt | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| common.cmd | 8a8f7700016d2ab50cfe1eba424f197ac961f068db1a16e424f767e9beed1a96 | Ikemen-GO @ 54d4148a data/common.cmd | MIT (LICENCE-ikemen-go.txt) |
+| common.const | bc05f649e5403c28754ad06880c2cae18ba7354063e02f3d1e2b1234c48b5081 | Ikemen-GO @ 54d4148a data/common.const | MIT (LICENCE-ikemen-go.txt) |
 | common1.cns | d3c28a9f20794098fd7d2655f7027449cd7fc9a261c0998ccf9738c3f19e208c | MUGEN 1.1 install data/common1.cns | Elecbyte (MUGEN) |
 | common1.cns.zss | d801465c831877ce8c8833a30ab500307501599a88b9abbf662b95d25f6341d0 | Ikemen-GO @ 54d4148a data/common1.cns.zss | MIT (LICENCE-ikemen-go.txt) |
+| tag.zss | 4fd31fe4e5bdb3a6a2d3b4d3dd5b7173abd5ef58f1bfc2fc4704098358039104 | Ikemen-GO @ 54d4148a data/tag.zss | MIT (LICENCE-ikemen-go.txt) |
 | LICENCE-ikemen-go-screenpack.txt | 231698bd8541d1a4503cec171bdc88c1dbbd92c146840730d5e840a1adb095f5 | Ikemen-GO-Screenpack @ c3d5059a LICENCE.txt | as stated in the file |
 | LICENCE-ikemen-go.txt | 0779202d0207f16bb50a76f04da4d5458c78d69e48a423f75536154006a1f558 | Ikemen-GO @ 54d4148a LICENCE.txt | MIT |

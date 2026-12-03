@@ -26,10 +26,12 @@ type Opponent struct {
 	match.FighterState
 	Time, Anim, PrevStateNo int
 	Ctrl                    bool
-	StateType, MoveType     byte
-	GetHit                  GetHit
-	MoveContactTime         int
-	HitDefAttr              int32
+	// Standby is its waiting out of the fight (Tag).
+	Standby             bool
+	StateType, MoveType byte
+	GetHit              GetHit
+	MoveContactTime     int
+	HitDefAttr          int32
 	// GuardDist is the opponent's HitDef guard.dist x reach, front and back.
 	GuardDist [2]float64
 	// ScreenLeft, ScreenRight, WidthEdge and IkemenChar are what its edge
@@ -78,6 +80,7 @@ func (o *Opponent) context() Context {
 		Anim:             o.Anim,
 		PrevStateNo:      o.PrevStateNo,
 		Ctrl:             o.Ctrl,
+		Standby:          o.Standby,
 		StateType:        o.StateType,
 		MoveType:         o.MoveType,
 		GetHit:           o.GetHit,

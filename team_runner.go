@@ -63,15 +63,20 @@ func NewTeamRunner(sides [2]TeamSetup, options match.TeamOptions, roundTimer int
 // NextRound starts the next round: every member back at its starting state
 // with its life at its max (system.go:4460-4479), a fresh clock, the random
 // seed where the last round left it and each member's power as the last round
-// left it: only round 1 starts the power from 0 (system.go:4425-4435).
+// left it: only round 1 starts the power from 0 (system.go:4425-4435). The
+// standby of the members, their order and the leaders stay as the last round
+// left them: Ikemen GO resets only the teamLeader, at the first round
+// (script.go:3149), and keeps flags and memberNo (char.go:6460-6461).
 func (r *TeamRunner) NextRound() error {
 	var power [match.MaxPlayers]int
 	for slot := range power {
 		power[slot] = r.Match.State.Fighters[slot].Power
 	}
-	if err := r.start(r.Match.State.Round+1, r.Match.State.RandSeed); err != nil {
+	last := r.Match.State
+	if err := r.start(last.Round+1, last.RandSeed); err != nil {
 		return err
 	}
+	r.Match.State.Standby, r.Match.State.MemberNo, r.Match.State.Leader = last.Standby, last.MemberNo, last.Leader
 	for slot := range power {
 		if r.Match.State.IsPresent(slot) {
 			r.Match.State.Fighters[slot].Power = power[slot]
@@ -156,15 +161,15 @@ func (r *TeamRunner) stepClock() error {
 			continue
 		}
 		intro = intro || IntroAsserted(&m.Runtimes[slot])
-		settled = settled && Settled(&m.Runtimes[slot])
+		settled = settled && (m.State.IsStandby(slot) || Settled(&m.Runtimes[slot]))
 	}
 	switch r.Clock.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled) {
 	case round.EventFightStart:
-		return r.eachPresent(func(slot int) error {
+		return r.eachActive(func(slot int) error {
 			return startFighter(m.Programs[slot], &m.Runtimes[slot], &m.State.Fighters[slot])
 		})
 	case round.EventPoses:
-		return r.eachPresent(func(slot int) error {
+		return r.eachActive(func(slot int) error {
 			return poseFighter(m.Programs[slot], &m.Runtimes[slot], &m.State.Fighters[slot], match.SideOfSlot(slot), r.Decided)
 		})
 	case round.EventRoundOver:
@@ -173,9 +178,12 @@ func (r *TeamRunner) stepClock() error {
 	return nil
 }
 
-func (r *TeamRunner) eachPresent(do func(slot int) error) error {
+// eachActive calls do for every present slot not on standby: Ikemen GO's
+// activelyFighting (char.go:5559-5565) gives control, win and lose poses and
+// the wait for them only to those.
+func (r *TeamRunner) eachActive(do func(slot int) error) error {
 	for slot := 0; slot < match.MaxPlayers; slot++ {
-		if !r.Match.State.IsPresent(slot) {
+		if !r.Match.State.IsPresent(slot) || r.Match.State.IsStandby(slot) {
 			continue
 		}
 		if err := do(slot); err != nil {

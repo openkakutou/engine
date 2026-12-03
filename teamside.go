@@ -16,10 +16,17 @@ const allSlots = 1<<match.MaxPlayers - 1
 // isEnemy reports that other is an enemy of fighter (Ikemen GO isEnemyOf,
 // char.go:5506-5526): it is not neutral and not on the fighter's teamside. A
 // fighter's teamside is its FighterState.Side, which ModifyPlayer changes.
-// shortcut: standby and disabled players do not exist yet (Tag, backlog 089).
+// A player on standby (Tag) is nobody's enemy.
+// shortcut: disabled players do not exist yet.
 func isEnemy(state *match.TeamState, fighter, other int) bool {
 	side := state.Fighters[other].Side
-	return side >= 0 && side != state.Fighters[fighter].Side
+	return side >= 0 && side != state.Fighters[fighter].Side && !state.IsStandby(other)
+}
+
+// fights reports that neither fighter is on standby: a standby one neither
+// hits, is hit nor is pushed (char.go:10895, 14124, 14146, 14553, 14564).
+func fights(state *match.TeamState, a, b int) bool {
+	return !state.IsStandby(a) && !state.IsStandby(b)
 }
 
 // affectTeam is a HitDef's affectteam: E (enemies, the default) 1, B (both) 0,

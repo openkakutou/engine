@@ -122,6 +122,9 @@ func parameterExpressions(ctrlType, name, value string) []string {
 	value = strings.TrimSpace(value)
 	if _, ok := lookupParam(prefixedParams, ctrlType, name); ok {
 		_, value = playSndPrefix(value)
+		if strings.EqualFold(ctrlType, "explod") && usesGoFx(cns.Controller{Parameters: map[string]string{"anim": value}}) {
+			value = value[2:]
+		}
 	}
 	parts := evaluator.SplitList(value)
 	if count, ok := lookupParam(keywordParams, ctrlType, name); ok && len(parts) > count {

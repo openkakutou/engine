@@ -113,6 +113,21 @@ type TeamState struct {
 	Fighters [MaxPlayers]FighterState `json:"fighters"`
 	// Present has bit i set when slot i holds a fighter.
 	Present uint8 `json:"present"`
+	// Standby has bit i set when the fighter of slot i waits out of the
+	// fight (Ikemen GO's SCF_standby, char.go:29): it still steps, but is
+	// nobody's enemy or P2, cannot hit, be hit or be pushed, and reads no
+	// ctrl. Only Tag's TagIn and TagOut change it.
+	Standby uint8 `json:"standby"`
+	// Leader is, per side, the member (slot>>1) leading it, Ikemen GO's
+	// sys.teamLeader (system.go:119): the first member until a Tag leader
+	// change moves it (changeTagLeader, char.go:6517-6582), and never reset
+	// between the rounds of a match (script.go:3149).
+	Leader [numSides]int `json:"leader"`
+	// MemberNo is each present slot's place in its team, 0 for the first
+	// (Ikemen GO's Char.memberNo): the slot's member number until a Tag
+	// order change (changeTagOrder, changeTagLeader, char.go:6489-6582).
+	// NewTeamState fills it; a hand-built TeamState must.
+	MemberNo [MaxPlayers]int `json:"memberNo"`
 	// Options are the team options; NewTeamState sets Ikemen GO's defaults.
 	Options TeamOptions `json:"options"`
 	// LifeMax is each present slot's life max, the life the round-end
@@ -132,6 +147,18 @@ type TeamState struct {
 
 // IsPresent reports that slot i holds a fighter.
 func (t *TeamState) IsPresent(slot int) bool { return t.Present&(1<<slot) != 0 }
+
+// IsStandby reports that the fighter of slot i waits out of the fight.
+func (t *TeamState) IsStandby(slot int) bool { return t.Standby&(1<<slot) != 0 }
+
+// SetStandby puts the fighter of slot i on standby or back in the fight.
+func (t *TeamState) SetStandby(slot int, on bool) {
+	if on {
+		t.Standby |= 1 << slot
+		return
+	}
+	t.Standby &^= 1 << slot
+}
 
 // NewTeamState builds the TeamState of a match from the sides' teams and the
 // fighters on the field, listed member by member: each fighter's Side says
@@ -162,6 +189,7 @@ func NewTeamState(round, roundTimer int, teams [numSides]Team, fighters ...Fight
 		slot := member*numSides + int(f.Side)
 		f.Power = 0
 		ts.Fighters[slot] = f
+		ts.MemberNo[slot] = member
 		ts.LifeMax[slot] = max(f.Health, 1)
 		ts.Present |= 1 << slot
 	}

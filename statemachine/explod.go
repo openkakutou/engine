@@ -26,12 +26,26 @@ func applyExplod(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context,
 	if ctx.MugenVersion == [2]int{1, 1} && !ctx.IkemenChar {
 		e.PosType = ""
 	}
+	if usesGoFx(ctrl) {
+		reportUnsupported(&ctx, "explod:gofx")
+		return ctx, nil
+	}
 	if err := readExplod(ctrl, &ctx, &e); err != nil {
 		return ctx, err
 	}
 	e.ID = max(e.ID, 0)
 	ctx.NewExplods = append(ctx.NewExplods, e)
 	return ctx, nil
+}
+
+// usesGoFx reports an Explod whose anim names the GO fightfx, "GO 5", the
+// prefix of Ikemen GO's data/gofx/gofx.def (defaultConfig.ini Common.Fx, used
+// by tag.zss:46-60).
+// shortcut: the engine loads no gofx.def, so such an Explod is not spawned and
+// is reported in Unsupported as "explod:gofx".
+func usesGoFx(ctrl cns.Controller) bool {
+	raw := strings.TrimSpace(ctrl.Parameters["anim"])
+	return len(raw) > 2 && strings.EqualFold(raw[:2], "go") && !isASCIILetter(raw[2])
 }
 
 // transAlpha is each trans type's default source and destination alpha

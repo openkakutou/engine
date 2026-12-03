@@ -60,6 +60,12 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		// Ikemen GO's game logic speed (sys.gameLogicSpeed), 60 at normal
 		// speed.
 		return intValue(60), true, nil
+	case "gamemode":
+		return Value{}, true, fmt.Errorf("evaluator: GameMode must be compared to a quoted name, e.g. GameMode = \"versus\"")
+	case "redlife":
+		// shortcut: the engine has no red life bar, so it reads the life: the
+		// red life tag.zss regenerates (life < redLife) is never ahead.
+		return intValue(float64(ctx.Health)), true, nil
 	case "gametime":
 		// sys.gameTime (system.go:1892-1903): the match's ticks plus the
 		// time before it. shortcut: it is the tick count the caller gives
@@ -124,8 +130,8 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 	case "teamleader":
 		return intValue(float64(ctx.teamLeader())), true, nil // bytecode.go:3938-3939
 	case "memberno":
-		// bytecode.go:3883-3884: the slot of the member in its team.
-		return intValue(float64(ctx.Team.Slot>>1 + 1)), true, nil
+		// bytecode.go:3883-3884: the member's place in its team.
+		return intValue(float64(ctx.Team.MemberNo + 1)), true, nil
 	case "playerno":
 		return intValue(float64(ctx.Team.Slot + 1)), true, nil // bytecode.go:3902-3903
 	case "numplayer":
@@ -141,8 +147,8 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		return intValue(float64(ctx.playerID())), true, nil
 	case "standby":
 		// bytecode.go:3936-3937 reads SCF_standby, which only Tag mode sets
-		// (bytecode.go:5888-5894); a one-on-one fighter is never on standby.
-		return boolValue(false), true, nil
+		// (bytecode.go:5888-5894).
+		return boolValue(ctx.Standby), true, nil
 	case "ishelper":
 		return boolValue(ctx.IsHelper), true, nil
 	case "random":
@@ -427,6 +433,12 @@ func evalFighterCall(n callNode, ctx *Context) (v Value, ok bool, err error) {
 		return evalConstScale(n, ctx, 1280)
 	case "const1080p":
 		return evalConstScale(n, ctx, 1920)
+	case "min", "max":
+		return evalMinMax(n, ctx)
+	case "randomrange":
+		return evalRandomRange(n, ctx)
+	case "gameoption":
+		return evalGameOption(n, ctx)
 	case "abs":
 		return evalUnaryMath(n, ctx, func(a Value) (Value, error) {
 			if a.Kind == KindFloat {
@@ -509,6 +521,65 @@ func evalUnaryMath(n callNode, ctx *Context, f func(Value) (Value, error)) (Valu
 	}
 	v, err := f(a)
 	return v, true, err
+}
+
+// evalMinMax is Min(a, b) and Max(a, b): an int when both are ints, else a
+// float (BytecodeExp.min, max).
+func evalMinMax(n callNode, ctx *Context) (Value, bool, error) {
+	if len(n.args) != 2 {
+		return Value{}, true, fmt.Errorf("evaluator: %s() expects 2 arguments, got %d", n.name, len(n.args))
+	}
+	a, err := evalNode(n.args[0], ctx)
+	if err != nil {
+		return Value{}, true, err
+	}
+	b, err := evalNode(n.args[1], ctx)
+	if err != nil {
+		return Value{}, true, err
+	}
+	result := math.Min(a.Number, b.Number)
+	if n.name == "max" {
+		result = math.Max(a.Number, b.Number)
+	}
+	if a.Kind == KindFloat || b.Kind == KindFloat {
+		return floatValue(result), true, nil
+	}
+	return intValue(result), true, nil
+}
+
+// evalRandomRange is RandomRange(lo, hi), an int from lo to hi on the match's
+// shared seed (bytecode.go:3908).
+func evalRandomRange(n callNode, ctx *Context) (Value, bool, error) {
+	if len(n.args) != 2 {
+		return Value{}, true, fmt.Errorf("evaluator: RandomRange() expects 2 arguments, got %d", len(n.args))
+	}
+	lo, err := evalNode(n.args[0], ctx)
+	if err != nil {
+		return Value{}, true, err
+	}
+	hi, err := evalNode(n.args[1], ctx)
+	if err != nil {
+		return Value{}, true, err
+	}
+	return intValue(float64(RandomRange(ctx, int32(lo.Int()), int32(hi.Int())))), true, nil
+}
+
+// evalGameOption is GameOption(name) for the one option the engine has,
+// Options.Team.LifeShare (tag.zss:292); its argument is a name read as
+// written, like Const's.
+// shortcut: every other game option reads 0.
+func evalGameOption(n callNode, ctx *Context) (Value, bool, error) {
+	if len(n.args) != 1 {
+		return Value{}, true, fmt.Errorf("evaluator: GameOption() expects 1 argument, got %d", len(n.args))
+	}
+	id, ok := n.args[0].(identifierNode)
+	if !ok {
+		return Value{}, true, fmt.Errorf("evaluator: GameOption() expects an option name, e.g. GameOption(Options.Team.LifeShare)")
+	}
+	if id.name == "options.team.lifeshare" && ctx.Team.LifeShare {
+		return intValue(1), true, nil
+	}
+	return intValue(0), true, nil
 }
 
 // evalLog is Log(a, b): the logarithm of b in base a (BytecodeExp.log).

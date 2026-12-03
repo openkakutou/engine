@@ -71,9 +71,9 @@ func TestTickTeams_EveryFighterReadsItsPlaceInItsTeam(t *testing.T) {
 	want := map[int]evaluator.TeamInfo{
 		0: {Slot: 0, Mode: match.TeamSimul, Size: 2},
 		1: {Slot: 1, Mode: match.TeamTag, Size: 3},
-		2: {Slot: 2, Mode: match.TeamSimul, Size: 2},
-		3: {Slot: 3, Mode: match.TeamTag, Size: 3},
-		5: {Slot: 5, Mode: match.TeamTag, Size: 3},
+		2: {Slot: 2, Mode: match.TeamSimul, Size: 2, MemberNo: 1},
+		3: {Slot: 3, Mode: match.TeamTag, Size: 3, MemberNo: 1},
+		5: {Slot: 5, Mode: match.TeamTag, Size: 3, MemberNo: 2},
 	}
 	for slot, info := range want {
 		if got := m.Runtimes[slot].Context.Team; got != info {

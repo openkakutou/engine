@@ -46,9 +46,23 @@ type blockStmt struct {
 	ignoreHitPause, ctrlsIgnoreHitPause bool
 	body                                []stmt
 	els                                 *blockStmt
+	// loop is a `for` block: it runs its body for the control variable going
+	// from forExprs[0] to forExprs[1] inclusive in steps of forExprs[2]
+	// (StateBlock.Run, bytecode.go:5148-5240). forSlot is the local slot of
+	// the control variable written as `for i = 0; ...`, -1 without one.
+	loop     bool
+	forSlot  int
+	forExprs [3]string
 }
 
 func (*blockStmt) isStmt() {}
+
+// loopStmt is `break;` or `continue;` inside a for block (compiler.go:8280).
+type loopStmt struct {
+	breaks bool
+}
+
+func (loopStmt) isStmt() {}
 
 // letStmt is `let a, b = e1, e2;`. slots[i] is the local slot of target i,
 // -1 for the discarding name `_`; exprs[i] is its expression.
@@ -107,9 +121,9 @@ type compiledBlock struct {
 
 // compileBlock parses b's header and body. The returned block always has
 // desc; err is set when parsing failed.
-func compileBlock(b zss.Block) *compiledBlock {
+func compileBlock(b zss.Block, number int) *compiledBlock {
 	cb := &compiledBlock{}
-	p := &parser{cb: cb, stateNo: b.Number}
+	p := &parser{cb: cb, stateNo: number}
 	if b.Kind == zss.BlockKindFunction {
 		cb.desc = "Function " + b.Name
 		p.isFunc = true
@@ -460,8 +474,16 @@ func (p *parser) stmts(parent *blockStmt) ([]stmt, error) {
 		switch {
 		case c == '{' || w == "if" || w == "ignorehitpause" || w == "persistent":
 			s, err = p.subBlock(parent)
-		case w == "for" || w == "while" || w == "switch":
+		case w == "for":
+			s, err = p.subBlock(parent)
+		case w == "while" || w == "switch":
 			err = fmt.Errorf("%q blocks are not supported yet", w)
+		case w == "break" || w == "continue":
+			p.pos += len(w)
+			if _, term := p.sentence(); term != ';' && term != 0 && term != '}' {
+				err = fmt.Errorf("%q is not followed by \";\"", w)
+			}
+			s = loopStmt{breaks: w == "break"}
 		case w == "else":
 			err = fmt.Errorf("\"else\" without a matching \"if\"")
 		case w == "call":
@@ -535,7 +557,12 @@ func (p *parser) block(inherit bool) (*blockStmt, error) {
 			return nil, err
 		}
 		b.hasCond, b.cond = true, cond
-	case w == "for" || w == "while" || w == "switch":
+	case w == "for":
+		p.pos += len(w)
+		if err := p.forHeader(b); err != nil {
+			return nil, err
+		}
+	case w == "while" || w == "switch":
 		return nil, fmt.Errorf("%q blocks are not supported yet", w)
 	default:
 		return nil, fmt.Errorf("expected \"if\" or \"{\" after the block attributes, found %q", snip(p.rest()))
@@ -557,6 +584,50 @@ func (p *parser) block(inherit bool) (*blockStmt, error) {
 		b.els = els
 	}
 	return b, nil
+}
+
+// forHeader parses `i = begin; end; step {` after the "for" word (compiler.go:
+// 8035-8087): the optional local control variable, the begin and end
+// expressions and the step, 1 by default.
+func (p *parser) forHeader(b *blockStmt) error {
+	var parts []string
+	for {
+		part, term := p.sentence()
+		parts = append(parts, part)
+		if term == '{' {
+			break
+		}
+		if term != ';' {
+			return fmt.Errorf("\"for\" header is not followed by \"{\"")
+		}
+	}
+	b.loop, b.forSlot = true, -1
+	if name, rhs, ok := strings.Cut(parts[0], "="); ok && isLocalName(strings.TrimSpace(name)) {
+		slot, err := p.declare(strings.ToLower(strings.TrimSpace(name)))
+		if err != nil {
+			return err
+		}
+		b.forSlot, parts[0] = slot, strings.TrimSpace(rhs)
+	}
+	if len(parts) < 2 || len(parts) > 3 {
+		return fmt.Errorf("\"for\" needs a begin and an end expression and an optional step, found %d expressions", len(parts))
+	}
+	b.forExprs = [3]string{parts[0], parts[1], "1"}
+	if len(parts) == 3 {
+		b.forExprs[2] = parts[2]
+	}
+	for _, expr := range b.forExprs {
+		if err := p.checkLocals(expr); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// isLocalName reports a name that starts like a local variable (lower case or
+// underscore) followed by the rest of an identifier.
+func isLocalName(name string) bool {
+	return name != "" && ((name[0] >= 'a' && name[0] <= 'z') || name[0] == '_') && checkVarName(strings.ToLower(name)) == nil
 }
 
 func (p *parser) rest() string {

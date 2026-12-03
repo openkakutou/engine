@@ -282,11 +282,29 @@ func (c *Constants) Lookup(name string) Value {
 // scales every default by (char.go:8123-8125) and Const240p by, is taken as
 // the 320x240 default, since the .def's [Info] is not read here.
 func ParseConstants(r io.Reader) (*Constants, error) {
+	return ParseConstantFiles(r)
+}
+
+// ParseConstantFiles reads several constants files over Ikemen GO's defaults,
+// each over the ones before it: the common constants file first
+// (data/common.const, which every character loads, defaultConfig.ini
+// Common.Const), then the character's own, which overrides it.
+func ParseConstantFiles(files ...io.Reader) (*Constants, error) {
+	c := newDefaultConstants()
+	for _, r := range files {
+		if err := c.parseInto(r); err != nil {
+			return nil, err
+		}
+	}
+	return c, nil
+}
+
+// parseInto reads one constants file into c (see ParseConstants).
+func (c *Constants) parseInto(r io.Reader) error {
 	text, err := io.ReadAll(r)
 	if err != nil {
-		return nil, fmt.Errorf("evaluator: reading constants: %w", err)
+		return fmt.Errorf("evaluator: reading constants: %w", err)
 	}
-	c := newDefaultConstants()
 	seen := map[string]bool{}
 	lines := strings.Split(strings.TrimPrefix(string(text), "\ufeff"), "\n")
 	for i := 0; i < len(lines); {
@@ -313,14 +331,14 @@ func ParseConstants(r io.Reader) (*Constants, error) {
 			c.readKeys(section, movementKeys)
 		case "constants":
 			if err := c.readCustom(section); err != nil {
-				return nil, err
+				return err
 			}
 		default:
 			continue
 		}
 		seen[name] = true
 	}
-	return c, nil
+	return nil
 }
 
 // sectionName returns the lower-case name of a "[Name]" line.

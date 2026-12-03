@@ -315,7 +315,7 @@ func TestCompile_BadBodies_ReportOneErrorNamingTheBlockAndTheText(t *testing.T) 
 		{"unknown local", []string{"[Statedef 0]\nvarSet{v: 0; value: $y}"}, []string{"Statedef 0", "$y"}},
 		{"unknown local in function", []string{"[Function F(a)]\nlet b = $a + $zz;"}, []string{"Function f", "$zz"}},
 		{"missing brace", []string{"[Statedef 3]\nif 1 {\n varSet{v: 0; value: 1}"}, []string{"Statedef 3", "}"}},
-		{"for", []string{"[Statedef 0]\nfor i = 0, 3 {\n}"}, []string{"Statedef 0", "for", "not supported yet"}},
+		{"for without an end", []string{"[Statedef 0]\nfor i = 0, 3 {\n}"}, []string{"Statedef 0", "for", "begin and an end"}},
 		{"while", []string{"[Statedef 0]\nwhile 1 {\n}"}, []string{"Statedef 0", "while", "not supported yet"}},
 		{"switch", []string{"[Statedef 0]\nswitch 1 {\n}"}, []string{"switch", "not supported yet"}},
 		{"persistent overflow", []string{"[Statedef 7]\n" + long}, []string{"Statedef 7", "persistent", strconv.Itoa(evaluator.MaxPersistent)}},
