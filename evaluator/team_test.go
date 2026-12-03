@@ -425,7 +425,7 @@ func TestEval_WinAndLose_ReadThePlayerNumbersSideAndAreFalseWhenNeutral(t *testi
 		{"P2 moved to team 1 still loses", match.SideP1, 1, map[string]float64{"win": 0, "lose": 1, "loseko": 1}},
 		{"P1 neutral", -1, 0, map[string]float64{"win": 0, "winko": 0, "winperfect": 0, "lose": 0, "loseko": 0}},
 		{"P2 neutral", -1, 1, map[string]float64{"win": 0, "lose": 0, "loseko": 0, "losetime": 0}},
-		{"helper of P4 reads its root's slot", match.SideP2, 3, map[string]float64{"win": 0, "lose": 1}},
+		{"P4 on team 2 loses when P1 wins", match.SideP2, 3, map[string]float64{"win": 0, "lose": 1}},
 	}
 	for _, c := range cases {
 		ctx := Context{RoundEnd: end}
@@ -488,4 +488,35 @@ func TestEval_NameComparison_ThroughPartnerAndEnemyRedirections(t *testing.T) {
 		`partner(3),Name != "N3"`:  0,
 		`playerid(9999),Name = ""`: 0,
 	})
+}
+
+// IDBefore: the player ids run P1, P3, P5, P7, then P2, P4, P6, P8
+// (initPlayerID, system.go:2235-2262).
+func TestIDBefore_OverTheEightSlots_FollowsIkemenPlayerIDs(t *testing.T) {
+	ids := []int{0, 2, 4, 6, 1, 3, 5, 7}
+	for i, a := range ids {
+		for j, b := range ids {
+			if got, want := IDBefore(a, b), i < j; got != want {
+				t.Errorf("IDBefore(%d, %d) = %v, want %v", a, b, got, want)
+			}
+		}
+	}
+}
+
+func TestIDBefore_EqualOrOutOfRangeSlots_NoneComesBeforeAnother(t *testing.T) {
+	cases := []struct{ a, b int }{{3, 3}, {0, 0}, {-1, 2}, {8, 0}, {8, 8}, {-1, -1}}
+	for _, c := range cases {
+		if IDBefore(c.a, c.b) {
+			t.Errorf("IDBefore(%d, %d) = true, want false", c.a, c.b)
+		}
+	}
+}
+
+// A slot outside the table has no id: a real slot is before it.
+func TestIDBefore_AgainstASlotOutsideTheTable_TheRealSlotComesFirst(t *testing.T) {
+	for _, c := range []struct{ a, b int }{{2, -1}, {0, 8}} {
+		if !IDBefore(c.a, c.b) {
+			t.Errorf("IDBefore(%d, %d) = false, want true", c.a, c.b)
+		}
+	}
 }

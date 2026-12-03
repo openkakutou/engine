@@ -99,8 +99,8 @@ func tickHelpers(state *match.TeamState, rt *FighterRuntime, prog FighterProgram
 // spawnHelpers turns spawner's Helper controllers of this tick into the
 // player's helpers (newHelper, helperInit, char.go:7156-7247): in its state
 // stateno at pos from postype (p1, or p2 the opponent; others are read as
-// p1), facing its way or, with a negative facing, away; life at the
-// player's maximum. Past helperMax, or into a state the character lacks, it
+// p1), facing its way or, with a negative facing, away; life and life max
+// those of the match (the player's life max, char.go:7200). Past helperMax, or into a state the character lacks, it
 // warns and makes none.
 // shortcut: postype front, back, left and right are read as p1; a missing
 // state is not entered empty as Ikemen GO does.
@@ -122,7 +122,10 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 		if s.Facing < 0 {
 			facing = 1 - facing
 		}
-		life := rt.Context.Consts.Lookup("data.life").Int()
+		life := spawner.LifeMax
+		if life <= 0 {
+			life = rt.Context.Consts.Lookup("data.life").Int()
+		}
 		if life <= 0 {
 			life = rt.Context.Health
 		}
@@ -134,6 +137,7 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 		}
 		hrt.Context.IsHelper, hrt.Context.HelperID, hrt.Context.KeyCtrl = true, s.ID, s.KeyCtrl
 		hrt.PauseMoveTime, hrt.SuperMoveTime = s.PauseMoveTime, s.SuperMoveTime
+		hrt.Context.LifeMax = spawner.LifeMax
 		hrt.Context.AILevel = rt.Context.AILevel
 		hrt.Context.IkemenChar, hrt.Context.MugenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion
 		rt.NextHelper++

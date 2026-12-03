@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -268,5 +269,95 @@ func TestTickTeams_PushPairOfP2AndP3_IsOrderedByPlayerIDNotBySlot(t *testing.T) 
 	p2, p3 := res.State.Fighters[1].Position.X, res.State.Fighters[2].Position.X
 	if p3 >= 0 || p2 <= 0 {
 		t.Errorf("P2 at %v, P3 at %v, want P3 pushed left and P2 right (P3 is the pair's c, facing right)", p2, p3)
+	}
+}
+
+func TestSortSlots_EqualPriorities_FollowPlayerIDs(t *testing.T) {
+	slots := []int{0, 1, 2, 3}
+	sortSlots(slots, &[match.MaxPlayers]int{})
+	// Ids run P1, P3, P2, P4 (initPlayerID, system.go:2235-2262).
+	if want := []int{0, 2, 1, 3}; !slices.Equal(slots, want) {
+		t.Errorf("order = %v, want %v", slots, want)
+	}
+}
+
+func TestSortSlots_HigherPriority_GoesFirstWhateverItsID(t *testing.T) {
+	slots := []int{0, 1, 2, 3}
+	sortSlots(slots, &[match.MaxPlayers]int{1: 5, 3: 5, 2: -100})
+	if want := []int{1, 3, 0, 2}; !slices.Equal(slots, want) {
+		t.Errorf("order = %v, want %v", slots, want)
+	}
+}
+
+func TestRunPriority_ByAssertMoveTypeAndStateOfThePlayer(t *testing.T) {
+	asserted := func(names ...string) evaluator.AssertFlags {
+		var f evaluator.AssertFlags
+		for _, n := range names {
+			if err := f.Set(n, true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return f
+	}
+	tests := []struct {
+		name string
+		ctx  evaluator.Context
+		want int
+	}{
+		{"runfirst", evaluator.Context{Asserted: asserted("runfirst"), MoveType: 'I'}, 100},
+		{"runlast", evaluator.Context{Asserted: asserted("runlast"), MoveType: 'A'}, -100},
+		{"both runfirst and runlast cancel out", evaluator.Context{Asserted: asserted("runfirst", "runlast"), MoveType: 'A'}, 5},
+		{"attacking", evaluator.Context{MoveType: 'A'}, 5},
+		{"idle", evaluator.Context{MoveType: 'I'}, 4},
+		{"being hit", evaluator.Context{MoveType: 'H'}, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := runPriority(&tt.ctx); got != tt.want {
+				t.Errorf("runPriority = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPushPriority_ReversalBeforeHitDefBeforeNeither(t *testing.T) {
+	tests := []struct {
+		name string
+		ctx  evaluator.Context
+		want int
+	}{
+		{"reversaldef", evaluator.Context{ReversalAttr: 1, HitDefAttr: 1}, 2},
+		{"hitdef", evaluator.Context{HitDefAttr: 1}, 1},
+		{"neither", evaluator.Context{}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := pushPriority(&tt.ctx); got != tt.want {
+				t.Errorf("pushPriority = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+// Ikemen GO runs the getters of a pair in run order (char.go:14014-14057,
+// 14938-14957): a getter asserting runfirst is pushed against before the
+// others. P1, 20 away from both P2 and P4, is pushed by each in turn: the
+// overlap is 12 for the first (6 each), then 6 for the second (3 each).
+func TestTickTeams_GetterAssertingRunfirst_IsPushedAgainstFirst(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(0, match.FacingRight)},
+		1: {bodyProgram(), at(20, match.FacingLeft)},
+		2: {bodyProgram(), at(-400, match.FacingRight)},
+		3: {bodyProgram(), at(20, match.FacingLeft)},
+	})
+	if err := m.Runtimes[3].Context.Asserted.Set("runfirst", true); err != nil {
+		t.Fatal(err)
+	}
+	res := tickTeams(t, m, 1, noInput)
+	want := map[int]float64{0: -9, 1: 23, 3: 26}
+	for slot, x := range want {
+		if got := res.State.Fighters[slot].Position.X; got != x {
+			t.Errorf("slot %d X = %v, want %v (P4, first in run order, takes the first 6)", slot, got, x)
+		}
 	}
 }

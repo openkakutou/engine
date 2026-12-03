@@ -1,12 +1,16 @@
 package engine
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
 )
 
 // teamSlot is what a test puts in one slot of a team match.
@@ -402,6 +406,243 @@ func TestTickTeams_SnapshotsCarryTheLifeMaxOfTheirPlayer(t *testing.T) {
 	for slot, want := range []int{1200, 800, 600, 700} {
 		if got := m.Runtimes[0].Context.Players[slot].LifeMax; got != want {
 			t.Errorf("snapshot of slot %d LifeMax = %d, want %d", slot, got, want)
+		}
+	}
+}
+
+// withPowerMax gives the runtime of slot the character's [Data] power cap.
+func withPowerMax(t *testing.T, m *TeamMatch, slot, max int) {
+	t.Helper()
+	c, err := evaluator.ParseConstants(strings.NewReader(fmt.Sprintf("[Data]\npower = %d\n", max)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Runtimes[slot].Context.Consts = c
+}
+
+// withPower starts the fighter of slot with that power.
+func withPower(m *TeamMatch, slot, power int) {
+	m.State.Fighters[slot].Power = power
+	m.Runtimes[slot].Context.Power = power
+}
+
+// wakeProgram is a fighter whose state runs the controllers in order.
+func wakeProgram(controllers ...cns.Controller) FighterProgram {
+	prog := bodyProgram()
+	def := prog.States[0]
+	def.Controllers = controllers
+	prog.States[0] = def
+	return prog
+}
+
+func modifyTeamSide(side string) cns.Controller {
+	return ctrlWith("ModifyPlayer", "Time = 0", map[string]string{"teamside": side})
+}
+
+func powerAddAt(trigger, value string) cns.Controller {
+	return ctrlWith("PowerAdd", trigger, map[string]string{"value": value})
+}
+
+func powers(m *TeamMatch, res TeamTickResult) [4]int {
+	var out [4]int
+	for slot := range out {
+		out[slot] = res.State.Fighters[slot].Power
+	}
+	return out
+}
+
+// powerOwner (char.go:5814-5823) is the team of the fighter's teamside, and
+// the fighter's own root when it is neutral: a neutral fighter keeps its own
+// power.
+func TestTickTeams_PowerShare_NeutralFighterKeepsItsOwnPower(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(-300, match.FacingRight)},
+		1: {bodyProgram(), at(300, match.FacingLeft)},
+		2: {wakeProgram(modifyTeamSide("0"), powerAddAt("Time = 1", "30")), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	tickTeams(t, m, 1, noInput)
+	res := tickTeams(t, m, 2, noInput)
+	if got, want := powers(m, res), [4]int{0, 0, 30, 0}; got != want {
+		t.Errorf("powers = %v, want %v (the neutral P3 gains alone)", got, want)
+	}
+}
+
+// A fighter moved to the other team feeds that team's power, which lives on
+// its first slot (sys.chars[teamside][0]).
+func TestTickTeams_PowerShare_FighterMovedToAnotherTeamFeedsThatTeam(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(-300, match.FacingRight)},
+		1: {bodyProgram(), at(300, match.FacingLeft)},
+		2: {wakeProgram(modifyTeamSide("2"), powerAddAt("Time = 1", "30")), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	tickTeams(t, m, 1, noInput)
+	res := tickTeams(t, m, 2, noInput)
+	if got, want := powers(m, res), [4]int{0, 30, 30, 30}; got != want {
+		t.Errorf("powers = %v, want %v (P3 now pools with P2 and P4)", got, want)
+	}
+}
+
+// Ikemen GO clamps the pooled power once, on the owner's powerMax
+// (setPower, char.go:9022-9039), and every member reads that value.
+func TestTickTeams_PowerShare_PowerAddIsClampedOnTheOwnersPowerMax(t *testing.T) {
+	m := powerMatch(t, [4]string{"0", "0", "2000", "0"})
+	withPowerMax(t, m, 0, 1000)
+	res := tickTeams(t, m, 1, noInput)
+	if got, want := powers(m, res), [4]int{1000, 0, 1000, 0}; got != want {
+		t.Errorf("powers = %v, want %v (P1's cap of 1000 holds for P3 too)", got, want)
+	}
+}
+
+func hitPowerMatch(t *testing.T, header int, defenders ...int) *TeamMatch {
+	t.Helper()
+	attacker := timedHitProgram("Time = 0", map[string]string{"p2stateno": "700"})
+	attacker.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: header}
+	slots := map[int]teamSlot{
+		0: {attacker, at(0, match.FacingRight)},
+		1: {hurtProgram(), at(40, match.FacingLeft)},
+		2: {bodyProgram(), at(-200, match.FacingRight)},
+		3: {hurtProgram(), at(40, match.FacingLeft)},
+	}
+	return newTeamMatch(t, simul2v2, slots)
+}
+
+func TestTickTeams_PowerShare_HitPhaseGainIsClampedOnTheOwnersPowerMax(t *testing.T) {
+	m := hitPowerMatch(t, 40)
+	withPowerMax(t, m, 1, 50)
+	res := tickTeams(t, m, 1, noInput)
+	if got, want := powers(m, res), [4]int{0, 50, 0, 50}; got != want {
+		t.Errorf("powers = %v, want %v (two gains of 40 capped by P2's 50, P4 reads the same)", got, want)
+	}
+}
+
+func TestTickTeams_PowerShare_NegativeHitPhasePowerAddStopsAtZero(t *testing.T) {
+	m := hitPowerMatch(t, -40)
+	withPower(m, 1, 10)
+	withPower(m, 3, 10)
+	res := tickTeams(t, m, 1, noInput)
+	if got, want := powers(m, res), [4]int{0, 0, 0, 0}; got != want {
+		t.Errorf("powers = %v, want %v (the team's 10 cannot go below 0)", got, want)
+	}
+}
+
+func TestTickTeams_PowerShareOff_HitPhasePowerAddChangesOnlyTheDefender(t *testing.T) {
+	m := hitPowerMatch(t, 40)
+	m.State.Options.PowerShare = false
+	res := tickTeams(t, m, 1, noInput)
+	if got := res.State.Fighters[1].StateNo; got != 700 {
+		t.Fatalf("defender state = %d, want 700", got)
+	}
+	// Both defenders are hit by this HitDef, each gains its own 40.
+	if got, want := powers(m, res), [4]int{0, 40, 0, 40}; got != want {
+		t.Errorf("powers = %v, want %v", got, want)
+	}
+}
+
+func TestTickTeams_PowerShareOff_HitPhasePowerAddOfOneDefenderLeavesItsPartnerAlone(t *testing.T) {
+	m := hitPowerMatch(t, 40)
+	m.State.Options.PowerShare = false
+	m.State.Fighters[3].Position.X = 900 // out of reach of the hit box
+	m.Runtimes[3].Context.Position.X = 900
+	res := tickTeams(t, m, 1, noInput)
+	if got, want := powers(m, res), [4]int{0, 40, 0, 0}; got != want {
+		t.Errorf("powers = %v, want %v", got, want)
+	}
+}
+
+func TestTickTeams_PowerShare_NeutralDefenderInTheHitPhaseGainsAlone(t *testing.T) {
+	attacker := timedHitProgram("Time = 1", map[string]string{"p2stateno": "700", "affectteam": "B"})
+	attacker.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: 40}
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {attacker, at(0, match.FacingRight)},
+		1: {hurtProgram(), at(40, match.FacingLeft)},
+		2: {bodyProgram(), at(-200, match.FacingRight)},
+		3: {hurtProgramWith(modifyTeamSide("0")), at(40, match.FacingLeft)},
+	})
+	tickTeams(t, m, 1, noInput)
+	res := tickTeams(t, m, 2, noInput)
+	if got := res.State.Fighters[3].StateNo; got != 700 {
+		t.Fatalf("neutral defender state = %d, want 700 (affectteam B hits it)", got)
+	}
+	if got, want := powers(m, res), [4]int{0, 40, 0, 40}; got != want {
+		t.Errorf("powers = %v, want %v (P2 and the neutral P4 each gain 40 alone)", got, want)
+	}
+}
+
+func TestTickTeams_PowerShare_FighterMovedToAnotherTeamAddsItsHitPhaseGainToThatTeam(t *testing.T) {
+	attacker := timedHitProgram("Time = 1", map[string]string{"p2stateno": "700"})
+	attacker.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: 40}
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {attacker, at(0, match.FacingRight)},
+		1: {hurtProgram(), at(40, match.FacingLeft)},
+		2: {hurtProgramWith(modifyTeamSide("2")), at(30, match.FacingRight)},
+		3: {hurtProgram(), at(50, match.FacingLeft)},
+	})
+	tickTeams(t, m, 1, noInput)
+	res := tickTeams(t, m, 2, noInput)
+	for _, slot := range []int{1, 2, 3} {
+		if got := res.State.Fighters[slot].StateNo; got != 700 {
+			t.Fatalf("slot %d state = %d, want 700", slot, got)
+		}
+	}
+	if got, want := powers(m, res), [4]int{0, 120, 120, 120}; got != want {
+		t.Errorf("powers = %v, want %v (three gains of 40 on the team P3 joined)", got, want)
+	}
+}
+
+// A helper starts with the match's life max of its player, as newHelper gives
+// it h.life, h.lifeMax = c.lifeMax (char.go:7200).
+func TestTickTeams_HelperSpawned_StartsWithTheLifeMaxOfItsSpawner(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(-300, match.FacingRight)},
+		1: {bodyProgram(), at(300, match.FacingLeft)},
+		2: {spawnerProgram(nil), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	m.State.LifeMax = [match.MaxPlayers]int{1000, 1000, 1400, 1000}
+	tickTeams(t, m, 1, noInput)
+	if len(m.Runtimes[2].Helpers) != 1 {
+		t.Fatalf("helpers = %d, want 1", len(m.Runtimes[2].Helpers))
+	}
+	h := m.Runtimes[2].Helpers[0].Context
+	if h.Health != 1400 || h.LifeMax != 1400 {
+		t.Errorf("helper Health, LifeMax = %d, %d, want 1400, 1400", h.Health, h.LifeMax)
+	}
+}
+
+// A helper's Win and Lose read its root's slot (char.go:5952-5957, 6597-6602):
+// P1's team won, so the helper of P3 wins and the helper of P4 loses.
+func TestTickTeams_HelperWinAndLose_FollowTheSlotOfItsRoot(t *testing.T) {
+	spawner := func() FighterProgram {
+		prog := spawnerProgram(nil)
+		def := prog.States[1000]
+		def.Controllers = append([]cns.Controller{
+			ctrlWith("VarSet", "1", map[string]string{"var(0)": "Win"}),
+			ctrlWith("VarSet", "1", map[string]string{"var(1)": "Lose"}),
+		}, def.Controllers...)
+		prog.States[1000] = def
+		return prog
+	}
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(-300, match.FacingRight)},
+		1: {bodyProgram(), at(300, match.FacingLeft)},
+		2: {spawner(), at(-200, match.FacingRight)},
+		3: {spawner(), at(200, match.FacingLeft)},
+	})
+	cfg := TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, Round: &RoundProgress{
+		State: 4, Result: round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP1},
+	}}
+	if _, err := TickTeams(m, noInput, cfg); err != nil {
+		t.Fatal(err)
+	}
+	for slot, want := range map[int][2]int{2: {1, 0}, 3: {0, 1}} {
+		if len(m.Runtimes[slot].Helpers) != 1 {
+			t.Fatalf("slot %d helpers = %d, want 1", slot, len(m.Runtimes[slot].Helpers))
+		}
+		vars := m.Runtimes[slot].Helpers[0].Context.Vars
+		if got := [2]int{vars[0], vars[1]}; got != want {
+			t.Errorf("helper of slot %d: Win, Lose = %v, want %v", slot, got, want)
 		}
 	}
 }

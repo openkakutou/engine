@@ -210,3 +210,56 @@ func axisOverlap(min1, max1, min2, max2 float64) float64 {
 func clampX(x, left, right float64) float64 {
 	return math.Max(left, math.Min(right, x))
 }
+
+// runPriority is the priority Ikemen GO gives a player when it orders the
+// characters to run (updateRunOrder getPriority, char.go:14014-14040): runfirst
+// 100, runlast -100, attacking 5, idle 4, any other 3 (helpers never push, so
+// theirs are left out).
+func runPriority(ctx *evaluator.Context) int {
+	if ctx.Asserted != (evaluator.AssertFlags{}) {
+		first, last := ctx.Asserted.Has("runfirst"), ctx.Asserted.Has("runlast")
+		if first && !last {
+			return 100
+		}
+		if last && !first {
+			return -100
+		}
+	}
+	switch ctx.MoveType {
+	case 'A':
+		return 5
+	case 'I':
+		return 4
+	}
+	return 3
+}
+
+// pushPriority is the priority of a player as the first of a pushing pair
+// (collisionDetection getPr, char.go:14925-14934): a ReversalDef 2, a HitDef
+// 1, neither 0.
+func pushPriority(ctx *evaluator.Context) int {
+	if ctx.ReversalAttr != 0 {
+		return 2
+	}
+	if ctx.HitDefAttr != 0 {
+		return 1
+	}
+	return 0
+}
+
+// sortSlots orders slots by descending priority, then by player id, as Ikemen
+// GO sorts its characters (char.go:14049-14057, 14938-14952).
+func sortSlots(slots []int, priority *[match.MaxPlayers]int) {
+	for i := 1; i < len(slots); i++ {
+		for j := i; j > 0 && slotFirst(slots[j], slots[j-1], priority); j-- {
+			slots[j], slots[j-1] = slots[j-1], slots[j]
+		}
+	}
+}
+
+func slotFirst(a, b int, priority *[match.MaxPlayers]int) bool {
+	if priority[a] != priority[b] {
+		return priority[a] > priority[b]
+	}
+	return evaluator.IDBefore(a, b)
+}

@@ -279,3 +279,121 @@ func TestE2E_Simul2v2_TeamTriggersInCnsAndZssStatesDriveTheStateChange(t *testin
 		}
 	}
 }
+
+// winProbe replaces the win pose (state 180) of a character: it records what
+// the round-end triggers read in its variables, as Ikemen GO's win() family
+// does for the fighter of the winning team (char.go:5952-5957, 6597-6620;
+// system.go:3555-3564, 3598-3599): Win, WinKO, WinPerfect, Lose.
+const winProbe = `
+[Statedef 180]
+type = S
+movetype = I
+physics = S
+anim = 0
+ctrl = 0
+
+[State 180, win]
+type = VarSet
+trigger1 = Time = 0
+v = 0
+value = Win
+
+[State 180, win by KO]
+type = VarSet
+trigger1 = Time = 0
+v = 1
+value = WinKO
+
+[State 180, perfect]
+type = VarSet
+trigger1 = Time = 0
+v = 2
+value = WinPerfect
+
+[State 180, lose]
+type = VarSet
+trigger1 = Time = 0
+v = 3
+value = Lose
+`
+
+// A 2v2 Simul round of the reference characters: P1's light kick (26 damage,
+// kfm.zss:343-359) knocks out both 26-life enemies, ahead of it and in reach;
+// the round is a KO win for P1's team, and the win pose states read Win and
+// WinKO as 1 and Lose as 0. WinPerfect is 1 when the partner is at full life
+// too and 0 when it is not, the kicker's own life notwithstanding
+// (checkPerfect, system.go:3555-3564, 3598-3599).
+func TestE2E_TeamRunnerSimul_KOWinReadsWinPerfectOnlyWhenTheWholeTeamIsAtFullLife(t *testing.T) {
+	cases := []struct {
+		name        string
+		partnerLife int
+		wantPerfect int
+	}{
+		{"partner at full life", 1000, 1},
+		{"partner short of life", 700, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			zss := programWith(t, loadReferenceProgram(t, kfmZssDef), winProbe)
+			kfm := programWith(t, loadReferenceProgram(t, kfmCnsDef), winProbe)
+			member := func(prog FighterProgram, x float64, facing match.Facing, life int) TeamMember {
+				return TeamMember{Program: prog, Start: match.FighterState{Position: match.Position{X: x}, Facing: facing, Health: life}}
+			}
+			sides := [2]TeamSetup{
+				{Team: match.Team{Mode: match.TeamSimul, Size: 2}, Members: []TeamMember{
+					member(zss, -100, match.FacingRight, 1000), member(kfm, -110, match.FacingRight, 1000)}},
+				{Team: match.Team{Mode: match.TeamSimul, Size: 2}, Members: []TeamMember{
+					member(kfm, -60, match.FacingLeft, 26), member(zss, -55, match.FacingLeft, 26)}},
+			}
+			r, err := NewTeamRunner(sides, match.DefaultTeamOptions(), 99*60, round.DefaultTimings, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg := TickConfig{Bounds: testBounds(), ComboWindow: 60}
+			kicked := false
+			for tick := 0; tick < 3000 && r.Decided.Outcome == round.OutcomeNone; tick++ {
+				in := [match.MaxPlayers]input.TickInput{}
+				if r.Clock.State() == 2 && !kicked {
+					r.Match.State.Fighters[2].Health, r.Match.Runtimes[2].Context.Health = c.partnerLife, c.partnerLife
+					in[0] = input.TickInput{Buttons: map[string]bool{"a": true}}
+					kicked = true
+				}
+				if err := r.Step(in, cfg); err != nil {
+					t.Fatalf("tick %d: %v", tick, err)
+				}
+			}
+			want := round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP1}
+			if r.Decided != want {
+				t.Fatalf("decided = %+v, want %+v", r.Decided, want)
+			}
+			r.stepUntil(t, 100, func() bool { return r.Match.Runtimes[0].Context.StateNo == 180 && r.Match.Runtimes[0].Context.Time > 0 })
+			for _, slot := range []int{0, 2} {
+				ctx := r.Match.Runtimes[slot].Context
+				if got := [4]int{ctx.Vars[0], ctx.Vars[1], ctx.Vars[2], ctx.Vars[3]}; got != [4]int{1, 1, c.wantPerfect, 0} {
+					t.Errorf("slot %d read Win, WinKO, WinPerfect, Lose = %v, want %v", slot, got, [4]int{1, 1, c.wantPerfect, 0})
+				}
+			}
+		})
+	}
+}
+
+// P2 and P3, standing on the same spot, are pushed apart by the pair Ikemen
+// GO runs with P3 as c, the lower player id (char.go:14559; ids P1, P3, P2, P4,
+// system.go:2259-2264): on the tie it is P3's facing that picks the direction
+// (char.go:14722-14725), so P3, facing right, goes left and P2 right.
+func TestE2E_Simul2v2_OverlappingP2AndP3ArePushedApartAsIkemenOrdersTheirPair(t *testing.T) {
+	zss := loadReferenceProgram(t, kfmZssDef)
+	kfm := loadReferenceProgram(t, kfmCnsDef)
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {zss, at(-300, match.FacingRight)},
+		1: {kfm, at(0, match.FacingRight)},
+		2: {kfm, at(0, match.FacingRight)},
+		3: {zss, at(300, match.FacingLeft)},
+	})
+	m.State.RandSeed = 1
+	tickTeams(t, m, 1, noInput)
+	p2, p3 := m.State.Fighters[1].Position.X, m.State.Fighters[2].Position.X
+	if p3 >= 0 || p2 <= 0 || p2 != -p3 {
+		t.Errorf("P2 at %v, P3 at %v, want P3 pushed left and P2 right by the same amount", p2, p3)
+	}
+}
