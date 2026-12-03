@@ -390,11 +390,6 @@ func TestEval_LifeMax_IsTheMatchesWhenSetElseTheCharactersDataLife(t *testing.T)
 	if got := evalFloat(t, "lifemax", ctx); got != 750 {
 		t.Errorf("lifemax = %v, want 750", got)
 	}
-	ctx.Health = 750
-	ctx.RoundEnd = RoundEnd{Decided: true, Winner: ctx.Side, KO: true}
-	if got := evalFloat(t, "winperfect", ctx); got != 1 {
-		t.Errorf("winperfect at the full life max = %v, want 1", got)
-	}
 }
 
 func TestEval_StandbyPlayer_ReadsStandbyAndNoCtrlAndIsNoEnemy(t *testing.T) {
@@ -413,4 +408,84 @@ func TestEval_TeamLeader_FollowsTheSidesLeaderMember(t *testing.T) {
 	ctx = squad(1, [4]float64{0, 100, -50, 300})
 	ctx.Team.Leader = 1
 	checkTriggers(t, ctx, map[string]float64{"teamleader": 4})
+}
+
+// char.go:5952-5957, 6597-6602: win() and lose() read the player number's
+// side (playerNo&1), not the team ModifyPlayer teamside gave the fighter, and
+// are false for a neutral fighter (teamside -1).
+func TestEval_WinAndLose_ReadThePlayerNumbersSideAndAreFalseWhenNeutral(t *testing.T) {
+	end := RoundEnd{Decided: true, Winner: match.SideP1, KO: true, Perfect: true}
+	cases := []struct {
+		name string
+		side match.Side
+		slot int
+		want map[string]float64
+	}{
+		{"P1 moved to team 2 still wins", match.SideP2, 0, map[string]float64{"win": 1, "winko": 1, "winperfect": 1, "lose": 0}},
+		{"P2 moved to team 1 still loses", match.SideP1, 1, map[string]float64{"win": 0, "lose": 1, "loseko": 1}},
+		{"P1 neutral", -1, 0, map[string]float64{"win": 0, "winko": 0, "winperfect": 0, "lose": 0, "loseko": 0}},
+		{"P2 neutral", -1, 1, map[string]float64{"win": 0, "lose": 0, "loseko": 0, "losetime": 0}},
+		{"helper of P4 reads its root's slot", match.SideP2, 3, map[string]float64{"win": 0, "lose": 1}},
+	}
+	for _, c := range cases {
+		ctx := Context{RoundEnd: end}
+		ctx.Side, ctx.Team.Slot = c.side, c.slot
+		for expr, want := range c.want {
+			if got := evalFloat(t, expr, ctx); got != want {
+				t.Errorf("%s: %s = %v, want %v", c.name, expr, got, want)
+			}
+		}
+	}
+}
+
+// system.go:3555-3564, 3598-3599: WinPerfect is the engine's per-team flag,
+// not the reader's own life.
+func TestEval_WinPerfect_ReadsTheTeamFlagNotTheReadersLife(t *testing.T) {
+	ctx := Context{RoundEnd: RoundEnd{Decided: true, Winner: match.SideP1, KO: true}}
+	ctx.Health = 1000
+	if got := evalFloat(t, "winperfect", ctx); got != 0 {
+		t.Errorf("winperfect with a full life but the team not perfect = %v, want 0", got)
+	}
+	ctx.RoundEnd.Perfect = true
+	ctx.Health = 10
+	if got := evalFloat(t, "winperfect", ctx); got != 1 {
+		t.Errorf("winperfect with the team perfect = %v, want 1", got)
+	}
+}
+
+// char.go (LifeMax through a redirection reads the redirected player): the
+// life max of a P2, an enemy or a partner is its own, not its [Data] life.
+func TestEval_LifeMax_ThroughARedirectionIsTheRedirectedPlayersOwn(t *testing.T) {
+	ctx := squad(0, [4]float64{0, 100, -50, 150})
+	ctx.LifeMax = 1200
+	ctx.Players[1].LifeMax = 800
+	ctx.Players[2].LifeMax = 600
+	ctx.P2 = ctx.Players[1]
+	checkTriggers(t, ctx, map[string]float64{
+		"lifemax": 1200, "p2,lifemax": 800, "enemy,lifemax": 800, "partner,lifemax": 600,
+	})
+}
+
+// bytecode.go:2314-2327, 3107-3114: a name compared through a redirection
+// reads the redirected player's name, case-insensitively; a redirection that
+// finds no player pushes undefined, which is neither equal nor unequal.
+func TestEval_NameComparison_ThroughPartnerAndEnemyRedirections(t *testing.T) {
+	ctx := squad(0, [4]float64{0, 100, -50, 150})
+	checkTriggers(t, ctx, map[string]float64{
+		`partner,Name = "N3"`:      1,
+		`partner,Name = "n3"`:      1,
+		`partner,Name != "N3"`:     0,
+		`partner,Name = "N2"`:      0,
+		`partner,Name != "N2"`:     1,
+		`"N4" = enemy(1),Name`:     1,
+		`enemy(1),Name = "N2"`:     0,
+		`enemy(1),Name != "N2"`:    1,
+		`enemy,Name = "N2"`:        1,
+		`partner(1),Name = "N3"`:   0,
+		`partner(1),Name != "N3"`:  0,
+		`enemy(2),Name = "N4"`:     0,
+		`enemy(2),Name != "N4"`:    0,
+		`partner(3),Name != "N3"`:  0,
+		`playerid(9999),Name = ""`: 0,
+	})
 }

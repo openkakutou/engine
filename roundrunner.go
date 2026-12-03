@@ -32,7 +32,10 @@ type RoundRunner struct {
 	// result, kept until the next Step.
 	Last TickResult
 
-	tick int
+	// perfect is whether the winners of the decided round were all at full
+	// life when it was decided (winnerPerfect).
+	perfect bool
+	tick    int
 }
 
 // SideError tells which side's fighter failed to start a round.
@@ -77,7 +80,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	if r.Clock.InputWait() {
 		in = [2]input.TickInput{}
 	}
-	progress := roundProgressOf(r.Clock, r.Decided, r.EndsMatch)
+	progress := roundProgressOf(r.Clock, r.Decided, r.perfect, r.EndsMatch)
 	cfg = roundTickConfig(cfg, r.tick, &progress)
 	res, err := Tick(r.State, r.Programs, r.Runtimes, in, cfg)
 	if err != nil {
@@ -87,6 +90,8 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	r.State, r.Runtimes = res.State, res.Fighters
 	if res.Round.Outcome != round.OutcomeNone && r.Decided.Outcome == round.OutcomeNone {
 		r.Decided = res.Round
+		teams := teamStateOf(r.State)
+		r.perfect = winnerPerfect(res.Round, &teams, r.Runtimes[:])
 	}
 	return r.stepClock()
 }
@@ -107,8 +112,8 @@ func (r *RoundRunner) stepClock() error {
 
 // roundProgressOf is the round's progress a tick gives its fighters: the
 // clock's RoundState, the result so far, and whether it ends the match.
-func roundProgressOf(clock *round.Clock, decided round.RoundResult, endsMatch func(round.RoundResult) bool) RoundProgress {
-	progress := RoundProgress{State: clock.State(), Result: decided}
+func roundProgressOf(clock *round.Clock, decided round.RoundResult, perfect bool, endsMatch func(round.RoundResult) bool) RoundProgress {
+	progress := RoundProgress{State: clock.State(), Result: decided, Perfect: perfect}
 	if endsMatch != nil {
 		progress.MatchOver = decided.Outcome != round.OutcomeNone && endsMatch(decided)
 	}

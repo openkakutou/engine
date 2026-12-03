@@ -218,3 +218,36 @@ func TestTeamRunner_NextRound_KeepsStandbyOrderAndLeader(t *testing.T) {
 		t.Errorf("round %d standby %08b leader %v MemberNo %v, want round 2, slot 2 on standby, leader member 1, slot 2 first", st.Round, st.Standby, st.Leader, st.MemberNo)
 	}
 }
+
+// system.go:3555-3564, 3598-3599: the winning team is perfect when every
+// non-neutral member of it is at full life, the partner too.
+func TestTeamRunner_KOWin_IsPerfectOnlyWhenEveryMemberOfTheWinnersIsAtFullLife(t *testing.T) {
+	cases := []struct {
+		name        string
+		partnerLife int
+		partnerSide match.Side
+		wantPerfect bool
+	}{
+		{"partner at full life", 1000, match.SideP1, true},
+		{"partner short of full life", 999, match.SideP1, false},
+		{"neutral partner short of full life", 500, -1, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := simulRunner(t, 600)
+			r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
+			r.Match.State.Fighters[2].Health, r.Match.Runtimes[2].Context.Health = c.partnerLife, c.partnerLife
+			r.Match.State.Fighters[2].Side, r.Match.Runtimes[2].Context.Side = c.partnerSide, c.partnerSide
+			for _, slot := range []int{1, 3} {
+				r.Match.State.Fighters[slot].Health, r.Match.Runtimes[slot].Context.Health = 0, 0
+			}
+			r.stepUntil(t, 20, func() bool { return r.Decided.Outcome != round.OutcomeNone })
+			if err := r.Step([match.MaxPlayers]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+				t.Fatal(err)
+			}
+			if got := r.Match.Runtimes[0].Context.RoundEnd.Perfect; got != c.wantPerfect {
+				t.Errorf("RoundEnd.Perfect = %v, want %v", got, c.wantPerfect)
+			}
+		})
+	}
+}

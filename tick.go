@@ -509,6 +509,9 @@ type RoundProgress struct {
 	State     int
 	Result    round.RoundResult
 	MatchOver bool
+	// Perfect is whether every member of the winning team was at full life
+	// when the round was decided (system.go:3555-3564), for WinPerfect.
+	Perfect bool
 	// TimerMax is the round's timer at its start, in ticks, for the
 	// TimeElapsed and TimeRemaining triggers; 0 reads as an untimed round.
 	TimerMax int
@@ -703,9 +706,7 @@ func tickSlots(
 		sharePower(&state, runtimes, target, targetPower)
 		if len(runtimes[i].Context.TagOps) > 0 {
 			state.Fighters[i] = runtimes[i].Context.FighterState
-			if err := applyTagOps(&state, programs, runtimes, i, &outs[i].Warnings); err != nil {
-				return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
-			}
+			applyTagOps(&state, programs, runtimes, i, &outs[i].Warnings)
 			state.Fighters[i] = runtimes[i].Context.FighterState
 			syncTeamPlaces(&state, runtimes, live)
 		}
@@ -751,11 +752,11 @@ func tickSlots(
 	}
 	// Ikemen GO pushes the fighters apart before hit detection, in
 	// collisionDetection (char.go:14954-14960); every pair, the teammates
-	// too unless both push enemies only (char.go:3921, 14570-14580). See
-	// decision 031.
+	// too unless both push enemies only (char.go:3921, 14570-14580), the one
+	// of the lower player id first (char.go:14559). See decision 031.
 	for _, a := range live {
 		for _, b := range live {
-			if a < b && fights(&state, a, b) {
+			if evaluator.IDBefore(a, b) && fights(&state, a, b) {
 				pushFighters(&runtimes[a].Context, &runtimes[b].Context, [2]air.Frame{frames[a], frames[b]}, cfg.Bounds)
 			}
 		}
@@ -767,6 +768,13 @@ func tickSlots(
 	}
 	for _, i := range live {
 		state.Fighters[i].Position = runtimes[i].Context.Position
+	}
+	// The hit phase may change a fighter's power (the PowerAdd of an entered
+	// p2stateno or get-hit StateDef header): the team gets it against the
+	// power it had before.
+	var powerBefore [match.MaxPlayers]int
+	for _, i := range live {
+		powerBefore[i] = state.Fighters[i].Power
 	}
 	touching := contacts(&state, live, &frames, runtimes)
 
@@ -850,9 +858,20 @@ func tickSlots(
 	// state, p1facing/p2facing, the entered state's facep2 and velset, a
 	// PowerAdd) is the fighters' new match state; strike kept each context's
 	// Health equal to the state's.
+	// Under PowerShare a team holds one power (Ikemen GO powerOwner,
+	// char.go:5814-5827): every member's hit-phase change adds to it.
+	var gain [2]int
+	for _, i := range live {
+		gain[i&1] += runtimes[i].Context.Power - powerBefore[i]
+	}
 	var result slotsTick
 	for _, i := range live {
 		state.Fighters[i] = runtimes[i].Context.FighterState
+		if state.Options.PowerShare && gain[i&1] != 0 {
+			ctx := &runtimes[i].Context
+			ctx.Power = min(max(powerBefore[i]+gain[i&1], 0), ctx.PowerMax())
+			state.Fighters[i].Power = ctx.Power
+		}
 		result.Sounds[i] = append(append(outs[i].Sounds, helpers[i].sounds...), hitSounds[i]...)
 		result.Warnings[i] = append(outs[i].Warnings, helpers[i].warnings...)
 	}
@@ -2077,6 +2096,7 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 		FVars:            ctx.FVars,
 		SysVars:          ctx.SysVars,
 		Team:             ctx.Team,
+		LifeMax:          ctx.LifeMax,
 	}
 }
 

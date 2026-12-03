@@ -341,3 +341,67 @@ func TestTickTeams_PowerShareOff_EachMemberKeepsItsOwnPower(t *testing.T) {
 		t.Errorf("P1, P3 power = %d, %d, want 50, 30", p1, p3)
 	}
 }
+
+// powerAdd of an entered state's StateDef (bytecode.go:5511-5512) lands in the
+// hit phase when a HitDef's p2stateno sends the defender there: the team's
+// power then changes as any other power change (powerAdd, char.go:9032-9044).
+func TestTickTeams_PowerShare_PowerAddOfAHitStateHeaderReachesThePartner(t *testing.T) {
+	attacker := timedHitProgram("Time = 0", map[string]string{"p2stateno": "700"})
+	attacker.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: 40}
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {attacker, at(0, match.FacingRight)},
+		1: {hurtProgram(), at(40, match.FacingLeft)},
+		2: {bodyProgram(), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	res := tickTeams(t, m, 1, noInput)
+	if got := res.State.Fighters[1].StateNo; got != 700 {
+		t.Fatalf("defender state = %d, want 700 (the hit must land and enter p2stateno)", got)
+	}
+	for _, slot := range []int{1, 3} {
+		if got := res.State.Fighters[slot].Power; got != 40 {
+			t.Errorf("slot %d power = %d, want 40 shared by the defender's team", slot, got)
+		}
+		if got := m.Runtimes[slot].Context.Power; got != 40 {
+			t.Errorf("slot %d runtime power = %d, want 40", slot, got)
+		}
+	}
+}
+
+// Under PowerShare the team holds one power (powerOwner, char.go:5814-5827),
+// so two members gaining power in the same hit phase add both gains.
+func TestTickTeams_PowerShare_TwoHitStateHeadersInOneTickAddUp(t *testing.T) {
+	attacker := timedHitProgram("Time = 0", map[string]string{"p2stateno": "700"})
+	attacker.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: 40}
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {attacker, at(0, match.FacingRight)},
+		1: {hurtProgram(), at(40, match.FacingLeft)},
+		2: {bodyProgram(), at(-200, match.FacingRight)},
+		3: {hurtProgram(), at(40, match.FacingLeft)},
+	})
+	res := tickTeams(t, m, 1, noInput)
+	for _, slot := range []int{1, 3} {
+		if got := res.State.Fighters[slot].StateNo; got != 700 {
+			t.Fatalf("slot %d state = %d, want 700 (both defenders must be hit)", slot, got)
+		}
+		if got := res.State.Fighters[slot].Power; got != 80 {
+			t.Errorf("slot %d power = %d, want 80 (40 + 40 on the team's one power)", slot, got)
+		}
+	}
+}
+
+func TestTickTeams_SnapshotsCarryTheLifeMaxOfTheirPlayer(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(-300, match.FacingRight)},
+		1: {bodyProgram(), at(300, match.FacingLeft)},
+		2: {bodyProgram(), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	m.State.LifeMax = [match.MaxPlayers]int{1200, 800, 600, 700}
+	tickTeams(t, m, 1, noInput)
+	for slot, want := range []int{1200, 800, 600, 700} {
+		if got := m.Runtimes[0].Context.Players[slot].LifeMax; got != want {
+			t.Errorf("snapshot of slot %d LifeMax = %d, want %d", slot, got, want)
+		}
+	}
+}

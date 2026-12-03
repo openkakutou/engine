@@ -99,7 +99,7 @@ Things a team recording needs, found while recording:
   them, and `posSet` is relative to the camera (`bytecode.go:6377`), which the engine does not
   model: with the camera of the recording fed to the engine, the states, controls and leaders
   of the Tag match agree on every tick, and the positions of the fighters waiting outside
-  and of the ones leaving and entering differ by the camera's offset.
+  and of the ones leaving and entering differ by the camera's offset (backlog item 094).
 
 ## Comparing
 
@@ -142,10 +142,14 @@ conversion to Ikemen GO's conventions.
   ground, `vx` is relative to the facing. `x` is the stage position (the module
   adds the camera position back to `posX`).
 - The screen edges are not modelled: the stage bounds stand in for them.
-- Known mismatches shared by the one-on-one and team matches, past the round intro (backlog
-  item 092): the walk animation element one tick ahead after a state entry, a hit landing one
+- Known mismatches of the round intro and the fight start, shared by the one-on-one and the
+  team matches: backlog item 092.
+- Known mismatches shared by the one-on-one and the team matches, past the intro (backlog
+  item 093): the walk animation element one tick ahead after a state entry, a hit landing one
   tick before Ikemen GO's, the get-hit animation and the power a hit gives not set (`an`, `pow`),
   guards starting a tick late, and a crouch punch (`D a` in one tick) that Ikemen GO does not
-  make. None has an item of its own yet.
+  make.
+- The camera, backlog item 094: the engine has none, so a team match's positions of the fighters
+  waiting outside, entering and leaving in Tag differ from Ikemen GO's by the camera's offset.
 - Not compared yet: anything else than the fields of `differential.Fighter`
   (helpers, projectiles, explods, sounds).

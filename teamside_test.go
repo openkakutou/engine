@@ -481,3 +481,45 @@ func TestTeamRunner_NextRound_KeepsPowerAndRefillsLife(t *testing.T) {
 		}
 	}
 }
+
+// A helper's HitDef takes affectteam like the player's own (bytecode.go:
+// 9554-9565): enemies only by default (E), partners only (F) or both (B).
+func TestTickTeams_HelperHitDefAffectTeam_PicksTheFightersHit(t *testing.T) {
+	cases := []struct {
+		affect                string
+		hitsEnemy, hitsFriend bool
+	}{
+		{"E", true, false},
+		{"B", true, true},
+		{"F", false, true},
+	}
+	for _, tc := range cases {
+		for _, target := range []string{"enemy", "teammate"} {
+			t.Run("affectteam "+tc.affect+" on a "+target, func(t *testing.T) {
+				prog := spawnerProgram(nil)
+				def := prog.States[1000]
+				def.MoveType = cns.MoveTypeAttack
+				def.Controllers = append(def.Controllers, ctrlWith("HitDef", "1", map[string]string{"attr": "S, SA", "damage": "25", "affectteam": tc.affect}))
+				prog.States[1000] = def
+				slots := map[int]teamSlot{
+					0: {prog, at(0, match.FacingRight)},
+					1: {hurtProgram(), at(600, match.FacingLeft)},
+					2: {hurtProgram(), at(-600, match.FacingRight)},
+					3: {hurtProgram(), at(700, match.FacingLeft)},
+				}
+				slot, want := 1, tc.hitsEnemy
+				if target == "teammate" {
+					slot, want = 2, tc.hitsFriend
+				}
+				slots[slot] = teamSlot{hurtProgram(), at(34, slots[slot].fighter.Facing)}
+				m := newTeamMatch(t, simul2v2, slots)
+				for tick := 1; tick <= 4; tick++ {
+					tickTeams(t, m, tick, noInput)
+				}
+				if hit := m.State.Fighters[slot].Health < 1000; hit != want {
+					t.Errorf("%s health = %d, hit = %v, want %v", target, m.State.Fighters[slot].Health, hit, want)
+				}
+			})
+		}
+	}
+}

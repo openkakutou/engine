@@ -10,15 +10,13 @@ import (
 // its team (memberno), its control, the team leader (leader) and its
 // standby; then on its partnerTag(n) the standby, state and control. A
 // warning of the tick, such as an invalid member number, goes to warnings.
-func applyTagOps(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slot int, warnings *[]string) error {
+func applyTagOps(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slot int, warnings *[]string) {
 	ops := runtimes[slot].Context.TagOps
 	runtimes[slot].Context.TagOps = nil
 	for _, op := range ops {
 		target := op.Target
 		if op.State >= 0 {
-			if err := enterOtherState(state, programs, runtimes, target, op.State); err != nil {
-				return err
-			}
+			enterOtherState(state, programs, runtimes, target, op.State)
 		}
 		if op.HasMember {
 			if err := state.ChangeTagOrder(target, op.Member); err != nil {
@@ -34,19 +32,19 @@ func applyTagOps(state *match.TeamState, programs *[match.MaxPlayers]FighterProg
 		if op.Standby >= 0 {
 			state.SetStandby(target, op.Standby == 1)
 		}
-		if partner, ok := state.PartnerTag(target, op.Partner); op.Partner >= 0 && ok {
+		if op.Partner < 0 {
+			continue
+		}
+		if partner, ok := state.PartnerTag(target, op.Partner); ok {
 			state.SetStandby(partner, !op.In)
 			if op.PartnerState >= 0 {
-				if err := enterOtherState(state, programs, runtimes, partner, op.PartnerState); err != nil {
-					return err
-				}
+				enterOtherState(state, programs, runtimes, partner, op.PartnerState)
 			}
 			if op.PartnerCtrl >= 0 {
 				runtimes[partner].Context.Ctrl = op.PartnerCtrl == 1
 			}
 		}
 	}
-	return nil
 }
 
 // enterOtherState sends the fighter of slot into one of its own states, as
@@ -57,12 +55,11 @@ func applyTagOps(state *match.TeamState, programs *[match.MaxPlayers]FighterProg
 // 6943-6944, 6985).
 // shortcut: a state the fighter does not have is not entered, without the
 // warning Ikemen GO gives.
-func enterOtherState(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slot, number int) error {
+func enterOtherState(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slot, number int) {
 	ctx := &runtimes[slot].Context
 	ctx.FighterState = state.Fighters[slot]
 	pendStateChange(programs[slot], ctx, number)
 	state.Fighters[slot] = ctx.FighterState
-	return nil
 }
 
 // syncTeamPlaces copies what the match state says of standby, member order

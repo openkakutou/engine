@@ -468,10 +468,10 @@ func TestEval_ConstantsStageVarAndPlayerIDExist(t *testing.T) {
 
 // char.go:5952-5957, 6597-6620: the win family reads the decided round.
 func TestEval_RoundEndTriggers(t *testing.T) {
-	ko := Context{RoundEnd: RoundEnd{Decided: true, Winner: 0, KO: true}}
+	ko := Context{RoundEnd: RoundEnd{Decided: true, Winner: 0, KO: true, Perfect: true}}
 	ko.Health = 1000
 	lost := ko
-	lost.Side = 1
+	lost.Side, lost.Team.Slot = 1, 1
 	draw := Context{RoundEnd: RoundEnd{Decided: true, Draw: true}}
 	fighting := Context{}
 	cases := []struct {

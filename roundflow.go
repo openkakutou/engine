@@ -21,14 +21,31 @@ func setRoundProgress(ctx *evaluator.Context, p *RoundProgress) {
 	ctx.RoundEnd = evaluator.RoundEnd{MatchOver: p.MatchOver}
 	switch p.Result.Outcome {
 	case round.OutcomeKO:
-		ctx.RoundEnd = evaluator.RoundEnd{Decided: true, Winner: p.Result.Winner, KO: true, MatchOver: p.MatchOver}
+		ctx.RoundEnd = evaluator.RoundEnd{Decided: true, Winner: p.Result.Winner, KO: true, Perfect: p.Perfect, MatchOver: p.MatchOver}
 	case round.OutcomeTimeout:
-		ctx.RoundEnd = evaluator.RoundEnd{Decided: true, Winner: p.Result.Winner, MatchOver: p.MatchOver}
+		ctx.RoundEnd = evaluator.RoundEnd{Decided: true, Winner: p.Result.Winner, Perfect: p.Perfect, MatchOver: p.MatchOver}
 	case round.OutcomeDoubleKO:
 		ctx.RoundEnd = evaluator.RoundEnd{Decided: true, Draw: true, KO: true, MatchOver: p.MatchOver}
 	case round.OutcomeTimeoutDraw:
 		ctx.RoundEnd = evaluator.RoundEnd{Decided: true, Draw: true, MatchOver: p.MatchOver}
 	}
+}
+
+// winnerPerfect is checkPerfect for the winner of a decided round
+// (system.go:3555-3564, 3598-3599, 3633-3634): every present member of the
+// winning side, on standby or not, is at full life, a neutral one excepted.
+// runtimes holds a fighter per slot of state.
+func winnerPerfect(result round.RoundResult, state *match.TeamState, runtimes []FighterRuntime) bool {
+	if result.Outcome != round.OutcomeKO && result.Outcome != round.OutcomeTimeout {
+		return false
+	}
+	for slot := int(result.Winner); slot < len(runtimes); slot += 2 {
+		c := &runtimes[slot].Context
+		if state.IsPresent(slot) && state.Fighters[slot].Side >= 0 && state.Fighters[slot].Health < c.MaxLife() {
+			return false
+		}
+	}
+	return true
 }
 
 // NewRoundRuntime is a fighter's runtime at a round's start, as Ikemen GO

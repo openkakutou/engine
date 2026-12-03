@@ -515,8 +515,11 @@ func (c *Context) SetMap(name string, v Value) {
 type RoundEnd struct {
 	Decided bool
 	// Winner is the winning side, unless Draw.
-	Winner    match.Side
-	Draw, KO  bool
+	Winner   match.Side
+	Draw, KO bool
+	// Perfect is true when the winning team's members all ended at full life
+	// (checkPerfect, system.go:3555-3564), whoever reads WinPerfect.
+	Perfect   bool
 	MatchOver bool
 }
 

@@ -252,3 +252,21 @@ func TestPushFighters_EnemiesWhereOneAsksForBoth_StillPush(t *testing.T) {
 	p1, p2 := runPush(a, b, testBounds())
 	wantXs(t, p1, p2, -6, 26)
 }
+
+// Ikemen GO runs each pair with the lower player id as c (char.go:14559,
+// getter.id <= c.id), and the ids go P1, P3, P5, P7 then P2, P4, P6, P8
+// (system.go:2259-2264): P3 is c against P2, so on a tie it is P3's facing
+// that picks the direction (char.go:14722-14725).
+func TestTickTeams_PushPairOfP2AndP3_IsOrderedByPlayerIDNotBySlot(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(-300, match.FacingRight)},
+		1: {bodyProgram(), at(0, match.FacingRight)},
+		2: {bodyProgram(), at(0, match.FacingRight)},
+		3: {bodyProgram(), at(300, match.FacingLeft)},
+	})
+	res := tickTeams(t, m, 1, noInput)
+	p2, p3 := res.State.Fighters[1].Position.X, res.State.Fighters[2].Position.X
+	if p3 >= 0 || p2 <= 0 {
+		t.Errorf("P2 at %v, P3 at %v, want P3 pushed left and P2 right (P3 is the pair's c, facing right)", p2, p3)
+	}
+}

@@ -784,13 +784,15 @@ func constOr(ctx *Context, name string, def int) int {
 }
 
 // roundEndTrigger is Win, WinKO, WinTime, WinPerfect, Lose, LoseKO or
-// LoseTime on the decided round (char.go:5952-5957, 6597-6620).
+// LoseTime on the decided round (char.go:5952-5957, 6597-6620). The side is
+// the player number's (playerNo&1), not the team a ModifyPlayer teamside gave
+// the fighter, and a neutral fighter neither wins nor loses.
 func roundEndTrigger(name string, ctx *Context) bool {
 	end := ctx.RoundEnd
-	if !end.Decided || end.Draw {
+	if !end.Decided || end.Draw || ctx.Side < 0 {
 		return false
 	}
-	won := end.Winner == ctx.Side
+	won := end.Winner == match.Side(ctx.Team.Slot&1)
 	if strings.HasPrefix(name, "lose") {
 		won = !won
 	}
@@ -800,7 +802,7 @@ func roundEndTrigger(name string, ctx *Context) bool {
 	case "wintime", "losetime":
 		return won && !end.KO
 	case "winperfect":
-		return won && ctx.Health >= ctx.MaxLife()
+		return won && end.Perfect
 	}
 	return won
 }

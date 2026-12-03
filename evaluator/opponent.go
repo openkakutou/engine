@@ -69,6 +69,9 @@ type Opponent struct {
 	// Team is its place in its team (PlayerNo, TeamSize, partner(n) read
 	// through a redirection).
 	Team TeamInfo
+	// LifeMax is its life max in this match, for LifeMax through a
+	// redirection.
+	LifeMax int
 }
 
 // context is the opponent as the Context an expression redirected to it
@@ -109,6 +112,7 @@ func (o *Opponent) context() Context {
 		FVars:            o.FVars,
 		SysVars:          o.SysVars,
 		Team:             o.Team,
+		LifeMax:          o.LifeMax,
 	}
 }
 

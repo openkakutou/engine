@@ -182,3 +182,33 @@ func TestNewRoundRunner_TheErrorNamesTheFailingSideTyped(t *testing.T) {
 		t.Errorf("the underlying error is not reachable: %v", sideErr.Err)
 	}
 }
+
+// system.go:3598-3599 in a one-on-one match: the winner is perfect at full life.
+func TestRoundRunner_KOWin_IsPerfectOnlyWhenTheWinnerIsAtFullLife(t *testing.T) {
+	for _, c := range []struct {
+		life int
+		want bool
+	}{{1000, true}, {999, false}} {
+		r := kfmRunner(t, round.Timings{StartWaitTime: 5, CtrlTime: 5, OverWaitTime: 5, OverWinTime: 5, OverTime: 5})
+		cfg := TickConfig{Bounds: testBounds()}
+		for tick := 0; r.Clock.State() != 2; tick++ {
+			if tick > 600 {
+				t.Fatal("the fight never started")
+			}
+			if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r.State.Fighters[0].Health, r.Runtimes[0].Context.Health = c.life, c.life
+		r.State.Fighters[1].Health, r.Runtimes[1].Context.Health = 0, 0
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.Runtimes[0].Context.RoundEnd.Perfect; got != c.want {
+			t.Errorf("winner at %d life: RoundEnd.Perfect = %v, want %v", c.life, got, c.want)
+		}
+	}
+}

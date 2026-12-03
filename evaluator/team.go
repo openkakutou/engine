@@ -38,6 +38,21 @@ type TeamInfo struct {
 // (initPlayerID, system.go:2235-2262).
 var slotsInIDOrder = [match.MaxPlayers]int{0, 2, 4, 6, 1, 3, 5, 7}
 
+// IDBefore reports whether the player in slot a has a lower id than the one in
+// slot b, whichever players are present: the order Ikemen GO runs a pair in
+// (char.go:14559).
+func IDBefore(a, b int) bool {
+	for _, slot := range slotsInIDOrder {
+		if slot == a {
+			return a != b
+		}
+		if slot == b {
+			return false
+		}
+	}
+	return false
+}
+
 // knockedOutState is the state a knocked out player is in (SCF_over_ko, which
 // the p2 list leaves out, char.go:15032-15037).
 const knockedOutState = 5150
@@ -222,7 +237,8 @@ func (c *Context) playerIndex(index int) (snapshot Opponent, self, ok bool) {
 }
 
 // maxPartnerIndex is the last partner(n) there is: Ikemen GO's table holds
-// four players per side and one is the fighter's own (char.go:5385).
+// twelve players and partner rejects n past len(sys.chars)/2-2 = 4
+// (char.go:5385-5386).
 const maxPartnerIndex = 4
 
 // partner is partner(n) (char.go:5384-5411): n counts from 0 over the other

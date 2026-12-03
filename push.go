@@ -19,8 +19,8 @@ const cornerEpsilon = 0.0001
 // both fighters moved and before hit detection (char.go:14954-14960): when
 // both have playerpush, their size boxes overlap (on X by more than 0) and
 // their Clsn2 boxes in frames overlap too, they are pushed apart along X by
-// the size-box overlap. p1 is Ikemen GO's c (the lower player id), p2 its
-// getter. Positions are clamped to bounds, the stage limits physics.Step
+// the size-box overlap. p1 is Ikemen GO's c (the lower player id: P1, P3, P5,
+// P7 come before P2, P4, P6, P8), p2 its getter. Positions are clamped to bounds, the stage limits physics.Step
 // clamps to (Ikemen GO xScreenBound).
 //
 // shortcut: no Z axis, no AssertSpecial sizepushonly (item 050), no

@@ -87,8 +87,8 @@ func TestCheckTeamOutcome_LoseOnKOOnBothSides_IsADoubleKO(t *testing.T) {
 // The team score is the sum of life/lifeMax over the members divided by the
 // team size (system.go:3607-3626).
 func TestCheckTeamOutcome_TimeOver_TheHigherAverageRatioWins(t *testing.T) {
-	// P1 side: (1000+0 dead... ) 1000/1000 and 100/1000: (1+0.1)/2 = 0.55;
-	// P2 side: 400/1000 twice: 0.4.
+	// P1 side (slots 0 and 2): 1000/1000 and 100/1000, (1+0.1)/2 = 0.55;
+	// P2 side (slots 1 and 3): 400/1000 twice, 0.4.
 	ts := teamState(t, 0, [4]int{1000, 400, 100, 400})
 	want := RoundResult{Outcome: OutcomeTimeout, Winner: match.SideP1}
 	if got := CheckTeamOutcome(ts); got != want {

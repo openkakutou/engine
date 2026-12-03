@@ -51,6 +51,7 @@ type TeamRunner struct {
 	options    match.TeamOptions
 	roundTimer int
 	timings    round.Timings
+	perfect    bool
 	tick       int
 }
 
@@ -248,7 +249,7 @@ func (r *TeamRunner) start(roundNo int, seed int32) error {
 			m.State.Fighters[slot].StateNo = rt.Context.StateNo
 		}
 	}
-	r.Match, r.Clock, r.Decided, r.Over, r.Last, r.tick = m, round.NewClock(r.timings), round.RoundResult{}, false, TeamTickResult{}, 0
+	r.Match, r.Clock, r.Decided, r.perfect, r.Over, r.Last, r.tick = m, round.NewClock(r.timings), round.RoundResult{}, false, false, TeamTickResult{}, 0
 	return nil
 }
 
@@ -261,7 +262,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	if r.Clock.InputWait() {
 		in = [match.MaxPlayers]input.TickInput{}
 	}
-	progress := roundProgressOf(r.Clock, r.Decided, r.EndsMatch)
+	progress := roundProgressOf(r.Clock, r.Decided, r.perfect, r.EndsMatch)
 	progress.MatchOver = progress.MatchOver || r.turnsMatchLost()
 	progress.TimerMax = r.roundTimer
 	cfg = roundTickConfig(cfg, r.tick, &progress)
@@ -272,6 +273,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	r.Last = res
 	if res.Round.Outcome != round.OutcomeNone && r.Decided.Outcome == round.OutcomeNone {
 		r.Decided = res.Round
+		r.perfect = winnerPerfect(res.Round, &r.Match.State, r.Match.Runtimes[:])
 	}
 	return r.stepClock()
 }
