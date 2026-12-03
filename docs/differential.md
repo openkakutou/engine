@@ -25,8 +25,8 @@ trace that is committed; CI only runs the engine and compares.
 
 | file | content |
 |---|---|
-| `match.json` | both characters (`.def` paths under `testdata/reference`), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ...; 0 is Ikemen GO's default) |
-| `inputs.txt` | the input script: one line per run, `<frames> <p1> <p2>`; a player is `-` or letters, directions `U D L R` (screen directions, not facing-relative) and buttons `a b c x y z s`; `#` starts a comment |
+| `match.json` | both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ...; 0 is Ikemen GO's default) |
+| `inputs.txt` | the input script: one line per run, `<frames> <p1> <p2>` (`<frames> <p1> <p2> <p3> <p4>` in a team match; a two-player line leaves P3 and P4 at rest); a player is `-` or letters, directions `U D L R` (screen directions, not facing-relative) and buttons `a b c x y z s w` (`w` is the tag command of `data/common.cmd`); `#` starts a comment |
 | `ikemen.jsonl` | the recorded Ikemen GO trace, one JSON frame per line; as long as the script |
 | `ikemen.commit` | provenance, two lines: `commit <sha>` of the nightly and `zip-sha256 <sha>` of the zip used |
 | `baseline.json` | `{"identicalFrames": N, "matchingFrames": M}`: the two figures the engine must keep |
@@ -34,8 +34,8 @@ trace that is committed; CI only runs the engine and compares.
 Every match folder must hold all of these: a folder without trace or baseline
 fails the tests.
 
-Both players are scripted, there is no CPU, and the seed is fixed. The first
-210 frames of a script are the intro (the fight starts at tick 208).
+Every player is scripted, there is no CPU, and the seed is fixed. The first
+210 frames of a one-on-one script are the intro (the fight starts at tick 208).
 
 ## Recording a trace
 
@@ -49,22 +49,57 @@ go run ./cmd/ikemen-trace compare -update-baseline testdata/differential/kfm-mir
 `record.sh` reads the nightly's commit, downloads it and checks its SHA-256
 against `SHA256SUMS.txt`, installs `differential/record/okdiff.lua` as an
 Ikemen GO module, and copies both `common1.cns` and `common1.cns.zss` from
-`testdata/reference` over the build's, so the trace runs the common states the
-engine loads. It runs `ikemen-trace setup -match <dir> -ikemen <unpacked Ikemen GO>`, which
+`testdata/reference` over the build's, and `tag.zss`, `common.cmd` and `common.const`,
+so the trace runs the common data the engine loads. It runs `ikemen-trace setup -match <dir> -ikemen <unpacked Ikemen GO>`, which
 loads `match.json` (the one parser of the format) and fails, naming the key,
 both values and the file, unless the stage named in `match.json` has the same
 `leftbound`, `rightbound`, `p1startx` and `p2startx` (`[PlayerInfo]`) and
 `data/fight.def` has the same `[Round]` timings (`start.waittime`, `ctrl.time`,
 `over.waittime`, `over.wintime`, `over.time`); a key the file leaves out is
 Ikemen GO's default, and a 0 in `match.json` is that default too. On success it
-prints `p1=`, `p2=` and `stage=` lines, which the script runs Ikemen GO with.
+prints `p1=` to `p4=`, `stage=` and, in a team match, `tmode1=` and `tmode2=` lines, which
+the script runs Ikemen GO with (`-p3 ... -p3.input 3`, `-tmode1 N`: a partner reads its own
+replay controller, Ikemen GO's default being the pad of its side, main.lua:1074-1080).
 It then writes the `.replay`
 file (`ikemen-trace replay`, which prints the frame count), runs Ikemen GO
 under Xvfb with software OpenGL, and extracts the `IKEMEN_DUMP:` lines it
 prints (`-debugdump`) into `ikemen.jsonl`, failing unless there is one per
-script frame. The module's keys are the JSON names of `differential.Frame` and
+script frame. The module dumps every player present (P1 to P4). The module's keys are the JSON names of `differential.Frame` and
 `differential.Fighter` (a test checks it). Commit `ikemen.jsonl`,
 `ikemen.commit` and `baseline.json`.
+
+## Team matches
+
+`kfm-simul` (2v2 Simul: P1 and P2 are `kfm`, their partners P3 and P4 `kfm_zss`, so both
+loaders are exercised in one recorded run; the mirrors already cover each alone) and
+`kfm_zss-tag` (2v2 Tag) play through `engine.TeamRunner`. `match.json` adds:
+
+| key | content |
+|---|---|
+| `p3`, `p4` | the partners of P1 and P2 (`.def` paths under `chars/`) |
+| `p3x`, `p4x` | their start x. `setup` checks them against the stage's `p3startx`/`p4startx`, or, when the stage leaves them out, Ikemen GO's default: the start of the player before it, plus or minus `partnerspacing` (25), away from the other side (`src/stage.go:1348-1352`; stage0 gives -95 and 95) |
+| `tmode1`, `tmode2` | the team mode of each side, `simul` or `tag`; all of `p3`, `p4`, `tmode1`, `tmode2` come together or not at all |
+
+The trace holds four fighters per frame (`"p"` has four entries); a frame with another
+number of fighters than the engine's is a divergence of field `p`. Tag loads
+`LoadTagFighterProgram` for the four, as Ikemen GO loads `tag.zss` for every character.
+
+Things a team recording needs, found while recording:
+
+- A team match's round announcement waits for a button: in 800 idle frames, or with directions
+  only, the round state stays at 1. A button of any player once the character intros
+  are over (`z` of P1 at frame 100, which no character uses) lets the fight start at tick 211.
+  The cause is not identified (`runIntroSkip`, `system.go:2750`, and `FightScreenRound.act`,
+  `fightscreen.go:3563` were read). A one-on-one match needs none.
+- A Tag switch is the button `w` (`TagShiftFwd`, `common.cmd:23`) of a leader with control;
+  Ikemen GO's replay carries it as input bit 4096 (`IB_W`, `input.go:373`). It needs no
+  other Tag setting of Ikemen GO's quick versus.
+- The engine run has no camera: the screen edges are fixed at 145 either side of the centre
+  (`teamScreenEdge`), the value of stage0 at camera 0. Tag's leaving and entering states read
+  them, and `posSet` is relative to the camera (`bytecode.go:6377`), which the engine does not
+  model: with the camera of the recording fed to the engine, the states, controls and leaders
+  of the Tag match agree on every tick, and the positions of the fighters waiting outside
+  and of the ones leaving and entering differ by the camera's offset.
 
 ## Comparing
 
@@ -107,5 +142,10 @@ conversion to Ikemen GO's conventions.
   ground, `vx` is relative to the facing. `x` is the stage position (the module
   adds the camera position back to `posX`).
 - The screen edges are not modelled: the stage bounds stand in for them.
+- Known mismatches shared by the one-on-one and team matches, past the round intro (backlog
+  item 092): the walk animation element one tick ahead after a state entry, a hit landing one
+  tick before Ikemen GO's, the get-hit animation and the power a hit gives not set (`an`, `pow`),
+  guards starting a tick late, and a crouch punch (`D a` in one tick) that Ikemen GO does not
+  make. None has an item of its own yet.
 - Not compared yet: anything else than the fields of `differential.Fighter`
   (helpers, projectiles, explods, sounds).

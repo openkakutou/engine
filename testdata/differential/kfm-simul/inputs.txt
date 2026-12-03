@@ -1,0 +1,53 @@
+# Differential script for the kfm Simul match (engine item 089).
+# One line per run: <frames> <p1> <p2> <p3> <p4>; P1 and P3 are one team (P1
+# starts at -70, P3 at -95, both facing right), P2 and P4 the other (70 and
+# 95, facing left). Ikemen GO's round announcement of a team
+# match waits for a button (nothing starts the fight in 800 idle frames,
+# neither do directions): the z of P1 at frame 100, once the character intros
+# are over, releases it and the fight starts at tick 211 (208 in a one-on-one
+# match, which needs no button).
+100 - - - -
+2 z - - -
+111 - - - -
+# All four walk in.
+16 R L R L
+6 R - R -
+# P1 punches (a): the nearest enemy is hit.
+3 a - - -
+30 - - - -
+# P3 kicks (x) while P2 and P4 stand.
+8 R L R L
+3 - - x -
+30 - - - -
+# P4 crouches and punches (D a); P1 guards (L).
+3 L - - Da
+40 - - - -
+# P2 kicks (x) while P3 holds back (L): guarded.
+10 R L R L
+3 - x L -
+30 - - - -
+# P3 and P4 jump (U) at each other and kick (x) in the air.
+2 - - U U
+8 - - - -
+3 - - x x
+50 - - - -
+# All four attack at once: a, b, x, y.
+12 R L R L
+3 a b x y
+60 - - - -
+# P1 crouches and punches (D a) while P2 punches (b); P3 and P4 stand.
+10 R L R L
+3 Da b - -
+60 - - - -
+# Last close exchange: all four kick.
+15 R L R L
+3 x x x x
+60 - - - -
+# P2 punches (a) and P4 kicks (x) while P1 and P3 hold back (L).
+12 R L R L
+3 L a L x
+50 - - - -
+# P3 and P4 crouch and kick (D x).
+10 R L R L
+3 - - Dx Dx
+60 - - - -

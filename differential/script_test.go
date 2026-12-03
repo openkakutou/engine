@@ -84,3 +84,46 @@ func TestParseScript_ReportsTheLineOfAnError(t *testing.T) {
 		})
 	}
 }
+
+func TestParseScript_FivePlayerFieldsGiveFourPlayers(t *testing.T) {
+	got, err := ParseScript(strings.NewReader("2 R L a w\n1 - - - -\n"))
+	if err != nil {
+		t.Fatalf("ParseScript: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("got %d frames, want 3", len(got))
+	}
+	if !got[0][0].Right || !got[0][1].Left || !got[0][2].Buttons["a"] || !got[0][3].Buttons["w"] {
+		t.Errorf("frame 0 = %+v, want P1 R, P2 L, P3 a, P4 w", got[0])
+	}
+	if got[2][3].Buttons["w"] || got[2][2].Buttons["a"] {
+		t.Errorf("frame 2 = %+v, want nothing held", got[2])
+	}
+}
+
+func TestParseScript_TwoPlayerLineLeavesTheTeammatesAtRest(t *testing.T) {
+	got, err := ParseScript(strings.NewReader("1 UR a\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, player := range []int{2, 3} {
+		in := got[0][player]
+		if in.Up || in.Down || in.Left || in.Right || len(in.Buttons) != 0 {
+			t.Errorf("P%d = %+v, want nothing held", player+1, in)
+		}
+	}
+}
+
+func TestParseScript_RejectsAFourFieldLineAndNamesIt(t *testing.T) {
+	_, err := ParseScript(strings.NewReader("1 - -\n1 - - - \n"))
+	if err == nil || !strings.Contains(err.Error(), "line 2") {
+		t.Errorf("error = %v, want one naming line 2", err)
+	}
+}
+
+func TestParseScript_RejectsAnUnknownLetterOfAThirdPlayer(t *testing.T) {
+	_, err := ParseScript(strings.NewReader("1 - - Q -\n"))
+	if err == nil || !strings.Contains(err.Error(), "Q") {
+		t.Errorf("error = %v, want one naming the letter Q", err)
+	}
+}

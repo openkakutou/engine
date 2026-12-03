@@ -213,6 +213,25 @@ func TestTickTeams_TagInWithRedirectID_BringsThatFighterInAndSendsItToTheState(t
 	}
 }
 
+// The state a Tag controller sends a fighter that already ran this tick to is
+// entered at that fighter's next tick: changeStateEx runs stateChange2 at once only when the
+// fighter is at its own phase (c.minus == 0), else the entry is left pending
+// (char.go:6985, 6943-6944). Ikemen GO's trace shows the new state number with
+// the old state type and animation on that tick.
+func TestTickTeams_TagInState_IsEnteredOnTheTargetsNextTick(t *testing.T) {
+	m := tagMatch(t, 2, tagSwitcher("TagIn", map[string]string{"partner": "0", "partnerstateno": "7000"}))
+	m.State.SetStandby(0, true)
+	tickTeams(t, m, 1, noInput)
+	ctx := m.Runtimes[0].Context
+	if ctx.StateNo != 7000 || ctx.StateType != 'S' {
+		t.Errorf("tick of the controller: state %d type %q, want 7000 with the old type S", ctx.StateNo, ctx.StateType)
+	}
+	tickTeams(t, m, 2, noInput)
+	if got := m.Runtimes[0].Context.StateType; got != 'A' {
+		t.Errorf("next tick: state type %q, want A of state 7000", got)
+	}
+}
+
 func TestTickTeams_TagOutPartner_PutsThePartnerOnStandbyInTheStateAsked(t *testing.T) {
 	m := tagMatch(t, 0, tagSwitcher("TagOut", map[string]string{"partner": "0", "partnerstateno": "7000"}))
 	res := tickTeams(t, m, 1, noInput)

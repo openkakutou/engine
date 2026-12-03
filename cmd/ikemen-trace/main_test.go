@@ -196,3 +196,31 @@ func TestSetup_FailsOnAMismatchAndWithoutFlags(t *testing.T) {
 		t.Error("setup without -ikemen must fail")
 	}
 }
+
+func TestSetup_TeamMatchPrintsEveryPlayerAndTheTeamModes(t *testing.T) {
+	out, err := runCmd("setup", "-match", filepath.Join(matches, "kfm_zss-tag"), "-ikemen", writeIkemen(t, "300"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	def := "chars/kfm_zss/kfm_zss.def"
+	want := "p1=" + def + "\np2=" + def + "\np3=" + def + "\np4=" + def + "\nstage=stages/stage0.def\ntmode1=3\ntmode2=3\n"
+	if out != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+}
+
+func TestReplay_TeamMatchPutsThePartnersOnTheirOwnControllers(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "m.replay")
+	if _, err := runCmd("replay", "-match", filepath.Join(matches, "kfm-simul"), "-out", out); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Script frame 229 holds "R - R -" (P1 and P3 walk): controllers 0 and 2.
+	frame := raw[67+64*229:]
+	if frame[0] != 8 || frame[8] != 0 || frame[16] != 8 || frame[24] != 0 {
+		t.Errorf("controller bits of frame 229 = %d %d %d %d, want 8 0 8 0", frame[0], frame[8], frame[16], frame[24])
+	}
+}

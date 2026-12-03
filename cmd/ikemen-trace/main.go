@@ -86,7 +86,9 @@ func runReplay(args []string, stdout io.Writer) error {
 }
 
 // runSetup checks an unpacked Ikemen GO against the match (its stage and
-// round timings) and prints what the recorder passes to it, key=value lines.
+// round timings) and prints what the recorder passes to it, key=value lines:
+// p1 to p4 (the players the match has), stage, and tmode1 and tmode2 for a
+// team match.
 func runSetup(args []string, stdout io.Writer) error {
 	flags := newFlags("setup")
 	matchDir := flags.String("match", "", "match folder (match.json, inputs.txt)")
@@ -105,8 +107,16 @@ func runSetup(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "p1=%s\np2=%s\nstage=%s\n", setup.P1, setup.P2, setup.Stage)
-	return err
+	for player, def := range setup.Players {
+		if def != "" {
+			fmt.Fprintf(stdout, "p%d=%s\n", player+1, def)
+		}
+	}
+	fmt.Fprintf(stdout, "stage=%s\n", setup.Stage)
+	if m.IsTeam() {
+		fmt.Fprintf(stdout, "tmode1=%d\ntmode2=%d\n", setup.TMode[0], setup.TMode[1])
+	}
+	return nil
 }
 
 // runExtract turns Ikemen GO's standard output into a trace; with -frames it

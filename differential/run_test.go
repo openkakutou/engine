@@ -311,3 +311,55 @@ func TestFighterOf_UnsetTypesAreEmpty(t *testing.T) {
 		t.Fatalf("move type %q, state type %q, want both empty", got.MoveType, got.StateType)
 	}
 }
+
+func TestRunEngine_SimulGivesFourFightersAtTheirStartsAndOnePunchHitsBothEnemies(t *testing.T) {
+	m := committedMatch(t, "kfm-simul")
+	got, err := RunEngine(m, referenceDir)
+	if err != nil {
+		t.Fatalf("RunEngine: %v", err)
+	}
+	if len(got) != len(m.Script) {
+		t.Fatalf("got %d frames, want %d", len(got), len(m.Script))
+	}
+	first := got[0].P
+	if len(first) != 4 {
+		t.Fatalf("frame 1 has %d fighters, want 4", len(first))
+	}
+	for player, want := range []float64{-70, 70, -95, 95} {
+		if first[player].X != want {
+			t.Errorf("P%d starts at x %v, want %v", player+1, first[player].X, want)
+		}
+	}
+	// P1's punch (script frame 235) hits both enemies at once, in the
+	// recorded Ikemen GO trace as here (P2 and P4 at 974 from tick 241, one tick
+	// before the engine); nobody hits a teammate: P3 stays at full life.
+	after := got[250].P
+	if after[1].Life != 974 || after[3].Life != 974 || after[0].Life != 1000 || after[2].Life != 1000 {
+		t.Errorf("lives at tick 251 = %d %d %d %d, want 1000 974 1000 974", after[0].Life, after[1].Life, after[2].Life, after[3].Life)
+	}
+}
+
+// In the recorded Tag trace the partners leave at the fight start and wait at
+// x -480 and 480 (tag.zss:178) in StateTagWaitingOutside, from tick 254.
+func TestRunEngine_TagPartnersWaitOutsideTheScreen(t *testing.T) {
+	got, err := RunEngine(committedMatch(t, "kfm_zss-tag"), referenceDir)
+	if err != nil {
+		t.Fatalf("RunEngine: %v", err)
+	}
+	waiting := got[259].P
+	if waiting[2].StateNo != 6565611 || waiting[3].StateNo != 6565611 || waiting[2].X != -480 || waiting[3].X != 480 {
+		t.Errorf("P3 %d at %v, P4 %d at %v, want state 6565611 at -480 and 480", waiting[2].StateNo, waiting[2].X, waiting[3].StateNo, waiting[3].X)
+	}
+	if waiting[0].StateNo == 6565611 || waiting[1].StateNo == 6565611 {
+		t.Errorf("the leaders are outside too: P1 %d, P2 %d", waiting[0].StateNo, waiting[1].StateNo)
+	}
+}
+
+func TestRunEngine_TeamMatchWithAMissingPartnerFails(t *testing.T) {
+	m := committedMatch(t, "kfm-simul")
+	m.P4 = "chars/absent/absent.def"
+	_, err := RunEngine(m, referenceDir)
+	if err == nil || !strings.Contains(err.Error(), "absent.def") {
+		t.Errorf("error = %v, want one naming absent.def", err)
+	}
+}

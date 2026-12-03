@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"math"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -73,21 +74,22 @@ func TestParseStdout_MalformedDumpNamesItsLine(t *testing.T) {
 
 func TestTraceJSONLines_RoundTrip(t *testing.T) {
 	in := []Frame{
-		{Tick: 1, RoundState: 0, P: [2]Fighter{{StateNo: 191, X: -70, MoveType: "I", StateType: "S"}, {X: 70, Ctrl: true}}},
-		{Tick: 2, RoundState: 2, P: [2]Fighter{{VelY: -1.5, Life: 974, MoveGuarded: 3}, {}}},
+		{Tick: 1, RoundState: 0, P: []Fighter{{StateNo: 191, X: -70, MoveType: "I", StateType: "S"}, {X: 70, Ctrl: true}}},
+		{Tick: 2, RoundState: 2, P: []Fighter{{VelY: -1.5, Life: 974, MoveGuarded: 3}, {}}},
+		{Tick: 3, RoundState: 2, P: []Fighter{{}, {}, {Life: 800, X: -95}, {Anim: 5, X: 95}}},
 	}
 	var buf bytes.Buffer
 	if err := WriteTrace(&buf, in); err != nil {
 		t.Fatalf("WriteTrace: %v", err)
 	}
-	if n := strings.Count(buf.String(), "\n"); n != 2 {
-		t.Errorf("wrote %d lines, want 2", n)
+	if n := strings.Count(buf.String(), "\n"); n != 3 {
+		t.Errorf("wrote %d lines, want 3", n)
 	}
 	out, err := ReadTrace(&buf)
 	if err != nil {
 		t.Fatalf("ReadTrace: %v", err)
 	}
-	if len(out) != 2 || out[0] != in[0] || out[1] != in[1] {
+	if !reflect.DeepEqual(out, in) {
 		t.Errorf("read back %+v, want %+v", out, in)
 	}
 }

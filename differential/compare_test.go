@@ -8,7 +8,7 @@ import (
 func frames(n int) []Frame {
 	out := make([]Frame, n)
 	for i := range out {
-		out[i] = Frame{Tick: i + 1, RoundState: 2, P: [2]Fighter{{X: -70, Life: 1000}, {X: 70, Life: 1000}}}
+		out[i] = Frame{Tick: i + 1, RoundState: 2, P: []Fighter{{X: -70, Life: 1000}, {X: 70, Life: 1000}}}
 	}
 	return out
 }
@@ -108,5 +108,31 @@ func TestCompare_NothingToCompare(t *testing.T) {
 	res := Compare(nil, nil)
 	if res.Frames != 0 || res.IdenticalFrames != 0 || res.First != nil {
 		t.Errorf("result = %+v, want all zero", res)
+	}
+}
+
+func teamFrames(n int) []Frame {
+	out := frames(n)
+	for i := range out {
+		out[i].P = append(out[i].P, Fighter{X: -95, Life: 1000}, Fighter{X: 95, Life: 1000})
+	}
+	return out
+}
+
+func TestCompare_ReportsTheFirstDivergenceOfAPartner(t *testing.T) {
+	ik, en := teamFrames(6), teamFrames(6)
+	en[2].P[3].Life = 900
+	res := Compare(ik, en)
+	want := Divergence{Tick: 3, Side: "P4", Field: "life", Ikemen: 1000, Engine: 900}
+	if res.First == nil || *res.First != want || res.IdenticalFrames != 2 || res.MatchingFrames != 5 {
+		t.Errorf("result = %+v first %+v, want 2 identical then %+v", res, res.First, want)
+	}
+}
+
+func TestCompare_DifferentNumbersOfFightersIsADivergenceOfTheFrame(t *testing.T) {
+	res := Compare(teamFrames(3), frames(3))
+	want := Divergence{Tick: 1, Field: "p", Ikemen: 4, Engine: 2}
+	if res.First == nil || *res.First != want || res.MatchingFrames != 0 {
+		t.Errorf("result = %+v first %+v, want no matching frame and %+v", res, res.First, want)
 	}
 }

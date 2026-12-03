@@ -54,7 +54,21 @@ func TestEncodeReplay_CombinesBitsAcrossTheWordBoundary(t *testing.T) {
 }
 
 func TestEncodeReplay_EmptyScriptIsTheHeaderOnly(t *testing.T) {
-	if got := string(EncodeReplay([][2]input.TickInput{}, 0x01020304)); got != wantReplayHeader {
+	if got := string(EncodeReplay([][MaxPlayers]input.TickInput{}, 0x01020304)); got != wantReplayHeader {
 		t.Errorf("got %q, want the header only", got)
+	}
+}
+
+func TestEncodeReplay_CarriesThePartnersOnControllersThreeAndFour(t *testing.T) {
+	script, err := ParseScript(strings.NewReader("1 - - R w\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(EncodeReplay(script, 0x01020304))
+	zero := controller(0, 0)
+	// P3 R = 8; P4 w = 4096 = 0x1000.
+	want := wantReplayHeader + zero + zero + controller(8, 0) + controller(0, 0x10) + strings.Repeat(zero, 4)
+	if got != want {
+		t.Errorf("replay bytes differ\n got %q\nwant %q", got, want)
 	}
 }

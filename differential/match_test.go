@@ -3,6 +3,7 @@ package differential
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -136,6 +137,70 @@ func TestCommittedMatches_AreCompleteAndConsistent(t *testing.T) {
 			}
 			if _, ok, err := ReadBaseline(dir); err != nil || !ok {
 				t.Errorf("baseline: ok=%v err=%v", ok, err)
+			}
+		})
+	}
+}
+
+const teamMatchJSON = `{"p1":"chars/kfm/kfm.def","p2":"chars/kfm/kfm.def","p3":"chars/kfm_zss/kfm_zss.def","p4":"chars/kfm_zss/kfm_zss.def",
+"tmode1":"simul","tmode2":"tag","seed":1,"p1x":-70,"p2x":70,"p3x":-95,"p4x":95,"leftbound":-1000,"rightbound":1000,
+"stage":"stages/stage0.def"}`
+
+func TestLoadMatch_TeamMatchHasFourPlayersAndTwoTeamModes(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "match.json", teamMatchJSON)
+	writeFile(t, dir, "inputs.txt", "2 R L - -\n")
+	m, err := LoadMatch(dir)
+	if err != nil {
+		t.Fatalf("LoadMatch: %v", err)
+	}
+	if !m.IsTeam() {
+		t.Error("IsTeam = false, want true")
+	}
+	wantDefs := []string{"chars/kfm/kfm.def", "chars/kfm/kfm.def", "chars/kfm_zss/kfm_zss.def", "chars/kfm_zss/kfm_zss.def"}
+	if got := m.Characters(); !slices.Equal(got, wantDefs) {
+		t.Errorf("Characters = %v, want %v", got, wantDefs)
+	}
+	if got, want := m.StartXs(), []float64{-70, 70, -95, 95}; !slices.Equal(got, want) {
+		t.Errorf("StartXs = %v, want %v", got, want)
+	}
+	if got := m.TModes(); got != [2]string{"simul", "tag"} {
+		t.Errorf("TModes = %v, want simul and tag", got)
+	}
+}
+
+func TestLoadMatch_OneOnOneMatchHasTwoPlayersAndNoTeamMode(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "match.json", sampleMatchJSON)
+	writeFile(t, dir, "inputs.txt", "1 - -\n")
+	m, err := LoadMatch(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.IsTeam() || len(m.Characters()) != 2 || len(m.StartXs()) != 2 || m.TModes() != [2]string{} {
+		t.Errorf("match = %+v, want two players and no team mode", m)
+	}
+}
+
+func TestLoadMatch_TeamKeysMustComeTogetherWithAKnownMode(t *testing.T) {
+	cases := map[string]struct{ edit, want string }{
+		"p3 without p4":       {`"p4":"chars/kfm_zss/kfm_zss.def",`, "together"},
+		"no mode for a side":  {`"tmode2":"tag",`, "together"},
+		"mode without p3, p4": {`"p3":"chars/kfm_zss/kfm_zss.def","p4":"chars/kfm_zss/kfm_zss.def",`, "together"},
+		"unknown mode":        {`"tmode1":"simul",`, "turns"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			raw := strings.Replace(teamMatchJSON, c.edit, "", 1)
+			if name == "unknown mode" {
+				raw = strings.Replace(teamMatchJSON, c.edit, `"tmode1":"turns",`, 1)
+			}
+			dir := t.TempDir()
+			writeFile(t, dir, "match.json", raw)
+			writeFile(t, dir, "inputs.txt", "1 - -\n")
+			_, err := LoadMatch(dir)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("error = %v, want one mentioning %q", err, c.want)
 			}
 		})
 	}

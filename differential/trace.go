@@ -31,12 +31,12 @@ type Fighter struct {
 }
 
 // Frame is the state of the match after one tick: Tick is Ikemen GO's
-// gameTime (1 for the first tick), RoundState its roundState, P the two
-// fighters, P1 first.
+// gameTime (1 for the first tick), RoundState its roundState, P the fighters
+// in player order, P1 first: two, or four in a team match.
 type Frame struct {
-	Tick       int        `json:"t"`
-	RoundState int        `json:"rs"`
-	P          [2]Fighter `json:"p"`
+	Tick       int       `json:"t"`
+	RoundState int       `json:"rs"`
+	P          []Fighter `json:"p"`
 }
 
 // dumpPrefix starts each line Ikemen GO's -debugdump prints.

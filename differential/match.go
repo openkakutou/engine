@@ -56,24 +56,88 @@ func (t Timings) round() round.Timings {
 	return out
 }
 
+// Team modes of a side, as match.json names them.
+const (
+	tmodeSimul = "simul"
+	tmodeTag   = "tag"
+)
+
+// MaxPlayers is how many players a match has: a team match is two against two.
+const MaxPlayers = 4
+
 // Match is one scripted match: who plays, where, and the inputs. P1 and P2
 // are character .def paths relative to the reference folder
-// (testdata/reference, standing for Ikemen GO's data/).
+// (testdata/reference, standing for Ikemen GO's data/). A team match also
+// has P3 (P1's partner), P4 (P2's partner) and the team mode of each side,
+// TMode1 and TMode2: "simul" or "tag". P3X and P4X are the partners' start x
+// positions as the stage gives them.
 type Match struct {
-	P1 string `json:"p1"`
-	P2 string `json:"p2"`
+	P1     string `json:"p1"`
+	P2     string `json:"p2"`
+	P3     string `json:"p3"`
+	P4     string `json:"p4"`
+	TMode1 string `json:"tmode1"`
+	TMode2 string `json:"tmode2"`
 	// Stage is the stage .def as Ikemen GO names it (record.sh passes it to
 	// -s and checks the bounds and start positions below against it).
 	Stage      string  `json:"stage"`
 	Seed       int32   `json:"seed"`
 	P1X        float64 `json:"p1x"`
 	P2X        float64 `json:"p2x"`
+	P3X        float64 `json:"p3x"`
+	P4X        float64 `json:"p4x"`
 	LeftBound  int     `json:"leftbound"`
 	RightBound int     `json:"rightbound"`
 	Timings    Timings `json:"timings"`
 
 	// Script is read from inputs.txt, not from match.json.
-	Script [][2]input.TickInput `json:"-"`
+	Script [][MaxPlayers]input.TickInput `json:"-"`
+}
+
+// IsTeam reports whether the match has partners: P3 and P4 play.
+func (m Match) IsTeam() bool {
+	return m.P3 != ""
+}
+
+// Characters are the .def paths of the players, P1 first: two for a
+// one-on-one match, four for a team match.
+func (m Match) Characters() []string {
+	if m.IsTeam() {
+		return []string{m.P1, m.P2, m.P3, m.P4}
+	}
+	return []string{m.P1, m.P2}
+}
+
+// StartXs are the start x positions of the players, in the order of
+// Characters.
+func (m Match) StartXs() []float64 {
+	if m.IsTeam() {
+		return []float64{m.P1X, m.P2X, m.P3X, m.P4X}
+	}
+	return []float64{m.P1X, m.P2X}
+}
+
+// TModes are the team modes of the two sides as match.json names them, ""
+// for a one-on-one match.
+func (m Match) TModes() [2]string {
+	return [2]string{m.TMode1, m.TMode2}
+}
+
+// checkTeam checks that the keys of a team match come together: P3, P4 and a
+// known team mode for each side, or none of them.
+func (m Match) checkTeam(path string) error {
+	if m.P3 == "" && m.P4 == "" && m.TMode1 == "" && m.TMode2 == "" {
+		return nil
+	}
+	if m.P3 == "" || m.P4 == "" || m.TMode1 == "" || m.TMode2 == "" {
+		return fmt.Errorf("%s: a team match needs p3, p4, tmode1 and tmode2 together", path)
+	}
+	for _, mode := range m.TModes() {
+		if mode != tmodeSimul && mode != tmodeTag {
+			return fmt.Errorf("%s: team mode %q must be %q or %q", path, mode, tmodeSimul, tmodeTag)
+		}
+	}
+	return nil
 }
 
 // LoadMatch reads match.json and inputs.txt of a match folder.
@@ -91,6 +155,9 @@ func LoadMatch(dir string) (Match, error) {
 	if m.P1 == "" || m.P2 == "" {
 		return m, fmt.Errorf("%s: p1 and p2 are required", filepath.Join(dir, matchFile))
 	}
+	if err := m.checkTeam(filepath.Join(dir, matchFile)); err != nil {
+		return m, err
+	}
 	if m.LeftBound >= m.RightBound {
 		return m, fmt.Errorf("%s: leftbound %d must be below rightbound %d (the stage bounds)", filepath.Join(dir, matchFile), m.LeftBound, m.RightBound)
 	}
@@ -101,7 +168,7 @@ func LoadMatch(dir string) (Match, error) {
 	return m, err
 }
 
-func readScript(path string) ([][2]input.TickInput, error) {
+func readScript(path string) ([][MaxPlayers]input.TickInput, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("reading inputs: %w", err)

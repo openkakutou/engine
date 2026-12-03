@@ -14,12 +14,13 @@ import (
 	"github.com/openkakutou/engine/v2/input"
 )
 
-// ParseScript reads an input script: one line per run, "<frames> <p1> <p2>",
-// each player field "-" (nothing) or the letters of the held directions
+// ParseScript reads an input script: one line per run, "<frames> <p1> <p2>"
+// or, for a team match, "<frames> <p1> <p2> <p3> <p4>" (a two-player line
+// leaves P3 and P4 at rest), each player field "-" (nothing) or the letters of the held directions
 // (U D L R, absolute screen directions) and buttons (a b c x y z s). "#"
 // starts a comment. The result has one entry per frame.
-func ParseScript(r io.Reader) ([][2]input.TickInput, error) {
-	var frames [][2]input.TickInput
+func ParseScript(r io.Reader) ([][MaxPlayers]input.TickInput, error) {
+	var frames [][MaxPlayers]input.TickInput
 	scanner := bufio.NewScanner(r)
 	for lineNo := 1; scanner.Scan(); lineNo++ {
 		line, _, _ := strings.Cut(scanner.Text(), "#")
@@ -42,11 +43,11 @@ func ParseScript(r io.Reader) ([][2]input.TickInput, error) {
 	return frames, nil
 }
 
-// parseRun reads the inputs of the two players of one line's fields.
-func parseRun(fields []string) ([2]input.TickInput, error) {
-	var run [2]input.TickInput
-	if len(fields) != 3 {
-		return run, fmt.Errorf("want <frames> <p1> <p2>, got %d fields", len(fields))
+// parseRun reads the inputs of the players of one line's fields.
+func parseRun(fields []string) ([MaxPlayers]input.TickInput, error) {
+	var run [MaxPlayers]input.TickInput
+	if len(fields) != 3 && len(fields) != 1+MaxPlayers {
+		return run, fmt.Errorf("want <frames> <p1> <p2> [<p3> <p4>], got %d fields", len(fields))
 	}
 	count, err := strconv.Atoi(fields[0])
 	if err != nil {
@@ -55,8 +56,8 @@ func parseRun(fields []string) ([2]input.TickInput, error) {
 	if count <= 0 {
 		return run, fmt.Errorf("frame count %d must be positive", count)
 	}
-	for side := range run {
-		run[side], err = parsePlayer(fields[1+side])
+	for player, token := range fields[1:] {
+		run[player], err = parsePlayer(token)
 		if err != nil {
 			return run, err
 		}

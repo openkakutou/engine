@@ -12,10 +12,18 @@ import (
 )
 
 // Setup is what the recorder passes to Ikemen GO for a match: the paths of
-// both characters and of the stage, relative to its folder.
+// the characters (P1 to P4, "" for a player the match lacks) and of the
+// stage, relative to its folder, and the -tmode1 and -tmode2 numbers (0 in a
+// one-on-one match).
 type Setup struct {
-	P1, P2, Stage string
+	Players [MaxPlayers]string
+	Stage   string
+	TMode   [2]int
 }
+
+// ikemenTModes are the numbers Ikemen GO's -tmode1 and -tmode2 take
+// (external/script/main.lua:1100-1103, TM_Simul and TM_Tag, system.go:208-216).
+var ikemenTModes = map[string]int{tmodeSimul: 1, tmodeTag: 3}
 
 // CheckSetup checks the Ikemen GO folder against the match before a
 // recording: the stage's bounds and start positions, and the fight.def's
@@ -23,11 +31,15 @@ type Setup struct {
 // fight.def leaves out is Ikemen GO's default, and a 0 in match.json stands
 // for that default too.
 func CheckSetup(m Match, ikemenDir string) (Setup, error) {
-	setup := Setup{P1: m.P1, P2: m.P2, Stage: m.Stage}
-	for _, def := range []string{m.P1, m.P2} {
+	setup := Setup{Stage: m.Stage}
+	for player, def := range m.Characters() {
 		if !strings.HasPrefix(def, "chars/") {
 			return setup, fmt.Errorf("character %q must be under chars/", def)
 		}
+		setup.Players[player] = def
+	}
+	for side, mode := range m.TModes() {
+		setup.TMode[side] = ikemenTModes[mode]
 	}
 	if err := checkStage(m, filepath.Join(ikemenDir, m.Stage)); err != nil {
 		return setup, err
@@ -38,34 +50,78 @@ func CheckSetup(m Match, ikemenDir string) (Setup, error) {
 	return setup, nil
 }
 
+// defaultPartnerSpacing is Ikemen GO's stage default for a partner's distance
+// from the player before it (src/stage.go:1162).
+const defaultPartnerSpacing = 25
+
+// stageValueWanted is a [PlayerInfo] key and the value match.json has for it.
+type stageValueWanted struct {
+	key   string
+	value float64
+}
+
 func checkStage(m Match, path string) error {
 	values, err := readDefSection(path, "PlayerInfo")
 	if err != nil {
 		return err
 	}
-	wanted := []struct {
-		key   string
-		value float64
-	}{
+	wanted := []stageValueWanted{
 		{"leftbound", float64(m.LeftBound)},
 		{"rightbound", float64(m.RightBound)},
-		{"p1startx", m.P1X},
-		{"p2startx", m.P2X},
+	}
+	for player, x := range m.StartXs() {
+		wanted = append(wanted, stageValueWanted{fmt.Sprintf("p%dstartx", player+1), x})
 	}
 	for _, w := range wanted {
-		text, ok := values[w.key]
-		if !ok {
-			return fmt.Errorf("%s: [PlayerInfo] has no %s", path, w.key)
-		}
-		found, err := strconv.ParseFloat(text, 64)
+		found, err := stageValue(values, w.key, path)
 		if err != nil {
-			return fmt.Errorf("%s: %s = %q is not a number", path, w.key, text)
+			return err
 		}
 		if found != w.value {
 			return fmt.Errorf("%s: %s = %v, match.json has %v", path, w.key, found, w.value)
 		}
 	}
 	return nil
+}
+
+// stageValue reads a number of [PlayerInfo]. A partner's start x that the
+// stage leaves out is the one of the player before it on its side plus or
+// minus partnerspacing, away from the other side (src/stage.go:1348-1352).
+func stageValue(values map[string]string, key, path string) (float64, error) {
+	text, ok := values[key]
+	if !ok {
+		return partnerDefault(values, key, path)
+	}
+	found, err := strconv.ParseFloat(text, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %s = %q is not a number", path, key, text)
+	}
+	return found, nil
+}
+
+func partnerDefault(values map[string]string, key, path string) (float64, error) {
+	var before string
+	var direction float64
+	switch key {
+	case "p3startx":
+		before, direction = "p1startx", -1
+	case "p4startx":
+		before, direction = "p2startx", 1
+	default:
+		return 0, fmt.Errorf("%s: [PlayerInfo] has no %s", path, key)
+	}
+	start, err := stageValue(values, before, path)
+	if err != nil {
+		return 0, err
+	}
+	spacing := float64(defaultPartnerSpacing)
+	if text, ok := values["partnerspacing"]; ok {
+		spacing, err = strconv.ParseFloat(text, 64)
+		if err != nil {
+			return 0, fmt.Errorf("%s: partnerspacing = %q is not a number", path, text)
+		}
+	}
+	return start + direction*spacing, nil
 }
 
 func checkRoundTimings(m Match, path string) error {

@@ -51,21 +51,16 @@ func applyTagOps(state *match.TeamState, programs *[match.MaxPlayers]FighterProg
 
 // enterOtherState sends the fighter of slot into one of its own states, as
 // the ChangeState a Tag controller makes on another fighter (changeState,
-// char.go:6966-6994): the new state is entered at once and runs in the
-// fighter's own turn.
+// char.go:6966-6994): the state number changes at once, its entry (anim, type,
+// ctrl) is made at the start of the fighter's own turn, this tick's when the
+// fighter has not run yet, else the next tick's (stateChange2, char.go:
+// 6943-6944, 6985).
 // shortcut: a state the fighter does not have is not entered, without the
 // warning Ikemen GO gives.
 func enterOtherState(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slot, number int) error {
-	def, ok := programs[slot].stateHeader(number)
-	if !ok {
-		return nil
-	}
 	ctx := &runtimes[slot].Context
 	ctx.FighterState = state.Fighters[slot]
-	ctx.PrevStateNo, ctx.StateNo = ctx.StateNo, number
-	if _, err := enterState(ctx, def); err != nil {
-		return err
-	}
+	pendStateChange(programs[slot], ctx, number)
 	state.Fighters[slot] = ctx.FighterState
 	return nil
 }

@@ -11,8 +11,8 @@ end
 function __ikemen_debug_dump()
 	if not player(1) or not player(2) then return nil end
 	local out = {t = gameTime(), rs = roundState(), p = {}}
-	for i = 1, 2 do
-		player(i)
+	for i = 1, 4 do
+		if not player(i) then break end
 		table.insert(out.p, {
 			st = stateNo(), an = anim(), el = animElemNo(0),
 			-- posX is relative to the camera: add it back for the stage position.

@@ -51,11 +51,14 @@ mkdir -p "$ikemen"
 unzip -q "$download/Ikemen_GO-dev-linux.zip" -d "$ikemen"
 chmod +x "$ikemen/Ikemen_GO_Linux"
 
-# Both characters, and the common states kfm.def's stcommon names.
+# The characters, and the common data: the states kfm.def's stcommon names,
+# and the Tag mode's states, commands and constants, which the engine loads
+# from testdata/reference too.
 mkdir -p "$ikemen/chars"
 cp -r "$reference/chars/." "$ikemen/chars/"
 cp "$reference/common1.cns" "$ikemen/data/common1.cns"
 cp "$reference/common1.cns.zss" "$ikemen/data/common1.cns.zss"
+cp "$reference/tag.zss" "$reference/common.cmd" "$reference/common.const" "$ikemen/data/"
 mkdir -p "$ikemen/external/mods"
 cp "$record_dir/okdiff.lua" "$ikemen/external/mods/okdiff.lua"
 
@@ -65,11 +68,17 @@ for match in "$@"; do
 	match="$(cd "$match" && pwd)"
 	# The characters and stage to run, after checking that the stage's bounds
 	# and start positions and the fight.def's round timings are the match's.
+	# A team match also has p3, p4, tmode1 and tmode2: each of its partners
+	# reads its own replay controller (-pN.input N), where Ikemen GO's default
+	# is the pad of the partner's side (main.lua:1074-1080).
 	p1="" p2="" stage=""
+	team=()
 	while IFS== read -r key value; do
 		case "$key" in
 		p1) p1="$value" ;;
 		p2) p2="$value" ;;
+		p3 | p4) team+=("-$key" "$value" "-$key.input" "${key#p}") ;;
+		tmode1 | tmode2) team+=("-$key" "$value") ;;
 		stage) stage="$value" ;;
 		esac
 	done < <(cd "$repo" && go run ./cmd/ikemen-trace setup -match "$match" -ikemen "$ikemen")
@@ -88,7 +97,7 @@ for match in "$@"; do
 		-e DISPLAY=:99 \
 		"$image" \
 		bash -c 'Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; exec timeout 600 ./Ikemen_GO_Linux "$@"' ikemen \
-		-p1 "$p1" -p2 "$p2" -p2.color 2 -s "$stage" \
+		-p1 "$p1" -p2 "$p2" ${team[@]+"${team[@]}"} -p2.color 2 -s "$stage" \
 		-rounds 1 -debugdump -nosound -windowed -loadmotif 1 >"$stdout"
 	grep -q '^IKEMEN_DUMP:' "$stdout" || { echo "$match: Ikemen GO printed no frame, see $stdout" >&2; exit 1; }
 

@@ -17,22 +17,22 @@ const (
 )
 
 var buttonBits = map[string]uint16{
-	"a": 16, "b": 32, "c": 64, "x": 128, "y": 256, "z": 512, "s": 1024,
+	"a": 16, "b": 32, "c": 64, "x": 128, "y": 256, "z": 512, "s": 1024, "w": 4096,
 }
 
 // replayHeader is the config chunk's JSON: replay format 2, sync version 1.
 const replayHeader = `{"format_version":2,"sync_version":1}`
 
 // replayControllers is how many controllers a replay frame holds (Ikemen GO
-// REPLAY_NUM_INPUTS); controller 0 is P1, controller 1 is P2, the others stay
-// at rest.
+// REPLAY_NUM_INPUTS); controller i is player i+1, P1 to P4 scripted, the
+// others stay at rest.
 const replayControllers = 8
 
 // EncodeReplay writes the script as an Ikemen GO .replay file
 // (src/netplay.go:1030-1100): a config chunk, a sync chunk holding the random
 // seed, then per frame each controller's input bits (u16, little endian) and
 // six axis bytes. Ikemen GO reads replay frame i for its gameTime i+1.
-func EncodeReplay(script [][2]input.TickInput, seed int32) []byte {
+func EncodeReplay(script [][MaxPlayers]input.TickInput, seed int32) []byte {
 	var buf bytes.Buffer
 	buf.WriteString("IKRPLCFG")
 	buf.Write(binary.LittleEndian.AppendUint16(nil, 2))

@@ -7,6 +7,7 @@ import (
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/engine/v2"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 	"github.com/openkakutou/stage"
@@ -19,13 +20,17 @@ const (
 	unlimitedTimer = 999_999
 )
 
-// RunEngine plays the match's script through the engine's round runner and
-// returns one frame per tick: tick k reads script frame k-1 and is compared
-// with Ikemen GO's gameTime k. The run stops early when the round ends.
+// RunEngine plays the match's script through the engine's round runner (the
+// team runner for a team match) and returns one frame per tick: tick k reads
+// script frame k-1 and is compared with Ikemen GO's gameTime k. The run stops
+// early when the round ends.
 //
 // Known limit: the screen edges are unset, so the stage bounds stand in for
 // them (Ikemen GO's camera is not modelled here).
 func RunEngine(m Match, referenceDir string) ([]Frame, error) {
+	if m.IsTeam() {
+		return runTeamEngine(m, referenceDir)
+	}
 	programs, err := loadPrograms(m, referenceDir)
 	if err != nil {
 		return nil, err
@@ -40,7 +45,8 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 
 	frames := make([]Frame, 0, len(m.Script))
 	for tick := 1; tick <= len(m.Script) && !runner.Over; tick++ {
-		err := runner.Step(m.Script[tick-1], engine.TickConfig{Bounds: &bounds})
+		inputs := [2]input.TickInput{m.Script[tick-1][0], m.Script[tick-1][1]}
+		err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds})
 		if err != nil {
 			return nil, fmt.Errorf("tick %d: %w", tick, err)
 		}
@@ -52,42 +58,63 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 func loadPrograms(m Match, referenceDir string) ([2]engine.FighterProgram, error) {
 	var programs [2]engine.FighterProgram
 	for i, def := range [2]string{m.P1, m.P2} {
-		path := filepath.Join(referenceDir, def)
-		ch, err := character.Load(path)
+		prog, err := loadProgram(def, referenceDir, engine.LoadFighterProgram)
 		if err != nil {
-			return programs, fmt.Errorf("loading %s: %w", def, err)
-		}
-		prog, missing, err := engine.LoadFighterProgram(ch, path, referenceDir)
-		if err != nil {
-			return programs, fmt.Errorf("loading the states of %s: %w", def, err)
-		}
-		if len(missing) != 0 {
-			return programs, fmt.Errorf("%s: state files not found: %v", def, missing)
+			return programs, err
 		}
 		programs[i] = prog
 	}
 	return programs, nil
 }
 
+// programLoader is one of the engine's loaders of a fighter's program:
+// LoadFighterProgram, LoadTagFighterProgram...
+type programLoader func(ch *character.Character, defPath string, searchDirs ...string) (engine.FighterProgram, []string, error)
+
+func loadProgram(def, referenceDir string, load programLoader) (engine.FighterProgram, error) {
+	path := filepath.Join(referenceDir, def)
+	ch, err := character.Load(path)
+	if err != nil {
+		return engine.FighterProgram{}, fmt.Errorf("loading %s: %w", def, err)
+	}
+	prog, missing, err := load(ch, path, referenceDir)
+	if err != nil {
+		return prog, fmt.Errorf("loading the states of %s: %w", def, err)
+	}
+	if len(missing) != 0 {
+		return prog, fmt.Errorf("%s: state files not found: %v", def, missing)
+	}
+	return prog, nil
+}
+
 func startingFighters(m Match, programs [2]engine.FighterProgram) [2]match.FighterState {
-	var starts [2]match.FighterState
-	facings := [2]match.Facing{match.FacingRight, match.FacingLeft}
 	xs := [2]float64{m.P1X, m.P2X}
+	var starts [2]match.FighterState
 	for i := range starts {
-		life := programs[i].Constants.Lookup("data.life").Int()
-		if life <= 0 {
-			life = defaultLife
-		}
-		starts[i] = match.FighterState{Side: match.Side(i), Position: match.Position{X: xs[i]}, Facing: facings[i], Health: life}
+		starts[i] = startingFighter(programs[i], match.Side(i), xs[i])
 	}
 	return starts
+}
+
+// startingFighter is a fighter at the start of a round: facing the other
+// side, with its character's life.
+func startingFighter(prog engine.FighterProgram, side match.Side, x float64) match.FighterState {
+	facing := match.FacingRight
+	if side == match.SideP2 {
+		facing = match.FacingLeft
+	}
+	life := prog.Constants.Lookup("data.life").Int()
+	if life <= 0 {
+		life = defaultLife
+	}
+	return match.FighterState{Side: side, Position: match.Position{X: x}, Facing: facing, Health: life}
 }
 
 // snapshot is the frame after a tick, in Ikemen GO's conventions.
 func snapshot(tick, roundState int, runtimes [2]engine.FighterRuntime) Frame {
 	frame := Frame{Tick: tick, RoundState: roundState}
 	for i := range runtimes {
-		frame.P[i] = FighterOf(runtimes[i].Context)
+		frame.P = append(frame.P, FighterOf(runtimes[i].Context))
 	}
 	return frame
 }

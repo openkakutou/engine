@@ -1,0 +1,41 @@
+# Differential script for the kfm_zss Tag match (engine item 089).
+# One line per run: <frames> <p1> <p2> <p3> <p4>; P1 and P3 are one team, P2
+# and P4 the other; P1 and P2 lead, P3 and P4 wait outside the screen. The tag
+# command TagShiftFwd of data/common.cmd is the button w, held by the leader
+# with control. Ikemen GO's round announcement of a team
+# match waits for a button (nothing starts the fight in 800 idle frames,
+# neither do directions): the z of P1 at frame 100, once the character intros
+# are over, releases it and the fight starts at tick 211 (208 in a one-on-one
+# match, which needs no button).
+100 - - - -
+2 z - - -
+111 - - - -
+# The leaders walk in; P3 and P4 press nothing (the others are on standby).
+16 R L - -
+6 R - - -
+# P1 punches (a): the leader of the other side is hit.
+3 a - - -
+40 - - - -
+# P1 tags out (w): P3 enters and punches (a) once in control; P2 punches (b).
+2 w - - -
+80 - - - -
+3 - b a -
+40 - - - -
+# P2 tags out (w): P4 enters.
+2 - w - -
+80 - - - -
+# The new leaders (P3 and P4) walk in and kick (x) each other.
+16 R L R L
+3 - - x -
+40 - - - -
+3 - - - x
+60 - - - -
+# P3 tags back to P1 (w); P1 punches (a) on its return.
+2 - - w -
+80 - - - -
+3 a - - -
+60 - - - -
+# Last exchange: P1 and P4 kick (x).
+15 R L R L
+3 x - - x
+60 - - - -

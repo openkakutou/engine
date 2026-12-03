@@ -65,7 +65,7 @@ func TestCheckSetup_PassesAndReturnsTheValuesTheRecorderNeeds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CheckSetup: %v", err)
 	}
-	want := Setup{P1: "chars/kfm/kfm.def", P2: "chars/kfm_zss/kfm_zss.def", Stage: "stages/stage0.def"}
+	want := Setup{Players: [MaxPlayers]string{"chars/kfm/kfm.def", "chars/kfm_zss/kfm_zss.def"}, Stage: "stages/stage0.def"}
 	if got != want {
 		t.Errorf("setup = %+v, want %+v", got, want)
 	}
@@ -148,5 +148,66 @@ func TestCheckSetup_FileAndKeyErrors(t *testing.T) {
 	m.P1 = "kfm/kfm.def"
 	if _, err := CheckSetup(m, fakeIkemen(t, fakeStage, fakeFightDef)); err == nil || !strings.Contains(err.Error(), "chars/") {
 		t.Errorf("p1 outside chars/: %v", err)
+	}
+}
+
+func teamSetupMatch() Match {
+	m := setupMatch()
+	m.P3, m.P4 = "chars/kfm/kfm.def", "chars/kfm_zss/kfm_zss.def"
+	m.TMode1, m.TMode2 = tmodeSimul, tmodeTag
+	m.P3X, m.P4X = -95, 95
+	return m
+}
+
+func TestCheckSetup_TeamMatchReturnsFourPlayersAndIkemensTeamModes(t *testing.T) {
+	got, err := CheckSetup(teamSetupMatch(), fakeIkemen(t, fakeStage, fakeFightDef))
+	if err != nil {
+		t.Fatalf("CheckSetup: %v", err)
+	}
+	want := Setup{
+		Players: [MaxPlayers]string{"chars/kfm/kfm.def", "chars/kfm_zss/kfm_zss.def", "chars/kfm/kfm.def", "chars/kfm_zss/kfm_zss.def"},
+		Stage:   "stages/stage0.def",
+		TMode:   [2]int{1, 3},
+	}
+	if got != want {
+		t.Errorf("setup = %+v, want %+v", got, want)
+	}
+}
+
+// A stage without p3startx and p4startx gives the partners the start of the
+// player before them, partnerspacing (25 by default) away from the other side
+// (src/stage.go:1348-1352).
+func TestCheckSetup_PartnerStartsAreTheStageDefaultsOrItsOwnValues(t *testing.T) {
+	m := teamSetupMatch()
+	m.P3X, m.P4X = -110, 110
+	spaced := strings.Replace(fakeStage, "[PlayerInfo]", "[PlayerInfo]\npartnerspacing = 40", 1)
+	if _, err := CheckSetup(m, fakeIkemen(t, spaced, fakeFightDef)); err != nil {
+		t.Errorf("partnerspacing 40 gives -110 and 110: %v", err)
+	}
+	own := strings.Replace(fakeStage, "[PlayerInfo]", "[PlayerInfo]\np3startx = -110\np4startx = 110", 1)
+	if _, err := CheckSetup(m, fakeIkemen(t, own, fakeFightDef)); err != nil {
+		t.Errorf("own p3startx and p4startx: %v", err)
+	}
+}
+
+func TestCheckSetup_PartnerStartMismatchNamesTheKeyBothValuesAndTheFile(t *testing.T) {
+	m := teamSetupMatch()
+	m.P4X = 100
+	_, err := CheckSetup(m, fakeIkemen(t, fakeStage, fakeFightDef))
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	for _, part := range []string{"p4startx", "95", "100", "stage0.def"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("error %q lacks %q", err, part)
+		}
+	}
+}
+
+func TestCheckSetup_PartnerOutsideCharsFails(t *testing.T) {
+	m := teamSetupMatch()
+	m.P3 = "kfm/kfm.def"
+	if _, err := CheckSetup(m, fakeIkemen(t, fakeStage, fakeFightDef)); err == nil || !strings.Contains(err.Error(), "chars/") {
+		t.Errorf("error = %v, want one naming chars/", err)
 	}
 }

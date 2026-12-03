@@ -11,7 +11,7 @@ import (
 const floatTolerance = 1e-3
 
 // Divergence is the first field that differs between the two traces. Side is
-// "P1", "P2", or "" for a field of the round. Field is the JSON name of the
+// "P1" to "P4", or "" for a field of the round. Field is the JSON name of the
 // field, "frame" for a frame one trace lacks, "t" for frames of different
 // ticks.
 type Divergence struct {
@@ -67,10 +67,13 @@ func compareFrame(ikemen, engine []Frame, i int) *Divergence {
 	if ik.RoundState != en.RoundState {
 		return &Divergence{Tick: ik.Tick, Field: "rs", Ikemen: ik.RoundState, Engine: en.RoundState}
 	}
-	for side, name := range [2]string{"P1", "P2"} {
-		field, a, b, differs := firstFieldDifference(ik.P[side], en.P[side])
+	if len(ik.P) != len(en.P) {
+		return &Divergence{Tick: ik.Tick, Field: "p", Ikemen: len(ik.P), Engine: len(en.P)}
+	}
+	for player := range ik.P {
+		field, a, b, differs := firstFieldDifference(ik.P[player], en.P[player])
 		if differs {
-			return &Divergence{Tick: ik.Tick, Side: name, Field: field, Ikemen: a, Engine: b}
+			return &Divergence{Tick: ik.Tick, Side: fmt.Sprintf("P%d", player+1), Field: field, Ikemen: a, Engine: b}
 		}
 	}
 	return nil
