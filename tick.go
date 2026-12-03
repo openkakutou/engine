@@ -928,6 +928,10 @@ func pullPower(state *match.TeamState, rt *FighterRuntime, given *powerGiven, sl
 	if pooled(state, side) {
 		rt.Context.Power = state.TeamPower[side]
 		state.Fighters[slot].Power = rt.Context.Power
+		// The fighters acting later this tick read it through redirections.
+		if players := rt.Context.Players; len(players) > slot {
+			players[slot].Power = rt.Context.Power
+		}
 	}
 	*given = powerGiven{side: side, power: rt.Context.Power}
 }

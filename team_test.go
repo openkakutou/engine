@@ -317,6 +317,21 @@ func TestTickTeams_PowerShare_PowerAddByAPartnerLandsOnTheTeamPower(t *testing.T
 	}
 }
 
+// Ikemen GO reads a redirected Power from the live owner (getPower,
+// char.go:5825-5827): once P3 adds to the team power, the fighters acting
+// after it read P1's new power through partner/enemy redirections.
+func TestTickTeams_PowerShare_SnapshotsOfTheTeamShowItsNewPowerAtOnce(t *testing.T) {
+	m := powerMatch(t, [4]string{"0", "0", "30", "0"})
+	tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	players := m.Runtimes[3].Context.Players
+	if len(players) == 0 {
+		t.Fatal("P4 has no snapshots of the other players")
+	}
+	if got := players[0].Power; got != 30 {
+		t.Errorf("P4's snapshot of P1 power = %d, want 30 (P3's add on the team power)", got)
+	}
+}
+
 func TestTickTeams_PowerShare_PowerAddsOfTwoMembersInOneTickBothCount(t *testing.T) {
 	m := powerMatch(t, [4]string{"50", "0", "30", "0"})
 	res := tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
