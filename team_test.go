@@ -424,6 +424,7 @@ func withPowerMax(t *testing.T, m *TeamMatch, slot, max int) {
 func withPower(m *TeamMatch, slot, power int) {
 	m.State.Fighters[slot].Power = power
 	m.Runtimes[slot].Context.Power = power
+	m.State.TeamPower[match.SideOfSlot(slot)] = power
 }
 
 // wakeProgram is a fighter whose state runs the controllers in order.
@@ -588,6 +589,78 @@ func TestTickTeams_PowerShare_FighterMovedToAnotherTeamAddsItsHitPhaseGainToThat
 	}
 	if got, want := powers(m, res), [4]int{0, 120, 120, 120}; got != want {
 		t.Errorf("powers = %v, want %v (three gains of 40 on the team P3 joined)", got, want)
+	}
+}
+
+// After ModifyPlayer teamside the fighter reads and feeds the power of its new
+// team (powerOwner, char.go:5814-5827): P3 joins a team holding 500 and adds 30.
+func TestTickTeams_PowerShare_FighterMovedToAnotherTeamReadsAndAddsToThatPool(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(-300, match.FacingRight)},
+		1: {bodyProgram(), at(300, match.FacingLeft)},
+		2: {wakeProgram(modifyTeamSide("2"),
+			ctrlWith("VarSet", "Time = 1", map[string]string{"var(0)": "Power"}),
+			powerAddAt("Time = 2", "30")), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	withPower(m, 1, 500)
+	withPower(m, 3, 500)
+	withPower(m, 2, 0)
+	tickTeams(t, m, 1, noInput)
+	tickTeams(t, m, 2, noInput)
+	if got := m.Runtimes[2].Context.Vars[0]; got != 500 {
+		t.Errorf("moved P3's Power trigger = %d, want 500 (its new team's power)", got)
+	}
+	res := tickTeams(t, m, 3, noInput)
+	if got, want := powers(m, res), [4]int{0, 530, 530, 530}; got != want {
+		t.Errorf("powers = %v, want %v", got, want)
+	}
+}
+
+// The base of a hit-phase gain is the pool of the team, not the copy of its
+// first slot, which may have left the team: P1 joins team 2, P2 adds 300, then
+// P3 alone on team 1 is hit into a state with poweradd 40.
+func TestTickTeams_PowerShare_HitPhaseGainOfATeamWhoseFirstSlotLeftStartsFromThePool(t *testing.T) {
+	attacker := timedHitProgram("Time = 2", map[string]string{"p2stateno": "700"}, powerAddAt("Time = 1", "300"))
+	attacker.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: 40}
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {wakeProgram(modifyTeamSide("2")), at(-400, match.FacingRight)},
+		1: {attacker, at(40, match.FacingLeft)},
+		2: {hurtProgram(), at(0, match.FacingRight)},
+		3: {bodyProgram(), at(400, match.FacingLeft)},
+	})
+	tickTeams(t, m, 1, noInput)
+	tickTeams(t, m, 2, noInput)
+	res := tickTeams(t, m, 3, noInput)
+	if got := res.State.Fighters[2].StateNo; got != 700 {
+		t.Fatalf("P3 state = %d, want 700 (the hit must land)", got)
+	}
+	if got, want := powers(m, res), [4]int{300, 300, 40, 300}; got != want {
+		t.Errorf("powers = %v, want %v (P3 alone on team 1 gains 40)", got, want)
+	}
+}
+
+// A team whose members gain 40 and lose 40 in one hit phase still ends with
+// the one pool value, 100, in every copy.
+func TestTickTeams_PowerShare_HitPhaseGainsThatCancelStillPoolTheTeam(t *testing.T) {
+	gain := timedHitProgram("Time = 0", map[string]string{"p2stateno": "700"})
+	gain.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: 40}
+	loss := timedHitProgram("Time = 0", map[string]string{"p2stateno": "701"})
+	loss.States[701] = cns.StateDef{Number: 701, Type: cns.StateTypeStanding, PowerAdd: -40}
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {gain, at(0, match.FacingRight)},
+		1: {hurtProgram(), at(40, match.FacingLeft)},
+		2: {loss, at(400, match.FacingRight)},
+		3: {hurtProgram(), at(440, match.FacingLeft)},
+	})
+	withPower(m, 1, 100)
+	withPower(m, 3, 100)
+	res := tickTeams(t, m, 1, noInput)
+	if p2, p4 := res.State.Fighters[1].StateNo, res.State.Fighters[3].StateNo; p2 != 700 || p4 != 701 {
+		t.Fatalf("defender states = %d, %d, want 700, 701", p2, p4)
+	}
+	if got, want := powers(m, res), [4]int{0, 100, 0, 100}; got != want {
+		t.Errorf("powers = %v, want %v", got, want)
 	}
 }
 

@@ -85,8 +85,8 @@ type TeamOptions struct {
 	// max of its team, and a Turns member its life max divided by the number
 	// of members (system.go:4361-4386).
 	LifeShare bool `json:"lifeShare"`
-	// PowerShare keeps the power of a side on its first slot, which every
-	// member of the side adds to and reads (powerOwner, char.go:5814-5827).
+	// PowerShare gives a side one power, TeamPower, which every member of the
+	// side adds to and reads (powerOwner, char.go:5814-5827).
 	PowerShare bool `json:"powerShare"`
 	// SingleVsTeamLife is the percentage of its life max a Single side gets
 	// when it faces a team (system.go:4352-4358).
@@ -135,6 +135,12 @@ type TeamState struct {
 	// order change (changeTagOrder, changeTagLeader, char.go:6489-6582).
 	// NewTeamState fills it; a hand-built TeamState must.
 	MemberNo [MaxPlayers]int `json:"memberNo"`
+	// TeamPower is, per side, the power the side's members share under
+	// Options.PowerShare: Ikemen GO keeps it on sys.chars[teamside][0]
+	// (powerOwner, char.go:5814-5827). Fighters[i].Power mirrors it for the
+	// members of the side after every tick; without PowerShare, and for a
+	// neutral fighter, Fighters[i].Power alone is the fighter's power.
+	TeamPower [numSides]int `json:"teamPower"`
 	// Options are the team options; NewTeamState sets Ikemen GO's defaults.
 	Options TeamOptions `json:"options"`
 	// LifeMax is each present slot's life max, the life the round-end

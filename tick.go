@@ -666,6 +666,7 @@ func tickSlots(
 	// (system.go:2734). See decisions 027 and 029.
 	// The run order is decided before the fighters act (action, char.go:14064-14069).
 	var runPriorities [match.MaxPlayers]int
+	var given [match.MaxPlayers]powerGiven
 	for _, i := range live {
 		runPriorities[i] = runPriority(&runtimes[i].Context)
 	}
@@ -674,6 +675,7 @@ func tickSlots(
 		runtimes[i].Context.NumProjectiles = len(runtimes[i].Projectiles)
 		runtimes[i].Context.ProjectileIDs = projectileIDs(runtimes[i].Projectiles)
 		setTeamPlace(&state, &runtimes[i], i)
+		pullPower(&state, &runtimes[i], &given[i], i)
 	}
 	shareSnapshots(&state, runtimes, live)
 	screen := screenEdges(cfg)
@@ -685,6 +687,7 @@ func tickSlots(
 		if p2[i] < 0 {
 			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: no enemy on the field", match.SideOfSlot(i))
 		}
+		pullPower(&state, &runtimes[i], &given[i], i)
 		seen := snapshotOf(state.Fighters[p2[i]], &runtimes[p2[i]].Context)
 		target := targetSlot(&runtimes[i], p2[i])
 		runtimes[i].targetMove = runtimes[target].Context.MoveType
@@ -698,17 +701,17 @@ func tickSlots(
 		state.RandSeed = out.Runtime.Context.RandSeed
 		outs[i] = out
 		runtimes[i] = out.Runtime
-		sharePower(&state, runtimes, i, state.Fighters[i].Power)
+		state.Fighters[i] = runtimes[i].Context.FighterState
+		settlePower(&state, runtimes, &given, live)
 		// The fighter's Target* controllers act on its target (its P2 until it
 		// has hit someone), before the target's tick when it comes later.
 		target = targetSlot(&runtimes[i], p2[i])
 		runtimes[target].Context.FighterState = state.Fighters[target]
-		targetPower := state.Fighters[target].Power
 		if err := applyTargetOps(&runtimes[i].Context, &runtimes[target].Context, programs[i]); err != nil {
 			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 		}
 		state.Fighters[target] = runtimes[target].Context.FighterState
-		sharePower(&state, runtimes, target, targetPower)
+		settlePower(&state, runtimes, &given, live)
 		if len(runtimes[i].Context.TagOps) > 0 {
 			state.Fighters[i] = runtimes[i].Context.FighterState
 			applyTagOps(&state, programs, runtimes, i, &outs[i].Warnings)
@@ -784,13 +787,6 @@ func tickSlots(
 	}
 	for _, i := range live {
 		state.Fighters[i].Position = runtimes[i].Context.Position
-	}
-	// The hit phase may change a fighter's power (the PowerAdd of an entered
-	// p2stateno or get-hit StateDef header): the team gets it against the
-	// power it had before.
-	var powerBefore [match.MaxPlayers]int
-	for _, i := range live {
-		powerBefore[i] = state.Fighters[i].Power
 	}
 	touching := contacts(&state, live, &frames, runtimes)
 
@@ -874,25 +870,9 @@ func tickSlots(
 	// state, p1facing/p2facing, the entered state's facep2 and velset, a
 	// PowerAdd) is the fighters' new match state; strike kept each context's
 	// Health equal to the state's.
-	// Under PowerShare a team holds one power (Ikemen GO powerOwner,
-	// char.go:5814-5827): every member's hit-phase change adds to it, clamped
-	// once on the owner's powerMax. A neutral fighter keeps its own power.
-	var gain [2]int
-	for _, i := range live {
-		if side := runtimes[i].Context.Side; side >= 0 {
-			gain[side] += runtimes[i].Context.Power - powerBefore[i]
-		}
-	}
 	var result slotsTick
 	for _, i := range live {
 		state.Fighters[i] = runtimes[i].Context.FighterState
-		side := state.Fighters[i].Side
-		if state.Options.PowerShare && side >= 0 && gain[side] != 0 {
-			owner := powerOwner(&state, side)
-			power := min(max(powerBefore[owner]+gain[side], 0), runtimes[owner].Context.PowerMax())
-			runtimes[i].Context.Power = power
-			state.Fighters[i].Power = power
-		}
 		result.Sounds[i] = append(append(outs[i].Sounds, helpers[i].sounds...), hitSounds[i]...)
 		result.Warnings[i] = append(outs[i].Warnings, helpers[i].warnings...)
 	}
@@ -909,10 +889,11 @@ func tickSlots(
 	case state.PauseTime > 0:
 		state.PauseTime--
 	}
+	settlePower(&state, runtimes, &given, live)
 	for _, i := range live {
-		power := state.Fighters[i].Power
 		startPause(&state, runtimes, i)
-		sharePower(&state, runtimes, i, power)
+		state.Fighters[i].Power = runtimes[i].Context.Power
+		settlePower(&state, runtimes, &given, live)
 	}
 
 	// Only the fight (RoundState 2) counts the time and decides the round.
@@ -925,41 +906,85 @@ func tickSlots(
 	return result, nil
 }
 
-// powerOwner is the slot that holds the power of the team of teamside side
-// (Ikemen GO powerOwner, char.go:5814-5823): the first fighter of that team on
-// the field.
-func powerOwner(state *match.TeamState, side match.Side) int {
-	for slot := int(side); slot < match.MaxPlayers; slot += 2 {
-		if state.IsPresent(slot) {
-			return slot
+// powerGiven is what a fighter was last given as its power: the side it
+// counted for and the value, so that settlePower sees what it changed since.
+type powerGiven struct {
+	side  match.Side
+	power int
+}
+
+// pooled reports whether a fighter of teamside side reads and feeds a team
+// power: with PowerShare, any fighter but a neutral one, which owns its own
+// (powerOwner, char.go:5814-5827).
+func pooled(state *match.TeamState, side match.Side) bool {
+	return state.Options.PowerShare && side >= 0
+}
+
+// pullPower gives the fighter the power of its current teamside at the start
+// of its turn, Ikemen GO's single value on sys.chars[teamside][0]
+// (powerOwner, char.go:5814-5827).
+func pullPower(state *match.TeamState, rt *FighterRuntime, given *powerGiven, slot int) {
+	side := rt.Context.Side
+	if pooled(state, side) {
+		rt.Context.Power = state.TeamPower[side]
+		state.Fighters[slot].Power = rt.Context.Power
+	}
+	*given = powerGiven{side: side, power: rt.Context.Power}
+}
+
+// settlePower folds what the fighters did to their power since they were
+// given it into the pools: each side's members' changes are added to its
+// TeamPower, clamped once on its owner's powerMax (powerAdd, setPower,
+// char.go:9022-9044), and the pool is written to every member of the side. A
+// side is written whenever a member changed its power, even when the changes
+// cancel. A fighter that changed teamside since it was given its power takes
+// the pool of its new side, without a change of its own.
+// shortcut: a PowerAdd is clamped on the acting member's own powerMax before it
+// reaches the pool, where Ikemen GO clamps on the owner's only; upgrade when
+// members of one team have different power caps and it matters.
+// shortcut: a fighter moved to another teamside loses a power change it
+// made in the same tick (Ikemen GO adds it to the new pool); upgrade when
+// content changes teams and power in one tick.
+func settlePower(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, given *[match.MaxPlayers]powerGiven, live []int) {
+	var delta [2]int
+	var changed [2]bool
+	for _, i := range live {
+		ctx := &runtimes[i].Context
+		if !pooled(state, ctx.Side) {
+			continue
+		}
+		if ctx.Side != given[i].side {
+			pullPower(state, &runtimes[i], &given[i], i)
+			continue
+		}
+		if ctx.Power != given[i].power {
+			delta[ctx.Side] += ctx.Power - given[i].power
+			changed[ctx.Side] = true
+		}
+	}
+	for side := range changed {
+		if !changed[side] {
+			continue
+		}
+		owner := powerOwner(state, runtimes, live, match.Side(side))
+		state.TeamPower[side] = min(max(state.TeamPower[side]+delta[side], 0), runtimes[owner].Context.PowerMax())
+		for _, i := range live {
+			if runtimes[i].Context.Side == match.Side(side) {
+				pullPower(state, &runtimes[i], &given[i], i)
+			}
+		}
+	}
+}
+
+// powerOwner is the slot that owns the power of the team of teamside side: its
+// first fighter on the field (sys.chars[teamside][0], char.go:5814-5823).
+func powerOwner(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, side match.Side) int {
+	for _, i := range live {
+		if runtimes[i].Context.Side == side {
+			return i
 		}
 	}
 	return int(side)
-}
-
-// sharePower gives the whole pool of slot the power slot holds when it differs
-// from before, the pool's power when slot last acted. With PowerShare the pool
-// is the fighters of slot's current teamside, whose power is the owner's, to
-// which power add and set go and which is clamped once on the owner's powerMax
-// (powerAdd, powerSet, setPower, char.go:9022-9044): a change by one member is
-// seen by all. A neutral fighter has no pool, and nothing happens without
-// PowerShare, as in a one-on-one match.
-func sharePower(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot, before int) {
-	side := runtimes[slot].Context.Side
-	if !state.Options.PowerShare || side < 0 {
-		return
-	}
-	if runtimes[slot].Context.Power == before {
-		return
-	}
-	owner := powerOwner(state, side)
-	power := min(runtimes[slot].Context.Power, runtimes[owner].Context.PowerMax())
-	for member := 0; member < match.MaxPlayers; member++ {
-		if member == slot || (state.IsPresent(member) && state.Fighters[member].Side == side) {
-			state.Fighters[member].Power = power
-			runtimes[member].Context.Power = power
-		}
-	}
 }
 
 // setTeamPlace tells the fighter of slot where it stands in its team, what

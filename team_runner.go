@@ -177,6 +177,7 @@ func (r *TeamRunner) NextRound() error {
 		return err
 	}
 	r.Match.State.Standby, r.Match.State.MemberNo, r.Match.State.Leader = last.Standby, last.MemberNo, last.Leader
+	r.Match.State.TeamPower = last.TeamPower
 	for slot := range power {
 		if !r.Match.State.IsPresent(slot) {
 			continue
@@ -190,6 +191,13 @@ func (r *TeamRunner) NextRound() error {
 			// Never starts knocked out: system.go:4490-4492 gives it 1 at least.
 			fighter.Health = max(health[slot], 1)
 			rt.Context.Health = fighter.Health
+		}
+		if r.Match.State.Options.PowerShare {
+			side := fighter.Side
+			if entering[side] {
+				r.Match.State.TeamPower[side] = min(r.Match.State.TeamPower[side], rt.Context.PowerMax())
+			}
+			fighter.Power = r.Match.State.TeamPower[side]
 		}
 		rt.Context.Power = fighter.Power
 	}

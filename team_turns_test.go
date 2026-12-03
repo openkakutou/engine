@@ -49,6 +49,7 @@ func (r *TeamRunner) setHealth(slot, health int) {
 func (r *TeamRunner) setPower(slot, power int) {
 	r.Match.State.Fighters[slot].Power = power
 	r.Match.Runtimes[slot].Context.Power = power
+	r.Match.State.TeamPower[match.SideOfSlot(slot)] = power
 }
 
 // A Turns side that loses a round sends its next member in at full life with

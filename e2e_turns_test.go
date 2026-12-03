@@ -73,6 +73,7 @@ func playPunchRound(t *testing.T, r *TeamRunner, hurt, timeLeft int) {
 			r.Match.State.Fighters[0].Health, r.Match.Runtimes[0].Context.Health = hurt, hurt
 			r.Match.State.RoundTimer = timeLeft
 			r.Match.State.Fighters[1].Power, r.Match.Runtimes[1].Context.Power = turnsFirstMemberPower, turnsFirstMemberPower
+			r.Match.State.TeamPower[match.SideP2] = turnsFirstMemberPower
 			in[0] = input.TickInput{Buttons: map[string]bool{"x": true}}
 			punched = true
 		}

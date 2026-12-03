@@ -457,10 +457,11 @@ func TestTeamRunner_NextRound_KeepsPowerAndRefillsLife(t *testing.T) {
 			t.Fatalf("round 1 slot %d power = %d, want 0", slot, got)
 		}
 	}
-	powers := [4]int{700, 0, 150, 2999}
+	powers := [4]int{700, 2999, 700, 2999} // one power per team: PowerShare pools it
 	for slot, power := range powers {
 		r.Match.State.Fighters[slot].Power = power
 		r.Match.Runtimes[slot].Context.Power = power
+		r.Match.State.TeamPower[match.SideOfSlot(slot)] = power
 		r.Match.State.Fighters[slot].Health = 5
 	}
 	if err := r.NextRound(); err != nil {
