@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.82.0] - 2026-12-03
+
 ### Added
 - Team matches as in Ikemen GO: Simul and Tag teams of up to four fighters a side, and Turns teams where the next fighter enters after a KO with the outgoing fighter's power. A side loses when all its fighters are down; a timeout compares the teams' average life. Teammates share their power, do not push or hit each other unless the move says so, and Tag partners switch in and out with Ikemen GO's own tag script. Every team trigger, redirection and controller Ikemen GO has works, and the comparison with Ikemen GO now also plays a Simul and a Tag match.
 
@@ -765,7 +767,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.81.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.82.0...HEAD
+[2.82.0]: https://github.com/openkakutou/engine/compare/v2.81.0...v2.82.0
 [2.81.0]: https://github.com/openkakutou/engine/compare/v2.80.0...v2.81.0
 [2.80.0]: https://github.com/openkakutou/engine/compare/v2.79.0...v2.80.0
 [2.79.0]: https://github.com/openkakutou/engine/compare/v2.78.0...v2.79.0
