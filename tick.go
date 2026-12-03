@@ -494,10 +494,7 @@ func Tick(
 	}
 	result := TickResult{State: matchStateOf(out.State)}
 	if out.Fighting {
-		result.Round = round.CheckOutcome(&result.State)
-	}
-	if out.Untimed && (result.Round.Outcome == round.OutcomeTimeout || result.Round.Outcome == round.OutcomeTimeoutDraw) {
-		result.Round = round.RoundResult{}
+		result.Round = withoutTimeout(round.CheckOutcome(&result.State), out.Untimed)
 	}
 	for i := range result.Fighters {
 		rt := &slotRuntimes[i]
@@ -512,6 +509,15 @@ func Tick(
 		result.SkippedCalls[i] = nilIfEmpty(rt.SkippedCalls)
 	}
 	return result, nil
+}
+
+// withoutTimeout is result, or no result when the round is untimed and result
+// is a timeout: an untimed round does not end on time.
+func withoutTimeout(result round.RoundResult, untimed bool) round.RoundResult {
+	if untimed && (result.Outcome == round.OutcomeTimeout || result.Outcome == round.OutcomeTimeoutDraw) {
+		return round.RoundResult{}
+	}
+	return result
 }
 
 // slotsTick is what tickSlots reports besides the runtimes it updates in
@@ -533,7 +539,10 @@ type slotsTick struct {
 // char.go:15015-15080, 3973-4040, SCF_over_ko at 12807). It is -1 when the
 // fighter has no enemy.
 // shortcut: with every enemy over KO the nearest of them stays the P2, where
-// Ikemen GO falls back to the last valid P2 (p2EnemyBackup, char.go:5464-5474);
+// Ikemen GO has no P2 (triggers and redirects see none) and only the auto-turn
+// falls back to the last valid one (p2EnemyBackup, char.go:5464-5474,
+// 6777-6783); a P2-less fighter is not representable yet, and in a one-on-one
+// match it would change the baselines; upgrade with the evaluator's "no P2";
 // the distance is in stage units, without localcoord scaling; the standby of
 // Tag does not exist yet.
 func p2Slot(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int) int {
@@ -610,14 +619,17 @@ func tickSlots(
 		state.RandSeed = out.Runtime.Context.RandSeed
 		outs[i] = out
 		runtimes[i] = out.Runtime
+		sharePower(&state, runtimes, i, state.Fighters[i].Power)
 		// The fighter's Target* controllers act on its target (its P2 until it
 		// has hit someone), before the target's tick when it comes later.
 		target = targetSlot(&runtimes[i], p2[i])
 		runtimes[target].Context.FighterState = state.Fighters[target]
+		targetPower := state.Fighters[target].Power
 		if err := applyTargetOps(&runtimes[i].Context, &runtimes[target].Context, programs[i]); err != nil {
 			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 		}
 		state.Fighters[target] = runtimes[target].Context.FighterState
+		sharePower(&state, runtimes, target, targetPower)
 		// What the controllers did to position, velocity, facing, health and
 		// power is the fighter's new match state: hit detection below and the
 		// next fighter's tick see it, as in Ikemen GO where a controller's
@@ -780,7 +792,9 @@ func tickSlots(
 		state.PauseTime--
 	}
 	for _, i := range live {
+		power := state.Fighters[i].Power
 		startPause(&state, runtimes, i)
+		sharePower(&state, runtimes, i, power)
 	}
 
 	// Only the fight (RoundState 2) counts the time and decides the round.
@@ -791,6 +805,27 @@ func tickSlots(
 	}
 	result.State = state
 	return result, nil
+}
+
+// sharePower gives the whole team of slot the power slot holds when it differs
+// from before, the team's power when slot last acted: with PowerShare the power
+// of every member is the one of the team's first slot, to which power add and
+// set go (powerAdd, powerSet, char.go:9032-9044), so a change by one member is
+// seen by all. Nothing happens without PowerShare, as in a one-on-one match.
+func sharePower(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot, before int) {
+	if !state.Options.PowerShare {
+		return
+	}
+	power := runtimes[slot].Context.Power
+	if power == before {
+		return
+	}
+	for member := int(match.SideOfSlot(slot)); member < match.MaxPlayers; member += 2 {
+		if state.IsPresent(member) {
+			state.Fighters[member].Power = power
+			runtimes[member].Context.Power = power
+		}
+	}
 }
 
 // targetSlot is the slot the fighter's Target* controllers act on: the enemy

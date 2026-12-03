@@ -91,3 +91,91 @@ func TestNewTeamState_InvalidInput_ReturnsDescriptiveError(t *testing.T) {
 		})
 	}
 }
+
+func TestNewTeamState_Defaults_AreIkemenGOs(t *testing.T) {
+	ts, err := NewTeamState(1, 100, [2]Team{{Mode: TeamSingle, Size: 1}, {Mode: TeamSingle, Size: 1}},
+		fighterOn(SideP1, 800), fighterOn(SideP2, 700))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Team.LifeShare 0, Team.PowerShare 1, Team.SingleVsTeamLife 100
+	// (defaultConfig.ini:64-68).
+	want := TeamOptions{LifeShare: false, PowerShare: true, SingleVsTeamLife: 100}
+	if ts.Options != want {
+		t.Errorf("Options = %+v, want %+v", ts.Options, want)
+	}
+	if ts.LifeMax[0] != 800 || ts.LifeMax[1] != 700 {
+		t.Errorf("LifeMax = %v, want the starting health of each fighter", ts.LifeMax[:2])
+	}
+}
+
+func startLifeState(t *testing.T, teams [2]Team, opts TeamOptions, fighters ...FighterState) *TeamState {
+	t.Helper()
+	ts, err := NewTeamState(1, 100, teams, fighters...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts.Options = opts
+	return ts
+}
+
+// system.go:4361-4379: with LifeShare a Simul or Tag member's life max is the
+// average life max of its team.
+func TestTeamState_StartLife_LifeShareOnSimul_GivesEveryMemberTheTeamAverage(t *testing.T) {
+	ts := startLifeState(t, [2]Team{{Mode: TeamSimul, Size: 2}, {Mode: TeamSimul, Size: 2}}, TeamOptions{LifeShare: true, PowerShare: true, SingleVsTeamLife: 100},
+		fighterOn(SideP1, 1000), fighterOn(SideP2, 1000), fighterOn(SideP1, 500), fighterOn(SideP2, 1000))
+	ts.StartLife([MaxPlayers]int{1000, 1000, 500, 1000})
+	wantMax := [4]int{750, 1000, 750, 1000}
+	for slot, want := range wantMax {
+		if ts.LifeMax[slot] != want || ts.Fighters[slot].Health != want {
+			t.Errorf("slot %d: life max %d, health %d, want both %d", slot, ts.LifeMax[slot], ts.Fighters[slot].Health, want)
+		}
+	}
+}
+
+func TestTeamState_StartLife_WithoutLifeShare_KeepsEveryMembersOwnLife(t *testing.T) {
+	ts := startLifeState(t, [2]Team{{Mode: TeamSimul, Size: 2}, {Mode: TeamSimul, Size: 2}}, DefaultTeamOptions(),
+		fighterOn(SideP1, 1000), fighterOn(SideP2, 1000), fighterOn(SideP1, 500), fighterOn(SideP2, 1000))
+	ts.StartLife([MaxPlayers]int{1000, 1000, 500, 1000})
+	if ts.LifeMax[0] != 1000 || ts.LifeMax[2] != 500 {
+		t.Errorf("LifeMax = %v, want 1000 and 500 for P1 and P3", ts.LifeMax[:4])
+	}
+}
+
+// system.go:4381-4386: with LifeShare a Turns member's life max is divided by
+// the number of members.
+func TestTeamState_StartLife_LifeShareOnTurns_DividesLifeByTheMembersRoundedDown(t *testing.T) {
+	ts := startLifeState(t, [2]Team{{Mode: TeamTurns, Size: 3}, {Mode: TeamSingle, Size: 1}}, TeamOptions{LifeShare: true, PowerShare: true, SingleVsTeamLife: 100},
+		fighterOn(SideP1, 1000), fighterOn(SideP2, 1000))
+	ts.StartLife([MaxPlayers]int{1000, 1000})
+	if ts.LifeMax[0] != 333 || ts.Fighters[0].Health != 333 {
+		t.Errorf("Turns member: life max %d, health %d, want 333", ts.LifeMax[0], ts.Fighters[0].Health)
+	}
+	if ts.LifeMax[1] != 1000 {
+		t.Errorf("the Single side's life max = %d, want 1000", ts.LifeMax[1])
+	}
+}
+
+// system.go:4352-4358: a Single side facing a team gets SingleVsTeamLife percent.
+func TestTeamState_StartLife_SingleFacingATeam_GetsSingleVsTeamLifePercent(t *testing.T) {
+	opts := TeamOptions{PowerShare: true, SingleVsTeamLife: 150}
+	ts := startLifeState(t, [2]Team{{Mode: TeamSingle, Size: 1}, {Mode: TeamSimul, Size: 2}}, opts,
+		fighterOn(SideP1, 1000), fighterOn(SideP2, 1000), fighterOn(SideP2, 1000))
+	ts.StartLife([MaxPlayers]int{1000, 1000, 0, 1000})
+	if ts.LifeMax[0] != 1500 {
+		t.Errorf("Single side's life max = %d, want 1500", ts.LifeMax[0])
+	}
+	if ts.LifeMax[1] != 1000 || ts.LifeMax[3] != 1000 {
+		t.Errorf("team side's life max = %d and %d, want 1000", ts.LifeMax[1], ts.LifeMax[3])
+	}
+}
+
+func TestTeamState_StartLife_SingleFacingSingle_IgnoresSingleVsTeamLife(t *testing.T) {
+	opts := TeamOptions{PowerShare: true, SingleVsTeamLife: 150}
+	ts := startLifeState(t, [2]Team{{Mode: TeamSingle, Size: 1}, {Mode: TeamSingle, Size: 1}}, opts,
+		fighterOn(SideP1, 1000), fighterOn(SideP2, 1000))
+	ts.StartLife([MaxPlayers]int{1000, 1000})
+	if ts.LifeMax[0] != 1000 || ts.LifeMax[1] != 1000 {
+		t.Errorf("LifeMax = %v, want 1000 and 1000", ts.LifeMax[:2])
+	}
+}

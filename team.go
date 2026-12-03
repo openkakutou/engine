@@ -6,6 +6,7 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
 )
 
 // TeamMatch is a match with several fighters per side, played tick by tick
@@ -22,7 +23,11 @@ type TeamMatch struct {
 // tick. The runtimes are updated in place (their events, projectiles,
 // helpers and explods are on them).
 type TeamTickResult struct {
-	State    match.TeamState
+	State match.TeamState
+	// Round is the round's result when this tick decides it: CheckTeamOutcome
+	// in the fight (RoundState 2), none in a tick of an untimed round that
+	// would end on time.
+	Round    round.RoundResult
 	Sounds   [match.MaxPlayers][]evaluator.SoundEvent
 	Warnings [match.MaxPlayers][]string
 }
@@ -55,7 +60,11 @@ func TickTeams(m *TeamMatch, inputs *[match.MaxPlayers]input.TickInput, cfg Tick
 		return TeamTickResult{}, err
 	}
 	m.State = out.State
-	return TeamTickResult{State: out.State, Sounds: out.Sounds, Warnings: out.Warnings}, nil
+	result := TeamTickResult{State: out.State, Sounds: out.Sounds, Warnings: out.Warnings}
+	if out.Fighting {
+		result.Round = withoutTimeout(round.CheckTeamOutcome(&out.State), out.Untimed)
+	}
+	return result, nil
 }
 
 // teamStateOf is a one-on-one match as the two first slots of a TeamState.

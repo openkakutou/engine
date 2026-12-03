@@ -275,3 +275,69 @@ func TestTickTeams_IdleTwoVersusTwo_AllocatesOnlyTheInputStepsOfItsFighters(t *t
 		t.Errorf("idle 2v2 TickTeams allocates %v per tick, want at most 4 (input.Step's command progress slice, one per fighter)", allocs)
 	}
 }
+
+// powerProgram is an idle fighter that adds add to its power on its first tick
+// and copies the Power trigger into var(0) on its second.
+func powerProgram(add string) FighterProgram {
+	prog := bodyProgram()
+	def := prog.States[0]
+	def.Controllers = []cns.Controller{
+		ctrlWith("PowerAdd", "Time = 0", map[string]string{"value": add}),
+		ctrlWith("VarSet", "Time = 1", map[string]string{"var(0)": "Power"}),
+	}
+	prog.States[0] = def
+	return prog
+}
+
+func powerMatch(t *testing.T, adds [4]string) *TeamMatch {
+	t.Helper()
+	return newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {powerProgram(adds[0]), at(-300, match.FacingRight)},
+		1: {powerProgram(adds[1]), at(300, match.FacingLeft)},
+		2: {powerProgram(adds[2]), at(-200, match.FacingRight)},
+		3: {powerProgram(adds[3]), at(200, match.FacingLeft)},
+	})
+}
+
+// With PowerShare (the default) the team's power lives on its first slot: a
+// PowerAdd by P3 lands on P1's power (powerAdd, char.go:9032-9039,
+// powerOwner, char.go:5814-5827), and the other side's stays alone.
+func TestTickTeams_PowerShare_PowerAddByAPartnerLandsOnTheTeamPower(t *testing.T) {
+	m := powerMatch(t, [4]string{"0", "0", "30", "0"})
+	res := tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	want := [4]int{30, 0, 30, 0}
+	for slot, power := range want {
+		if got := res.State.Fighters[slot].Power; got != power {
+			t.Errorf("slot %d power = %d, want %d", slot, got, power)
+		}
+	}
+}
+
+func TestTickTeams_PowerShare_PowerAddsOfTwoMembersInOneTickBothCount(t *testing.T) {
+	m := powerMatch(t, [4]string{"50", "0", "30", "0"})
+	res := tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	if got := res.State.Fighters[0].Power; got != 80 {
+		t.Errorf("P1 power = %d, want 80 (P1's 50 and P3's 30)", got)
+	}
+	if got := res.State.Fighters[2].Power; got != 80 {
+		t.Errorf("P3 power = %d, want 80", got)
+	}
+}
+
+func TestTickTeams_PowerShare_PowerTriggerOfAPartnerReadsTheTeamPower(t *testing.T) {
+	m := powerMatch(t, [4]string{"50", "0", "0", "0"})
+	tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	tickTeams(t, m, 2, &[match.MaxPlayers]input.TickInput{})
+	if got := m.Runtimes[2].Context.Vars[0]; got != 50 {
+		t.Errorf("P3's Power trigger = %d, want 50 (P1's PowerAdd)", got)
+	}
+}
+
+func TestTickTeams_PowerShareOff_EachMemberKeepsItsOwnPower(t *testing.T) {
+	m := powerMatch(t, [4]string{"50", "0", "30", "0"})
+	m.State.Options.PowerShare = false
+	res := tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	if p1, p3 := res.State.Fighters[0].Power, res.State.Fighters[2].Power; p1 != 50 || p3 != 30 {
+		t.Errorf("P1, P3 power = %d, %d, want 50, 30", p1, p3)
+	}
+}

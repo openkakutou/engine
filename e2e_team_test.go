@@ -5,6 +5,7 @@ import (
 
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
 )
 
 // A 2v2 Simul match of the real reference characters (kfm.def and
@@ -62,5 +63,67 @@ func TestE2E_Simul2v2_EveryFighterStepsAndTheKickHitsTheNearestEnemy(t *testing.
 		if got := m.State.Fighters[slot].Health; got != health {
 			t.Errorf("slot %d health = %d, want %d", slot, got, health)
 		}
+	}
+}
+
+// kickTeamRunner is a 2v2 Simul round of the reference characters: P1
+// (kfm_zss) and P3 (kfm) against P2 (kfm, 26 life) and P4 (kfm_zss) far away.
+// P1's standing light kick does 26 damage (kfm.zss:343-359), so it knocks P2
+// out in one hit; P2's life max is its starting health (system.go:4342-4398).
+func kickTeamRunner(t *testing.T, roundTimer int) *TeamRunner {
+	t.Helper()
+	zss := loadReferenceProgram(t, kfmZssDef)
+	kfm := loadReferenceProgram(t, kfmCnsDef)
+	member := func(prog FighterProgram, x float64, facing match.Facing, life int) TeamMember {
+		return TeamMember{Program: prog, Start: match.FighterState{Position: match.Position{X: x}, Facing: facing, Health: life}}
+	}
+	sides := [2]TeamSetup{
+		{Team: match.Team{Mode: match.TeamSimul, Size: 2}, Members: []TeamMember{
+			member(zss, -100, match.FacingRight, 1000), member(kfm, -110, match.FacingRight, 1000)}},
+		{Team: match.Team{Mode: match.TeamSimul, Size: 2}, Members: []TeamMember{
+			member(kfm, -60, match.FacingLeft, 26), member(zss, 400, match.FacingLeft, 1000)}},
+	}
+	r, err := NewTeamRunner(sides, match.DefaultTeamOptions(), roundTimer, round.DefaultTimings, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// A 2v2 Simul round of the reference characters: P1's kick knocks P2 out; with
+// P4 still standing the round goes on (a side is knocked out when all its
+// members are, system.go:3581-3592); the timer then decides it on the average
+// ratio: P1's side 1.0 against (0/26 + 1000/1000)/2 = 0.5 for P2's
+// (system.go:3607-3644), so P1's side wins on time.
+func TestE2E_TeamRunnerSimul_OneMemberKnockedOutThenTimeoutDecidedByRatio(t *testing.T) {
+	r := kickTeamRunner(t, 400)
+	cfg := TickConfig{Bounds: testBounds(), ComboWindow: 60}
+	var in [match.MaxPlayers]input.TickInput
+	kicked := false
+	for tick := 0; tick < 3000 && !r.Over; tick++ {
+		in = [match.MaxPlayers]input.TickInput{}
+		if r.Clock.State() == 2 && !kicked {
+			in[0] = input.TickInput{Buttons: map[string]bool{"a": true}}
+			kicked = true
+		}
+		if err := r.Step(in, cfg); err != nil {
+			t.Fatalf("tick %d: %v", tick, err)
+		}
+		if r.Match.State.Fighters[1].Health == 0 && r.Match.State.RoundTimer > 100 && r.Decided.Outcome != round.OutcomeNone {
+			t.Fatalf("round decided as %+v with P4 standing and %d ticks left", r.Decided, r.Match.State.RoundTimer)
+		}
+	}
+	if !r.Over {
+		t.Fatal("the round never ended")
+	}
+	if got := r.Match.State.Fighters[1].Health; got != 0 {
+		t.Errorf("P2 health = %d, want 0: the kick (26) knocks out its 26 life", got)
+	}
+	if got := r.Match.State.Fighters[3].Health; got != 1000 {
+		t.Errorf("P4 health = %d, want 1000", got)
+	}
+	want := round.RoundResult{Outcome: round.OutcomeTimeout, Winner: match.SideP1}
+	if r.Decided != want {
+		t.Errorf("decided = %+v, want %+v (ratio 1.0 against 0.5)", r.Decided, want)
 	}
 }

@@ -53,18 +53,25 @@ func (p FighterProgram) NewRoundRuntime(fighter match.FighterState) (FighterRunt
 // changes the runtimes and the match state alike.
 func StartFight(programs [2]FighterProgram, state *match.MatchState, runtimes *[2]FighterRuntime) error {
 	for i := range runtimes {
-		rt := &runtimes[i]
-		if rt.Context.Health <= 0 {
-			continue
+		if err := startFighter(programs[i], &runtimes[i], &state.Fighters[i]); err != nil {
+			return err
 		}
-		rt.Context.Ctrl = true
-		if rt.Context.StateNo != 0 && !rt.Context.Asserted.Has("nointroreset") {
-			if err := programs[i].selfState(rt, 0); err != nil {
-				return err
-			}
-		}
-		state.Fighters[i] = rt.Context.FighterState
 	}
+	return nil
+}
+
+// startFighter is StartFight for one fighter, whose match state is fs.
+func startFighter(program FighterProgram, rt *FighterRuntime, fs *match.FighterState) error {
+	if rt.Context.Health <= 0 {
+		return nil
+	}
+	rt.Context.Ctrl = true
+	if rt.Context.StateNo != 0 && !rt.Context.Asserted.Has("nointroreset") {
+		if err := program.selfState(rt, 0); err != nil {
+			return err
+		}
+	}
+	*fs = rt.Context.FighterState
 	return nil
 }
 
@@ -74,22 +81,30 @@ func StartFight(programs [2]FighterProgram, state *match.MatchState, runtimes *[
 // match state alike.
 func EnterPoses(programs [2]FighterProgram, state *match.MatchState, runtimes *[2]FighterRuntime, result round.RoundResult) error {
 	for i := range runtimes {
-		rt := &runtimes[i]
-		if rt.Context.Health <= 0 || rt.HitPause > 0 || rt.Context.GetHit.HitShakeTime > 0 {
-			continue
-		}
-		pose := 175
-		if result.Outcome == round.OutcomeKO || result.Outcome == round.OutcomeTimeout {
-			pose = 170
-			if result.Winner == match.Side(i) {
-				pose = 180
-			}
-		}
-		if err := programs[i].selfState(rt, pose); err != nil {
+		if err := poseFighter(programs[i], &runtimes[i], &state.Fighters[i], match.Side(i), result); err != nil {
 			return err
 		}
-		state.Fighters[i] = rt.Context.FighterState
 	}
+	return nil
+}
+
+// poseFighter is EnterPoses for one fighter of the given side, whose match
+// state is fs.
+func poseFighter(program FighterProgram, rt *FighterRuntime, fs *match.FighterState, side match.Side, result round.RoundResult) error {
+	if rt.Context.Health <= 0 || rt.HitPause > 0 || rt.Context.GetHit.HitShakeTime > 0 {
+		return nil
+	}
+	pose := 175
+	if result.Outcome == round.OutcomeKO || result.Outcome == round.OutcomeTimeout {
+		pose = 170
+		if result.Winner == side {
+			pose = 180
+		}
+	}
+	if err := program.selfState(rt, pose); err != nil {
+		return err
+	}
+	*fs = rt.Context.FighterState
 	return nil
 }
 

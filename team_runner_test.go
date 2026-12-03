@@ -1,0 +1,176 @@
+package engine
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
+)
+
+var fastTimings = round.Timings{StartWaitTime: 5, CtrlTime: 5, OverWaitTime: 5, OverWinTime: 5, OverTime: 5}
+
+func bodySetup(team match.Team, xs ...float64) TeamSetup {
+	setup := TeamSetup{Team: team}
+	for _, x := range xs {
+		facing := match.FacingRight
+		if x > 0 {
+			facing = match.FacingLeft
+		}
+		setup.Members = append(setup.Members, TeamMember{Program: bodyProgram(), Start: at(x, facing)})
+	}
+	return setup
+}
+
+func simulRunner(t *testing.T, timer int) *TeamRunner {
+	t.Helper()
+	sides := [2]TeamSetup{
+		bodySetup(match.Team{Mode: match.TeamSimul, Size: 2}, -300, -200),
+		bodySetup(match.Team{Mode: match.TeamSimul, Size: 2}, 300, 200),
+	}
+	r, err := NewTeamRunner(sides, match.DefaultTeamOptions(), timer, fastTimings, 5)
+	if err != nil {
+		t.Fatalf("NewTeamRunner: %v", err)
+	}
+	return r
+}
+
+// stepUntil steps the runner until done reports true, failing after limit ticks.
+func (r *TeamRunner) stepUntil(t *testing.T, limit int, done func() bool) {
+	t.Helper()
+	for tick := 0; !done(); tick++ {
+		if tick > limit {
+			t.Fatalf("not reached after %d ticks (clock state %d)", limit, r.Clock.State())
+		}
+		if err := r.Step([match.MaxPlayers]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestNewTeamRunner_StartsEveryMemberAtItsLifeMaxAndTheSeed(t *testing.T) {
+	sides := [2]TeamSetup{
+		bodySetup(match.Team{Mode: match.TeamSingle, Size: 1}, -100),
+		bodySetup(match.Team{Mode: match.TeamSimul, Size: 2}, 100, 200),
+	}
+	sides[1].Members[0].Start.Health = 600
+	options := match.DefaultTeamOptions()
+	options.SingleVsTeamLife = 150
+	r, err := NewTeamRunner(sides, options, 99*60, fastTimings, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Match.State.RandSeed != 7 || r.Match.State.Round != 1 || r.Match.State.RoundTimer != 99*60 {
+		t.Errorf("state seed %d round %d timer %d, want 7, 1, %d", r.Match.State.RandSeed, r.Match.State.Round, r.Match.State.RoundTimer, 99*60)
+	}
+	// system.go:4352-4358: the Single side facing a team gets 150% of 1000.
+	want := map[int]int{0: 1500, 1: 600, 3: 1000}
+	for slot, life := range want {
+		if got := r.Match.State.Fighters[slot].Health; got != life {
+			t.Errorf("slot %d health = %d, want %d", slot, got, life)
+		}
+		if got := r.Match.Runtimes[slot].Context.Health; got != life {
+			t.Errorf("slot %d runtime health = %d, want %d", slot, got, life)
+		}
+	}
+}
+
+func TestNewTeamRunner_InvalidSetup_ReturnsErrorNamingTheProblem(t *testing.T) {
+	good := bodySetup(match.Team{Mode: match.TeamSingle, Size: 1}, 100)
+	tests := []struct {
+		name  string
+		sides [2]TeamSetup
+		want  string
+	}{
+		{"fewer members than the team size", [2]TeamSetup{good, bodySetup(match.Team{Mode: match.TeamSimul, Size: 2}, 100)}, "side 1"},
+		{"invalid team", [2]TeamSetup{good, bodySetup(match.Team{Mode: match.TeamSimul, Size: 9}, 1, 2, 3, 4, 5, 6, 7, 8, 9)}, "side 1"},
+		{"member without states", [2]TeamSetup{good, {Team: match.Team{Mode: match.TeamSingle, Size: 1}, Members: []TeamMember{{Start: at(100, match.FacingLeft)}}}}, "slot 1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := NewTeamRunner(tt.sides, match.DefaultTeamOptions(), 100, fastTimings, 1)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error = %v, want one containing %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestTeamRunner_ReachesTheFightWithEveryPresentMemberInControl(t *testing.T) {
+	r := simulRunner(t, 600)
+	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
+	for slot := 0; slot < 4; slot++ {
+		if !r.Match.Runtimes[slot].Context.Ctrl {
+			t.Errorf("slot %d has no control at the fight start", slot)
+		}
+	}
+}
+
+func TestTeamRunner_OneSideMemberKnockedOutOfTwo_TheRoundGoesOn(t *testing.T) {
+	r := simulRunner(t, 600)
+	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
+	r.Match.State.Fighters[1].Health = 0
+	r.Match.Runtimes[1].Context.Health = 0
+	r.stepUntil(t, 20, func() bool { return r.Match.State.RoundTimer < 580 })
+	if r.Decided.Outcome != round.OutcomeNone {
+		t.Errorf("decided = %+v after one of two members fell, want the round to go on", r.Decided)
+	}
+}
+
+func TestTeamRunner_EveryMemberOfASideKnockedOut_EndsTheRoundThroughThePoses(t *testing.T) {
+	r := simulRunner(t, 600)
+	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
+	for _, slot := range []int{1, 3} {
+		r.Match.State.Fighters[slot].Health = 0
+		r.Match.Runtimes[slot].Context.Health = 0
+	}
+	r.stepUntil(t, 300, func() bool { return r.Over })
+	want := round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP1}
+	if r.Decided != want {
+		t.Errorf("decided = %+v, want %+v", r.Decided, want)
+	}
+}
+
+func TestTeamRunner_TimerRunningOut_DecidesByAverageRatio(t *testing.T) {
+	r := simulRunner(t, 30)
+	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
+	// P1 side 1000/1000 and 300/1000: 0.65; P2 side 500/1000 twice: 0.5.
+	r.Match.State.Fighters[2].Health, r.Match.Runtimes[2].Context.Health = 300, 300
+	for _, slot := range []int{1, 3} {
+		r.Match.State.Fighters[slot].Health, r.Match.Runtimes[slot].Context.Health = 500, 500
+	}
+	r.stepUntil(t, 100, func() bool { return r.Decided.Outcome != round.OutcomeNone })
+	want := round.RoundResult{Outcome: round.OutcomeTimeout, Winner: match.SideP1}
+	if r.Decided != want {
+		t.Errorf("decided = %+v, want %+v", r.Decided, want)
+	}
+}
+
+func TestTeamRunner_NextRound_ResetsEveryMemberToItsLifeMaxAndKeepsTheSeedStream(t *testing.T) {
+	r := simulRunner(t, 600)
+	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
+	for slot, health := range map[int]int{0: 10, 1: 0, 2: 400, 3: 0} {
+		r.Match.State.Fighters[slot].Health = health
+		r.Match.Runtimes[slot].Context.Health = health
+	}
+	r.stepUntil(t, 300, func() bool { return r.Over })
+	seed := r.Match.State.RandSeed
+	if err := r.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	if r.Over || r.Decided.Outcome != round.OutcomeNone || r.Match.State.Round != 2 || r.Clock.State() != 0 {
+		t.Errorf("after NextRound: over %v, decided %+v, round %d, clock state %d; want a fresh round 2", r.Over, r.Decided, r.Match.State.Round, r.Clock.State())
+	}
+	if r.Match.State.RandSeed != seed {
+		t.Errorf("seed = %d, want %d carried on", r.Match.State.RandSeed, seed)
+	}
+	for slot := 0; slot < 4; slot++ {
+		if got := r.Match.State.Fighters[slot].Health; got != 1000 {
+			t.Errorf("slot %d health = %d, want 1000 (system.go:4460-4479)", slot, got)
+		}
+		if got := r.Match.Runtimes[slot].Context.Health; got != 1000 {
+			t.Errorf("slot %d runtime health = %d, want 1000", slot, got)
+		}
+	}
+}

@@ -1,6 +1,9 @@
 package match
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 // TeamMode is how a side's members fight, Ikemen GO's TeamMode
 // (src/system.go:208-216).
@@ -39,6 +42,12 @@ func (t Team) onField() int {
 	return t.Size
 }
 
+// alone reports a side of one fighter: Single, or a Simul or Tag team of one,
+// which Ikemen GO turns into Single (setTeamMode, script.go:6894-6906).
+func (t Team) alone() bool {
+	return t.Mode == TeamSingle || (t.Mode != TeamTurns && t.Size == 1)
+}
+
 func (t Team) validate() error {
 	switch t.Mode {
 	case TeamSingle:
@@ -59,6 +68,27 @@ func (t Team) validate() error {
 	return nil
 }
 
+// TeamOptions are the match-wide team options of Ikemen GO's config
+// (Options.Team, defaultConfig.ini:64-68).
+type TeamOptions struct {
+	// LifeShare gives every member of a Simul or Tag side the average life
+	// max of its team, and a Turns member its life max divided by the number
+	// of members (system.go:4361-4386).
+	LifeShare bool `json:"lifeShare"`
+	// PowerShare keeps the power of a side on its first slot, which every
+	// member of the side adds to and reads (powerOwner, char.go:5814-5827).
+	PowerShare bool `json:"powerShare"`
+	// SingleVsTeamLife is the percentage of its life max a Single side gets
+	// when it faces a team (system.go:4352-4358).
+	SingleVsTeamLife int `json:"singleVsTeamLife"`
+}
+
+// DefaultTeamOptions are Ikemen GO's defaults: no life share, power share on,
+// a Single side's life unchanged against a team (defaultConfig.ini:64-68).
+func DefaultTeamOptions() TeamOptions {
+	return TeamOptions{PowerShare: true, SingleVsTeamLife: 100}
+}
+
 // TeamState is the live state of a match with several fighters per side: the
 // MatchState of a one-on-one match, generalised to the fixed slot table
 // (decision 037). Slot i is player number i+1; its side is SideOfSlot(i) and
@@ -73,6 +103,15 @@ type TeamState struct {
 	Fighters [MaxPlayers]FighterState `json:"fighters"`
 	// Present has bit i set when slot i holds a fighter.
 	Present uint8 `json:"present"`
+	// Options are the team options; NewTeamState sets Ikemen GO's defaults.
+	Options TeamOptions `json:"options"`
+	// LifeMax is each present slot's life max, the life the round-end
+	// comparison measures against; StartLife sets it.
+	LifeMax [MaxPlayers]int `json:"lifeMax"`
+	// LoseOnKO has bit i set when the knockout of slot i alone ends the round
+	// for its side: Ikemen GO's Simul.LoseOnKO for a human-controlled member
+	// (aiLevel 0) or Tag.LoseOnKO (system.go:3586-3591). The caller sets it.
+	LoseOnKO uint8 `json:"loseOnKO"`
 	// RandSeed, PauseTime, SuperTime and SuperDarken are the match-wide
 	// values MatchState carries.
 	RandSeed    int32 `json:"randSeed"`
@@ -88,7 +127,8 @@ func (t *TeamState) IsPresent(slot int) bool { return t.Present&(1<<slot) != 0 }
 // fighters on the field, listed member by member: each fighter's Side says
 // which team it belongs to, and the k-th fighter of a side takes that side's
 // member k, so slot 2k+side. Every fighter's Power is forced to 0 as
-// NewMatchState does (decision 015).
+// NewMatchState does (decision 015). The options are the defaults and each
+// slot's life max its starting health, at least 1.
 //
 // It returns an error, never a malformed state, if a team's mode or size is
 // invalid or a side does not get the fighters its team puts on the field.
@@ -98,7 +138,7 @@ func NewTeamState(round, roundTimer int, teams [numSides]Team, fighters ...Fight
 			return nil, fmt.Errorf("match: NewTeamState: side %v: %w", Side(side), err)
 		}
 	}
-	ts := TeamState{Round: round, RoundTimer: roundTimer, Teams: teams}
+	ts := TeamState{Round: round, RoundTimer: roundTimer, Teams: teams, Options: DefaultTeamOptions()}
 	var placed [numSides]int
 	for _, f := range fighters {
 		if f.Side < SideP1 || f.Side > SideP2 {
@@ -112,6 +152,7 @@ func NewTeamState(round, roundTimer int, teams [numSides]Team, fighters ...Fight
 		slot := member*numSides + int(f.Side)
 		f.Power = 0
 		ts.Fighters[slot] = f
+		ts.LifeMax[slot] = max(f.Health, 1)
 		ts.Present |= 1 << slot
 	}
 	for side, team := range teams {
@@ -120,4 +161,54 @@ func NewTeamState(round, roundTimer int, teams [numSides]Team, fighters ...Fight
 		}
 	}
 	return &ts, nil
+}
+
+// StartLife sets every present slot's life max from base, the life of its
+// character, as Ikemen GO does at a round's start (system.go:4342-4398), and
+// fills its health: a Single side facing a team gets SingleVsTeamLife percent;
+// with LifeShare a Simul or Tag member gets the average of its team's base
+// lives and a Turns member its base life divided by the team size. The result
+// is rounded down, at least 1.
+func (t *TeamState) StartLife(base [MaxPlayers]int) {
+	for slot := 0; slot < MaxPlayers; slot++ {
+		if !t.IsPresent(slot) {
+			continue
+		}
+		life := t.lifeMaxOf(slot, base)
+		t.LifeMax[slot] = max(1, int(math.Floor(float64(life))))
+		t.Fighters[slot].Health = t.LifeMax[slot]
+	}
+}
+
+func (t *TeamState) lifeMaxOf(slot int, base [MaxPlayers]int) float32 {
+	side := SideOfSlot(slot)
+	own, other := t.Teams[side], t.Teams[side^1]
+	life := float32(base[slot])
+	switch {
+	case own.alone():
+		if !other.alone() {
+			life *= float32(t.Options.SingleVsTeamLife) / 100
+		}
+	case own.Mode == TeamTurns:
+		if t.Options.LifeShare {
+			life /= float32(own.Size)
+		}
+	default:
+		if t.Options.LifeShare {
+			life = t.averageBaseLife(side, base)
+		}
+	}
+	return life
+}
+
+func (t *TeamState) averageBaseLife(side Side, base [MaxPlayers]int) float32 {
+	var total float32
+	members := 0
+	for slot := int(side); slot < MaxPlayers; slot += numSides {
+		if t.IsPresent(slot) {
+			total += float32(base[slot])
+			members++
+		}
+	}
+	return total / float32(members)
 }

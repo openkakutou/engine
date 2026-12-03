@@ -77,14 +77,8 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	if r.Clock.InputWait() {
 		in = [2]input.TickInput{}
 	}
-	progress := RoundProgress{State: r.Clock.State(), Result: r.Decided}
-	if r.EndsMatch != nil {
-		progress.MatchOver = r.Decided.Outcome != round.OutcomeNone && r.EndsMatch(r.Decided)
-	}
-	cfg.Tick, cfg.Round = r.tick, &progress
-	if cfg.ComboWindow == 0 {
-		cfg.ComboWindow = DefaultComboWindow
-	}
+	progress := roundProgressOf(r.Clock, r.Decided, r.EndsMatch)
+	cfg = roundTickConfig(cfg, r.tick, &progress)
 	res, err := Tick(r.State, r.Programs, r.Runtimes, in, cfg)
 	if err != nil {
 		return err
@@ -109,4 +103,24 @@ func (r *RoundRunner) stepClock() error {
 		r.Over = true
 	}
 	return nil
+}
+
+// roundProgressOf is the round's progress a tick gives its fighters: the
+// clock's RoundState, the result so far, and whether it ends the match.
+func roundProgressOf(clock *round.Clock, decided round.RoundResult, endsMatch func(round.RoundResult) bool) RoundProgress {
+	progress := RoundProgress{State: clock.State(), Result: decided}
+	if endsMatch != nil {
+		progress.MatchOver = decided.Outcome != round.OutcomeNone && endsMatch(decided)
+	}
+	return progress
+}
+
+// roundTickConfig is cfg for tick number tick of a round in the given
+// progress, with the default combo window when cfg has none.
+func roundTickConfig(cfg TickConfig, tick int, progress *RoundProgress) TickConfig {
+	cfg.Tick, cfg.Round = tick, progress
+	if cfg.ComboWindow == 0 {
+		cfg.ComboWindow = DefaultComboWindow
+	}
+	return cfg
 }
