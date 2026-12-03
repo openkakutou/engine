@@ -13,9 +13,9 @@ Roadmap decision `050`: team play needs a match with more than one fighter per s
 - [ ] A 2v2 Simul match and a Tag match run with both teams' fighters stepping every tick
 - [ ] Turns brings the next fighter in after a KO, with life and power carried as Ikemen GO does
 - [ ] Every team trigger and controller Ikemen GO provides evaluates or runs, each with a test grounded in Ikemen GO's source
-- [ ] The differential run (item 036) covers one Simul and one Tag sequence with no divergence
+- [ ] The differential run (item 036) covers one Simul and one Tag sequence with no new divergence (roadmap decision `049`'s gate): every mismatch they show is one the one-on-one matches already show, tracked by items 092 and 093, or the camera, item 094
 
 ## Notes
-Ratio is dropped (2026-12-03): Ikemen GO has no Ratio team mode at the reference commit (`src/system.go:208-216`), so there is nothing to verify it against (decision 037).
+Ratio is dropped (2026-12-03): Ikemen GO has no Ratio team mode at the reference commit (`src/system.go:208-216`), so there is nothing to verify it against (decision 037). Roadmap decision `052` takes Ratio out of decision `050`'s scope; `game` item 083 is amended.
 
 Ordered after roadmap decision `049`'s first four tiers. Consumers: `game` items 083-085.

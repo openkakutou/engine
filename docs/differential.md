@@ -109,7 +109,7 @@ when the round state and every field of both fighters are equal (floats within
 shows both:
 
 - `identicalFrames`: frames identical before the first divergence (the
-  headline, decision 042);
+  headline, roadmap decision `042`);
 - `matchingFrames`: frames identical over the whole match, in any position, so
   that a new divergence after the first one is caught too.
 
@@ -141,7 +141,9 @@ conversion to Ikemen GO's conventions.
 - Ikemen GO's conventions are kept in the trace: `y` is negative above the
   ground, `vx` is relative to the facing. `x` is the stage position (the module
   adds the camera position back to `posX`).
-- The screen edges are not modelled: the stage bounds stand in for them.
+- One-on-one: the screen edges are not modelled, the stage bounds stand in for
+  them; team matches use fixed edges at 145 either side (see Team matches and
+  item 094).
 - Known mismatches of the round intro and the fight start, shared by the one-on-one and the
   team matches: backlog item 092.
 - Known mismatches shared by the one-on-one and the team matches, past the intro (backlog

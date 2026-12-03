@@ -7,7 +7,7 @@
 
 OpenKakutou `engine` is a Go library implementing the combat simulation for OpenKakutou fighting games: match/combat state, MUGEN CNS trigger/expression evaluation, state-machine execution, `.zss` script execution, physics/movement, hit detection, and damage/combo/round flow. It compiles to WebAssembly and depends on `character` (character data) and `stage` (boundary/camera data). It is org-wide — not tied to a single domain — and is consumed by `mode-*` game apps, starting with `game`.
 
-**Stack:** Go 1.26, compiled to WASM (`GOOS=js GOARCH=wasm`) for browser-based game modes. Currently stdlib-only; a Lua-compatible interpreter is anticipated as a future dependency for `.zss` script execution (backlog item 004), to be chosen during that item's own implementation, not before.
+**Stack:** Go 1.26, compiled to WASM (`GOOS=js GOARCH=wasm`) for browser-based game modes. Module dependencies: `character` and `stage`; `.zss` runs in a hand-written interpreter (decision 008).
 **Type:** library
 
 ## Project language
@@ -44,12 +44,7 @@ Both are read-only inputs to `engine` — this repo never writes back to either 
 
 ## Architecture
 
-Early scaffold stage — only the module skeleton (`version.go`) exists so far. Packages are added incrementally, one per backlog item, in dependency order (state model → evaluator → state machine / `.zss` execution → physics → hit detection → damage/combo → input → round/match flow + WASM entrypoint). See `.vibe/backlog/` for the full sequencing.
-
-```
-engine/
-  version.go   # module skeleton — version constant only, for now
-```
+The root package's `Tick` (one-on-one) and `TickTeams` (team matches, decision 037) run every sub-package each tick; `RoundRunner` and `TeamRunner` drive the round flow. See `docs/architecture.md` for the packages and their dependencies, and `.vibe/index.md` below for the module map.
 
 @.vibe/index.md
 
