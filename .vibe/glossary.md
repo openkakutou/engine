@@ -1,9 +1,10 @@
 # Ubiquitous Language
 
 ## Match state
-The live state of a match while two characters fight: the round number, the round timer, and both fighters' fighter state. It is pure data — no evaluation, execution, or simulation logic lives on it; every other `engine` package reads from and writes to it each simulation tick. Built through a validating constructor that requires exactly one fighter per side, rather than allowing a malformed match state (wrong fighter count, or two fighters on the same side) to exist.
+The live state of a one-on-one match: the round number, the round timer, and both fighters' fighter state. It is pure data — no evaluation, execution, or simulation logic lives on it; every other `engine` package reads from and writes to it each simulation tick. Built through a validating constructor that requires exactly one fighter per side, rather than allowing a malformed match state (wrong fighter count, or two fighters on the same side) to exist.
+A team match has its own state (`TeamState`) with the same round-level data over every player number, plus each side's team mode, standby fighters, leader and team power.
 **Do not confuse with:** Fighter state (one fighter's own state, held inside a match state).
-_Sources: `match/state.go`_
+_Sources: `match/state.go`, `match/team.go`_
 
 ## Fighter state
 One fighter's live state during a match: position, facing, velocity, current state number, health, and power/meter. Its state number references a state defined by the fighter's loaded character data (a `cns.StateDef.Number`), but this package does not resolve that reference itself — later packages (evaluator, state machine) do.
@@ -11,8 +12,9 @@ One fighter's live state during a match: position, facing, velocity, current sta
 _Sources: `match/state.go`_
 
 ## Side
-Which of the two match slots a fighter state occupies — `SideP1` or `SideP2`. A match state always holds exactly one fighter state per side.
-_Sources: `match/state.go`_
+Which of the two opposing teams a fighter fights for — `SideP1` or `SideP2`. A one-on-one match state holds exactly one fighter per side; a team match holds one to four fighters on the field per side (more in Turns, waiting their turn). Odd player numbers (P1, P3, ...) are side P1, even ones side P2. A fighter's side can change during the match (`ModifyPlayer`'s `teamside`), and its enemies are the fighters of the other side.
+**Do not confuse with:** Player number (which fighter of the match, not which team).
+_Sources: `match/state.go`, `match/team.go`, `teamside.go`_
 
 ## Facing
 The horizontal direction a fighter currently faces — `FacingRight` or `FacingLeft`.
@@ -64,11 +66,45 @@ A run of consecutive hits landed on the same defender close enough together in t
 _Sources: `combat/combat.go`_
 
 ## Round outcome
-How a round ends: a knockout (one fighter's health reaches zero), a double knockout (both fighters reach zero health the same tick, awarding neither side a win), a timeout (the round timer expires, decided by whichever fighter has more health remaining), or a timeout draw (the round timer expires with both fighters at exactly equal health). A knockout is always decided before a timeout, so a fighter that runs out of health and out of time on the same tick is still reported as a knockout.
+How a round ends: a knockout (one fighter's health reaches zero), a double knockout (both fighters reach zero health the same tick, awarding neither side a win), a timeout (the round timer expires, decided by whichever fighter has more health remaining), or a timeout draw (the round timer expires with both fighters at exactly equal health). In a team match a side is knocked out when all its fighters are (or one whose knockout alone loses the round), and a timeout compares the teams' life relative to their life max. A knockout is always decided before a timeout, so a fighter that runs out of health and out of time on the same tick is still reported as a knockout.
 **Do not confuse with:** Match outcome (whether the whole best-of-N match, not just one round, has been won).
-_Sources: `round/round.go`_
+_Sources: `round/round.go`, `round/team.go`_
 
 ## Best-of-N match
 A match played to a fixed, always-odd number of rounds, decided outright once either side has won more than half of them — so a match can never end in a tie at the round level. Each round's own outcome is recorded into a running count of rounds won per side; a drawn round (a double knockout or a timeout draw) advances the round count without awarding either side a win toward that total.
 **Do not confuse with:** Round outcome (how one single round ends, the input a best-of-N match's own running tally is built from).
 _Sources: `round/round.go`_
+
+## Team mode
+How a side's fighters take part in a match, as Ikemen GO defines it: Single (one fighter), Simul, Tag or Turns. Each side has its own mode and size, so a Single fighter can face a team. A Simul or Tag side of one fighter counts as Single, as the `TeamMode` trigger reads it.
+_Sources: `match/team.go`, `evaluator/team.go`_
+
+## Simul
+A team mode where up to four fighters of a side are on the field together and all fight at once. The side loses the round when all of them are knocked out, unless one fighter's knockout alone is set to lose it.
+**Do not confuse with:** Tag (one fighter fights while the others wait).
+_Sources: `match/team.go`, `round/team.go`_
+
+## Tag
+A team mode where up to four fighters of a side are on the field but only one fights while the partners wait on standby. Fighters switch in and out through the `TagIn` and `TagOut` state controllers, driven by Ikemen GO's own tag script (`tag.zss`) and tag commands, which can also change the team's order and leader.
+**Do not confuse with:** Simul (every fighter fights at once); Turns (the next fighter enters only after a knockout).
+_Sources: `match/team.go`, `match/tag.go`, `tag.go`, `statemachine/tag.go`, `loader.go`_
+
+## Turns
+A team mode where a side's fighters fight one at a time, in order: the next one enters after the previous one is knocked out, and the side loses the match when it has no fighter left. A fighter that wins a round recovers part of its life, through Ikemen GO's own system script (`system.zss`).
+**Do not confuse with:** Tag (fighters switch freely while all stay on the field).
+_Sources: `match/team.go`, `team_runner.go`, `loader.go`_
+
+## Player number (slot)
+Which fighter of the match a fighter is: P1 to P8, Ikemen GO's player number. The engine's slot is the player number less one; odd player numbers are side P1, even ones side P2, and P3 is P1's first partner. Triggers and redirections such as `PlayerNo`, `player(n)` and `partner(n)` read it.
+**Do not confuse with:** Side (the team a player number belongs to).
+_Sources: `match/state.go`, `match/team.go`, `evaluator/team.go`_
+
+## Standby
+A Tag fighter waiting out of the fight: it still runs its states each tick, but it is nobody's enemy, cannot hit, be hit or be pushed, and its control reads false. Only `TagIn` and `TagOut` put a fighter on standby or bring it back; the `Standby` trigger reads it.
+_Sources: `match/team.go`, `teamside.go`, `statemachine/tag.go`_
+
+## Team power
+The single power gauge a team shares when power sharing is on (Ikemen GO's default): every member adds to it and reads it, so a super paid by one fighter spends the whole side's gauge. With sharing off, each fighter keeps its own power.
+**Do not confuse with:** Power / meter (one fighter's own gauge, which mirrors the team power under sharing).
+_Sources: `match/team.go`, `tick.go`_
+

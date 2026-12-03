@@ -6,8 +6,8 @@
 
 ```mermaid
 graph LR
-    root["engine (root)<br/>Tick — full-match orchestration"]
-    match["engine/match<br/>MatchState / FighterState<br/>pure-data model"]
+    root["engine (root)<br/>Tick / TickTeams — full-match orchestration"]
+    match["engine/match<br/>MatchState / TeamState / FighterState<br/>pure-data model"]
     evaluator["engine/evaluator<br/>MUGEN CNS trigger parser + evaluator"]
     statemachine["engine/statemachine<br/>StateDef/Controller execution loop"]
     zssexec["engine/zssexec<br/>.zss Statedef/Function script execution"]
@@ -64,9 +64,37 @@ The module's entry point — still exposes `Version` (a `const string`), and now
 - **`NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) (FighterRuntime, error)`** — builds a fresh `FighterRuntime` for a fighter entering `states[fighter.StateNo]` for the first time (match start, or after `round.ResetRound`): `Time`/`AnimTime` start at 0, `Anim`/`Ctrl` take the entered state's own declared values.
 - **Frame timing lags a same-tick transition by one tick** — `Tick` resolves each fighter's currently-displayed frame *before* applying that tick's own state transition; the new state's animation (and any `HitDef` inside it) only becomes active starting the *next* tick, once `AnimTime`/`Time` have actually reset to 0. This is why a scripted attack takes two ticks to land: one tick to transition into the attack state, one more for that state's own `HitDef` to actually be evaluated. See `.vibe/decisions/011`.
 
+## Team matches
+
+A team match (decision 037, backlog item 089) puts up to four fighters on each side, in one of Ikemen GO's team modes: Single, Simul, Tag or Turns. It runs on the same per-tick core as one on one.
+
+- **Slot table** — `match.TeamState` holds `match.MaxPlayers` (8) fighter slots. Slot `i` is player number `i+1`, its side is `match.SideOfSlot(i)` (`i&1`) and its member number is `i>>1`. So P1 and P3 are side 1, P2 and P4 side 2. The fixed array keeps the hot path free of allocations.
+- **One core for both entries** — `tickSlots` (`tick.go`) advances every present slot. `TickTeams(m *TeamMatch, inputs, cfg)` calls it on a `TeamMatch` (state, programs and runtimes indexed by slot). `Tick` copies its `MatchState` into slots 0 and 1 (`teamStateOf`), calls the same core and copies back (`matchStateOf`), so one-on-one results and the WASM contract are unchanged.
+- **Who fights whom** — `teamside.go` decides it: an enemy is a fighter of the other side that is not on standby; a standby fighter neither hits, is hit nor is pushed. A HitDef's `affectteam` (E, B, F) and `teamside` parameters let a move reach friends or both sides.
+- **Round flow** — `TeamRunner` (`team_runner.go`) is `RoundRunner` for teams. It takes one `TeamSetup` per side (team, members on the field, and for Turns the queue of the next members) and the `match.TeamOptions`. Each tick it latches the outcome `TickTeams` decides with `round.CheckTeamOutcome`. In Turns it puts the next member into the side's slot after a knockout.
+- **Tag and Turns scripts** — Ikemen GO writes part of Tag and Turns in script, not in Go. `LoadTagFighterProgram(FS)` adds its `data/tag.zss` switching states, `data/common.cmd` tag commands and `data/common.const`. `LoadTurnsFighterProgram(FS)` adds `data/system.zss` (a winner's life recovery) and `data/common.const`. Both load these files after the character's own states, so a character's state of the same number wins.
+- **Tag switching** — the `TagIn` and `TagOut` controllers (`statemachine/tag.go`) record a `TagOp` on the fighter's `evaluator.Context`. The root package applies it to the `TeamState` after the fighter's tick (`tag.go`): standby on or off, state and control of the target, team order and leader (`TeamState.ChangeTagOrder`, `ChangeTagLeader`).
+- **Team reads** — `evaluator.Context.Players` holds a snapshot of every player, indexed by slot. Team triggers (`TeamMode`, `TeamSize`, `PlayerNo`, `TeamLeader`, `NumPartner`, `Standby`...) and redirections (`partner(n)`, `enemy(n)`, `enemyNear(n)`, `player(n)`, `playerID(id)`, `playerIndex(i)`) read it (`evaluator/team.go`). P2 is the nearest valid enemy.
+- **Team power** — with `TeamOptions.PowerShare` (on by default, as Ikemen GO), a side has one power, `TeamState.TeamPower`. Every member adds to it and reads it, and `Fighters[i].Power` mirrors it after each tick.
+- **`.zss` loops** — `zssexec` runs `for` blocks with `break` and `continue`, which Ikemen GO's `tag.zss` uses.
+
+```mermaid
+flowchart LR
+    setup["TeamSetup ×2<br/>+ TeamOptions"] --> runner["TeamRunner<br/>round clock, Turns queue"]
+    runner -->|each tick| tickteams["TickTeams"]
+    one["Tick<br/>(one on one)"] -->|slots 0 and 1| core
+    tickteams --> core["tickSlots<br/>every present slot"]
+    core -->|TagIn / TagOut| tag["tag.go<br/>standby, order, leader"]
+    core -->|enemies, affectteam| side["teamside.go"]
+    tickteams -->|after the core, during the fight| outcome["round.CheckTeamOutcome"]
+    outcome --> runner
+```
+
+The runner drives `TickTeams` every tick. `Tick` and `TickTeams` share the same core. The core applies tag switches and picks each fighter's enemies; `TickTeams` then decides the round with `round.CheckTeamOutcome` during the fight, and the runner latches the result.
+
 ## `engine/match`
 
-Defines the pure-data model for the live state of a match while two characters fight:
+Defines the pure-data model for the live state of a match, one on one (`MatchState`) or in teams (`TeamState`, see "Team matches" above):
 
 - `Position` / `Velocity` — 2D stage-coordinate value types
 - `Side` (`SideP1`, `SideP2`) and `Facing` (`FacingRight`, `FacingLeft`) — small enums
@@ -75,6 +103,10 @@ Defines the pure-data model for the live state of a match while two characters f
 - `NewMatchState(round, roundTimer int, fighters ...FighterState) (*MatchState, error)` — the only way to build a fully validated `MatchState`; it requires exactly one `FighterState` per `Side` and returns a descriptive error otherwise. It also forces each built fighter's power/meter to 0 regardless of what the given `FighterState` carried — the one mechanism giving both match start and every round reset (`round.ResetRound` calls this same constructor) a power/meter that always starts empty, unlike health, which is passed through unchanged. See `.vibe/decisions/015`.
 
 This package carries no evaluation, execution, or simulation logic — every other `engine` package (trigger evaluator, state machine, physics, hit detection, damage/combo, round flow) is expected to read from and write to `match.MatchState`/`match.FighterState` as its shared data source, per the dependency order in the backlog.
+
+- `TeamMode` (`TeamSingle`, `TeamSimul`, `TeamTurns`, `TeamTag`), `Team` (mode and size) and `TeamOptions` (Ikemen GO's life share, power share, Single-vs-team life and Turns recovery; `DefaultTeamOptions` gives Ikemen GO's defaults).
+- `TeamState` — the slot table of a team match: per slot the fighter, its presence, standby flag, place in its team and life max; per side the team, leader and shared power.
+- `NewTeamState(round, roundTimer int, teams [2]Team, fighters ...FighterState) (*TeamState, error)` — places the fighters member by member (the k-th fighter of a side takes slot `2k+side`), forces their power to 0 as `NewMatchState` does, and returns an error if a team's mode or size is invalid or a side does not get the fighters its team puts on the field. `StartLife` then sets each slot's life max from the team options.
 
 ## `engine/evaluator`
 
@@ -151,6 +183,7 @@ Applies `hitdetect`'s `HitEvent`s to actual match state: damage subtracted from 
 Decides how a round ends, resets fighters for the next one, and tracks best-of-N match progress — the last piece `Tick` needed. Match-level bookkeeping (rounds won per side) is not carried on `match.MatchState` itself, following the same wrap-rather-than-reopen precedent `evaluator.Context` and `physics`'s derived "grounded" state already set; `Progress` is its own type here instead. See `.vibe/decisions/011`.
 
 - **`CheckOutcome(state *match.MatchState) RoundResult`** — a KO when either or both fighters' health has reached zero (checked before a timeout, so a fighter that runs out of health and out of time on the same tick is still reported as a KO, matching real MUGEN/Ikemen precedence), or a timeout when `RoundTimer` has reached zero, broken by a health comparison (equal health is a draw). `RoundResult{Outcome: OutcomeNone}` (the zero value) means the round is still in progress.
+- **`CheckTeamOutcome(state *match.TeamState) RoundResult`** — `CheckOutcome` for a team match, as Ikemen GO decides it: a side is knocked out when all its present members are (or one member whose slot is in `LoseOnKO`), both sides out is a double KO, and a KO is checked before the timeout. On time, each team scores the sum of its members' life over life max (divided by the team size in Simul and Tag); the higher score wins, equal scores draw.
 - **`ResetRound(nextRound, roundTimer int, p1Start, p2Start match.FighterState) (*match.MatchState, error)`** — a thin, documented wrapper over `match.NewMatchState` for the "next round" case, surfacing that constructor's own validation as an error rather than a panic.
 - **`Progress`** — `BestOf`, `Wins [2]int` (indexed by `match.Side`), `RoundsPlayed`. Built with `NewProgress(bestOf int) (Progress, error)`, which rejects a non-positive or even `bestOf` (a match can never end in a round-level tie). `RoundsToWin()` is `BestOf/2 + 1`. `RecordRoundResult(result RoundResult) Progress` advances `RoundsPlayed` and, for `OutcomeKO`/`OutcomeTimeout` only, the winning side's `Wins` — a drawn round (`OutcomeDoubleKO`/`OutcomeTimeoutDraw`) awards no round win to either side, matching real MUGEN/Ikemen behavior. `MatchOutcome() (decided bool, winner match.Side)` reports whether either side has reached `RoundsToWin`.
 

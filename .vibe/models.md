@@ -40,6 +40,9 @@ Defined in: `match/state.go`
 | Vars | `[60]int` | MUGEN general-purpose variable slots, indexed by `var(n)`; unset index reads as 0 |
 | SysVars | `[5]int` | MUGEN system variable slots, indexed by `sysvar(n)`; unset index reads as 0 |
 | ActiveCommands | `map[string]bool` | Command names currently recognized, checked by the `Command` trigger; populated from `input.Step`'s return value; a nil map reads every command as inactive |
+| Players | `[]Opponent` | Team match: every player as it stands, indexed by slot; read by team triggers and `partner`/`enemy`/`player` redirections (item 089) |
+| Team | `TeamInfo` | The fighter's place in its team: slot, effective mode, size, member number, leader, team options read by `GameOption` |
+| TagOps | `[]TagOp` | TagIn/TagOut that ran this tick, applied by the root package to the `TeamState` |
 Zero value is valid and usable (reads as a fighter that just entered state 0 with no input). See `.vibe/decisions/002` for why this is a separate type from `match.FighterState`.
 Defined in: `evaluator/context.go`
 
@@ -174,3 +177,49 @@ Defined in: `round/round.go`
 | RoundsPlayed | `int` | Includes drawn rounds |
 Built via: `round.NewProgress(bestOf int) (Progress, error)`. `RoundsToWin()` is `BestOf/2 + 1`; `RecordRoundResult(result RoundResult) Progress` advances it; `MatchOutcome() (decided bool, winner match.Side)` reports whether either side has won outright.
 Defined in: `round/round.go`
+
+## match.TeamState
+| Field | Type | Notes |
+|---|---|---|
+| Round, RoundTimer | `int` | As `MatchState` |
+| Teams | `[2]Team` | Each side's `Team{Mode TeamMode, Size int}`; `TeamMode` is `TeamSingle`, `TeamSimul`, `TeamTurns` or `TeamTag` |
+| Fighters | `[MaxPlayers]FighterState` | One per slot; slot i is player i+1, side i&1, member i>>1 (decision 037) |
+| Present, Standby, LoseOnKO | `uint8` | Bitmasks by slot: holds a fighter; waits out of the fight (Tag); its KO alone loses the round |
+| Leader | `[2]int` | Member leading each side; moved by a Tag leader change |
+| MemberNo | `[MaxPlayers]int` | Each slot's place in its team; moved by a Tag order change |
+| TeamPower | `[2]int` | A side's shared power under `Options.PowerShare`, mirrored into members' `Power` |
+| Options | `TeamOptions` | `LifeShare`, `PowerShare`, `SingleVsTeamLife`, `TurnsRecoveryBase`, `TurnsRecoveryBonus`; `DefaultTeamOptions()` is Ikemen GO's |
+| LifeMax | `[MaxPlayers]int` | Each slot's life max, set by `StartLife` |
+| RandSeed, PauseTime, SuperTime, SuperDarken | | Match-wide, as `MatchState` |
+Built by `NewTeamState(round, roundTimer, teams, fighters...)`, which validates modes and sizes and forces power to 0.
+Defined in: `match/team.go`
+
+## TeamMatch / TeamTickResult
+| Field | Type | Notes |
+|---|---|---|
+| State | `match.TeamState` | Updated in place by `TickTeams` |
+| Programs, Runtimes | `[MaxPlayers]FighterProgram`, `[MaxPlayers]FighterRuntime` | Indexed by slot |
+| TeamTickResult.Round | `round.RoundResult` | `round.CheckTeamOutcome` during the fight |
+| TeamTickResult.Sounds, Warnings | `[MaxPlayers][]...` | Per slot |
+Defined in: `team.go` (root package)
+
+## TeamSetup / TeamMember
+| Field | Type | Notes |
+|---|---|---|
+| Team | `match.Team` | The side's mode and size |
+| Members | `[]TeamMember` | On the field at the start, in member order |
+| Queue | `[]TeamMember` | Turns only: the next members, in order; `Size` is 1 + its length |
+| TeamMember.Program, Start, LoseOnKO | `FighterProgram`, `match.FighterState`, `bool` | `Start.Health` is the character's life the options derive the life max from |
+Input of `NewTeamRunner`. Defined in: `team_runner.go` (root package)
+
+## evaluator.TagOp
+| Field | Type | Notes |
+|---|---|---|
+| In | `bool` | TagIn; false is TagOut |
+| Target | `int` | Slot acted on (redirectid), the running fighter's own by default |
+| State, Ctrl | `int` | State and control given to a target other than the running fighter; -1 when not given |
+| Member, Leader, HasMember, HasLeader | `int`, `bool` | Team order swap and new leader |
+| Standby | `int` | 1 standby, 0 back in, -1 unchanged |
+| Partner, PartnerState, PartnerCtrl | `int` | `partnerTag` target and what it gets; -1 for none |
+Defined in: `evaluator/context.go`
+

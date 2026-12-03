@@ -15,10 +15,14 @@ This project is early-stage. Available now:
 - Damage, health, and combos — a landed hit subtracts its declared damage from the defender's health, never below zero even on an overkill hit, and builds a combo counter that keeps climbing while hits keep landing close together, resetting once too much time passes between them; a hit with a missing or unreadable damage amount still lands safely instead of crashing the match
 - Power/meter — each fighter's super gauge starts empty at the beginning of a match and at every round reset, is raised or spent as a character's own states declare it, and never goes below zero or above its cap
 - Sound triggers — a character's own states can cue a sound effect (e.g. on an attack's swing or a footstep); `engine` reports exactly which sound was cued and for which fighter on the tick it happened, leaving decoding and actually playing the audio to the game
-- Round/match flow — decides how a round ends (a knockout, both fighters knocked out at once, or the round timer running out with the healthier fighter winning), resets both fighters to a fresh start for the next round, and tracks who has won how many rounds across a full best-of-N match
+- Attacks, guards and effects as Ikemen GO plays them — guarding, throws, reversals, hit overrides, pauses and super pauses, helpers that run the character's own states, projectiles that hit and trade with each other, and visual effects (explods, palette effects, after-images, screen shakes) reported for the game to draw
+- A character's own AI — a character that ships its own computer-controlled play (in its command or script files) plays on its own when the game gives it an AI level
+- Team matches — Simul and Tag teams of up to four fighters a side, and Turns teams where the next fighter comes in after a knockout; a side loses when all its fighters are down, and a timeout compares the teams' remaining life. Teammates share their power, do not push or hit each other unless the move says so, and Tag partners switch in and out as in Ikemen GO
+- Round/match flow — plays a round's intro, fight, end and win poses with Ikemen GO's timings, decides how a round ends (a knockout, both fighters knocked out at once, or the round timer running out with the healthier fighter winning), resets the fighters to a fresh start for the next round, and tracks who has won how many rounds across a full best-of-N match
+- Checked against Ikemen GO — real matches recorded in Ikemen GO (one-on-one, Simul and Tag) are replayed through the engine and compared frame by frame, and a game running its own match can write its fighters' state in Ikemen GO's trace format to compare it the same way
 - WebAssembly build — a game running in a browser can load the engine as a compiled module, start a match from two loaded characters, advance it tick by tick, reset between rounds, and release a finished match's memory when it's done, all without needing a Go toolchain of its own; every match update also reports each fighter's current animation number and how long it's been playing, so the game knows exactly which sprite frame to show, plus any sounds triggered that tick, so the game knows when to cue playback. Every tagged release publishes a ready-to-use build of this module, so a game can download it directly instead of compiling it
 
-**Scope boundary:** `engine` is combat simulation only — the simulation that runs while two characters fight. It does not cover menus, character selection, or overall game flow; those are the responsibility of the `game` app, which consume `engine` rather than the other way around. See `github.com/openkakutou/roadmap`'s `.vibe/decisions/004` and `.vibe/decisions/008`.
+**Scope boundary:** `engine` is combat simulation only — the simulation that runs while the characters fight, one on one or in teams. It does not cover menus, character selection, or overall game flow; those are the responsibility of the `game` app, which consume `engine` rather than the other way around. See `github.com/openkakutou/roadmap`'s `.vibe/decisions/004` and `.vibe/decisions/008`.
 <!-- vibe:end:features -->
 
 <!-- vibe:begin:install -->
@@ -42,8 +46,10 @@ go get -u github.com/openkakutou/engine/v2
 <!-- vibe:end:install -->
 
 <!-- vibe:begin:docs-index -->
-- [docs/architecture.md](docs/architecture.md) — how the root package's `Tick`, `engine/match`, `engine/evaluator`, `engine/statemachine`, `engine/zssexec`, `engine/input`, `engine/physics`, `engine/hitdetect`, `engine/combat`, `engine/round`, and the `cmd/wasm` entrypoint fit together, and the resulting data flow
-- [docs/wasm.md](docs/wasm.md) — the WebAssembly entrypoint's JS API, how to build it locally, and the release pipeline that publishes it
+- [docs/architecture.md](docs/architecture.md) — how the engine's packages fit together, how a tick runs, and how team matches share the one-on-one core
+- [docs/conformance.md](docs/conformance.md) — the tool that runs real characters through the engine and reports what it does not support yet
+- [docs/differential.md](docs/differential.md) — how matches recorded in Ikemen GO are replayed through the engine and compared frame by frame, team matches included
+- [docs/wasm.md](docs/wasm.md) — the WebAssembly module's JavaScript API, how to build it locally, and the release pipeline that publishes it
 <!-- vibe:end:docs-index -->
 
 <!-- vibe:begin:usage -->
@@ -314,6 +320,62 @@ func main() {
 	fmt.Println(decided, winner == match.SideP1) // true true — 2 round wins decide a best-of-3
 }
 ```
+
+Play a team match — here a 2-on-2 Simul — with `match.NewTeamState` and the root package's `TickTeams` (`TeamRunner` plays whole rounds the way `RoundRunner` does for one on one):
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2"
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
+	"github.com/openkakutou/stage"
+)
+
+func main() {
+	prog := engine.FighterProgram{States: map[int]cns.StateDef{0: {Number: 0}}}
+	simul := match.Team{Mode: match.TeamSimul, Size: 2}
+
+	// Fighters are listed member by member: P1, P2, then P3 (P1's partner), P4 (P2's).
+	fighters := []match.FighterState{
+		{Side: match.SideP1, Position: match.Position{X: -50}, Facing: match.FacingRight, Health: 1000},
+		{Side: match.SideP2, Position: match.Position{X: 50}, Facing: match.FacingLeft, Health: 1000},
+		{Side: match.SideP1, Position: match.Position{X: -80}, Facing: match.FacingRight, Health: 1000},
+		{Side: match.SideP2, Position: match.Position{X: 80}, Facing: match.FacingLeft, Health: 1000},
+	}
+	state, err := match.NewTeamState(1, 5940, [2]match.Team{simul, simul}, fighters...)
+	if err != nil {
+		panic(err)
+	}
+
+	m := &engine.TeamMatch{State: *state}
+	for slot := 0; slot < match.MaxPlayers; slot++ {
+		if !m.State.IsPresent(slot) {
+			continue
+		}
+		rt, err := prog.NewRuntime(m.State.Fighters[slot])
+		if err != nil {
+			panic(err)
+		}
+		m.Programs[slot], m.Runtimes[slot] = prog, rt
+	}
+
+	bounds := &stage.StageBoundaries{Left: -100, Right: 100}
+	result, err := engine.TickTeams(m, &[match.MaxPlayers]input.TickInput{}, engine.TickConfig{Bounds: bounds, Tick: 1, ComboWindow: 60})
+	if err != nil {
+		panic(err)
+	}
+
+	fmt.Println(result.Round.Outcome == round.OutcomeNone) // true — every fighter is still standing
+}
+```
+
+A member of a Tag team is loaded with `LoadTagFighterProgram`, which adds Ikemen GO's `tag.zss` switching states and its common tag commands and constants. Every fighter of a match with a Turns side, member or opponent, is loaded with `LoadTurnsFighterProgram`, which adds Ikemen GO's `system.zss` (the life a member recovers after winning a round).
 
 A game running in a browser drives a match through the WASM build instead — see `cmd/wasm/main.go` for the full contract; the shape is:
 

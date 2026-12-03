@@ -4,7 +4,7 @@
 - **Replaying a match:** a recorded match is replayed through the engine (`RunEngine`, over `engine.RoundRunner`) and compared with an Ikemen GO trace (`Compare`).
 - **Reporting the result:** the comparison gives the frames identical before the first divergence (`IdenticalFrames`), the frames identical anywhere (`MatchingFrames`), and that first divergence. `CheckBaseline` fails when either figure differs from the match's `baseline.json`.
 
-**Files:** `differential/script.go`, `replay.go`, `trace.go`, `compare.go`, `match.go`, `run.go`, `setup.go`; `differential/record/` (Ikemen GO Lua dump module, Dockerfile, `record.sh`); `cmd/ikemen-trace/main.go` (`replay`, `extract`, `setup`, `compare [-update-baseline] [-allow-lower]`).
+**Files:** `differential/script.go`, `replay.go`, `trace.go`, `compare.go`, `match.go`, `run.go`, `setup.go`, `team_run.go`; `differential/record/` (Ikemen GO Lua dump module, Dockerfile, `record.sh`); `cmd/ikemen-trace/main.go` (`replay`, `extract`, `setup`, `compare [-update-baseline] [-allow-lower]`).
 
 **Exports:**
 - `ParseScript` reads input scripts: `<frames> <p1> <p2>`, with absolute directions and buttons.
@@ -12,7 +12,7 @@
 - `Frame`, `Fighter`, `ParseStdout`, `WriteTrace` and `ReadTrace` handle the traces: `IKEMEN_DUMP:` lines, stored as JSON Lines.
 - `Compare` returns a `Result` and its `Divergence`.
 - `Match`, `Timings`, `LoadMatch`, `Baseline`, `ReadBaseline`, `WriteBaseline`, `CheckBaseline` and `CompareMatch` work on a match folder.
-- `RunEngine` replays a match through the engine.
+- `RunEngine` replays a match through the engine; a team match (`match.json` with `p3`/`p4` and `tmode1`/`tmode2`, four-player script lines) goes through `engine.TeamRunner` (`runTeamEngine`), loading Tag fighters with `LoadTagFighterProgram`.
 - `Setup` and `CheckSetup` check a match folder against the Ikemen GO files: the stage `.def` bounds and start positions, and the `fight.def` `[Round]` timings.
 
 **Data:** `testdata/differential/<match>/` holds `match.json`, `inputs.txt`, `ikemen.jsonl`, `ikemen.commit` (nightly commit and zip SHA-256) and `baseline.json`. `testdata/differential/fixtures/` holds a real Ikemen GO stdout.
