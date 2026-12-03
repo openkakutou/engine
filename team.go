@@ -1,0 +1,88 @@
+package engine
+
+import (
+	"fmt"
+
+	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
+)
+
+// TeamMatch is a match with several fighters per side, played tick by tick
+// through TickTeams: the match state and, for each slot of it, the fighter's
+// program and runtime (slot i is player number i+1, see match.TeamState).
+type TeamMatch struct {
+	State    match.TeamState
+	Programs [match.MaxPlayers]FighterProgram
+	Runtimes [match.MaxPlayers]FighterRuntime
+}
+
+// TeamTickResult is the outcome of one TickTeams call, indexed by slot like
+// the match: the match state and each fighter's sounds and warnings of the
+// tick. The runtimes are updated in place (their events, projectiles,
+// helpers and explods are on them).
+type TeamTickResult struct {
+	State    match.TeamState
+	Sounds   [match.MaxPlayers][]evaluator.SoundEvent
+	Warnings [match.MaxPlayers][]string
+}
+
+// TickTeams advances a team match one tick: every fighter on the field steps,
+// in player-number order (P1, P2, P3, P4, ...: Ikemen GO's charList creation
+// order), then the fighters push, hit and are hit as Tick does for two, each
+// fighter against every enemy and no teammate. m.State and m.Runtimes are
+// updated in place.
+//
+// shortcut: the fighters run in player-number order, not Ikemen GO's priority
+// order (runfirst, MoveType A, idle roots, ... char.go:14012-14063).
+//
+// It returns an error if a side has no fighter on the field or a fighter's
+// tick fails.
+func TickTeams(m *TeamMatch, inputs *[match.MaxPlayers]input.TickInput, cfg TickConfig) (TeamTickResult, error) {
+	var onField [2]bool
+	for slot := 0; slot < match.MaxPlayers; slot++ {
+		if m.State.IsPresent(slot) {
+			onField[match.SideOfSlot(slot)] = true
+		}
+	}
+	for side, ok := range onField {
+		if !ok {
+			return TeamTickResult{}, fmt.Errorf("engine: TickTeams: side %v has no fighter on the field", match.Side(side))
+		}
+	}
+	out, err := tickSlots(m.State, &m.Programs, &m.Runtimes, inputs, cfg)
+	if err != nil {
+		return TeamTickResult{}, err
+	}
+	m.State = out.State
+	return TeamTickResult{State: out.State, Sounds: out.Sounds, Warnings: out.Warnings}, nil
+}
+
+// teamStateOf is a one-on-one match as the two first slots of a TeamState.
+func teamStateOf(ms match.MatchState) match.TeamState {
+	ts := match.TeamState{
+		Round:       ms.Round,
+		RoundTimer:  ms.RoundTimer,
+		Teams:       [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}},
+		Present:     0b11,
+		RandSeed:    ms.RandSeed,
+		PauseTime:   ms.PauseTime,
+		SuperTime:   ms.SuperTime,
+		SuperDarken: ms.SuperDarken,
+	}
+	ts.Fighters[match.SideP1], ts.Fighters[match.SideP2] = ms.Fighters[match.SideP1], ms.Fighters[match.SideP2]
+	return ts
+}
+
+// matchStateOf is the one-on-one match in the two first slots of ts.
+func matchStateOf(ts match.TeamState) match.MatchState {
+	return match.MatchState{
+		Round:       ts.Round,
+		RoundTimer:  ts.RoundTimer,
+		Fighters:    [2]match.FighterState{ts.Fighters[match.SideP1], ts.Fighters[match.SideP2]},
+		RandSeed:    ts.RandSeed,
+		PauseTime:   ts.PauseTime,
+		SuperTime:   ts.SuperTime,
+		SuperDarken: ts.SuperDarken,
+	}
+}

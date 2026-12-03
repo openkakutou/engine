@@ -37,10 +37,12 @@ func TestTick_P2FacingTurnReachesTheMatchState(t *testing.T) {
 func TestStrike_TwoGuardedStrikesInOneTickNeverLeaveNegativeLife(t *testing.T) {
 	p1 := match.FighterState{Side: match.SideP1, Facing: match.FacingRight, Health: 1000}
 	p2 := match.FighterState{Side: match.SideP2, Position: match.Position{X: 30}, Facing: match.FacingLeft, Health: 20}
-	state, err := match.NewMatchState(1, 0, p1, p2)
+	matchState, err := match.NewMatchState(1, 0, p1, p2)
 	if err != nil {
 		t.Fatal(err)
 	}
+	teamState := teamStateOf(*matchState)
+	state := &teamState
 	var runtimes [match.MaxPlayers]FighterRuntime
 	runtimes[match.SideP1].Context.FighterState = p1
 	runtimes[match.SideP2].Context.FighterState = p2

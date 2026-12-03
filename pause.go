@@ -11,7 +11,7 @@ import (
 // pauseStatus, char.go:2791-2802 for projectiles, the same for fighters): a
 // SuperPause freezes it without super move time, a Pause without pause move
 // time.
-func pausedFor(state *match.MatchState, superMoveTime, pauseMoveTime int) bool {
+func pausedFor(state *match.TeamState, superMoveTime, pauseMoveTime int) bool {
 	if state.SuperTime > 0 {
 		return superMoveTime <= 0
 	}
@@ -24,7 +24,7 @@ func pausedFor(state *match.MatchState, superMoveTime, pauseMoveTime int) bool {
 // tickOrFreeze is tickFighter for a fighter the pause leaves moving, its
 // move time counting down; a frozen one stays as it was, showing its current
 // frame.
-func tickOrFreeze(state *match.MatchState, progs fighterPrograms, runtime FighterRuntime, fighter match.FighterState, opponent evaluator.Opponent, in input.TickInput, tick int, bounds *stage.StageBoundaries, screen [2]float64, round int, seed int32) (fighterTickOutput, error) {
+func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime FighterRuntime, fighter match.FighterState, opponent evaluator.Opponent, in input.TickInput, tick int, bounds *stage.StageBoundaries, screen [2]float64, round int, seed int32) (fighterTickOutput, error) {
 	if pausedFor(state, runtime.SuperMoveTime, runtime.PauseMoveTime) {
 		runtime.Context.FighterState = fighter
 		runtime.Context.Events = nil
@@ -53,9 +53,8 @@ var unhittableAttr, _ = evaluator.ParseAttr("SCA, AA, AT, AP", false)
 // through the pause), its unhittable time and its p2defmul, which raises
 // the defence of an opponent already being hit (char.go:9430-9440,
 // 12987-12995, issue 3814).
-func startPause(state *match.MatchState, runtimes *[match.MaxPlayers]FighterRuntime, slot, opponentSlot int) {
+func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int) {
 	rt := &runtimes[slot]
-	opponent := &runtimes[opponentSlot].Context
 	r := rt.Context.Pause
 	rt.Context.Pause = evaluator.PauseRequest{}
 	if !r.Set {
@@ -76,12 +75,20 @@ func startPause(state *match.MatchState, runtimes *[match.MaxPlayers]FighterRunt
 	if r.Unhittable {
 		c.HitBy[len(c.HitBy)-1] = evaluator.HitBySlot{Attr: unhittableAttr, Time: r.Time + 1, Not: true}
 	}
-	if opponent.MoveType != 'H' {
-		return
+	// The defence rises for every enemy already being hit (char.go:9430-9440:
+	// every fighter of another team).
+	for other := 0; other < match.MaxPlayers; other++ {
+		if !state.IsPresent(other) || match.SideOfSlot(other) == match.SideOfSlot(slot) {
+			continue
+		}
+		opponent := &runtimes[other].Context
+		if opponent.MoveType != 'H' {
+			continue
+		}
+		current := opponent.SuperDefenceMul
+		if current == 0 {
+			current = 1
+		}
+		opponent.SuperDefenceMul = current * r.P2DefMul
 	}
-	current := opponent.SuperDefenceMul
-	if current == 0 {
-		current = 1
-	}
-	opponent.SuperDefenceMul = current * r.P2DefMul
 }

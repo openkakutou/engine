@@ -40,7 +40,7 @@ type helperTick struct {
 // leaves the player's Helpers snapshots for NumHelper and helper(id).
 // shortcut: helpers cannot be hit, pushed or screen-bound; a keyctrl
 // helper matches the player's commands with its own buffer, from its spawn.
-func tickHelpers(state *match.MatchState, rt *FighterRuntime, prog FighterProgram, opponent evaluator.Opponent, in input.TickInput, cfg TickConfig, screen [2]float64, round int, seed *int32) (helperTick, error) {
+func tickHelpers(state *match.TeamState, rt *FighterRuntime, prog FighterProgram, opponent evaluator.Opponent, in input.TickInput, cfg TickConfig, screen [2]float64, round int, seed *int32) (helperTick, error) {
 	var out helperTick
 	// A fresh list: the snapshot slice of the tick before belongs to it.
 	rt.Context.Helpers = helperSnapshots(nil, rt.Helpers)
@@ -64,6 +64,7 @@ func tickHelpers(state *match.MatchState, rt *FighterRuntime, prog FighterProgra
 		if h.Context.KeyCtrl[0] {
 			helperIn = in
 		}
+		h.targetMove = opponent.MoveType
 		res, err := tickFighter(fighterPrograms{prog, prog}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, cfg.Bounds, screen, round, *seed)
 		if err != nil {
 			return out, fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
@@ -166,7 +167,7 @@ func helperSnapshots(dst []evaluator.Opponent, helpers []Helper) []evaluator.Opp
 // the defender's hurt boxes, each like the player's own, the first one only
 // (a defender is hit once a tick). The helper, not the player, is the
 // striker (char.go:12194-12209).
-func hitWithHelpers(state *match.MatchState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, defClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
+func hitWithHelpers(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, defClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
 	rt := &runtimes[attacker]
 	defender := &runtimes[defenderSlot].Context
 	for i := range rt.Helpers {

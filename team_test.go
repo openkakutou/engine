@@ -1,0 +1,277 @@
+package engine
+
+import (
+	"testing"
+
+	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
+)
+
+// teamSlot is what a test puts in one slot of a team match.
+type teamSlot struct {
+	prog    FighterProgram
+	fighter match.FighterState
+}
+
+// newTeamMatch builds a team match from the filled slots (the others stay
+// absent), listing the fighters member by member for match.NewTeamState.
+func newTeamMatch(t *testing.T, teams [2]match.Team, slots map[int]teamSlot) *TeamMatch {
+	t.Helper()
+	var fighters []match.FighterState
+	for slot := 0; slot < match.MaxPlayers; slot++ {
+		s, ok := slots[slot]
+		if !ok {
+			continue
+		}
+		s.fighter.Side = match.SideOfSlot(slot)
+		slots[slot] = s
+		fighters = append(fighters, s.fighter)
+	}
+	state, err := match.NewTeamState(1, 0, teams, fighters...)
+	if err != nil {
+		t.Fatalf("NewTeamState: %v", err)
+	}
+	m := &TeamMatch{State: *state}
+	for slot, s := range slots {
+		rt, err := s.prog.NewRuntime(s.fighter)
+		if err != nil {
+			t.Fatalf("NewRuntime(slot %d): %v", slot, err)
+		}
+		m.Programs[slot], m.Runtimes[slot] = s.prog, rt
+	}
+	return m
+}
+
+var simul2v2 = [2]match.Team{{Mode: match.TeamSimul, Size: 2}, {Mode: match.TeamSimul, Size: 2}}
+
+func at(x float64, facing match.Facing) match.FighterState {
+	return match.FighterState{Position: match.Position{X: x}, Facing: facing, Health: 1000}
+}
+
+// bodyProgram is an idle fighter with a hurt box wide enough to push others
+// (Ikemen GO pushes only when the Clsn2 boxes overlap, char.go:14641-14645).
+func bodyProgram() FighterProgram {
+	return FighterProgram{States: idleStates(), Animations: []air.Animation{{Number: 0, Frames: []air.Frame{pushBody}}}}
+}
+
+func tickTeams(t *testing.T, m *TeamMatch, tick int, in *[match.MaxPlayers]input.TickInput) TeamTickResult {
+	t.Helper()
+	res, err := TickTeams(m, in, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60})
+	if err != nil {
+		t.Fatalf("TickTeams tick %d: %v", tick, err)
+	}
+	return res
+}
+
+// p2Slot: Ikemen GO's "p2" is the nearest enemy by distance along the
+// facing, an enemy behind counting 30 farther (char.go:15015-15080, 3997).
+func TestP2Slot_NearestEnemy_WinsOverAFartherOne(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(0, match.FacingRight)},
+		1: {bodyProgram(), at(100, match.FacingLeft)},
+		2: {bodyProgram(), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(50, match.FacingLeft)},
+	})
+	if got := p2Slot(&m.State, &m.Runtimes, 0); got != 3 {
+		t.Errorf("P2 of slot 0 = slot %d, want 3 (50 away, slot 1 is 100 away)", got)
+	}
+}
+
+func TestP2Slot_EnemyBehind_CountsThirtyFartherThanItsDistance(t *testing.T) {
+	tests := []struct {
+		name   string
+		behind float64
+		want   int
+	}{
+		// 80 behind reads 110, past the 100 in front: the front one wins
+		// (without the penalty the one behind, 80, would).
+		{"behind within the penalty of the front one", -80, 1},
+		// 60 behind reads 90, nearer than the 100 in front.
+		{"behind past the penalty", -60, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+				0: {bodyProgram(), at(0, match.FacingRight)},
+				1: {bodyProgram(), at(100, match.FacingLeft)},
+				2: {bodyProgram(), at(-300, match.FacingRight)},
+				3: {bodyProgram(), at(tt.behind, match.FacingLeft)},
+			})
+			if got := p2Slot(&m.State, &m.Runtimes, 0); got != tt.want {
+				t.Errorf("P2 of slot 0 = slot %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestP2Slot_NearestEnemyKnockedOut_IsSkipped(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(0, match.FacingRight)},
+		1: {bodyProgram(), at(100, match.FacingLeft)},
+		2: {bodyProgram(), at(-300, match.FacingRight)},
+		3: {bodyProgram(), at(50, match.FacingLeft)},
+	})
+	// SCF_over_ko: the KO'd fighter has reached state 5150 (char.go:12807).
+	m.Runtimes[3].Context.StateNo = 5150
+	if got := p2Slot(&m.State, &m.Runtimes, 0); got != 1 {
+		t.Errorf("P2 of slot 0 = slot %d, want 1 (slot 3 is over KO'd)", got)
+	}
+}
+
+func TestP2Slot_OnlyEnemyKnockedOut_StaysTheP2(t *testing.T) {
+	m := newTeamMatch(t, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, map[int]teamSlot{
+		0: {bodyProgram(), at(0, match.FacingRight)},
+		1: {bodyProgram(), at(100, match.FacingLeft)},
+	})
+	m.Runtimes[1].Context.StateNo = 5150
+	if got := p2Slot(&m.State, &m.Runtimes, 0); got != 1 {
+		t.Errorf("P2 of slot 0 = slot %d, want 1: a one-on-one fighter keeps its opponent after the KO", got)
+	}
+}
+
+// Teammates are skipped by the push unless one asks for it (char.go:3921,
+// 14570-14574): same-side fighters standing inside each other stay put.
+func TestTickTeams_TeammatesInsideEachOther_AreNotPushed(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(0, match.FacingRight)},
+		1: {bodyProgram(), at(400, match.FacingLeft)},
+		2: {bodyProgram(), at(10, match.FacingRight)},
+		3: {bodyProgram(), at(450, match.FacingLeft)},
+	})
+	res := tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	if x := res.State.Fighters[0].Position.X; x != 0 {
+		t.Errorf("slot 0 X = %v, want 0", x)
+	}
+	if x := res.State.Fighters[2].Position.X; x != 10 {
+		t.Errorf("slot 2 X = %v, want 10", x)
+	}
+}
+
+// Enemies push each other: the overlap of 12 splits in two 6, as in the
+// one-on-one push (TestPushFighters_OverlappingStandingFighters_SplitTheOverlap),
+// and the far partners are not touched.
+func TestTickTeams_OverlappingEnemies_ArePushedApart(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(0, match.FacingRight)},
+		1: {bodyProgram(), at(20, match.FacingLeft)},
+		2: {bodyProgram(), at(-400, match.FacingRight)},
+		3: {bodyProgram(), at(450, match.FacingLeft)},
+	})
+	res := tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	if x := res.State.Fighters[0].Position.X; x != -6 {
+		t.Errorf("slot 0 X = %v, want -6", x)
+	}
+	if x := res.State.Fighters[1].Position.X; x != 26 {
+		t.Errorf("slot 1 X = %v, want 26", x)
+	}
+}
+
+// wideHitProgram is hitProgram with a hit box reaching 60 units each way.
+func wideHitProgram(extra ...cns.Controller) FighterProgram {
+	prog := hitProgram(extra...)
+	prog.Animations = []air.Animation{{Number: 0, Frames: []air.Frame{{Time: 100, Clsn1: []air.ClsnBox{{Left: -60, Top: -50, Right: 60, Bottom: 0}}}}}}
+	return prog
+}
+
+// A HitDef lands on every enemy it touches and on no teammate: no friendly
+// fire by default (affectteam 1, char.go:1114-1116). The teammate stands in
+// reach, behind the attacker; the enemies are ahead, 10 apart.
+func TestTickTeams_HitDef_HitsEveryTouchingEnemyAndNoTeammate(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {wideHitProgram(), at(0, match.FacingRight)},
+		1: {hurtProgram(), at(40, match.FacingLeft)},
+		2: {hurtProgram(), at(-50, match.FacingRight)},
+		3: {hurtProgram(), at(50, match.FacingLeft)},
+	})
+	res := tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	want := map[int]int{0: 1000, 1: 970, 2: 1000, 3: 970}
+	for slot, health := range want {
+		if got := res.State.Fighters[slot].Health; got != health {
+			t.Errorf("slot %d health = %d, want %d", slot, got, health)
+		}
+	}
+}
+
+// A hit enemy becomes the attacker's target even when another enemy is its
+// P2: Target* controllers act on it (char.go:10387-10404).
+func TestTickTeams_TargetControllers_ActOnTheEnemyHitNotTheP2(t *testing.T) {
+	attacker := wideHitProgram(ctrl("TargetLifeAdd", "value", "-5"))
+	// Slot 1 is the nearer enemy (P2) but has no hurt box: only slot 3 is hit.
+	noBody := FighterProgram{States: idleStates()}
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {attacker, at(0, match.FacingRight)},
+		1: {noBody, at(10, match.FacingLeft)},
+		2: {bodyProgram(), at(-400, match.FacingRight)},
+		3: {hurtProgram(), at(50, match.FacingLeft)},
+	})
+	tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	// Tick 1: slot 3 takes the 30 of the hit and becomes the target. Tick 2:
+	// the controller's -5 reaches it before the hit of that tick (-30 again).
+	res := tickTeams(t, m, 2, &[match.MaxPlayers]input.TickInput{})
+	if got := res.State.Fighters[3].Health; got != 935 {
+		t.Errorf("slot 3 health = %d, want 935 (30, then -5 and 30)", got)
+	}
+	if got := res.State.Fighters[1].Health; got != 1000 {
+		t.Errorf("slot 1 health = %d, want 1000: the P2 is not the target", got)
+	}
+}
+
+func TestTickTeams_EveryFighterSeesTheSnapshotsOfAllPlayersBySlot(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(-300, match.FacingRight)},
+		1: {bodyProgram(), at(300, match.FacingLeft)},
+		2: {bodyProgram(), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	res := tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	for viewer := 0; viewer < 4; viewer++ {
+		players := m.Runtimes[viewer].Context.Players
+		if len(players) != match.MaxPlayers {
+			t.Fatalf("slot %d sees %d players, want %d", viewer, len(players), match.MaxPlayers)
+		}
+		for slot := 0; slot < match.MaxPlayers; slot++ {
+			if players[slot].Valid != (slot < 4) {
+				t.Errorf("slot %d sees player %d valid = %v, want %v", viewer, slot, players[slot].Valid, slot < 4)
+			}
+			if slot < 4 && players[slot].Position != res.State.Fighters[slot].Position {
+				t.Errorf("slot %d sees player %d at %v, want %v", viewer, slot, players[slot].Position, res.State.Fighters[slot].Position)
+			}
+		}
+	}
+}
+
+func TestTickTeams_SideWithoutFighter_ReturnsError(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(0, match.FacingRight)},
+		1: {bodyProgram(), at(100, match.FacingLeft)},
+		2: {bodyProgram(), at(-100, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	m.State.Present = 0b0101
+	if _, err := TickTeams(m, &[match.MaxPlayers]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: 1}); err == nil {
+		t.Fatal("TickTeams with one side empty returned no error")
+	}
+}
+
+func TestTickTeams_IdleTwoVersusTwo_AllocatesOnlyTheInputStepsOfItsFighters(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(-300, match.FacingRight)},
+		1: {bodyProgram(), at(300, match.FacingLeft)},
+		2: {bodyProgram(), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	in := &[match.MaxPlayers]input.TickInput{}
+	tick := 1
+	allocs := testing.AllocsPerRun(100, func() {
+		if _, err := TickTeams(m, in, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60}); err != nil {
+			t.Fatal(err)
+		}
+		tick++
+	})
+	t.Logf("idle 2v2 TickTeams: %v allocations per tick", allocs)
+	if allocs > 4 {
+		t.Errorf("idle 2v2 TickTeams allocates %v per tick, want at most 4 (input.Step's command progress slice, one per fighter)", allocs)
+	}
+}

@@ -112,28 +112,33 @@ func ApplyHits(
 		return state, combo, HitResult{}
 	}
 
+	healthAfter, newCombo, hit := ApplyHit(state.Fighter(defender).Health, hitDef, combo, tick, comboWindow)
+	state.Fighters[defender].Health = healthAfter
+	hit.Defender = defender
+	return state, newCombo, hit
+}
+
+// ApplyHit is ApplyHits for a defender known only by its health, whichever
+// slot it holds: the health after the hit (never below zero), the advanced
+// combo and the HitResult, whose Defender is left unset.
+func ApplyHit(health int, hitDef DamageParams, combo ComboState, tick, comboWindow int) (int, ComboState, HitResult) {
 	damage, guardDamage := Damages(hitDef)
 	if hitDef.Guarded {
 		damage = guardDamage
 	}
 
-	defenderState := state.Fighter(defender)
-	healthBefore := defenderState.Health
-	healthAfter := healthBefore - damage
+	healthAfter := health - damage
 	if healthAfter < 0 {
 		healthAfter = 0
 	}
-	defenderState.Health = healthAfter
-	state.Fighters[defender] = defenderState
 
 	newCombo := advanceCombo(combo, tick, comboWindow)
 
-	return state, newCombo, HitResult{
+	return healthAfter, newCombo, HitResult{
 		Hit:          true,
-		Defender:     defender,
 		Damage:       damage,
 		GuardDamage:  guardDamage,
-		HealthBefore: healthBefore,
+		HealthBefore: health,
 		HealthAfter:  healthAfter,
 		ComboCount:   newCombo.Count,
 	}

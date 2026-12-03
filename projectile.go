@@ -186,7 +186,7 @@ func tickProjectiles(rt *FighterRuntime) {
 // touching only: a defender is hit once a tick. The defender is knocked
 // away along the projectile's facing; the owner's contact counters are not
 // modelled (shortcut).
-func hitWithProjectiles(state *match.MatchState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, defFrameClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
+func hitWithProjectiles(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, defFrameClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
 	rt := &runtimes[attacker]
 	defender := &runtimes[defenderSlot].Context
 	anims := programs[attacker].animationTable()
@@ -237,7 +237,7 @@ func projectileHitPause(params combat.HitDefParams, guarded bool, mugenVersion [
 // fighter or its projectile) on the defender: guard or hit, damage, combo,
 // spark and sound. It reports the hit, whether it was guarded and the parsed
 // HitDef.
-func strike(state *match.MatchState, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, hitDef cns.Controller, from *evaluator.Context, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) (combat.HitResult, bool, combat.HitDefParams) {
+func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, hitDef cns.Controller, from *evaluator.Context, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) (combat.HitResult, bool, combat.HitDefParams) {
 	rt := &runtimes[attacker]
 	defender := &runtimes[defenderSlot].Context
 	params := combat.ParseHitDef(hitDef.Parameters)
@@ -254,20 +254,14 @@ func strike(state *match.MatchState, runtimes *[match.MaxPlayers]FighterRuntime,
 	_, guardDamage := combat.Damages(damage)
 	damage.Guarded = guards(from, defender, params, guardDamage)
 	lifeBefore := state.Fighters[defenderSlot].Health
-	// shortcut: combat.ApplyHits names the fighters by match.Side, so a slot
-	// past the first two cannot be struck yet; it takes slots when teams land.
-	contact := []hitdetect.HitEvent{{Attacker: match.Side(attacker), Defender: match.Side(defenderSlot)}}
-	newState, newCombo, hit := combat.ApplyHits(*state, contact, match.Side(attacker), damage, rt.Combo, cfg.Tick, cfg.ComboWindow)
-	if damage.Guarded && hit.Hit {
-		newState.Fighters[defenderSlot].Health = lifeBefore - guardChip(guardDamage, lifeBefore, params)
+	life, newCombo, hit := combat.ApplyHit(lifeBefore, damage, rt.Combo, cfg.Tick, cfg.ComboWindow)
+	if damage.Guarded {
+		life = lifeBefore - guardChip(guardDamage, lifeBefore, params)
 	}
-	*state = newState
-	defender.Health = state.Fighters[defenderSlot].Health
+	state.Fighters[defenderSlot].Health = life
+	defender.Health = life
 	if !damage.Guarded {
 		rt.Combo = newCombo
-	}
-	if !hit.Hit {
-		return hit, damage.Guarded, params
 	}
 	rt.Context.Events = append(rt.Context.Events, hitSpark(from, defender, hitDef.Parameters, damage.Guarded))
 	key := "hitsound"

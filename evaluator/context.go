@@ -314,6 +314,11 @@ type Context struct {
 	// began, set by Tick before the fighter acts: the opponent triggers and
 	// the redirections to it read it. See Opponent.
 	P2 Opponent
+	// Players is every player of a team match as it stands, indexed by slot
+	// (Valid is false for an empty one), set before each fighter acts. It is
+	// empty in a one-on-one match, where P2 is the only other player. It
+	// shares the buffer the tick reuses: read it before the next tick.
+	Players []Opponent
 	// MoveContactTime is Ikemen GO's |mctime|: 0 until this fighter's HitDef
 	// lands, then 1 from the tick it lands, growing by one after each unfrozen
 	// tick and reset when a state is entered (unless its StateDef says

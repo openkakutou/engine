@@ -17,7 +17,7 @@ import (
 // states; the ReversalDef is spent.
 // shortcut: reversal against helpers and projectiles, and the HitDef
 // priority rules, are not modelled.
-func reverse(state *match.MatchState, frames *[match.MaxPlayers]air.Frame, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, reverser, attacker int, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
+func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, reverser, attacker int, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
 	rt := &runtimes[reverser]
 	att := &runtimes[attacker]
 	rev := &rt.Context
@@ -33,6 +33,7 @@ func reverse(state *match.MatchState, frames *[match.MaxPlayers]air.Frame, progr
 	att.HitDefHit = true
 	att.Context.MoveReversedTime = 1
 	rev.HasTarget = true
+	rt.targetSlot = attacker
 	rt.HitPause = params.PauseTime[0]
 	att.HitPause = params.PauseTime[1]
 	rev.Events = append(rev.Events, hitSpark(rev, &att.Context, hitDef.Parameters, false))
