@@ -475,166 +475,205 @@ func Tick(
 	inputs [2]input.TickInput,
 	cfg TickConfig,
 ) (TickResult, error) {
+	// The two fighters are slots 0 and 1 of the per-tick core.
+	var slotPrograms [match.MaxPlayers]FighterProgram
+	var slotRuntimes [match.MaxPlayers]FighterRuntime
+	var slotInputs [match.MaxPlayers]input.TickInput
+	for i := range programs {
+		slotPrograms[i], slotRuntimes[i], slotInputs[i] = programs[i], runtimes[i], inputs[i]
+	}
+	out, err := tickSlots(state, 2, &slotPrograms, &slotRuntimes, &slotInputs, cfg)
+	if err != nil {
+		return TickResult{}, err
+	}
+	result := TickResult{State: out.State, Round: out.Round}
+	for i := range result.Fighters {
+		rt := &slotRuntimes[i]
+		result.Fighters[i] = *rt
+		result.Sounds[i] = out.Sounds[i]
+		result.Events[i] = rt.Context.Events
+		result.Projectiles[i] = rt.Projectiles
+		result.Helpers[i] = rt.Helpers
+		result.Explods[i] = rt.Explods
+		result.Warnings[i] = out.Warnings[i]
+		result.Unsupported[i] = nilIfEmpty(rt.Unsupported)
+		result.SkippedCalls[i] = nilIfEmpty(rt.SkippedCalls)
+	}
+	return result, nil
+}
+
+// slotsTick is what tickSlots reports besides the runtimes it updates in
+// place: the match state, the round's outcome and each slot's sounds and
+// warnings of the tick.
+type slotsTick struct {
+	State    match.MatchState
+	Round    round.RoundResult
+	Sounds   [match.MaxPlayers][]evaluator.SoundEvent
+	Warnings [match.MaxPlayers][]string
+}
+
+// p2Of is the fighter slot's P2. Ikemen GO's is the nearest enemy; with two
+// slots it is the other one.
+func p2Of(slot int) int { return slot ^ 1 }
+
+// tickSlots is the per-tick core: it advances the n first slots of the table
+// (slot i is player number i+1, side match.SideOfSlot(i)) by one tick, with
+// the runtimes updated in place. Tick runs it with n = 2.
+func tickSlots(
+	state match.MatchState,
+	n int,
+	programs *[match.MaxPlayers]FighterProgram,
+	runtimes *[match.MaxPlayers]FighterRuntime,
+	inputs *[match.MaxPlayers]input.TickInput,
+	cfg TickConfig,
+) (slotsTick, error) {
 	// Ikemen GO runs the fighters one after the other (char.go:14066-14090),
 	// each acting then moving (actionRun, char.go:12583): the first sees the
 	// second as the previous tick left it, the second sees the first after
 	// its controllers and its movement; collision detection comes after both
 	// (system.go:2734). See decisions 027 and 029.
-	setRoundProgress(&runtimes[match.SideP1].Context, cfg.Round)
-	setRoundProgress(&runtimes[match.SideP2].Context, cfg.Round)
-	runtimes[match.SideP1].Context.NumProjectiles = len(runtimes[match.SideP1].Projectiles)
-	runtimes[match.SideP2].Context.NumProjectiles = len(runtimes[match.SideP2].Projectiles)
-	runtimes[match.SideP1].Context.ProjectileIDs = projectileIDs(runtimes[match.SideP1].Projectiles)
-	runtimes[match.SideP2].Context.ProjectileIDs = projectileIDs(runtimes[match.SideP2].Projectiles)
-	p2Seen := snapshotOf(state.Fighter(match.SideP2), &runtimes[match.SideP2].Context)
+	for i := 0; i < n; i++ {
+		setRoundProgress(&runtimes[i].Context, cfg.Round)
+		runtimes[i].Context.NumProjectiles = len(runtimes[i].Projectiles)
+		runtimes[i].Context.ProjectileIDs = projectileIDs(runtimes[i].Projectiles)
+	}
 	screen := screenEdges(cfg)
 	paused := state.PauseTime > 0 || state.SuperTime > 0
-	p1Out, err := tickOrFreeze(&state, fighterPrograms{programs[match.SideP1], programs[match.SideP2]}, runtimes[match.SideP1], state.Fighter(match.SideP1), p2Seen, inputs[match.SideP1], cfg.Tick, cfg.Bounds, screen, state.Round, state.RandSeed)
-	if err != nil {
-		return TickResult{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideP1, err)
-	}
-	// Both fighters draw Random from one sequence, P1 first, as Ikemen GO's
-	// single seed is advanced in player order; the seed rides in match state.
-	state.RandSeed = p1Out.Runtime.Context.RandSeed
-	// P1's Target* controllers act on P2 before P2's tick.
-	runtimes[match.SideP2].Context.FighterState = state.Fighters[match.SideP2]
-	if err := applyTargetOps(&p1Out.Runtime.Context, &runtimes[match.SideP2].Context, programs[match.SideP1]); err != nil {
-		return TickResult{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideP1, err)
-	}
-	state.Fighters[match.SideP2] = runtimes[match.SideP2].Context.FighterState
-	// What the controllers did to position, velocity, facing, health and
-	// power is the fighter's new match state: hit detection below and the
-	// next fighter's tick see it, as in Ikemen GO where a controller's
-	// effect is immediate.
-	state.Fighters[match.SideP1] = p1Out.Runtime.Context.FighterState
-	p1Seen := snapshotOf(state.Fighter(match.SideP1), &p1Out.Runtime.Context)
-	p2Out, err := tickOrFreeze(&state, fighterPrograms{programs[match.SideP2], programs[match.SideP1]}, runtimes[match.SideP2], state.Fighter(match.SideP2), p1Seen, inputs[match.SideP2], cfg.Tick, cfg.Bounds, screen, state.Round, state.RandSeed)
-	if err != nil {
-		return TickResult{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideP2, err)
+	var outs [match.MaxPlayers]fighterTickOutput
+	for i := 0; i < n; i++ {
+		p2 := p2Of(i)
+		seen := snapshotOf(state.Fighters[p2], &runtimes[p2].Context)
+		out, err := tickOrFreeze(&state, fighterPrograms{programs[i], programs[p2]}, runtimes[i], state.Fighters[i], seen, inputs[i], cfg.Tick, cfg.Bounds, screen, state.Round, state.RandSeed)
+		if err != nil {
+			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
+		}
+		// Every fighter draws Random from one sequence, P1 first, as Ikemen
+		// GO's single seed is advanced in player order; the seed rides in
+		// match state.
+		state.RandSeed = out.Runtime.Context.RandSeed
+		outs[i] = out
+		runtimes[i] = out.Runtime
+		// The fighter's Target* controllers act on its P2, before P2's tick
+		// when P2 comes later.
+		runtimes[p2].Context.FighterState = state.Fighters[p2]
+		if err := applyTargetOps(&runtimes[i].Context, &runtimes[p2].Context, programs[i]); err != nil {
+			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
+		}
+		state.Fighters[p2] = runtimes[p2].Context.FighterState
+		// What the controllers did to position, velocity, facing, health and
+		// power is the fighter's new match state: hit detection below and the
+		// next fighter's tick see it, as in Ikemen GO where a controller's
+		// effect is immediate. BindToTarget moves the fighter itself.
+		state.Fighters[i] = runtimes[i].Context.FighterState
 	}
 
-	state.RandSeed = p2Out.Runtime.Context.RandSeed
-	state.Fighters[match.SideP2] = p2Out.Runtime.Context.FighterState
-	// P2's Target* controllers act on P1, which has ticked.
-	if err := applyTargetOps(&p2Out.Runtime.Context, &p1Out.Runtime.Context, programs[match.SideP2]); err != nil {
-		return TickResult{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideP2, err)
+	// Helpers and explods see their player's P2 after every target op, both
+	// sides at the same instant.
+	var seen [match.MaxPlayers]evaluator.Opponent
+	for i := 0; i < n; i++ {
+		seen[i] = snapshotOf(state.Fighters[i], &runtimes[i].Context)
 	}
-	state.Fighters[match.SideP1] = p1Out.Runtime.Context.FighterState
-	// BindToTarget moves P2 itself.
-	state.Fighters[match.SideP2] = p2Out.Runtime.Context.FighterState
-	// P2's helpers and explods see P1 after P2's Target* moved it, as P1's
-	// see P2 after its tick: both sides at the same instant.
-	p1Seen = snapshotOf(state.Fighter(match.SideP1), &p1Out.Runtime.Context)
-
 	// The runtimes handed in stay as they were: the helpers and projectiles
 	// change in fresh slices (nil stays nil, so a tick without any allocates
 	// nothing).
-	p1Out.Runtime.Helpers = slices.Clone(p1Out.Runtime.Helpers)
-	p2Out.Runtime.Helpers = slices.Clone(p2Out.Runtime.Helpers)
-	p1Out.Runtime.Projectiles = slices.Clone(p1Out.Runtime.Projectiles)
-	p2Out.Runtime.Projectiles = slices.Clone(p2Out.Runtime.Projectiles)
-	p1Out.Runtime.Explods = slices.Clone(p1Out.Runtime.Explods)
-	p2Out.Runtime.Explods = slices.Clone(p2Out.Runtime.Explods)
-	// Helpers act after both players, P1's first (charList creation order).
-	p2Seen = snapshotOf(state.Fighter(match.SideP2), &p2Out.Runtime.Context)
-	p1Helpers, err := tickHelpers(&state, &p1Out.Runtime, programs[match.SideP1], p2Seen, inputs[match.SideP1], cfg, screen, state.Round, &state.RandSeed)
-	if err != nil {
-		return TickResult{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideP1, err)
+	for i := 0; i < n; i++ {
+		runtimes[i].Helpers = slices.Clone(runtimes[i].Helpers)
+		runtimes[i].Projectiles = slices.Clone(runtimes[i].Projectiles)
+		runtimes[i].Explods = slices.Clone(runtimes[i].Explods)
 	}
-	p2Helpers, err := tickHelpers(&state, &p2Out.Runtime, programs[match.SideP2], p1Seen, inputs[match.SideP2], cfg, screen, state.Round, &state.RandSeed)
-	if err != nil {
-		return TickResult{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideP2, err)
+	// Helpers act after both players, P1's first (charList creation order).
+	var helpers [match.MaxPlayers]helperTick
+	for i := 0; i < n; i++ {
+		var err error
+		helpers[i], err = tickHelpers(&state, &runtimes[i], programs[i], seen[p2Of(i)], inputs[i], cfg, screen, state.Round, &state.RandSeed)
+		if err != nil {
+			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
+		}
 	}
 	// Then the explods: the live ones update, the new ones appear.
-	tickExplods(&p1Out.Runtime, programs[match.SideP1], p2Seen, screen, paused)
-	tickExplods(&p2Out.Runtime, programs[match.SideP2], p1Seen, screen, paused)
+	for i := 0; i < n; i++ {
+		tickExplods(&runtimes[i], programs[i], seen[p2Of(i)], screen, paused)
+	}
 
-	var frames [2]air.Frame
-	frames[match.SideP1] = p1Out.Frame
-	frames[match.SideP2] = p2Out.Frame
+	var frames [match.MaxPlayers]air.Frame
+	for i := 0; i < n; i++ {
+		frames[i] = outs[i].Frame
+	}
 	// Ikemen GO pushes the fighters apart before hit detection, in
 	// collisionDetection (char.go:14954-14960). See decision 031.
-	pushFighters(&p1Out.Runtime.Context, &p2Out.Runtime.Context, frames, cfg.Bounds)
-	if cfg.Screen[0] < cfg.Screen[1] {
-		screenBound(&p1Out.Runtime.Context, cfg.Screen)
-		screenBound(&p2Out.Runtime.Context, cfg.Screen)
+	for a := 0; a < n; a++ {
+		for b := a + 1; b < n; b++ {
+			if match.SideOfSlot(a) != match.SideOfSlot(b) {
+				pushFighters(&runtimes[a].Context, &runtimes[b].Context, [2]air.Frame{frames[a], frames[b]}, cfg.Bounds)
+			}
+		}
 	}
-	state.Fighters[match.SideP1].Position = p1Out.Runtime.Context.Position
-	state.Fighters[match.SideP2].Position = p2Out.Runtime.Context.Position
-	events := hitdetect.Detect(&state, frames)
-	events = hittableEvents(events, [2]*evaluator.Context{&p1Out.Runtime.Context, &p2Out.Runtime.Context})
+	if cfg.Screen[0] < cfg.Screen[1] {
+		for i := 0; i < n; i++ {
+			screenBound(&runtimes[i].Context, cfg.Screen)
+		}
+	}
+	for i := 0; i < n; i++ {
+		state.Fighters[i].Position = runtimes[i].Context.Position
+	}
+	touching := contacts(&state, n, &frames, runtimes)
 
-	var runtimesOut [2]FighterRuntime
-	runtimesOut[match.SideP1] = p1Out.Runtime
-	runtimesOut[match.SideP2] = p2Out.Runtime
-
-	armHitDef(&runtimesOut[match.SideP1], p1Out)
-	armHitDef(&runtimesOut[match.SideP2], p2Out)
-	// Projectiles spawned by this tick's controllers join the live ones, which
-	// all move before collisions (Ikemen GO charUpdate, system.go:2715-2718).
-	spawnProjectiles(&runtimesOut[match.SideP1].Context, &runtimesOut[match.SideP1])
-	spawnProjectiles(&runtimesOut[match.SideP2].Context, &runtimesOut[match.SideP2])
+	for i := 0; i < n; i++ {
+		armHitDef(&runtimes[i], outs[i])
+		// Projectiles spawned by this tick's controllers join the live ones,
+		// which all move before collisions (Ikemen GO charUpdate,
+		// system.go:2715-2718).
+		spawnProjectiles(&runtimes[i].Context, &runtimes[i])
+	}
 	// Projectiles stand still through a pause.
 	if !paused {
-		updateProjectiles(&runtimesOut[match.SideP1], programs[match.SideP1], screen, cfg)
-		updateProjectiles(&runtimesOut[match.SideP2], programs[match.SideP2], screen, cfg)
+		for i := 0; i < n; i++ {
+			updateProjectiles(&runtimes[i], programs[i], screen, cfg)
+		}
 	}
-	var hitSounds [2][]evaluator.SoundEvent
+	var hitSounds [match.MaxPlayers][]evaluator.SoundEvent
 	// A ReversalDef beats the HitDef it reverses (char.go:11226-11240).
-	if err := reverse(&state, frames, &programs, &runtimesOut, match.SideP1, cfg, &hitSounds); err != nil {
-		return TickResult{}, err
-	}
-	if err := reverse(&state, frames, &programs, &runtimesOut, match.SideP2, cfg, &hitSounds); err != nil {
-		return TickResult{}, err
-	}
-	if err := landHit(&state, events, &programs, &runtimesOut, match.SideP1, cfg, &hitSounds); err != nil {
-		return TickResult{}, err
-	}
-	if err := landHit(&state, events, &programs, &runtimesOut, match.SideP2, cfg, &hitSounds); err != nil {
-		return TickResult{}, err
-	}
-	if !paused {
-		tradeProjectiles(&programs, &runtimesOut, cfg.Tick)
-		if err := hitWithProjectiles(&state, &programs, &runtimesOut, match.SideP1, frames[match.SideP2].Clsn2, cfg, &hitSounds); err != nil {
-			return TickResult{}, err
-		}
-		if err := hitWithProjectiles(&state, &programs, &runtimesOut, match.SideP2, frames[match.SideP1].Clsn2, cfg, &hitSounds); err != nil {
-			return TickResult{}, err
+	for a := 0; a < n; a++ {
+		if err := reverse(&state, &frames, programs, runtimes, a, p2Of(a), cfg, &hitSounds); err != nil {
+			return slotsTick{}, err
 		}
 	}
-	if err := hitWithHelpers(&state, &programs, &runtimesOut, match.SideP1, frames[match.SideP2].Clsn2, cfg, &hitSounds); err != nil {
-		return TickResult{}, err
-	}
-	if err := hitWithHelpers(&state, &programs, &runtimesOut, match.SideP2, frames[match.SideP1].Clsn2, cfg, &hitSounds); err != nil {
-		return TickResult{}, err
+	for a := 0; a < n; a++ {
+		if err := landHit(&state, touching, programs, runtimes, a, p2Of(a), cfg, &hitSounds); err != nil {
+			return slotsTick{}, err
+		}
 	}
 	if !paused {
-		tickProjectiles(&runtimesOut[match.SideP1])
-		tickProjectiles(&runtimesOut[match.SideP2])
+		tradeProjectiles(programs, runtimes, 0, 1, cfg.Tick)
+		for a := 0; a < n; a++ {
+			d := p2Of(a)
+			if err := hitWithProjectiles(&state, programs, runtimes, a, d, frames[d].Clsn2, cfg, &hitSounds); err != nil {
+				return slotsTick{}, err
+			}
+		}
+	}
+	for a := 0; a < n; a++ {
+		d := p2Of(a)
+		if err := hitWithHelpers(&state, programs, runtimes, a, d, frames[d].Clsn2, cfg, &hitSounds); err != nil {
+			return slotsTick{}, err
+		}
+	}
+	if !paused {
+		for i := 0; i < n; i++ {
+			tickProjectiles(&runtimes[i])
+		}
 	}
 
 	// What the hit phase did on the runtime contexts (get-hit or custom
 	// state, p1facing/p2facing, the entered state's facep2 and velset, a
 	// PowerAdd) is the fighters' new match state; strike kept each context's
 	// Health equal to the state's.
-	state.Fighters[match.SideP1] = runtimesOut[match.SideP1].Context.FighterState
-	state.Fighters[match.SideP2] = runtimesOut[match.SideP2].Context.FighterState
-
-	var sounds [2][]evaluator.SoundEvent
-	sounds[match.SideP1] = append(append(p1Out.Sounds, p1Helpers.sounds...), hitSounds[match.SideP1]...)
-	sounds[match.SideP2] = append(append(p2Out.Sounds, p2Helpers.sounds...), hitSounds[match.SideP2]...)
-
-	var warnings [2][]string
-	warnings[match.SideP1] = append(p1Out.Warnings, p1Helpers.warnings...)
-	warnings[match.SideP2] = append(p2Out.Warnings, p2Helpers.warnings...)
-
-	var unsupported [2][]string
-	unsupported[match.SideP1] = nilIfEmpty(p1Out.Runtime.Unsupported)
-	unsupported[match.SideP2] = nilIfEmpty(p2Out.Runtime.Unsupported)
-
-	var skippedCalls [2][]string
-	skippedCalls[match.SideP1] = nilIfEmpty(p1Out.Runtime.SkippedCalls)
-	skippedCalls[match.SideP2] = nilIfEmpty(p2Out.Runtime.SkippedCalls)
+	var result slotsTick
+	for i := 0; i < n; i++ {
+		state.Fighters[i] = runtimes[i].Context.FighterState
+		result.Sounds[i] = append(append(outs[i].Sounds, helpers[i].sounds...), hitSounds[i]...)
+		result.Warnings[i] = append(outs[i].Warnings, helpers[i].warnings...)
+	}
 
 	// A RoundTimer of 0 at the start of a tick is an untimed round
 	// (MUGEN/Ikemen's "unlimited time" convention): it neither counts down
@@ -648,8 +687,9 @@ func Tick(
 	case state.PauseTime > 0:
 		state.PauseTime--
 	}
-	startPause(&state, &runtimesOut[match.SideP1], &runtimesOut[match.SideP2].Context)
-	startPause(&state, &runtimesOut[match.SideP2], &runtimesOut[match.SideP1].Context)
+	for i := 0; i < n; i++ {
+		startPause(&state, runtimes, i, p2Of(i))
+	}
 
 	// Only the fight (RoundState 2) counts the time and decides the round.
 	fighting := cfg.Round == nil || cfg.Round.State == 2
@@ -658,27 +698,34 @@ func Tick(
 		state.RoundTimer--
 	}
 
-	var result round.RoundResult
 	if fighting {
-		result = round.CheckOutcome(&state)
+		result.Round = round.CheckOutcome(&state)
 	}
-	if untimed && (result.Outcome == round.OutcomeTimeout || result.Outcome == round.OutcomeTimeoutDraw) {
-		result = round.RoundResult{}
+	if untimed && (result.Round.Outcome == round.OutcomeTimeout || result.Round.Outcome == round.OutcomeTimeoutDraw) {
+		result.Round = round.RoundResult{}
 	}
+	result.State = state
+	return result, nil
+}
 
-	return TickResult{
-		State:        state,
-		Fighters:     runtimesOut,
-		Round:        result,
-		Sounds:       sounds,
-		Events:       [2][]evaluator.ControllerEvent{runtimesOut[match.SideP1].Context.Events, runtimesOut[match.SideP2].Context.Events},
-		Projectiles:  [2][]Projectile{runtimesOut[match.SideP1].Projectiles, runtimesOut[match.SideP2].Projectiles},
-		Helpers:      [2][]Helper{runtimesOut[match.SideP1].Helpers, runtimesOut[match.SideP2].Helpers},
-		Explods:      [2][]Explod{runtimesOut[match.SideP1].Explods, runtimesOut[match.SideP2].Explods},
-		Warnings:     warnings,
-		Unsupported:  unsupported,
-		SkippedCalls: skippedCalls,
-	}, nil
+// contacts reports, per attacker slot, the defender slots (one bit each)
+// whose hurt boxes the attacker's hit boxes touch this tick and whose HitBy
+// slots let the attacker's HitDef through (Ikemen GO checkHitByAllSlots,
+// char.go:10997-11042, in hit detection). Only enemies are paired.
+func contacts(state *match.MatchState, n int, frames *[match.MaxPlayers]air.Frame, runtimes *[match.MaxPlayers]FighterRuntime) [match.MaxPlayers]uint8 {
+	var touching [match.MaxPlayers]uint8
+	for a := 0; a < n; a++ {
+		for d := 0; d < n; d++ {
+			if match.SideOfSlot(a) == match.SideOfSlot(d) {
+				continue
+			}
+			events := hitdetect.DetectPair(nil, state.Fighters[a], state.Fighters[d], frames[a], frames[d])
+			if len(events) > 0 && evaluator.HittableBy(runtimes[d].Context.HitBy, runtimes[a].Context.HitDefAttr) {
+				touching[a] |= 1 << d
+			}
+		}
+	}
+	return touching
 }
 
 // ranRuntime is the runtime after an unfrozen tick: the one that came in
@@ -714,9 +761,8 @@ func (p fighterPrograms) anims(ctx *evaluator.Context) FighterProgram {
 }
 
 // fighterTickOutput is tickFighter's result -- kept as a plain returned
-// struct (not a shared mutable field) so the two calls Tick makes (one per
-// side, explicitly unrolled rather than looped, per this item's own
-// allocation-discipline ADR) stay independent.
+// struct (not a shared mutable field) so the calls tickSlots makes (one per
+// slot) stay independent.
 type fighterTickOutput struct {
 	Runtime   FighterRuntime
 	Frame     air.Frame
@@ -819,30 +865,21 @@ func riseFromLyingDown(ctx *evaluator.Context, prog FighterProgram, runs *stateR
 	return nil
 }
 
-// landHit lands attacker's armed HitDef on a contact this tick: the defender
-// guards it when it can (guards), taking the guard damage and the guard
-// reaction, else it takes the hit.
-func landHit(state *match.MatchState, events []hitdetect.HitEvent, programs *[2]FighterProgram, runtimes *[2]FighterRuntime, attacker match.Side, cfg TickConfig, hitSounds *[2][]evaluator.SoundEvent) error {
+// landHit lands attacker's armed HitDef on defender when their boxes touch
+// this tick (touching, see contacts): the defender guards it when it can
+// (guards), taking the guard damage and the guard reaction, else it takes the
+// hit.
+func landHit(state *match.MatchState, touching [match.MaxPlayers]uint8, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defender int, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
 	rt := &runtimes[attacker]
-	if !hitDefReady(rt) || !touches(events, attacker) {
+	if !hitDefReady(rt) || touching[attacker]&(1<<defender) == 0 {
 		return nil
 	}
-	hit, guarded, params := strike(state, runtimes, attacker, rt.HitDef, &rt.Context, cfg, hitSounds)
+	hit, guarded, params := strike(state, runtimes, attacker, defender, rt.HitDef, &rt.Context, cfg, hitSounds)
 	rt.HitDefHit = hit.Hit
-	if err := applyHitReaction(programs, runtimes, striker{side: attacker, rt: rt}, params, hit, guarded); err != nil {
-		return fmt.Errorf("engine: Tick: side %v: %w", attacker, err)
+	if err := applyHitReaction(programs, runtimes, striker{slot: attacker, rt: rt}, defender, params, hit, guarded); err != nil {
+		return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(attacker), err)
 	}
 	return nil
-}
-
-// touches reports a contact of attacker's hit boxes this tick.
-func touches(events []hitdetect.HitEvent, attacker match.Side) bool {
-	for _, e := range events {
-		if e.Attacker == attacker {
-			return true
-		}
-	}
-	return false
 }
 
 // hitSound is a HitDef's hitsound or guardsound, char.go:12100-12130: none
@@ -969,19 +1006,6 @@ func countDownHitBy(ctx *evaluator.Context) {
 			ctx.HitBy[i] = evaluator.HitBySlot{}
 		}
 	}
-}
-
-// hittableEvents drops, in place, the contacts whose defender's HitBy slots
-// reject the attacker's HitDef (Ikemen GO checkHitByAllSlots, char.go:
-// 10997-11042, in hit detection).
-func hittableEvents(events []hitdetect.HitEvent, ctx [2]*evaluator.Context) []hitdetect.HitEvent {
-	kept := events[:0]
-	for _, e := range events {
-		if evaluator.HittableBy(ctx[e.Defender].HitBy, ctx[e.Attacker].HitDefAttr) {
-			kept = append(kept, e)
-		}
-	}
-	return kept
 }
 
 // screenBound keeps a fighter between the screen edges unless a ScreenBound
@@ -1799,7 +1823,7 @@ func fallDefenceStep(ctx *evaluator.Context) float64 {
 // char.go:11414): the player or the helper whose HitDef hit, or the owner
 // of the projectile that hit.
 type striker struct {
-	side match.Side
+	slot int
 	rt   *FighterRuntime
 	// projectile is the projectile that hit, nil for a HitDef.
 	projectile *Projectile
@@ -1827,7 +1851,7 @@ func (s striker) knockbackFacing() match.Facing {
 // keeps its current state (the freeze and variables still apply), no
 // error. It returns the error of a get-hit header expression the defender's
 // state entry could not evaluate. See .vibe/decisions/018.
-func applyHitReaction(programs *[2]FighterProgram, runtimes *[2]FighterRuntime, by striker, params combat.HitDefParams, hit combat.HitResult, guarded bool) error {
+func applyHitReaction(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, by striker, defenderSlot int, params combat.HitDefParams, hit combat.HitResult, guarded bool) error {
 	if !hit.Hit {
 		return nil
 	}
@@ -1845,7 +1869,7 @@ func applyHitReaction(programs *[2]FighterProgram, runtimes *[2]FighterRuntime, 
 		}
 	}
 
-	ctx := &runtimes[hit.Defender].Context
+	ctx := &runtimes[defenderSlot].Context
 	// The defender's hits taken in the combo, counted while it stays hit,
 	// and the damage of this one (ghv.hitcount, ghv.damage).
 	hitCount := 1
@@ -1857,7 +1881,7 @@ func applyHitReaction(programs *[2]FighterProgram, runtimes *[2]FighterRuntime, 
 		ctx.GetHit.Damage = hit.HealthBefore - hit.HealthAfter
 		ctx.GetHit.Attr = params.Attr
 	}()
-	defender := programs[hit.Defender]
+	defender := programs[defenderSlot]
 	if guarded {
 		if by.projectile == nil {
 			by.rt.HitPause = params.GuardPauseTime[0]
@@ -1880,7 +1904,7 @@ func applyHitReaction(programs *[2]FighterProgram, runtimes *[2]FighterRuntime, 
 		attackerCtx.Facing = attackerCtx.Facing.Opposite()
 	}
 	if params.P1StateNo >= 0 {
-		pendStateChange(programs[by.side], attackerCtx, params.P1StateNo)
+		pendStateChange(programs[by.slot], attackerCtx, params.P1StateNo)
 	}
 
 	hitTime := params.GroundHitTime
@@ -1908,12 +1932,12 @@ func applyHitReaction(programs *[2]FighterProgram, runtimes *[2]FighterRuntime, 
 		if o.KeepState || o.StateNo < 0 {
 			return nil
 		}
-		return defender.selfState(&runtimes[hit.Defender], o.StateNo)
+		return defender.selfState(&runtimes[defenderSlot], o.StateNo)
 	}
 	// p2stateno sends the defender into the attacker's state of that number
 	// instead of its get-hit state: a custom state (char.go:13176-13197).
 	if params.P2StateNo >= 0 {
-		if def, ok := programs[by.side].stateHeader(params.P2StateNo); ok {
+		if def, ok := programs[by.slot].stateHeader(params.P2StateNo); ok {
 			ctx.PrevStateNo, ctx.StateNo = ctx.StateNo, params.P2StateNo
 			ctx.InOpponentStates = true
 			ctx.Ctrl = false

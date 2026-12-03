@@ -25,6 +25,15 @@ const (
 	SideP2
 )
 
+// MaxPlayers is the number of player slots a match can hold: Ikemen GO's
+// MaxSimul*2 (src/system.go:31-33). Slot i is player number i+1; its side is
+// SideOfSlot(i).
+const MaxPlayers = 8
+
+// SideOfSlot is the side of player slot i: even slots are P1's team, odd ones
+// P2's (Ikemen GO's teamside, player number i+1 with i&1).
+func SideOfSlot(i int) Side { return Side(i & 1) }
+
 // numSides is the number of fighters a MatchState always holds. A fighting
 // match is inherently two-sided; this is not expected to change.
 const numSides = 2

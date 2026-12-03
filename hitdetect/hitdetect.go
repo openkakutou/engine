@@ -47,30 +47,30 @@ type HitEvent struct {
 // contributes no events for that side -- there is no error path here, only
 // geometry over whatever boxes each frame actually has.
 func Detect(state *match.MatchState, frames [2]air.Frame) []HitEvent {
+	p1, p2 := state.Fighter(match.SideP1), state.Fighter(match.SideP2)
 	var events []HitEvent
-	events = detectDirection(events, state, frames, match.SideP1, match.SideP2)
-	events = detectDirection(events, state, frames, match.SideP2, match.SideP1)
+	events = DetectPair(events, p1, p2, frames[match.SideP1], frames[match.SideP2])
+	events = DetectPair(events, p2, p1, frames[match.SideP2], frames[match.SideP1])
 	return events
 }
 
-// detectDirection appends to events every HitEvent found between
-// attacker's Clsn1 boxes and defender's Clsn2 boxes, and returns the
-// (possibly still-nil) result -- so a tick with no overlaps anywhere never
-// allocates.
-func detectDirection(events []HitEvent, state *match.MatchState, frames [2]air.Frame, attacker, defender match.Side) []HitEvent {
-	attackerState := state.Fighter(attacker)
-	defenderState := state.Fighter(defender)
+// DetectPair appends to events every HitEvent found between attacker's
+// Clsn1 boxes (on attackerFrame) and defender's Clsn2 boxes (on
+// defenderFrame), and returns the (possibly still-nil) result -- so a tick
+// with no overlaps anywhere never allocates. The events name the fighters by
+// their own Side. It is Detect's one direction, for a caller that pairs
+// fighters itself.
+func DetectPair(events []HitEvent, attacker, defender match.FighterState, attackerFrame, defenderFrame air.Frame) []HitEvent {
+	for _, hitBox := range attackerFrame.Clsn1 {
+		aMinX, aMinY, aMaxX, aMaxY := WorldBox(attacker.Position, attacker.Facing, hitBox)
 
-	for _, hitBox := range frames[attacker].Clsn1 {
-		aMinX, aMinY, aMaxX, aMaxY := WorldBox(attackerState.Position, attackerState.Facing, hitBox)
-
-		for _, hurtBox := range frames[defender].Clsn2 {
-			dMinX, dMinY, dMaxX, dMaxY := WorldBox(defenderState.Position, defenderState.Facing, hurtBox)
+		for _, hurtBox := range defenderFrame.Clsn2 {
+			dMinX, dMinY, dMaxX, dMaxY := WorldBox(defender.Position, defender.Facing, hurtBox)
 
 			if overlaps(aMinX, aMinY, aMaxX, aMaxY, dMinX, dMinY, dMaxX, dMaxY) {
 				events = append(events, HitEvent{
-					Attacker:    attacker,
-					Defender:    defender,
+					Attacker:    attacker.Side,
+					Defender:    defender.Side,
 					AttackerBox: hitBox,
 					DefenderBox: hurtBox,
 				})

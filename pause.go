@@ -53,7 +53,9 @@ var unhittableAttr, _ = evaluator.ParseAttr("SCA, AA, AT, AP", false)
 // through the pause), its unhittable time and its p2defmul, which raises
 // the defence of an opponent already being hit (char.go:9430-9440,
 // 12987-12995, issue 3814).
-func startPause(state *match.MatchState, rt *FighterRuntime, opponent *evaluator.Context) {
+func startPause(state *match.MatchState, runtimes *[match.MaxPlayers]FighterRuntime, slot, opponentSlot int) {
+	rt := &runtimes[slot]
+	opponent := &runtimes[opponentSlot].Context
 	r := rt.Context.Pause
 	rt.Context.Pause = evaluator.PauseRequest{}
 	if !r.Set {
@@ -66,7 +68,7 @@ func startPause(state *match.MatchState, rt *FighterRuntime, opponent *evaluator
 	state.SuperTime, state.SuperDarken, rt.SuperMoveTime = r.Time, r.Darken, r.MoveTime
 	c := &rt.Context
 	c.Power = min(max(c.Power+r.PowerAdd, 0), c.PowerMax())
-	state.Fighters[c.Side].Power = c.Power
+	state.Fighters[slot].Power = c.Power
 	if r.Anim >= 0 && len(rt.Explods) < explodMax {
 		rt.Explods = append(rt.Explods, Explod{Time: 1, Anim: r.Anim, Common: r.AnimCommon, Facing: c.Facing, Scale: [2]float64{1, 1},
 			Position: explodAt(c.Position, c.Facing, r.Pos), RemoveTime: -2, OnTop: true, MovesInPause: true, PosType: "p1"})

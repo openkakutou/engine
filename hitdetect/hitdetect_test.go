@@ -198,3 +198,68 @@ func TestDetect_AllocatesNothing_OnAZeroHitTick(t *testing.T) {
 		t.Errorf("expected 0 allocations on a zero-hit tick, got %v", allocs)
 	}
 }
+
+func TestDetectPair_ReportsHitEvent_WhenAttackerClsn1OverlapsDefenderClsn2(t *testing.T) {
+	attacker := fighter(match.SideP2, 0, 0, match.FacingRight)
+	defender := fighter(match.SideP1, 5, 0, match.FacingRight)
+
+	events := DetectPair(nil, attacker, defender, attackFrame(t), defendFrame(t))
+
+	if len(events) != 1 {
+		t.Fatalf("expected exactly 1 hit event, got %d: %+v", len(events), events)
+	}
+	got := events[0]
+	if got.Attacker != match.SideP2 || got.Defender != match.SideP1 {
+		t.Errorf("expected attacker=SideP2 defender=SideP1 (the fighters' own sides), got attacker=%v defender=%v", got.Attacker, got.Defender)
+	}
+	wantAttackerBox := air.ClsnBox{Left: -3, Top: -73, Right: 15, Bottom: -1}
+	wantDefenderBox := air.ClsnBox{Left: -6, Top: -92, Right: 6, Bottom: 0}
+	if got.AttackerBox != wantAttackerBox || got.DefenderBox != wantDefenderBox {
+		t.Errorf("boxes = %+v / %+v, want %+v / %+v", got.AttackerBox, got.DefenderBox, wantAttackerBox, wantDefenderBox)
+	}
+}
+
+func TestDetectPair_AppendsToTheGivenEvents_WithoutDroppingThem(t *testing.T) {
+	attacker := fighter(match.SideP1, 0, 0, match.FacingRight)
+	defender := fighter(match.SideP2, 5, 0, match.FacingRight)
+	earlier := HitEvent{Attacker: match.SideP2, Defender: match.SideP1}
+
+	events := DetectPair([]HitEvent{earlier}, attacker, defender, attackFrame(t), defendFrame(t))
+
+	if len(events) != 2 || events[0] != earlier || events[1].Attacker != match.SideP1 {
+		t.Errorf("events = %+v, want the earlier event then the new P1 -> P2 one", events)
+	}
+}
+
+func TestDetectPair_ReportsNoEvent_WhenBoxesDoNotOverlap(t *testing.T) {
+	attacker := fighter(match.SideP1, 0, 0, match.FacingRight)
+	defender := fighter(match.SideP2, 200, 0, match.FacingRight)
+
+	events := DetectPair(nil, attacker, defender, attackFrame(t), defendFrame(t))
+
+	if len(events) != 0 {
+		t.Errorf("expected no hit events for far-apart fighters, got %+v", events)
+	}
+}
+
+func TestDetectPair_ReportsNoEvent_WhenAttackerFrameHasNoHitBoxes(t *testing.T) {
+	attacker := fighter(match.SideP1, 0, 0, match.FacingRight)
+	defender := fighter(match.SideP2, 5, 0, match.FacingRight)
+
+	events := DetectPair(nil, attacker, defender, defendFrame(t), defendFrame(t))
+
+	if len(events) != 0 {
+		t.Errorf("expected no hit events from a frame without Clsn1, got %+v", events)
+	}
+}
+
+func TestDetectPair_ReportsNoEvent_WhenDefenderFrameHasNoHurtBoxes(t *testing.T) {
+	attacker := fighter(match.SideP1, 0, 0, match.FacingRight)
+	defender := fighter(match.SideP2, 5, 0, match.FacingRight)
+
+	events := DetectPair(nil, attacker, defender, attackFrame(t), blankFrame(t))
+
+	if len(events) != 0 {
+		t.Errorf("expected no hit events against a frame without Clsn2, got %+v", events)
+	}
+}

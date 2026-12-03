@@ -17,14 +17,14 @@ import (
 // states; the ReversalDef is spent.
 // shortcut: reversal against helpers and projectiles, and the HitDef
 // priority rules, are not modelled.
-func reverse(state *match.MatchState, frames [2]air.Frame, programs *[2]FighterProgram, runtimes *[2]FighterRuntime, reverser match.Side, cfg TickConfig, hitSounds *[2][]evaluator.SoundEvent) error {
+func reverse(state *match.MatchState, frames *[match.MaxPlayers]air.Frame, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, reverser, attacker int, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
 	rt := &runtimes[reverser]
-	att := &runtimes[1-reverser]
+	att := &runtimes[attacker]
 	rev := &rt.Context
 	if rev.ReversalAttr == 0 || !hitDefReady(att) || !evaluator.ReversalMatches(rev.ReversalAttr, att.Context.HitDefAttr) {
 		return nil
 	}
-	if !hitdetect.BoxesOverlap(rev.Position, rev.Facing, frames[reverser].Clsn1, att.Context.Position, att.Context.Facing, frames[1-reverser].Clsn1) {
+	if !hitdetect.BoxesOverlap(rev.Position, rev.Facing, frames[reverser].Clsn1, att.Context.Position, att.Context.Facing, frames[attacker].Clsn1) {
 		return nil
 	}
 	hitDef := resolveHitDef(cns.Controller{Type: "ReversalDef", Parameters: rev.Reversal}, rev)
@@ -65,6 +65,6 @@ func reverse(state *match.MatchState, frames [2]air.Frame, programs *[2]FighterP
 		}
 	}
 	state.Fighters[reverser] = rev.FighterState
-	state.Fighters[1-reverser] = att.Context.FighterState
+	state.Fighters[attacker] = att.Context.FighterState
 	return nil
 }

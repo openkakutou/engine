@@ -137,3 +137,15 @@ func TestFacing_Opposite_TurnsAround(t *testing.T) {
 		t.Errorf("FacingLeft.Opposite() = %v, want FacingRight", got)
 	}
 }
+
+func TestSideOfSlot_AlternatesBetweenTheTwoSides(t *testing.T) {
+	want := []Side{SideP1, SideP2, SideP1, SideP2, SideP1, SideP2, SideP1, SideP2}
+	if len(want) != MaxPlayers {
+		t.Fatalf("test setup: %d expectations for MaxPlayers = %d", len(want), MaxPlayers)
+	}
+	for slot, side := range want {
+		if got := SideOfSlot(slot); got != side {
+			t.Errorf("SideOfSlot(%d) = %v, want %v", slot, got, side)
+		}
+	}
+}

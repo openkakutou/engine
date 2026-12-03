@@ -41,16 +41,16 @@ func TestStrike_TwoGuardedStrikesInOneTickNeverLeaveNegativeLife(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var runtimes [2]FighterRuntime
+	var runtimes [match.MaxPlayers]FighterRuntime
 	runtimes[match.SideP1].Context.FighterState = p1
 	runtimes[match.SideP2].Context.FighterState = p2
 	defender := &runtimes[match.SideP2].Context
 	defender.Guarding, defender.StateType = true, 'S'
-	var sounds [2][]evaluator.SoundEvent
+	var sounds [match.MaxPlayers][]evaluator.SoundEvent
 	cfg := TickConfig{Tick: 1, ComboWindow: 60}
 	hit := func(damage string) {
 		hitDef := cns.Controller{Type: "HitDef", Parameters: map[string]string{"damage": damage, "guardflag": "MA", "attr": "S, NA"}}
-		strike(state, &runtimes, match.SideP1, hitDef, &runtimes[match.SideP1].Context, cfg, &sounds)
+		strike(state, &runtimes, int(match.SideP1), int(match.SideP2), hitDef, &runtimes[match.SideP1].Context, cfg, &sounds)
 	}
 	hit("30,15")
 	if got := state.Fighters[match.SideP2].Health; got != 5 {

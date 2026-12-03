@@ -186,9 +186,9 @@ func tickProjectiles(rt *FighterRuntime) {
 // touching only: a defender is hit once a tick. The defender is knocked
 // away along the projectile's facing; the owner's contact counters are not
 // modelled (shortcut).
-func hitWithProjectiles(state *match.MatchState, programs *[2]FighterProgram, runtimes *[2]FighterRuntime, attacker match.Side, defFrameClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[2][]evaluator.SoundEvent) error {
+func hitWithProjectiles(state *match.MatchState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, defFrameClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
 	rt := &runtimes[attacker]
-	defender := &runtimes[1-attacker].Context
+	defender := &runtimes[defenderSlot].Context
 	anims := programs[attacker].animationTable()
 	for i := range rt.Projectiles {
 		p := &rt.Projectiles[i]
@@ -207,14 +207,14 @@ func hitWithProjectiles(state *match.MatchState, programs *[2]FighterProgram, ru
 		}
 		from := rt.Context
 		from.Position, from.Facing = p.Position, p.Facing
-		hit, guarded, params := strike(state, runtimes, attacker, p.HitDef, &from, cfg, hitSounds)
+		hit, guarded, params := strike(state, runtimes, attacker, defenderSlot, p.HitDef, &from, cfg, hitSounds)
 		if !hit.Hit {
 			continue
 		}
 		p.contact = true
 		p.HitPause = projectileHitPause(params, guarded, rt.Context.MugenVersion)
 		rt.Context.ProjContacts = recordProjContact(rt.Context.ProjContacts, p.ID, cfg.Tick, guarded)
-		return applyHitReaction(programs, runtimes, striker{side: attacker, rt: rt, projectile: p}, params, hit, guarded)
+		return applyHitReaction(programs, runtimes, striker{slot: attacker, rt: rt, projectile: p}, defenderSlot, params, hit, guarded)
 	}
 	return nil
 }
@@ -237,9 +237,9 @@ func projectileHitPause(params combat.HitDefParams, guarded bool, mugenVersion [
 // fighter or its projectile) on the defender: guard or hit, damage, combo,
 // spark and sound. It reports the hit, whether it was guarded and the parsed
 // HitDef.
-func strike(state *match.MatchState, runtimes *[2]FighterRuntime, attacker match.Side, hitDef cns.Controller, from *evaluator.Context, cfg TickConfig, hitSounds *[2][]evaluator.SoundEvent) (combat.HitResult, bool, combat.HitDefParams) {
+func strike(state *match.MatchState, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, hitDef cns.Controller, from *evaluator.Context, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) (combat.HitResult, bool, combat.HitDefParams) {
 	rt := &runtimes[attacker]
-	defender := &runtimes[1-attacker].Context
+	defender := &runtimes[defenderSlot].Context
 	params := combat.ParseHitDef(hitDef.Parameters)
 	params.Attr, _ = evaluator.ParseAttr(hitDef.Parameters["attr"], true)
 	// hitflag decides whether the defender's stance and hit state can be hit
@@ -249,18 +249,20 @@ func strike(state *match.MatchState, runtimes *[2]FighterRuntime, attacker match
 	}
 	// The match state holds the defender's life: an earlier strike of this
 	// tick may have lowered it, so the guard is judged on that one value.
-	defender.Health = state.Fighters[1-attacker].Health
+	defender.Health = state.Fighters[defenderSlot].Health
 	damage := combat.DamageParams{Damage: hitDef.Parameters["damage"], Multiplier: damageMultiplier(from, defender)}
 	_, guardDamage := combat.Damages(damage)
 	damage.Guarded = guards(from, defender, params, guardDamage)
-	lifeBefore := state.Fighters[1-attacker].Health
-	contact := []hitdetect.HitEvent{{Attacker: attacker, Defender: 1 - attacker}}
-	newState, newCombo, hit := combat.ApplyHits(*state, contact, attacker, damage, rt.Combo, cfg.Tick, cfg.ComboWindow)
+	lifeBefore := state.Fighters[defenderSlot].Health
+	// shortcut: combat.ApplyHits names the fighters by match.Side, so a slot
+	// past the first two cannot be struck yet; it takes slots when teams land.
+	contact := []hitdetect.HitEvent{{Attacker: match.Side(attacker), Defender: match.Side(defenderSlot)}}
+	newState, newCombo, hit := combat.ApplyHits(*state, contact, match.Side(attacker), damage, rt.Combo, cfg.Tick, cfg.ComboWindow)
 	if damage.Guarded && hit.Hit {
-		newState.Fighters[1-attacker].Health = lifeBefore - guardChip(guardDamage, lifeBefore, params)
+		newState.Fighters[defenderSlot].Health = lifeBefore - guardChip(guardDamage, lifeBefore, params)
 	}
 	*state = newState
-	defender.Health = state.Fighters[1-attacker].Health
+	defender.Health = state.Fighters[defenderSlot].Health
 	if !damage.Guarded {
 		rt.Combo = newCombo
 	}
@@ -345,12 +347,12 @@ func hitTmp(c *evaluator.Context) int {
 // with each other, nor one with a negative id.
 // shortcut: the surviving projectile's hit pause and the team checks of
 // affectteam are not applied.
-func tradeProjectiles(programs *[2]FighterProgram, runtimes *[2]FighterRuntime, tick int) {
-	a, b := &runtimes[match.SideP1], &runtimes[match.SideP2]
+func tradeProjectiles(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slotA, slotB, tick int) {
+	a, b := &runtimes[slotA], &runtimes[slotB]
 	if len(a.Projectiles) == 0 || len(b.Projectiles) == 0 {
 		return
 	}
-	animsA, animsB := programs[match.SideP1].animationTable(), programs[match.SideP2].animationTable()
+	animsA, animsB := programs[slotA].animationTable(), programs[slotB].animationTable()
 	for i := range a.Projectiles {
 		p := &a.Projectiles[i]
 		for j := range b.Projectiles {

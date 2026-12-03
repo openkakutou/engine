@@ -166,9 +166,9 @@ func helperSnapshots(dst []evaluator.Opponent, helpers []Helper) []evaluator.Opp
 // the defender's hurt boxes, each like the player's own, the first one only
 // (a defender is hit once a tick). The helper, not the player, is the
 // striker (char.go:12194-12209).
-func hitWithHelpers(state *match.MatchState, programs *[2]FighterProgram, runtimes *[2]FighterRuntime, attacker match.Side, defClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[2][]evaluator.SoundEvent) error {
+func hitWithHelpers(state *match.MatchState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, defClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
 	rt := &runtimes[attacker]
-	defender := &runtimes[1-attacker].Context
+	defender := &runtimes[defenderSlot].Context
 	for i := range rt.Helpers {
 		h := &rt.Helpers[i]
 		if !hitDefReady(&h.FighterRuntime) {
@@ -180,12 +180,12 @@ func hitWithHelpers(state *match.MatchState, programs *[2]FighterProgram, runtim
 		if !evaluator.HittableBy(defender.HitBy, h.Context.HitDefAttr) {
 			continue
 		}
-		hit, guarded, params := strike(state, runtimes, attacker, h.HitDef, &h.Context, cfg, hitSounds)
+		hit, guarded, params := strike(state, runtimes, attacker, defenderSlot, h.HitDef, &h.Context, cfg, hitSounds)
 		h.HitDefHit = hit.Hit
 		if !hit.Hit {
 			continue
 		}
-		return applyHitReaction(programs, runtimes, striker{side: attacker, rt: &h.FighterRuntime}, params, hit, guarded)
+		return applyHitReaction(programs, runtimes, striker{slot: attacker, rt: &h.FighterRuntime}, defenderSlot, params, hit, guarded)
 	}
 	return nil
 }
