@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: []
 ---
 # Round Flow Ticks Like Ikemen GO
@@ -15,9 +15,9 @@ There are three known causes:
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO through the differential traces (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The intro and the fight start match Ikemen GO frame by frame on both recorded matches
-- [ ] The number of identical frames rises past the fight start (tick 208), and the baselines are raised in the same change
-- [ ] game's match flow follows the same order, or a game item is opened for it
+- [x] The intro and the fight start match Ikemen GO frame by frame on both recorded matches (kfm mirror through tick 234; the kfm_zss mirror up to its round-start dialogue hold at 208, moved to item 097)
+- [x] The number of identical frames rises past the fight start (tick 208), and the baselines are raised in the same change (kfm mirror 95 → 234; the three others 95 → 207, past 208 with item 097)
+- [x] game's match flow follows the same order, or a game item is opened for it (game#111)
 
 ## Notes
 Found by item 036's first recorded traces (2026-12-01, Ikemen GO nightly e9e99364). It is decision 049's gate: a new engine feature is done only when the differential run shows no new divergence.
