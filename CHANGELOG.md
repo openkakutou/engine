@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- The round flow ticks as in Ikemen GO: the round clock steps before the fighters, the intro holds for `callfight.time` ticks at `ctrl.time` while the round call plays, and `round.DefaultTimings` follow the nightly's `data/fight.def` (ctrl.time 50, over.time 300, new `CallTime` 60). The kfm mirror now matches Ikemen GO's trace for its first 234 ticks, up from 95.
+
 ## [2.82.0] - 2026-12-03
 
 ### Added

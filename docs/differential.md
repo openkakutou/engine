@@ -55,8 +55,10 @@ loads `match.json` (the one parser of the format) and fails, naming the key,
 both values and the file, unless the stage named in `match.json` has the same
 `leftbound`, `rightbound`, `p1startx` and `p2startx` (`[PlayerInfo]`) and
 `data/fight.def` has the same `[Round]` timings (`start.waittime`, `ctrl.time`,
-`over.waittime`, `over.wintime`, `over.time`); a key the file leaves out is
-Ikemen GO's default, and a 0 in `match.json` is that default too. On success it
+`over.waittime`, `over.wintime`, `over.time`, `callfight.time`); a key the file
+leaves out is Ikemen GO's code default (`fightscreen.go:3301-3312`), and a 0 in
+`match.json` is the engine's `round.DefaultTimings`, the nightly's own
+`data/fight.def` (ctrl.time 50, over.time 300, callfight.time 60). On success it
 prints `p1=` to `p4=`, `stage=` and, in a team match, `tmode1=` and `tmode2=` lines, which
 the script runs Ikemen GO with (`-p3 ... -p3.input 3`, `-tmode1 N`: a partner reads its own
 replay controller, Ikemen GO's default being the pad of its side, main.lua:1074-1080).
@@ -155,3 +157,19 @@ conversion to Ikemen GO's conventions.
   waiting outside, entering and leaving in Tag differ from Ikemen GO's by the camera's offset.
 - Not compared yet: anything else than the fields of `differential.Fighter`
   (helpers, projectiles, explods, sounds).
+
+## Round flow order
+
+`RoundRunner.Step` and `TeamRunner.Step` step the round clock before the
+fighters, as Ikemen GO does (`stepRoundState`, `system.go:2862`, before
+`charUpdate`, `system.go:2935`): a fighter reads the RoundState of its own tick
+(kfm's intro 191 stops restarting its animation at tick 30), and the clock reads
+the flags the fighters asserted the tick before (`intro`, `roundnotover`). The
+clock holds the intro at ctrl.time for `callfight.time` ticks while the round
+call plays (`FightScreenRound.act`, `fightscreen.go:3563-3640`): the kfm mirror
+starts its fight at tick 208. The trace's animation element is read before the
+tick's animation step (`dumpedAnimElem`), which is why a one-tick shift
+appeared once the clock ran first. Known gap: the kfm_zss mirror's fight starts
+at tick 383 in the trace, held by kfm_zss's `dialogue` controller
+(`kfm.zss:175-190`, `motif.di.active`, `fightscreen.go:3625`), which the engine
+does not model.

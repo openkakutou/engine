@@ -29,13 +29,14 @@ type Timings struct {
 	OverWaitTime  int `json:"overWaitTime"`
 	OverWinTime   int `json:"overWinTime"`
 	OverTime      int `json:"overTime"`
+	CallTime      int `json:"callTime"`
 }
 
 // round is the timings with Ikemen GO's defaults for the zero values.
 func (t Timings) round() round.Timings {
 	out := round.Timings{
 		StartWaitTime: t.StartWaitTime, CtrlTime: t.CtrlTime,
-		OverWaitTime: t.OverWaitTime, OverWinTime: t.OverWinTime, OverTime: t.OverTime,
+		OverWaitTime: t.OverWaitTime, OverWinTime: t.OverWinTime, OverTime: t.OverTime, CallTime: t.CallTime,
 	}
 	defaults := round.DefaultTimings
 	if out.StartWaitTime == 0 {
@@ -52,6 +53,9 @@ func (t Timings) round() round.Timings {
 	}
 	if out.OverTime == 0 {
 		out.OverTime = defaults.OverTime
+	}
+	if out.CallTime == 0 {
+		out.CallTime = defaults.CallTime
 	}
 	return out
 }

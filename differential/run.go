@@ -131,7 +131,7 @@ func FighterOf(ctx evaluator.Context) Fighter {
 	return Fighter{
 		StateNo:     ctx.StateNo,
 		Anim:        ctx.Anim,
-		AnimElem:    triggerInt(ctx, "AnimElemNo(0)"),
+		AnimElem:    dumpedAnimElem(ctx),
 		X:           ctx.Position.X,
 		Y:           0 - ctx.Position.Y,
 		VelX:        velX,
@@ -145,6 +145,22 @@ func FighterOf(ctx evaluator.Context) Fighter {
 		MoveHit:     triggerInt(ctx, "MoveHit"),
 		MoveGuarded: triggerInt(ctx, "MoveGuarded"),
 	}
+}
+
+// dumpedAnimElem is the animation element Ikemen GO's dump reports. The dump
+// runs at the end of the tick's action(), before the animation of that tick
+// is stepped (Char.tick, char.go:13050-13062, runs from globalTick at
+// tickNextFrame, system.go:2945-2947 and 3239-3241); the engine steps
+// AnimElapsed at the end of the tick, so the dump shows the element AnimElapsed
+// one tick earlier. The state machine reads the stepped value in both (a
+// state leaving on AnimTime = 0 does so on the same tick in the recorded
+// traces), so only this reading is shifted. A frozen fighter (hit pause)
+// steps no animation in either, and is read as it is.
+func dumpedAnimElem(ctx evaluator.Context) int {
+	if ctx.AnimElapsed > 0 && ctx.HitPauseTime == 0 {
+		ctx.AnimElapsed--
+	}
+	return triggerInt(ctx, "AnimElemNo(0)")
 }
 
 // triggerInt is a trigger's value, so that the dump reads what a state

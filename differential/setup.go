@@ -124,12 +124,16 @@ func partnerDefault(values map[string]string, key, path string) (float64, error)
 	return start + direction*spacing, nil
 }
 
+// ikemenDefaultTimings are the values Ikemen GO's code gives a [Round] key the
+// fight.def leaves out (fightscreen.go:3301-3312, commit 54d4148a).
+var ikemenDefaultTimings = round.Timings{StartWaitTime: 30, CtrlTime: 30, OverWaitTime: 45, OverWinTime: 45, OverTime: 210, CallTime: 60}
+
 func checkRoundTimings(m Match, path string) error {
 	values, err := readDefSection(path, "Round")
 	if err != nil {
 		return err
 	}
-	defaults := round.DefaultTimings
+	defaults := ikemenDefaultTimings
 	timings := m.Timings.round()
 	wanted := []struct {
 		key             string
@@ -140,6 +144,7 @@ func checkRoundTimings(m Match, path string) error {
 		{"over.waittime", timings.OverWaitTime, defaults.OverWaitTime},
 		{"over.wintime", timings.OverWinTime, defaults.OverWinTime},
 		{"over.time", timings.OverTime, defaults.OverTime},
+		{"callfight.time", timings.CallTime, defaults.CallTime},
 	}
 	for _, w := range wanted {
 		found := w.fallback

@@ -73,15 +73,16 @@ func TestLoadMatch_Errors(t *testing.T) {
 	}
 }
 
-func TestRoundTimings_ZeroValuesTakeIkemenDefaults(t *testing.T) {
+func TestRoundTimings_ZeroValuesTakeTheNightlyFightDef(t *testing.T) {
 	m := Match{Timings: Timings{StartWaitTime: 30, CtrlTime: 50}}
 	got := m.Timings.round()
 	if got.StartWaitTime != 30 || got.CtrlTime != 50 {
 		t.Errorf("given values changed: %+v", got)
 	}
-	// Ikemen GO's defaults, fs.go:3301-3310: over.waittime 45, over.wintime 45, over.time 210.
-	if got.OverWaitTime != 45 || got.OverWinTime != 45 || got.OverTime != 210 {
-		t.Errorf("defaults = %+v, want 45, 45, 210", got)
+	// The nightly's data/fight.def, lines 3043 and 3084-3087: over.waittime 45,
+	// over.wintime 45, over.time 300, callfight.time 60.
+	if got.OverWaitTime != 45 || got.OverWinTime != 45 || got.OverTime != 300 || got.CallTime != 60 {
+		t.Errorf("defaults = %+v, want 45, 45, 300, call 60", got)
 	}
 }
 

@@ -2,6 +2,10 @@ package round
 
 import "testing"
 
+// plainTimings are the code's own defaults without the announcements' hold
+// (fightscreen.go:3301-3310).
+var plainTimings = Timings{StartWaitTime: 30, CtrlTime: 30, OverWaitTime: 45, OverWinTime: 45, OverTime: 210}
+
 // stepUntil steps c with intro and decided until it returns want, and
 // reports the steps taken (-1 after limit).
 func stepUntil(c *Clock, intro, decided bool, want Event, limit int) int {
@@ -16,7 +20,7 @@ func stepUntil(c *Clock, intro, decided bool, want Event, limit int) int {
 // system.go:1908-1923, 2528, 3332-3352: RoundState 0 for start.waittime
 // ticks, 1 for ctrl.time more, then the fight starts.
 func TestClock_IntroThenFight(t *testing.T) {
-	c := NewClock(DefaultTimings)
+	c := NewClock(plainTimings)
 	if c.State() != 0 {
 		t.Fatalf("start state = %d, want 0", c.State())
 	}
@@ -42,7 +46,7 @@ func TestClock_IntroThenFight(t *testing.T) {
 }
 
 func TestClock_AnIntroAssertHoldsRoundState1(t *testing.T) {
-	c := NewClock(DefaultTimings)
+	c := NewClock(plainTimings)
 	for i := 0; i < 200; i++ {
 		if c.Step(true, false, true) == EventFightStart {
 			t.Fatal("the fight started while a fighter asserts intro")
@@ -59,7 +63,7 @@ func TestClock_AnIntroAssertHoldsRoundState1(t *testing.T) {
 // Decided: RoundState 3 for over.waittime, then 4; the poses come
 // over.wintime into 4, the round ends over.time after.
 func TestClock_KOThenPosesThenRoundOver(t *testing.T) {
-	c := NewClock(DefaultTimings)
+	c := NewClock(plainTimings)
 	stepUntil(c, false, false, EventFightStart, 100)
 	c.Step(false, true, true)
 	if c.State() != 3 {
@@ -82,7 +86,7 @@ func TestClock_KOThenPosesThenRoundOver(t *testing.T) {
 
 // system.go:3441-3466: RoundState 4 waits for every fighter at rest.
 func TestClock_RoundState4WaitsForSettledFighters(t *testing.T) {
-	c := NewClock(DefaultTimings)
+	c := NewClock(plainTimings)
 	stepUntil(c, false, false, EventFightStart, 100)
 	for i := 0; i < 300; i++ {
 		c.Step(false, true, false)
@@ -99,7 +103,7 @@ func TestClock_RoundState4WaitsForSettledFighters(t *testing.T) {
 // char.go:9526-9540: the inputs wait from over.waittime after the decision
 // until the poses, so a fighter still attacking settles.
 func TestClock_InputWaitFromOverWaitTimeToThePoses(t *testing.T) {
-	c := NewClock(DefaultTimings)
+	c := NewClock(plainTimings)
 	stepUntil(c, false, false, EventFightStart, 100)
 	if c.InputWait() {
 		t.Fatal("inputs wait during the fight")
@@ -140,13 +144,13 @@ func TestClock_IntroCountsDownToTheFightThenBelowZero(t *testing.T) {
 // Hold turns the last tick back: a round that would end this tick ends the
 // tick after, however many times it is held (system.go:3545-3547).
 func TestClock_HoldAtTheRoundEnd_DelaysTheEndByOneTickEachTime(t *testing.T) {
-	c := NewClock(DefaultTimings)
+	c := NewClock(plainTimings)
 	stepUntil(c, false, false, EventFightStart, 100)
 	end := stepUntil(c, false, true, EventRoundOver, 1000)
 	if end < 0 {
 		t.Fatal("the round never ended")
 	}
-	c = NewClock(DefaultTimings)
+	c = NewClock(plainTimings)
 	stepUntil(c, false, false, EventFightStart, 100)
 	ticks := 0
 	held := 0
@@ -163,5 +167,42 @@ func TestClock_HoldAtTheRoundEnd_DelaysTheEndByOneTickEachTime(t *testing.T) {
 	}
 	if ticks != end+3 {
 		t.Errorf("the round ended after %d ticks held 3 times, want %d (%d unheld plus 3)", ticks, end+3, end)
+	}
+}
+
+// The nightly's data/fight.def, lines 2961-3087.
+func TestDefaultTimings_AreTheNightlyFightDef(t *testing.T) {
+	want := Timings{StartWaitTime: 30, CtrlTime: 50, OverWaitTime: 45, OverWinTime: 45, OverTime: 300, CallTime: 60}
+	if DefaultTimings != want {
+		t.Errorf("DefaultTimings = %+v, want %+v", DefaultTimings, want)
+	}
+}
+
+// FightScreenRound.act (fightscreen.go:3563-3640) freezes the intro for
+// callfight.time ticks once it reaches ctrl.time: with the nightly's values the
+// kfm mirror's recorded trace has RoundState 1 from tick 30 and the fight at
+// tick 208 (the intro asserted until tick 97, then 60 ticks held).
+func TestClock_CallTimeHoldsTheIntroAtCtrlTime(t *testing.T) {
+	c := NewClock(DefaultTimings)
+	tick := 0
+	for c.State() != 2 {
+		tick++
+		if tick > 500 {
+			t.Fatal("the fight never started")
+		}
+		c.Step(tick <= 97, false, true)
+	}
+	if tick != 208 {
+		t.Errorf("fight starts at tick %d, want 208", tick)
+	}
+	if c.State() != 2 {
+		t.Errorf("state = %d, want 2", c.State())
+	}
+}
+
+func TestClock_NoCallTimeNoHold(t *testing.T) {
+	c := NewClock(plainTimings)
+	if n := stepUntil(c, false, false, EventFightStart, 200); n != 61 {
+		t.Errorf("fight starts after %d ticks, want 61 (start.waittime + ctrl.time + 1)", n)
 	}
 }

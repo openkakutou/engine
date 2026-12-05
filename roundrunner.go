@@ -68,15 +68,20 @@ func NewRoundRunner(programs [2]FighterProgram, starts [2]match.FighterState, ro
 	return r, nil
 }
 
-// Step plays one tick: the inputs wait while the clock says so, Tick runs with
-// the round's progress, then the clock starts the fight, sends the fighters to
-// their poses or ends the round. cfg's Tick and Round are set here, its
+// Step plays one tick in Ikemen GO's order (stepRoundState before charUpdate,
+// system.go:2862 and 2935): the clock starts the fight, sends the fighters to
+// their poses or ends the round, then the inputs wait while the clock says so
+// and Tick runs with the round's progress. The tick that ends the round is
+// still played. cfg's Tick and Round are set here, its
 // ComboWindow when 0.
 func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	if r.Over {
 		return fmt.Errorf("engine: the round is over")
 	}
 	r.tick++
+	if err := r.stepClock(); err != nil {
+		return err
+	}
 	if r.Clock.InputWait() {
 		in = [2]input.TickInput{}
 	}
@@ -93,7 +98,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 		teams := teamStateOf(r.State)
 		r.perfect = winnerPerfect(res.Round, &teams, r.Runtimes[:])
 	}
-	return r.stepClock()
+	return nil
 }
 
 func (r *RoundRunner) stepClock() error {

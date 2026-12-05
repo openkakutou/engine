@@ -4,10 +4,22 @@ package round
 // (Ikemen GO FightScreenRound, fs.go:3298-3312, commit 54d4148a).
 type Timings struct {
 	StartWaitTime, CtrlTime, OverWaitTime, OverWinTime, OverTime int
+	// CallTime is callfight.time: once the intro has counted down to
+	// ctrl.time, the round state holds this many ticks while the round call
+	// plays and before the fight call starts (FightScreenRound.act returns
+	// false until then: fightscreen.go:3563-3640, 3764-3776; read at 3554,
+	// default 60 at 3312, "Hardcoded in Mugen").
+	// shortcut: the fight call itself is not played, and a character
+	// dialogue (motif.di, fightscreen.go:3625) is not modelled.
+	CallTime int
 }
 
-// DefaultTimings are Ikemen GO's defaults (fs.go:3301-3310).
-var DefaultTimings = Timings{StartWaitTime: 30, CtrlTime: 30, OverWaitTime: 45, OverWinTime: 45, OverTime: 210}
+// DefaultTimings are the [Round] values of the nightly e9e99364's
+// data/fight.def (start.waittime 30, ctrl.time 50, over.waittime 45,
+// over.wintime 45, over.time 300: lines 2961-3087 of the recorded build's
+// file), where the code's own defaults (fightscreen.go:3301-3310, commit
+// 54d4148a) are ctrl.time 30 and over.time 210.
+var DefaultTimings = Timings{StartWaitTime: 30, CtrlTime: 50, OverWaitTime: 45, OverWinTime: 45, OverTime: 300, CallTime: 60}
 
 // Clock is a round's progress as Ikemen GO keeps it in sys.intro
 // (system.go:1908-1923, 2528, 3318-3470): counting down from the round's
@@ -15,6 +27,9 @@ var DefaultTimings = Timings{StartWaitTime: 30, CtrlTime: 30, OverWaitTime: 45, 
 type Clock struct {
 	t     Timings
 	intro int
+	// call counts down the announcements' hold (Timings.CallTime), once the
+	// intro has reached ctrl.time.
+	call int
 	// winPose counts down to the poses once RoundState 4 is reached.
 	winPose int
 	posed   bool
@@ -23,7 +38,7 @@ type Clock struct {
 // NewClock starts a round's clock: intro = start.waittime + ctrl.time + 1
 // (system.go:2528).
 func NewClock(t Timings) *Clock {
-	return &Clock{t: t, intro: t.StartWaitTime + t.CtrlTime + 1, winPose: t.OverWinTime}
+	return &Clock{t: t, intro: t.StartWaitTime + t.CtrlTime + 1, call: t.CallTime, winPose: t.OverWinTime}
 }
 
 // State is Ikemen GO's RoundState (system.go:1908-1923): 0 before the
@@ -87,6 +102,9 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 		if intro && c.intro <= c.t.CtrlTime {
 			c.intro = c.t.CtrlTime + 1
 		}
+		return EventNone
+	case c.intro > 0 && c.call > 0:
+		c.call--
 		return EventNone
 	case c.intro > 0:
 		c.intro--

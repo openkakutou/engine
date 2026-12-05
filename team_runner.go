@@ -261,12 +261,16 @@ func (r *TeamRunner) start(roundNo int, seed int32) error {
 	return nil
 }
 
-// Step plays one tick as RoundRunner.Step does, over every present slot.
+// Step plays one tick as RoundRunner.Step does, over every present slot: the
+// clock first, then the fighters.
 func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) error {
 	if r.Over {
 		return fmt.Errorf("engine: the round is over")
 	}
 	r.tick++
+	if err := r.stepClock(); err != nil {
+		return err
+	}
 	if r.Clock.InputWait() {
 		in = [match.MaxPlayers]input.TickInput{}
 	}
@@ -283,7 +287,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		r.Decided = res.Round
 		r.perfect = winnerPerfect(res.Round, &r.Match.State, r.Match.Runtimes[:])
 	}
-	return r.stepClock()
+	return nil
 }
 
 // turnsMatchLost reports a Turns side that lost the decided round with no

@@ -76,7 +76,7 @@ func TestCheckSetup_PassesAndReturnsTheValuesTheRecorderNeeds(t *testing.T) {
 func TestCheckSetup_AKeyTheFightDefLeavesOutIsIkemensDefault(t *testing.T) {
 	const bare = "[Round]\nstart.waittime = 30\nctrl.time = 50\n"
 	m := setupMatch()
-	m.Timings.OverTime = 0
+	m.Timings.OverTime = 210
 	if _, err := CheckSetup(m, fakeIkemen(t, fakeStage, bare)); err != nil {
 		t.Errorf("default over.time: %v", err)
 	}
@@ -98,7 +98,7 @@ func TestCheckSetup_MismatchesNameTheKeyBothValuesAndTheFile(t *testing.T) {
 		"p1 start":    {func(m *Match) { m.P1X = -60 }, fakeStage, fakeFightDef, "p1startx", "-60", "-70", "stage0.def"},
 		"p2 start":    {func(m *Match) { m.P2X = 65 }, fakeStage, fakeFightDef, "p2startx", "65", "70", "stage0.def"},
 		"ctrl time":   {func(m *Match) { m.Timings.CtrlTime = 40 }, fakeStage, fakeFightDef, "ctrl.time", "40", "50", "fight.def"},
-		"over time":   {func(m *Match) { m.Timings.OverTime = 0 }, fakeStage, fakeFightDef, "over.time", "210", "300", "fight.def"},
+		"over time":   {func(m *Match) { m.Timings.OverTime = 210 }, fakeStage, fakeFightDef, "over.time", "210", "300", "fight.def"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

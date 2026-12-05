@@ -139,8 +139,11 @@ func TestRoundRunner_LastIsTheZeroValueBeforeTheFirstStep(t *testing.T) {
 
 func TestRoundRunner_LastCarriesTheSoundsOfTheTickThenIsReplaced(t *testing.T) {
 	r := kfmRunner(t, round.DefaultTimings)
-	// Kung Fu Man's round start plays common sound 5,2 on its 78th tick.
-	stepTo(t, r, 78)
+	// Kung Fu Man's round start plays common sound 5,2 on its 77th tick: its
+	// intro animation restarts until the clock reaches RoundState 1 at tick 30
+	// (kfm.cns:176-179) and its element 7 (kfm.air, action 190) starts 48
+	// ticks after tick 29.
+	stepTo(t, r, 77)
 	want := []evaluator.SoundEvent{{Group: 5, Sample: 2, Common: true, Channel: -1}}
 	if !reflect.DeepEqual(r.Last.Sounds[match.SideP1], want) {
 		t.Fatalf("Last.Sounds[P1] = %+v, want %+v", r.Last.Sounds[match.SideP1], want)
@@ -153,7 +156,7 @@ func TestRoundRunner_LastCarriesTheSoundsOfTheTickThenIsReplaced(t *testing.T) {
 
 func TestRoundRunner_LastIsKeptWhenStepFailsAfterTheRoundIsOver(t *testing.T) {
 	r := kfmRunner(t, round.DefaultTimings)
-	stepTo(t, r, 78)
+	stepTo(t, r, 77)
 	r.Over = true
 	before := r.Last
 	if err := r.Step([2]input.TickInput{}, TickConfig{Bounds: testBounds()}); err == nil {
