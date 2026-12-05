@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.83.0] - 2026-12-06
+
 ### Changed
 - The round flow ticks as in Ikemen GO: the round clock steps before the fighters, the intro holds for `callfight.time` ticks at `ctrl.time` while the round call plays, and `round.DefaultTimings` follow the nightly's `data/fight.def` (ctrl.time 50, over.time 300, new `CallTime` 60). The kfm mirror now matches Ikemen GO's trace for its first 234 ticks, up from 95.
 
@@ -770,7 +772,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.82.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.83.0...HEAD
+[2.83.0]: https://github.com/openkakutou/engine/compare/v2.82.0...v2.83.0
 [2.82.0]: https://github.com/openkakutou/engine/compare/v2.81.0...v2.82.0
 [2.81.0]: https://github.com/openkakutou/engine/compare/v2.80.0...v2.81.0
 [2.80.0]: https://github.com/openkakutou/engine/compare/v2.79.0...v2.80.0
