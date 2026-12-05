@@ -1,6 +1,7 @@
 package differential
 
 import (
+	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 	"os"
@@ -361,5 +362,31 @@ func TestRunEngine_TeamMatchWithAMissingPartnerFails(t *testing.T) {
 	_, err := RunEngine(m, referenceDir)
 	if err == nil || !strings.Contains(err.Error(), "absent.def") {
 		t.Errorf("error = %v, want one naming absent.def", err)
+	}
+}
+
+// The dump is read before the tick's animation step, which a frozen fighter
+// does not take (Char.tick, char.go:13056: not under pauseBool, not in
+// hitPause(), which a defender's hit shake is too, char.go:14343): its
+// current element is the dumped one. An element 2 starting at AnimElapsed 3:
+// a fighter that stepped is read one tick back (element 1), a frozen one as
+// it is.
+func TestFighterOf_AnimElemOfAFrozenFighterIsItsCurrent(t *testing.T) {
+	anim := air.Animation{Number: 1, Frames: []air.Frame{{Time: 3}, {Time: 3}}}
+	cases := []struct {
+		name   string
+		frozen bool
+		want   int
+	}{
+		{"stepped", false, 1},
+		{"frozen by a pause, a super pause or a hit", true, 2},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := evaluator.Context{Anim: 1, AnimElapsed: 3, AnimFrozen: c.frozen, Anims: map[int]air.Animation{1: anim}}
+			if got := FighterOf(ctx).AnimElem; got != c.want {
+				t.Errorf("AnimElem = %d, want %d", got, c.want)
+			}
+		})
 	}
 }

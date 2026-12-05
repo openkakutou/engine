@@ -701,6 +701,7 @@ func tickSlots(
 		state.RandSeed = out.Runtime.Context.RandSeed
 		outs[i] = out
 		runtimes[i] = out.Runtime
+		runtimes[i].Context.AnimFrozen = out.Frozen
 		state.Fighters[i] = runtimes[i].Context.FighterState
 		settlePower(&state, runtimes, &given, live)
 		// The fighter's Target* controllers act on its target (its P2 until it

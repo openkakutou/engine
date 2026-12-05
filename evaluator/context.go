@@ -117,6 +117,9 @@ type Context struct {
 	// HitPauseTime is the attacker's remaining hit pause (Ikemen GO
 	// c.hitPauseTime), copied from the runtime each tick.
 	HitPauseTime int
+	// AnimFrozen is set by Tick at its end: the fighter was frozen (pause,
+	// super pause, hit pause or hit shake) and took no animation step.
+	AnimFrozen bool
 	// ScreenLeft and ScreenRight are the screen edges the fighter moves
 	// between this tick (Ikemen GO sys.xmin, sys.xmax), read by the edge
 	// distance triggers.

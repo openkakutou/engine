@@ -154,10 +154,11 @@ func FighterOf(ctx evaluator.Context) Fighter {
 // AnimElapsed at the end of the tick, so the dump shows the element AnimElapsed
 // one tick earlier. The state machine reads the stepped value in both (a
 // state leaving on AnimTime = 0 does so on the same tick in the recorded
-// traces), so only this reading is shifted. A frozen fighter (hit pause)
-// steps no animation in either, and is read as it is.
+// traces), so only this reading is shifted. A frozen fighter (pause, super
+// pause, hit pause, and a defender's hit shake, which is a hitPauseTime too:
+// char.go:13056, 14343) steps no animation in either, and is read as it is.
 func dumpedAnimElem(ctx evaluator.Context) int {
-	if ctx.AnimElapsed > 0 && ctx.HitPauseTime == 0 {
+	if ctx.AnimElapsed > 0 && !ctx.AnimFrozen {
 		ctx.AnimElapsed--
 	}
 	return triggerInt(ctx, "AnimElemNo(0)")
