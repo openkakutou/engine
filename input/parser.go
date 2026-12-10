@@ -24,7 +24,7 @@ type directionSet struct {
 // optional required direction (hasDir distinguishes "must be exactly this
 // direction" from "direction is irrelevant to this step", since a
 // button-only step like "a" must not care about stick position) plus zero
-// or more button names that must all be held simultaneously.
+// or more buttons that must all be held simultaneously.
 type step struct {
 	// hold is set by a "/" prefix: the step matches on every tick its
 	// inputs are held. Without it the step matches only on the tick they
@@ -33,10 +33,29 @@ type step struct {
 	hold bool
 	// dollar is set by a "$" prefix: the step's directions are held whatever
 	// else is (Ikemen GO input.go:901-960): $F holds on F, UF and DF.
-	dollar  bool
+	dollar bool
+	// greater is set by a ">" prefix: no other key may change on the tick
+	// the step is checked after the previous one (Ikemen GO input.go:1868).
+	greater bool
 	hasDir  bool
 	dirs    directionSet
-	buttons []string
+	// dirTilde and dirCharge are the "~" (release) and charge time
+	// ("~30B": held at least 30 ticks) of the direction key. shortcut: a
+	// step joining two direction parts ("D+F") reads them as one diagonal
+	// key with the parts' flags merged, where Ikemen GO keeps two keys
+	// (never matching at once); no real command writes it.
+	dirTilde  bool
+	dirCharge int32
+	buttons   []stepButton
+}
+
+// stepButton is one button of a step, with its own "~" and charge time:
+// "~x+y" releases x while pressing y (Ikemen GO input.go:2223-2245 reads the
+// prefixes of each "+" part).
+type stepButton struct {
+	name   string
+	tilde  bool
+	charge int32
 }
 
 // directionCodes maps every MUGEN/Ikemen GO direction token this package
@@ -57,30 +76,56 @@ var directionCodes = map[string]directionSet{
 	"DF": {down: true, forward: true},
 }
 
-// commandModifiers are the MUGEN/Ikemen GO command-string prefix
-// modifiers this package recognizes. Hold "/" (step.hold) and "$"
-// (step.dollar) have their own semantics; release-detection "~" and the
-// strict-timing step separator ">" are matched the same as the unmodified
-// step. See .vibe/decisions/006 and 028.
-const commandModifiers = "~$/>"
+// compiledCommand is a command string parsed once: its steps and the order
+// they are tried in each tick.
+type compiledCommand struct {
+	steps []step
+	// order lists the step indexes from the last to the first, so one input
+	// cannot complete two consecutive steps; a run of steps that match
+	// together (dirToButton) is listed forwards, to complete in one tick
+	// (Ikemen GO input.go:2385-2410).
+	order []int
+}
 
-// stepsCache memoizes parseSteps by its raw input string, so Step's
+// commandsCache memoizes compile by its raw input string, so Step's
 // per-tick, per-fighter call (see matcher.go) does not re-split/re-parse
 // the same character-loaded, match-lifetime-static c.Input string on every
 // simulation tick. Safe as a plain, unsynchronized map for the same
 // single-threaded, no-goroutines reason engine/evaluator's own parseCache
 // is (see .vibe/decisions/009-011).
-var stepsCache = make(map[string][]step)
+var commandsCache = make(map[string]*compiledCommand)
 
-// parseStepsCached returns parseSteps(input), reusing a cached result for
-// an input string already seen.
-func parseStepsCached(input string) []step {
-	if s, ok := stepsCache[input]; ok {
-		return s
+// compileCached returns the compiled form of input, reusing a cached result
+// for an input string already seen.
+func compileCached(input string) *compiledCommand {
+	if c, ok := commandsCache[input]; ok {
+		return c
 	}
-	s := parseSteps(input)
-	stepsCache[input] = s
-	return s
+	steps := parseSteps(input)
+	c := &compiledCommand{steps: steps, order: tryOrder(steps)}
+	commandsCache[input] = c
+	return c
+}
+
+// tryOrder returns the order the steps are tried in.
+func tryOrder(steps []step) []int {
+	order := make([]int, 0, len(steps))
+	for i := len(steps) - 1; i >= 0; {
+		if i == 0 || !dirToButton(steps[i-1], steps[i]) {
+			order = append(order, i)
+			i--
+			continue
+		}
+		start := i - 1
+		for start > 0 && dirToButton(steps[start-1], steps[start]) {
+			start--
+		}
+		for j := start; j <= i; j++ {
+			order = append(order, j)
+		}
+		i = start - 1
+	}
+	return order
 }
 
 // parseSteps splits a .cmd Command.Input string (e.g. "~D, DF, F, a") into
@@ -89,7 +134,8 @@ func parseStepsCached(input string) []step {
 // "D+a"). A stray empty step (e.g. from a doubled or trailing comma) is
 // dropped rather than producing an unmatchable step that would block the
 // whole command from ever completing. An input with no recognizable
-// tokens at all returns a nil slice.
+// tokens at all returns a nil slice. Consecutive identical direction steps
+// are expanded as Ikemen GO does (expandRepeats).
 func parseSteps(input string) []step {
 	var steps []step
 	for _, tok := range strings.Split(input, ",") {
@@ -99,34 +145,130 @@ func parseSteps(input string) []step {
 		}
 		steps = append(steps, parseStep(tok))
 	}
-	return steps
+	return expandRepeats(steps)
+}
+
+// prefix is the modifiers written before one "+" part of a step (Ikemen GO
+// input.go:2214-2264). charge is the number written after "~".
+type prefix struct {
+	greater, slash, tilde, dollar bool
+	charge                        int32
+}
+
+// parsePrefix reads the modifiers at the start of part and returns them with
+// the rest of the part.
+func parsePrefix(part string) (prefix, string) {
+	var p prefix
+	for part != "" {
+		switch part[0] {
+		case '>':
+			p.greater = true
+			part = strings.TrimSpace(part[1:])
+		case '~':
+			p.tilde = true
+			p.charge, part = readCharge(part[1:], p.charge)
+		case '/':
+			// shortcut: Ikemen GO also reads a charge time after "/" ("/30B", held
+			// 30 ticks); no corpus command writes it, so the digits stay in the
+			// token, which then never matches. Add it with a real command.
+			p.slash = true
+			part = strings.TrimSpace(part[1:])
+		case '$':
+			p.dollar = true
+			part = strings.TrimSpace(part[1:])
+		default:
+			return p, part
+		}
+	}
+	return p, part
+}
+
+// readCharge reads the digits at the start of s as a charge time, keeping
+// current when there are none (or they read 0, input.go:2223-2245), and
+// returns the rest of s.
+func readCharge(s string, current int32) (int32, string) {
+	s = strings.TrimSpace(s)
+	var n int32
+	for s != "" && s[0] >= '0' && s[0] <= '9' {
+		n = n*10 + int32(s[0]-'0')
+		s = strings.TrimSpace(s[1:])
+	}
+	if n > 0 {
+		return n, s
+	}
+	return current, s
 }
 
 // parseStep parses one comma-separated token of a command string into the
 // step it requires.
 func parseStep(tok string) step {
-	prefix := tok[:len(tok)-len(strings.TrimLeft(tok, commandModifiers))]
-	tok = strings.TrimLeft(tok, commandModifiers)
-
 	var s step
-	// A "/" anywhere in the prefix holds the whole step, as Ikemen GO
-	// propagates it (input.go:2480-2503).
-	s.hold = strings.Contains(prefix, "/")
-	s.dollar = strings.Contains(prefix, "$")
 	for _, part := range strings.Split(tok, "+") {
 		part = strings.TrimSpace(part)
-		if part == "" {
+		pre, body := parsePrefix(part)
+		if body == "" {
 			continue
 		}
-		if dirs, ok := directionCodes[part]; ok {
+		s.greater = s.greater || pre.greater
+		// A "/" in any part holds the whole step, as Ikemen GO propagates it
+		// (input.go:2480-2503).
+		s.hold = s.hold || pre.slash
+		if dirs, ok := directionCodes[body]; ok {
 			s.hasDir = true
 			s.dirs.up = s.dirs.up || dirs.up
 			s.dirs.down = s.dirs.down || dirs.down
 			s.dirs.back = s.dirs.back || dirs.back
 			s.dirs.forward = s.dirs.forward || dirs.forward
+			s.dollar = s.dollar || pre.dollar
+			s.dirTilde = s.dirTilde || pre.tilde
+			s.dirCharge = max(s.dirCharge, pre.charge)
 			continue
 		}
-		s.buttons = append(s.buttons, strings.ToLower(part))
+		s.buttons = append(s.buttons, stepButton{name: strings.ToLower(body), tilde: pre.tilde, charge: pre.charge})
 	}
 	return s
+}
+
+// expandRepeats rewrites each direction step identical to the one before it
+// into ">~X, >X" (Ikemen GO AutoGreaterExpand, input.go:2415-2466), so that
+// "F, F" needs F released, with nothing else changing, before the second
+// press. Ikemen GO does it for every command whose autogreater is on, which
+// is its default (compiler.go:8732) and what character/cmd carries no
+// override of. shortcut: always on, so a [Command] with "autogreater = 0"
+// gets the expansion anyway; character/cmd would have to carry it.
+func expandRepeats(steps []step) []step {
+	need := false
+	for i := 1; i < len(steps); i++ {
+		if repeatsDirection(steps[i-1], steps[i]) {
+			need = true
+			break
+		}
+	}
+	if !need {
+		return steps
+	}
+	out := make([]step, 0, 2*len(steps))
+	out = append(out, steps[0])
+	for i := 1; i < len(steps); i++ {
+		prev, cur := steps[i-1], steps[i]
+		if !repeatsDirection(prev, cur) {
+			out = append(out, cur)
+			continue
+		}
+		release := step{greater: true, hasDir: true, dirs: cur.dirs, dirTilde: !cur.dirTilde, dollar: cur.dollar}
+		press := cur
+		press.greater = true
+		out = append(out, release, press)
+	}
+	return out
+}
+
+// repeatsDirection reports whether a and b are the same lone direction step
+// (IsSingleDirection and EqualSteps, input.go:2024-2028, 2078-2093).
+func repeatsDirection(a, b step) bool {
+	if !a.hasDir || !b.hasDir || len(a.buttons) > 0 || len(b.buttons) > 0 {
+		return false
+	}
+	return a.hold == b.hold && a.dollar == b.dollar && a.greater == b.greater &&
+		a.dirs == b.dirs && a.dirTilde == b.dirTilde && a.dirCharge == b.dirCharge
 }

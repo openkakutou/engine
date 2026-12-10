@@ -50,18 +50,22 @@ func (in TickInput) resolve(facing match.Facing) directionSet {
 // state of its own, the same statelessness convention engine/statemachine
 // already follows for evaluator.Context.
 type commandProgress struct {
-	// step is the index, into the command's parsed sequence, of the next
-	// step that must be matched. 0 means no progress yet.
-	step int
-	// startTick is the tick at which the current partial sequence's step 0
-	// last matched -- the reference point the recognition window (Time) is
-	// measured from.
+	// startTick is the tick at which the command's step 0 last matched --
+	// the reference point the recognition window (Time) is measured from.
 	startTick int
 	// matchedTick is the tick at which the full sequence last completed;
 	// -1 means it has never completed (or its buffer window has nothing
 	// left to report -- State never needs to distinguish the two, since
 	// both read as "not currently active").
 	matchedTick int
+}
+
+// attempt is one completed step of one command, still waiting for the step
+// after it (Ikemen GO's Command.completed and stepTimers, input.go:2096-2099).
+// Steps complete independently: a step 0 that matches again while the attempt
+// is at step 2 starts another one at step 1 and leaves the first running.
+type attempt struct {
+	cmd, step, doneAt int
 }
 
 // State is a command matcher's evolving per-command progress, threaded
@@ -73,10 +77,17 @@ type State struct {
 	// commands sharing a name are alternatives, each with its own progress
 	// (Ikemen GO keeps one Command per [Command] block, input.go).
 	progress []commandProgress
-	// prevDirs and prevButtons are the previous tick's resolved directions
-	// and held buttons, to tell a press (held now, not before) from a hold.
-	prevDirs    directionSet
-	prevButtons map[string]bool
+	// attempts are the completed steps of every command, ordered by command.
+	attempts []attempt
+	// spare is the backing array of the previous tick's attempts, written by
+	// the next Step instead of a fresh allocation (two arrays take turns).
+	// Consequence: a State may be stepped once; stepping the same State twice
+	// would overwrite the attempts of the first result.
+	spare []attempt
+	// buf is the input buffer: how long each direction and button has been
+	// held or released, this tick's and the previous tick's, to tell a press
+	// from a hold, and to measure a release and a charge.
+	buf buffers
 }
 
 // Step advances every command defined in cmds by one simulation tick,
@@ -92,60 +103,82 @@ type State struct {
 // A command is recognized once its full step sequence has matched, in
 // order, within its declared recognition window (Command.Time, falling
 // back to CommandFile.Defaults.Time when zero) measured from the tick its
-// first step matched -- exceeding the window abandons that partial
+// first step last matched -- exceeding the window abandons the partial
 // progress rather than leaving it pending forever. Once recognized, a
 // command stays reported as active for its buffer window (Command.
 // BufferTime, falling back to Defaults.BufferTime) after the completing
 // tick, then stops. A tick that doesn't match a command's next expected
-// step tries that same tick against the command's first step instead --
-// so one wrong input doesn't require fully replaying an otherwise-correct
-// sequence -- and otherwise keeps its progress, as Ikemen GO's
-// Command.Step drops a partial sequence only when its time runs out
-// (input.go:2566-2584). A step without "/" matches only on the tick its
-// inputs become pressed; a "/" step matches while they are held
-// (input.go:2621-2625).
+// step keeps its progress, as Ikemen GO's Command.Step drops it only when
+// its time runs out (input.go:2566-2584), and tries the first step again, so
+// one wrong input doesn't require fully replaying an otherwise-correct
+// sequence. A step without "/" matches only on the tick its inputs become
+// pressed; a "/" step matches while they are held (input.go:2621-2625); a
+// "~" input matches on the tick it is released, and "~30" only when it had
+// been held 30 ticks; a ">" step drops the progress when any other key is
+// pressed or released on its tick (input.go:2661-2667). See
+// .vibe/decisions/038.
 func Step(state State, tick int, facing match.Facing, in TickInput, cmds cmd.CommandFile) (State, map[string]bool) {
-	held := in.resolve(facing)
-
-	next := State{progress: make([]commandProgress, len(cmds.Commands)), prevDirs: held}
-	if len(in.Buttons) > 0 {
-		// A copy: the caller may reuse its map for the next tick.
-		next.prevButtons = make(map[string]bool, len(in.Buttons))
-		for b, down := range in.Buttons {
-			next.prevButtons[b] = down
+	var pressed [numButtons]bool
+	for name, down := range in.Buttons {
+		if i := buttonIndex(name); i >= 0 && down {
+			pressed[i] = true
 		}
 	}
-	now := keys{dirs: held, buttons: in.Buttons, prevDirs: state.prevDirs, prevButtons: state.prevButtons}
+	next := State{progress: make([]commandProgress, len(cmds.Commands)), spare: state.attempts}
+	next.attempts = state.spare[:0]
+	next.buf = buffers{prev: state.buf.cur, cur: state.buf.cur.next(in.resolve(facing), pressed)}
 	active := make(map[string]bool, len(cmds.Commands))
 
+	known := len(state.progress) == len(cmds.Commands)
+	var running []attempt
+	if known {
+		running = state.attempts
+	}
+	var scratch [16]attempt
+	cursor := 0
 	for i, c := range cmds.Commands {
-		steps := parseStepsCached(c.Input)
+		first := cursor
+		for cursor < len(running) && running[cursor].cmd == i {
+			cursor++
+		}
 		next.progress[i] = commandProgress{matchedTick: -1}
-		if len(steps) == 0 {
+		compiled := compileCached(c.Input)
+		if len(compiled.steps) == 0 {
 			continue
 		}
 
 		p := commandProgress{matchedTick: -1}
-		if len(state.progress) == len(cmds.Commands) {
+		if known {
 			p = state.progress[i]
 		}
 
+		// shortcut: a [Command] with no time and a file with no [Defaults] read
+		// time 0 here, where Ikemen GO defaults it to 15 (input.go:2726); the
+		// window is then 1 tick. The step time is taken equal to the window, as
+		// Ikemen GO defaults it (compiler.go:8739-8742), since character/cmd does
+		// not carry "steptime". Both: backlog item 098.
 		recognitionWindow := c.Time
 		if recognitionWindow == 0 {
 			recognitionWindow = cmds.Defaults.Time
 		}
+		// shortcut: Ikemen GO forces the buffer time to 1 for a command of "/"
+		// steps only, for characters of ikemenversion 0.0
+		// (ApplyBackwardCompatibility, input.go:2469-2525); input does not know the
+		// character's version. Upgrade when the loader passes it.
 		bufferWindow := c.BufferTime
 		if bufferWindow == 0 {
 			bufferWindow = cmds.Defaults.BufferTime
 		}
 
-		if p.step > 0 && tick-p.startTick > recognitionWindow {
-			p.step = 0
-		}
-
-		p = advance(p, steps, tick, now)
+		// A copy: the previous State's attempts stay untouched.
+		done := append(scratch[:0], running[first:cursor]...)
+		p, done = advance(p, compiled, done, tick, max(recognitionWindow, 1), &next.buf)
 
 		next.progress[i] = p
+		for _, a := range done {
+			a.cmd = i
+			next.attempts = append(next.attempts, a)
+		}
 		if p.matchedTick >= 0 && tick-p.matchedTick <= bufferWindow {
 			active[c.Name] = true
 		}
@@ -154,93 +187,182 @@ func Step(state State, tick int, facing match.Facing, in TickInput, cmds cmd.Com
 	return next, active
 }
 
-// advance matches held/buttons against steps[p.step] (the next step this
-// command's sequence expects) and returns p updated for this tick -- see
-// Step's doc comment for the exact matching/reset rules.
-func advance(p commandProgress, steps []step, tick int, now keys) commandProgress {
-	if matches(steps[p.step], now) {
-		return chain(commit(p, steps, tick, p.step), steps, tick, now)
+// advance runs one tick of a command (Ikemen GO Command.Step,
+// input.go:2543-2700): done is its completed steps (its own copy, returned
+// updated), window the recognition window and the longest a step waits for
+// the next. A step is tried only when the one before it is completed, the
+// last steps first, so one input never completes two steps -- except the
+// steps that match together (compiledCommand.order).
+func advance(p commandProgress, c *compiledCommand, done []attempt, tick, window int, b *buffers) (commandProgress, []attempt) {
+	live := done[:0]
+	for _, a := range done {
+		if tick-a.doneAt <= window {
+			live = append(live, a)
+		}
 	}
-	if p.step > 0 && matches(steps[0], now) {
-		// A wrong input doesn't erase an otherwise-valid fresh attempt
-		// starting on this very tick.
-		return chain(commit(p, steps, tick, 0), steps, tick, now)
+	done = live
+
+	for _, i := range c.order {
+		if i > 0 && !completed(done, i-1) {
+			continue
+		}
+		matched := matches(c.steps[i], b)
+		if i > 0 && c.steps[i].greater && !completed(done, i) && greaterFails(c.steps[i], b) {
+			matched = false
+			done = uncomplete(done, i-1)
+		}
+		if !matched {
+			continue
+		}
+		if i > 0 {
+			done = uncomplete(done, i-1)
+		}
+		done = complete(done, i, tick)
+		if i == 0 {
+			p.startTick = tick
+		}
 	}
-	return p
+
+	if completed(done, len(c.steps)-1) {
+		p.matchedTick = tick
+		return p, done[:0]
+	}
+	if len(done) > 0 && tick-p.startTick >= window {
+		return p, done[:0]
+	}
+	return p, done
 }
 
-// chain matches, on the tick a direction step matched, the button steps
-// that follow it, as Ikemen GO checks such "direction to button" steps in
-// the same frame (input.go:2385-2407, IsDirToButton input.go:2031-2054):
-// "F, c" completes when F and c are pressed together.
-func chain(p commandProgress, steps []step, tick int, now keys) commandProgress {
-	for p.step > 0 && dirToButton(steps[p.step-1], steps[p.step]) && matches(steps[p.step], now) {
-		p = commit(p, steps, tick, p.step)
+func completed(done []attempt, step int) bool {
+	for _, a := range done {
+		if a.step == step {
+			return true
+		}
 	}
-	return p
+	return false
 }
 
-// dirToButton reports whether next can match on the tick cur did: cur
-// presses no button, next is not held, and they share no direction.
+// uncomplete removes step from done.
+func uncomplete(done []attempt, step int) []attempt {
+	for i, a := range done {
+		if a.step == step {
+			return append(done[:i], done[i+1:]...)
+		}
+	}
+	return done
+}
+
+// complete marks step completed on tick, restarting its timer if it already
+// was.
+func complete(done []attempt, step, tick int) []attempt {
+	for i := range done {
+		if done[i].step == step {
+			done[i].doneAt = tick
+			return done
+		}
+	}
+	return append(done, attempt{step: step, doneAt: tick})
+}
+
+// dirToButton reports whether next can match on the tick cur did (Ikemen GO
+// IsDirToButton, input.go:2031-2070): next is not held, cur has no button and
+// shares no direction with it, and next presses a button or cur is a
+// direction release followed by something other than a direction release.
 func dirToButton(cur, next step) bool {
 	if next.hold || len(cur.buttons) > 0 {
 		return false
 	}
-	return !(cur.hasDir && next.hasDir && cur.dirs == next.dirs)
-}
-
-// keys is one tick's resolved directions and held buttons, with the
-// previous tick's, to tell a press from a hold.
-type keys struct {
-	dirs, prevDirs       directionSet
-	buttons, prevButtons map[string]bool
-}
-
-// commit records step matchedStep having matched on tick, advancing p's
-// progress (and, if that completed the sequence, its recognized match).
-func commit(p commandProgress, steps []step, tick, matchedStep int) commandProgress {
-	if matchedStep == 0 {
-		p.startTick = tick
+	if cur.hasDir && next.hasDir && cur.dirs == next.dirs {
+		return false
 	}
-	p.step = matchedStep + 1
-	if p.step == len(steps) {
-		p.matchedTick = tick
-		p.step = 0
+	for _, k := range next.buttons {
+		if !k.tilde {
+			return true
+		}
 	}
-	return p
+	if !cur.hasDir || !cur.dirTilde {
+		return false
+	}
+	return len(next.buttons) > 0 || (next.hasDir && !next.dirTilde)
 }
 
-// matches reports whether this tick's keys satisfy s: each of its inputs is
-// held, and, for a step without "/", was not held on the previous tick
-// (Ikemen GO input.go:2621-2625).
-func matches(s step, now keys) bool {
+// matches reports whether this tick's input buffer satisfies s: each of its
+// keys is pressed (counter at 1), held ("/", above 0) or released ("~"), and
+// has the charge time it names (Ikemen GO Command.Step, input.go:2589-2660).
+func matches(s step, b *buffers) bool {
 	if s.hasDir {
-		if !dirsHeld(s, now.dirs) {
+		if !keyOn(s.hold, b.dirState(s)) {
 			return false
 		}
-		if !s.hold && dirsHeld(s, now.prevDirs) {
+		if s.dirTilde && s.dirCharge > 1 && b.dirCharge(s) < s.dirCharge {
 			return false
 		}
 	}
-	for _, b := range s.buttons {
-		if !now.buttons[b] {
+	for _, k := range s.buttons {
+		i := buttonIndex(k.name)
+		if i < 0 {
 			return false
 		}
-		if !s.hold && now.prevButtons[b] {
+		if !keyOn(s.hold, b.buttonState(i, k.tilde)) {
+			return false
+		}
+		if k.tilde && k.charge > 1 && b.buttonCharge(i) < k.charge {
 			return false
 		}
 	}
 	return true
 }
 
-// dirsHeld reports s's directions held in held: exactly, or, for a "$"
-// step, each of them whatever else is held (input.go:901-960).
-func dirsHeld(s step, held directionSet) bool {
-	if !s.dollar {
-		return s.dirs == held
+// keyOn reports a key's state satisfying its step: above 0 for a held step,
+// exactly 1 otherwise (input.go:2621-2625).
+func keyOn(hold bool, state int32) bool {
+	if hold {
+		return state > 0
 	}
-	return (!s.dirs.up || held.up) && (!s.dirs.down || held.down) &&
-		(!s.dirs.forward || held.forward) && (!s.dirs.back || held.back)
+	return state == 1
+}
+
+// strictDirections are the directions a ">" step looks at, none of them with
+// another held (input.go:1894-1920): the left and right ones belong to
+// commands this package does not parse.
+var strictDirections = [...]directionSet{
+	{up: true}, {down: true},
+	{back: true}, {forward: true},
+	{up: true, forward: true}, {up: true, back: true},
+	{down: true, forward: true}, {down: true, back: true},
+}
+
+// greaterFails reports whether a key was pressed or released on this tick
+// that the ">" step s does not name (Ikemen GO GreaterCheckFail,
+// input.go:1868-1930): a press must be one of s's pressed keys, a release one
+// of its "~" keys.
+func greaterFails(s step, b *buffers) bool {
+	for _, d := range strictDirections {
+		namesIt := s.hasDir && s.dirs == d
+		if b.cur.strictHold(d) == 1 && !(namesIt && !s.dirTilde) {
+			return true
+		}
+		if b.releaseStrict(d) == 1 && !(namesIt && s.dirTilde) {
+			return true
+		}
+	}
+	for i := 0; i < numButtons; i++ {
+		pressedByStep, releasedByStep := false, false
+		for _, k := range s.buttons {
+			if buttonIndex(k.name) != i {
+				continue
+			}
+			pressedByStep = pressedByStep || !k.tilde
+			releasedByStep = releasedByStep || k.tilde
+		}
+		if b.buttonState(i, false) == 1 && !pressedByStep {
+			return true
+		}
+		if b.buttonState(i, true) == 1 && !releasedByStep {
+			return true
+		}
+	}
+	return false
 }
 
 // Directions are the directions a fighter holds, relative to its facing.

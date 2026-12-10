@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- Command modifiers `~` (release, with charge time such as `~30$B, F, a`) and `>` (strict step) now match as in Ikemen GO, and a repeated direction (`F, F`) needs a release between the taps. Completed steps of a command are tracked independently, so a first step that matches again no longer loses the progress of the move.
+
 ## [2.83.0] - 2026-12-06
 
 ### Changed

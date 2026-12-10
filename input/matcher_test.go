@@ -262,3 +262,309 @@ func TestStep_DollarDirectionsIgnoreTheOtherDirections(t *testing.T) {
 		}
 	}
 }
+
+// feedTicks runs seq through Step, one tick per element from tick 1, and
+// returns, per tick, whether the command name is active.
+func feedTicks(cmds cmd.CommandFile, name string, seq []TickInput) []bool {
+	var st State
+	out := make([]bool, len(seq))
+	for i, in := range seq {
+		var act map[string]bool
+		st, act = Step(st, i+1, match.FacingRight, in, cmds)
+		out[i] = act[name]
+	}
+	return out
+}
+
+// repeat returns n copies of in.
+func repeat(n int, in TickInput) []TickInput {
+	out := make([]TickInput, n)
+	for i := range out {
+		out[i] = in
+	}
+	return out
+}
+
+func seqOf(parts ...[]TickInput) []TickInput {
+	var out []TickInput
+	for _, p := range parts {
+		out = append(out, p...)
+	}
+	return out
+}
+
+func btn(names ...string) TickInput {
+	in := TickInput{Buttons: map[string]bool{}}
+	for _, n := range names {
+		in.Buttons[n] = true
+	}
+	return in
+}
+
+func oneCommand(input string) cmd.CommandFile {
+	return cmd.CommandFile{
+		Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1},
+		Commands: []cmd.Command{{Name: "c", Input: input}},
+	}
+}
+
+// firstActive returns the 1-based tick of the first active tick, 0 if none.
+func firstActive(active []bool) int {
+	for i, a := range active {
+		if a {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// Ikemen GO input.go:1323-1330 (release button state), 2616-2625: "~a" is
+// true on the tick a is released, after the tick-1 press and the held
+// tick 2 left it false.
+func TestStep_ReleaseButton_MatchesOnReleaseNotOnPress(t *testing.T) {
+	got := firstActive(feedTicks(oneCommand("~a"), "c", seqOf(repeat(2, btn("a")), repeat(2, TickInput{}))))
+	if got != 3 {
+		t.Errorf("~a first active on tick %d, want 3 (the release)", got)
+	}
+}
+
+// Charge: StateCharge (input.go:1818-1822) is the key's previous buffer, the
+// number of ticks it was held before the release tick.
+func TestStep_ReleaseButtonWithChargeTime_NeedsThatManyTicksHeld(t *testing.T) {
+	cmds := oneCommand("~30a")
+	cases := []struct {
+		held int
+		want int // first active tick, 0 for never
+	}{
+		{29, 0},
+		{30, 31},
+		{45, 46},
+	}
+	for _, c := range cases {
+		got := firstActive(feedTicks(cmds, "c", seqOf(repeat(c.held, btn("a")), repeat(3, TickInput{}))))
+		if got != c.want {
+			t.Errorf("~30a after a %d-tick hold: first active tick %d, want %d", c.held, got, c.want)
+		}
+	}
+}
+
+// ~D leaves the exclusive-D state when DF is reached (input.go:981-989), so
+// the quarter circle's window runs from that tick, not from the D press.
+func TestStep_QuarterCircleAfterALongDownHold_CountsFromTheRelease(t *testing.T) {
+	cmds := qcfCommands() // Time 15
+	seq := seqOf(
+		repeat(20, TickInput{Down: true}),
+		[]TickInput{{Down: true, Right: true}, {Right: true}, btn("a")},
+	)
+	got := firstActive(feedTicks(cmds, "QCF_a", seq))
+	if got != 23 {
+		t.Errorf("QCF_a first active on tick %d, want 23", got)
+	}
+}
+
+// "~30B, F, a" (back charged 30 ticks, forward, a): the charge counts the
+// ticks B was held before it was released (input.go:1532-1541).
+func TestStep_ChargeBackForwardButton_NeedsTheCharge(t *testing.T) {
+	cmds := oneCommand("~30B, F, a")
+	back, fwd := TickInput{Left: true}, TickInput{Right: true}
+	cases := []struct {
+		name string
+		seq  []TickInput
+		want int
+	}{
+		{"30 ticks, then forward, then a", seqOf(repeat(30, back), repeat(2, fwd), []TickInput{{Right: true, Buttons: map[string]bool{"a": true}}}), 33},
+		{"30 ticks, neutral, forward, a", seqOf(repeat(30, back), repeat(2, TickInput{}), repeat(2, fwd), []TickInput{{Right: true, Buttons: map[string]bool{"a": true}}}), 35},
+		{"29 ticks, then forward, then a", seqOf(repeat(29, back), repeat(2, fwd), []TickInput{{Right: true, Buttons: map[string]bool{"a": true}}}), 0},
+		{"no charge", seqOf(repeat(2, fwd), []TickInput{{Right: true, Buttons: map[string]bool{"a": true}}}), 0},
+	}
+	for _, c := range cases {
+		if got := firstActive(feedTicks(cmds, "c", c.seq)); got != c.want {
+			t.Errorf("%s: first active tick %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// Down-back held 30 ticks: the strict ~30B loses its charge as D is released
+// on the same tick (input.go:1532-1541, conflict), while ~30$B counts B alone
+// (input.go:1428-1434).
+func TestStep_ChargeHeldWithADiagonal_CountsOnlyWithDollar(t *testing.T) {
+	downBack := TickInput{Down: true, Left: true}
+	finish := seqOf(repeat(30, downBack), repeat(2, TickInput{Right: true}), []TickInput{{Right: true, Buttons: map[string]bool{"a": true}}})
+	if got := firstActive(feedTicks(oneCommand("~30$B, F, a"), "c", finish)); got != 33 {
+		t.Errorf("~30$B, F, a: first active tick %d, want 33", got)
+	}
+	if got := firstActive(feedTicks(oneCommand("~30B, F, a"), "c", finish)); got != 0 {
+		t.Errorf("~30B, F, a after a down-back charge: first active tick %d, want never", got)
+	}
+}
+
+// ">" (input.go:1868-1930, 2661-2667): any other key pressed or released on
+// the tick the step is checked cancels the previous step.
+func TestStep_StrictStep_FailsWhenAnotherInputLandsBetween(t *testing.T) {
+	cmds := oneCommand("x, >y")
+	cases := []struct {
+		name string
+		seq  []TickInput
+		want int
+	}{
+		{"y right after x", []TickInput{btn("x"), btn("x", "y")}, 2},
+		{"quiet ticks between", []TickInput{btn("x"), btn("x"), btn("x"), btn("x", "y")}, 4},
+		{"z pressed between", []TickInput{btn("x"), btn("x", "z"), btn("x", "z", "y")}, 0},
+		{"x released between", []TickInput{btn("x"), {}, btn("y")}, 0},
+	}
+	for _, c := range cases {
+		if got := firstActive(feedTicks(cmds, "c", c.seq)); got != c.want {
+			t.Errorf("%s: first active tick %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// The same sequences without ">" keep matching: the strictness is the
+// modifier's, not a change to plain steps.
+func TestStep_PlainStep_ToleratesAnotherInputBetween(t *testing.T) {
+	seq := []TickInput{btn("x"), btn("x", "z"), btn("x", "z", "y")}
+	if got := firstActive(feedTicks(oneCommand("x, y"), "c", seq)); got != 3 {
+		t.Errorf("x, y first active tick %d, want 3", got)
+	}
+}
+
+// Repeated directions are expanded to "F, >~F, >F" (AutoGreaterExpand,
+// input.go:2415-2466): F, up-forward, F is not a double tap, F, neutral, F is.
+func TestStep_RepeatedDirection_NeedsAReleaseBetween(t *testing.T) {
+	cmds := oneCommand("F, F")
+	f, uf := TickInput{Right: true}, TickInput{Up: true, Right: true}
+	if got := firstActive(feedTicks(cmds, "c", []TickInput{f, {}, f})); got != 3 {
+		t.Errorf("F, neutral, F: first active tick %d, want 3", got)
+	}
+	if got := firstActive(feedTicks(cmds, "c", []TickInput{f, uf, f})); got != 0 {
+		t.Errorf("F, UF, F: first active tick %d, want never", got)
+	}
+}
+
+// ~DF is the strict hold of DF negated once both axes are leaving
+// (input.go:1105-1120): it fires on the tick down-forward ends, whether both
+// axes are let go (tick 4) or one stays held and the stick falls to D (DF to
+// D, F released on tick 4), and not while DF is still held.
+func TestStep_ReleaseDiagonal_MatchesWhenTheDiagonalEnds(t *testing.T) {
+	cmds := oneCommand("~DF")
+	df := TickInput{Down: true, Right: true}
+	got := firstActive(feedTicks(cmds, "c", seqOf(repeat(3, df), repeat(2, TickInput{}))))
+	if got != 4 {
+		t.Errorf("~DF first active tick %d, want 4", got)
+	}
+}
+
+// A first step matching again leaves the further attempt running (Ikemen GO
+// keeps each completed step apart, input.go:2589-2686): x, y, x, z still
+// completes "x, y, z".
+func TestStep_FirstStepRepeatedMidSequence_KeepsTheFurtherProgress(t *testing.T) {
+	seq := []TickInput{btn("x"), btn("y"), btn("x"), btn("z")}
+	if got := firstActive(feedTicks(oneCommand("x, y, z"), "c", seq)); got != 4 {
+		t.Errorf("x, y, z after x, y, x, z: first active tick %d, want 4", got)
+	}
+}
+
+// The quarter circle let go to neutral between its directions: each end of
+// a direction is a "~D" release again, which must not lose the progress.
+func TestStep_QuarterCircleThroughNeutralTicks_StillCompletes(t *testing.T) {
+	d, df, f := TickInput{Down: true}, TickInput{Down: true, Right: true}, TickInput{Right: true}
+	seq := seqOf(repeat(2, d), repeat(1, TickInput{}), repeat(2, df), repeat(1, TickInput{}), repeat(2, f), repeat(1, TickInput{}), repeat(2, btn("a")))
+	if got := firstActive(feedTicks(qcfCommands(), "QCF_a", seq)); got != 10 {
+		t.Errorf("QCF_a first active tick %d, want 10", got)
+	}
+}
+
+// A completed step waits at most the recognition window for the next one
+// (stepTimers, input.go:2566-2580): a step 0 that matched again does not keep
+// an older attempt alive.
+func TestStep_StepOlderThanTheWindow_IsNotKeptByAnotherFirstStep(t *testing.T) {
+	cmds := cmd.CommandFile{Commands: []cmd.Command{{Name: "c", Input: "x, y, z", Time: 3}}}
+	// x (1), y (2), x (4) restarts the window at 4, z (6): the y of tick 2 is
+	// 4 ticks old, past Time 3, so only the x of tick 4 is left, at step 1.
+	seq := []TickInput{btn("x"), btn("y"), {}, btn("x"), {}, btn("z")}
+	if got := firstActive(feedTicks(cmds, "c", seq)); got != 0 {
+		t.Errorf("x, y, z first active tick %d, want never", got)
+	}
+}
+
+func TestStep_ReleaseDiagonalIntoACardinal_MatchesWhenTheDiagonalEnds(t *testing.T) {
+	df, d := TickInput{Down: true, Right: true}, TickInput{Down: true}
+	got := firstActive(feedTicks(oneCommand("~DF"), "c", seqOf(repeat(3, df), repeat(2, d))))
+	if got != 4 {
+		t.Errorf("~DF on DF, DF, DF, D: first active tick %d, want 4", got)
+	}
+}
+
+// ">" looks at directions too (input.go:1894-1920): a direction pressed or
+// released on the step's tick, that the step does not name, drops the progress.
+func TestStep_StrictStep_FailsOnADirectionChangedBetween(t *testing.T) {
+	cmds := oneCommand("x, >y")
+	right := func(in TickInput) TickInput { in.Right = true; return in }
+	cases := []struct {
+		name string
+		seq  []TickInput
+		want int
+	}{
+		{"direction pressed between", []TickInput{btn("x"), right(btn("x")), right(btn("x", "y"))}, 0},
+		{"direction held through", []TickInput{right(btn("x")), right(btn("x")), right(btn("x", "y"))}, 3},
+		{"held direction released between", []TickInput{right(btn("x")), btn("x"), btn("x", "y")}, 0},
+	}
+	for _, c := range cases {
+		if got := firstActive(feedTicks(cmds, "c", c.seq)); got != c.want {
+			t.Errorf("%s: first active tick %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// A lone direction release between direction steps: "D, >B" fails when D is
+// let go before B, "D, >~D" is the step that names that release.
+func TestStep_StrictDirectionStep_FailsOnALoneRelease(t *testing.T) {
+	d, b := TickInput{Down: true}, TickInput{Left: true}
+	if got := firstActive(feedTicks(oneCommand("D, >B"), "c", []TickInput{d, {}, b})); got != 0 {
+		t.Errorf("D, >B on D, neutral, B: first active tick %d, want never", got)
+	}
+	if got := firstActive(feedTicks(oneCommand("D, >~D"), "c", []TickInput{d, {}})); got != 2 {
+		t.Errorf("D, >~D on D, neutral: first active tick %d, want 2", got)
+	}
+}
+
+// A charge time of 1 or less is no condition (input.go:2628, "chargetime > 1"):
+// ~2a needs 2 ticks held, ~1a and ~a fire after one.
+func TestStep_SmallChargeTime_ThresholdIsAboveOne(t *testing.T) {
+	for _, c := range []struct {
+		input string
+		held  int
+		want  int
+	}{
+		{"~2a", 1, 0},
+		{"~2a", 2, 3},
+		{"~1a", 1, 2},
+		{"~a", 1, 2},
+	} {
+		got := firstActive(feedTicks(oneCommand(c.input), "c", seqOf(repeat(c.held, btn("a")), repeat(2, TickInput{}))))
+		if got != c.want {
+			t.Errorf("%s held %d: first active tick %d, want %d", c.input, c.held, got, c.want)
+		}
+	}
+}
+
+// Step allocates its progress slice and the active map, and nothing for the
+// attempts it keeps from tick to tick.
+func TestStep_RunningAttempts_DoNotAllocateEachTick(t *testing.T) {
+	cmds := cmd.CommandFile{Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1}, Commands: []cmd.Command{
+		{Name: "a", Input: "~D, DF, F, a"},
+		{Name: "b", Input: "x, y, z"},
+	}}
+	var st State
+	st, _ = Step(st, 1, match.FacingRight, btn("x"), cmds)
+	st, _ = Step(st, 2, match.FacingRight, TickInput{Down: true}, cmds)
+	st, _ = Step(st, 3, match.FacingRight, TickInput{}, cmds) // attempts running on both commands
+	tick := 4
+	allocs := testing.AllocsPerRun(8, func() {
+		st, _ = Step(st, tick, match.FacingRight, TickInput{}, cmds)
+		tick++
+	})
+	if allocs > 2 {
+		t.Errorf("Step allocates %v per tick with attempts running, want at most 2 (progress, active)", allocs)
+	}
+}
