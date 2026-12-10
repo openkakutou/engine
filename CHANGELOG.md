@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.84.0] - 2026-12-10
+
 ### Changed
 - Command modifiers `~` (release, with charge time such as `~30$B, F, a`) and `>` (strict step) now match as in Ikemen GO, and a repeated direction (`F, F`) needs a release between the taps. Completed steps of a command are tracked independently, so a first step that matches again no longer loses the progress of the move.
 
@@ -775,7 +777,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.83.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.84.0...HEAD
+[2.84.0]: https://github.com/openkakutou/engine/compare/v2.83.0...v2.84.0
 [2.83.0]: https://github.com/openkakutou/engine/compare/v2.82.0...v2.83.0
 [2.82.0]: https://github.com/openkakutou/engine/compare/v2.81.0...v2.82.0
 [2.81.0]: https://github.com/openkakutou/engine/compare/v2.80.0...v2.81.0
