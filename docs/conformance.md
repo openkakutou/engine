@@ -89,8 +89,9 @@ files.
 - The keyword parameters are a list kept by hand from Ikemen GO's compiler; a
   keyword parameter missing from it shows up as an unknown trigger (a false
   positive, never a silent miss). SuperPause's `movetime`, `pausebg` and
-  `endcmdbuftime`, which Ikemen GO reads loosely, are still treated strictly
-  (item 090).
+  `endcmdbuftime`, which Ikemen GO reads loosely in a `.cns`, are not reported
+  (item 090); a `.zss` SuperPause reads them strictly, which this tool does not
+  tell apart.
 - Negative states split across several files are not merged (Ikemen GO merges
   them for characters flagged with an Ikemen version); the first file wins.
 - Controllers with an unparsable trigger are counted over the whole state table, not only the

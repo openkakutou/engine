@@ -251,6 +251,9 @@ func UnknownTriggers(ctrl cns.Controller) (unknown []string, unparsable bool) {
 			if !readsParameter(ctrl.Type, name) {
 				continue
 			}
+			if readsLoosely(ctrl.Type, name) && evaluator.RejectedByIkemen(value) {
+				continue // Ikemen GO ignores it with a warning
+			}
 			for _, expr := range keyAndValueExpressions(ctrl, name, value) {
 				if err := collect(expr); err != nil {
 					unparsable = true

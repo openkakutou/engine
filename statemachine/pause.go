@@ -1,6 +1,7 @@
 package statemachine
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/openkakutou/character/cns"
@@ -23,7 +24,10 @@ func init() {
 // makes the fighter unhittable (unhittable, 1).
 // p2defmul (Const super.targetdefencemul, 1.5) raises the defence of an
 // opponent already being hit; a value not above 0 keeps the default.
-// shortcut: endcmdbuftime, pausebg, brightness and sound are not read.
+// movetime, pausebg and endcmdbuftime of a SuperPause in a .cns are read
+// loosely (see readsLoosely).
+// shortcut: endcmdbuftime, pausebg, brightness and sound are checked for Ikemen GO's
+// compile errors but their value is not evaluated or applied; upgrade when the engine models them.
 func applyPause(ctrl cns.Controller, ctx evaluator.Context, super bool) (evaluator.Context, error) {
 	r := evaluator.PauseRequest{Set: true, Super: super, Darken: super, Unhittable: super, Anim: -1}
 	if super {
@@ -42,12 +46,17 @@ func applyPause(ctrl cns.Controller, ctx evaluator.Context, super bool) (evaluat
 		dst *int
 	}{{"time", &r.Time}, {"movetime", &r.MoveTime}, {"poweradd", &r.PowerAdd}}
 	for _, p := range ints {
-		v, ok, err := evalOptional(ctrl, p.key, &ctx)
+		v, ok, err := evalParam(ctrl, p.key, &ctx)
 		if err != nil {
 			return ctx, err
 		}
 		if ok {
 			*p.dst = int(v)
+		}
+	}
+	if super {
+		for _, key := range []string{"pausebg", "endcmdbuftime"} {
+			checkUnusedLoose(ctrl, key, &ctx)
 		}
 	}
 	bools := []struct {
@@ -91,4 +100,50 @@ func applyPause(ctrl cns.Controller, ctx evaluator.Context, super bool) (evaluat
 	r.MoveTime = min(max(r.MoveTime, 0), r.Time)
 	ctx.Pause = r
 	return ctx, nil
+}
+
+// looseSuperPauseParams are the SuperPause parameters Ikemen GO reads with
+// paramValueLoose (compiler_functions.go:3485-3495, compiler.go:6580-6619,
+// issue #4099).
+var looseSuperPauseParams = map[string]bool{"movetime": true, "pausebg": true, "endcmdbuftime": true}
+
+// readsLoosely reports whether Ikemen GO's .cns compiler tolerates a value of
+// that parameter that does not compile: it ignores it with a warning and keeps
+// the default. A .zss compiler pushes the error as for any parameter
+// (paramValueLoose returns it when zssMode is set).
+func readsLoosely(ctrlType, key string) bool {
+	return strings.EqualFold(ctrlType, "SuperPause") && looseSuperPauseParams[key]
+}
+
+// evalParam is evalOptional with the loose read: in a .cns, an empty value of
+// a loose parameter is ignored silently and one Ikemen GO's compiler rejects
+// (evaluator.RejectedByIkemen) with the warning of paramValueLoose minus its
+// state and line prefix. Any other failure, an engine gap included, stays an
+// error.
+func evalParam(ctrl cns.Controller, key string, ctx *evaluator.Context) (value float64, ok bool, err error) {
+	if ctx.ZSS || !readsLoosely(ctrl.Type, key) {
+		return evalOptional(ctrl, key, ctx)
+	}
+	raw := ctrl.Parameters[key]
+	if strings.TrimSpace(raw) == "" {
+		return 0, false, nil
+	}
+	value, ok, err = evalOptional(ctrl, key, ctx)
+	if err == nil || !evaluator.RejectedByIkemen(raw) {
+		return value, ok, err
+	}
+	ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("%s = %s, ignored", key, strings.TrimSpace(raw)))
+	return 0, false, nil
+}
+
+// checkUnusedLoose warns about, and otherwise leaves alone, a loose parameter
+// whose value the engine does not apply: it is never evaluated, so it cannot
+// fail the controller. A .zss reads it strictly in Ikemen GO but the engine
+// has nothing to fail on.
+func checkUnusedLoose(ctrl cns.Controller, key string, ctx *evaluator.Context) {
+	raw, present := ctrl.Parameters[key]
+	if !present || ctx.ZSS || strings.TrimSpace(raw) == "" || !evaluator.RejectedByIkemen(raw) {
+		return
+	}
+	ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("%s = %s, ignored", key, strings.TrimSpace(raw)))
 }

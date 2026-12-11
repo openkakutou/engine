@@ -715,7 +715,7 @@ func (p *parser) parseRedirect(kind string) (node, error) {
 	}
 	p.next()
 	if !redirectKinds[kind] {
-		return nil, fmt.Errorf("evaluator: redirection to %s is not supported yet", kind)
+		return nil, unsupportedRedirectError{kind: kind}
 	}
 	inner, err := p.parsePrimary()
 	if err != nil {
@@ -730,4 +730,12 @@ func (p *parser) parseRedirect(kind string) (node, error) {
 		inner = binaryNode{op: op, left: id, right: identifierNode{name: strings.ToLower(letter.text)}}
 	}
 	return redirectNode{kind: kind, arg: arg, inner: inner}, nil
+}
+
+// unsupportedRedirectError is a redirection Ikemen GO compiles and this
+// engine does not parse yet: an engine gap, not a syntax error.
+type unsupportedRedirectError struct{ kind string }
+
+func (e unsupportedRedirectError) Error() string {
+	return fmt.Sprintf("evaluator: redirection to %s is not supported yet", e.kind)
 }

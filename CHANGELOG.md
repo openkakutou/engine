@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- A .cns SuperPause whose `movetime`, `pausebg` or `endcmdbuftime` is a value Ikemen GO's compiler rejects (a syntax error, a name Ikemen GO does not know, or a bare `StateType`-like trigger without its comparison) runs with that parameter's default and the warning "<name> = <value>, ignored", as Ikemen GO's paramValueLoose does; an empty value is ignored silently; a .zss SuperPause still fails on it, as Ikemen GO. A value Ikemen GO accepts but the engine cannot run yet stays an error and is still reported by `UnknownTriggers`. `pausebg` and `endcmdbuftime`, not applied yet, are never evaluated, so they cannot stop a match.
+
 ## [2.84.0] - 2026-12-10
 
 ### Changed

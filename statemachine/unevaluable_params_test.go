@@ -34,7 +34,6 @@ func TestApplyController_UnevaluableParameter_FailsNamingIt(t *testing.T) {
 		{"Pause", "movetime", []string{"time", "10"}, false},
 		{"Pause", "poweradd", []string{"time", "10"}, false},
 		{"SuperPause", "time", nil, false},
-		{"SuperPause", "movetime", nil, false},
 		{"SuperPause", "poweradd", nil, false},
 		{"SuperPause", "p2defmul", nil, false},
 		{"SuperPause", "darken", nil, false},
