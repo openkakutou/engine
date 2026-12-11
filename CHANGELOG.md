@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.84.1] - 2026-12-11
+
 ### Fixed
 - A .cns SuperPause whose `movetime`, `pausebg` or `endcmdbuftime` is a value Ikemen GO's compiler rejects (a syntax error, a name Ikemen GO does not know, or a bare `StateType`-like trigger without its comparison) runs with that parameter's default and the warning "<name> = <value>, ignored", as Ikemen GO's paramValueLoose does; an empty value is ignored silently; a .zss SuperPause still fails on it, as Ikemen GO. A value Ikemen GO accepts but the engine cannot run yet stays an error and is still reported by `UnknownTriggers`. `pausebg` and `endcmdbuftime`, not applied yet, are never evaluated, so they cannot stop a match.
 
@@ -780,7 +782,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.84.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.84.1...HEAD
+[2.84.1]: https://github.com/openkakutou/engine/compare/v2.84.0...v2.84.1
 [2.84.0]: https://github.com/openkakutou/engine/compare/v2.83.0...v2.84.0
 [2.83.0]: https://github.com/openkakutou/engine/compare/v2.82.0...v2.83.0
 [2.82.0]: https://github.com/openkakutou/engine/compare/v2.81.0...v2.82.0
