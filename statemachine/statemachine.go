@@ -367,21 +367,17 @@ func init() {
 	})
 }
 
-// applyMapSet is MapSet (add false) or MapAdd in their "map: name; value:
-// expr" form (compiler_functions.go:4768-4900, char.go:9808-9852): the name,
-// quoted or bare, is lower-cased; MapAdd adds to the current value, 0 when
-// unset.
-// shortcut: the map(name) := value and indexed forms are not read, and the
-// Parent, Root and Team variants report unsupported; upgrade when a
-// character needs them.
+// applyMapSet is MapSet (add false) or MapAdd (compiler_functions.go:4768-4900,
+// char.go:9808-9852): the map is named by a map(name) key, a "map: map(name)
+// := expr" value, or "map: name" with "value: expr" (see mapTarget); the name
+// is lower-cased; MapAdd adds to the current value, 0 when unset.
+// shortcut: indexed maps (map(name, index)) are not read, and the Parent,
+// Root and Team variants report unsupported; upgrade when a character needs
+// them.
 func applyMapSet(ctrl cns.Controller, ctx evaluator.Context, add bool) (evaluator.Context, error) {
-	name := strings.Trim(strings.TrimSpace(ctrl.Parameters["map"]), `"`)
-	if name == "" {
-		return ctx, fmt.Errorf("%s needs a map name", ctrl.Type)
-	}
-	raw, ok := ctrl.Parameters["value"]
-	if !ok {
-		return ctx, fmt.Errorf("%s needs a value", ctrl.Type)
+	name, raw, err := mapTarget(ctrl)
+	if err != nil {
+		return ctx, err
 	}
 	v, err := evaluator.EvaluateMut(raw, &ctx)
 	if err != nil {
@@ -395,6 +391,66 @@ func applyMapSet(ctrl cns.Controller, ctx evaluator.Context, add bool) (evaluato
 	}
 	ctx.SetMap(name, v)
 	return ctx, nil
+}
+
+// mapTarget returns the map name and value expression of a MapSet or MapAdd,
+// read as mapSetSub does (compiler_functions.go:4785-4900): a single
+// map(name) key first, then a "map" value written "map(name) := expr" (or
+// "="), then "map: name" with "value: expr".
+func mapTarget(ctrl cns.Controller) (name, raw string, err error) {
+	var keys []string
+	for k := range ctrl.Parameters {
+		if strings.HasPrefix(k, "map(") && strings.HasSuffix(k, ")") {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) > 1 {
+		return "", "", fmt.Errorf("%s can only set one map at a time", ctrl.Type)
+	}
+	if len(keys) == 1 {
+		call, err := parseMapCall(keys[0])
+		if err != nil {
+			return "", "", fmt.Errorf("%s: %w", ctrl.Type, err)
+		}
+		return mapCallTarget(ctrl.Type, call, ctrl.Parameters[keys[0]])
+	}
+	param := ctrl.Parameters["map"]
+	call, ok, err := mapAssignment(param)
+	if err != nil {
+		return "", "", fmt.Errorf("%s: %w", ctrl.Type, err)
+	}
+	if ok {
+		return mapCallTarget(ctrl.Type, call, call.rest)
+	}
+	if repeated, found := mapNameRepeated(param); found {
+		param = repeated
+	}
+	if strings.TrimSpace(ctrl.Parameters["index"]) != "" {
+		return "", "", fmt.Errorf("%s: indexed map %q is not supported", ctrl.Type, strings.TrimSpace(param))
+	}
+	name = strings.Trim(strings.TrimSpace(param), `"`)
+	if name == "" {
+		return "", "", fmt.Errorf("%s needs a map name", ctrl.Type)
+	}
+	raw, ok = ctrl.Parameters["value"]
+	if !ok {
+		return "", "", fmt.Errorf("%s needs a value", ctrl.Type)
+	}
+	return name, raw, nil
+}
+
+// mapCallTarget checks a map(name) target and pairs its name with value.
+func mapCallTarget(controllerType string, call mapCall, value string) (name, raw string, err error) {
+	if call.index != "" {
+		return "", "", fmt.Errorf("%s: indexed map %q is not supported", controllerType, call.name)
+	}
+	if call.name == "" {
+		return "", "", fmt.Errorf("%s needs a map name", controllerType)
+	}
+	if strings.TrimSpace(value) == "" {
+		return "", "", fmt.Errorf("%s needs a value", controllerType)
+	}
+	return call.name, value, nil
 }
 
 // RegisterController associates a controller type name (matched

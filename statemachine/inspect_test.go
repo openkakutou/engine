@@ -304,3 +304,12 @@ func TestUnknownTriggers_AlphaWithoutTrans_IsNotInspected(t *testing.T) {
 		t.Errorf("trans AddAlpha: unknown = %v, want [nosuchname]", unknown)
 	}
 }
+
+// "map = name" repeats the key in the value: mapSetSub reads the name, not
+// an expression (compiler_functions.go:4834-4835), so it is no unknown name.
+func TestUnknownTriggers_MapSetNameRepeatedInMap_IsNotAnExpression(t *testing.T) {
+	ctrl := cns.Controller{Type: "MapSet", Triggers: []string{"1"}, Parameters: map[string]string{"map": "map = lives", "value": "0"}}
+	if unknown, unparsable := UnknownTriggers(ctrl); unparsable || len(unknown) != 0 {
+		t.Errorf("unknown = %v unparsable = %v, want none", unknown, unparsable)
+	}
+}

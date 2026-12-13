@@ -252,3 +252,31 @@ ctrl = 1
 		t.Errorf("health %d / %d, want both untouched: the projectiles cancelled before reaching anyone", m.state.Fighters[0].Health, m.state.Fighters[1].Health)
 	}
 }
+
+// MapSet and MapAdd in their map(name) key form run through Tick on the
+// reference kfm (mapSetSub, compiler_functions.go:4785-4806): the map ends at
+// 3 + 4.
+func TestE2E_ReferenceMapSetByMapNameKey(t *testing.T) {
+	prog := kfmWith(t, `
+[Statedef 3400]
+type = S
+physics = S
+anim = 0
+[State 3400, set]
+type = MapSet
+trigger1 = time = 0
+map(score) = 3
+[State 3400, add]
+type = MapAdd
+trigger1 = time = 0
+map = map(score) := 4
+`)
+	m := newE2EMatchAt(t, prog, 3400)
+	if err := m.step(input.TickInput{}); err != nil {
+		t.Fatal(err)
+	}
+	c := m.runtimes[match.SideP1].Context
+	if got := c.Maps["score"].Number; c.StateNo != 3400 || got != 7 {
+		t.Fatalf("state %d map(score) %v, want 3400 and 7", c.StateNo, got)
+	}
+}

@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # MapSet Map-Name Assignment Form
@@ -10,8 +10,8 @@ Ikemen GO's MapSet and MapAdd also accept `map(name) = expr` (compiler_functions
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, validated against the real files.
 
 ## Acceptance Criteria
-- [ ] MapSet and MapAdd run the `map(name) = expr` form as Ikemen GO, `.cns` and `.zss`
-- [ ] An end-to-end scenario through Tick covers it
+- [x] MapSet and MapAdd run the `map(name) = expr` form as Ikemen GO, `.cns` and `.zss`
+- [x] An end-to-end scenario through Tick covers it
 
 ## Notes
 Found by the review of item 035 (2026-11-30).

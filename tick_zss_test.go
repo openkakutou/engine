@@ -510,3 +510,16 @@ func TestNewFighterProgramFromFiles_ChangeStateInCnsNegativeState_StopsTheZssPar
 		t.Errorf("StateNo, var(1) = %d, %d, want 20, 0: a ChangeState ends the state's controllers (bytecode.go changeState)", ctx.StateNo, ctx.Vars[1])
 	}
 }
+
+// A .zss MapSet whose map value is an assignment, mapSet{map: map(name) :=
+// expr} (mapSetSub, compiler_functions.go:4826-4860), sets that map.
+func TestTick_ZssMapSetWithAssignmentInMap_SetsTheMap(t *testing.T) {
+	prog := zssProgram(t, "[Statedef 0]\nmapSet{map: map(score) := 2 + 3}")
+	result, err := tickP1Only(t, prog, newP1Runtime(t, prog))
+	if err != nil {
+		t.Fatalf("Tick: %v, want none", err)
+	}
+	if got := result.Fighters[match.SideP1].Context.Maps["score"].Number; got != 5 {
+		t.Errorf("map(score) = %v, want 5", got)
+	}
+}

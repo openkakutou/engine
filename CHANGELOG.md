@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- MapSet and MapAdd now run when the map is named in the parameter itself, as Ikemen GO allows: `map(score) = 3` in a .cns, and `map = map(score) := 3` in a .cns or `mapSet{map: map(score) := 3}` in a .zss. They used to stop the match with "needs a map name". Two map(...) parameters in one controller, or an empty name, are refused as Ikemen GO refuses them; an indexed map (`map(score, 2)`, or an `index` parameter) is still not supported and now reports so instead of setting the plain map.
+
 ## [2.84.1] - 2026-12-11
 
 ### Fixed

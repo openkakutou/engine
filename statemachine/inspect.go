@@ -1,6 +1,7 @@
 package statemachine
 
 import (
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -158,12 +159,16 @@ func keyAndValueExpressions(ctrl cns.Controller, name, value string) []string {
 	switch strings.ToLower(ctrl.Type) {
 	case "mapset", "mapadd":
 		if strings.HasPrefix(name, "map(") {
-			exprs = append(exprs, mapIndex(name)...)
+			if call, err := parseMapCall(name); err == nil && call.index != "" {
+				exprs = append(exprs, call.index)
+			}
 		}
 		if name == "map" {
-			if left, right, ok := mapAssignment(value); ok {
-				exprs = append(exprs, mapIndex(left)...)
-				return append(exprs, right)
+			if call, ok, err := mapAssignment(value); ok && err == nil {
+				if call.index != "" {
+					exprs = append(exprs, call.index)
+				}
+				return append(exprs, call.rest)
 			}
 		}
 	}
@@ -173,34 +178,93 @@ func keyAndValueExpressions(ctrl cns.Controller, name, value string) []string {
 	return append(exprs, parameterExpressions(ctrl.Type, name, value)...)
 }
 
-// mapIndex returns the index of "map(name, index)" -- the text after the
-// first comma inside the parentheses -- or nothing when it has none.
-func mapIndex(text string) []string {
-	open := strings.IndexByte(text, '(')
-	closing := strings.LastIndexByte(text, ')')
-	if open < 0 || closing < open {
-		return nil
-	}
-	_, index, found := strings.Cut(text[open+1:closing], ",")
-	index = strings.TrimSpace(index)
-	if !found || index == "" {
-		return nil
-	}
-	return []string{index}
+// mapCall is "map(name[, index])" followed by rest.
+type mapCall struct {
+	name, index, rest string
 }
 
-// mapAssignment splits a MapSet "map" value written "map(name) := value" (or
-// with "=") into its map(...) side and its value.
-func mapAssignment(value string) (left, right string, ok bool) {
+// parseMapCall reads "map(name[, index])" at the start of text, as mapSetSub
+// tokenizes it (compiler_functions.go:4848-4866): "map", "(", the name up to
+// the first comma (names hold none), the index up to the matching ")";
+// rest is what follows, trimmed.
+func parseMapCall(text string) (mapCall, error) {
+	text = strings.TrimSpace(text)
+	if len(text) < len("map") || !strings.EqualFold(text[:len("map")], "map") {
+		return mapCall{}, fmt.Errorf("%q does not start with map(", text)
+	}
+	inner := strings.TrimLeft(text[len("map"):], " \t")
+	if !strings.HasPrefix(inner, "(") {
+		return mapCall{}, fmt.Errorf("%q: expected \"(\" after map", text)
+	}
+	closing := matchingParen(inner)
+	if closing < 0 {
+		return mapCall{}, fmt.Errorf("%q: missing \")\"", text)
+	}
+	name, index, _ := strings.Cut(inner[1:closing], ",")
+	call := mapCall{
+		name:  strings.Trim(strings.TrimSpace(name), `"`),
+		index: strings.TrimSpace(index),
+		rest:  strings.TrimSpace(inner[closing+1:]),
+	}
+	return call, nil
+}
+
+// matchingParen returns the index of the ")" closing the "(" at text[0], or
+// -1 when there is none.
+func matchingParen(text string) int {
+	depth := 0
+	for i, r := range text {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// mapAssignment reads a MapSet "map" value written "map(name[, index]) :=
+// value" (or "="): ok when the value starts with "map" and holds "=" past it
+// and is not "map = name" (see mapNameRepeated), as mapSetSub decides
+// (compiler_functions.go:4826-4838); the returned rest is the value. err
+// reports a value Ikemen GO's compiler rejects (no parentheses, another
+// operator).
+func mapAssignment(value string) (call mapCall, ok bool, err error) {
 	value = strings.TrimSpace(value)
-	if !strings.HasPrefix(strings.ToLower(value), "map") {
-		return "", "", false
+	if strings.Index(value, "=") <= 0 || !strings.HasPrefix(strings.ToLower(value), "map") {
+		return mapCall{}, false, nil
 	}
-	if left, right, found := strings.Cut(value, ":="); found {
-		return left, strings.TrimSpace(right), true
+	if _, repeated := mapNameRepeated(value); repeated {
+		return mapCall{}, false, nil
 	}
+	call, err = parseMapCall(value)
+	if err != nil {
+		return mapCall{}, true, err
+	}
+	rest, found := strings.CutPrefix(call.rest, ":=")
+	if !found {
+		rest, found = strings.CutPrefix(call.rest, "=")
+	}
+	if !found {
+		return mapCall{}, true, fmt.Errorf("%q: expected := or = after map(...)", value)
+	}
+	call.rest = strings.TrimSpace(rest)
+	return call, true, nil
+}
+
+// mapNameRepeated reads a MapSet "map" value written "map = name", the key
+// repeated in the value, which mapSetSub reads as the name
+// (compiler_functions.go:4834-4835).
+func mapNameRepeated(value string) (name string, ok bool) {
 	left, right, found := strings.Cut(value, "=")
-	return left, strings.TrimSpace(right), found
+	if !found || !strings.EqualFold(strings.TrimSpace(left), "map") {
+		return "", false
+	}
+	return strings.TrimSpace(right), true
 }
 
 // transTypes are the trans types paramTrans accepts (compiler.go:6870-6903).
