@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.84.2] - 2026-12-13
+
 ### Fixed
 - MapSet and MapAdd now run when the map is named in the parameter itself, as Ikemen GO allows: `map(score) = 3` in a .cns, and `map = map(score) := 3` in a .cns or `mapSet{map: map(score) := 3}` in a .zss. They used to stop the match with "needs a map name". Two map(...) parameters in one controller, or an empty name, are refused as Ikemen GO refuses them; an indexed map (`map(score, 2)`, or an `index` parameter) is still not supported and now reports so instead of setting the plain map.
 
@@ -785,7 +787,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.84.1...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.84.2...HEAD
+[2.84.2]: https://github.com/openkakutou/engine/compare/v2.84.1...v2.84.2
 [2.84.1]: https://github.com/openkakutou/engine/compare/v2.84.0...v2.84.1
 [2.84.0]: https://github.com/openkakutou/engine/compare/v2.83.0...v2.84.0
 [2.83.0]: https://github.com/openkakutou/engine/compare/v2.82.0...v2.83.0
