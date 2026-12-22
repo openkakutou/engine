@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.85.1] - 2026-12-22
+
+### Fixed
+- The release carries the WebAssembly module again: v2.85.0 was published without it, its own check still expecting a KO on the tick of the hit. The engine itself is unchanged.
+
 ## [2.85.0] - 2026-12-22
 
 ### Added
@@ -803,7 +808,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.85.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.85.1...HEAD
+[2.85.1]: https://github.com/openkakutou/engine/compare/v2.85.0...v2.85.1
 [2.85.0]: https://github.com/openkakutou/engine/compare/v2.84.2...v2.85.0
 [2.84.2]: https://github.com/openkakutou/engine/compare/v2.84.1...v2.84.2
 [2.84.1]: https://github.com/openkakutou/engine/compare/v2.84.0...v2.84.1
