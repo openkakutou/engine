@@ -15,14 +15,14 @@ func init() {
 // names the attacks it reverses, an empty one disarms it; the rest are the
 // HitDef parameters it lands with (pausetime, sparkno, hitsound, p1stateno,
 // p2stateno, p1facing, p2facing...).
-func applyReversalDef(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyReversalDef(ctrl cns.Controller, ctx *evaluator.Context) error {
 	attr, err := evaluator.ParseAttr(ctrl.Parameters["reversal.attr"], false)
 	if err != nil {
-		return ctx, fmt.Errorf("ReversalDef reversal.attr: %w", err)
+		return fmt.Errorf("ReversalDef reversal.attr: %w", err)
 	}
 	ctx.ReversalAttr, ctx.Reversal = attr, ctrl.Parameters
 	if attr == 0 {
 		ctx.Reversal = nil
 	}
-	return ctx, nil
+	return nil
 }

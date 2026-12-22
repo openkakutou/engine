@@ -19,10 +19,10 @@ func init() {
 	RegisterController("PosFreeze", applyPosFreeze)
 	RegisterController("DefenceMulSet", applyDefenceMulSet)
 	RegisterController("AssertSpecial", applyAssertSpecial)
-	RegisterController("HitBy", func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	RegisterController("HitBy", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return applyHitBy(ctrl, ctx, false)
 	})
-	RegisterController("NotHitBy", func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	RegisterController("NotHitBy", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return applyHitBy(ctrl, ctx, true)
 	})
 }
@@ -32,7 +32,7 @@ func init() {
 // fills slot 0 and value2 slot 1 (ignored when value is given); attr fills
 // the given slot, and without a slot nothing is set; time defaults to 1, a
 // slot past the eighth is the first.
-func applyHitBy(ctrl cns.Controller, ctx evaluator.Context, not bool) (evaluator.Context, error) {
+func applyHitBy(ctrl cns.Controller, ctx *evaluator.Context, not bool) error {
 	slot, raw := -1, ""
 	value, hasValue := ctrl.Parameters["value"]
 	value2, hasValue2 := ctrl.Parameters["value2"]
@@ -45,52 +45,52 @@ func applyHitBy(ctrl cns.Controller, ctx evaluator.Context, not bool) (evaluator
 		slot, raw = 1, value2
 	case ctrl.Parameters["attr"] != "":
 		raw = ctrl.Parameters["attr"]
-		s, hasSlot, err := evalOptional(ctrl, "slot", &ctx)
+		s, hasSlot, err := evalOptional(ctrl, "slot", ctx)
 		if err != nil {
-			return ctx, err
+			return err
 		}
 		if hasSlot {
 			slot = max(int(s), 0)
 		}
 	default:
-		return ctx, fmt.Errorf("%s needs value, value2 or attr", ctrl.Type)
+		return fmt.Errorf("%s needs value, value2 or attr", ctrl.Type)
 	}
 	attr, err := evaluator.ParseAttr(raw, false)
 	if err != nil {
-		return ctx, fmt.Errorf("%s attr %q: %w", ctrl.Type, raw, err)
+		return fmt.Errorf("%s attr %q: %w", ctrl.Type, raw, err)
 	}
-	time, hasTime, err := evalOptional(ctrl, "time", &ctx)
+	time, hasTime, err := evalOptional(ctrl, "time", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if !hasTime {
 		time = 1
 	}
-	stack, _, err := evalOptional(ctrl, "stack", &ctx)
+	stack, _, err := evalOptional(ctrl, "stack", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if slot < 0 {
-		return ctx, nil
+		return nil
 	}
 	if slot >= len(ctx.HitBy) {
 		slot = 0
 	}
 	ctx.HitBy[slot] = evaluator.HitBySlot{Attr: attr, Time: int(time), Not: not, Stack: stack != 0}
-	return ctx, nil
+	return nil
 }
 
 // applyHitVelSet gives the fighter its get-hit velocity on each axis whose
 // parameter is true (hitVelSet.Run): x the knock-back x, in world space
 // (ghv.xvel times the facing, moved again by the facing), y the get-hit y.
-func applyHitVelSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	x, hasX, err := evalOptional(ctrl, "x", &ctx)
+func applyHitVelSet(ctrl cns.Controller, ctx *evaluator.Context) error {
+	x, hasX, err := evalOptional(ctrl, "x", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
-	y, hasY, err := evalOptional(ctrl, "y", &ctx)
+	y, hasY, err := evalOptional(ctrl, "y", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if hasX && x != 0 {
 		ctx.Velocity.X = ctx.GetHit.Xvel
@@ -98,87 +98,87 @@ func applyHitVelSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Conte
 	if hasY && y != 0 {
 		ctx.Velocity.Y = worldY(ctx.GetHit.Yvel)
 	}
-	return ctx, nil
+	return nil
 }
 
 // applyHitFallSet is hitFallSet (bytecode.go hitFallSet.Run, char.go:
 // 9591-9604): value -1 (the default) keeps the fall flag, else sets it;
 // xvel and yvel replace the fall velocities.
-func applyHitFallSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	value, hasValue, err := evalOptional(ctrl, "value", &ctx)
+func applyHitFallSet(ctrl cns.Controller, ctx *evaluator.Context) error {
+	value, hasValue, err := evalOptional(ctrl, "value", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if hasValue && value >= 0 {
 		ctx.GetHit.Fall = value != 0
 	}
-	xv, hasX, err := evalOptional(ctrl, "xvel", &ctx)
+	xv, hasX, err := evalOptional(ctrl, "xvel", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if hasX {
 		ctx.GetHit.FallXvel, ctx.GetHit.HasFallXvel = xv, true
 	}
-	yv, hasY, err := evalOptional(ctrl, "yvel", &ctx)
+	yv, hasY, err := evalOptional(ctrl, "yvel", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if hasY {
 		ctx.GetHit.FallYvel = yv
 	}
-	return ctx, nil
+	return nil
 }
 
 // applyHitFallVel is hitFallVel (char.go:9579-9589): in a hit state, the fall
 // velocities become the fighter's, x relative to its facing and only when
 // set.
-func applyHitFallVel(_ cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyHitFallVel(_ cns.Controller, ctx *evaluator.Context) error {
 	if ctx.MoveType != 'H' {
-		return ctx, nil
+		return nil
 	}
 	if ctx.GetHit.HasFallXvel {
 		ctx.Velocity.X = worldX(ctx.GetHit.FallXvel, ctx.Facing)
 	}
 	ctx.Velocity.Y = worldY(ctx.GetHit.FallYvel)
-	return ctx, nil
+	return nil
 }
 
 // applyHitFallDamage is hitFallDamage (char.go:9572-9577): in a hit state the
 // fall damage is taken once (lifeAdd with fall.kill), then cleared.
-func applyHitFallDamage(_ cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyHitFallDamage(_ cns.Controller, ctx *evaluator.Context) error {
 	if ctx.MoveType != 'H' || ctx.Health <= 0 {
-		return ctx, nil
+		return nil
 	}
 	health := ctx.Health - ctx.GetHit.FallDamage
 	if !ctx.GetHit.FallKill && health <= 0 {
 		health = 1
 	}
-	ctx.Health = clampHealth(health, &ctx)
+	ctx.Health = clampHealth(health, ctx)
 	ctx.GetHit.FallDamage = 0
-	return ctx, nil
+	return nil
 }
 
 // applyPosFreeze is posFreeze (bytecode.go posFreeze.Run): value, 1 by
 // default, keeps the fighter's position this tick.
-func applyPosFreeze(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	value, hasValue, err := evalOptional(ctrl, "value", &ctx)
+func applyPosFreeze(ctrl cns.Controller, ctx *evaluator.Context) error {
+	value, hasValue, err := evalOptional(ctrl, "value", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if !hasValue || value != 0 {
 		ctx.PosFreeze = true
 	}
-	return ctx, nil
+	return nil
 }
 
 // applyDefenceMulSet is defenceMulSet (bytecode.go:11851-11888): value (1),
 // mulType 1 sets the defence multiplier to it, 0 to its inverse; onHit
 // delays it to the hits taken. A MUGEN character defaults to onHit 1 and
 // mulType 0, an Ikemen GO one to onHit 0 and mulType 1.
-func applyDefenceMulSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	value, hasValue, err := evalOptional(ctrl, "value", &ctx)
+func applyDefenceMulSet(ctrl cns.Controller, ctx *evaluator.Context) error {
+	value, hasValue, err := evalOptional(ctrl, "value", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if !hasValue {
 		value = 1
@@ -187,16 +187,16 @@ func applyDefenceMulSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.C
 	if ctx.IkemenChar {
 		mulType = 1
 	}
-	onHitValue, hasOnHit, err := evalOptional(ctrl, "onhit", &ctx)
+	onHitValue, hasOnHit, err := evalOptional(ctrl, "onhit", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if hasOnHit {
 		onHit = onHitValue != 0
 	}
-	mulTypeValue, hasMulType, err := evalOptional(ctrl, "multype", &ctx)
+	mulTypeValue, hasMulType, err := evalOptional(ctrl, "multype", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if hasMulType {
 		mulType = mulTypeValue
@@ -207,7 +207,7 @@ func applyDefenceMulSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.C
 		ctx.CustomDefence = 1 / value
 	}
 	ctx.DefenceMulOnHit = onHit
-	return ctx, nil
+	return nil
 }
 
 // assertFlagParams are the AssertSpecial parameters naming a flag.
@@ -217,10 +217,10 @@ var assertFlagParams = [...]string{"flag", "flag2", "flag3"}
 // parameter is asserted, or cleared with enabled 0.
 // shortcut: Ikemen GO's noko parameter and the global flags' effects are not
 // modelled; the flags are only recorded.
-func applyAssertSpecial(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	enabled, hasEnabled, err := evalOptional(ctrl, "enabled", &ctx)
+func applyAssertSpecial(ctrl cns.Controller, ctx *evaluator.Context) error {
+	enabled, hasEnabled, err := evalOptional(ctrl, "enabled", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	on := !hasEnabled || enabled != 0
 	named := false
@@ -231,11 +231,11 @@ func applyAssertSpecial(ctrl cns.Controller, ctx evaluator.Context) (evaluator.C
 		}
 		named = true
 		if err := ctx.Asserted.Set(name, on); err != nil {
-			return ctx, fmt.Errorf("AssertSpecial %s: %w", key, err)
+			return fmt.Errorf("AssertSpecial %s: %w", key, err)
 		}
 	}
 	if !named {
-		return ctx, fmt.Errorf("AssertSpecial flag not specified")
+		return fmt.Errorf("AssertSpecial flag not specified")
 	}
-	return ctx, nil
+	return nil
 }

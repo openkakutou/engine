@@ -37,38 +37,38 @@ func TeamSideParam(raw string, ctx *evaluator.Context) (side match.Side, valid b
 // shortcut: the other parameters of ModifyPlayer (dizzypointsmax,
 // guardpointsmax, displayname...) and redirectid are not read: each is
 // reported in Unsupported as "modifyplayer:<name>".
-func applyModifyPlayer(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	reportUnreadParams(ctrl, &ctx, "teamside")
+func applyModifyPlayer(ctrl cns.Controller, ctx *evaluator.Context) error {
+	reportUnreadParams(ctrl, ctx, "teamside")
 	raw, ok := ctrl.Parameters["teamside"]
 	if !ok {
-		return ctx, nil
+		return nil
 	}
-	side, valid, err := TeamSideParam(raw, &ctx)
+	side, valid, err := TeamSideParam(raw, ctx)
 	if err != nil {
-		return evaluator.Context{}, fmt.Errorf("%s teamside %q: %w", ctrl.Type, raw, err)
+		return fmt.Errorf("%s teamside %q: %w", ctrl.Type, raw, err)
 	}
 	if valid {
 		ctx.Side = side
 	}
-	return ctx, nil
+	return nil
 }
 
 // applyGetHitVarSet is GetHitVarSet's teamside (compiler_functions.go:6728,
 // bytecode.go:16120-16121): ghv.teamside is the value less 1, whatever it is.
 // shortcut: the other get-hit variables GetHitVarSet sets and redirectid are
 // not read: each is reported in Unsupported as "gethitvarset:<name>".
-func applyGetHitVarSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	reportUnreadParams(ctrl, &ctx, "teamside")
+func applyGetHitVarSet(ctrl cns.Controller, ctx *evaluator.Context) error {
+	reportUnreadParams(ctrl, ctx, "teamside")
 	raw, ok := ctrl.Parameters["teamside"]
 	if !ok {
-		return ctx, nil
+		return nil
 	}
-	v, err := evaluator.EvaluateMut(raw, &ctx)
+	v, err := evaluator.EvaluateMut(raw, ctx)
 	if err != nil {
-		return evaluator.Context{}, fmt.Errorf("%s teamside %q: %w", ctrl.Type, raw, err)
+		return fmt.Errorf("%s teamside %q: %w", ctrl.Type, raw, err)
 	}
 	ctx.GetHit.TeamSide = v.Int() + 1
-	return ctx, nil
+	return nil
 }
 
 // reportUnreadParams reports in ctx.Unsupported, as "<type>:<name>", each

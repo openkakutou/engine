@@ -7,13 +7,13 @@ import (
 
 func init() {
 	RegisterController("AngleDraw", applyAngleDraw)
-	RegisterController("AngleSet", func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	RegisterController("AngleSet", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return applyAngle(ctrl, ctx, func(_, v float64) float64 { return v })
 	})
-	RegisterController("AngleAdd", func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	RegisterController("AngleAdd", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return applyAngle(ctrl, ctx, func(cur, v float64) float64 { return cur + v })
 	})
-	RegisterController("AngleMul", func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	RegisterController("AngleMul", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return applyAngle(ctrl, ctx, func(cur, v float64) float64 { return cur * v })
 	})
 }
@@ -21,22 +21,22 @@ func init() {
 // applyAngle is AngleSet, AngleAdd and AngleMul (bytecode.go): value (0
 // when not given, as MUGEN) set, added to or multiplying the angle.
 // shortcut: the x and y angles of Ikemen GO are not read.
-func applyAngle(ctrl cns.Controller, ctx evaluator.Context, op func(cur, v float64) float64) (evaluator.Context, error) {
-	v, _, err := evalOptional(ctrl, "value", &ctx)
+func applyAngle(ctrl cns.Controller, ctx *evaluator.Context, op func(cur, v float64) float64) error {
+	v, _, err := evalOptional(ctrl, "value", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	ctx.Angle = op(ctx.Angle, v)
-	return ctx, nil
+	return nil
 }
 
 // applyAngleDraw is angleDraw.Run: the fighter is drawn rotated this tick,
 // value setting the angle first, scale multiplying the drawing scale.
 // shortcut: x, y and pivot are not read.
-func applyAngleDraw(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	v, ok, err := evalOptional(ctrl, "value", &ctx)
+func applyAngleDraw(ctrl cns.Controller, ctx *evaluator.Context) error {
+	v, ok, err := evalOptional(ctrl, "value", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if ok {
 		ctx.Angle = v
@@ -46,13 +46,13 @@ func applyAngleDraw(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Conte
 			if i > 1 || part == "" {
 				break
 			}
-			s, err := evalPart(ctrl, "scale", part, &ctx)
+			s, err := evalPart(ctrl, "scale", part, ctx)
 			if err != nil {
-				return ctx, err
+				return err
 			}
 			ctx.AngleDrawScale[i] *= s.Float()
 		}
 	}
 	ctx.AngleDraw = true
-	return ctx, nil
+	return nil
 }

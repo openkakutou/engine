@@ -27,7 +27,7 @@ var projectileKeys = map[string]bool{
 // projhits and projpriority default to 1, projcancelanim to projremanim,
 // projmisstime to 0, projremove to 1.
 // shortcut: postype other than p1 and the bounds are not read.
-func applyProjectile(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	s := evaluator.ProjectileSpawn{RemoveTime: -1, HitAnim: -1, VelMul: [2]float64{1, 1}, HitDef: map[string]string{}, Hits: 1, Priority: 1}
 	ints := []struct {
 		key string
@@ -35,17 +35,17 @@ func applyProjectile(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Cont
 	}{{"projid", &s.ID}, {"projanim", &s.Anim}, {"projhitanim", &s.HitAnim}, {"projremovetime", &s.RemoveTime},
 		{"projhits", &s.Hits}, {"projpriority", &s.Priority}, {"projmisstime", &s.MissTime}}
 	for _, p := range ints {
-		v, ok, err := evalOptional(ctrl, p.key, &ctx)
+		v, ok, err := evalOptional(ctrl, p.key, ctx)
 		if err != nil {
-			return ctx, err
+			return err
 		}
 		if ok {
 			*p.dst = int(v)
 		}
 	}
-	remAnim, hasRemAnim, err := evalOptional(ctrl, "projremanim", &ctx)
+	remAnim, hasRemAnim, err := evalOptional(ctrl, "projremanim", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if hasRemAnim {
 		s.RemAnim = int(remAnim)
@@ -63,9 +63,9 @@ func applyProjectile(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Cont
 			if i > 1 || part == "" {
 				break
 			}
-			v, err := evalPart(ctrl, p.key, part, &ctx)
+			v, err := evalPart(ctrl, p.key, part, ctx)
 			if err != nil {
-				return ctx, err
+				return err
 			}
 			p.dst[i] = v.Float()
 		}
@@ -77,9 +77,9 @@ func applyProjectile(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Cont
 	}
 	s.TeamSide = ctx.Side
 	if raw, ok := ctrl.Parameters["teamside"]; ok {
-		side, valid, err := TeamSideParam(raw, &ctx)
+		side, valid, err := TeamSideParam(raw, ctx)
 		if err != nil {
-			return ctx, fmt.Errorf("%s teamside %q: %w", ctrl.Type, raw, err)
+			return fmt.Errorf("%s teamside %q: %w", ctrl.Type, raw, err)
 		}
 		if valid {
 			s.TeamSide = side
@@ -88,19 +88,19 @@ func applyProjectile(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Cont
 	if !hasRemAnim {
 		s.RemAnim = s.HitAnim // projhitanim unless given (bytecode.go:9021-9023)
 	}
-	remove, hasRemove, err := evalOptional(ctrl, "projremove", &ctx)
+	remove, hasRemove, err := evalOptional(ctrl, "projremove", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	s.KeepsOnHit = hasRemove && remove == 0
 	s.CancelAnim = s.RemAnim // projremanim unless given (bytecode.go:9025-9027)
-	cancelAnim, hasCancelAnim, err := evalOptional(ctrl, "projcancelanim", &ctx)
+	cancelAnim, hasCancelAnim, err := evalOptional(ctrl, "projcancelanim", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if hasCancelAnim {
 		s.CancelAnim = max(int(cancelAnim), -1)
 	}
 	ctx.NewProjectiles = append(ctx.NewProjectiles, s)
-	return ctx, nil
+	return nil
 }

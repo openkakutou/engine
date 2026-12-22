@@ -9,10 +9,10 @@ import (
 )
 
 func init() {
-	RegisterController("Pause", func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	RegisterController("Pause", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return applyPause(ctrl, ctx, false)
 	})
-	RegisterController("SuperPause", func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	RegisterController("SuperPause", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return applyPause(ctrl, ctx, true)
 	})
 }
@@ -28,14 +28,14 @@ func init() {
 // loosely (see readsLoosely).
 // shortcut: endcmdbuftime, pausebg, brightness and sound are checked for Ikemen GO's
 // compile errors but their value is not evaluated or applied; upgrade when the engine models them.
-func applyPause(ctrl cns.Controller, ctx evaluator.Context, super bool) (evaluator.Context, error) {
+func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 	r := evaluator.PauseRequest{Set: true, Super: super, Darken: super, Unhittable: super, Anim: -1}
 	if super {
 		r.Time, r.Anim, r.AnimCommon = 30, 100, true
 		r.P2DefMul = ctx.Consts.Lookup("super.targetdefencemul").Number
-		v, ok, err := evalOptional(ctrl, "p2defmul", &ctx)
+		v, ok, err := evalOptional(ctrl, "p2defmul", ctx)
 		if err != nil {
-			return ctx, err
+			return err
 		}
 		if ok && v > 0 {
 			r.P2DefMul = v
@@ -46,9 +46,9 @@ func applyPause(ctrl cns.Controller, ctx evaluator.Context, super bool) (evaluat
 		dst *int
 	}{{"time", &r.Time}, {"movetime", &r.MoveTime}, {"poweradd", &r.PowerAdd}}
 	for _, p := range ints {
-		v, ok, err := evalParam(ctrl, p.key, &ctx)
+		v, ok, err := evalParam(ctrl, p.key, ctx)
 		if err != nil {
-			return ctx, err
+			return err
 		}
 		if ok {
 			*p.dst = int(v)
@@ -56,7 +56,7 @@ func applyPause(ctrl cns.Controller, ctx evaluator.Context, super bool) (evaluat
 	}
 	if super {
 		for _, key := range []string{"pausebg", "endcmdbuftime"} {
-			checkUnusedLoose(ctrl, key, &ctx)
+			checkUnusedLoose(ctrl, key, ctx)
 		}
 	}
 	bools := []struct {
@@ -64,9 +64,9 @@ func applyPause(ctrl cns.Controller, ctx evaluator.Context, super bool) (evaluat
 		dst *bool
 	}{{"darken", &r.Darken}, {"unhittable", &r.Unhittable}}
 	for _, p := range bools {
-		v, ok, err := evalOptional(ctrl, p.key, &ctx)
+		v, ok, err := evalOptional(ctrl, p.key, ctx)
 		if err != nil {
-			return ctx, err
+			return err
 		}
 		if ok {
 			*p.dst = v != 0
@@ -78,9 +78,9 @@ func applyPause(ctrl cns.Controller, ctx evaluator.Context, super bool) (evaluat
 		if len(raw) > 1 && (raw[0] == 'S' || raw[0] == 's') {
 			r.AnimCommon, raw = false, raw[1:]
 		}
-		v, err := evalPart(ctrl, "anim", raw, &ctx)
+		v, err := evalPart(ctrl, "anim", raw, ctx)
 		if err != nil {
-			return ctx, err
+			return err
 		}
 		r.Anim = v.Int()
 	}
@@ -89,9 +89,9 @@ func applyPause(ctrl cns.Controller, ctx evaluator.Context, super bool) (evaluat
 			if i > 1 || part == "" {
 				break
 			}
-			v, err := evalPart(ctrl, "pos", part, &ctx)
+			v, err := evalPart(ctrl, "pos", part, ctx)
 			if err != nil {
-				return ctx, err
+				return err
 			}
 			r.Pos[i] = v.Float()
 		}
@@ -99,7 +99,7 @@ func applyPause(ctrl cns.Controller, ctx evaluator.Context, super bool) (evaluat
 	r.Time = max(r.Time, 0)
 	r.MoveTime = min(max(r.MoveTime, 0), r.Time)
 	ctx.Pause = r
-	return ctx, nil
+	return nil
 }
 
 // looseSuperPauseParams are the SuperPause parameters Ikemen GO reads with

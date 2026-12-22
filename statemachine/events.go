@@ -15,9 +15,9 @@ var eventControllers = [...]string{"PalFX", "RemapPal", "MakeDust", "GameMakeAni
 
 func init() {
 	for _, t := range eventControllers {
-		RegisterController(t, func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-			ctx.Events = append(ctx.Events, controllerEvent(t, ctrl, &ctx))
-			return ctx, nil
+		RegisterController(t, func(ctrl cns.Controller, ctx *evaluator.Context) error {
+			ctx.Events = append(ctx.Events, controllerEvent(t, ctrl, ctx))
+			return nil
 		})
 	}
 	RegisterController("SprPriority", applySprPriority)
@@ -47,13 +47,13 @@ func controllerEvent(typ string, ctrl cns.Controller, ctx *evaluator.Context) ev
 }
 
 // applySprPriority is sprPriority.Run: value (0) is the draw priority.
-func applySprPriority(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	v, _, err := evalOptional(ctrl, "value", &ctx)
+func applySprPriority(ctrl cns.Controller, ctx *evaluator.Context) error {
+	v, _, err := evalOptional(ctrl, "value", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	ctx.SprPriority = int(v)
-	return ctx, nil
+	return nil
 }
 
 // applyWidth is width.Run's edge: the front and back widths against the
@@ -64,7 +64,7 @@ func applySprPriority(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Con
 // the player half of value); redirectid is not read, so the controller acts
 // on its own fighter, where redirscale (the ratio of the two base local
 // scales) is 1. Upgrade with the push and with redirectid.
-func applyWidth(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyWidth(ctrl cns.Controller, ctx *evaluator.Context) error {
 	key := "edge"
 	_, hasEdge := ctrl.Parameters["edge"]
 	_, hasPlayer := ctrl.Parameters["player"]
@@ -73,7 +73,7 @@ func applyWidth(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, 
 	}
 	raw, ok := ctrl.Parameters[key]
 	if !ok || strings.TrimSpace(raw) == "" {
-		return ctx, nil
+		return nil
 	}
 	// width.Run: the second value is 0 when only one is given.
 	var edge [2]float64
@@ -81,23 +81,23 @@ func applyWidth(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, 
 		if i > 1 {
 			break
 		}
-		v, err := evalPart(ctrl, key, part, &ctx)
+		v, err := evalPart(ctrl, key, part, ctx)
 		if err != nil {
-			return ctx, err
+			return err
 		}
 		edge[i] = v.Float()
 	}
 	ctx.WidthEdge = edge
-	return ctx, nil
+	return nil
 }
 
 // applyFallEnvShake is fallEnvShake.Run (bytecode.go): the HitDef's
 // fall.envshake, when it has a time, is reported as an EnvShake event, then
 // spent so it does not shake again.
-func applyFallEnvShake(_ cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyFallEnvShake(_ cns.Controller, ctx *evaluator.Context) error {
 	s := ctx.GetHit.FallEnvShake
 	if s.Time <= 0 {
-		return ctx, nil
+		return nil
 	}
 	ctx.Events = append(ctx.Events, evaluator.ControllerEvent{Type: "EnvShake", Params: []evaluator.EventParam{
 		{Name: "time", Values: []float64{float64(s.Time)}},
@@ -106,15 +106,15 @@ func applyFallEnvShake(_ cns.Controller, ctx evaluator.Context) (evaluator.Conte
 		{Name: "phase", Values: []float64{s.Phase}},
 	}})
 	ctx.GetHit.FallEnvShake.Time = 0
-	return ctx, nil
+	return nil
 }
 
 // applyScreenBound is screenBound.Run (bytecode.go): value and movecamera
 // (x, y), each false when not given, as MUGEN does, hold for this tick.
-func applyScreenBound(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	v, _, err := evalOptional(ctrl, "value", &ctx)
+func applyScreenBound(ctrl cns.Controller, ctx *evaluator.Context) error {
+	v, _, err := evalOptional(ctrl, "value", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	ctx.ScreenBound = v != 0
 	ctx.MoveCamera = [2]bool{}
@@ -123,12 +123,12 @@ func applyScreenBound(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Con
 			if i > 1 || part == "" {
 				break
 			}
-			m, err := evalPart(ctrl, "movecamera", part, &ctx)
+			m, err := evalPart(ctrl, "movecamera", part, ctx)
 			if err != nil {
-				return ctx, err
+				return err
 			}
 			ctx.MoveCamera[i] = m.Bool()
 		}
 	}
-	return ctx, nil
+	return nil
 }

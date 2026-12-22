@@ -21,21 +21,21 @@ func init() {
 // 1.1 character's postype defaults to none.
 // shortcut: space, random, the interpolation, palfx,
 // afterimage, angle and the Ikemen GO extensions are not read.
-func applyExplod(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	e := evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1}}
 	if ctx.MugenVersion == [2]int{1, 1} && !ctx.IkemenChar {
 		e.PosType = ""
 	}
 	if usesGoFx(ctrl) {
-		reportUnsupported(&ctx, "explod:gofx")
-		return ctx, nil
+		reportUnsupported(ctx, "explod:gofx")
+		return nil
 	}
-	if err := readExplod(ctrl, &ctx, &e); err != nil {
-		return ctx, err
+	if err := readExplod(ctrl, ctx, &e); err != nil {
+		return err
 	}
 	e.ID = max(e.ID, 0)
 	ctx.NewExplods = append(ctx.NewExplods, e)
-	return ctx, nil
+	return nil
 }
 
 // usesGoFx reports an Explod whose anim names the GO fightfx, "GO 5", the
@@ -194,17 +194,17 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 // applyRemoveExplod is RemoveExplod (bytecode.go:12321-12340): it removes
 // the fighter's explods with that id, all without one.
 // shortcut: the index parameter is not read.
-func applyRemoveExplod(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyRemoveExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	id := -1
-	v, ok, err := evalOptional(ctrl, "id", &ctx)
+	v, ok, err := evalOptional(ctrl, "id", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if ok {
 		id = int(v)
 	}
 	ctx.RemovedExplods = append(ctx.RemovedExplods, evaluator.ExplodRemoval{ID: id})
-	return ctx, nil
+	return nil
 }
 
 // applyModifyExplod is ModifyExplod (bytecode.go:7158-7560): the fighter's
@@ -214,11 +214,11 @@ func applyRemoveExplod(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Co
 // explod's age.
 // shortcut: index, redirectid and the parameters Explod does not read are
 // ignored.
-func applyModifyExplod(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m := evaluator.ExplodModification{Relative: ctx.IkemenChar}
 	m.ID, m.Facing, m.VFacing, m.Scale = -1, 1, 1, [2]float64{1, 1}
-	if err := readExplod(ctrl, &ctx, &m.ExplodSpawn); err != nil {
-		return ctx, err
+	if err := readExplod(ctrl, ctx, &m.ExplodSpawn); err != nil {
+		return err
 	}
 	has := func(key string) bool {
 		_, ok := ctrl.Parameters[key]
@@ -239,16 +239,16 @@ func applyModifyExplod(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Co
 	m.SetTrans = m.Trans != ""
 	m.SetMovesInPause = has("supermove") || has("supermovetime") || has("pausemovetime")
 	ctx.ModifiedExplods = append(ctx.ModifiedExplods, m)
-	return ctx, nil
+	return nil
 }
 
 // applyTrans is the Trans controller (bytecode.go trans.Run): the fighter
 // is drawn with that trans type and alpha this tick.
-func applyTrans(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	trans, alpha, ok, err := transOf(ctrl, &ctx)
+func applyTrans(ctrl cns.Controller, ctx *evaluator.Context) error {
+	trans, alpha, ok, err := transOf(ctrl, ctx)
 	if err != nil || !ok {
-		return ctx, err
+		return err
 	}
 	ctx.Trans, ctx.TransAlpha = trans, alpha
-	return ctx, nil
+	return nil
 }

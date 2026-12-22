@@ -126,10 +126,10 @@ func worldY(y float64) float64 {
 
 // applyVelSet sets the velocity on each given axis. Ikemen GO bytecode.go
 // velSet.Run: crun.vel[0|1] = value, with vel[0] facing-relative.
-func applyVelSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	a, err := evalAxes(ctrl, &ctx)
+func applyVelSet(ctrl cns.Controller, ctx *evaluator.Context) error {
+	a, err := evalAxes(ctrl, ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
 	if a.hasX {
 		ctx.Velocity.X = worldX(a.x, ctx.Facing)
@@ -137,15 +137,15 @@ func applyVelSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context,
 	if a.hasY {
 		ctx.Velocity.Y = worldY(a.y)
 	}
-	return ctx, nil
+	return nil
 }
 
 // applyVelAdd adds to the velocity on each given axis. Ikemen GO
 // bytecode.go velAdd.Run: crun.vel[0|1] += value.
-func applyVelAdd(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	a, err := evalAxes(ctrl, &ctx)
+func applyVelAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
+	a, err := evalAxes(ctrl, ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
 	if a.hasX {
 		ctx.Velocity.X += worldX(a.x, ctx.Facing)
@@ -153,16 +153,16 @@ func applyVelAdd(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context,
 	if a.hasY {
 		ctx.Velocity.Y -= a.y
 	}
-	return ctx, nil
+	return nil
 }
 
 // applyVelMul multiplies the velocity on each given axis. Ikemen GO
 // bytecode.go velMul.Run: crun.vel[0|1] *= value. A factor is
 // direction-free, so the world-space X needs no facing conversion.
-func applyVelMul(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	a, err := evalAxes(ctrl, &ctx)
+func applyVelMul(ctrl cns.Controller, ctx *evaluator.Context) error {
+	a, err := evalAxes(ctrl, ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
 	if a.hasX {
 		ctx.Velocity.X = noNegativeZero(ctx.Velocity.X * a.x)
@@ -170,7 +170,7 @@ func applyVelMul(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context,
 	if a.hasY {
 		ctx.Velocity.Y = noNegativeZero(ctx.Velocity.Y * a.y)
 	}
-	return ctx, nil
+	return nil
 }
 
 // applyPosSet moves the fighter to the given coordinates. Ikemen GO
@@ -178,10 +178,10 @@ func applyVelMul(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context,
 // the value plus the ground level; the engine has no camera and its ground
 // is Y = 0, so the value is taken as the stage coordinate (see
 // .vibe/decisions/020).
-func applyPosSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	a, err := evalAxes(ctrl, &ctx)
+func applyPosSet(ctrl cns.Controller, ctx *evaluator.Context) error {
+	a, err := evalAxes(ctrl, ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
 	if a.hasX {
 		ctx.Position.X = noNegativeZero(a.x)
@@ -189,15 +189,15 @@ func applyPosSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context,
 	if a.hasY {
 		ctx.Position.Y = worldY(a.y)
 	}
-	return ctx, nil
+	return nil
 }
 
 // applyPosAdd moves the fighter by the given offsets. Ikemen GO
 // bytecode.go posAdd.Run calls char.go addX (x*facing) and addY.
-func applyPosAdd(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	a, err := evalAxes(ctrl, &ctx)
+func applyPosAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
+	a, err := evalAxes(ctrl, ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
 	if a.hasX {
 		ctx.Position.X += worldX(a.x, ctx.Facing)
@@ -205,7 +205,7 @@ func applyPosAdd(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context,
 	if a.hasY {
 		ctx.Position.Y -= a.y
 	}
-	return ctx, nil
+	return nil
 }
 
 // applyChangeAnim switches to animation "value" and restarts it. Ikemen GO
@@ -214,18 +214,18 @@ func applyPosAdd(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context,
 // setAnimElem, whose invalid element (below 1) becomes 1 with time 0. The
 // element is only recorded here as a request on the Context: resolving it
 // needs the animation's frames, which the root package's Tick has.
-func applyChangeAnim(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	value, err := evalRequired(ctrl, "value", &ctx)
+func applyChangeAnim(ctrl cns.Controller, ctx *evaluator.Context) error {
+	value, err := evalRequired(ctrl, "value", ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
-	elem, hasElem, err := evalOptional(ctrl, "elem", &ctx)
+	elem, hasElem, err := evalOptional(ctrl, "elem", ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
-	elemTime, hasElemTime, err := evalOptional(ctrl, "elemtime", &ctx)
+	elemTime, hasElemTime, err := evalOptional(ctrl, "elemtime", ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
 
 	anim := int(value)
@@ -242,18 +242,18 @@ func applyChangeAnim(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Cont
 			ctx.AnimElem, ctx.AnimElemTime = 1, 0
 		}
 	}
-	return ctx, nil
+	return nil
 }
 
 // applyCtrlSet gives or takes the fighter's control. Ikemen GO bytecode.go
 // ctrlSet.Run: setSCF(SCF_ctrl, value).
-func applyCtrlSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	value, err := evalRequired(ctrl, "value", &ctx)
+func applyCtrlSet(ctrl cns.Controller, ctx *evaluator.Context) error {
+	value, err := evalRequired(ctrl, "value", ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
 	ctx.Ctrl = value != 0
-	return ctx, nil
+	return nil
 }
 
 // applyStateTypeSet changes the state type and move type. Ikemen GO
@@ -263,11 +263,11 @@ func applyCtrlSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context
 // move type: Ikemen GO has no MoveTypeSet. The physics type sets
 // Context.Physics, which decides whether Tick applies gravity (see
 // .vibe/decisions/020).
-func applyStateTypeSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyStateTypeSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if raw, ok := ctrl.Parameters["statetype"]; ok {
 		letter, err := typeLetter(ctrl, "statetype", raw, "SCALU")
 		if err != nil {
-			return evaluator.Context{}, err
+			return err
 		}
 		if letter != 'U' {
 			ctx.StateType = letter
@@ -276,7 +276,7 @@ func applyStateTypeSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Co
 	if raw, ok := ctrl.Parameters["movetype"]; ok {
 		letter, err := typeLetter(ctrl, "movetype", raw, "IAHU")
 		if err != nil {
-			return evaluator.Context{}, err
+			return err
 		}
 		if letter != 'U' {
 			ctx.MoveType = letter
@@ -285,13 +285,13 @@ func applyStateTypeSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Co
 	if raw, ok := ctrl.Parameters["physics"]; ok {
 		letter, err := typeLetter(ctrl, "physics", raw, "SCANU")
 		if err != nil {
-			return evaluator.Context{}, err
+			return err
 		}
 		if letter != 'U' {
 			ctx.Physics = letter
 		}
 	}
-	return ctx, nil
+	return nil
 }
 
 // typeLetter reads raw's first letter, upper-cased, accepting it when it is
@@ -308,13 +308,13 @@ func typeLetter(ctrl cns.Controller, key, raw, allowed string) (byte, error) {
 // char.go setFacing(-facing), which also negates its facing-relative vel[0]
 // so the world-space velocity is unchanged -- already the case here, where
 // Velocity.X is stored in world space.
-func applyTurn(_ cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyTurn(_ cns.Controller, ctx *evaluator.Context) error {
 	if ctx.Facing == match.FacingRight {
 		ctx.Facing = match.FacingLeft
-		return ctx, nil
+		return nil
 	}
 	ctx.Facing = match.FacingRight
-	return ctx, nil
+	return nil
 }
 
 // applyLifeAdd adds "value" to the fighter's health. Ikemen GO bytecode.go
@@ -327,23 +327,23 @@ func applyTurn(_ cns.Controller, ctx evaluator.Context) (evaluator.Context, erro
 // A fighter already at 0 health stays there: Ikemen GO keeps its KO flag
 // through lifeAdd, while the engine reads KO from health alone, so adding
 // life to a KO'd fighter must not revive it (see .vibe/decisions/020).
-func applyLifeAdd(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	value, err := evalRequired(ctrl, "value", &ctx)
+func applyLifeAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
+	value, err := evalRequired(ctrl, "value", ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
-	kill, hasKill, err := evalOptional(ctrl, "kill", &ctx)
+	kill, hasKill, err := evalOptional(ctrl, "kill", ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
 	canKill := !hasKill || kill != 0
-	absolute, _, err := evalOptional(ctrl, "absolute", &ctx)
+	absolute, _, err := evalOptional(ctrl, "absolute", ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
 
 	if ctx.Health <= 0 || int(value) == 0 {
-		return ctx, nil
+		return nil
 	}
 	add := float64(int(value))
 	scaled := absolute == 0 && (ctx.IkemenChar || add < 0)
@@ -358,23 +358,23 @@ func applyLifeAdd(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context
 	if !canKill && health <= 0 {
 		health = 1
 	}
-	ctx.Health = clampHealth(health, &ctx)
-	return ctx, nil
+	ctx.Health = clampHealth(health, ctx)
+	return nil
 }
 
 // applyLifeSet sets the fighter's health, clamped to [0, max]. Ikemen GO
 // bytecode.go lifeSet.Run calls char.go lifeSet: Clamp(life, 0, lifeMax).
 // A KO'd fighter stays KO'd, as in applyLifeAdd.
-func applyLifeSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	value, err := evalRequired(ctrl, "value", &ctx)
+func applyLifeSet(ctrl cns.Controller, ctx *evaluator.Context) error {
+	value, err := evalRequired(ctrl, "value", ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
 	if ctx.Health <= 0 {
-		return ctx, nil
+		return nil
 	}
-	ctx.Health = clampHealth(int(value), &ctx)
-	return ctx, nil
+	ctx.Health = clampHealth(int(value), ctx)
+	return nil
 }
 
 // clampHealth keeps health within 0 and the character's life (lifeMax,
@@ -396,14 +396,14 @@ func MaxHealth(ctx *evaluator.Context) int {
 // applyGravity accelerates the fighter downward by its yaccel constant.
 // Ikemen GO bytecode.go gravity.Run calls char.go gravity: vel[1] += yaccel
 // (Y down there, so the engine subtracts, as physics.Step does).
-func applyGravity(_ cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyGravity(_ cns.Controller, ctx *evaluator.Context) error {
 	ctx.Velocity.Y -= ctx.YAccel
-	return ctx, nil
+	return nil
 }
 
 // applyNull does nothing, like Ikemen GO's Null controller.
-func applyNull(_ cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	return ctx, nil
+func applyNull(_ cns.Controller, ctx *evaluator.Context) error {
+	return nil
 }
 
 // reportUnsupported records that a controller of type t (lower-cased) fired
@@ -449,23 +449,23 @@ func lowerType(controllerType string) string {
 // priority the push priority, affectteam E/F/B gives 1/-1/0; its compiler
 // asks for at least one parameter (compiler_functions.go:3546-3590). Tick
 // resets the three before every unfrozen tick (evaluator.Context.PlayerPush).
-func applyPlayerPush(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	value, hasValue, err := evalOptional(ctrl, "value", &ctx)
+func applyPlayerPush(ctrl cns.Controller, ctx *evaluator.Context) error {
+	value, hasValue, err := evalOptional(ctrl, "value", ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
-	priority, hasPriority, err := evalOptional(ctrl, "priority", &ctx)
+	priority, hasPriority, err := evalOptional(ctrl, "priority", ctx)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
 	raw, hasTeam := ctrl.Parameters["affectteam"]
 	if !hasValue && !hasPriority && !hasTeam {
-		return evaluator.Context{}, fmt.Errorf("%s needs at least one of value, priority, affectteam", ctrl.Type)
+		return fmt.Errorf("%s needs at least one of value, priority, affectteam", ctrl.Type)
 	}
 	if hasTeam {
 		letter, err := typeLetter(ctrl, "affectteam", raw, "EFB")
 		if err != nil {
-			return evaluator.Context{}, err
+			return err
 		}
 		switch letter {
 		case 'E':
@@ -482,5 +482,5 @@ func applyPlayerPush(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Cont
 	if hasPriority {
 		ctx.PushPriority = int(priority)
 	}
-	return ctx, nil
+	return nil
 }

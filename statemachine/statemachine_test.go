@@ -769,9 +769,9 @@ func TestStep_RealCharacterIdleStateFixture_ProducesExpectedControllerApplicatio
 func TestRegisterController_NewControllerType_IsDispatchedWithoutEditingApplyController(t *testing.T) {
 	const controllerType = "TestOnlyController"
 	called := false
-	RegisterController(controllerType, func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	RegisterController(controllerType, func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		called = true
-		return ctx, nil
+		return nil
 	})
 
 	ctrl := cns.Controller{Type: controllerType}
@@ -795,9 +795,9 @@ func TestRegisterController_NewControllerType_IsDispatchedWithoutEditingApplyCon
 func TestRegisterController_MatchesControllerTypeCaseInsensitively(t *testing.T) {
 	const controllerType = "AnotherTestOnlyController"
 	called := false
-	RegisterController(controllerType, func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	RegisterController(controllerType, func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		called = true
-		return ctx, nil
+		return nil
 	})
 
 	ctrl := cns.Controller{Type: "anothertestonlycontroller"}

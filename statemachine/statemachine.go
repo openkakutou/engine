@@ -30,6 +30,7 @@ package statemachine
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/openkakutou/character/cns"
@@ -77,6 +78,12 @@ type Result struct {
 	// Context is the fighter's Context after applying every controller
 	// that triggered true during this call.
 	Context evaluator.Context
+	Effects
+}
+
+// Effects is what one run of a state reports besides the Context it
+// updated.
+type Effects struct {
 	// Applied lists the indices, into the current state's Controllers
 	// slice, of every controller whose trigger conditions evaluated true
 	// this call, in declared order. An index appears here even if the
@@ -161,12 +168,49 @@ func StepStateDuringHitPauseWith(ctx evaluator.Context, number int, states map[i
 }
 
 func stepState(ctx evaluator.Context, number int, states map[int]cns.StateDef, exists func(int) bool, hitPause bool) (Result, error) {
+	effects, err := runState(&ctx, number, states, exists, hitPause)
+	if err != nil {
+		return Result{}, err
+	}
+	// Cloned: runState reports Applied in a buffer it reuses.
+	effects.Applied = slices.Clone(effects.Applied)
+	return Result{Context: ctx, Effects: effects}, nil
+}
+
+// RunStateWith is StepStateWith applied to *ctx itself: the Context is
+// updated where it stands instead of being copied in and out, which is
+// what a state making hundreds of changes in one tick cannot afford (a
+// Context is several kilobytes). It returns what the run reports besides
+// the Context, its Applied only valid until the next run. When it fails, *ctx
+// is left as it was.
+func RunStateWith(ctx *evaluator.Context, number int, states map[int]cns.StateDef, exists func(int) bool) (Effects, error) {
+	return runState(ctx, number, states, exists, false)
+}
+
+// RunStateDuringHitPauseWith is StepStateDuringHitPauseWith applied to *ctx
+// itself, as RunStateWith is for StepStateWith.
+func RunStateDuringHitPauseWith(ctx *evaluator.Context, number int, states map[int]cns.StateDef, exists func(int) bool) (Effects, error) {
+	return runState(ctx, number, states, exists, true)
+}
+
+func runState(ctx *evaluator.Context, number int, states map[int]cns.StateDef, exists func(int) bool, hitPause bool) (Effects, error) {
 	def, ok := states[number]
 	if !ok {
-		return Result{}, fmt.Errorf("statemachine: state %d not found in loaded character", number)
+		return Effects{}, fmt.Errorf("statemachine: state %d not found in loaded character", number)
 	}
+	// The controllers run on handlerCtx, so that ctx itself never reaches a
+	// handler and stays off the heap (see handlerCtx).
+	working := &handlerCtx
+	*working = *ctx
+	effects, err := runControllers(working, number, def, exists, hitPause)
+	if err != nil {
+		return Effects{}, err
+	}
+	*ctx = *working
+	return effects, nil
+}
 
-	working := ctx
+func runControllers(working *evaluator.Context, number int, def cns.StateDef, exists func(int) bool, hitPause bool) (Effects, error) {
 	// Sounds is this call's own event log, never Context's carried-forward
 	// state -- reset here so a previous tick's already-reported events
 	// (still sitting in ctx.Sounds because the caller threads Context
@@ -175,7 +219,7 @@ func stepState(ctx evaluator.Context, number int, states map[int]cns.StateDef, e
 	working.Sounds = nil
 	working.Warnings = nil
 	working.Unsupported = working.Unsupported[:0]
-	var applied []int
+	applied := appliedBuf[:0]
 
 	persistIdx := 0
 	for i, ctrl := range def.Controllers {
@@ -206,18 +250,18 @@ func stepState(ctx evaluator.Context, number int, states map[int]cns.StateDef, e
 				continue
 			}
 		}
-		pass, err := triggersPass(ctrl, &working)
+		pass, err := triggersPass(ctrl, working)
 		if err != nil {
-			return Result{}, fmt.Errorf("statemachine: state %d controller %d (%s): evaluating triggers: %w", number, i, ctrl.Type, err)
+			return Effects{}, fmt.Errorf("statemachine: state %d controller %d (%s): evaluating triggers: %w", number, i, ctrl.Type, err)
 		}
 		if !pass {
 			continue
 		}
 		applied = append(applied, i)
 
-		changedState, err := ApplyController(ctrl, &working, exists)
+		changedState, err := applyController(ctrl, working, exists)
 		if err != nil {
-			return Result{}, fmt.Errorf("statemachine: state %d controller %d (%s): %w", number, i, ctrl.Type, err)
+			return Effects{}, fmt.Errorf("statemachine: state %d controller %d (%s): %w", number, i, ctrl.Type, err)
 		}
 		if changedState {
 			break
@@ -233,8 +277,12 @@ func stepState(ctx evaluator.Context, number int, states map[int]cns.StateDef, e
 	working.Sounds = nil
 	warnings := working.Warnings
 	working.Warnings = nil
-	unsupported := TakeUnsupported(&working)
-	return Result{Context: working, Applied: applied, Sounds: sounds, Unsupported: unsupported, Warnings: warnings}, nil
+	unsupported := TakeUnsupported(working)
+	appliedBuf = applied
+	if len(applied) == 0 {
+		applied = nil
+	}
+	return Effects{Applied: applied, Sounds: sounds, Unsupported: unsupported, Warnings: warnings}, nil
 }
 
 // ignoresHitPause reads "ignorehitpause" as Ikemen GO does: its leading
@@ -326,20 +374,14 @@ func allHold(lines []string, ctx *evaluator.Context) (bool, error) {
 }
 
 // ControllerHandler computes one non-state-changing controller type's
-// effect, taking ctx by value and returning the updated copy -- never a
-// pointer -- so ApplyController can dispatch to it through this package's
-// registry without defeating the Go compiler's escape analysis for
-// Step's per-call working copy: a pointer parameter flowing into an
-// indirect call is conservatively treated as leaking, which forced
-// Step's Context to the heap on every tick when this was tried with a
-// pointer-based handler shape -- measured, not assumed; see
-// .vibe/decisions/016. ChangeState is deliberately not shaped as a
-// ControllerHandler and is not registered through RegisterController:
-// unlike every other controller type, it also needs the exists predicate
-// to validate its target and it terminates Step's controller loop early,
-// so it stays ApplyController's one direct, statically-dispatched special
-// case.
-type ControllerHandler func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error)
+// effect on *ctx, in place. It must not keep ctx past its return: ctx is
+// handlerCtx, reused by the next controller. ChangeState is deliberately
+// not shaped as a ControllerHandler and is not registered through
+// RegisterController: unlike every other controller type, it also needs the
+// exists predicate to validate its target and it terminates Step's
+// controller loop early, so it stays ApplyController's one direct,
+// statically-dispatched special case.
+type ControllerHandler func(ctrl cns.Controller, ctx *evaluator.Context) error
 
 // controllerHandlers maps a lower-cased controller type name (excluding
 // ChangeState, see ControllerHandler's doc comment) to the handler that
@@ -360,10 +402,10 @@ func init() {
 	RegisterController("VarRangeSet", applyVarRangeSet)
 	RegisterController(ControllerTypePowerAdd, applyPowerAdd)
 	RegisterController(ControllerTypePlaySnd, applyPlaySnd)
-	RegisterController("MapSet", func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	RegisterController("MapSet", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return applyMapSet(ctrl, ctx, false)
 	})
-	RegisterController("MapAdd", func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	RegisterController("MapAdd", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return applyMapSet(ctrl, ctx, true)
 	})
 }
@@ -375,23 +417,23 @@ func init() {
 // shortcut: indexed maps (map(name, index)) are not read, and the Parent,
 // Root and Team variants report unsupported; upgrade when a character needs
 // them.
-func applyMapSet(ctrl cns.Controller, ctx evaluator.Context, add bool) (evaluator.Context, error) {
+func applyMapSet(ctrl cns.Controller, ctx *evaluator.Context, add bool) error {
 	name, raw, err := mapTarget(ctrl)
 	if err != nil {
-		return ctx, err
+		return err
 	}
-	v, err := evaluator.EvaluateMut(raw, &ctx)
+	v, err := evaluator.EvaluateMut(raw, ctx)
 	if err != nil {
-		return ctx, fmt.Errorf("%s value %q: %w", ctrl.Type, raw, err)
+		return fmt.Errorf("%s value %q: %w", ctrl.Type, raw, err)
 	}
 	if add {
 		v, err = evaluator.Add(ctx.MapValue(name), v)
 		if err != nil {
-			return ctx, err
+			return err
 		}
 	}
 	ctx.SetMap(name, v)
-	return ctx, nil
+	return nil
 }
 
 // mapTarget returns the map name and value expression of a MapSet or MapAdd,
@@ -509,6 +551,41 @@ func ApplyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(in
 	if isStateChange(ctrl.Type) {
 		return true, applyChangeState(ctrl, ctx, exists)
 	}
+	working := &handlerCtx
+	*working = *ctx
+	changedState, err := applyController(ctrl, working, exists)
+	if err != nil {
+		return false, err
+	}
+	*ctx = *working
+	return changedState, nil
+}
+
+// handlerCtx is the Context the controllers run on, for the length of one
+// runState or ApplyController call (neither calls the other). A handler is
+// reached through the registry's function value, and a pointer passed to
+// one is conservatively treated as leaking: the Context of every caller
+// would move to the heap, a Context-sized allocation per fighter and tick
+// (.vibe/decisions/016 measured it). A package variable is on the heap
+// already, so the pointer handed to the handlers is this one and the callers'
+// Contexts stay where they are. Copying a Context in and out once per state
+// run replaces the three copies per applied controller a by-value handler
+// costs, which a state that changes hundreds of times in one tick cannot
+// afford (backlog item 108).
+// Unsynchronized, as the other package-level caches: the simulation is
+// single-threaded.
+var handlerCtx evaluator.Context
+
+// appliedBuf is the buffer runState reports Effects.Applied in, kept between
+// runs so that a run does not allocate its list: it is only valid until the
+// next run, as Effects.Unsupported (decision 020).
+var appliedBuf []int
+
+// applyController is ApplyController on ctx itself; ctx must be handlerCtx.
+func applyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(int) bool) (bool, error) {
+	if isStateChange(ctrl.Type) {
+		return true, applyChangeState(ctrl, ctx, exists)
+	}
 	t := lowerType(ctrl.Type)
 	handler, ok := controllerHandlers[t]
 	if !ok {
@@ -516,11 +593,9 @@ func ApplyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(in
 		return false, nil
 	}
 	wasDestroyed := ctx.Destroyed
-	updated, err := handler(ctrl, *ctx)
-	if err != nil {
+	if err := handler(ctrl, ctx); err != nil {
 		return false, err
 	}
-	*ctx = updated
 	// DestroySelf ends the state's run like a state change (bytecode.go:6013).
 	return ctx.Destroyed && !wasDestroyed, nil
 }
@@ -684,7 +759,7 @@ func parseVarSetKey(key string) (prefix, index string, ok bool) {
 // A negative or too-large index is an error (Ikemen GO only warns on a
 // negative one, char.go:8295-8365).
 // shortcut: a .zss VarSet naming two variables is not refused.
-func applyVarSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyVarSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 	return applyVarAssign(ctrl, ctx, "VarSet", false)
 }
 
@@ -732,19 +807,19 @@ func newVarSetForm(ctrl cns.Controller) (varSetForm, bool) {
 // applyVarAdd is VarAdd: VarSet's forms, the value added to the variable
 // (compiler_functions.go:2889-2898, varSetSub with add). An int variable
 // adds the value truncated to an int first, as Ikemen GO compiles it.
-func applyVarAdd(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyVarAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	return applyVarAssign(ctrl, ctx, "VarAdd", true)
 }
 
-func applyVarAssign(ctrl cns.Controller, ctx evaluator.Context, name string, add bool) (evaluator.Context, error) {
-	op, ok, err := evalVarAssign(ctrl, &ctx, name, add)
+func applyVarAssign(ctrl cns.Controller, ctx *evaluator.Context, name string, add bool) error {
+	op, ok, err := evalVarAssign(ctrl, ctx, name, add)
 	if err != nil || !ok {
-		return ctx, err
+		return err
 	}
-	if err := ApplyVarOp(&ctx, op); err != nil {
-		return evaluator.Context{}, fmt.Errorf("%s: %w", name, err)
+	if err := ApplyVarOp(ctx, op); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
 	}
-	return ctx, nil
+	return nil
 }
 
 // applyParentVarAssign is ParentVarSet and ParentVarAdd (bytecode.go,
@@ -752,16 +827,16 @@ func applyVarAssign(ctrl cns.Controller, ctx evaluator.Context, name string, add
 // parent's variable, evaluated in the helper and applied by the engine to
 // the parent. A player has no parent: Ikemen GO warns and does nothing.
 func applyParentVarAssign(name string, add bool) ControllerHandler {
-	return func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	return func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		if !ctx.IsHelper {
-			return ctx, nil
+			return nil
 		}
-		op, ok, err := evalVarAssign(ctrl, &ctx, name, add)
+		op, ok, err := evalVarAssign(ctrl, ctx, name, add)
 		if err != nil || !ok {
-			return ctx, err
+			return err
 		}
 		ctx.ParentVarOps = append(ctx.ParentVarOps, op)
-		return ctx, nil
+		return nil
 	}
 }
 
@@ -823,37 +898,37 @@ func ApplyVarOp(ctx *evaluator.Context, op evaluator.VarOp) error {
 // first defaults to 0 and last to 59, and a range with first < 0 or first >
 // last sets nothing. Indices past the variables the fighter has are left
 // out (Ikemen GO's variables are unbounded maps).
-func applyVarRangeSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	first, _, err := evalOptional(ctrl, "first", &ctx)
+func applyVarRangeSet(ctrl cns.Controller, ctx *evaluator.Context) error {
+	first, _, err := evalOptional(ctrl, "first", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
-	last, hasLast, err := evalOptional(ctrl, "last", &ctx)
+	last, hasLast, err := evalOptional(ctrl, "last", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if !hasLast {
 		last = 59 // Ikemen GO's legacy default
 	}
-	value, isInt, err := evalOptional(ctrl, "value", &ctx)
+	value, isInt, err := evalOptional(ctrl, "value", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	target := "var"
 	if !isInt {
 		var isFloat bool
-		value, isFloat, err = evalOptional(ctrl, "fvalue", &ctx)
+		value, isFloat, err = evalOptional(ctrl, "fvalue", ctx)
 		if err != nil {
-			return ctx, err
+			return err
 		}
 		if !isFloat {
-			return ctx, fmt.Errorf("VarRangeSet value parameter not specified")
+			return fmt.Errorf("VarRangeSet value parameter not specified")
 		}
 		target = "fvar"
 	}
 	lo, hi := int(first), int(last)
 	if lo < 0 || lo > hi {
-		return ctx, nil
+		return nil
 	}
 	size := len(ctx.Vars)
 	v := evaluator.IntValue(int(value))
@@ -863,28 +938,28 @@ func applyVarRangeSet(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Con
 	}
 	for i := lo; i <= min(hi, size-1); i++ {
 		if _, err := ctx.AssignVar(target, i, v); err != nil {
-			return ctx, fmt.Errorf("VarRangeSet: %w", err)
+			return fmt.Errorf("VarRangeSet: %w", err)
 		}
 	}
-	return ctx, nil
+	return nil
 }
 
 // applyPowerAdd applies a PowerAdd controller's effect to ctx: its "value"
 // parameter (an evaluated MUGEN trigger expression, positive or negative)
 // is added to ctx.Power, then the result is clamped to [0, the fighter's
 // PowerMax], as Ikemen GO's setPower does (char.go:9019-9029).
-func applyPowerAdd(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyPowerAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	raw, ok := ctrl.Parameters["value"]
 	if !ok {
-		return evaluator.Context{}, fmt.Errorf(`PowerAdd is missing its required "value" parameter`)
+		return fmt.Errorf(`PowerAdd is missing its required "value" parameter`)
 	}
-	v, err := evaluator.EvaluateMut(raw, &ctx)
+	v, err := evaluator.EvaluateMut(raw, ctx)
 	if err != nil {
-		return evaluator.Context{}, fmt.Errorf("PowerAdd value %q: %w", raw, err)
+		return fmt.Errorf("PowerAdd value %q: %w", raw, err)
 	}
 
 	ctx.Power = min(max(ctx.Power+v.Int(), 0), ctx.PowerMax())
-	return ctx, nil
+	return nil
 }
 
 // playSndValue is a PlaySnd "value" parameter split once: its sound-file
@@ -992,48 +1067,48 @@ func isASCIILetter(b byte) bool {
 // redirectid, pan, abspan, volume, volumescale, freqmul, loop, priority,
 // loopstart, loopend, startposition, loopcount, stopongethit,
 // stoponchangestate.
-func applyPlaySnd(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyPlaySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	raw, ok := ctrl.Parameters["value"]
 	if !ok {
-		return evaluator.Context{}, fmt.Errorf(`PlaySnd is missing its required "value" parameter`)
+		return fmt.Errorf(`PlaySnd is missing its required "value" parameter`)
 	}
 	value, err := splitPlaySndValue(raw)
 	if err != nil {
-		return evaluator.Context{}, err
+		return err
 	}
 	parts := value.halves
 
-	groupVal, err := evaluator.EvaluateMut(parts[0], &ctx)
+	groupVal, err := evaluator.EvaluateMut(parts[0], ctx)
 	if err != nil {
-		return evaluator.Context{}, fmt.Errorf("PlaySnd value group %q: %w", parts[0], err)
+		return fmt.Errorf("PlaySnd value group %q: %w", parts[0], err)
 	}
-	sampleVal, err := evaluator.EvaluateMut(parts[1], &ctx)
+	sampleVal, err := evaluator.EvaluateMut(parts[1], ctx)
 	if err != nil {
-		return evaluator.Context{}, fmt.Errorf("PlaySnd value sample %q: %w", parts[1], err)
+		return fmt.Errorf("PlaySnd value sample %q: %w", parts[1], err)
 	}
 	event := evaluator.SoundEvent{Group: groupVal.Int(), Sample: sampleVal.Int(), Common: value.prefix == 'f', Channel: -1}
 	if expr, ok := ctrl.Parameters["channel"]; ok {
-		channel, err := evaluator.EvaluateMut(expr, &ctx)
+		channel, err := evaluator.EvaluateMut(expr, ctx)
 		if err != nil {
-			return evaluator.Context{}, fmt.Errorf("PlaySnd channel %q: %w", expr, err)
+			return fmt.Errorf("PlaySnd channel %q: %w", expr, err)
 		}
 		event.Channel = channel.Int()
 	}
 	if expr, ok := ctrl.Parameters["lowpriority"]; ok {
-		lowPriority, err := evaluator.EvaluateMut(expr, &ctx)
+		lowPriority, err := evaluator.EvaluateMut(expr, ctx)
 		if err != nil {
-			return evaluator.Context{}, fmt.Errorf("PlaySnd lowpriority %q: %w", expr, err)
+			return fmt.Errorf("PlaySnd lowpriority %q: %w", expr, err)
 		}
 		event.LowPriority = lowPriority.Bool()
 	}
 	// The M prefix reads sys.ffx["m"] (Ikemen GO src/char.go:6660), which
 	// nothing sets at commit 54d4148a: no sound plays, so none is recorded.
 	if value.prefix == 'm' {
-		return ctx, nil
+		return nil
 	}
 
 	ctx.Sounds = append(ctx.Sounds, event)
-	return ctx, nil
+	return nil
 }
 
 // persistentValue is a controller's persistent as Ikemen GO compiles it

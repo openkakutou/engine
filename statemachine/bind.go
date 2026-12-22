@@ -6,10 +6,10 @@ import (
 )
 
 func init() {
-	RegisterController("BindToParent", func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	RegisterController("BindToParent", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return applyBindToParent(ctrl, ctx, false)
 	})
-	RegisterController("BindToRoot", func(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+	RegisterController("BindToRoot", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return applyBindToParent(ctrl, ctx, true)
 	})
 }
@@ -17,21 +17,21 @@ func init() {
 // applyBindToParent is bindToParent.Run and bindToRoot (bytecode.go): time
 // (1), facing (kept unless given) and pos (0,0) bind the helper to its
 // parent or root; a player has none and does nothing.
-func applyBindToParent(ctrl cns.Controller, ctx evaluator.Context, root bool) (evaluator.Context, error) {
+func applyBindToParent(ctrl cns.Controller, ctx *evaluator.Context, root bool) error {
 	if !ctx.IsHelper {
-		return ctx, nil
+		return nil
 	}
 	b := evaluator.HelperBind{Root: root, Time: 1, Facing: ctx.Bind.Facing}
-	t, ok, err := evalOptional(ctrl, "time", &ctx)
+	t, ok, err := evalOptional(ctrl, "time", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if ok {
 		b.Time = int(t)
 	}
-	f, ok, err := evalOptional(ctrl, "facing", &ctx)
+	f, ok, err := evalOptional(ctrl, "facing", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if ok && f < 0 {
 		b.Facing = -1
@@ -44,13 +44,13 @@ func applyBindToParent(ctrl cns.Controller, ctx evaluator.Context, root bool) (e
 			if i > 1 || part == "" {
 				break
 			}
-			v, err := evalPart(ctrl, "pos", part, &ctx)
+			v, err := evalPart(ctrl, "pos", part, ctx)
 			if err != nil {
-				return ctx, err
+				return err
 			}
 			b.Pos[i] = v.Float()
 		}
 	}
 	ctx.Bind = b
-	return ctx, nil
+	return nil
 }

@@ -21,11 +21,11 @@ var (
 	tagOutParams = [...]string{"self", "partner", "stateno", "memberno", "partnerstateno"}
 )
 
-func applyTagIn(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyTagIn(ctrl cns.Controller, ctx *evaluator.Context) error {
 	return applyTag(ctrl, ctx, true, tagInParams[:])
 }
 
-func applyTagOut(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyTagOut(ctrl cns.Controller, ctx *evaluator.Context) error {
 	return applyTag(ctrl, ctx, false, tagOutParams[:])
 }
 
@@ -38,21 +38,21 @@ func applyTagOut(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context,
 // any effect applies, where Ikemen GO applies each as it reads it; a state
 // entered here is not checked for existing (no "changed to invalid state"
 // warning).
-func applyTag(ctrl cns.Controller, ctx evaluator.Context, in bool, params []string) (evaluator.Context, error) {
+func applyTag(ctrl cns.Controller, ctx *evaluator.Context, in bool, params []string) error {
 	name := "TagOut"
 	if in {
 		name = "TagIn"
 	}
 	op := evaluator.TagOp{In: in, Target: ctx.SelfSlot(), State: -1, Ctrl: -1, Standby: -1, Partner: -1, PartnerState: -1, PartnerCtrl: -1}
 	if raw, ok := ctrl.Parameters["redirectid"]; ok {
-		v, err := evaluator.EvaluateMut(raw, &ctx)
+		v, err := evaluator.EvaluateMut(raw, ctx)
 		if err != nil {
-			return evaluator.Context{}, fmt.Errorf("%s redirectid %q: %w", name, raw, err)
+			return fmt.Errorf("%s redirectid %q: %w", name, raw, err)
 		}
 		slot, found := ctx.SlotOfID(v.Int())
 		if !found {
 			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid RedirectID for %s: %d", name, v.Int()))
-			return ctx, nil
+			return nil
 		}
 		op.Target = slot
 	}
@@ -65,9 +65,9 @@ read:
 		if _, given := ctrl.Parameters[key]; !given {
 			continue
 		}
-		value, _, err := evalOptional(ctrl, key, &ctx)
+		value, _, err := evalOptional(ctrl, key, ctx)
 		if err != nil {
-			return evaluator.Context{}, err
+			return err
 		}
 		n := int(value)
 		switch key {
@@ -83,7 +83,7 @@ read:
 				break read
 			}
 			if onSelf {
-				enterTagState(&ctx, n)
+				enterTagState(ctx, n)
 			} else {
 				op.State = n
 			}
@@ -122,7 +122,7 @@ read:
 		op.PartnerState, op.PartnerCtrl = partnerState, partnerCtrl
 	}
 	ctx.TagOps = append(ctx.TagOps, op)
-	return ctx, nil
+	return nil
 }
 
 func boolInt(b bool) int {

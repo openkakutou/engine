@@ -17,13 +17,12 @@ func init() {
 // applyChangeAnim2 is ChangeAnim with the animation of the state's owner, the
 // opponent in a custom state (bytecode.go changeAnim2): it shows its
 // opponent's animation.
-func applyChangeAnim2(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	ctx, err := applyChangeAnim(ctrl, ctx)
-	if err != nil {
-		return ctx, err
+func applyChangeAnim2(ctrl cns.Controller, ctx *evaluator.Context) error {
+	if err := applyChangeAnim(ctrl, ctx); err != nil {
+		return err
 	}
 	ctx.AnimFromOpponent = ctx.InOpponentStates
-	return ctx, nil
+	return nil
 }
 
 // Binding points of BindToTarget (Ikemen GO HMF).
@@ -53,7 +52,7 @@ func bindPoint(raw string) int {
 // the target's Foot, Mid or Head) and time (1).
 // shortcut: the id and index parameters are not read: the target is the
 // opponent while it is one.
-func applyTargetOp(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
 	op := evaluator.TargetOp{Kind: strings.ToLower(ctrl.Type), Time: 1, Kill: true}
 	if raw, ok := ctrl.Parameters["pos"]; ok {
 		for i, part := range evaluator.SplitList(raw) {
@@ -65,9 +64,9 @@ func applyTargetOp(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Contex
 			if part == "" {
 				break
 			}
-			v, err := evalPart(ctrl, "pos", part, &ctx)
+			v, err := evalPart(ctrl, "pos", part, ctx)
 			if err != nil {
-				return ctx, err
+				return err
 			}
 			if i == 0 {
 				op.X, op.HasX = v.Float(), true
@@ -76,16 +75,16 @@ func applyTargetOp(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Contex
 			}
 		}
 	}
-	x, hasX, err := evalOptional(ctrl, "x", &ctx)
+	x, hasX, err := evalOptional(ctrl, "x", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if hasX {
 		op.X, op.HasX = x, true
 	}
-	y, hasY, err := evalOptional(ctrl, "y", &ctx)
+	y, hasY, err := evalOptional(ctrl, "y", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	if hasY {
 		op.Y, op.HasY = y, true
@@ -95,9 +94,9 @@ func applyTargetOp(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Contex
 		dst *int
 	}{{"value", &op.Value}, {"time", &op.Time}}
 	for _, p := range ints {
-		v, ok, err := evalOptional(ctrl, p.key, &ctx)
+		v, ok, err := evalOptional(ctrl, p.key, ctx)
 		if err != nil {
-			return ctx, err
+			return err
 		}
 		if ok {
 			*p.dst = int(v)
@@ -108,14 +107,14 @@ func applyTargetOp(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Contex
 		dst *bool
 	}{{"kill", &op.Kill}, {"absolute", &op.Absolute}}
 	for _, p := range bools {
-		v, ok, err := evalOptional(ctrl, p.key, &ctx)
+		v, ok, err := evalOptional(ctrl, p.key, ctx)
 		if err != nil {
-			return ctx, err
+			return err
 		}
 		if ok {
 			*p.dst = v != 0
 		}
 	}
 	ctx.TargetOps = append(ctx.TargetOps, op)
-	return ctx, nil
+	return nil
 }

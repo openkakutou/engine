@@ -19,7 +19,7 @@ func init() {
 // pausemovetime and supermovetime let it move during a pause.
 // shortcut: ownpal, size.* and the
 // Ikemen GO extensions (immortal, preserve, standby...) are not read.
-func applyHelper(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 	s := evaluator.HelperSpawn{PosType: "p1", Facing: 1, Name: strings.Trim(strings.TrimSpace(ctrl.Parameters["name"]), `"`)}
 	ints := []struct {
 		key string
@@ -27,9 +27,9 @@ func applyHelper(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context,
 	}{{"id", &s.ID}, {"stateno", &s.StateNo}, {"facing", &s.Facing},
 		{"pausemovetime", &s.PauseMoveTime}, {"supermovetime", &s.SuperMoveTime}}
 	for _, p := range ints {
-		v, ok, err := evalOptional(ctrl, p.key, &ctx)
+		v, ok, err := evalOptional(ctrl, p.key, ctx)
 		if err != nil {
-			return ctx, err
+			return err
 		}
 		if ok {
 			*p.dst = int(v)
@@ -39,9 +39,9 @@ func applyHelper(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context,
 	// helper_keyctrl).
 	if raw, ok := ctrl.Parameters["keyctrl"]; ok {
 		for _, part := range evaluator.SplitList(raw) {
-			v, err := evalPart(ctrl, "keyctrl", part, &ctx)
+			v, err := evalPart(ctrl, "keyctrl", part, ctx)
 			if err != nil {
-				return ctx, err
+				return err
 			}
 			if m := v.Int(); m >= 1 && m <= len(s.KeyCtrl) {
 				s.KeyCtrl[m-1] = true
@@ -56,15 +56,15 @@ func applyHelper(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context,
 			if i > 1 || part == "" {
 				break
 			}
-			v, err := evalPart(ctrl, "pos", part, &ctx)
+			v, err := evalPart(ctrl, "pos", part, ctx)
 			if err != nil {
-				return ctx, err
+				return err
 			}
 			s.Pos[i] = v.Float()
 		}
 	}
 	ctx.NewHelpers = append(ctx.NewHelpers, s)
-	return ctx, nil
+	return nil
 }
 
 // applyDestroySelf is DestroySelf (char.go:7125-7150): it removes a helper
@@ -72,9 +72,9 @@ func applyHelper(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context,
 // (ApplyController reports it); a player ignores it, as does a helper under
 // AssertSpecial nodestroyself.
 // shortcut: recursive, removeexplods and removetexts are not read.
-func applyDestroySelf(_ cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyDestroySelf(_ cns.Controller, ctx *evaluator.Context) error {
 	if ctx.IsHelper && !ctx.Asserted.Has("nodestroyself") {
 		ctx.Destroyed = true
 	}
-	return ctx, nil
+	return nil
 }

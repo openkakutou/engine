@@ -16,11 +16,11 @@ func init() {
 // forceguard keeps a hit guarded (bytecode.go:11047-11100, char.go:11582-11589).
 // shortcut: forceair and guardflag are not read, and forceguard does not turn
 // a hit that was not guarded into a guard; read them when a character needs them.
-func applyHitOverride(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
+func applyHitOverride(ctrl cns.Controller, ctx *evaluator.Context) error {
 	o := evaluator.HitOverride{StateNo: -1, Time: 1}
 	attr, err := evaluator.ParseAttr(ctrl.Parameters["attr"], false)
 	if err != nil {
-		return ctx, fmt.Errorf("HitOverride attr: %w", err)
+		return fmt.Errorf("HitOverride attr: %w", err)
 	}
 	o.Attr = attr
 	slot := 0
@@ -29,9 +29,9 @@ func applyHitOverride(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Con
 		dst *int
 	}{{"slot", &slot}, {"stateno", &o.StateNo}, {"time", &o.Time}}
 	for _, p := range ints {
-		v, ok, err := evalOptional(ctrl, p.key, &ctx)
+		v, ok, err := evalOptional(ctrl, p.key, ctx)
 		if err != nil {
-			return ctx, err
+			return err
 		}
 		if ok {
 			*p.dst = int(v)
@@ -43,16 +43,16 @@ func applyHitOverride(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Con
 	if o.Time < -1 || o.Time == 0 {
 		o.Time = 1
 	}
-	keep, hasKeep, err := evalOptional(ctrl, "keepstate", &ctx)
+	keep, hasKeep, err := evalOptional(ctrl, "keepstate", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	o.KeepState = hasKeep && keep != 0
-	force, hasForce, err := evalOptional(ctrl, "forceguard", &ctx)
+	force, hasForce, err := evalOptional(ctrl, "forceguard", ctx)
 	if err != nil {
-		return ctx, err
+		return err
 	}
 	o.ForceGuard = hasForce && force != 0
 	ctx.HitOverrides[slot] = o
-	return ctx, nil
+	return nil
 }

@@ -9,7 +9,8 @@ import (
 
 func TestHitOverride_ForceGuardIsReadAsABoolean(t *testing.T) {
 	for value, want := range map[string]bool{"1": true, "0": false, "2": true} {
-		ctx, err := applyHitOverride(cns.Controller{Type: "HitOverride", Parameters: map[string]string{"attr": "SCA, AA", "forceguard": value}}, evaluator.Context{})
+		var ctx evaluator.Context
+		err := applyHitOverride(cns.Controller{Type: "HitOverride", Parameters: map[string]string{"attr": "SCA, AA", "forceguard": value}}, &ctx)
 		if err != nil {
 			t.Fatalf("forceguard %s: %v", value, err)
 		}
@@ -17,7 +18,8 @@ func TestHitOverride_ForceGuardIsReadAsABoolean(t *testing.T) {
 			t.Errorf("forceguard %s: ForceGuard %v, want %v", value, got, want)
 		}
 	}
-	ctx, _ := applyHitOverride(cns.Controller{Type: "HitOverride", Parameters: map[string]string{"attr": "SCA, AA"}}, evaluator.Context{})
+	var ctx evaluator.Context
+	_ = applyHitOverride(cns.Controller{Type: "HitOverride", Parameters: map[string]string{"attr": "SCA, AA"}}, &ctx)
 	if ctx.HitOverrides[0].ForceGuard {
 		t.Error("no forceguard: ForceGuard set, want false")
 	}

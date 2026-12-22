@@ -192,6 +192,11 @@ func (p FighterProgram) hasState(number int) bool {
 // stateStep is the outcome of running one state of either format.
 type stateStep struct {
 	Context evaluator.Context
+	stepEffects
+}
+
+// stepEffects is what running a state reports besides the Context it updated.
+type stepEffects struct {
 	// HasHitDef reports whether a HitDef controller applied; HitDef is the
 	// last one that ran, the same shape for both formats.
 	HasHitDef    bool
@@ -202,13 +207,23 @@ type stateStep struct {
 	Warnings     []string
 }
 
-// step runs the controllers of state number against ctx -- the .cns
+// step runs the controllers of state number against a copy of ctx; stepIn
+// is the same run on ctx itself.
+func (p FighterProgram) step(ctx evaluator.Context, number int, frozen bool) (stateStep, error) {
+	effects, err := p.stepIn(&ctx, number, frozen)
+	return stateStep{Context: ctx, stepEffects: effects}, err
+}
+
+// stepIn runs the controllers of state number against *ctx -- the .cns
 // StateDef or the .zss Statedef block, whichever the program defines --
 // outside a hit pause, or, when frozen, only what ignorehitpause lets run.
 // A negative state a .cns file and a later .zss file both define runs the
 // .cns controllers, then the .zss ones unless they changed the state
 // (Ikemen GO appends the .zss file's, compiler.go:8466-8467).
-func (p FighterProgram) step(ctx evaluator.Context, number int, frozen bool) (stateStep, error) {
+// A Context is several kilobytes: a state that changes to itself hundreds of
+// times in one tick (followChanges) is run on the Context itself, never on
+// copies. When it fails *ctx may be partly updated.
+func (p FighterProgram) stepIn(ctx *evaluator.Context, number int, frozen bool) (stepEffects, error) {
 	// The four calls are written out, not picked through a function
 	// variable: an indirect call makes p.hasState escape, one allocation per
 	// call (decision 009's discipline).
@@ -221,21 +236,21 @@ func (p FighterProgram) step(ctx evaluator.Context, number int, frozen bool) (st
 	// An empty state has no controllers: it runs as nothing, as in Ikemen GO
 	// (the state is a StateBytecode with no controllers, char.go:6884-6887).
 	if !p.hasState(number) {
-		return stateStep{Context: ctx}, nil
+		return stepEffects{}, nil
 	}
 	return p.stepScript(ctx, number, frozen)
 }
 
 // stepStates runs state number of the .cns table.
-func (p FighterProgram) stepStates(ctx evaluator.Context, number int, frozen bool) (stateStep, error) {
-	var r statemachine.Result
+func (p FighterProgram) stepStates(ctx *evaluator.Context, number int, frozen bool) (stepEffects, error) {
+	var r statemachine.Effects
 	var err error
 	if frozen {
-		r, err = statemachine.StepStateDuringHitPauseWith(ctx, number, p.States, p.hasState)
+		r, err = statemachine.RunStateDuringHitPauseWith(ctx, number, p.States, p.hasState)
 	} else {
-		r, err = statemachine.StepStateWith(ctx, number, p.States, p.hasState)
+		r, err = statemachine.RunStateWith(ctx, number, p.States, p.hasState)
 	}
-	out := stateStep{Context: r.Context, Sounds: r.Sounds, Unsupported: r.Unsupported, Warnings: r.Warnings}
+	out := stepEffects{Sounds: r.Sounds, Unsupported: r.Unsupported, Warnings: r.Warnings}
 	controllers := p.States[number].Controllers
 	for _, i := range r.Applied {
 		// The last HitDef that ran wins (bytecode.go:8631-8650).
@@ -248,34 +263,38 @@ func (p FighterProgram) stepStates(ctx evaluator.Context, number int, frozen boo
 }
 
 // stepScript runs state number of the .zss script.
-func (p FighterProgram) stepScript(ctx evaluator.Context, number int, frozen bool) (stateStep, error) {
+func (p FighterProgram) stepScript(ctx *evaluator.Context, number int, frozen bool) (stepEffects, error) {
 	var r zssexec.Result
 	var err error
 	if frozen {
-		r, err = zssexec.StepStateDuringHitPause(ctx, number, p.script, p.hasState)
+		r, err = zssexec.StepStateDuringHitPause(*ctx, number, p.script, p.hasState)
 	} else {
-		r, err = zssexec.StepState(ctx, number, p.script, p.hasState)
+		r, err = zssexec.StepState(*ctx, number, p.script, p.hasState)
 	}
-	return stateStep{Context: r.Context, HasHitDef: r.HasHitDef, HitDef: r.HitDef, Sounds: r.Sounds, Unsupported: r.Unsupported, SkippedCalls: r.SkippedCalls, Warnings: r.Warnings}, err
+	if err != nil {
+		return stepEffects{}, err
+	}
+	*ctx = r.Context
+	return stepEffects{HasHitDef: r.HasHitDef, HitDef: r.HitDef, Sounds: r.Sounds, Unsupported: r.Unsupported, SkippedCalls: r.SkippedCalls, Warnings: r.Warnings}, nil
 }
 
 // stepAppended runs the negative state number defined by both formats: its
 // .cns controllers, then its .zss ones unless the .cns ones changed the state.
 // ctx.StateChanged, which an earlier negative state may have set, is kept.
-func (p FighterProgram) stepAppended(ctx evaluator.Context, number int, frozen bool) (stateStep, error) {
+func (p FighterProgram) stepAppended(ctx *evaluator.Context, number int, frozen bool) (stepEffects, error) {
 	changedBefore := ctx.StateChanged
 	ctx.StateChanged = false
 	out, err := p.stepStates(ctx, number, frozen)
 	if err != nil {
-		return stateStep{}, err
+		return stepEffects{}, err
 	}
-	if !out.Context.StateChanged {
+	if !ctx.StateChanged {
 		// Cloned: the script step reuses the buffer the .cns step reported in.
 		first := out
 		first.Unsupported = slices.Clone(out.Unsupported)
-		out, err = p.stepScript(first.Context, number, frozen)
+		out, err = p.stepScript(ctx, number, frozen)
 		if err != nil {
-			return stateStep{}, err
+			return stepEffects{}, err
 		}
 		out.Sounds = append(first.Sounds, out.Sounds...)
 		out.Warnings = append(first.Warnings, out.Warnings...)
@@ -284,7 +303,7 @@ func (p FighterProgram) stepAppended(ctx evaluator.Context, number int, frozen b
 			out.HasHitDef, out.HitDef = first.HasHitDef, first.HitDef
 		}
 	}
-	out.Context.StateChanged = out.Context.StateChanged || changedBefore
+	ctx.StateChanged = ctx.StateChanged || changedBefore
 	return out, nil
 }
 
@@ -1685,7 +1704,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	runs := stateRuns{sounds: sounds, warnings: warnings, unsupported: unsupported, skippedCalls: skippedCalls}
 	newCtx := result.Context
 	resolveAnimElem(&newCtx, findAnimation(progs.anims(&newCtx), newCtx.Anim))
-	runs.add(result, &newCtx, frozen)
+	runs.add(&result.stepEffects, &newCtx, frozen)
 	// A ChangeState made by the current state enters the new state and runs
 	// it in this same tick (Ikemen GO changeStateEx, char.go:6966-6994).
 	if err := runs.followChanges(progs, &newCtx, frozen); err != nil {
@@ -1720,7 +1739,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 			return fighterTickOutput{}, err
 		}
 		newCtx = after.Context
-		runs.add(after, &newCtx, frozen)
+		runs.add(&after.stepEffects, &newCtx, frozen)
 		if err := runs.followChanges(progs, &newCtx, frozen); err != nil {
 			return fighterTickOutput{}, err
 		}
@@ -1840,7 +1859,7 @@ type stateRuns struct {
 // add records the output of one state run. The HitDef that just applied
 // becomes the one HitDefAttr reads, unless the state changed in the same run:
 // entering the new state has just reset it (enterState, hitdefpersist).
-func (r *stateRuns) add(step stateStep, ctx *evaluator.Context, frozen bool) {
+func (r *stateRuns) add(step *stepEffects, ctx *evaluator.Context, frozen bool) {
 	r.sounds = append(r.sounds, step.Sounds...)
 	r.warnings = append(r.warnings, step.Warnings...)
 	r.unsupported = appendMissing(r.unsupported, step.Unsupported)
@@ -1913,13 +1932,12 @@ func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context,
 			r.entered = true
 		}
 		stateNo, prevStateNo, time, persistent := ctx.StateNo, ctx.PrevStateNo, ctx.Time, ctx.Persistent
-		step, err := progs.states(ctx).step(*ctx, ctx.StateNo, frozen)
+		effects, err := progs.states(ctx).stepIn(ctx, ctx.StateNo, frozen)
 		if err != nil {
 			return err
 		}
-		*ctx = step.Context
 		resolveAnimElem(ctx, findAnimation(progs.anims(ctx), ctx.Anim))
-		r.add(step, ctx, frozen)
+		r.add(&effects, ctx, frozen)
 		if loops == maxStateLoop && ctx.StateChanged {
 			ctx.StateNo, ctx.PrevStateNo, ctx.Time, ctx.Persistent = stateNo, prevStateNo, time, persistent
 			ctx.StateChanged = false
