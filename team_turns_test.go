@@ -263,7 +263,7 @@ func TestTeamRunner_FighterAssertsRoundNotOver_TheRoundEndsLater(t *testing.T) {
 		return r.tick
 	}
 	free := endTick("")
-	held := endTick("[Statedef -2]\nif roundState = 4 && gameTime < " + strconv.Itoa(free+25) + " {\nassertSpecial{flag: roundNotOver}\n}")
+	held := endTick("[Statedef -2]\nif roundState = 4 && gameTime < " + strconv.Itoa(free+24) + " {\nassertSpecial{flag: roundNotOver}\n}")
 	// The clock steps before the fighters (system.go:2862, 2935): it reads the
 	// flag of the tick before, so the round ends one tick after the first tick
 	// without the assertion (tick free+25).

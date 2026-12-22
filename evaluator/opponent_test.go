@@ -572,9 +572,28 @@ func TestEval_P2Dist_IsCutToAWholeNumberBeforeMugen1(t *testing.T) {
 		ctx := duel(t, 0, match.FacingRight, tc.oppX, match.FacingLeft)
 		ctx.P2.Position.Y = tc.oppY
 		ctx.MugenVersion, ctx.IkemenChar = tc.version, tc.ikemen
-		if got := evalFloat(t, tc.expr, ctx); got != tc.want {
-			t.Errorf("%s: %s = %v, want %v", tc.name, tc.expr, got, tc.want)
+		want := float64(float32(tc.want)) // a float is a float32
+		if got := evalFloat(t, tc.expr, ctx); got != want {
+			t.Errorf("%s: %s = %v, want %v", tc.name, tc.expr, got, want)
 		}
+	}
+}
+
+// Ikemen GO holds positions and distances as float32: two fighters 28 apart
+// that the engine's float64 leaves 27.9999999999997 apart are 28 apart there,
+// and the cut to a whole number gives 28, not 27 (rdDistX, char.go:9318-9330;
+// Aino pushed against the screen edge, seed 12 tick 496: P2Dist X 28).
+func TestEval_P2Dist_IsCutOnTheFloat32DistanceBeforeMugen1(t *testing.T) {
+	ctx := duel(t, 242.0000000000003, match.FacingRight, 270, match.FacingLeft)
+	ctx.MugenVersion = [2]int{0, 5}
+	if got := evalFloat(t, "P2Dist X", ctx); got != 28 {
+		t.Errorf("P2Dist X = %v, want 28", got)
+	}
+	// The fronts take 20 each (sizeConsts): 60 apart less 40.
+	body := duel(t, -70, match.FacingRight, -10.0000000000003, match.FacingLeft)
+	body.MugenVersion = [2]int{0, 5}
+	if got := evalFloat(t, "P2BodyDist X", body); got != 20 {
+		t.Errorf("P2BodyDist X = %v, want 20 (59.9999999999997 apart in float64, 60 in float32)", got)
 	}
 }
 

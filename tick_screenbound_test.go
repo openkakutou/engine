@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
@@ -189,5 +190,48 @@ func TestTick_AHelperBoundToItsParentAtTheScreenEdgeFollowsTheClampedParent(t *t
 	}
 	if got := p.Helpers[0].Context.Position.X; got != edge {
 		t.Errorf("bound helper at %v, want the parent's clamped %v", got, edge)
+	}
+}
+
+// char.go:12728, 14080-14084: a fighter is clamped to the screen at the end of
+// its own actionRun, so a fighter that acts after it reads it on the edge,
+// not where its velocity took it (Kira's homing read the distance to P2 that
+// way, seed 15 tick 437). An attacking P2 runs first: at 99 facing left with
+// VelSet x = -5 (toward the edge 100), it is on 100 when the idle P1 at -50 reads P2Dist X.
+func TestTick_AFighterActingAfterAnotherReadsItClampedToTheScreenEdge(t *testing.T) {
+	p1States := map[int]cns.StateDef{0: standing(0, recordVar("0", "P2Dist X"))}
+	p2States := map[int]cns.StateDef{0: {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Controllers: []cns.Controller{
+		{Type: "VelSet", Triggers: []string{"1"}, Parameters: map[string]string{"x": "-5"}},
+	}}}
+	fighters := [2]match.FighterState{
+		{Side: match.SideP1, Facing: match.FacingRight, Position: match.Position{X: -50}, Health: 1000},
+		{Side: match.SideP2, Facing: match.FacingLeft, Position: match.Position{X: 99}, Health: 1000},
+	}
+	progs := [2]FighterProgram{{States: p1States}, {States: p2States}}
+	var runtimes [2]FighterRuntime
+	for side := range runtimes {
+		rt, err := NewFighterRuntime(fighters[side], progs[side].States)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtimes[side] = rt
+	}
+	state, err := match.NewMatchState(1, 1000, fighters[match.SideP1], fighters[match.SideP2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := TickConfig{Bounds: testBounds(), Screen: [2]float64{-200, 100}, Tick: 1, ComboWindow: 60}
+	// A first tick puts P2 in its attack; the second is the one read.
+	first, err := Tick(*state, progs, runtimes, [2]input.TickInput{}, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Tick = 2
+	second, err := Tick(first.State, progs, first.Fighters, [2]input.TickInput{}, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := second.Fighters[match.SideP1].Context.Vars[0]; got != 150 {
+		t.Errorf("P1 read P2Dist X = %d, want 150 (P2 clamped on the edge 100)", got)
 	}
 }

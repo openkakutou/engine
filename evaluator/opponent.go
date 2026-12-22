@@ -504,5 +504,7 @@ func cutBeforeMugen1(ctx *Context, dist float64) float64 {
 	if ctx.MugenVersion[0] == 1 {
 		return dist
 	}
-	return math.Trunc(dist)
+	// Ikemen GO's distance is a float32: one the engine's float64 leaves a
+	// hair under a whole number is that number there.
+	return math.Trunc(float64(float32(dist)))
 }

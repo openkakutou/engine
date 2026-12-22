@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.92.0] - 2026-12-22
+
+### Changed
+- Every number an expression computes is rounded as Ikemen GO rounds it (32 bits): a speed or a distance a hair off used to change a match after a while.
+
+### Fixed
+- A move written twice in a character's commands, for the press and for the release of a button, comes out once.
+- A fighter held in the corner no longer gives way when it is pushed: the other one takes the whole push.
+- The fighter that acts second reads the first one already stopped by the edge of the screen.
+- `GameTime` is 0 on the first tick: effects timed on it start on the right tick.
+- For characters written before Mugen 1.0, a distance that is a whole number is no longer cut to the one below.
+
 ## [2.91.0] - 2026-12-22
 
 ### Added
@@ -908,7 +920,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.91.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.92.0...HEAD
+[2.92.0]: https://github.com/openkakutou/engine/compare/v2.91.0...v2.92.0
 [2.91.0]: https://github.com/openkakutou/engine/compare/v2.90.0...v2.91.0
 [2.90.0]: https://github.com/openkakutou/engine/compare/v2.89.0...v2.90.0
 [2.89.0]: https://github.com/openkakutou/engine/compare/v2.88.0...v2.89.0

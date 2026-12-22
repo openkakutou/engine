@@ -853,23 +853,19 @@ func tickSlots(
 		// next fighter's tick see it, as in Ikemen GO where a controller's
 		// effect is immediate. BindToTarget moves the fighter itself.
 		state.Fighters[i] = runtimes[i].Context.FighterState
-		refreshSnapshot(&state, runtimes, i)
-	}
-
-	// The camera follows the fighters from where their movement ended, which
-	// the explods bound to them read as well (char.go:13004-13016, 2181-2186).
-	for _, i := range live {
+		// The camera follows the fighter from where its movement ended, which
+		// the explods bound to it read as well (char.go:13004-13016, 2181-2186).
 		settleInterPos(&runtimes[i].Context, outs[i])
-	}
-	// Each fighter is clamped to the screen when its own actions end, with the
-	// edges of the tick before (actionFinish, char.go:12728): before the
-	// helpers bound to it and its explods read its position (char.go:12892,
-	// 12893), and again once the camera has moved (system.go:2974).
-	if cfg.Screen[0] < cfg.Screen[1] {
-		for _, i := range live {
+		// The fighter is clamped to the screen when its own actions end, with
+		// the edges of the tick before (the end of actionRun, char.go:12728):
+		// the fighters that act after it, the helpers bound to it and its
+		// explods read its position clamped (char.go:12892, 12893). It is
+		// clamped again once the camera has moved (system.go:2974).
+		if cfg.Screen[0] < cfg.Screen[1] {
 			screenBound(&runtimes[i].Context, cfg.Screen)
 			state.Fighters[i].Position = runtimes[i].Context.Position
 		}
+		refreshSnapshot(&state, runtimes, i)
 	}
 	// Helpers and explods see their player's P2 after every target op, all
 	// sides at the same instant.
@@ -934,7 +930,7 @@ func tickSlots(
 	for _, a := range pushers[:nLive] {
 		for _, b := range getters[:nLive] {
 			if evaluator.IDBefore(a, b) && fights(&state, a, b) {
-				pushFighters(&runtimes[a].Context, &runtimes[b].Context, [2]air.Frame{frames[a], frames[b]}, cfg.Bounds)
+				pushFighters(&runtimes[a].Context, &runtimes[b].Context, [2]air.Frame{frames[a], frames[b]}, cfg.Bounds, cfg.Screen)
 			}
 		}
 	}

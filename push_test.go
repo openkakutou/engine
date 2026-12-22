@@ -37,7 +37,7 @@ func pushCtx(x, y float64, facing match.Facing, stateType byte) evaluator.Contex
 }
 
 func runPush(p1, p2 evaluator.Context, bounds *stage.StageBoundaries) (float64, float64) {
-	pushFighters(&p1, &p2, [2]air.Frame{pushBody, pushBody}, bounds)
+	pushFighters(&p1, &p2, [2]air.Frame{pushBody, pushBody}, bounds, [2]float64{})
 	return p1.Position.X, p2.Position.X
 }
 
@@ -98,9 +98,9 @@ func TestPushFighters_AffectTeamFriendOnly_DoesNotPushTheEnemy(t *testing.T) {
 func TestPushFighters_ClsnTwoApart_DoesNotMove(t *testing.T) {
 	a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S')
 	thin := air.Frame{Clsn2: []air.ClsnBox{{Left: -2, Top: -60, Right: 2, Bottom: 0}}}
-	pushFighters(&a, &b, [2]air.Frame{thin, thin}, testBounds())
+	pushFighters(&a, &b, [2]air.Frame{thin, thin}, testBounds(), [2]float64{})
 	wantXs(t, a.Position.X, b.Position.X, 0, 20)
-	pushFighters(&a, &b, [2]air.Frame{}, testBounds())
+	pushFighters(&a, &b, [2]air.Frame{}, testBounds(), [2]float64{})
 	wantXs(t, a.Position.X, b.Position.X, 0, 20)
 }
 
@@ -136,6 +136,24 @@ func TestPushFighters_OneCornered_TheOtherTakesTheWholeOverlap(t *testing.T) {
 	bounds := &stage.StageBoundaries{Left: -100, Right: 20}
 	p1, p2 := runPush(pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S'), bounds)
 	wantXs(t, p1, p2, -12, 20)
+}
+
+// The screen's edge corners a fighter as the stage's bound does: xScreenBound
+// clamps both fighters after the push (char.go:14778-14779, 10322-10345), so
+// P2 on the edge 20 cannot move and P1 takes the whole overlap (Aino pushing
+// a fighter in the corner, seed 12 tick 486). A fighter that asserted
+// ScreenBound 0 is not held by it.
+func TestPushFighters_OneOnTheScreenEdge_TheOtherTakesTheWholeOverlap(t *testing.T) {
+	run := func(screenBound bool) (float64, float64) {
+		a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S')
+		a.ScreenBound, b.ScreenBound = screenBound, screenBound
+		pushFighters(&a, &b, [2]air.Frame{pushBody, pushBody}, testBounds(), [2]float64{-200, 20})
+		return a.Position.X, b.Position.X
+	}
+	p1, p2 := run(true)
+	wantXs(t, p1, p2, -12, 20)
+	p1, p2 = run(false)
+	wantXs(t, p1, p2, -6, 26)
 }
 
 // An airborne fighter uses the air box (12 back and front, char.go:4449-

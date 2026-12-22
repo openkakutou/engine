@@ -63,8 +63,11 @@ func boolValue(b bool) Value {
 	return Value{Kind: KindBool, Number: 0}
 }
 
-func intValue(n float64) Value   { return Value{Kind: KindInt, Number: n} }
-func floatValue(n float64) Value { return Value{Kind: KindFloat, Number: n} }
+func intValue(n float64) Value { return Value{Kind: KindInt, Number: n} }
+
+// floatValue is a float as Ikemen GO holds it, a float32 (BytecodeFloat,
+// SetF, bytecode.go:1396-1430): every operation rounds its result to one.
+func floatValue(n float64) Value { return Value{Kind: KindFloat, Number: float64(float32(n))} }
 
 // parseCache memoizes Parse by source string, so Evaluate's repeated calls
 // with the same expr (e.g. a controller's trigger checked every simulation

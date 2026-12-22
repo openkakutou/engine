@@ -81,9 +81,11 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		return intValue(float64(ctx.Health)), true, nil
 	case "gametime":
 		// sys.gameTime (system.go:1892-1903): the match's ticks plus the
-		// time before it. shortcut: it is the tick count the caller gives
-		// (TickConfig.Tick); the time before the match is not counted.
-		return intValue(float64(ctx.GameTime)), true, nil
+		// time before it; matchTime goes up after the fighters have acted
+		// (system.go:3249), so the first tick reads 0. shortcut: the tick
+		// count the caller gives (TickConfig.Tick, from 1) less one; the
+		// time before the match is not counted.
+		return intValue(float64(max(ctx.GameTime-1, 0))), true, nil
 	case "pi":
 		// compiler.go:4383-4386: float32 constants.
 		return floatValue(float64(float32(math.Pi))), true, nil

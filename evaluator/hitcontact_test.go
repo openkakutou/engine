@@ -61,7 +61,7 @@ func TestEval_GetHitVar_ReadsTheRemainingGetHitFields(t *testing.T) {
 	}}
 	for expr, want := range map[string]float64{
 		"GetHitVar(yvel)":                         -6.5,
-		"GetHitVar(yaccel)":                       0.35,
+		"GetHitVar(yaccel)":                       float64(float32(0.35)), // a float is a float32
 		"GetHitVar(fall)":                         1,
 		"GetHitVar(fall.yvel)":                    -4.5,
 		"GetHitVar(ctrltime)":                     11,

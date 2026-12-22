@@ -685,3 +685,60 @@ func TestStepWith_LegacyKeepsTheBufferTimeOfACommandWithAPressedStep(t *testing.
 		t.Error("a pressed command lost its buffer time of 3 for a legacy character")
 	}
 }
+
+// A completed command clears the progress of the other commands of its name
+// (CommandList.Step, input.go:2999-3016, ClearName, input.go:2980-2992): the
+// "b, ~x" read before the press of x no longer ends when x is released, so a
+// move written twice (with x pressed and with x released) comes out once.
+func TestStep_ACommandOfTheSameNameCompleted_ClearsTheProgressOfTheOthers(t *testing.T) {
+	cmds := cmd.CommandFile{
+		Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1},
+		Commands: []cmd.Command{
+			{Name: "Ram", Input: "x"},
+			{Name: "Ram", Input: "b, ~x"},
+		},
+	}
+	ticks := []TickInput{
+		{Buttons: map[string]bool{"b": true}},
+		{Buttons: map[string]bool{"x": true}},
+		{},
+	}
+	s := State{}
+	var active []bool
+	for i, in := range ticks {
+		var a map[string]bool
+		s, a = Step(s, i, match.FacingRight, in, cmds)
+		active = append(active, a["Ram"])
+	}
+	want := []bool{false, true, false}
+	for i := range want {
+		if active[i] != want[i] {
+			t.Errorf("tick %d: Ram active = %v, want %v (all ticks %v)", i, active[i], want[i], active)
+		}
+	}
+}
+
+func TestStep_ACommandOfAnotherNameCompleted_KeepsTheProgressOfTheOthers(t *testing.T) {
+	cmds := cmd.CommandFile{
+		Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1},
+		Commands: []cmd.Command{
+			{Name: "Press", Input: "x"},
+			{Name: "Release", Input: "b, ~x"},
+		},
+	}
+	ticks := []TickInput{
+		{Buttons: map[string]bool{"b": true}},
+		{Buttons: map[string]bool{"x": true}},
+		{},
+	}
+	s := State{}
+	var released bool
+	for i, in := range ticks {
+		var a map[string]bool
+		s, a = Step(s, i, match.FacingRight, in, cmds)
+		released = a["Release"]
+	}
+	if !released {
+		t.Error("Release not recognized on the tick x is released: a command of another name must not clear it")
+	}
+}

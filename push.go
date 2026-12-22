@@ -27,7 +27,7 @@ const cornerEpsilon = 0.0001
 // Width/Height controllers and no crouch/down sizebox constants: a
 // crouching or lying fighter uses the ground box, as Ikemen GO does by
 // default (char.go:4456-4459). See .vibe/decisions/031.
-func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.StageBoundaries) {
+func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.StageBoundaries, screen [2]float64) {
 	if !p1.PlayerPush || !p2.PlayerPush {
 		return
 	}
@@ -69,8 +69,8 @@ func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.
 	if p1.PushPriority <= p2.PushPriority {
 		p1.Position.X += dir * match.FromCommon(move1, scl1)
 	}
-	left1, right1 := stageLimits(bounds, scl1)
-	left2, right2 := stageLimits(bounds, scl2)
+	left1, right1 := pushLimits(p1, bounds, screen)
+	left2, right2 := pushLimits(p2, bounds, screen)
 	p1.Position.X = clampX(p1.Position.X, left1, right1)
 	p2.Position.X = clampX(p2.Position.X, left2, right2)
 
@@ -91,9 +91,18 @@ func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.
 	}
 }
 
-// stageLimits is the stage's limits in a fighter's own space (char.go:10343).
-func stageLimits(bounds *stage.StageBoundaries, scl float64) (left, right float64) {
-	return match.FromCommon(float64(bounds.Left), scl), match.FromCommon(float64(bounds.Right), scl)
+// pushLimits is where xScreenBound lets a fighter stand after a push, in its
+// own space: the stage's limits (char.go:10343) and, for a fighter held by the
+// screen, the screen edges of the tick before (char.go:10333-10340). An unset
+// screen (Left not below Right) holds nobody.
+func pushLimits(ctx *evaluator.Context, bounds *stage.StageBoundaries, screen [2]float64) (left, right float64) {
+	scl := ctx.Scl()
+	left, right = match.FromCommon(float64(bounds.Left), scl), match.FromCommon(float64(bounds.Right), scl)
+	if ctx.ScreenBound && screen[0] < screen[1] {
+		left = math.Max(left, match.FromCommon(screen[0], scl))
+		right = math.Min(right, match.FromCommon(screen[1], scl))
+	}
+	return left, right
 }
 
 // extend moves ctx a further extra (in the common space) in the direction it

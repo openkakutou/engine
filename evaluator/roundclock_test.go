@@ -48,3 +48,12 @@ func TestEval_FloatAndRound_FollowIkemenGO(t *testing.T) {
 		"round(1234.5, -1)": 1230,
 	})
 }
+
+// system.go:1892-1903, 3249: GameTime is the match's ticks run so far; the
+// counter goes up after the fighters have acted, so the first tick reads 0.
+func TestEval_GameTime_IsZeroOnTheFirstTickAndCountsTheTicksRun(t *testing.T) {
+	ctx := Context{GameTime: 1}
+	checkTriggers(t, ctx, map[string]float64{"gametime": 0})
+	ctx.GameTime = 234
+	checkTriggers(t, ctx, map[string]float64{"gametime": 233, "gametime%2": 1})
+}

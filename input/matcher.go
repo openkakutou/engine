@@ -215,7 +215,31 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		}
 	}
 
+	for i := range cmds.Commands {
+		if next.progress[i].matchedTick == tick {
+			next.attempts = clearSameName(next.attempts, next.progress, cmds.Commands, i, tick)
+		}
+	}
 	return next, active
+}
+
+// clearSameName drops the steps already done of the commands that share the
+// name of command done, completed on this tick: CommandList.Step clears them
+// with ClearName (input.go:2999-3016, 2980-2992), so a move written twice (x
+// pressed, x released) comes out once. Their buffer time is kept. shortcut:
+// every command shares its buffer, as the default "buffer.shared" says; the
+// parameter itself (input.go:2750, compiler.go:8750) is not read, since
+// character/cmd does not carry it.
+func clearSameName(attempts []attempt, progress []commandProgress, commands []cmd.Command, done, tick int) []attempt {
+	kept := attempts[:0]
+	for _, a := range attempts {
+		sameName := a.cmd != done && commands[a.cmd].Name == commands[done].Name
+		if sameName && progress[a.cmd].matchedTick != tick {
+			continue
+		}
+		kept = append(kept, a)
+	}
+	return kept
 }
 
 // advance runs one tick of a command (Ikemen GO Command.Step,
