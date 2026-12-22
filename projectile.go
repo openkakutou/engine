@@ -355,7 +355,10 @@ func hitBoxesTouch(pos match.Position, facing match.Facing, clsn1 []air.ClsnBox,
 
 // projectileIDs are the ids of projectiles, nil for none.
 func projectileIDs(projectiles []Projectile) []int {
-	var ids []int
+	if len(projectiles) == 0 {
+		return nil
+	}
+	ids := make([]int, 0, len(projectiles))
 	for _, p := range projectiles {
 		ids = append(ids, p.ID)
 	}

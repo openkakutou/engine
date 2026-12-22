@@ -77,44 +77,50 @@ type Opponent struct {
 // context is the opponent as the Context an expression redirected to it
 // reads. Fields the snapshot does not carry are zero.
 func (o *Opponent) context() Context {
-	return Context{
-		FighterState:     o.FighterState,
-		Time:             o.Time,
-		Anim:             o.Anim,
-		PrevStateNo:      o.PrevStateNo,
-		Ctrl:             o.Ctrl,
-		Standby:          o.Standby,
-		StateType:        o.StateType,
-		MoveType:         o.MoveType,
-		GetHit:           o.GetHit,
-		MoveContactTime:  o.MoveContactTime,
-		HitDefAttr:       o.HitDefAttr,
-		InOpponentStates: o.InCustomState,
-		InGuardDist:      o.InGuardDist,
-		ReversalAttr:     o.ReversalAttr,
-		Consts:           o.Consts,
-		ScreenLeft:       o.ScreenLeft,
-		ScreenRight:      o.ScreenRight,
-		WidthEdge:        o.WidthEdge,
-		IkemenChar:       o.IkemenChar,
-		NumProjectiles:   o.NumProjectiles,
-		Name:             o.Name,
-		AuthorName:       o.AuthorName,
-		IsHelper:         o.IsHelper,
-		HelperID:         o.HelperID,
-		Helpers:          o.Helpers,
-		HitPauseTime:     o.HitPauseTime,
-		AnimElapsed:      o.AnimElapsed,
-		Anims:            o.Anims,
-		OpponentAnims:    o.OpponentAnims,
-		AnimFromOpponent: o.AnimFromOpponent,
-		PalNo:            o.PalNo,
-		Vars:             o.Vars,
-		FVars:            o.FVars,
-		SysVars:          o.SysVars,
-		Team:             o.Team,
-		LifeMax:          o.LifeMax,
-	}
+	var c Context
+	o.fillContext(&c)
+	return c
+}
+
+// fillContext sets in c every field context carries; the others are left as
+// they are, zero in a Context never written.
+func (o *Opponent) fillContext(c *Context) {
+	c.FighterState = o.FighterState
+	c.Time = o.Time
+	c.Anim = o.Anim
+	c.PrevStateNo = o.PrevStateNo
+	c.Ctrl = o.Ctrl
+	c.Standby = o.Standby
+	c.StateType = o.StateType
+	c.MoveType = o.MoveType
+	c.GetHit = o.GetHit
+	c.MoveContactTime = o.MoveContactTime
+	c.HitDefAttr = o.HitDefAttr
+	c.InOpponentStates = o.InCustomState
+	c.InGuardDist = o.InGuardDist
+	c.ReversalAttr = o.ReversalAttr
+	c.Consts = o.Consts
+	c.ScreenLeft = o.ScreenLeft
+	c.ScreenRight = o.ScreenRight
+	c.WidthEdge = o.WidthEdge
+	c.IkemenChar = o.IkemenChar
+	c.NumProjectiles = o.NumProjectiles
+	c.Name = o.Name
+	c.AuthorName = o.AuthorName
+	c.IsHelper = o.IsHelper
+	c.HelperID = o.HelperID
+	c.Helpers = o.Helpers
+	c.HitPauseTime = o.HitPauseTime
+	c.AnimElapsed = o.AnimElapsed
+	c.Anims = o.Anims
+	c.OpponentAnims = o.OpponentAnims
+	c.AnimFromOpponent = o.AnimFromOpponent
+	c.PalNo = o.PalNo
+	c.Vars = o.Vars
+	c.FVars = o.FVars
+	c.SysVars = o.SysVars
+	c.Team = o.Team
+	c.LifeMax = o.LifeMax
 }
 
 // redirectKinds are the redirection keywords the parser knows, true for those
@@ -141,6 +147,9 @@ type redirectNode struct {
 	kind  string
 	arg   node
 	inner node
+	// assigns reports a := inside inner, which writes the redirected
+	// Context (see evalRedirect).
+	assigns bool
 }
 
 func (redirectNode) isNode() {}
@@ -170,14 +179,50 @@ func evalRedirect(n redirectNode, ctx *Context) (Value, error) {
 	if err != nil || !found {
 		return intValue(0), err
 	}
-	redirected := redirectedTo(target, ctx)
+	if n.assigns || redirectDepth == len(redirectScratch) {
+		redirected := redirectedTo(target, ctx)
+		// The fighter's own side (its root, parent or helpers) faces the same
+		// opponent in a one-on-one match.
+		if n.kind == "root" || n.kind == "parent" || n.kind == "helper" {
+			redirected.P2 = ctx.P2
+		}
+		return evalNode(n.inner, &redirected)
+	}
+	// Built from nothing a Context of several kilobytes is most of the cost
+	// of evaluating a redirection (Felicia's search helper evaluates dozens
+	// per run of its state, hundreds of runs per tick), so a redirection
+	// that writes nothing reads a Context of its own depth that is only
+	// refilled: fillContext sets every field context carries, the rest stay
+	// zero because only := and Random write a Context (Random into RandSeed,
+	// put back to 0 below) and a redirection with := does not come here.
+	scratch := &redirectScratch[redirectDepth]
+	target.fillContext(scratch)
+	scratch.Round, scratch.GameTime, scratch.Players = ctx.Round, ctx.GameTime, ctx.Players
 	// The fighter's own side (its root, parent or helpers) faces the same
 	// opponent in a one-on-one match.
 	if n.kind == "root" || n.kind == "parent" || n.kind == "helper" {
-		redirected.P2 = ctx.P2
+		scratch.P2 = ctx.P2
+		redirectP2Set[redirectDepth] = true
+	} else if redirectP2Set[redirectDepth] {
+		scratch.P2 = Opponent{}
+		redirectP2Set[redirectDepth] = false
 	}
-	return evalNode(n.inner, &redirected)
+	redirectDepth++
+	v, err := evalNode(n.inner, scratch)
+	redirectDepth--
+	scratch.RandSeed = 0
+	return v, err
 }
+
+// redirectScratch holds the Contexts redirections read, one per nesting level
+// ("Enemy(Root,Var(1)),Facing" has two); redirectDepth is the next free one,
+// redirectP2Set whether a level's P2 is set. A level deeper than these is
+// built the long way. Unsynchronized: the simulation is single-threaded.
+var (
+	redirectScratch [4]Context
+	redirectDepth   int
+	redirectP2Set   [4]bool
+)
 
 // redirectedTo is the Context an expression redirected to target reads:
 // target as the fighter it is, the match's own state, which reads the same
