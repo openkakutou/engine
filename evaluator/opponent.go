@@ -61,6 +61,11 @@ type Opponent struct {
 	// redirections read them).
 	IsHelper bool
 	HelperID int
+	// TickStart is where it was when the tick began, which the turn toward the
+	// opponent reads (Ikemen GO turns every fighter before any acts); HasTickStart
+	// tells it was given, else the turn reads Position.
+	TickStart    match.Position
+	HasTickStart bool
 	// LocalScl is its localscl (Context.LocalScl), 0 for its own character's.
 	LocalScl float64
 	// InCustomState is its being in another player's states (InCustomState).
@@ -212,6 +217,7 @@ func evalRedirect(n redirectNode, ctx *Context) (Value, error) {
 	scratch := &redirectScratch[redirectDepth]
 	target.fillContext(scratch)
 	scratch.Round, scratch.GameTime, scratch.Players = ctx.Round, ctx.GameTime, ctx.Players
+	scratch.ReaderScl = ctx.readerScl()
 	// The fighter's own side (its root, parent or helpers) faces the same
 	// opponent in a one-on-one match.
 	if n.kind == "root" || n.kind == "parent" || n.kind == "helper" {
@@ -244,6 +250,7 @@ var (
 func redirectedTo(target Opponent, ctx *Context) Context {
 	redirected := target.context()
 	redirected.Round, redirected.GameTime, redirected.Players = ctx.Round, ctx.GameTime, ctx.Players
+	redirected.ReaderScl = ctx.readerScl()
 	return redirected
 }
 
@@ -389,7 +396,20 @@ func DistX(ctx *Context) float64 { return distX(ctx) }
 // distXTo is distX to another fighter: both positions in the common space,
 // the difference in the reader's (char.go:9200-9221).
 func distXTo(ctx *Context, other *Opponent) float64 {
-	d := match.ToCommon(other.Position.X, other.Scl()) - match.ToCommon(ctx.Position.X, ctx.Scl())
+	return distXAt(ctx, other.Position.X, other.Scl())
+}
+
+// DistXAtTickStart is DistX with the opponent where the tick began, as the turn
+// toward it reads it (Ikemen GO's commandUpdate runs before any fighter acts).
+func DistXAtTickStart(ctx *Context) float64 {
+	if ctx.P2.HasTickStart {
+		return distXAt(ctx, ctx.P2.TickStart.X, ctx.P2.Scl())
+	}
+	return distX(ctx)
+}
+
+func distXAt(ctx *Context, otherX, otherScl float64) float64 {
+	d := match.ToCommon(otherX, otherScl) - match.ToCommon(ctx.Position.X, ctx.Scl())
 	d = match.FromCommon(d, ctx.Scl())
 	if math.Abs(d) < distSnap {
 		return 0

@@ -61,13 +61,13 @@ func Detect(state *match.MatchState, frames [2]air.Frame) []HitEvent {
 // their own Side. It is Detect's one direction, for a caller that pairs
 // fighters itself.
 func DetectPair(events []HitEvent, attacker, defender match.FighterState, attackerFrame, defenderFrame air.Frame) []HitEvent {
-	return DetectPairIn(events, attacker, 1, defender, 1, attackerFrame, defenderFrame)
+	return DetectPairIn(events, attacker, Unscaled, defender, Unscaled, attackerFrame, defenderFrame)
 }
 
 // DetectPairIn is DetectPair for fighters written in spaces of ratio
 // attackerScl and defenderScl to the common 320-wide one (localscl, decision
 // 045): the boxes meet in the common space (char.go:10943-10948).
-func DetectPairIn(events []HitEvent, attacker match.FighterState, attackerScl float64, defender match.FighterState, defenderScl float64, attackerFrame, defenderFrame air.Frame) []HitEvent {
+func DetectPairIn(events []HitEvent, attacker match.FighterState, attackerScl Space, defender match.FighterState, defenderScl Space, attackerFrame, defenderFrame air.Frame) []HitEvent {
 	for _, hitBox := range attackerFrame.Clsn1 {
 		aMinX, aMinY, aMaxX, aMaxY := WorldBoxIn(attacker.Position, attacker.Facing, hitBox, attackerScl)
 
@@ -88,6 +88,24 @@ func DetectPairIn(events []HitEvent, attacker match.FighterState, attackerScl fl
 	return events
 }
 
+// Space is what brings a fighter's place and boxes to the common space: Pos is
+// its localscl (position), Anim the ratio of the character whose animation it
+// shows (boxes, animlocalscl), XScale and YScale that character's size.xscale
+// and size.yscale, which scale Clsn1 and Clsn2 (clsnScaleLocal, char.go:10601).
+type Space struct{ Pos, Anim, XScale, YScale float64 }
+
+// Unscaled is the space of a fighter 320 wide whose scale is 1.
+var Unscaled = Space{Pos: 1, Anim: 1, XScale: 1, YScale: 1}
+
+// boxEdge is a box edge times the character's scale, then to the common space,
+// in float32; untouched when both are 1.
+func boxEdge(v, scale, anim float64) float64 {
+	if scale != 1 {
+		v = float64(float32(v) * float32(scale))
+	}
+	return match.ToCommon(v, anim)
+}
+
 // WorldBox transforms box from a fighter's local .air coordinates (Left/
 // Right along facing-relative X, Top/Bottom increasing downward) into a
 // world-space axis-aligned bounding box: minX/maxX/minY/maxY, in that
@@ -97,25 +115,25 @@ func DetectPairIn(events []HitEvent, attacker match.FighterState, attackerScl fl
 // increases downward. Both axes are returned already sorted (min <= max)
 // regardless of a box's own Left/Top vs. Right/Bottom ordering.
 func WorldBox(position match.Position, facing match.Facing, box air.ClsnBox) (minX, minY, maxX, maxY float64) {
-	return WorldBoxIn(position, facing, box, 1)
+	return WorldBoxIn(position, facing, box, Unscaled)
 }
 
-// WorldBoxIn is WorldBox for a fighter written in a space of ratio scl to the
-// common 320-wide one: the position and the box are each multiplied by scl, in
-// float32 (char.go:10943-10948). A scl of 1 leaves them as they are.
-func WorldBoxIn(position match.Position, facing match.Facing, box air.ClsnBox, scl float64) (minX, minY, maxX, maxY float64) {
-	left, right := float64(box.Left), float64(box.Right)
+// WorldBoxIn is WorldBox for a fighter written in another space: the position
+// is multiplied by sp.Pos and the box by its character's scale and sp.Anim, in
+// float32 (char.go:10595-10706, 10943-10948). Unscaled leaves them as they are.
+func WorldBoxIn(position match.Position, facing match.Facing, box air.ClsnBox, sp Space) (minX, minY, maxX, maxY float64) {
+	left, right := boxEdge(float64(box.Left), sp.XScale, sp.Anim), boxEdge(float64(box.Right), sp.XScale, sp.Anim)
 	if facing == match.FacingLeft {
 		left, right = -right, -left
 	}
-	x := match.ToCommon(position.X, scl)
-	minX, maxX = x+match.ToCommon(left, scl), x+match.ToCommon(right, scl)
+	x := match.ToCommon(position.X, sp.Pos)
+	minX, maxX = x+left, x+right
 	if minX > maxX {
 		minX, maxX = maxX, minX
 	}
 
-	y := match.ToCommon(position.Y, scl)
-	minY, maxY = y-match.ToCommon(float64(box.Bottom), scl), y-match.ToCommon(float64(box.Top), scl)
+	y := match.ToCommon(position.Y, sp.Pos)
+	minY, maxY = y-boxEdge(float64(box.Bottom), sp.YScale, sp.Anim), y-boxEdge(float64(box.Top), sp.YScale, sp.Anim)
 	if minY > maxY {
 		minY, maxY = maxY, minY
 	}
@@ -134,12 +152,12 @@ func overlaps(aMinX, aMinY, aMaxX, aMaxY, bMinX, bMinY, bMaxX, bMaxY float64) bo
 // facing attackerFacing overlaps any of defender's boxes, as Detect checks
 // two fighters, for a projectile against a fighter.
 func BoxesOverlap(attackerPos match.Position, attackerFacing match.Facing, attackBoxes []air.ClsnBox, defenderPos match.Position, defenderFacing match.Facing, hurtBoxes []air.ClsnBox) bool {
-	return BoxesOverlapIn(attackerPos, attackerFacing, attackBoxes, 1, defenderPos, defenderFacing, hurtBoxes, 1)
+	return BoxesOverlapIn(attackerPos, attackerFacing, attackBoxes, Unscaled, defenderPos, defenderFacing, hurtBoxes, Unscaled)
 }
 
 // BoxesOverlapIn is BoxesOverlap for two spaces: each side's ratio to the
 // common 320-wide space (see WorldBoxIn).
-func BoxesOverlapIn(attackerPos match.Position, attackerFacing match.Facing, attackBoxes []air.ClsnBox, attackerScl float64, defenderPos match.Position, defenderFacing match.Facing, hurtBoxes []air.ClsnBox, defenderScl float64) bool {
+func BoxesOverlapIn(attackerPos match.Position, attackerFacing match.Facing, attackBoxes []air.ClsnBox, attackerScl Space, defenderPos match.Position, defenderFacing match.Facing, hurtBoxes []air.ClsnBox, defenderScl Space) bool {
 	for _, a := range attackBoxes {
 		aMinX, aMinY, aMaxX, aMaxY := WorldBoxIn(attackerPos, attackerFacing, a, attackerScl)
 		for _, d := range hurtBoxes {

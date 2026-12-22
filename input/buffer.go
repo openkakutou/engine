@@ -163,18 +163,18 @@ func abs32(n int32) int32 {
 }
 
 // holdDollar is the state of "$D": 0 when the directions of d are not all
-// held, 1 on the tick they become so, 2 after. shortcut: Ikemen GO counts
-// from the last change of any direction (input.go:901-960), so "$F" also
-// matches again when U is added to F held; here only F itself pressing does,
-// as decision 028 settled; align when a real command needs it.
+// held, else the ticks since any direction last changed, held or released
+// (the smallest of the four counters, input.go:901-960): "$F" is fresh again
+// when D is let go with F held, as kfm's blocking, "$F, x", needs.
 func (b buffers) holdDollar(d directionSet) int32 {
 	if !b.cur.held(d) {
 		return 0
 	}
-	if b.prev.held(d) {
-		return 2
+	least := int32(math.MaxInt32)
+	for _, n := range b.cur.dirs {
+		least = min(least, abs32(n))
 	}
-	return 1
+	return least
 }
 
 // dirState is the state of the direction key of s: the number of ticks the

@@ -30,6 +30,11 @@ type Constants struct {
 	// 320x240 default. They scale the defaults (defaultConstantsAt) and
 	// Const240p and its siblings, ScreenWidth and GameWidth read the width.
 	width, height int
+	// raw is RawLocalScl, worked out once: it is read several times a tick.
+	raw float32
+	// xscale and yscale are size.xscale and size.yscale, read once for the boxes of
+	// every fighter, every tick.
+	xscale, yscale float64
 }
 
 // defaultConstants is what a nil *Constants reads.
@@ -229,8 +234,10 @@ func (c *Constants) Localcoord() (width, height int) {
 // character's localcoord width, in float32 (char.go:4263). 1 for a 320-wide
 // character, 0.5 for a 640-wide one.
 func (c *Constants) RawLocalScl() float32 {
-	width, _ := c.Localcoord()
-	return DefaultLocalcoordWidth / float32(width)
+	if c == nil || c.raw == 0 {
+		return 1
+	}
+	return c.raw
 }
 
 // DefaultLocalcoordWidth and DefaultLocalcoordHeight are the localcoord of a
@@ -276,10 +283,18 @@ func newDefaultConstants() *Constants {
 	return defaultConstantsAt(DefaultLocalcoordWidth, DefaultLocalcoordHeight)
 }
 
+// DefaultConstantsAt is the defaults of a character whose localcoord is width by
+// height and that writes no constants file (ParseConstantFilesAt without files).
+func DefaultConstantsAt(width, height int) *Constants { return defaultConstantsAt(width, height) }
+
 // defaultConstantsAt is Ikemen GO's defaults for a character whose localcoord
 // is width by height; a width or height of 0 or less is the 320x240 default.
 func defaultConstantsAt(width, height int) *Constants {
 	c := &Constants{builtIn: map[string]Value{}, custom: make(map[string]Value, len(customDefaults)), width: width, height: height}
+	c.raw, c.xscale, c.yscale = 1, 1, 1
+	if w, _ := c.Localcoord(); w != DefaultLocalcoordWidth {
+		c.raw = DefaultLocalcoordWidth / float32(w)
+	}
 	for _, keys := range [][]constantKey{dataKeys, sizeKeys, velocityJumpKeys, velocityKeys, movementKeys} {
 		for _, k := range keys {
 			for _, name := range k.names {
@@ -312,6 +327,12 @@ func (c *Constants) scaleLengthDefaults() {
 }
 
 func (c *Constants) set(name string, v float64, isInt bool) {
+	switch name {
+	case "size.xscale":
+		c.xscale = float64(float32(v))
+	case "size.yscale":
+		c.yscale = float64(float32(v))
+	}
 	if isInt {
 		c.builtIn[name] = intValue(math.Trunc(v))
 		return
@@ -626,4 +647,26 @@ func multiplier(m float64) float64 {
 		return 1
 	}
 	return m
+}
+
+// isLengthConst tells the constants Ikemen GO multiplies by base localscl over the
+// reader's (bytecode.go:2864-3110): the lengths, speeds and accelerations of [Size],
+// [Velocity] and [Movement], not the factors, the counts, the scales or the weight.
+func isLengthConst(name string) bool {
+	switch name {
+	case "size.xscale", "size.yscale", "size.weight", "size.pushfactor", "size.proj.doscale",
+		"movement.airjump.num", "movement.stand.friction", "movement.crouch.friction",
+		"velocity.air.gethit.airrecover.mul.x", "velocity.air.gethit.airrecover.mul.y", "velocity.ground.gethit.ko.xmul":
+		return false
+	}
+	return strings.HasPrefix(name, "size.") || strings.HasPrefix(name, "velocity.") || strings.HasPrefix(name, "movement.")
+}
+
+// Scales are size.xscale and size.yscale, which scale the Clsn boxes: 1 and 1 for
+// a nil table.
+func (c *Constants) Scales() (xscale, yscale float64) {
+	if c == nil {
+		return 1, 1
+	}
+	return c.xscale, c.yscale
 }

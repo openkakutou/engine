@@ -33,13 +33,13 @@ type TeamTickResult struct {
 }
 
 // TickTeams advances a team match one tick: every fighter on the field steps,
-// in player-number order (P1, P2, P3, P4, ...: Ikemen GO's charList creation
-// order), then the fighters push, hit and are hit as Tick does for two, each
+// in Ikemen GO's run order (attacking fighters first, then the idle ones, a tie
+// going to the lower player number), then the fighters push, hit and are hit as Tick does for two, each
 // fighter against every enemy and no teammate. m.State and m.Runtimes are
 // updated in place.
 //
-// shortcut: the fighters run in player-number order, not Ikemen GO's priority
-// order (runfirst, MoveType A, idle roots, ... char.go:14012-14063).
+// shortcut: the helpers run after the players, in player-number order, not in
+// the run order they share with the players (char.go:14012-14063).
 //
 // It returns an error if a side has no fighter on the field or a fighter's
 // tick fails.

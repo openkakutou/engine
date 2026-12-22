@@ -17,6 +17,8 @@ import (
 	"maps"
 	"math"
 	"strings"
+
+	"github.com/openkakutou/engine/v2/match"
 )
 
 // Kind classifies a Value the same way MUGEN's own loosely-typed triggers
@@ -725,7 +727,13 @@ func evalConst(n callNode, ctx *Context) (Value, error) {
 	if !ok {
 		return Value{}, fmt.Errorf("evaluator: Const() expects a constant name, e.g. Const(movement.yaccel)")
 	}
-	return ctx.Consts.Lookup(id.name), nil
+	v := ctx.Consts.Lookup(id.name)
+	if isLengthConst(id.name) && v.Kind == KindFloat {
+		// Own base localscl over the reader's: another one in a custom state
+		// (bytecode.go:2864-3110).
+		v.Number = match.Rescale(v.Number, float64(ctx.Consts.RawLocalScl()), ctx.readerScl())
+	}
+	return v, nil
 }
 
 // evalMap reads a named variable: map(name) or map("name") (bytecode.go:

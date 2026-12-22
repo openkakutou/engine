@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.90.0] - 2026-12-22
+
+### Added
+- A character made for another screen size (`localcoord`) fights at its real size: distances, pushing, hits, guard, throws, helpers, projectiles and effects follow Ikemen GO between two fighters of different sizes. 19 characters of the real collection are concerned, most of them from King of Fighters XIII. How to draw them: docs/localcoord.md.
+- The air jump: a character that has one jumps again in the air.
+- A fighter lying down gets up sooner when its player presses a key.
+- `TickConfig.FollowCamera`: the screen's edges are asked for once the fighters have moved, as Ikemen GO does; `Screen` alone still works.
+
+### Changed
+- The fighters act in Ikemen GO's order, the attacking ones first, instead of player 1 always first: a throw by player 2 holds its victim.
+- When two hits land on the same tick, the one with the higher priority wins, as in Ikemen GO.
+
+### Fixed
+- The scale of a character (`size.xscale`, `size.yscale`) counts for the boxes that hit and are hit, its projectiles' included: Felicia's, Rock Lee's and others' were too large.
+- A projectile whose damage is a calculation hurts: it took no life.
+- The damage of a hit is forgotten once taken: a character that reads it took it off again at every tick.
+- A move asked for on the tick a fighter gets out of a hit comes out on that tick.
+- A thrown fighter starts its flight from where it is held.
+- A counter (`ReversalDef`) changes both fighters' states on the next tick and counts as a contact.
+- A fighter turns toward an opponent that passes behind it on the tick after, as in Ikemen GO.
+- A helper that holds the round's intro (`AssertSpecial intro`) is waited for.
+- The boxes of an animation changed during a tick count on that tick.
+- `$` directions in commands count from the last change of any direction: Kung Fu Man's blocking works as in Ikemen GO.
+
 ## [2.89.0] - 2026-12-22
 
 ### Changed
@@ -868,7 +892,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.89.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.90.0...HEAD
+[2.90.0]: https://github.com/openkakutou/engine/compare/v2.89.0...v2.90.0
 [2.89.0]: https://github.com/openkakutou/engine/compare/v2.88.0...v2.89.0
 [2.88.0]: https://github.com/openkakutou/engine/compare/v2.87.0...v2.88.0
 [2.87.0]: https://github.com/openkakutou/engine/compare/v2.86.0...v2.87.0

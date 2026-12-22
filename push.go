@@ -186,9 +186,10 @@ func sizeBox(ctx *evaluator.Context) (left, right, bottom, top float64) { // in 
 		l, r = -r, -l
 	}
 	height := ctx.Consts.Lookup("size.height").Float()
-	scl := ctx.Scl()
+	// The place is in localscl, the box in the character's own base (char.go:8099).
+	scl, base := ctx.Scl(), float64(ctx.Consts.RawLocalScl())
 	x, y := match.ToCommon(ctx.Position.X, scl), match.ToCommon(ctx.Position.Y, scl)
-	return ordered(x+match.ToCommon(l, scl), x+match.ToCommon(r, scl), y, y+match.ToCommon(height, scl))
+	return ordered(x+match.ToCommon(l, base), x+match.ToCommon(r, base), y, y+match.ToCommon(height, base))
 }
 
 // clsn2Touch reports whether any Clsn2 box of p1 overlaps one of p2's, by
@@ -208,7 +209,7 @@ func clsn2Touch(p1, p2 *evaluator.Context, frames [2]air.Frame) bool {
 
 // clsnWorld is box in world space, Y up (decision 009).
 func clsnWorld(ctx *evaluator.Context, box air.ClsnBox) (left, right, bottom, top float64) {
-	left, bottom, right, top = hitdetect.WorldBoxIn(ctx.Position, ctx.Facing, box, ctx.Scl())
+	left, bottom, right, top = hitdetect.WorldBoxIn(ctx.Position, ctx.Facing, box, spaceOf(ctx))
 	return left, right, bottom, top
 }
 

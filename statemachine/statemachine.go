@@ -487,15 +487,21 @@ func TurnOnChange(ctx *evaluator.Context) {
 	if ctx.Asserted.Has("nofacep2") || ctx.Asserted.Has("noautoturn") {
 		return
 	}
-	TurnToP2(ctx)
+	// The opponent is where it stands at this moment (rdDistX, char.go:9318-9322).
+	turnToward(ctx, evaluator.DistX(ctx))
 }
 
 // TurnToP2 turns the fighter toward an opponent behind it, showing the turn
 // animation (5 standing, 6 crouching) when it has it (autoTurn,
-// char.go:6731-6745).
+// char.go:6731-6745). It is the turn of the commands, which run before any
+// fighter acts: the opponent is where the tick began.
 func TurnToP2(ctx *evaluator.Context) {
-	// shouldFaceP2: the distance in the fighter's space is behind it (char.go:6731-6745).
-	dist := evaluator.DistX(ctx)
+	turnToward(ctx, evaluator.DistXAtTickStart(ctx))
+}
+
+// turnToward is autoTurn for an opponent at dist: shouldFaceP2, the distance in
+// the fighter's space is behind it (char.go:6731-6745).
+func turnToward(ctx *evaluator.Context, dist float64) {
 	behind := dist < 0
 	if ctx.Facing == match.FacingLeft {
 		behind = dist > 0

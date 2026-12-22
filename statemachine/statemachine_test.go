@@ -1260,3 +1260,35 @@ func TestTurnToP2_OpponentOf640_IsBehindInTheCommonSpace(t *testing.T) {
 		t.Errorf("facing = %v, want left (turned toward the opponent behind it)", ctx.Facing)
 	}
 }
+
+// system.go commandUpdate (char.go:13924-13957) turns every fighter before any
+// of them acts, so a fighter sees its opponent where the last tick left it: an
+// opponent that runs past during this tick, from ahead (x 40, facing right at x 50
+// is behind the fighter... here 60 ahead of it) to behind it (x 40), turns it a tick
+// later, not in the tick it crosses.
+func TestTurnToP2_OpponentCrossingThisTick_IsSeenWhereTheTickStarted(t *testing.T) {
+	ctx := evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 50}, Facing: match.FacingRight}, StateType: 'S'}
+	ctx.P2 = evaluator.Opponent{Valid: true, FighterState: match.FighterState{Position: match.Position{X: 40}}, TickStart: match.Position{X: 60}, HasTickStart: true}
+	TurnToP2(&ctx)
+	if ctx.Facing != match.FacingRight {
+		t.Errorf("turned to %v on the tick the opponent crossed, want it to turn on the next", ctx.Facing)
+	}
+	ctx.P2.TickStart = match.Position{X: 40}
+	TurnToP2(&ctx)
+	if ctx.Facing != match.FacingLeft {
+		t.Errorf("facing %v with the opponent behind at the start of the tick, want left", ctx.Facing)
+	}
+}
+
+// changeStateEx's turn (char.go:6971-6974) reads the opponent where it is when
+// the state changes (rdDistX, char.go:9318-9322), unlike the turn of the
+// commands before any fighter acts: an opponent that crossed this tick, having
+// acted first, is already behind the fighter.
+func TestTurnOnChange_OpponentCrossedThisTick_IsSeenWhereItIsNow(t *testing.T) {
+	ctx := evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 50}, Facing: match.FacingRight}, StateType: 'S', Ctrl: true}
+	ctx.P2 = evaluator.Opponent{Valid: true, FighterState: match.FighterState{Position: match.Position{X: 40}}, TickStart: match.Position{X: 60}, HasTickStart: true}
+	TurnOnChange(&ctx)
+	if ctx.Facing != match.FacingLeft {
+		t.Errorf("facing %v after a change with the opponent behind now, want left", ctx.Facing)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 )
@@ -111,5 +112,23 @@ func TestPoseFighter_AFighterInItsOpponentsStatesEntersItsOwnPose(t *testing.T) 
 	}
 	if rt.Context.InOpponentStates || rt.Context.AnimFromOpponent {
 		t.Errorf("still in its opponent's states (%v) and animations (%v) in its own pose", rt.Context.InOpponentStates, rt.Context.AnimFromOpponent)
+	}
+}
+
+// GSF_intro is a global flag: AssertSpecial intro from a helper holds the round
+// clock too (assertSpecial_flag_g, compiler_functions.go:146). Sagat (CVS2)
+// asserts it from its groove helper while the selection shows.
+func TestIntroAsserted_ByAHelper_HoldsTheRound(t *testing.T) {
+	var asserted evaluator.AssertFlags
+	if err := asserted.Set("intro", true); err != nil {
+		t.Fatal(err)
+	}
+	rt := &FighterRuntime{Helpers: []Helper{{}}}
+	if IntroAsserted(rt) {
+		t.Error("intro asserted by nobody")
+	}
+	rt.Helpers[0].Context.Asserted = asserted
+	if !IntroAsserted(rt) {
+		t.Error("intro asserted by a helper does not hold the round")
 	}
 }

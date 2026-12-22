@@ -143,9 +143,12 @@ conversion to Ikemen GO's conventions.
 - Ikemen GO's conventions are kept in the trace: `y` is negative above the
   ground, `vx` is relative to the facing. `x` is the stage position (the module
   adds the camera position back to `posX`).
-- One-on-one: the screen edges are not modelled, the stage bounds stand in for
-  them; team matches use fixed edges at 145 either side (see Team matches and
-  item 094).
+- One-on-one: the run has the camera of Ikemen GO's stage0 (`differential/camera.go`: x only, no zoom,
+  no height), which gives the fighters the screen edges the game gives them; team matches use fixed
+  edges at 145 either side (see Team matches and item 094). The edges the engine clamps with are the
+  ones the camera had at the end of the tick before; Ikemen GO moves its camera after the fighters
+  have moved and clamps with the new one (`system.go:2958-2972`), so a fighter pressed against an
+  edge while the camera moves can differ by under one unit (decision 046).
 - The character dialogue, backlog item 097: kfm_zss's `dialogue` controller holds the round
   call, which the engine does not model, so the kfm_zss mirror, kfm-simul and kfm_zss-tag stay
   at 207 identical frames. Holding the round call 175 ticks longer, the kfm_zss mirror is
@@ -172,3 +175,20 @@ element before it and the first tick of the loop reads the last one
 at tick 383 in the trace, held by kfm_zss's `dialogue` controller
 (`kfm.zss:175-190`, `motif.di.active`, `fightscreen.go:3625`), which the engine
 does not model.
+
+## Matches with fighters of another localcoord (item 116)
+
+`kfm640-mirror`, `kfm640-throws-kfm` and `kfm-throws-kfm640` play `chars/kfm640` (Kung Fu Man with every
+length doubled and `localcoord = 640,480`, made by `chars/kfm640/double.py`) against
+`chars/kfm`: the kfm mirror's script (1015 frames, identical), and a throw each way (880 frames,
+identical: the difference at tick 312, x 143 against 145.8, was the thrown fighter moving by its
+velocity of 2.8 while bound, which Ikemen GO does not do; the one at tick 364 was a screen edge, which
+the run now has through the stage0 camera. Neither was a localcoord difference). The traces were recorded with a nightly that gives the committed `kfm-mirror` trace byte for byte.
+
+## A real character of the corpus (item 116, round 6)
+
+A match of `Street Fighter/Sagat (CVS2)` (`size.xscale 0.8333`, a helper throwing a Projectile each tick)
+against `kfm`, recorded once and not committed (the character is the corpus's), is identical over its
+first 631 frames; what it corrected, and the divergence left at tick 632, are in decision 046. A script
+for a character whose intro is long must stay idle until its fight begins: Ikemen GO skips the intros on
+a button press (`system.go:2753-2790`, not verified by a run), which the engine does not model.

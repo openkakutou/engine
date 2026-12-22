@@ -1,0 +1,69 @@
+package engine
+
+import (
+	"testing"
+
+	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
+)
+
+// A ReversalDef's p2stateno goes through stateChange1 like a HitDef's
+// (char.go:11597-11609): the attacker's number changes at the reversal, its
+// movetype becomes H and control goes, but the state's header (here, its
+// animation) runs at the start of its next tick.
+func TestReverse_P2StateNo_IsPendedWithMoveTypeHAndNoControl(t *testing.T) {
+	attr, err := evaluator.ParseAttr("SA, NA", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hitAttr, err := evaluator.ParseAttr("S, NA", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	box := []air.ClsnBox{{Left: -10, Top: -60, Right: 40, Bottom: 0}}
+	frame := air.Frame{Time: -1, Clsn1: box}
+	var programs [match.MaxPlayers]FighterProgram
+	var runtimes [match.MaxPlayers]FighterRuntime
+	var frames [match.MaxPlayers]air.Frame
+	reverserProg := FighterProgram{States: map[int]cns.StateDef{
+		0:    {Number: 0, Type: cns.StateTypeStanding, Ctrl: true},
+		7000: {Number: 7000, Type: cns.StateTypeStanding, Anim: 7000},
+	}, Animations: []air.Animation{{Number: 0, Frames: []air.Frame{frame}}, {Number: 7000, Frames: []air.Frame{frame}}}}
+	attackerProg := FighterProgram{States: idleStates(), Animations: []air.Animation{{Number: 0, Frames: []air.Frame{frame}}}}
+	programs[0], programs[1] = reverserProg, attackerProg
+	var err2 error
+	runtimes[0], err2 = reverserProg.NewRuntime(match.FighterState{Position: match.Position{X: 0}, Facing: match.FacingRight, Health: 1000})
+	if err2 != nil {
+		t.Fatal(err2)
+	}
+	runtimes[1], err2 = attackerProg.NewRuntime(match.FighterState{Side: match.SideP2, Position: match.Position{X: 20}, Facing: match.FacingLeft, Health: 1000})
+	if err2 != nil {
+		t.Fatal(err2)
+	}
+	frames[0], frames[1] = frame, frame
+	rev := &runtimes[0].Context
+	rev.ReversalAttr, rev.Reversal = attr, map[string]string{"p2stateno": "7000"}
+	att := &runtimes[1]
+	att.HitDef = cns.Controller{Type: "HitDef"}
+	att.Context.HitDefAttr, att.Context.MoveType, att.Context.Ctrl = hitAttr, 'A', true
+	state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sounds [match.MaxPlayers][]evaluator.SoundEvent
+	if err := reverse(state, &frames, &programs, &runtimes, 0, 1, TickConfig{}, &sounds); err != nil {
+		t.Fatal(err)
+	}
+	c := &att.Context
+	if c.StateNo != 7000 || !c.InOpponentStates || c.StateOwner != 0 {
+		t.Fatalf("attacker in state %d (opponent's states %v, owner %d), want 7000 in the reverser's", c.StateNo, c.InOpponentStates, c.StateOwner)
+	}
+	if c.MoveType != 'H' || c.Ctrl {
+		t.Errorf("attacker's move type %c, control %v, want H and none", c.MoveType, c.Ctrl)
+	}
+	if !c.StateEntryPending || c.Anim == 7000 {
+		t.Errorf("attacker's state entry pending %v, animation %d, want pending with its header not run yet", c.StateEntryPending, c.Anim)
+	}
+}

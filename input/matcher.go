@@ -369,6 +369,30 @@ func greaterFails(s step, b *buffers) bool {
 	return false
 }
 
+// UpPressed tells whether up became held on the tick this State was stepped
+// for: Ikemen GO's Buffer.Ub == 1 (input.go:697-760), which its air jump reads
+// (char.go:12313).
+func (s State) UpPressed() bool {
+	return s.buf.cur.dirs[dirUp] == 1
+}
+
+// AnyKeyPressed tells whether any direction or button but the menu one (m)
+// became held on the tick this State was stepped for, as the fast recovery
+// from lying down reads it (char.go:13231-13239).
+func (s State) AnyKeyPressed() bool {
+	for _, n := range s.buf.cur.dirs {
+		if n == 1 {
+			return true
+		}
+	}
+	for i, n := range s.buf.cur.buttons {
+		if n == 1 && buttonLetters[i] != 'm' {
+			return true
+		}
+	}
+	return false
+}
+
 // Directions are the directions a fighter holds, relative to its facing.
 type Directions struct {
 	Up, Down, Forward, Back bool

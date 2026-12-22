@@ -220,3 +220,68 @@ func TestEval_ScreenPosAndCameraPos_OfAFighterOf640_AreInItsSpace(t *testing.T) 
 		t.Errorf("CameraPos X = %v, want 128", got)
 	}
 }
+
+// bytecode.go:2864-3110: Const(...) of a length is the character's own number times
+// base localscl / the reader's localscl. A fighter of 640 (base 0.5) in the custom
+// state of a 320-wide owner (localscl 1) reads half: walk.fwd 4.8 written -> 2.4, the
+// default ground.front 32 -> 16; a factor (stand.friction), a count and size.xscale
+// are not lengths and stay.
+func TestEval_Const_InACustomStateOfAnotherSpace_IsConvertedToItsSpace(t *testing.T) {
+	consts := localcoordConstants(t, 640, 480, "[Velocity]\nwalk.fwd = 4.8\n[Size]\nxscale = 1.5\n")
+	ctx := Context{Consts: consts, LocalScl: 1}
+	for expr, want := range map[string]float64{
+		"Const(velocity.walk.fwd.x)":     float64(float32(4.8) * float32(0.5)),
+		"Const(size.ground.front)":       16,
+		"Const(movement.stand.friction)": float64(float32(0.85)),
+		"Const(size.xscale)":             1.5,
+	} {
+		if got := evalFloat(t, expr, ctx); got != want {
+			t.Errorf("%s = %v, want %v", expr, got, want)
+		}
+	}
+	own := Context{Consts: consts}
+	if got := evalFloat(t, "Const(velocity.walk.fwd.x)", own); got != float64(float32(4.8)) {
+		t.Errorf("in its own state: %v, want 4.8", got)
+	}
+}
+
+// A fighter of 640 in a custom state of a 320-wide owner stands in the owner's space
+// (Scl 1) and is drawn at its own size (DrawScl 0.5); one that plays the opponent's
+// animation (ChangeAnim2) is drawn with the opponent's.
+func TestDrawScl_IsTheAnimationOwnersRatioNotTheStatesOwners(t *testing.T) {
+	ctx := Context{Consts: constantsOfWidth(t, 640), LocalScl: 1}
+	if ctx.Scl() != 1 || ctx.DrawScl() != 0.5 {
+		t.Errorf("Scl %v DrawScl %v, want 1 and 0.5", ctx.Scl(), ctx.DrawScl())
+	}
+	ctx.AnimFromOpponent = true
+	ctx.P2 = Opponent{Valid: true, Consts: constantsOfWidth(t, 320)}
+	if got := ctx.DrawScl(); got != 1 {
+		t.Errorf("playing the opponent's animation: DrawScl = %v, want 1", got)
+	}
+}
+
+// The animation shown after ChangeAnim2 is the state owner's (animPN, char.go:
+// 8078-8080), who in a team match need not be P2.
+func TestClsnScale_AnimOfAnotherOwnerThanP2_ReadsTheStateOwner(t *testing.T) {
+	ctx := Context{Consts: constantsOfWidth(t, 320), InOpponentStates: true, AnimFromOpponent: true, StateOwner: 2}
+	ctx.P2 = Opponent{Valid: true, Consts: constantsOfWidth(t, 320)}
+	ctx.Players = []Opponent{{}, {}, {Valid: true, Consts: constantsOfWidth(t, 640)}}
+	if got, _, _ := ctx.ClsnScale(); got != 0.5 {
+		t.Errorf("animation ratio = %v, want 0.5 (the state owner's 640, not P2's 320)", got)
+	}
+}
+
+// p2,const(...) is the opponent's constant converted to the reader's space
+// (bytecode.go:2864, 3053-3063: base localscl of the char read over the
+// localscl of the reader), not to the opponent's own: a 640-wide opponent's
+// default ground.front 32 read by a 320-wide fighter is 16.
+func TestEval_Const_ThroughARedirection_IsConvertedToTheReadersSpace(t *testing.T) {
+	ctx := Context{Consts: constantsOfWidth(t, 320)}
+	ctx.P2 = Opponent{Valid: true, Consts: localcoordConstants(t, 640, 480, ""), LocalScl: 0.5}
+	if got := evalFloat(t, "P2,Const(size.ground.front)", ctx); got != 16 {
+		t.Errorf("P2,Const(size.ground.front) = %v, want 16", got)
+	}
+	if got := evalFloat(t, "P2,Const(movement.stand.friction)", ctx); got != float64(float32(0.85)) {
+		t.Errorf("a factor is not converted: %v, want 0.85", got)
+	}
+}

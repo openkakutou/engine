@@ -17,6 +17,15 @@ func (c *Context) Scl() float64 {
 	return float64(c.Consts.RawLocalScl())
 }
 
+// readerScl is the ratio of the fighter whose expression is being read: the
+// fighter itself, or the one that redirected to this Context.
+func (c *Context) readerScl() float64 {
+	if c.ReaderScl != 0 {
+		return c.ReaderScl
+	}
+	return c.Scl()
+}
+
 // Scl is the opponent's localscl, as Context.Scl.
 func (o *Opponent) Scl() float64 {
 	if o.LocalScl != 0 {
@@ -31,11 +40,16 @@ func (c *Context) ownerScl() float64 {
 	if !c.InOpponentStates {
 		return float64(c.Consts.RawLocalScl())
 	}
-	owner := &c.P2
+	return float64(c.customStateOwner().Consts.RawLocalScl())
+}
+
+// customStateOwner is the player whose states and animations a fighter runs
+// when they are not its own: StateOwner in a team match, else its P2.
+func (c *Context) customStateOwner() *Opponent {
 	if c.StateOwner >= 0 && c.StateOwner < len(c.Players) {
-		owner = &c.Players[c.StateOwner]
+		return &c.Players[c.StateOwner]
 	}
-	return float64(owner.Consts.RawLocalScl())
+	return &c.P2
 }
 
 // FollowStateOwner is stateChange1's rescale (char.go:6814-6852): when the state
@@ -70,4 +84,26 @@ func rescalePosition(p match.Position, ratio float32) match.Position {
 // scaled is v * ratio, rounded to float32 as Ikemen GO's are.
 func scaled(v float64, ratio float32) float64 {
 	return float64(float32(v) * ratio)
+}
+
+// ClsnScale is what scales the fighter's Clsn1 and Clsn2 boxes: the ratio of the
+// character whose animation it shows (Ikemen GO's animlocalscl) and that
+// character's size.xscale and size.yscale (clsnScaleLocal, char.go:10595-10706).
+// A fighter shows its own animations unless it plays its opponent's (ChangeAnim2).
+func (c *Context) ClsnScale() (anim, xscale, yscale float64) {
+	consts := c.Consts
+	if c.AnimFromOpponent {
+		consts = c.customStateOwner().Consts
+	}
+	xscale, yscale = consts.Scales()
+	return float64(consts.RawLocalScl()), xscale, yscale
+}
+
+// DrawScl is the ratio a consumer draws the fighter's sprites with: the
+// character whose animation it shows (Ikemen GO's baselocalscl, char.go:13508,
+// 13563), 1 for a 320-wide one. It is not Scl: a fighter in another character's
+// state stands where Scl puts it and is drawn at its own character's size.
+func (c *Context) DrawScl() float64 {
+	anim, _, _ := c.ClsnScale()
+	return anim
 }

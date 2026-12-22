@@ -68,6 +68,7 @@ func takeHitDamage(ctx *evaluator.Context) {
 		ctx.Health = max(ctx.Health-ctx.PendingHitDamage, 0)
 	}
 	ctx.PendingHitDamage = 0
+	ctx.GetHit.Damage = 0
 }
 
 // takeHitPower adds the power the hits of the last tick gave the fighter, as

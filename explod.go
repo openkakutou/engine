@@ -10,6 +10,14 @@ import (
 // Explod controller makes nothing (char.go:7309-7315).
 const explodMax = 512
 
+// LocalScl is Scl, 1 when unset: the ratio a consumer draws it with.
+func (e *Explod) LocalScl() float64 {
+	if e.Scl == 0 {
+		return 1
+	}
+	return e.Scl
+}
+
 // Explod is a live explod (Ikemen GO Explod, char.go:1876-2330): an
 // animation of its owner's (or, Common, of the common fightfx) at a position,
 // Time ticks old. Owner is the serial of the helper that made it, 0 for the
@@ -26,6 +34,9 @@ const explodMax = 512
 // PlacedAt gives it for the camera after the caller's step of that tick, which
 // Ikemen GO uses (system.go:2961-2977).
 type Explod struct {
+	// Scl is the localscl the explod is written in, its owner's when it was made
+	// (char.go:1967-1992); a consumer draws it with this ratio. 0 reads 1.
+	Scl                      float64
 	ID, Anim, AnimTime, Time int
 	Common                   bool
 	Position                 match.Position
@@ -121,7 +132,10 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		// A p1 explod with bind time follows its owner's interPos, in the
 		// stage and, by the same rule, on the screen (char.go:2181-2186).
 		if e.BindTime != 0 && owner != nil && e.PosType == "p1" {
-			e.Moved = owner.InterPos
+			e.Moved = match.Position{
+				X: match.FromCommon(match.ToCommon(owner.InterPos.X, owner.Scl()), e.LocalScl()),
+				Y: match.FromCommon(match.ToCommon(owner.InterPos.Y, owner.Scl()), e.LocalScl()),
+			}
 		} else {
 			e.Moved.X += e.Vel[0] * facingSign(e.BaseFacing)
 			e.Moved.Y -= e.Vel[1]
@@ -215,7 +229,7 @@ func spawnExplods(rt *FighterRuntime, serial int, opponent evaluator.Opponent, c
 		e := Explod{Time: 1, ID: s.ID, Anim: s.Anim, Common: s.Common, Owner: serial, BindTime: s.BindTime, RemoveTime: s.RemoveTime,
 			Rel: s.Pos, Vel: s.Vel, Accel: s.Accel, PosType: s.PosType, RemoveOnGetHit: s.RemoveOnGetHit,
 			SprPriority: s.SprPriority, OnTop: s.OnTop, VFlip: s.VFacing < 0, BaseFacing: match.FacingRight, RelFacing: match.FacingRight,
-			MovesInPause: s.MovesInPause, Scale: s.Scale, Trans: s.Trans, Alpha: s.Alpha, Space: s.Space}
+			MovesInPause: s.MovesInPause, Scale: s.Scale, Trans: s.Trans, Alpha: s.Alpha, Space: s.Space, Scl: ctx.Scl()}
 		if s.Facing < 0 {
 			e.RelFacing = match.FacingLeft
 		}
@@ -238,10 +252,10 @@ func setPos(e *Explod, owner *evaluator.Context, opponent evaluator.Opponent, ca
 	}
 	switch e.PosType {
 	case "p1":
-		placeOnFighter(e, owner.FighterState, camera)
+		placeOnFighter(e, owner.FighterState, owner.Scl(), camera)
 	case "p2":
 		if opponent.Valid {
-			placeOnFighter(e, opponent.FighterState, camera)
+			placeOnFighter(e, opponent.FighterState, opponent.Scl(), camera)
 		}
 	case "front", "back", "left", "right":
 		if e.PosType == "back" {
@@ -255,17 +269,17 @@ func setPos(e *Explod, owner *evaluator.Context, opponent evaluator.Opponent, ca
 		if right {
 			e.PosType = "right"
 		}
-		e.Anchor.X = camera.Left()
+		e.Anchor.X = match.FromCommon(camera.Left(), e.LocalScl())
 		e.Anchor.Y = 0
 		if e.Space == "screen" {
-			e.Anchor = match.Position{X: -evaluator.ScreenWidth / 2, Y: camera.GroundLevel}
+			e.Anchor = match.Position{X: match.FromCommon(-evaluator.ScreenWidth/2, e.LocalScl()), Y: match.FromCommon(camera.GroundLevel, e.LocalScl())}
 			if right {
-				e.Anchor.X = evaluator.ScreenWidth / 2
+				e.Anchor.X = match.FromCommon(evaluator.ScreenWidth/2, e.LocalScl())
 			}
 		}
 	default:
 		if e.Space == "screen" {
-			e.Anchor = match.Position{X: -evaluator.ScreenWidth / 2, Y: camera.GroundLevel}
+			e.Anchor = match.Position{X: match.FromCommon(-evaluator.ScreenWidth/2, e.LocalScl()), Y: match.FromCommon(camera.GroundLevel, e.LocalScl())}
 		}
 	}
 	e.place(camera)
@@ -274,7 +288,8 @@ func setPos(e *Explod, owner *evaluator.Context, opponent evaluator.Opponent, ca
 // placeOnFighter is setPos's pPos (char.go:1961-1981): the explod takes the
 // fighter's facing, its pos x turns with it, and it stands where the fighter
 // does: its Moved in the stage, its Anchor on the screen.
-func placeOnFighter(e *Explod, fighter match.FighterState, camera evaluator.Camera) {
+func placeOnFighter(e *Explod, fighter match.FighterState, fighterScl float64, camera evaluator.Camera) {
+	fighter.Position = match.Position{X: match.Rescale(fighter.Position.X, fighterScl, e.LocalScl()), Y: match.Rescale(fighter.Position.Y, fighterScl, e.LocalScl())}
 	e.BaseFacing = fighter.Facing
 	e.Rel[0] *= facingSign(fighter.Facing)
 	if e.Space == "screen" {

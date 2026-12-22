@@ -209,6 +209,7 @@ func TestEvaluate_RedirectedTriggers_LeaveTheScratchContextAsFreshlyBuilt(t *tes
 	}
 	want := ctx.Root.context()
 	want.Round, want.GameTime, want.Players = ctx.Round, ctx.GameTime, ctx.Players
+	want.ReaderScl = ctx.Scl()
 	want.P2 = ctx.P2
 	if !reflect.DeepEqual(redirectScratch[0], want) {
 		t.Errorf("the Context a redirection read from is not the one built from the snapshot")

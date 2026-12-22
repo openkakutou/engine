@@ -135,10 +135,18 @@ func Settled(rt *FighterRuntime) bool {
 	return c.Ctrl && c.MoveType == 'I' && c.StateType == 'S'
 }
 
-// IntroAsserted reports a fighter asserting intro (GSF_intro), which holds
-// the round clock in RoundState 1.
+// IntroAsserted reports a fighter, or one of its helpers, asserting intro
+// (GSF_intro, a global flag), which holds the round clock in RoundState 1.
 func IntroAsserted(rt *FighterRuntime) bool {
-	return rt.Context.Asserted.Has("intro")
+	if rt.Context.Asserted.Has("intro") {
+		return true
+	}
+	for i := range rt.Helpers {
+		if rt.Helpers[i].Context.Asserted.Has("intro") {
+			return true
+		}
+	}
+	return false
 }
 
 // selfState enters state number as a ChangeState with no anim or ctrl does,

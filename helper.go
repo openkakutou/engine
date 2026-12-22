@@ -129,9 +129,13 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 			warnings = append(warnings, fmt.Sprintf("helper %d: state %d not found, helper creation skipped", s.ID, s.StateNo))
 			continue
 		}
+		// The helper is written in the spawner's current space (char.go:7197-7198); a
+		// p2 origin is in the opponent's (char.go:7262).
 		origin, facing := spawner.Position, spawner.Facing
 		if s.PosType == "p2" && opponent.Valid {
 			origin, facing = opponent.Position, opponent.Facing
+			origin.X = match.Rescale(origin.X, opponent.Scl(), spawner.Scl())
+			origin.Y = match.Rescale(origin.Y, opponent.Scl(), spawner.Scl())
 		}
 		pos := match.Position{X: origin.X + s.Pos[0]*facingSign(facing), Y: origin.Y - s.Pos[1]}
 		if s.Facing < 0 {
@@ -150,6 +154,7 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 			warnings = append(warnings, fmt.Sprintf("helper %d: %v", s.ID, err))
 			continue
 		}
+		hrt.Context.LocalScl = spawner.LocalScl
 		hrt.Context.IsHelper, hrt.Context.HelperID, hrt.Context.KeyCtrl = true, s.ID, s.KeyCtrl
 		hrt.PauseMoveTime, hrt.SuperMoveTime = s.PauseMoveTime, s.SuperMoveTime
 		hrt.Context.LifeMax = spawner.LifeMax
@@ -199,7 +204,7 @@ func hitWithHelpers(state *match.TeamState, programs *[match.MaxPlayers]FighterP
 		if !affectsSide(h.HitDef, h.HitDefSide, state.Fighters[defenderSlot].Side) {
 			continue
 		}
-		if !hitBoxesTouch(h.Context.Position, h.Context.Facing, h.Frame.Clsn1, defender, defClsn2) {
+		if !hitBoxesTouch(h.Context.Position, h.Context.Facing, h.Frame.Clsn1, spaceOf(&h.Context), defender, defClsn2) {
 			continue
 		}
 		if !evaluator.HittableBy(defender.HitBy, h.Context.HitDefAttr) {
@@ -247,7 +252,9 @@ func bindHelper(rt *FighterRuntime, h *Helper) {
 	if p := findHelper(rt.Helpers, h.Parent); p != nil && !b.Root {
 		to = &p.Context
 	}
-	h.Context.Position = match.Position{X: to.Position.X + b.Pos[0]*facingSign(to.Facing), Y: to.Position.Y - b.Pos[1]}
+	// The parent's place is read in the helper's space (char.go:10272-10282).
+	scl := h.Context.Scl()
+	h.Context.Position = match.Position{X: match.Rescale(to.Position.X, to.Scl(), scl) + b.Pos[0]*facingSign(to.Facing), Y: match.Rescale(to.Position.Y, to.Scl(), scl) - b.Pos[1]}
 	switch b.Facing {
 	case 1:
 		h.Context.Facing = to.Facing

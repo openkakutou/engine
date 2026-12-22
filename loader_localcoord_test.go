@@ -2,30 +2,17 @@ package engine
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
-	"testing/fstest"
+
+	"github.com/openkakutou/character"
 )
 
-// char.go:4261-4267: the first "localcoord" of the first [Info], read by Atoi
-// (a value left out keeps its default, 0 or text read as 0).
-func TestReadLocalcoord_ReadsTheFirstInfoLine(t *testing.T) {
-	cases := map[string]struct{ width, height int }{
-		"[Info]\nname = \"A\"\n":                              {320, 240},
-		"[Info]\nlocalcoord = 854,480\n":                      {854, 480},
-		"[Info]\nlocalcoord = 640\n":                          {640, 240},
-		"[Info]\nlocalcoord = 640.9, 480\n":                   {640, 480},
-		"[Info]\nlocalcoord = x, 480\n":                       {0, 480},
-		"[Info]\nlocalcoord = 640,480\nlocalcoord = 1,1\n":    {640, 480},
-		"[Files]\nlocalcoord = 1,1\n[Info]\nlocalcoord=2,3\n": {2, 3},
-		"[Info]\n[Info]\nlocalcoord = 5,6\n":                  {320, 240},
-		"[Info]\nlocalcoord = 640,480 ; wide\n":               {640, 480},
-		"":                                                    {320, 240},
-	}
-	for text, want := range cases {
-		width, height := readLocalcoord(strings.NewReader(text))
-		if width != want.width || height != want.height {
-			t.Errorf("%q: %d x %d, want %d x %d", text, width, height, want.width, want.height)
+func TestLocalcoordOf_AWidthOrHeightOfZeroOrLess_Reads320By240(t *testing.T) {
+	cases := map[[2]int][2]int{{854, 480}: {854, 480}, {0, 480}: {320, 240}, {640, 0}: {320, 240}, {-1, 480}: {320, 240}, {0, 0}: {320, 240}}
+	for written, want := range cases {
+		width, height := localcoordOf(&character.Character{LocalCoordWidth: written[0], LocalCoordHeight: written[1]})
+		if width != want[0] || height != want[1] {
+			t.Errorf("%v: %d x %d, want %v", written, width, height, want)
 		}
 	}
 }
@@ -35,9 +22,8 @@ func TestReadLocalcoord_ReadsTheFirstInfoLine(t *testing.T) {
 func TestLoadFighterProgramFS_ALocalcoordOf640_ScalesTheDefaults(t *testing.T) {
 	defPath := filepath.Join(referenceDir, kfmCnsDef)
 	ch := loadChar(t, defPath)
+	ch.LocalCoordWidth, ch.LocalCoordHeight = 640, 480
 	fsys := mapFSOf(t, referenceDir)
-	def := string(fsys[kfmCnsDef].Data)
-	fsys[kfmCnsDef] = &fstest.MapFile{Data: []byte(strings.Replace(def, "localcoord = 320,240", "localcoord = 640,480", 1))}
 	prog, _, err := LoadFighterProgramFS(fsys, ch, kfmCnsDef, ".")
 	if err != nil {
 		t.Fatalf("LoadFighterProgramFS: %v", err)

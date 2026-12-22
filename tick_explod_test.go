@@ -523,3 +523,53 @@ func TestTick_AHelpersInterPosIsWhereItsMovementEnded(t *testing.T) {
 		t.Errorf("helper InterPos x = %v, want 34 (it moves 2 a tick from 30)", got)
 	}
 }
+
+// char.go:1967-1992: an explod is written in its owner's space; a postype p2 one
+// stands at the opponent's place converted to it. The opponent is 640 wide at x
+// 100 facing right (50 in the common space): an owner of 320 puts the explod at
+// 50 + pos 10 = 60, an owner of 640 (localscl 0.5) at 100 + 10 = 110.
+func TestSetPos_PostypeP2OfAnotherSpace_IsConvertedToTheExplodsSpace(t *testing.T) {
+	wide, err := evaluator.ParseConstantFilesAt(640, 480)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opponent := evaluator.Opponent{Valid: true, Consts: wide, FighterState: match.FighterState{Position: match.Position{X: 100}, Facing: match.FacingRight}}
+	camera := evaluator.Camera{Zoom: 1, GroundLevel: 220}
+	for _, tc := range []struct {
+		owner *evaluator.Constants
+		scl   float64
+		want  float64
+	}{{nil, 1, 60}, {wide, 0.5, 110}} {
+		e := Explod{PosType: "p2", Rel: [2]float64{10, 0}, Scl: tc.scl, RelFacing: match.FacingRight}
+		setPos(&e, &evaluator.Context{Consts: tc.owner}, opponent, camera)
+		if e.Position.X != tc.want {
+			t.Errorf("owner of localscl %v: explod x = %v, want %v", tc.scl, e.Position.X, tc.want)
+		}
+	}
+}
+
+// A bound explod takes its owner's interPos converted to its own space,
+// owner's localscl over its own (char.go:2184-2186): the owner changed space
+// after the explod was made (a throw into an opponent's state), 100 in the
+// owner's 0.5 is 50 in the explod's 1.
+func TestUpdateExplods_BoundExplodOfAnotherSpaceThanItsOwner_FollowsTheOwnerConverted(t *testing.T) {
+	rt := &FighterRuntime{}
+	rt.Context.LocalScl = 0.5
+	rt.Context.InterPos = match.Position{X: 100, Y: -40}
+	rt.Explods = []Explod{{PosType: "p1", BindTime: 2, RemoveTime: -1, Scl: 1}}
+	updateExplods(rt, FighterProgram{}, false, evaluator.Camera{}.OrDefault(-160, 160))
+	if got := rt.Explods[0].Moved; got.X != 50 || got.Y != -20 {
+		t.Errorf("bound explod at %v, want 50, -20", got)
+	}
+}
+
+// An explod of the stage placed from the right edge adds the game width as it
+// is, 320, to its offset, whatever its owner's localcoord (char.go:2253-2257);
+// only setPos's offsets divide by the localscl (char.go:1983-1990).
+func TestExplodPlace_StageExplodFromTheRightEdge_AddsTheGameWidthNotDividedByItsScl(t *testing.T) {
+	e := Explod{Space: "stage", PosType: "right", Rel: [2]float64{10, 0}, Scl: 0.5}
+	e.place(evaluator.Camera{}.OrDefault(-160, 160))
+	if e.Position.X != 330 {
+		t.Errorf("explod at x %v, want 330 (10 plus the 320 of the game width)", e.Position.X)
+	}
+}

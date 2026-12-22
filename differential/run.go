@@ -25,8 +25,10 @@ const (
 // script frame k-1 and is compared with Ikemen GO's gameTime k. The run stops
 // early when the round ends.
 //
-// Known limit: the screen edges are unset, so the stage bounds stand in for
-// them (Ikemen GO's camera is not modelled here).
+// A one-on-one match plays with the camera of Ikemen GO's stage0 (xCamera): the
+// fighters stay between its screen edges, which follow them as the game's do.
+//
+// shortcut: a team match keeps fixed screen edges (teamScreenEdge).
 func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 	if m.IsTeam() {
 		return runTeamEngine(m, referenceDir)
@@ -43,10 +45,14 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 	runner.EndsMatch = func(round.RoundResult) bool { return true }
 	bounds := stage.StageBoundaries{Left: m.LeftBound, Right: m.RightBound}
 
+	var camera xCamera
 	frames := make([]Frame, 0, len(m.Script))
 	for tick := 1; tick <= len(m.Script) && !runner.Over; tick++ {
 		inputs := [2]input.TickInput{m.Script[tick-1][0], m.Script[tick-1][1]}
-		err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds})
+		err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds, Screen: camera.screen(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
+			camera.follow(targets)
+			return camera.screen()
+		}})
 		if err != nil {
 			return nil, fmt.Errorf("tick %d: %w", tick, err)
 		}
@@ -107,7 +113,7 @@ func startingFighter(prog engine.FighterProgram, side match.Side, x float64) mat
 	if life <= 0 {
 		life = defaultLife
 	}
-	return match.FighterState{Side: side, Position: match.Position{X: x}, Facing: facing, Health: life}
+	return match.FighterState{Side: side, Position: match.Position{X: prog.StartX(x)}, Facing: facing, Health: life}
 }
 
 // snapshot is the frame after a tick, in Ikemen GO's conventions.

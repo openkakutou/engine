@@ -160,3 +160,25 @@ func TestTick_Landing_State52WithoutGroundControllers_StaysWhereTheMoveLeftIt(t 
 		t.Errorf("StateNo, Y, Vel Y = %d, %v, %v, want 52, -1, -2.5 (the engine no longer grounds the fighter itself)", got.StateNo, got.Position.Y, got.Velocity.Y)
 	}
 }
+
+// A ChangeAnim run by the state commits the new animation's frame for
+// collision detection in the same tick: updateCurFrame follows changeAnim
+// and runs again after actionRun (char.go:5043, 12608-12610). kfm's walk
+// (state 20) shows its first frame the tick it is entered.
+func TestTick_ChangeAnimByTheCurrentState_UsesTheNewAnimationsFirstFrameThisTick(t *testing.T) {
+	states := map[int]cns.StateDef{
+		0: standing(0, ctrlWith("ChangeAnim", "1", map[string]string{"value": "200"})),
+	}
+	prog := reentryProgram(states)
+	rt, err := prog.NewRuntime(match.FighterState{Side: match.SideP1, Health: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := tickFighter(fighterPrograms{prog, prog}, rt, rt.Context.FighterState, evaluator.Opponent{}, input.TickInput{}, 1, testBounds(), [2]float64{}, evaluator.Camera{}, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Frame.Group != 200 || out.Frame.Image != 0 {
+		t.Errorf("Frame = %d,%d, want 200,0 (the animation the state changed to)", out.Frame.Group, out.Frame.Image)
+	}
+}

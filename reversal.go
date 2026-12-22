@@ -24,7 +24,7 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	if rev.ReversalAttr == 0 || !hitDefReady(att) || att.HitDefHits&(1<<reverser) != 0 || !evaluator.ReversalMatches(rev.ReversalAttr, att.Context.HitDefAttr) {
 		return nil
 	}
-	if !hitdetect.BoxesOverlapIn(rev.Position, rev.Facing, frames[reverser].Clsn1, rev.Scl(), att.Context.Position, att.Context.Facing, frames[attacker].Clsn1, att.Context.Scl()) {
+	if !hitdetect.BoxesOverlapIn(rev.Position, rev.Facing, frames[reverser].Clsn1, spaceOf(rev), att.Context.Position, att.Context.Facing, frames[attacker].Clsn1, spaceOf(&att.Context)) {
 		return nil
 	}
 	hitDef := resolveHitDef(cns.Controller{Type: "ReversalDef", Parameters: rev.Reversal}, rev)
@@ -32,6 +32,8 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	rev.ReversalAttr, rev.Reversal = 0, nil
 	att.HitDefHits = allSlots
 	att.Context.MoveReversedTime = 1
+	// The reversal is a hit of the reverser's: MoveContact and MoveHit read 1.
+	rev.MoveContactTime, rev.ContactGuarded = 1, false
 	rev.HasTarget = true
 	rt.targetSlot = attacker
 	rt.HitPause = params.PauseTime[0]
@@ -50,20 +52,19 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 		rev.Facing = rev.Facing.Opposite()
 	}
 	if params.P1StateNo >= 0 {
-		if err := programs[reverser].selfState(rt, params.P1StateNo); err != nil {
-			return err
-		}
+		// stateChange1: the number changes now, the state is entered at the
+		// reverser's next tick (char.go:14490).
+		pendStateChange(programs[reverser], rev, params.P1StateNo)
 	}
-	if params.P2StateNo >= 0 {
-		if def, ok := programs[reverser].stateHeader(params.P2StateNo); ok {
-			c := &att.Context
-			c.PrevStateNo, c.StateNo = c.StateNo, params.P2StateNo
-			c.InOpponentStates, c.StateOwner = true, reverser
-			c.Ctrl = false
-			if _, err := enterState(c, def); err != nil {
-				return err
-			}
-		}
+	if params.P2StateNo >= 0 && programs[reverser].hasState(params.P2StateNo) {
+		// stateChange1 as for a HitDef's p2stateno: the number and the rescaling
+		// at the reversal, the state entered at the attacker's next tick, its
+		// movetype H and no control (char.go:11597-11609).
+		c := &att.Context
+		c.InOpponentStates, c.StateOwner = true, reverser
+		c.FollowStateOwner()
+		pendState(c, params.P2StateNo)
+		c.MoveType = 'H'
 	}
 	state.Fighters[reverser] = rev.FighterState
 	state.Fighters[attacker] = att.Context.FighterState

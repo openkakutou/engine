@@ -275,8 +275,25 @@ func TestDetectPairIn_TwoSpaces_MeetInTheCommonSpace(t *testing.T) {
 	hurt := air.Frame{Clsn2: []air.ClsnBox{{Left: -10, Top: -10, Right: 10, Bottom: 0}}}
 	for x, want := range map[float64]int{85: 1, 100: 0} {
 		defender := match.FighterState{Side: match.SideP2, Position: match.Position{X: x}, Facing: match.FacingLeft}
-		if got := len(DetectPairIn(nil, attacker, 0.5, defender, 1, hit, hurt)); got != want {
+		if got := len(DetectPairIn(nil, attacker, Space{Pos: 0.5, Anim: 0.5, XScale: 1, YScale: 1}, defender, Unscaled, hit, hurt)); got != want {
 			t.Errorf("defender at %v: %d events, want %d", x, got, want)
 		}
+	}
+}
+
+// size.xscale (char.go:10601-10616): Clsn boxes are scaled by the character's xscale
+// and yscale before the common space. A fighter at x 100 facing right with a hit
+// box 0..60 and xscale 1.2 holds 100..172: a hurt box at 150..170 overlaps it, and
+// does not overlap 100..160 at scale 1.
+func TestDetectPairIn_SizeXscale_ScalesTheClsnBoxes(t *testing.T) {
+	attacker := match.FighterState{Side: match.SideP1, Position: match.Position{X: 100}, Facing: match.FacingRight}
+	hit := air.Frame{Clsn1: []air.ClsnBox{{Left: 0, Top: -10, Right: 60, Bottom: 0}}}
+	hurt := air.Frame{Clsn2: []air.ClsnBox{{Left: -10, Top: -10, Right: 10, Bottom: 0}}}
+	defender := match.FighterState{Side: match.SideP2, Position: match.Position{X: 170}, Facing: match.FacingRight}
+	if got := len(DetectPairIn(nil, attacker, Space{Pos: 1, Anim: 1, XScale: 1, YScale: 1}, defender, Unscaled, hit, hurt)); got != 0 {
+		t.Errorf("xscale 1: %d events, want 0 (box 100..160 against 160..180 only touches)", got)
+	}
+	if got := len(DetectPairIn(nil, attacker, Space{Pos: 1, Anim: 1, XScale: 1.2, YScale: 1}, defender, Unscaled, hit, hurt)); got != 1 {
+		t.Errorf("xscale 1.2: %d events, want 1 (box 100..172 against 160..180)", got)
 	}
 }

@@ -20,7 +20,7 @@ var hitDefNumbers = map[string]bool{
 	"guard.hittime": true, "guard.slidetime": true, "guard.ctrltime": true, "airguard.ctrltime": true,
 	"yaccel": true, "fall": true, "air.fall": true, "down.bounce": true,
 	"fall.yvelocity": true, "fall.xvelocity": true, "fall.recover": true, "fall.recovertime": true,
-	"fall.damage": true, "fall.kill": true, "down.recovertime": true,
+	"fall.damage": true, "fall.kill": true, "down.recovertime": true, "down.recover": true,
 	"fall.envshake.time": true, "fall.envshake.freq": true, "fall.envshake.ampl": true, "fall.envshake.phase": true,
 	"envshake.time": true, "envshake.freq": true, "envshake.ampl": true, "envshake.phase": true,
 	"id": true, "chainid": true, "nochainid": true, "guard.dist": true,

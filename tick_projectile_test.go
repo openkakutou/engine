@@ -1,11 +1,13 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/combat"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -88,6 +90,18 @@ func TestTick_AProjectileHitsTheOpponentAndIsRemoved(t *testing.T) {
 	}
 	if n := len(final.Projectiles[match.SideP1]); n != 0 {
 		t.Errorf("projectiles after the hit = %d, want 0 (projhitanim -1)", n)
+	}
+}
+
+// A Projectile's HitDef numbers are expressions evaluated as the controller
+// runs, in its thrower's context (compiled with the HitDef parameters,
+// bytecode.go:8631-8650): Sagat (CVS2)'s damage reads its parent's variables.
+func TestTick_AProjectileWithExpressionParameters_HitsWithTheirValues(t *testing.T) {
+	prog := casterProgram(map[string]string{"damage": "20 + 2 * 10, 5 + 5", "pausetime": "2 + 2, 1 + 10"})
+	state, progs, rts := projMatch(t, prog, 60)
+	final, _ := runProj(t, state, progs, rts, 20)
+	if h := final.State.Fighters[match.SideP2].Health; h != 960 {
+		t.Errorf("defender life = %d, want 960 (damage 20 + 2 * 10)", h)
 	}
 }
 
@@ -196,5 +210,44 @@ func TestProjectileHitPause_GuardedUsesGuardPauseTime(t *testing.T) {
 	}
 	if got := projectileHitPause(combat.HitDefParams{}, false, [2]int{0, 5}); got != 0 {
 		t.Errorf("WinMUGEN with no pause = %d, want 0, never negative", got)
+	}
+}
+
+// char.go:2749-2750, 2821-2822: a projectile of a fighter 640 wide (localscl 0.5) goes
+// when it is past the screen over its scale by 40 / 0.5 = 80: the screen -160..160
+// is -320..320 in its space, so 400 stays and 401 is out.
+func TestProjectileOut_ProjectileOf640_UsesItsOwnSpaceForTheScreenAndTheBound(t *testing.T) {
+	cfg := TickConfig{}
+	screen := [2]float64{-160, 160}
+	if projectileOut(Projectile{RemoveTime: -1, Scl: 0.5, Position: match.Position{X: 399}}, screen, cfg) {
+		t.Error("x 399 (past -320..320 by 79): out, want kept")
+	}
+	if !projectileOut(Projectile{RemoveTime: -1, Scl: 0.5, Position: match.Position{X: 401}}, screen, cfg) {
+		t.Error("x 401 (past by 81): kept, want out")
+	}
+	if projectileOut(Projectile{RemoveTime: -1, Position: match.Position{X: 199}}, screen, cfg) {
+		t.Error("a projectile of 320 at x 199 (past by 39): out, want kept")
+	}
+}
+
+// A projectile takes its thrower's size.xscale and size.yscale for its boxes at
+// the throw (p.clsnScale = c.clsnScaleLocal(), char.go:7923-7925; used by
+// projClsnCheckSingle, char.go:2998-2999).
+func TestProjectile_Thrown_ScalesItsBoxesByTheThrowersSizeScales(t *testing.T) {
+	consts, err := evaluator.ParseConstantFilesAt(320, 240, strings.NewReader("[Size]\nxscale = 2\nyscale = 3\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := &FighterRuntime{}
+	owner.Context.Consts = consts
+	throwProjectile(owner, match.SideP1, map[string]string{"attr": "S, NP"})
+	space := owner.Projectiles[0].space()
+	if space.XScale != 2 || space.YScale != 3 {
+		t.Errorf("projectile scales = %v by %v, want 2 by 3 (its thrower's)", space.XScale, space.YScale)
+	}
+	plain := &FighterRuntime{}
+	throwProjectile(plain, match.SideP1, map[string]string{"attr": "S, NP"})
+	if space := plain.Projectiles[0].space(); space.XScale != 1 || space.YScale != 1 {
+		t.Errorf("a thrower without constants: scales %v by %v, want 1 by 1", space.XScale, space.YScale)
 	}
 }

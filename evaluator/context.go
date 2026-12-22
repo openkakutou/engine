@@ -174,6 +174,10 @@ type Context struct {
 	// in (Scl): 0 reads the ratio of its own character. FollowStateOwner sets
 	// it when the state it enters belongs to a character of another localcoord.
 	LocalScl float64
+	// ReaderScl is, in the Context a redirection reads, the Scl of the fighter
+	// whose expression it is (bytecode.go's oc): the constants it reads are
+	// converted to that space. 0 outside a redirection.
+	ReaderScl float64
 	// TargetOps are the Target* controllers that ran this tick, which the
 	// engine applies to the fighter's target.
 	TargetOps []TargetOp
@@ -235,6 +239,15 @@ type Context struct {
 	// PrevNoStandGuard is nostandguard as the states asserted it two ticks
 	// ago, which the walk reads (prevNoStandGuard, char.go:12332, 12419).
 	PrevNoStandGuard bool
+	// ReversalHit and ReversalCtrl are the flags Ikemen GO's system.zss keeps
+	// from the tick before to find the tick a fighter gets out of a hit state:
+	// it was in move type H (or in state 5120, getting up) and had no control
+	// (map _iksys_reversal_gothit and _iksys_reversal_prevctrl, system.zss:
+	// 25-37).
+	ReversalHit, ReversalCtrl bool
+	// AirJumpCount is the number of air jumps made since the fighter was
+	// last out of the air (Ikemen GO airJumpCount, char.go:12315-12317, 12347).
+	AirJumpCount int32
 	// CustomDefence is the DefenceMulSet multiplier of the fighter's defence
 	// (Ikemen GO customDefense; 0 reads as 1). DefenceMulOnHit applies it
 	// only while the fighter is being hit (defenseMulDelay).
@@ -506,7 +519,10 @@ type GetHit struct {
 	// DownRecoverTime is the ticks left lying down before the engine gets
 	// the fighter up (Ikemen GO ghv.down_recovertime).
 	DownRecoverTime int
-	FallTime        int
+	// DownRecover is the HitDef's down.recover (true by default): the fighter
+	// can shorten its lie-down by pressing a key (Ikemen GO ghv.down_recover).
+	DownRecover bool
+	FallTime    int
 	// FallCount is the times the fighter hit the ground in this combo.
 	FallCount int
 	// HitCount is the hits taken in this combo, Damage the last one's.

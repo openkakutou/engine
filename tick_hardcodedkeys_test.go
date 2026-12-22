@@ -6,6 +6,7 @@ import (
 
 	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/character/zss"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 )
 
@@ -105,5 +106,116 @@ func TestTick_NoWalkKeepsTheFighterStanding(t *testing.T) {
 	}
 	if walked := runHardcodedKeys(t, hardcodedKeysZss, input.TickInput{}, fwd, fwd); walked[len(walked)-1] != 20 {
 		t.Fatalf("without nowalk the fighter walks: %v", walked)
+	}
+}
+
+// airJumpZss has the air states and no state -1 or 40: only the engine's own
+// air jump (Ikemen GO char.go:12313-12319) can enter state 45. State 50 puts
+// the fighter 100 above the ground (no gravity, physics N), 55 puts it 20
+// above, 60 is the ground between two flights.
+const airJumpZss = `
+[StateDef 45; type: A; physics: N; ctrl: 0;]
+if time = 2 {
+	changeState{value: 50; ctrl: 1}
+}
+
+[StateDef 50; type: A; physics: N; ctrl: 1;]
+if time = 0 {
+	posSet{y: -100}
+}
+
+[StateDef 55; type: A; physics: N; ctrl: 1;]
+if time = 0 {
+	posSet{y: -20}
+}
+
+[StateDef 60; type: S; physics: N; ctrl: 0;]
+if time = 0 {
+	posSet{y: 0}
+}
+if time = 1 {
+	changeState{value: 50; ctrl: 1}
+}
+`
+
+func runStatesWithAirJump(t *testing.T, start int, source string, inputs ...input.TickInput) []int {
+	t.Helper()
+	consts, err := evaluator.ParseConstants(strings.NewReader("[Movement]\nairjump.num = 1\nairjump.height = 35\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog := NewFighterProgram(nil, nil, cmd.CommandFile{}).WithScripts([]zss.Script{mustScript(t, source)})
+	prog.Constants = consts
+	m := newE2EMatchAt(t, prog, start)
+	var states []int
+	for _, in := range inputs {
+		if err := m.step(in); err != nil {
+			t.Fatal(err)
+		}
+		stateNo, _, _ := m.p1()
+		states = append(states, stateNo)
+	}
+	return states
+}
+
+func equalStates(a, b []int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// char.go:12313-12319: up pressed on this tick (Ub == 1) in the air, at least
+// movement.airjump.height (35 by default) above the ground, with fewer than
+// movement.airjump.num (1) jumps made, enters state 45; it runs two ticks (time
+// 0 and 1 in the script) before state 50 comes back.
+func TestTick_AirJumpEntersState45OnUpPressedHighEnough(t *testing.T) {
+	up, none := input.TickInput{Up: true}, input.TickInput{}
+	cases := []struct {
+		name   string
+		start  int
+		inputs []input.TickInput
+		want   []int
+	}{
+		{"pressed 100 above the ground", 50, []input.TickInput{none, up, none, none, none}, []int{50, 45, 45, 50, 50}},
+		{"held from the tick before is not a press", 50, []input.TickInput{up, up, up}, []int{50, 50, 50}},
+		{"pressed only 20 above the ground", 55, []input.TickInput{none, up, none}, []int{55, 55, 55}},
+		// A second press while the first jump is the only one allowed.
+		{"a second press with no landing between", 50, []input.TickInput{none, up, none, none, none, up, none, up}, []int{50, 45, 45, 50, 50, 50, 50, 50}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := runStatesWithAirJump(t, tc.start, airJumpZss, tc.inputs...)
+			if !equalStates(got, tc.want) {
+				t.Fatalf("states = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// char.go:12347: a fighter out of the air has made no air jump: the ground
+// state 60 between two flights gives it its jump back.
+func TestTick_AirJumpCountResetsOnTheGround(t *testing.T) {
+	up, none := input.TickInput{Up: true}, input.TickInput{}
+	source := airJumpZss + `
+[StateDef -1]
+if stateNo = 50 && time = 4 {
+	changeState{value: 60}
+}
+`
+	got := runStatesWithAirJump(t, 50, source, none, up, none, none, none, none, none, none, none, none, up, none)
+	jumps := 0
+	for i, s := range got {
+		if s == 45 && (i == 0 || got[i-1] != 45) {
+			jumps++
+		}
+	}
+	if jumps != 2 {
+		t.Fatalf("states = %v, want two air jumps, one before and one after the ground", got)
 	}
 }

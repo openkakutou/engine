@@ -62,6 +62,35 @@ type Projectile struct {
 	GuardDist  [2]float64
 	AffectTeam int
 	contact    bool
+	// Scl is the localscl the projectile is written in, its thrower's when it was
+	// thrown (char.go:2719-2723); 0, from a literal, reads 1. A consumer draws it
+	// with this ratio, which is on the projectile it already reads.
+	Scl float64
+	// XScale and YScale are the thrower's size.xscale and size.yscale at the
+	// throw, which scale its Clsn boxes (char.go:7923-7925); 0, from a literal,
+	// reads 1.
+	XScale, YScale float64
+}
+
+// space is what brings the projectile's place and boxes to the common space.
+func (p *Projectile) space() hitdetect.Space {
+	scl := p.LocalScl()
+	return hitdetect.Space{Pos: scl, Anim: scl, XScale: orOne(p.XScale), YScale: orOne(p.YScale)}
+}
+
+func orOne(v float64) float64 {
+	if v == 0 {
+		return 1
+	}
+	return v
+}
+
+// LocalScl is Scl, 1 when unset: the ratio a consumer draws it with.
+func (p *Projectile) LocalScl() float64 {
+	if p.Scl == 0 {
+		return 1
+	}
+	return p.Scl
 }
 
 // spawnProjectiles turns the Projectile controllers the thrower (the player
@@ -74,12 +103,14 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 		pos.X += s.Offset[0] * facingSign(thrower.Facing)
 		pos.Y -= s.Offset[1]
 		hitDef := cns.Controller{Type: "HitDef", Parameters: s.HitDef}
+		_, xscale, yscale := thrower.ClsnScale()
 		rt.Projectiles = append(rt.Projectiles, Projectile{
 			ID: s.ID, Anim: s.Anim, Position: pos, Facing: thrower.Facing,
 			RemoveTime: s.RemoveTime, HitAnim: s.HitAnim, RemAnim: s.RemAnim, CancelAnim: s.CancelAnim,
 			Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
 			Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
 			HitDef: hitDef, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
+			Scl: thrower.Scl(), XScale: xscale, YScale: yscale,
 		})
 		// A helper's throw was counted for its root's snapshot as it ran; the
 		// player's own Context takes it now, for the helpers that run next.
@@ -151,18 +182,22 @@ func projectileOut(p Projectile, screen [2]float64, cfg TickConfig) bool {
 	if p.RemoveTime == 0 {
 		return true
 	}
+	// The bounds are 40 / localscl, truncated (char.go:2749-2750), from the screen
+	// and the stage in the common space over localscl (char.go:2821-2824).
+	scl := p.LocalScl()
+	bound := float64(int32(float32(projectileBound) / float32(scl)))
 	x := p.Position.X
-	if x < screen[0]-projectileBound || x > screen[1]+projectileBound {
+	if x < match.FromCommon(screen[0], scl)-bound || x > match.FromCommon(screen[1], scl)+bound {
 		return true
 	}
 	if cfg.Bounds == nil {
 		return false
 	}
 	dir := p.Velocity[0] * facingSign(p.Facing)
-	if dir < 0 && x < float64(cfg.Bounds.Left)-projectileBound {
+	if dir < 0 && x < match.FromCommon(float64(cfg.Bounds.Left), scl)-bound {
 		return true
 	}
-	return dir > 0 && x > float64(cfg.Bounds.Right)+projectileBound
+	return dir > 0 && x > match.FromCommon(float64(cfg.Bounds.Right), scl)+bound
 }
 
 // tickProjectiles is Ikemen GO's Projectile.tick (char.go:3182-3215): a
@@ -212,7 +247,7 @@ func hitWithProjectiles(state *match.TeamState, programs *[match.MaxPlayers]Figh
 			continue
 		}
 		frame := currentFrame(anims[p.Anim], p.AnimTime)
-		if !hitBoxesTouch(p.Position, p.Facing, frame.Clsn1, defender, defFrameClsn2) {
+		if !hitBoxesTouch(p.Position, p.Facing, frame.Clsn1, p.space(), defender, defFrameClsn2) {
 			continue
 		}
 		attr, err := evaluator.ParseAttr(p.HitDef.Parameters["attr"], true)
@@ -223,7 +258,7 @@ func hitWithProjectiles(state *match.TeamState, programs *[match.MaxPlayers]Figh
 			continue
 		}
 		from := rt.Context
-		from.Position, from.Facing = p.Position, p.Facing
+		from.Position, from.Facing, from.LocalScl = p.Position, p.Facing, p.LocalScl()
 		hit, guarded, params := strike(state, runtimes, attacker, defenderSlot, p.HitDef, &from, cfg, hitSounds)
 		if !hit.Hit {
 			continue
@@ -354,8 +389,8 @@ func animationLength(anim air.Animation) int {
 
 // hitBoxesTouch reports whether hit boxes at pos, facing touch the
 // defender's hurt boxes.
-func hitBoxesTouch(pos match.Position, facing match.Facing, clsn1 []air.ClsnBox, defender *evaluator.Context, clsn2 []air.ClsnBox) bool {
-	return hitdetect.BoxesOverlap(pos, facing, clsn1, defender.Position, defender.Facing, clsn2)
+func hitBoxesTouch(pos match.Position, facing match.Facing, clsn1 []air.ClsnBox, space hitdetect.Space, defender *evaluator.Context, clsn2 []air.ClsnBox) bool {
+	return hitdetect.BoxesOverlapIn(pos, facing, clsn1, space, defender.Position, defender.Facing, clsn2, spaceOf(defender))
 }
 
 // activeProjectileIDs are the ids of the projectiles still active, the ones
@@ -418,7 +453,7 @@ func tradeProjectiles(programs *[match.MaxPlayers]FighterProgram, runtimes *[mat
 			}
 			pBoxes := currentFrame(animsA[p.Anim], p.AnimTime).Clsn2
 			qBoxes := currentFrame(animsB[q.Anim], q.AnimTime).Clsn2
-			if !hitdetect.BoxesOverlap(p.Position, p.Facing, pBoxes, q.Position, q.Facing, qBoxes) {
+			if !hitdetect.BoxesOverlapIn(p.Position, p.Facing, pBoxes, p.space(), q.Position, q.Facing, qBoxes, q.space()) {
 				continue
 			}
 			cancelHits(p, q, &a.Context, tick)

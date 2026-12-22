@@ -123,6 +123,10 @@ func extractArgString(args []js.Value) (string, error) {
 type programRequest struct {
 	engine.FighterProgram
 	Scripts []zss.Script `json:"scripts"`
+	// Localcoord is the character's [Info] localcoord, width then height; omitted,
+	// it is 320 by 240. The program's positions, speeds and boxes are written in it
+	// (docs/localcoord.md).
+	Localcoord [2]int `json:"localcoord"`
 }
 
 // build returns the FighterProgram with its animation lookup and its .zss
@@ -131,7 +135,8 @@ type programRequest struct {
 // fields, never the unexported index and compiled script (see
 // .vibe/decisions/013 and 024).
 func (r programRequest) build() engine.FighterProgram {
-	return engine.NewFighterProgram(r.States, r.Animations, r.Commands).WithScripts(r.Scripts)
+	prog := engine.NewFighterProgram(r.States, r.Animations, r.Commands).WithScripts(r.Scripts)
+	return prog.WithLocalcoord(r.Localcoord[0], r.Localcoord[1])
 }
 
 // newMatchRequest is OpenKakutouEngine.newMatch's JSON request shape.
@@ -166,6 +171,13 @@ type FighterAnimState struct {
 	// a custom state, a thrown fighter): draw it with the opponent's
 	// animations and sprites. Additive.
 	FromOpponent bool `json:"fromOpponent"`
+	// Scl is the ratio of the space the fighter's position is written in to the
+	// common 320-wide one (its character's 320 / localcoord width, or its state
+	// owner's in a custom state); X and Y of the fighter times Scl is where it
+	// stands in the common space. DrawScl is the ratio to draw its sprites with
+	// (docs/localcoord.md). Additive.
+	Scl     float64 `json:"scl"`
+	DrawScl float64 `json:"drawScl"`
 }
 
 // animState builds sess's current per-side FighterAnimState, indexed by
@@ -176,7 +188,7 @@ func animState(sess *session) [2]FighterAnimState {
 	var out [2]FighterAnimState
 	for i := range out {
 		c := &sess.runtimes[i].Context
-		out[i] = FighterAnimState{AnimNo: c.Anim, AnimTime: c.AnimElapsed, FromOpponent: c.AnimFromOpponent}
+		out[i] = FighterAnimState{AnimNo: c.Anim, AnimTime: c.AnimElapsed, FromOpponent: c.AnimFromOpponent, Scl: c.Scl(), DrawScl: c.DrawScl()}
 	}
 	return out
 }
@@ -305,6 +317,10 @@ type tickResponse struct {
 // animation (the owner's) and elapsed ticks, where it is (world space, Y up)
 // and which way it faces.
 type projectileView struct {
+	// Scl is the ratio of the space X and Y are written in, DrawScl the ratio to
+	// draw it with (docs/localcoord.md). Additive.
+	Scl      float64      `json:"scl"`
+	DrawScl  float64      `json:"drawScl"`
 	ID       int          `json:"id"`
 	Anim     int          `json:"anim"`
 	AnimTime int          `json:"animTime"`
@@ -317,6 +333,10 @@ type projectileView struct {
 // animation (the player's) and elapsed ticks, where it is (world space, Y up)
 // and which way it faces.
 type helperView struct {
+	// Scl is the ratio of the space X and Y are written in, DrawScl the ratio to
+	// draw it with (docs/localcoord.md). Additive.
+	Scl      float64      `json:"scl"`
+	DrawScl  float64      `json:"drawScl"`
 	ID       int          `json:"id"`
 	StateNo  int          `json:"stateNo"`
 	Anim     int          `json:"anim"`
@@ -330,6 +350,10 @@ type helperView struct {
 // the fightfx's, else the player's) and elapsed ticks, where it is (world
 // space, Y up), which way it faces, upside down or not, and its layer.
 type explodView struct {
+	// Scl is the ratio of the space X and Y are written in, DrawScl the ratio to
+	// draw it with (docs/localcoord.md). Additive.
+	Scl         float64      `json:"scl"`
+	DrawScl     float64      `json:"drawScl"`
 	ID          int          `json:"id"`
 	Anim        int          `json:"anim"`
 	Common      bool         `json:"common"`
@@ -346,7 +370,7 @@ type explodView struct {
 func explodViews(explods []engine.Explod) []explodView {
 	views := make([]explodView, 0, len(explods))
 	for _, e := range explods {
-		views = append(views, explodView{ID: e.ID, Anim: e.Anim, Common: e.Common, AnimTime: e.AnimTime, X: e.Position.X, Y: e.Position.Y, Facing: e.Facing, VFlip: e.VFlip, SprPriority: e.SprPriority, OnTop: e.OnTop})
+		views = append(views, explodView{Scl: e.LocalScl(), DrawScl: e.LocalScl(), ID: e.ID, Anim: e.Anim, Common: e.Common, AnimTime: e.AnimTime, X: e.Position.X, Y: e.Position.Y, Facing: e.Facing, VFlip: e.VFlip, SprPriority: e.SprPriority, OnTop: e.OnTop})
 	}
 	return views
 }
@@ -356,7 +380,7 @@ func helperViews(helpers []engine.Helper) []helperView {
 	views := make([]helperView, 0, len(helpers))
 	for _, h := range helpers {
 		c := &h.Context
-		views = append(views, helperView{ID: c.HelperID, StateNo: c.StateNo, Anim: c.Anim, AnimTime: c.AnimElapsed, X: c.Position.X, Y: c.Position.Y, Facing: c.Facing})
+		views = append(views, helperView{Scl: c.Scl(), DrawScl: c.DrawScl(), ID: c.HelperID, StateNo: c.StateNo, Anim: c.Anim, AnimTime: c.AnimElapsed, X: c.Position.X, Y: c.Position.Y, Facing: c.Facing})
 	}
 	return views
 }
@@ -366,7 +390,7 @@ func helperViews(helpers []engine.Helper) []helperView {
 func projectileViews(projectiles []engine.Projectile) []projectileView {
 	views := make([]projectileView, 0, len(projectiles))
 	for _, p := range projectiles {
-		views = append(views, projectileView{ID: p.ID, Anim: p.Anim, AnimTime: p.AnimTime, X: p.Position.X, Y: p.Position.Y, Facing: p.Facing})
+		views = append(views, projectileView{Scl: p.LocalScl(), DrawScl: p.LocalScl(), ID: p.ID, Anim: p.Anim, AnimTime: p.AnimTime, X: p.Position.X, Y: p.Position.Y, Facing: p.Facing})
 	}
 	return views
 }

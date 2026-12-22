@@ -109,3 +109,19 @@ func TestTakeHitDamage_OnlyInAHitStateAndNeverBelowZero(t *testing.T) {
 		}
 	}
 }
+
+// char.go:12610-12617: the damage the hit left in ghv.damage is taken off the
+// life once and then cleared, so GetHitVar(damage) reads 0 from the next tick on;
+// Ash XIII's -2 state takes it off again each tick it reads more than 0.
+func TestTakeHitDamage_ClearsTheDamageGetHitVarReads(t *testing.T) {
+	ctx := evaluator.Context{MoveType: 'H', PendingHitDamage: 12}
+	ctx.Health = 976
+	ctx.GetHit.Damage = 12
+	takeHitDamage(&ctx)
+	if ctx.Health != 964 {
+		t.Errorf("health = %d, want 964", ctx.Health)
+	}
+	if ctx.GetHit.Damage != 0 {
+		t.Errorf("GetHitVar(damage) = %d after the damage was taken, want 0", ctx.GetHit.Damage)
+	}
+}

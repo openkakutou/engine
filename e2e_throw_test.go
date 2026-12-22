@@ -43,3 +43,36 @@ func TestE2E_KfmThrowsKfm(t *testing.T) {
 		t.Errorf("thrower state after the throw = %d, want 0", s)
 	}
 }
+
+// The same throw with the roles swapped: P2 throws P1. Ikemen GO runs the
+// fighters in the order of updateRunOrder (char.go:14012-14063): the one in
+// an attacking move type first, so P2 (state 810, movetype A) runs its
+// TargetBind before P1's state 820 reads GetHitVar(isbound); P1 keeps its
+// thrown state (recorded in seed 21 of the kfm mirror at tick 270: P1 stays in
+// 820 where it went to 5050 when it ran first).
+func TestE2E_KfmThrownByTheSecondPlayer(t *testing.T) {
+	prog := loadReferenceProgram(t, kfmCnsDef)
+	m := newE2EMatchAt(t, prog, 0)
+	p2 := match.FighterState{Side: match.SideP2, Position: match.Position{X: e2eP1X + 30}, Facing: match.FacingLeft, Health: 1000, StateNo: 800}
+	rt2, err := prog.NewRuntime(p2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.programs[match.SideP2], m.runtimes[match.SideP2], m.state.Fighters[match.SideP2] = prog, rt2, p2
+	saw820Custom, saw821, droppedEarly := false, false, false
+	for i := 0; i < 240; i++ {
+		if err := m.step(input.TickInput{}); err != nil {
+			t.Fatal(err)
+		}
+		p1 := m.runtimes[match.SideP1].Context
+		saw820Custom = saw820Custom || (p1.StateNo == 820 && p1.InOpponentStates)
+		saw821 = saw821 || (p1.StateNo == 821 && p1.InOpponentStates)
+		droppedEarly = droppedEarly || (saw820Custom && !saw821 && p1.StateNo == 5050)
+	}
+	if !saw820Custom || !saw821 || droppedEarly {
+		t.Fatalf("thrown in the thrower's 820 %v, 821 %v, let go to 5050 before 821 %v; want true, true, false", saw820Custom, saw821, droppedEarly)
+	}
+	if h := m.state.Fighters[match.SideP1].Health; h != 1000-78 {
+		t.Errorf("thrown kfm's life = %d, want 922 (TargetLifeAdd -78)", h)
+	}
+}

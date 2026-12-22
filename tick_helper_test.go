@@ -6,6 +6,7 @@ import (
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -298,5 +299,43 @@ func TestTick_AHelpersTargetStateMovesTheEnemyItHit(t *testing.T) {
 	c := all[3].Fighters[match.SideP2].Context
 	if c.StateNo != 851 || !c.InOpponentStates {
 		t.Errorf("enemy in state %d (opponent's %v), want 851 of the helper's player", c.StateNo, c.InOpponentStates)
+	}
+}
+
+// char.go:7197, 7262: a helper is written in the spawner's space, and a postype p2
+// origin is the opponent's place converted to it. The spawner is 320 wide, the
+// opponent 640 wide at x 100 (50 in the common space) facing right: pos 10 gives
+// 100 * (0.5 / 1) + 10 = 60, and the helper's localscl is the spawner's, 1.
+func TestSpawnHelpers_PostypeP2OfAnotherSpace_IsConvertedToTheSpawnersSpace(t *testing.T) {
+	wide, err := evaluator.ParseConstantFilesAt(640, 480)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog := FighterProgram{States: map[int]cns.StateDef{1000: standing(1000)}}
+	rt := FighterRuntime{}
+	spawner := &evaluator.Context{NewHelpers: []evaluator.HelperSpawn{{ID: 1, StateNo: 1000, PosType: "p2", Pos: [2]float64{10, 0}, Facing: 1}}}
+	opponent := evaluator.Opponent{Valid: true, Consts: wide, FighterState: match.FighterState{Position: match.Position{X: 100}, Facing: match.FacingRight}}
+	spawnHelpers(&rt, spawner, 0, prog, opponent, nil)
+	if len(rt.Helpers) != 1 {
+		t.Fatalf("%d helpers, want 1", len(rt.Helpers))
+	}
+	if got := rt.Helpers[0].Context.Position.X; got != 60 {
+		t.Errorf("helper x = %v, want 60", got)
+	}
+}
+
+// char.go:10272-10282: a helper of a 320-wide spawner bound to a 640-wide parent at
+// x 100 with pos 5: 100 * 0.5 + 5 = 55.
+func TestBindHelper_ParentOfAnotherSpace_IsReadInTheHelpersSpace(t *testing.T) {
+	wide, err := evaluator.ParseConstantFilesAt(640, 480)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := FighterRuntime{Context: evaluator.Context{Consts: wide, FighterState: match.FighterState{Position: match.Position{X: 100}, Facing: match.FacingRight}}}
+	h := Helper{}
+	h.Context.Bind = evaluator.HelperBind{Time: 1, Pos: [2]float64{5, 0}}
+	bindHelper(&rt, &h)
+	if h.Context.Position.X != 55 {
+		t.Errorf("helper x = %v, want 55", h.Context.Position.X)
 	}
 }

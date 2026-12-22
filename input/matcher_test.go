@@ -428,6 +428,24 @@ func TestStep_ChargeBackForwardButton_NeedsTheCharge(t *testing.T) {
 	}
 }
 
+// input.go:901-960: "$F" counts from the last change of any direction, so F
+// held through the release of D is a fresh "$F" on the tick of the release: kfm's
+// blocking, "$F, x", is recognised by x pressed the tick D is let go while F stays
+// held. F held alone, with no direction changing, is not.
+func TestStep_DollarDirectionCountsFromTheLastChangeOfAnyDirection(t *testing.T) {
+	downForward := TickInput{Down: true, Right: true}
+	forwardX := TickInput{Right: true, Buttons: map[string]bool{"x": true}}
+	blocking := cmd.CommandFile{Commands: []cmd.Command{{Name: "c", Input: "$F, x", Time: 3}}}
+	fromDownForward := seqOf(repeat(10, downForward), []TickInput{forwardX})
+	if got := firstActive(feedTicks(blocking, "c", fromDownForward)); got != 11 {
+		t.Errorf("$F, x with D let go as x is pressed: first active tick %d, want 11", got)
+	}
+	fromForward := seqOf(repeat(10, TickInput{Right: true}), []TickInput{forwardX})
+	if got := firstActive(feedTicks(blocking, "c", fromForward)); got != 0 {
+		t.Errorf("$F, x with F held alone for 10 ticks: first active tick %d, want never", got)
+	}
+}
+
 // Down-back held 30 ticks: the strict ~30B loses its charge as D is released
 // on the same tick (input.go:1532-1541, conflict), while ~30$B counts B alone
 // (input.go:1428-1434).

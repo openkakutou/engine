@@ -10,7 +10,9 @@ import (
 // opponentNotInContext are the fields of Opponent that fillContext does not
 // carry, and why.
 var opponentNotInContext = map[string]string{
-	"Valid": "an Opponent exists by being redirected to; a Context has no such flag",
+	"Valid":        "an Opponent exists by being redirected to; a Context has no such flag",
+	"TickStart":    "where it stood as the tick began, read by the opponent's turn only; a redirected Context never turns",
+	"HasTickStart": "goes with TickStart",
 }
 
 // opponentNamedOtherwise are the fields of Opponent that fillContext carries

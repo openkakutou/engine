@@ -286,6 +286,9 @@ type HitDefParams struct {
 	// DownRecoverTime is down.recovertime, -1 when absent (the defender\'s
 	// data.liedown.time then applies).
 	DownRecoverTime int
+	// DownRecover is down.recover, true by default: the defender can shorten
+	// its lie-down by pressing a key.
+	DownRecover bool
 	// GuardFlag is guardflag: how the HitDef can be guarded (GuardHigh
 	// standing, GuardLow crouching, GuardAir in the air; M is high and low).
 	GuardFlag int32
@@ -350,6 +353,7 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 		FallDamage:        parseIntOr(params["fall.damage"], 0),
 		FallKill:          parseIntOr(params["fall.kill"], 1) != 0,
 		DownRecoverTime:   parseIntOr(params["down.recovertime"], -1),
+		DownRecover:       parseIntOr(params["down.recover"], 1) != 0,
 		FallEnvShakeTime:  parseIntOr(params["fall.envshake.time"], 0),
 		FallEnvShakeFreq:  parseFloatOr(params["fall.envshake.freq"], 60),
 		FallEnvShakeAmpl:  parseFloatOr(params["fall.envshake.ampl"], -4),
