@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.85.0] - 2026-12-22
+
 ### Added
 - A hit gives its attacker and its defender the power Ikemen GO gives them (`getpower`, `givepower`, and their defaults from the damage), half of it on guard.
 - HitOverride reads `forceguard`; an overridden attack that would have been guarded is a hit without it, as in Ikemen GO.
@@ -801,7 +803,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.84.2...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.85.0...HEAD
+[2.85.0]: https://github.com/openkakutou/engine/compare/v2.84.2...v2.85.0
 [2.84.2]: https://github.com/openkakutou/engine/compare/v2.84.1...v2.84.2
 [2.84.1]: https://github.com/openkakutou/engine/compare/v2.84.0...v2.84.1
 [2.84.0]: https://github.com/openkakutou/engine/compare/v2.83.0...v2.84.0
