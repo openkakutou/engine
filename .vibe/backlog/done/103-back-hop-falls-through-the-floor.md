@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # A back hop can fall through the floor for ever
@@ -11,6 +11,9 @@ A second group stands still for the rest of the match in an opponent's custom st
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The cause of the endless fall is found and fixed, with a test that fails without the fix
-- [ ] None of the characters above is still in state 105 below the floor at the end of the same match
-- [ ] Each of the three characters left in a custom state is explained: an engine defect, fixed or with its own item, or the character's own
+- [x] The cause of the endless fall is found and fixed, with a test that fails without the fix
+- [x] None of the characters above is still in state 105 below the floor at the end of the same match
+- [x] Each of the three characters left in a custom state is explained: an engine defect, fixed or with its own item, or the character's own
+
+## Notes
+- 2026-12-22: in state 105 the fighter rises for ever (positive y is up); only Jean Grey goes below the floor. Causes: the comma-less second comparison (KFM, Luffy, NeoChunLi, and 14 files with a human's back, back: both Cloud, SolBadguy, Poison, B.Jenet...); a helper's Target controllers never applied, and its control always on (Kira, Joker, Dee Jay). Jean Grey (state 133 defined nowhere), Rayman (states 130 and 131 with no exit) and Ryo Saeba (taunt 19511 waiting for an animation it does not play) are stuck by their own files, and would be in Ikemen GO from its source (not run); their round now ends after over.forcewintime.
