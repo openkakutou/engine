@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 depends_on: []
 ---
 # The differences with Ikemen GO that random inputs still show
@@ -11,7 +11,9 @@ The same random inputs are played in the real program and in the engine and comp
 - seed 33, frame 863: two attacking fighters at distance 32, which Ikemen GO pushes 7.5 apart each;
 - Sagat (CVS2) against Kung Fu Man, frame 632: Kung Fu Man guards a projectile in Ikemen GO, the engine's does not reach him (1.6 units);
 - not seen in a recording: an attacking helper acts before an idle player in Ikemen GO, after every player here.
-Kung Fu Man in ZSS, and other characters, have not been played this way.
+- other characters against Kung Fu Man, first difference after decisions 047 and 048 (about 1,310 frames each): Akane 831, Aino 2 628, Aino 486, Kira 437, C18 309, Dark Phoenix 233 (10 life taken one tick late on entering state 1200); recordings in the scratch folder p117, scripts in ~/.cache/kakutou-fidelity/engine-seeds/p117;
+- in a team match whose intros are skipped, Ikemen GO waits for another button before the round call (its fight starts at tick 211, the engine's at 180 in the recorded match).
+Kung Fu Man in ZSS has not been played this way.
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria

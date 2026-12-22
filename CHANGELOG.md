@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.91.0] - 2026-12-22
+
+### Added
+- A button pressed during the intros skips them, as in Ikemen GO: the fighters go back to their start place and the round is called. A character can forbid it (`roundnotskip`).
+- The request of the web build carries a character's `mugenversion` and `ikemenversion`.
+
+### Changed
+- Characters written before Mugen 1.0 follow the rules Ikemen GO keeps for them: distances to the opponent are whole numbers, an attacker freezes one tick less on a hit, and a command made during that freeze or of held directions only is kept as long as there.
+- A program built without a `mugenversion` follows Mugen 1.0's rules.
+
+### Fixed
+- A fighter that moves during its intro starts the fight at its place.
+- A fighter thrown or flying toward the edge of the screen stops where Ikemen GO stops it, and the camera and its bound helpers follow it from there.
+- A fighter hit from behind plays the right reaction: high and low are swapped.
+- After a counter by an old character both fighters freeze as long as in Ikemen GO.
+
 ## [2.90.0] - 2026-12-22
 
 ### Added
@@ -892,7 +908,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.90.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.91.0...HEAD
+[2.91.0]: https://github.com/openkakutou/engine/compare/v2.90.0...v2.91.0
 [2.90.0]: https://github.com/openkakutou/engine/compare/v2.89.0...v2.90.0
 [2.89.0]: https://github.com/openkakutou/engine/compare/v2.88.0...v2.89.0
 [2.88.0]: https://github.com/openkakutou/engine/compare/v2.87.0...v2.88.0

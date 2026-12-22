@@ -630,3 +630,58 @@ func TestStep_RunningAttempts_DoNotAllocateEachTick(t *testing.T) {
 		t.Errorf("Step allocates %v per tick with attempts running, want at most 2 (progress, active)", allocs)
 	}
 }
+
+// A WinMUGEN character's commands are buffered one tick longer when they
+// complete during its hit pause (extratime of CommandList.Step, char.go:13977-13986,
+// input.go:2707): the recorded match of Aino has "holdfwd" (/$F, buffer time 1)
+// still active on the tick after the hit pause, when the key already points
+// the other way.
+func TestStepWith_ACommandCompletedWithExtraTimeStaysActiveOneTickLonger(t *testing.T) {
+	cmds := cmd.CommandFile{
+		Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1},
+		Commands: []cmd.Command{{Name: "holdfwd", Input: "/$F", Time: 1}},
+	}
+	for _, extra := range []int{0, 1} {
+		s := State{}
+		s, active := StepWith(s, 0, match.FacingRight, TickInput{Right: true}, cmds, Rules{ExtraBuffer: extra})
+		if !active["holdfwd"] {
+			t.Fatalf("extra %d: holdfwd not active on the tick F is held", extra)
+		}
+		_, active = StepWith(s, 1, match.FacingRight, TickInput{Left: true}, cmds, Rules{})
+		if want := extra == 1; active["holdfwd"] != want {
+			t.Errorf("extra %d: holdfwd active on the next tick = %v, want %v", extra, active["holdfwd"], want)
+		}
+	}
+}
+
+// A command made only of held keys is buffered for one tick, whatever the
+// file's buffer time, for a character without an ikemenversion: the recorded
+// match of C18 (buffer.time 3 in its [Defaults]) has "holdback" and the hold
+// commands end the tick after the key is released, not two ticks later.
+func TestStepWith_LegacyCharacterBuffersAHoldOnlyCommandForOneTick(t *testing.T) {
+	cmds := cmd.CommandFile{
+		Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 3},
+		Commands: []cmd.Command{{Name: "holdback", Input: "/$B", Time: 1}},
+	}
+	for _, legacy := range []bool{false, true} {
+		s := State{}
+		s, _ = StepWith(s, 0, match.FacingRight, TickInput{Left: true}, cmds, Rules{Legacy: legacy})
+		s, active := StepWith(s, 1, match.FacingRight, TickInput{}, cmds, Rules{Legacy: legacy})
+		if want := !legacy; active["holdback"] != want {
+			t.Errorf("legacy %v: holdback active one tick after the release = %v, want %v", legacy, active["holdback"], want)
+		}
+	}
+}
+
+func TestStepWith_LegacyKeepsTheBufferTimeOfACommandWithAPressedStep(t *testing.T) {
+	cmds := cmd.CommandFile{
+		Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 3},
+		Commands: []cmd.Command{{Name: "tap", Input: "a", Time: 1}},
+	}
+	s := State{}
+	s, _ = StepWith(s, 0, match.FacingRight, TickInput{Buttons: map[string]bool{"a": true}}, cmds, Rules{Legacy: true})
+	_, active := StepWith(s, 1, match.FacingRight, TickInput{}, cmds, Rules{Legacy: true})
+	if !active["tap"] {
+		t.Error("a pressed command lost its buffer time of 3 for a legacy character")
+	}
+}

@@ -109,6 +109,7 @@ func newHitScenario(t *testing.T, tweak func(attacker, defender map[int]cns.Stat
 	if err != nil {
 		t.Fatalf("NewFighterRuntime(p2): %v", err)
 	}
+	r1.Context.MugenVersion, r2.Context.MugenVersion = [2]int{1, 0}, [2]int{1, 0} // kfm's own
 	return &hitScenario{
 		t:        t,
 		state:    *ms,
@@ -243,6 +244,40 @@ func TestTick_LandedHit_PausesTheAttackerAndShakesTheDefenderEachForItsOwnTime(t
 	s.step() // tick 8
 	if got := s.ctx(match.SideP2).StateNo; got != 5001 {
 		t.Errorf("tick 8: defender StateNo = %d, want 5001", got)
+	}
+}
+
+// An attacker of a Mugen before 1.0 (Aino's mugenversion 04,14,2002 reads 0.5)
+// freezes one tick less than its pausetime: the hit pause is pausetime plus 1
+// only for an Ikemen GO character or one of Mugen 1.x (hpFix, char.go:14266,
+// 14348). The recorded match of Aino has its contact counter grow again on the
+// 10th tick after a hit of pausetime 10, where kfm's grows on the 11th.
+func TestTick_LandedHit_FreezesAWinMugenAttackerOneTickLess(t *testing.T) {
+	cases := []struct {
+		name       string
+		version    [2]int
+		ikemen     bool
+		wantFrozen int
+	}{
+		{"Mugen 1.0", [2]int{1, 0}, false, 3},
+		{"WinMugen", [2]int{0, 5}, false, 2},
+		{"Ikemen GO character without mugenversion", [2]int{0, 5}, true, 3},
+	}
+	for _, c := range cases {
+		s := newHitScenario(t, withPausetime("3, 6"))
+		s.runtimes[match.SideP1].Context.MugenVersion = c.version
+		s.runtimes[match.SideP1].Context.IkemenChar = c.ikemen
+		s.step() // tick 1: the hit lands
+		for tick := 2; tick <= 1+c.wantFrozen; tick++ {
+			s.step()
+			if got := s.ctx(match.SideP1).Vars[0]; got != 1 {
+				t.Fatalf("%s tick %d: attacker var(0) = %d, want 1 (frozen %d ticks)", c.name, tick, got, c.wantFrozen)
+			}
+		}
+		s.step()
+		if got := s.ctx(match.SideP1).Vars[0]; got != 2 {
+			t.Errorf("%s tick %d: attacker var(0) = %d, want 2 (unfrozen after %d ticks)", c.name, c.wantFrozen+2, got, c.wantFrozen)
+		}
 	}
 }
 
@@ -659,6 +694,39 @@ func TestTick_HitOverrideCatchesTheHit(t *testing.T) {
 		s.step() // the damage is taken in the defender's next action
 		if life := s.state.Fighters[match.SideP2].Health; life != want.life {
 			t.Errorf("HitOverride %s: defender life %d, want %d", attr, life, want.life)
+		}
+	}
+}
+
+// A hit from behind swaps the low and high hit types (GetHitVar(groundtype) and
+// (airtype) read 2 for 1 and 1 for 2), the trip type staying: Ikemen GO flips
+// them when the fighter hit and the attacker face the same way (char.go:12178-12184).
+func TestTick_LandedHit_FromBehind_SwapsLowAndHighHitTypes(t *testing.T) {
+	cases := []struct {
+		name        string
+		defender    match.Facing
+		ground, air string
+		wantGround  int
+		wantAir     int
+	}{
+		{"low from behind becomes high", match.FacingRight, "Low", "Low", 1, 1},
+		{"high from behind becomes low", match.FacingRight, "High", "High", 2, 2},
+		{"trip from behind stays trip", match.FacingRight, "Trip", "Trip", 3, 3},
+		{"low from the front stays low", match.FacingLeft, "Low", "Low", 2, 2},
+		{"air type alone is swapped", match.FacingRight, "High", "Low", 2, 1},
+	}
+	for _, c := range cases {
+		s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+			setHitDefParam(a, "ground.type", c.ground)
+			setHitDefParam(a, "air.type", c.air)
+		})
+		s.state.Fighters[match.SideP2].Facing = c.defender
+		s.runtimes[match.SideP2].Context.Facing = c.defender
+		s.runtimes[match.SideP2].Context.Ctrl = false // a fighter with control would turn toward the attacker first
+		s.step()
+		got := s.ctx(match.SideP2).GetHit
+		if got.GroundType != c.wantGround || got.AirType != c.wantAir {
+			t.Errorf("%s: groundtype %d airtype %d, want %d and %d", c.name, got.GroundType, got.AirType, c.wantGround, c.wantAir)
 		}
 	}
 }

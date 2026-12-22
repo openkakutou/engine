@@ -321,8 +321,8 @@ func evalComponent(n componentNode, ctx *Context) (Value, error) {
 			other = ctx.Root
 		}
 		if other.Valid {
-			x = distXTo(ctx, &other) * facingSign(ctx.Facing)
-			y = -distYTo(ctx, &other)
+			x = legacyWholeDistance(ctx, distXTo(ctx, &other)*facingSign(ctx.Facing))
+			y = -legacyWholeDistance(ctx, distYTo(ctx, &other))
 		}
 	case "screenpos":
 		x, y = screenPos(ctx)

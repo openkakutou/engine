@@ -67,3 +67,59 @@ func TestReverse_P2StateNo_IsPendedWithMoveTypeHAndNoControl(t *testing.T) {
 		t.Errorf("attacker's state entry pending %v, animation %d, want pending with its header not run yet", c.StateEntryPending, c.Anim)
 	}
 }
+
+// The hit pause of a reversal follows the reverser's version for both
+// fighters: pausetime itself for an Ikemen GO character or one of Mugen 1.x,
+// one tick less for a WinMUGEN one (hpFix, char.go:14343, 14348).
+func TestReverse_HitPause_FollowsTheReversersVersionForBothSides(t *testing.T) {
+	cases := []struct {
+		name                       string
+		version                    [2]int
+		wantReverser, wantAttacker int
+	}{
+		{"Mugen 1.0", [2]int{1, 0}, 4, 6},
+		{"WinMugen", [2]int{0, 5}, 3, 5},
+	}
+	for _, c := range cases {
+		attr, err := evaluator.ParseAttr("SA, NA", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hitAttr, err := evaluator.ParseAttr("S, NA", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frame := air.Frame{Time: -1, Clsn1: []air.ClsnBox{{Left: -10, Top: -60, Right: 40, Bottom: 0}}}
+		var programs [match.MaxPlayers]FighterProgram
+		var runtimes [match.MaxPlayers]FighterRuntime
+		var frames [match.MaxPlayers]air.Frame
+		prog := FighterProgram{States: idleStates(), Animations: []air.Animation{{Number: 0, Frames: []air.Frame{frame}}}}
+		programs[0], programs[1] = prog, prog
+		runtimes[0], err = prog.NewRuntime(match.FighterState{Position: match.Position{X: 0}, Facing: match.FacingRight, Health: 1000})
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtimes[1], err = prog.NewRuntime(match.FighterState{Side: match.SideP2, Position: match.Position{X: 20}, Facing: match.FacingLeft, Health: 1000})
+		if err != nil {
+			t.Fatal(err)
+		}
+		frames[0], frames[1] = frame, frame
+		rev := &runtimes[0].Context
+		rev.MugenVersion = c.version
+		rev.ReversalAttr, rev.Reversal = attr, map[string]string{"pausetime": "4, 6"}
+		att := &runtimes[1]
+		att.HitDef = cns.Controller{Type: "HitDef"}
+		att.Context.HitDefAttr, att.Context.MoveType, att.Context.Ctrl = hitAttr, 'A', true
+		state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sounds [match.MaxPlayers][]evaluator.SoundEvent
+		if err := reverse(state, &frames, &programs, &runtimes, 0, 1, TickConfig{}, &sounds); err != nil {
+			t.Fatal(err)
+		}
+		if runtimes[0].HitPause != c.wantReverser || runtimes[1].HitPause != c.wantAttacker {
+			t.Errorf("%s: hit pause %d and %d, want %d and %d", c.name, runtimes[0].HitPause, runtimes[1].HitPause, c.wantReverser, c.wantAttacker)
+		}
+	}
+}

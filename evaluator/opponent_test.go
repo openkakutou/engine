@@ -543,3 +543,50 @@ func TestEval_ProjHitWithAnIDInParenthesesIsZero(t *testing.T) {
 		}
 	}
 }
+
+// Before Mugen 1.0 the distances are cut to a whole number toward zero: the
+// recorded match of Aino (mugenversion 04,14,2002) has P2Dist X 196 and Y -81
+// where the opponent stands 196.15 and 81.88 away (rdDistX, rdDistY,
+// char.go:9318-9343; p2BodyDistX, char.go:9354-9366). An Ikemen GO character
+// keeps the decimals (its rdDist* test) and so does one of Mugen 1.x.
+func TestEval_P2Dist_IsCutToAWholeNumberBeforeMugen1(t *testing.T) {
+	cases := []struct {
+		name    string
+		version [2]int
+		ikemen  bool
+		oppX    float64
+		oppY    float64
+		expr    string
+		want    float64
+	}{
+		{"X ahead, WinMugen", [2]int{0, 5}, false, 196.15, 0, "P2Dist X", 196},
+		{"X behind goes toward zero, not down", [2]int{0, 5}, false, -10.7, 0, "P2Dist X", -10},
+		{"Y above, WinMugen", [2]int{0, 5}, false, 10, 81.88, "P2Dist Y", -81},
+		{"X, Mugen 1.0", [2]int{1, 0}, false, 196.15, 0, "P2Dist X", 196.15},
+		{"X, Mugen 1.1", [2]int{1, 1}, false, 196.15, 0, "P2Dist X", 196.15},
+		{"X, Ikemen GO character without mugenversion", [2]int{0, 5}, true, 196.15, 0, "P2Dist X", 196.15},
+		{"Y, Ikemen GO character without mugenversion", [2]int{0, 5}, true, 10, 81.88, "P2Dist Y", -81.88},
+		{"P2BodyDist Y is P2Dist Y of a Mugen character", [2]int{0, 5}, false, 10, 81.88, "P2BodyDist Y", -81},
+	}
+	for _, tc := range cases {
+		ctx := duel(t, 0, match.FacingRight, tc.oppX, match.FacingLeft)
+		ctx.P2.Position.Y = tc.oppY
+		ctx.MugenVersion, ctx.IkemenChar = tc.version, tc.ikemen
+		if got := evalFloat(t, tc.expr, ctx); got != tc.want {
+			t.Errorf("%s: %s = %v, want %v", tc.name, tc.expr, got, tc.want)
+		}
+	}
+}
+
+func TestEval_P2BodyDistX_IsCutToAWholeNumberUnlessMugen1(t *testing.T) {
+	// Facing each other 60.5 apart, the fronts take 20 each (sizeConsts).
+	ctx := duel(t, -70, match.FacingRight, -9.5, match.FacingLeft)
+	ctx.MugenVersion = [2]int{0, 5}
+	if got := evalFloat(t, "P2BodyDist X", ctx); got != 20 {
+		t.Errorf("P2BodyDist X, WinMugen = %v, want 20 (20.5 cut)", got)
+	}
+	ctx.MugenVersion = [2]int{1, 0}
+	if got := evalFloat(t, "P2BodyDist X", ctx); got != 20.5 {
+		t.Errorf("P2BodyDist X, Mugen 1.0 = %v, want 20.5", got)
+	}
+}

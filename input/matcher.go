@@ -58,6 +58,9 @@ type commandProgress struct {
 	// left to report -- State never needs to distinguish the two, since
 	// both read as "not currently active").
 	matchedTick int
+	// extra is the ticks added to the buffer window, decided on the tick the
+	// sequence completed.
+	extra int
 }
 
 // attempt is one completed step of one command, still waiting for the step
@@ -118,6 +121,28 @@ type State struct {
 // pressed or released on its tick (input.go:2661-2667). See
 // .vibe/decisions/038.
 func Step(state State, tick int, facing match.Facing, in TickInput, cmds cmd.CommandFile) (State, map[string]bool) {
+	return StepWith(state, tick, facing, in, cmds, Rules{})
+}
+
+// Rules are what the character and its state change in the matching of its
+// commands.
+type Rules struct {
+	// ExtraBuffer is how many ticks longer a command that completes on this
+	// tick stays recognized than its buffer time: the extratime of Ikemen GO's
+	// CommandList.Step (char.go:13977-13986, input.go:2707), 1 for a character
+	// of a Mugen before 1.0 that is in its hit pause.
+	ExtraBuffer int
+	// Legacy is a character without an ikemenversion: a command made only of
+	// held keys ("/$B") is buffered for one tick whatever its buffer time says
+	// (Command.ApplyBackwardCompatibility, input.go:2469-2525, called at
+	// compiler.go:8764).
+	// shortcut: its other quirk, a "/" spread to the whole step ("/x+y" read
+	// "/x+/y"), is not applied.
+	Legacy bool
+}
+
+// StepWith is Step with the character's rules.
+func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd.CommandFile, rules Rules) (State, map[string]bool) {
 	var pressed [numButtons]bool
 	for name, down := range in.Buttons {
 		if i := buttonIndex(name); i >= 0 && down {
@@ -161,19 +186,21 @@ func Step(state State, tick int, facing match.Facing, in TickInput, cmds cmd.Com
 		if recognitionWindow == 0 {
 			recognitionWindow = cmds.Defaults.Time
 		}
-		// shortcut: Ikemen GO forces the buffer time to 1 for a command of "/"
-		// steps only, for characters of ikemenversion 0.0
-		// (ApplyBackwardCompatibility, input.go:2469-2525); input does not know the
-		// character's version. Upgrade when the loader passes it.
 		bufferWindow := c.BufferTime
 		if bufferWindow == 0 {
 			bufferWindow = cmds.Defaults.BufferTime
+		}
+		if rules.Legacy && compiled.holdOnly() {
+			bufferWindow = 1
 		}
 
 		// A copy: the previous State's attempts stay untouched.
 		done := append(scratch[:0], running[first:cursor]...)
 		p, done = advance(p, compiled, done, tick, max(recognitionWindow, 1), &next.buf)
 
+		if p.matchedTick == tick {
+			p.extra = rules.ExtraBuffer
+		}
 		next.progress[i] = p
 		for _, a := range done {
 			a.cmd = i
@@ -183,7 +210,7 @@ func Step(state State, tick int, facing match.Facing, in TickInput, cmds cmd.Com
 		// completing tick and one is taken off before each later match
 		// (input.go:2557-2559, 2707, 3070); buffer.time is at least 1
 		// (compiler.go:8745-8746).
-		if p.matchedTick >= 0 && tick-p.matchedTick < max(bufferWindow, 1) {
+		if p.matchedTick >= 0 && tick-p.matchedTick < max(bufferWindow, 1)+p.extra {
 			active[c.Name] = true
 		}
 	}

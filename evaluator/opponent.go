@@ -391,7 +391,7 @@ func distX(ctx *Context) float64 {
 
 // DistX is the opponent's distance on X in the fighter's space, not turned to
 // its facing: Ikemen GO's distX (char.go:9200-9221).
-func DistX(ctx *Context) float64 { return distX(ctx) }
+func DistX(ctx *Context) float64 { return legacyWholeDistance(ctx, distX(ctx)) }
 
 // distXTo is distX to another fighter: both positions in the common space,
 // the difference in the reader's (char.go:9200-9221).
@@ -403,9 +403,9 @@ func distXTo(ctx *Context, other *Opponent) float64 {
 // toward it reads it (Ikemen GO's commandUpdate runs before any fighter acts).
 func DistXAtTickStart(ctx *Context) float64 {
 	if ctx.P2.HasTickStart {
-		return distXAt(ctx, ctx.P2.TickStart.X, ctx.P2.Scl())
+		return legacyWholeDistance(ctx, distXAt(ctx, ctx.P2.TickStart.X, ctx.P2.Scl()))
 	}
-	return distX(ctx)
+	return DistX(ctx)
 }
 
 func distXAt(ctx *Context, otherX, otherScl float64) float64 {
@@ -478,9 +478,31 @@ func evalP2Distance(n componentNode, ctx *Context) (Value, error) {
 	}
 	switch {
 	case n.axis == 'y':
-		return floatValue(distY(ctx)), nil
+		return floatValue(legacyWholeDistance(ctx, distY(ctx))), nil
 	case n.name == "p2bodydist":
-		return floatValue(bodyDistX(ctx)), nil
+		return floatValue(cutBeforeMugen1(ctx, bodyDistX(ctx))), nil
 	}
-	return floatValue(facingSign(ctx.Facing) * distX(ctx)), nil
+	return floatValue(legacyWholeDistance(ctx, facingSign(ctx.Facing)*distX(ctx))), nil
+}
+
+// legacyWholeDistance is rdDistX and rdDistY's rounding (char.go:9318-9343):
+// before Mugen 1.0 the distance is cut to a whole number toward zero, unless
+// the character is an Ikemen GO one.
+// shortcut: the version read is the fighter's own; in a state of the
+// opponent's the owner's counts (stWgi), as TurnOnChange has for IkemenChar.
+func legacyWholeDistance(ctx *Context, dist float64) float64 {
+	if ctx.IkemenChar {
+		return dist
+	}
+	return cutBeforeMugen1(ctx, dist)
+}
+
+// cutBeforeMugen1 cuts dist to a whole number toward zero for a character
+// whose mugenversion is not 1.x (p2BodyDistX, char.go:9354-9366, which does it
+// to an Ikemen GO character without one as well).
+func cutBeforeMugen1(ctx *Context, dist float64) float64 {
+	if ctx.MugenVersion[0] == 1 {
+		return dist
+	}
+	return math.Trunc(dist)
 }

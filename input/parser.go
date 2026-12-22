@@ -87,6 +87,17 @@ type compiledCommand struct {
 	order []int
 }
 
+// holdOnly reports a command whose every step is held ("/$B"), which a
+// character of a MUGEN version buffers for one tick.
+func (c *compiledCommand) holdOnly() bool {
+	for _, s := range c.steps {
+		if !s.hold {
+			return false
+		}
+	}
+	return len(c.steps) > 0
+}
+
 // commandsCache memoizes compile by its raw input string, so Step's
 // per-tick, per-fighter call (see matcher.go) does not re-split/re-parse
 // the same character-loaded, match-lifetime-static c.Input string on every

@@ -150,6 +150,7 @@ func TestEval_P2Dist_ReaderNarrowerThan320_DividesByARatioAboveOne(t *testing.T)
 	ctx := twoSpaces(t)
 	ctx.Consts = constantsOfWidth(t, 180)
 	ctx.Position.X, ctx.P2.Position.X = 90, 200
+	ctx.MugenVersion = [2]int{1, 0} // before Mugen 1.0 the distance is cut to 22
 	if got := evalFloat(t, "P2Dist X", ctx); got < 22.4999 || got > 22.5001 {
 		t.Errorf("P2Dist X = %v, want 22.5", got)
 	}

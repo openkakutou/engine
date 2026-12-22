@@ -36,6 +36,9 @@ type RoundRunner struct {
 	// life when it was decided (winnerPerfect).
 	perfect bool
 	tick    int
+	// starts are the fighters' round-start states, where an intro skip
+	// puts them back.
+	starts [2]match.FighterState
 }
 
 // SideError tells which side's fighter failed to start a round.
@@ -57,7 +60,7 @@ func NewRoundRunner(programs [2]FighterProgram, starts [2]match.FighterState, ro
 		return nil, err
 	}
 	state.RandSeed = seed
-	r := &RoundRunner{Programs: programs, State: *state, Clock: round.NewClock(timings)}
+	r := &RoundRunner{Programs: programs, State: *state, Clock: round.NewClock(timings), starts: starts}
 	for i := range r.Runtimes {
 		r.Runtimes[i], err = programs[i].NewRoundRuntime(starts[i])
 		if err != nil {
@@ -99,6 +102,11 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 		teams := teamStateOf(r.State)
 		r.perfect = winnerPerfect(res.Round, &teams, r.Runtimes[:])
 	}
+	intro := IntroAsserted(&r.Runtimes[0]) || IntroAsserted(&r.Runtimes[1])
+	skippable := intro && !IntroSkipForbidden(&r.Runtimes[0]) && !IntroSkipForbidden(&r.Runtimes[1])
+	if r.Clock.SkipIntros(skippable, anyButton(in)) {
+		return SkipIntros(r.Programs, &r.State, &r.Runtimes, r.starts)
+	}
 	return nil
 }
 
@@ -112,7 +120,12 @@ func (r *RoundRunner) stepClock() error {
 		}
 	}
 	switch event {
+	case round.EventIntroEnd:
+		ResetPositions(&r.State, &r.Runtimes, r.starts)
 	case round.EventFightStart:
+		return StartFight(r.Programs, &r.State, &r.Runtimes)
+	case round.EventIntroEndAndFightStart:
+		ResetPositions(&r.State, &r.Runtimes, r.starts)
 		return StartFight(r.Programs, &r.State, &r.Runtimes)
 	case round.EventPoses:
 		return EnterPoses(r.Programs, &r.State, &r.Runtimes, r.Decided)

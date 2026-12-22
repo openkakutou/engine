@@ -69,13 +69,15 @@ type FighterProgram struct {
 	LocalcoordWidth, LocalcoordHeight int `json:"-"`
 	// IkemenVersion is the .def's [Info] ikemenversion, read as Ikemen GO's
 	// ParseIkemenVersion does (common.go:931-945); all zero for a MUGEN
-	// character. Not part of the JSON request shape.
-	IkemenVersion [3]uint16 `json:"-"`
+	// character. A request may give it as ikemenVersion.
+	IkemenVersion [3]uint16 `json:"ikemenVersion,omitempty"`
 	// Name and Author are the .def [Info] name and author.
 	Name, Author string `json:"-"`
 	// MugenVersion is the .def's mugenversion as Ikemen GO's
-	// ParseMugenVersion keeps it: 1.0 or 1.1, else 0.5 (WinMUGEN).
-	MugenVersion [2]uint16 `json:"-"`
+	// ParseMugenVersion keeps it: 1.0 or 1.1, else 0.5 (WinMUGEN). The loader
+	// writes it; a program built by hand that leaves it zero follows the rules
+	// of Mugen 1.0, and a request may give it as mugenVersion.
+	MugenVersion [2]uint16 `json:"mugenVersion,omitempty"`
 
 	// script is the compiled .zss of the character, set by WithScripts; the
 	// zero value defines no state. Unexported like animIndex: a program
@@ -483,6 +485,9 @@ func (p FighterProgram) newRuntime(fighter match.FighterState) (FighterRuntime, 
 	ctx.IkemenChar = p.IkemenVersion[0] != 0 || p.IkemenVersion[1] != 0
 	ctx.Name, ctx.AuthorName = p.Name, p.Author
 	ctx.MugenVersion = [2]int{int(p.MugenVersion[0]), int(p.MugenVersion[1])}
+	if p.MugenVersion == [2]uint16{} {
+		ctx.MugenVersion = [2]int{1, 0}
+	}
 	ctx.Ctrl = true
 	if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
@@ -855,6 +860,16 @@ func tickSlots(
 	// the explods bound to them read as well (char.go:13004-13016, 2181-2186).
 	for _, i := range live {
 		settleInterPos(&runtimes[i].Context, outs[i])
+	}
+	// Each fighter is clamped to the screen when its own actions end, with the
+	// edges of the tick before (actionFinish, char.go:12728): before the
+	// helpers bound to it and its explods read its position (char.go:12892,
+	// 12893), and again once the camera has moved (system.go:2974).
+	if cfg.Screen[0] < cfg.Screen[1] {
+		for _, i := range live {
+			screenBound(&runtimes[i].Context, cfg.Screen)
+			state.Fighters[i].Position = runtimes[i].Context.Position
+		}
 	}
 	// Helpers and explods see their player's P2 after every target op, all
 	// sides at the same instant.
@@ -1805,6 +1820,7 @@ func screenBound(ctx *evaluator.Context, screen [2]float64) {
 	ctx.Position.X = min(max(ctx.Position.X, match.FromCommon(screen[0], scl)), match.FromCommon(screen[1], scl))
 	if ctx.Position.X != before {
 		ctx.HeldPos.X = ctx.Position.X // setPosX with all (char.go:10347)
+		ctx.InterPos.X = ctx.Position.X
 	}
 }
 
@@ -1880,7 +1896,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		autoTurn(&ctx)
 	}
 	fighter.Facing = ctx.Facing
-	newInputState, active := input.Step(runtime.Input, tick, fighter.Facing, in, prog.Commands)
+	newInputState, active := input.StepWith(runtime.Input, tick, fighter.Facing, in, prog.Commands, input.Rules{ExtraBuffer: commandExtraTime(runtime.HitPause, &ctx), Legacy: !ctx.IkemenChar})
 	ctx.ActiveCommands = active
 
 	// The frame active as this tick begins; a state entered this tick
@@ -2794,6 +2810,29 @@ func (s striker) scl() float64 {
 	return s.rt.Context.Scl()
 }
 
+// commandExtraTime is the ticks a command completed this tick stays
+// recognized beyond its buffer time: 1 in the hit pause of a character that is
+// neither an Ikemen GO one nor of Mugen 1.x (CommandList.Step's winbuf,
+// char.go:13977-13986). shortcut: every command buffers in the hit pause
+// (buffer.hitpause, default true), none reads its own.
+func commandExtraTime(hitPause int, c *evaluator.Context) int {
+	if hitPause <= 0 || c.IkemenChar || c.MugenVersion[0] == 1 {
+		return 0
+	}
+	return 1
+}
+
+// attackerHitPause is how long a player freezes on its hit: Ikemen GO sets
+// pausetime plus 1 for an Ikemen GO character or one of Mugen 1.x (hpFix),
+// pausetime itself for the others, where "attacker hitpauses were off by 1
+// frame in WinMugen" (char.go:14262-14266, 14348, 14360).
+func attackerHitPause(attacker *evaluator.Context, pause int) int {
+	if attacker.IkemenChar || attacker.MugenVersion[0] == 1 {
+		return pause
+	}
+	return max(pause-1, 0)
+}
+
 // fallShakeAmpl is fall.envshake.ampl in the defender's space, truncated as
 // Ikemen GO does when the two spaces differ (char.go:11737).
 func fallShakeAmpl(ampl, attackerScl, defenderScl float64) float64 {
@@ -2869,7 +2908,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	defender := programs[defenderSlot]
 	if guarded {
 		if by.projectile == nil {
-			by.rt.HitPause = params.GuardPauseTime[0]
+			by.rt.HitPause = attackerHitPause(attackerCtx, params.GuardPauseTime[0])
 		}
 		runtimes[defenderSlot].gotHit = true
 		target := guardReaction(ctx, defender, params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
@@ -2893,9 +2932,10 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		return nil
 	}
 	if by.projectile == nil {
-		by.rt.HitPause = params.PauseTime[0]
+		by.rt.HitPause = attackerHitPause(attackerCtx, params.PauseTime[0])
 	}
 
+	facingWhenHit := ctx.Facing
 	// p1facing and p2facing turn the fighters (char.go:12194-12209): 1
 	// faces the defender to the attacker, -1 turns.
 	switch params.P2Facing {
@@ -2921,6 +2961,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		target = 5020
 	}
 	ctx.GetHit = getHitFor(params, ctx, !attackerCtx.IkemenChar, by.knockbackFacing(), by.scl(), ctx.Scl())
+	swapHitTypesFromBehind(&ctx.GetHit, facingWhenHit, by.knockbackFacing())
 	holdsPauseMoveTime(state, &runtimes[defenderSlot])
 	// A HitOverride catching the hit keeps the fighter as it is with keepstate
 	// (no get-hit change, hit pause and move type kept: char.go:11562, 13134),
@@ -3166,6 +3207,29 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 	}
 	g.HitTime = getHitTime(params, defender.StateType, g.Yvel, mugenAttacker)
 	return g
+}
+
+// swapHitTypesFromBehind turns a low hit type into a high one and the other way
+// round when the attacker stands behind the fighter hit, both facing the same
+// way (char.go:12178-12184); the fighter's facing is the one it had before the
+// hit turned it. attackerFacing is knockbackFacing (byf there).
+func swapHitTypesFromBehind(g *evaluator.GetHit, defenderFacing, attackerFacing match.Facing) {
+	if defenderFacing != attackerFacing {
+		return
+	}
+	const hitHigh, hitLow = 1, 2
+	g.GroundType = swapHighLow(g.GroundType, hitHigh, hitLow)
+	g.AirType = swapHighLow(g.AirType, hitHigh, hitLow)
+}
+
+func swapHighLow(hitType, high, low int) int {
+	if hitType == high {
+		return low
+	}
+	if hitType == low {
+		return high
+	}
+	return hitType
 }
 
 // getHitTime is how long the get-hit state lasts: air.hittime for a fighter in

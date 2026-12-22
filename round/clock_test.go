@@ -247,3 +247,12 @@ func TestClock_TakesControlOnTheFirstTickOfRoundState4Only(t *testing.T) {
 		}
 	}
 }
+
+// system.go:3346-3371: with ctrl.time 1 the intros end and the fight starts on
+// the same tick; the clock says both.
+func TestClock_WithCtrlTime1TheIntroEndsAndTheFightStartsOnTheSameTick(t *testing.T) {
+	c := NewClock(Timings{StartWaitTime: 5, CtrlTime: 1, OverWaitTime: 45, OverWinTime: 45, OverTime: 210})
+	if n := stepUntil(c, false, false, EventIntroEndAndFightStart, 100); n != 7 {
+		t.Errorf("both events come on tick %d, want 7 (start.waittime 5 + ctrl.time 1 + 1)", n)
+	}
+}

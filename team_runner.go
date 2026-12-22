@@ -47,6 +47,7 @@ type TeamRunner struct {
 	Last TeamTickResult
 
 	sides      [2]TeamSetup
+	starts     [match.MaxPlayers]match.FighterState
 	retired    [2]int
 	options    match.TeamOptions
 	roundTimer int
@@ -237,6 +238,8 @@ func (r *TeamRunner) start(roundNo int, seed int32) error {
 	for side, setup := range r.sides {
 		for member, m := range setup.Members {
 			slot := member*2 + side
+			r.starts[slot] = m.Start
+			r.starts[slot].Side = match.Side(side)
 			base[slot] = m.Start.Health
 			if m.LoseOnKO {
 				state.LoseOnKO |= 1 << slot
@@ -287,6 +290,18 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		r.Decided = res.Round
 		r.perfect = winnerPerfect(res.Round, &r.Match.State, r.Match.Runtimes[:])
 	}
+	intro, forbidden, pressed := false, false, false
+	for slot := range match.MaxPlayers {
+		if !r.Match.State.IsPresent(slot) {
+			continue
+		}
+		intro = intro || IntroAsserted(&r.Match.Runtimes[slot])
+		forbidden = forbidden || IntroSkipForbidden(&r.Match.Runtimes[slot])
+		pressed = pressed || anyButtonOf(in[slot])
+	}
+	if r.Clock.SkipIntros(intro && !forbidden, pressed) {
+		return r.skipIntros()
+	}
 	return nil
 }
 
@@ -326,16 +341,55 @@ func (r *TeamRunner) stepClock() error {
 		}
 	}
 	switch event {
+	case round.EventIntroEnd:
+		r.resetPositions()
+	case round.EventIntroEndAndFightStart:
+		r.resetPositions()
+		return r.startFighters()
 	case round.EventFightStart:
-		return r.eachActive(func(slot int) error {
-			return startFighter(m.Programs[slot], &m.Runtimes[slot], &m.State.Fighters[slot])
-		})
+		return r.startFighters()
 	case round.EventPoses:
 		return r.eachActive(func(slot int) error {
 			return poseFighter(m.Programs[slot], &m.Runtimes[slot], &m.State.Fighters[slot], match.SideOfSlot(slot), r.Decided)
 		})
 	case round.EventRoundOver:
 		r.Over = true
+	}
+	return nil
+}
+
+func (r *TeamRunner) startFighters() error {
+	m := &r.Match
+	return r.eachActive(func(slot int) error {
+		return startFighter(m.Programs[slot], &m.Runtimes[slot], &m.State.Fighters[slot])
+	})
+}
+
+// resetPositions puts every fighter that fights back at its starting place as
+// the intros end (system.go:3345-3355).
+func (r *TeamRunner) resetPositions() {
+	m := &r.Match
+	for slot := range match.MaxPlayers {
+		if !m.State.IsPresent(slot) || m.State.IsStandby(slot) || m.Runtimes[slot].Context.Asserted.Has("nointroreset") {
+			continue
+		}
+		placeAtStart(&m.Runtimes[slot].Context, r.starts[slot])
+		m.State.Fighters[slot] = m.Runtimes[slot].Context.FighterState
+	}
+}
+
+// skipIntros is the skip of the intros once the shutter has closed
+// (runIntroSkip, system.go:2770-2788), for every present slot.
+func (r *TeamRunner) skipIntros() error {
+	m := &r.Match
+	m.State.PauseTime, m.State.SuperTime, m.State.SuperDarken = 0, 0, false
+	for slot := range match.MaxPlayers {
+		if !m.State.IsPresent(slot) {
+			continue
+		}
+		if err := skipFighterIntro(m.Programs[slot], &m.Runtimes[slot], &m.State.Fighters[slot], r.starts[slot]); err != nil {
+			return err
+		}
 	}
 	return nil
 }

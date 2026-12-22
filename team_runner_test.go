@@ -300,3 +300,19 @@ func TestTeamRunner_RoundState4TakesControlFromEveryPresentMember(t *testing.T) 
 		}
 	}
 }
+
+// system.go:3345-3355: as the intros end every fighter goes back to its
+// starting place, in a team match as in a duel.
+func TestTeamRunner_TheMembersAreBackAtTheirStartPlaceWhenTheIntrosEnd(t *testing.T) {
+	r := simulRunner(t, 600)
+	for slot := 0; slot < 4; slot++ {
+		r.Match.Runtimes[slot].Context.Position.X += 40
+		r.Match.State.Fighters[slot].Position.X += 40
+	}
+	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
+	for slot, want := range []float64{-300, 300, -200, 200} {
+		if got := r.Match.Runtimes[slot].Context.Position.X; got != want {
+			t.Errorf("slot %d at x %v at the fight start, want its start place %v", slot, got, want)
+		}
+	}
+}

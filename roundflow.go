@@ -2,6 +2,7 @@ package engine
 
 import (
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 )
@@ -92,6 +93,73 @@ func startFighter(program FighterProgram, rt *FighterRuntime, fs *match.FighterS
 	return nil
 }
 
+// ResetPositions puts every living fighter that does not assert nointroreset
+// back at its starting place, facing and rest, as the intros end
+// (stepRoundState, system.go:3345-3355; posReset, char.go:7743-7758). It changes
+// the runtimes and the match state alike.
+func ResetPositions(state *match.MatchState, runtimes *[2]FighterRuntime, starts [2]match.FighterState) {
+	for i := range runtimes {
+		rt := &runtimes[i]
+		if rt.Context.Asserted.Has("nointroreset") {
+			continue
+		}
+		placeAtStart(&rt.Context, starts[i])
+		state.Fighters[i] = rt.Context.FighterState
+	}
+}
+
+// placeAtStart is posReset: the start position and facing, no velocity.
+func placeAtStart(ctx *evaluator.Context, start match.FighterState) {
+	ctx.Position = start.Position
+	ctx.InterPos, ctx.HeldPos = start.Position, start.Position // setPosX(x, true), char.go:7773-7775
+	ctx.Facing = start.Facing
+	ctx.Velocity = match.Velocity{}
+}
+
+// SkipIntros is the skip of the characters' intros (runIntroSkip,
+// system.go:2770-2788): the pauses and the darkening end (resetGblEffect,
+// system.go:2329-2338), and every fighter loses its helpers, projectiles, explods
+// and target, goes back to its starting place and facing, at rest, and to
+// state 0 without control. It changes the runtimes and the match state alike.
+func SkipIntros(programs [2]FighterProgram, state *match.MatchState, runtimes *[2]FighterRuntime, starts [2]match.FighterState) error {
+	state.PauseTime, state.SuperTime, state.SuperDarken = 0, 0, false
+	for i := range runtimes {
+		if err := skipFighterIntro(programs[i], &runtimes[i], &state.Fighters[i], starts[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// skipFighterIntro is what the skip does to one fighter.
+func skipFighterIntro(program FighterProgram, rt *FighterRuntime, fs *match.FighterState, start match.FighterState) error {
+	rt.Helpers, rt.Projectiles, rt.Explods = nil, nil, nil
+	rt.Context.HasTarget = false
+	placeAtStart(&rt.Context, start)
+	rt.Context.Ctrl = false
+	// The number changes now and the state is entered at the start of the
+	// fighter's next tick (stateChange2): the recorded Hiryu is still of state
+	// type A, its anim still the intro's, on the tick it is in state 0.
+	pendStateChange(program, &rt.Context, 0)
+	*fs = rt.Context.FighterState
+	return nil
+}
+
+// anyButton reports a button pressed by either player (IB_anybutton: not a
+// direction).
+func anyButton(in [2]input.TickInput) bool {
+	return anyButtonOf(in[0]) || anyButtonOf(in[1])
+}
+
+func anyButtonOf(in input.TickInput) bool {
+	for _, down := range in.Buttons {
+		if down {
+			return true
+		}
+	}
+	return false
+}
+
 // EnterPoses sends the fighters to their round-end poses
 // (system.go:3510-3536): a living fighter not in a hit pause enters 180 when
 // it won, 170 when it lost, 175 on a draw. It changes the runtimes and the
@@ -138,11 +206,21 @@ func Settled(rt *FighterRuntime) bool {
 // IntroAsserted reports a fighter, or one of its helpers, asserting intro
 // (GSF_intro, a global flag), which holds the round clock in RoundState 1.
 func IntroAsserted(rt *FighterRuntime) bool {
-	if rt.Context.Asserted.Has("intro") {
+	return globalAsserted(rt, "intro")
+}
+
+// IntroSkipForbidden reports a fighter, or one of its helpers, asserting
+// roundnotskip, which stops the skip of the intros (system.go:2755).
+func IntroSkipForbidden(rt *FighterRuntime) bool {
+	return globalAsserted(rt, "roundnotskip")
+}
+
+func globalAsserted(rt *FighterRuntime, flag string) bool {
+	if rt.Context.Asserted.Has(flag) {
 		return true
 	}
 	for i := range rt.Helpers {
-		if rt.Helpers[i].Context.Asserted.Has("intro") {
+		if rt.Helpers[i].Context.Asserted.Has(flag) {
 			return true
 		}
 	}

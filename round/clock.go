@@ -36,7 +36,17 @@ type Clock struct {
 	// settleWait counts down the ticks after the decision during which
 	// RoundState 4 still waits for the fighters to be at rest.
 	settleWait int
+	// shutter counts down the intro skip's shutter once a button started it;
+	// skipCall is its signal to skip the intros.
+	shutter  int
+	skipCall bool
 }
+
+// shutterTime is shutter.time: the shutter takes twice as long to open and
+// close (fightscreen.go:3290, 3311, "default: 15").
+// shortcut: a fight.def's own shutter.time is not read, upgrade with the
+// [Round] timings when a lifebar sets it.
+const shutterTime = 15
 
 // forceWinTime is over.forcewintime: how long after the decision RoundState 4
 // waits for fighters at rest before the poses are forced (fightscreen.go:3309,
@@ -86,8 +96,14 @@ type Event int
 const (
 	// EventNone: nothing.
 	EventNone Event = iota
+	// EventIntroEnd: the intros and the round call are over, the fighters go
+	// back to their start positions (system.go:3345-3355).
+	EventIntroEnd
 	// EventFightStart: give the fighters control (and state 0).
 	EventFightStart
+	// EventIntroEndAndFightStart: both on one tick, when ctrl.time is 1
+	// (system.go:3346-3371): the fighters go back first, then take control.
+	EventIntroEndAndFightStart
 	// EventPoses: send the fighters to their win, lose or draw poses.
 	EventPoses
 	// EventRoundOver: the round is done; start the next one.
@@ -106,6 +122,13 @@ const (
 // knocked out): RoundState 4 waits for it (system.go:3441-3466), for
 // forceWinTime at most.
 func (c *Clock) Step(intro, decided, settled bool) Event {
+	if c.shutter > 1 && c.intro >= 0 && c.intro <= c.t.CtrlTime {
+		// The round call waits for the shutter (fightscreen.go:3615). The recorded
+		// match of Aino (seed 12) starts its fight one tick before a hold of the
+		// timer's whole value gives, as if its last tick did not hold (cause not
+		// found in the source).
+		return EventNone
+	}
 	switch {
 	case c.intro > c.t.CtrlTime:
 		c.intro--
@@ -117,9 +140,16 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 		c.call--
 		return EventNone
 	case c.intro > 0:
+		atCtrlTime := c.intro == c.t.CtrlTime
 		c.intro--
+		if c.intro == 0 && atCtrlTime {
+			return EventIntroEndAndFightStart
+		}
 		if c.intro == 0 {
 			return EventFightStart
+		}
+		if atCtrlTime {
+			return EventIntroEnd
 		}
 		return EventNone
 	case c.intro == 0 && !decided:
@@ -158,4 +188,31 @@ func (c *Clock) TakesControl() bool {
 // holds fadeOut.duration ticks before it (the fade out is not modelled).
 func (c *Clock) Hold() {
 	c.intro++
+}
+
+// SkipIntros runs a tick's end the way Ikemen GO does (fightscreen.go:3579-3588
+// then runIntroSkip, system.go:2753-2790): the shutter closes by one tick,
+// and, while a fighter asserts intro (intro) and the intro has not reached
+// ctrl.time, a button pressed (anyButton) starts it. It reports the tick the
+// shutter is about to be fully closed, shutter.time ticks after the press: the
+// clock then goes to ctrl.time and the caller sends the fighters to state 0.
+func (c *Clock) SkipIntros(intro, anyButton bool) bool {
+	if c.shutter > 0 {
+		if c.shutter == shutterTime+1 {
+			c.skipCall = true
+		}
+		c.shutter--
+	}
+	if !intro || c.intro <= c.t.CtrlTime {
+		return false
+	}
+	if c.shutter == 0 && anyButton {
+		c.shutter = shutterTime * 2
+	}
+	if !c.skipCall {
+		return false
+	}
+	c.skipCall = false
+	c.intro = c.t.CtrlTime
+	return true
 }

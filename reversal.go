@@ -36,8 +36,10 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	rev.MoveContactTime, rev.ContactGuarded = 1, false
 	rev.HasTarget = true
 	rt.targetSlot = attacker
-	rt.HitPause = params.PauseTime[0]
-	att.HitPause = params.PauseTime[1]
+	// Both sides take the reverser's version: one tick less for a WinMUGEN
+	// reverser (hpFix, char.go:14343, 14348).
+	rt.HitPause = attackerHitPause(rev, params.PauseTime[0])
+	att.HitPause = attackerHitPause(rev, params.PauseTime[1])
 	rev.Events = append(rev.Events, hitSpark(rev, &att.Context, hitDef.Parameters, false))
 	if snd, ok := hitSound(hitDef.Parameters["hitsound"], rev); ok {
 		hitSounds[reverser] = append(hitSounds[reverser], snd)

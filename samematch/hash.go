@@ -16,6 +16,8 @@ import (
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/round"
 )
 
 // A skip is a field or a whole type the digest does not read.
@@ -26,6 +28,13 @@ type skip struct {
 	field  string
 	reason string
 }
+
+// commandProgressType is the matcher's per-command progress, an unexported
+// type of package input reached through State.
+var commandProgressType = func() reflect.Type {
+	progress, _ := reflect.TypeOf(input.State{}).FieldByName("progress")
+	return progress.Type.Elem()
+}()
 
 // skips is everything the digest leaves out. Each entry must still exist
 // (the digest panics at start if a field was renamed or removed) and is
@@ -49,6 +58,11 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.TickResult{}), field: "Explods", reason: "the runtimes' own slices, already read"},
 	{typ: reflect.TypeOf(engine.TeamTickResult{}), field: "State", reason: "the team match's own State, already read"},
 	{typ: reflect.TypeOf(engine.RoundRunner{}), field: "EndsMatch", reason: "a function the caller sets, not state"},
+	{typ: reflect.TypeOf(engine.RoundRunner{}), field: "starts", reason: "the fighters' round-start states the caller gave, kept to send them back when the intros are skipped, never written during a match"},
+	{typ: commandProgressType, field: "extra", reason: "the ticks a command completed in a WinMUGEN fighter's hit pause stays recognized beyond its buffer time, decided on the tick it completes; what it changes, the commands the fighter reads (Context.ActiveCommands), is read"},
+	{typ: reflect.TypeOf(round.Clock{}), field: "shutter", reason: "the intro skip's shutter, started by a button during the intros; what it changes, the clock and the fighters' states, is read"},
+	{typ: reflect.TypeOf(round.Clock{}), field: "skipCall", reason: "the intro skip's signal, set and used within one tick; what it changes is read"},
+	{typ: reflect.TypeOf(engine.TeamRunner{}), field: "starts", reason: "the members' round-start states the caller gave, kept to send them back as the intros end or are skipped, never written during a match"},
 	{typ: reflect.TypeOf(engine.TeamRunner{}), field: "EndsMatch", reason: "a function the caller sets, not state"},
 }
 
