@@ -279,7 +279,7 @@ func allHold(lines []compiledExpression, ctx *evaluator.Context) (bool, error) {
 // must be handlerCtx.
 func (c *compiledController) apply(ctx *evaluator.Context, exists func(int) bool) (bool, error) {
 	if c.stateChange {
-		return true, applyChangeState(c.ctrl, ctx, exists)
+		return true, applyChangeState(c.resolved, ctx, exists)
 	}
 	if c.handler == nil {
 		reportUnsupported(ctx, c.lowerType)

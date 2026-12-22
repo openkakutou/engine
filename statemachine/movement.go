@@ -30,18 +30,18 @@ const DefaultMaxHealth = 1000
 const invisibleAnim = -2
 
 func init() {
-	RegisterController(ControllerTypeVelSet, applyVelSet)
-	RegisterController(ControllerTypeVelAdd, applyVelAdd)
-	RegisterController(ControllerTypeVelMul, applyVelMul)
-	RegisterController(ControllerTypePosSet, applyPosSet)
-	RegisterController(ControllerTypePosAdd, applyPosAdd)
+	registerResolved(ControllerTypeVelSet, applyVelSet)
+	registerResolved(ControllerTypeVelAdd, applyVelAdd)
+	registerResolved(ControllerTypeVelMul, applyVelMul)
+	registerResolved(ControllerTypePosSet, applyPosSet)
+	registerResolved(ControllerTypePosAdd, applyPosAdd)
 	RegisterController(ControllerTypeChangeAnim, applyChangeAnim)
-	RegisterController(ControllerTypeCtrlSet, applyCtrlSet)
+	registerResolved(ControllerTypeCtrlSet, applyCtrlSet)
 	RegisterController(ControllerTypeStateTypeSet, applyStateTypeSet)
-	RegisterController(ControllerTypeTurn, applyTurn)
-	RegisterController(ControllerTypeLifeAdd, applyLifeAdd)
-	RegisterController(ControllerTypeLifeSet, applyLifeSet)
-	RegisterController(ControllerTypeGravity, applyGravity)
+	registerResolved(ControllerTypeTurn, applyTurn)
+	registerResolved(ControllerTypeLifeAdd, applyLifeAdd)
+	registerResolved(ControllerTypeLifeSet, applyLifeSet)
+	registerResolved(ControllerTypeGravity, applyGravity)
 	RegisterController(ControllerTypeNull, applyNull)
 	RegisterController(ControllerTypePlayerPush, applyPlayerPush)
 }
@@ -105,13 +105,13 @@ type axes struct {
 	hasX, hasY bool
 }
 
-func evalAxes(ctrl cns.Controller, ctx *evaluator.Context) (axes, error) {
+func evalAxes(c *ResolvedController, ctx *evaluator.Context) (axes, error) {
 	var a axes
 	var err error
-	if a.x, a.hasX, err = evalOptional(ctrl, "x", ctx); err != nil {
+	if a.x, a.hasX, err = c.evalParam(posSetX, ctx); err != nil {
 		return axes{}, err
 	}
-	if a.y, a.hasY, err = evalOptional(ctrl, "y", ctx); err != nil {
+	if a.y, a.hasY, err = c.evalParam(posSetY, ctx); err != nil {
 		return axes{}, err
 	}
 	return a, nil
@@ -126,8 +126,8 @@ func worldY(y float64) float64 {
 
 // applyVelSet sets the velocity on each given axis. Ikemen GO bytecode.go
 // velSet.Run: crun.vel[0|1] = value, with vel[0] facing-relative.
-func applyVelSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	a, err := evalAxes(ctrl, ctx)
+func applyVelSet(c *ResolvedController, ctx *evaluator.Context) error {
+	a, err := evalAxes(c, ctx)
 	if err != nil {
 		return err
 	}
@@ -142,8 +142,8 @@ func applyVelSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 
 // applyVelAdd adds to the velocity on each given axis. Ikemen GO
 // bytecode.go velAdd.Run: crun.vel[0|1] += value.
-func applyVelAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
-	a, err := evalAxes(ctrl, ctx)
+func applyVelAdd(c *ResolvedController, ctx *evaluator.Context) error {
+	a, err := evalAxes(c, ctx)
 	if err != nil {
 		return err
 	}
@@ -159,8 +159,8 @@ func applyVelAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
 // applyVelMul multiplies the velocity on each given axis. Ikemen GO
 // bytecode.go velMul.Run: crun.vel[0|1] *= value. A factor is
 // direction-free, so the world-space X needs no facing conversion.
-func applyVelMul(ctrl cns.Controller, ctx *evaluator.Context) error {
-	a, err := evalAxes(ctrl, ctx)
+func applyVelMul(c *ResolvedController, ctx *evaluator.Context) error {
+	a, err := evalAxes(c, ctx)
 	if err != nil {
 		return err
 	}
@@ -178,8 +178,8 @@ func applyVelMul(ctrl cns.Controller, ctx *evaluator.Context) error {
 // the value plus the ground level; the engine has no camera and its ground
 // is Y = 0, so the value is taken as the stage coordinate (see
 // .vibe/decisions/020).
-func applyPosSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	a, err := evalAxes(ctrl, ctx)
+func applyPosSet(c *ResolvedController, ctx *evaluator.Context) error {
+	a, err := evalAxes(c, ctx)
 	if err != nil {
 		return err
 	}
@@ -196,8 +196,8 @@ func applyPosSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 
 // applyPosAdd moves the fighter by the given offsets. Ikemen GO
 // bytecode.go posAdd.Run calls char.go addX (x*facing) and addY.
-func applyPosAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
-	a, err := evalAxes(ctrl, ctx)
+func applyPosAdd(c *ResolvedController, ctx *evaluator.Context) error {
+	a, err := evalAxes(c, ctx)
 	if err != nil {
 		return err
 	}
@@ -251,8 +251,8 @@ func applyChangeAnim(ctrl cns.Controller, ctx *evaluator.Context) error {
 
 // applyCtrlSet gives or takes the fighter's control. Ikemen GO bytecode.go
 // ctrlSet.Run: setSCF(SCF_ctrl, value).
-func applyCtrlSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	value, err := evalRequired(ctrl, "value", ctx)
+func applyCtrlSet(c *ResolvedController, ctx *evaluator.Context) error {
+	value, err := c.evalRequired(valueParamValue, ctx)
 	if err != nil {
 		return err
 	}
@@ -312,7 +312,7 @@ func typeLetter(ctrl cns.Controller, key, raw, allowed string) (byte, error) {
 // char.go setFacing(-facing), which also negates its facing-relative vel[0]
 // so the world-space velocity is unchanged -- already the case here, where
 // Velocity.X is stored in world space.
-func applyTurn(_ cns.Controller, ctx *evaluator.Context) error {
+func applyTurn(_ *ResolvedController, ctx *evaluator.Context) error {
 	if ctx.Facing == match.FacingRight {
 		ctx.Facing = match.FacingLeft
 		return nil
@@ -331,17 +331,17 @@ func applyTurn(_ cns.Controller, ctx *evaluator.Context) error {
 // A fighter already at 0 health stays there: Ikemen GO keeps its KO flag
 // through lifeAdd, while the engine reads KO from health alone, so adding
 // life to a KO'd fighter must not revive it (see .vibe/decisions/020).
-func applyLifeAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
-	value, err := evalRequired(ctrl, "value", ctx)
+func applyLifeAdd(c *ResolvedController, ctx *evaluator.Context) error {
+	value, err := c.evalRequired(lifeAddValue, ctx)
 	if err != nil {
 		return err
 	}
-	kill, hasKill, err := evalOptional(ctrl, "kill", ctx)
+	kill, hasKill, err := c.evalParam(lifeAddKill, ctx)
 	if err != nil {
 		return err
 	}
 	canKill := !hasKill || kill != 0
-	absolute, _, err := evalOptional(ctrl, "absolute", ctx)
+	absolute, _, err := c.evalParam(lifeAddAbsolute, ctx)
 	if err != nil {
 		return err
 	}
@@ -369,8 +369,8 @@ func applyLifeAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
 // applyLifeSet sets the fighter's health, clamped to [0, max]. Ikemen GO
 // bytecode.go lifeSet.Run calls char.go lifeSet: Clamp(life, 0, lifeMax).
 // A KO'd fighter stays KO'd, as in applyLifeAdd.
-func applyLifeSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	value, err := evalRequired(ctrl, "value", ctx)
+func applyLifeSet(c *ResolvedController, ctx *evaluator.Context) error {
+	value, err := c.evalRequired(valueParamValue, ctx)
 	if err != nil {
 		return err
 	}
@@ -400,7 +400,7 @@ func MaxHealth(ctx *evaluator.Context) int {
 // applyGravity accelerates the fighter downward by its yaccel constant.
 // Ikemen GO bytecode.go gravity.Run calls char.go gravity: vel[1] += yaccel
 // (Y down there, so the engine subtracts, as physics.Step does).
-func applyGravity(_ cns.Controller, ctx *evaluator.Context) error {
+func applyGravity(_ *ResolvedController, ctx *evaluator.Context) error {
 	ctx.Velocity.Y -= ctx.YAccel
 	return nil
 }

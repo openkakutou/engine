@@ -44,7 +44,7 @@ func TestUnknownTriggers_OpponentAndContactTriggers_AreNoLongerUnknown(t *testin
 
 func TestUnknownTriggers_UnknownNameInSupportedParameter_IsReported(t *testing.T) {
 	for _, key := range []string{"value", "x"} {
-		ctrl := cns.Controller{Type: "VelSet", Triggers: []string{"1"}, Parameters: map[string]string{key: "bogusParam"}}
+		ctrl := cns.Controller{Type: "HitVelSet", Triggers: []string{"1"}, Parameters: map[string]string{key: "bogusParam"}}
 		unknown, unparsable := UnknownTriggers(ctrl)
 		if unparsable || !reflect.DeepEqual(unknown, []string{"bogusparam"}) {
 			t.Errorf("%s: unknown = %v unparsable = %v, want [bogusparam] false", key, unknown, unparsable)

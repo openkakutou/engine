@@ -442,7 +442,7 @@ func allocsPerTick(t *testing.T, states map[int]cns.StateDef) float64 {
 	p1 := match.FighterState{Side: match.SideP1, Position: match.Position{X: -10}, Health: 1000}
 	p2 := match.FighterState{Side: match.SideP2, Position: match.Position{X: 10}, Health: 1000}
 	idle := idleStates()
-	programs := [2]FighterProgram{match.SideP1: {States: states}, match.SideP2: {States: idle}}
+	programs := [2]FighterProgram{match.SideP1: FighterProgram{}.WithStates(states), match.SideP2: {States: idle}}
 	var runtimes [2]FighterRuntime
 	var err error
 	if runtimes[match.SideP1], err = NewFighterRuntime(p1, states); err != nil {

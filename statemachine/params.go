@@ -2,6 +2,7 @@ package statemachine
 
 import (
 	"fmt"
+	"math/bits"
 	"slices"
 	"strings"
 
@@ -29,6 +30,11 @@ const (
 	// ReadStated is stateParam then scAdd (compiler.go:6411-6421, 6527-6549):
 	// Args expressions, an empty value is read and fails in a .cns as well.
 	ReadStated
+	// ReadPrefixed is paramPrefixValue (compiler.go:6485-6525): an optional
+	// fight fx or sound prefix (F, S, M: getDataPrefix) and one expression;
+	// a blank value is read and fails. A value holding a string may be the
+	// dynamic prefix form (anim = "F", 40) and is not checked.
+	ReadPrefixed
 )
 
 // ParamSpec is one parameter of a controller type.
@@ -41,6 +47,10 @@ type ParamSpec struct {
 	// Required is a parameter whose absence refuses the character
 	// ("<name> not specified").
 	Required bool
+	// ReadUnless lists parameters that, written (blank or not), make the
+	// compiler not read this one (Width reads value only when neither edge
+	// nor player is written, compiler_functions.go:2618-2652).
+	ReadUnless []string
 }
 
 // ControllerSpec is the parameters of one controller type, in the order its
@@ -71,29 +81,84 @@ const (
 	varRangeSetLast       = 2
 	varRangeSetValue      = 3
 	varRangeSetFValue     = 4
+
+	changeStateRedirectID   = 0
+	changeStateValue        = 1
+	changeStateCtrl         = 2
+	changeStateAnim         = 3
+	changeStateContinue     = 4
+	changeStateReadPlayerID = 5
+
+	posSetX = 1
+	posSetY = 2
+
+	lifeAddAbsolute = 1
+	lifeAddKill     = 2
+	lifeAddValue    = 3
+
+	// valueSpec: the value of LifeSet, PowerAdd, PowerSet, CtrlSet.
+	valueParamValue = 1
+
+	widthEdge   = 1
+	widthPlayer = 2
+	widthValue  = 3
+
+	sprPriorityLayerNo = 1
+	sprPriorityValue   = 2
 )
 
-var varAssignSpec = ControllerSpec{
-	Params:    []ParamSpec{{Name: "redirectid", Mode: ReadValue, Args: 1}},
-	VarAssign: true,
+var redirectIDParam = ParamSpec{Name: "redirectid", Mode: ReadValue, Args: 1}
+
+// requiredValueParam is the "value" every one of the controllers of
+// valueSpec reads, mandatory.
+var requiredValueParam = ParamSpec{Name: "value", Mode: ReadValue, Args: 1, Required: true}
+
+func optionalParams(names ...string) []ParamSpec {
+	params := []ParamSpec{redirectIDParam}
+	for _, name := range names {
+		params = append(params, ParamSpec{Name: name, Mode: ReadValue, Args: 1})
+	}
+	return params
 }
+
+var (
+	varAssignSpec = ControllerSpec{Params: []ParamSpec{redirectIDParam}, VarAssign: true}
+	// posSetSpec is posSetSub: VelSet, VelAdd, VelMul, PosSet and PosAdd.
+	posSetSpec = ControllerSpec{Params: optionalParams("x", "y", "z")}
+	// valueSpec is LifeSet, PowerAdd, PowerSet and CtrlSet.
+	valueSpec = ControllerSpec{Params: []ParamSpec{redirectIDParam, requiredValueParam}}
+	// redirectSpec is a controller that reads nothing but its redirectid
+	// (Turn, Gravity).
+	redirectSpec = ControllerSpec{Params: []ParamSpec{redirectIDParam}}
+	// changeStateSpec is changeStateSub: ChangeState and SelfState.
+	changeStateSpec = ControllerSpec{Params: []ParamSpec{
+		redirectIDParam,
+		requiredValueParam,
+		{Name: "ctrl", Mode: ReadValue, Args: 1},
+		{Name: "anim", Mode: ReadPrefixed, Args: 1},
+		{Name: "continue", Mode: ReadValue, Args: 1},
+		{Name: "readplayerid", Mode: ReadValue, Args: 1},
+	}}
+)
 
 // controllerSpecs maps a lower-cased controller type to its parameters.
 // Source: Ikemen GO src/compiler_functions.go @ 54d4148a: varSet, varAdd,
-// parentVarSet, parentVarAdd (2891-2937), varRandom (4175), varRangeSet (4081).
+// parentVarSet, parentVarAdd (2891-2937), varRandom (4175), varRangeSet (4081),
+// changeStateSub, posSetSub, lifeAdd, lifeSet, powerAdd, powerSet, ctrlSet,
+// turn, gravity, width (2618-2652), sprPriority.
 var controllerSpecs = map[string]ControllerSpec{
 	"varset":       varAssignSpec,
 	"varadd":       varAssignSpec,
 	"parentvarset": varAssignSpec,
 	"parentvaradd": varAssignSpec,
 	"varrandom": {Params: []ParamSpec{
-		{Name: "redirectid", Mode: ReadValue, Args: 1},
+		redirectIDParam,
 		{Name: "v", Mode: ReadValue, Args: 1, Required: true},
 		{Name: "range", Mode: ReadValue, Args: 2},
 	}},
 	"varrangeset": {
 		Params: []ParamSpec{
-			{Name: "redirectid", Mode: ReadValue, Args: 1},
+			redirectIDParam,
 			{Name: "first", Mode: ReadValue, Args: 1},
 			{Name: "last", Mode: ReadValue, Args: 1},
 			{Name: "value", Mode: ReadStated, Args: 1},
@@ -102,6 +167,32 @@ var controllerSpecs = map[string]ControllerSpec{
 		OneOf:        []string{"value", "fvalue"},
 		OneOfMessage: "VarRangeSet value parameter not specified",
 	},
+	"changestate": changeStateSpec,
+	"selfstate":   changeStateSpec,
+	"velset":      posSetSpec,
+	"veladd":      posSetSpec,
+	"velmul":      posSetSpec,
+	"posset":      posSetSpec,
+	"posadd":      posSetSpec,
+	"lifeadd": {Params: []ParamSpec{
+		redirectIDParam,
+		{Name: "absolute", Mode: ReadValue, Args: 1},
+		{Name: "kill", Mode: ReadValue, Args: 1},
+		requiredValueParam,
+	}},
+	"lifeset":  valueSpec,
+	"poweradd": valueSpec,
+	"powerset": valueSpec,
+	"ctrlset":  valueSpec,
+	"turn":     redirectSpec,
+	"gravity":  redirectSpec,
+	"width": {Params: []ParamSpec{
+		redirectIDParam,
+		{Name: "edge", Mode: ReadValue, Args: 2},
+		{Name: "player", Mode: ReadValue, Args: 2},
+		{Name: "value", Mode: ReadValue, Args: 2, Required: true, ReadUnless: []string{"edge", "player"}},
+	}},
+	"sprpriority": {Params: optionalParams("layerno", "value")},
 }
 
 // SpecOf returns the parameters of a controller type (any case), and whether
@@ -125,18 +216,19 @@ type resolvedPart struct {
 // resolvedParam is one parameter of a ControllerSpec as the controller writes
 // it.
 type resolvedParam struct {
-	name    string
 	present bool
+	// index is the parameter's place in the type's table, for the messages.
+	index uint8
 	// raw is the value as written, for the messages.
 	raw string
-	// parts holds the first n expressions; maxArgs bounds ParamSpec.Args, so
-	// that resolving a controller handed in as text allocates nothing.
-	parts [maxArgs]resolvedPart
-	n     int
+	// prefix is the fight fx or sound prefix (f, s, m) of a ReadPrefixed
+	// value, 0 for none.
+	prefix byte
+	// parts holds the expressions, up to ParamSpec.Args, in the buffer of the
+	// ResolvedController, so that resolving a controller handed in as text
+	// allocates nothing once warm and a resolved one holds only what it wrote.
+	parts []resolvedPart
 }
-
-// maxArgs is the largest ParamSpec.Args of the table.
-const maxArgs = 2
 
 // assignKind is what a VarAssign controller names (varSetSub).
 type assignKind int
@@ -170,46 +262,90 @@ type resolvedAssign struct {
 // ResolvedController is a controller of a moved type with its parameters read
 // once. A handler of such a type reads it through its table's indices.
 type ResolvedController struct {
-	ctrl   cns.Controller
-	params []resolvedParam
-	assign resolvedAssign
+	// typ is the controller type as written, for the messages.
+	typ string
+	// written has bit i set when parameter i of the type's table is present;
+	// params holds those, in the table's order, and nothing for the others.
+	written uint16
+	params  []resolvedParam
+	partBuf []resolvedPart
+	// assign is set for a type that names a variable (ControllerSpec.VarAssign).
+	assign *resolvedAssign
 }
 
 // resolve reads ctrl's parameters as spec says. zss tells which compiler
 // reads them: a .zss does not ignore an empty value.
 func resolve(spec ControllerSpec, ctrl cns.Controller, zss bool, parse parseFunc, into *ResolvedController) {
-	into.ctrl = ctrl
+	into.typ = ctrl.Type
 	into.params = into.params[:0]
-	for _, p := range spec.Params {
-		into.params = append(into.params, resolveParam(p, ctrl, zss, parse))
+	into.partBuf = into.partBuf[:0]
+	into.written = 0
+	for i, p := range spec.Params {
+		param := resolveParam(p, ctrl, zss, parse, &into.partBuf)
+		if param.present {
+			param.index = uint8(i)
+			into.written |= 1 << i
+			into.params = append(into.params, param)
+		}
 	}
-	into.assign = resolvedAssign{}
 	if spec.VarAssign {
-		into.assign = resolveAssign(ctrl, parse)
+		if into.assign == nil {
+			into.assign = new(resolvedAssign)
+		}
+		*into.assign = resolveAssign(ctrl, parse)
 	}
 }
 
-func resolveParam(p ParamSpec, ctrl cns.Controller, zss bool, parse parseFunc) resolvedParam {
-	param := resolvedParam{name: p.Name}
+func resolveParam(p ParamSpec, ctrl cns.Controller, zss bool, parse parseFunc, buf *[]resolvedPart) resolvedParam {
+	param := resolvedParam{}
 	raw, written := ctrl.Parameters[p.Name]
-	if !written {
+	if !written || readUnlessWritten(p, ctrl) {
 		return param
 	}
 	if p.Mode == ReadValue && !zss && strings.TrimSpace(raw) == "" {
 		return param
 	}
 	param.present, param.raw = true, raw
+	if p.Mode == ReadPrefixed {
+		return resolvePrefixed(param, raw, parse, buf)
+	}
+	start := len(*buf)
 	if p.Args == 1 {
-		param.parts[0], param.n = resolvePart(raw, parse), 1
-		return param
-	}
-	for _, part := range evaluator.SplitList(raw) {
-		if part == "" || param.n == p.Args {
-			break
+		*buf = append(*buf, resolvePart(raw, parse))
+	} else {
+		for _, part := range evaluator.SplitList(raw) {
+			if len(*buf)-start == p.Args {
+				break
+			}
+			*buf = append(*buf, resolvePart(part, parse))
 		}
-		param.parts[param.n] = resolvePart(part, parse)
-		param.n++
 	}
+	param.parts = (*buf)[start:len(*buf):len(*buf)]
+	return param
+}
+
+// readUnlessWritten reports a parameter the compiler does not read because
+// another one is written.
+func readUnlessWritten(p ParamSpec, ctrl cns.Controller) bool {
+	for _, other := range p.ReadUnless {
+		if _, written := ctrl.Parameters[other]; written {
+			return true
+		}
+	}
+	return false
+}
+
+// resolvePrefixed reads a ReadPrefixed value: the prefix getDataPrefix takes
+// off, the rest as the one expression. A value with a top-level comma is the
+// dynamic form ("F", 40) or an error, kept whole, which this engine cannot run.
+func resolvePrefixed(param resolvedParam, raw string, parse parseFunc, buf *[]resolvedPart) resolvedParam {
+	text := strings.TrimSpace(raw)
+	if listCommas(text) == 0 {
+		param.prefix, text = playSndPrefix(text)
+	}
+	start := len(*buf)
+	*buf = append(*buf, resolvePart(text, parse))
+	param.parts = (*buf)[start:len(*buf):len(*buf)]
 	return param
 }
 
@@ -250,7 +386,20 @@ func resolveAssign(ctrl cns.Controller, parse parseFunc) resolvedAssign {
 
 // param returns the parameter at index i of the type's table.
 func (c *ResolvedController) param(i int) *resolvedParam {
-	return &c.params[i]
+	if c.written&(1<<i) == 0 {
+		return &absentParam
+	}
+	return &c.params[bits.OnesCount16(c.written&(1<<i-1))]
+}
+
+// absentParam is what param returns for a parameter the controller does not
+// write.
+var absentParam resolvedParam
+
+// paramName is the name of parameter i of a controller type's table.
+func paramName(controllerType string, i int) string {
+	spec, _ := SpecOf(controllerType)
+	return spec.Params[i].Name
 }
 
 // evalParam evaluates the first expression of parameter i, as the handlers
@@ -267,13 +416,25 @@ func (c *ResolvedController) evalParam(i int, ctx *evaluator.Context) (value flo
 	return v.Float(), true, nil
 }
 
+// evalRequired is evalParam for a parameter the handler cannot run without.
+func (c *ResolvedController) evalRequired(i int, ctx *evaluator.Context) (float64, error) {
+	value, written, err := c.evalParam(i, ctx)
+	if err != nil {
+		return 0, err
+	}
+	if !written {
+		return 0, fmt.Errorf("%s is missing its required %q parameter", c.typ, paramName(c.typ, i))
+	}
+	return value, nil
+}
+
 // evalPart evaluates expression n of p; an error names the controller, the
 // parameter and the text.
 func (c *ResolvedController) evalPart(p *resolvedParam, n int, ctx *evaluator.Context) (evaluator.Value, error) {
 	part := p.parts[n]
 	v, err := part.expr.eval(ctx)
 	if err != nil {
-		return v, fmt.Errorf("%s %s %q: %w", c.ctrl.Type, p.name, part.raw, err)
+		return v, fmt.Errorf("%s %s %q: %w", c.typ, paramName(c.typ, int(p.index)), part.raw, err)
 	}
 	return v, nil
 }
@@ -355,7 +516,7 @@ func Refusal(ctrl cns.Controller, memo *evaluator.ParseMemo) error {
 	}
 	var c ResolvedController
 	resolve(spec, ctrl, false, memo.Parse, &c)
-	return refusalOf(spec, &c, memo)
+	return refusalOf(spec, &c, ctrl, memo)
 }
 
 // Refusal is the refusal of the first controller of the state whose
@@ -367,20 +528,20 @@ func (s CompiledState) Refusal(memo *evaluator.ParseMemo) (int, error) {
 		if c.resolved == nil {
 			continue
 		}
-		if err := refusalOf(controllerSpecs[c.lowerType], c.resolved, memo); err != nil {
+		if err := refusalOf(controllerSpecs[c.lowerType], c.resolved, c.ctrl, memo); err != nil {
 			return i, err
 		}
 	}
 	return 0, nil
 }
 
-func refusalOf(spec ControllerSpec, c *ResolvedController, memo *evaluator.ParseMemo) error {
+func refusalOf(spec ControllerSpec, c *ResolvedController, ctrl cns.Controller, memo *evaluator.ParseMemo) error {
 	if spec.VarAssign {
-		if err := assignRefusal(c.assign, memo); err != nil {
+		if err := assignRefusal(*c.assign, memo); err != nil {
 			return err
 		}
 	}
-	return paramsRefusal(spec, c, memo)
+	return paramsRefusal(spec, c, ctrl, memo)
 }
 
 func assignRefusal(a resolvedAssign, memo *evaluator.ParseMemo) error {
@@ -409,10 +570,10 @@ func assignRefusal(a resolvedAssign, memo *evaluator.ParseMemo) error {
 	return nil
 }
 
-func paramsRefusal(spec ControllerSpec, c *ResolvedController, memo *evaluator.ParseMemo) error {
+func paramsRefusal(spec ControllerSpec, c *ResolvedController, ctrl cns.Controller, memo *evaluator.ParseMemo) error {
 	oneOfRead := false
 	for i, p := range spec.Params {
-		param := &c.params[i]
+		param := c.param(i)
 		if slices.Contains(spec.OneOf, p.Name) {
 			// Only the first of the alternatives written is read.
 			if oneOfRead {
@@ -421,7 +582,7 @@ func paramsRefusal(spec ControllerSpec, c *ResolvedController, memo *evaluator.P
 			oneOfRead = param.present
 		}
 		if !param.present {
-			if p.Required {
+			if p.Required && !readUnlessWritten(p, ctrl) {
 				return fmt.Errorf("%s not specified", p.Name)
 			}
 			continue
@@ -429,10 +590,15 @@ func paramsRefusal(spec ControllerSpec, c *ResolvedController, memo *evaluator.P
 		if strings.TrimSpace(param.raw) == "" {
 			return fmt.Errorf("%s: Empty expression", p.Name)
 		}
-		if listCommas(param.raw) >= p.Args {
+		if p.Mode == ReadPrefixed && strings.Contains(param.raw, `"`) {
+			// The dynamic prefix form (anim = "F", 40) or a string expression:
+			// not checked.
+			continue
+		}
+		if listCommas(param.raw) >= p.Args || (len(param.parts) > 1 && param.parts[0].raw == "") {
 			return fmt.Errorf("%s %q: Invalid data: ,", p.Name, param.raw)
 		}
-		for _, part := range param.parts[:param.n] {
+		for _, part := range param.parts {
 			if err := memo.Refusal(part.raw); err != nil {
 				return fmt.Errorf("%s %q: %w", p.Name, part.raw, err)
 			}
@@ -483,7 +649,7 @@ func ParameterExpressions(ctrl cns.Controller) ([]string, bool) {
 	resolve(spec, ctrl, false, func(string) (*evaluator.Expression, error) { return nil, nil }, &c)
 	var exprs []string
 	for i := range c.params {
-		for _, part := range c.params[i].parts[:c.params[i].n] {
+		for _, part := range c.params[i].parts {
 			exprs = append(exprs, part.raw)
 		}
 	}

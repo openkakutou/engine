@@ -20,8 +20,8 @@ func init() {
 			return nil
 		})
 	}
-	RegisterController("SprPriority", applySprPriority)
-	RegisterController("Width", applyWidth)
+	registerResolved("SprPriority", applySprPriority)
+	registerResolved("Width", applyWidth)
 	RegisterController("FallEnvShake", applyFallEnvShake)
 	RegisterController("ScreenBound", applyScreenBound)
 }
@@ -47,8 +47,8 @@ func controllerEvent(typ string, ctrl cns.Controller, ctx *evaluator.Context) ev
 }
 
 // applySprPriority is sprPriority.Run: value (0) is the draw priority.
-func applySprPriority(ctrl cns.Controller, ctx *evaluator.Context) error {
-	v, _, err := evalOptional(ctrl, "value", ctx)
+func applySprPriority(c *ResolvedController, ctx *evaluator.Context) error {
+	v, _, err := c.evalParam(sprPriorityValue, ctx)
 	if err != nil {
 		return err
 	}
@@ -64,24 +64,20 @@ func applySprPriority(ctrl cns.Controller, ctx *evaluator.Context) error {
 // the player half of value); redirectid is not read, so the controller acts
 // on its own fighter, where redirscale (the ratio of the two base local
 // scales) is 1. Upgrade with the push and with redirectid.
-func applyWidth(ctrl cns.Controller, ctx *evaluator.Context) error {
-	key := "edge"
-	_, hasEdge := ctrl.Parameters["edge"]
-	_, hasPlayer := ctrl.Parameters["player"]
-	if !hasEdge && !hasPlayer {
-		key = "value"
+func applyWidth(c *ResolvedController, ctx *evaluator.Context) error {
+	// The compiler reads value only when neither edge nor player is written
+	// (the table's ReadUnless), so one of the two is present or none.
+	p := c.param(widthEdge)
+	if !p.present {
+		p = c.param(widthValue)
 	}
-	raw, ok := ctrl.Parameters[key]
-	if !ok || strings.TrimSpace(raw) == "" {
+	if !p.present {
 		return nil
 	}
 	// width.Run: the second value is 0 when only one is given.
 	var edge [2]float64
-	for i, part := range evaluator.SplitList(raw) {
-		if i > 1 {
-			break
-		}
-		v, err := evalPart(ctrl, key, part, ctx)
+	for i := range p.parts {
+		v, err := c.evalPart(p, i, ctx)
 		if err != nil {
 			return err
 		}

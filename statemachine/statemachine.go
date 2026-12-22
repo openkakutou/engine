@@ -269,7 +269,7 @@ func init() {
 	registerResolved("ParentVarSet", applyParentVarAssign("ParentVarSet", false))
 	registerResolved("ParentVarAdd", applyParentVarAssign("ParentVarAdd", true))
 	registerResolved("VarRangeSet", applyVarRangeSet)
-	RegisterController(ControllerTypePowerAdd, applyPowerAdd)
+	registerResolved(ControllerTypePowerAdd, applyPowerAdd)
 	RegisterController(ControllerTypePlaySnd, applyPlaySnd)
 	RegisterController("MapSet", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return applyMapSet(ctrl, ctx, false)
@@ -418,7 +418,7 @@ func IsSupportedController(controllerType string) bool {
 // it has no handler here because the root package's Tick acts on it.
 func ApplyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(int) bool) (bool, error) {
 	if isStateChange(ctrl.Type) {
-		return true, applyChangeState(ctrl, ctx, exists)
+		return true, applyChangeStateText(ctrl, ctx, exists)
 	}
 	working := &handlerCtx
 	*working = *ctx
@@ -453,7 +453,7 @@ var appliedBuf []int
 // applyController is ApplyController on ctx itself; ctx must be handlerCtx.
 func applyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(int) bool) (bool, error) {
 	if isStateChange(ctrl.Type) {
-		return true, applyChangeState(ctrl, ctx, exists)
+		return true, applyChangeStateText(ctrl, ctx, exists)
 	}
 	t := lowerType(ctrl.Type)
 	handler, ok := controllerHandlers[t]
@@ -515,19 +515,19 @@ func TurnToP2(ctx *evaluator.Context) {
 	ctx.Facing = ctx.Facing.Opposite()
 }
 
-func applyChangeState(ctrl cns.Controller, ctx *evaluator.Context, exists func(int) bool) error {
+func applyChangeState(c *ResolvedController, ctx *evaluator.Context, exists func(int) bool) error {
 	// SelfState goes back to the fighter's own states and animations from a
 	// custom state (bytecode.go selfState).
-	if strings.EqualFold(ctrl.Type, "SelfState") {
+	if strings.EqualFold(c.typ, "SelfState") {
 		ctx.InOpponentStates, ctx.AnimFromOpponent = false, false
 	}
-	raw, ok := ctrl.Parameters["value"]
-	if !ok {
+	value := c.param(changeStateValue)
+	if !value.present {
 		return fmt.Errorf(`ChangeState is missing its required "value" parameter`)
 	}
-	v, err := evaluator.EvaluateMut(raw, ctx)
+	v, err := value.parts[0].expr.eval(ctx)
 	if err != nil {
-		return fmt.Errorf("ChangeState value %q: %w", raw, err)
+		return fmt.Errorf("ChangeState value %q: %w", value.raw, err)
 	}
 	target := v.Int()
 	// A negative target warns and goes to state 0 (stateChange1, Max(0, no),
@@ -546,7 +546,7 @@ func applyChangeState(ctrl cns.Controller, ctx *evaluator.Context, exists func(i
 	// Ikemen GO changeStateEx (char.go:6976-6983): an "anim" other than -1
 	// restarts that animation and a non-negative "ctrl" sets the control,
 	// both before the new state's header runs.
-	anim, hasAnim, err := evalOptional(ctrl, "anim", ctx)
+	anim, hasAnim, err := evalAnim(c, ctx)
 	if err != nil {
 		return err
 	}
@@ -558,7 +558,7 @@ func applyChangeState(ctrl cns.Controller, ctx *evaluator.Context, exists func(i
 		ctx.AnimElapsed = 0
 		ctx.AnimElem, ctx.AnimElemTime = 0, 0
 	}
-	ctrlValue, hasCtrl, err := evalOptional(ctrl, "ctrl", ctx)
+	ctrlValue, hasCtrl, err := c.evalParam(changeStateCtrl, ctx)
 	if err != nil {
 		return err
 	}
@@ -574,6 +574,29 @@ func applyChangeState(ctrl cns.Controller, ctx *evaluator.Context, exists func(i
 	// (char.go:6896-6903).
 	ctx.Persistent = [evaluator.MaxPersistent]int32{}
 	return nil
+}
+
+// evalAnim evaluates the anim of a ChangeState. A fight fx or sound prefix
+// (anim = F100) names an animation of a file the engine does not load: the
+// run fails, as it did when the whole text was evaluated.
+func evalAnim(c *ResolvedController, ctx *evaluator.Context) (float64, bool, error) {
+	p := c.param(changeStateAnim)
+	if p.present && p.prefix != 0 {
+		return 0, false, fmt.Errorf("%s anim %q: the fight fx and sound prefixes are not supported", c.typ, p.raw)
+	}
+	return c.evalParam(changeStateAnim, ctx)
+}
+
+// applyChangeStateText is applyChangeState for a controller handed in as
+// text: a .zss statement, a caller's own.
+func applyChangeStateText(ctrl cns.Controller, ctx *evaluator.Context, exists func(int) bool) error {
+	spec := controllerSpecs["changestate"]
+	if ctx.ZSS {
+		resolve(spec, ctrl, true, zssTextParse, &textResolved)
+	} else {
+		resolve(spec, ctrl, false, textParse, &textResolved)
+	}
+	return applyChangeState(&textResolved, ctx, exists)
 }
 
 // varSetForm is one "var(N) = expr"-style VarSet parameter.
@@ -812,14 +835,14 @@ func applyVarRangeSet(c *ResolvedController, ctx *evaluator.Context) error {
 // parameter (an evaluated MUGEN trigger expression, positive or negative)
 // is added to ctx.Power, then the result is clamped to [0, the fighter's
 // PowerMax], as Ikemen GO's setPower does (char.go:9019-9029).
-func applyPowerAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
-	raw, ok := ctrl.Parameters["value"]
-	if !ok {
+func applyPowerAdd(c *ResolvedController, ctx *evaluator.Context) error {
+	p := c.param(valueParamValue)
+	if !p.present {
 		return fmt.Errorf(`PowerAdd is missing its required "value" parameter`)
 	}
-	v, err := evaluator.EvaluateMut(raw, ctx)
+	v, err := c.evalPart(p, 0, ctx)
 	if err != nil {
-		return fmt.Errorf("PowerAdd value %q: %w", raw, err)
+		return err
 	}
 
 	ctx.Power = min(max(ctx.Power+v.Int(), 0), ctx.PowerMax())

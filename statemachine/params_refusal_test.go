@@ -75,6 +75,7 @@ var refusalCases = []refusalCase{
 	{"varrandom unknown trigger in range", "VarRandom", map[string]string{"v": "1", "range": "Foo(1)"}, "not a trigger of Ikemen GO"},
 	{"varrandom three expressions in range", "VarRandom", map[string]string{"v": "1", "range": "1, 2, 3"}, "Invalid data: ,"},
 	{"varrandom comma ends two expressions in range", "VarRandom", map[string]string{"v": "1", "range": "1, 2,"}, "Invalid data: ,"},
+	{"varrandom comma first in range", "VarRandom", map[string]string{"v": "1", "range": ",5"}, "Invalid data: ,"},
 	{"varrandom unknown trigger in redirectid", "VarRandom", map[string]string{"v": "1", "redirectid": "Foo(1)"}, "not a trigger of Ikemen GO"},
 	{"varrandom v", "VarRandom", map[string]string{"v": "1"}, ""},
 	{"varrandom range of one", "VarRandom", map[string]string{"v": "1", "range": "5"}, ""},
@@ -96,7 +97,7 @@ var refusalCases = []refusalCase{
 	{"varrangeset value and fvalue", "VarRangeSet", map[string]string{"value": "1", "fvalue": "2.5"}, ""},
 	{"varrangeset fvalue is not read beside value", "VarRangeSet", map[string]string{"value": "1", "fvalue": "Foo(1)"}, ""},
 	// A controller type that is not read through the table refuses nothing.
-	{"another controller", "VelSet", map[string]string{"x": "Foo(1)"}, ""},
+	{"another controller", "HitVelSet", map[string]string{"x": "Foo(1)"}, ""},
 }
 
 func TestRefusal_ParametersIkemenGoRefuses_AreRefusedWithItsWording(t *testing.T) {

@@ -84,3 +84,43 @@ func TestLoadFighterProgramUnrefused_VarSetNamingNoVariable_LoadsTheCharacter(t 
 		t.Errorf("LoadFighterProgramUnrefused refused: %v", err)
 	}
 }
+
+func TestLoadFighterProgram_ChangeStateParameterIkemenRejects_RefusesTheCharacterNamingIt(t *testing.T) {
+	for name, params := range map[string]string{
+		"ChangeState without a value": "ctrl = 1\n",
+		"ChangeState blank anim":      "value = 0\nanim =\n",
+		"ChangeState two values":      "value = 1, 2\n",
+		"SelfState unknown in ctrl":   "value = 0\nctrl = Rand(1,100)\n",
+		"LifeAdd without a value":     "kill = 1\n",
+		"VelSet unknown in x":         "x = Foo(1)\n",
+		"PowerSet without a value":    "redirectid = 1\n",
+		"Width without a value":       "redirectid = 1\n",
+		"Width three expressions":     "edge = 1, 2, 3\n",
+		"Width a comma first":         "edge = ,5\n",
+	} {
+		typ := strings.Fields(name)[0]
+		err := loadProgramOf(t, "bad", "bad_st.cns", stateWithController(typ, params))
+		if err == nil || !strings.Contains(err.Error(), "Ikemen GO refuses this character: state 100 controller 0 ("+typ+")") {
+			t.Errorf("%s: LoadFighterProgram returned %v, want the refusal naming state 100 and %s", name, err, typ)
+		}
+	}
+}
+
+func TestLoadFighterProgram_ChangeStateAndSimpleControllersIkemenPlays_LoadTheCharacter(t *testing.T) {
+	for name, content := range map[string]string{
+		"ChangeState with a prefix":         stateWithController("ChangeState", "value = 0\nanim = F100\n"),
+		"ChangeState with a dynamic prefix": stateWithController("ChangeState", "value = 0\nanim = \"F\", 100\n"),
+		"ChangeState blank ctrl":            stateWithController("ChangeState", "value = 0\nctrl =\n"),
+		"VelSet with nothing":               stateWithController("VelSet", ""),
+		"VelSet blank x":                    stateWithController("VelSet", "x =\n"),
+		"Turn with an unread value":         stateWithController("Turn", "value = Foo(1)\n"),
+		"Width edge beside a bad value":     stateWithController("Width", "edge = 1\nvalue = Foo(1)\n"),
+		"Width blank edge":                  stateWithController("Width", "edge =\n"),
+		"SprPriority with nothing":          stateWithController("SprPriority", ""),
+		"LifeAdd with a blank kill":         stateWithController("LifeAdd", "value = 1\nkill =\n"),
+	} {
+		if err := loadProgramOf(t, "ok", "ok_st.cns", content); err != nil {
+			t.Errorf("%s: LoadFighterProgram refused: %v", name, err)
+		}
+	}
+}

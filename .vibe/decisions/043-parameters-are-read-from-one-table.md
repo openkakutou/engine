@@ -39,3 +39,28 @@ Step 2 of backlog item 111, first slice: the variable controllers (`VarSet`, `Va
 **Not changed, seen:** `VarSet` with `value` and `var(1)` (the nightly plays it): Ikemen GO reads `value` as the old form without a variable, warns, and sets nothing; the engine sets `var(1)`. `RootVarSet` and `RootVarAdd` have no handler here.
 
 **Rejected alternatives:** changing `ControllerHandler` to take a resolved controller (breaks outside handlers); resolving in `zssexec` too (its expressions are parsed short-circuit and a blank value is read, it needs its own pass: step 3); refusing every expression this engine fails to parse (decision 040).
+
+## Second slice: ChangeState, SelfState and the simple controllers
+
+Moved: `ChangeState`, `SelfState`, `VelSet`, `VelAdd`, `VelMul`, `PosSet`, `PosAdd`, `LifeAdd`, `LifeSet`, `PowerAdd`, `PowerSet`, `CtrlSet`, `Turn`, `Gravity`, `Width`, `SprPriority`. 22 controller types read through the table.
+
+**Ikemen GO** (compiler_functions.go @ 54d4148a): `changeStateSub` reads `redirectid`, `value` (mandatory), `ctrl`, `continue`, `readplayerid` with `paramValue` and `anim` with `paramPrefixValue`; `posSetSub` reads `x`, `y`, `z` and the Vel/Pos controllers add `redirectid`; `lifeAdd` reads `redirectid`, `absolute`, `kill`, `value` (mandatory); `lifeSet`, `powerAdd`, `powerSet`, `ctrlSet` read `redirectid` and `value` (mandatory); `turn` and `gravity` read only `redirectid`; `sprPriority` reads `redirectid`, `layerno`, `value`, none mandatory; `width` reads `redirectid`, then `edge` and `player` with `stateParam` (a blank value ignored, two expressions), and `value` (two expressions, mandatory) only when neither `edge` nor `player` is written.
+
+**The table gains two things.** `ReadPrefixed` (paramPrefixValue): a prefix `F`, `S` or `M` is taken off by the function the `PlaySnd` value uses (`playSndPrefix`, getDataPrefix), the rest is the one expression, a blank value is read and refused. `ParamSpec.ReadUnless` (`Width`'s `value`): not read when a named parameter is written, blank or not.
+
+**Handlers.** All moved to `ResolvedHandler`s except `ChangeState` and `SelfState`, which `Compile` resolves for the state-change case (`compiledController.apply`) and `ApplyController` resolves from text (`applyChangeStateText`); `applyChangeState` reads the resolved form, `exists` stays a parameter. A `ChangeState` of a match no longer parses or looks up `value`, `ctrl` or `anim`. `anim = F100` (a fight fx or sound prefix) failed the tick before, evaluating the whole text; it still fails it, naming the prefix. The engine's `Width` reads `edge`, else `value`, as before; `player` is read by the table and not applied.
+
+**Nightly** (97 variants of this slice, `spec2.txt`, `results-b.txt`, `results-c.txt`, one more in `results-d.txt`; each is the controller added to a Kung Fu Man, run once in one container). Every case is also a row of `statemachine/params_refusal_moved_test.go`.
+- Refused, Ikemen GO's message in brackets:
+  - no `value` or a blank one for ChangeState, SelfState, LifeAdd, LifeSet, PowerAdd, PowerSet, CtrlSet, Width without `edge` and `player` ("value not specified"); PowerSet's mandatory `value` is refused though the engine, running it, did nothing without one;
+  - a blank `anim` ("anim: Empty expression"); `anim = F Foo(1)` ("Invalid data: foo"); `anim = 1, 2` ("Invalid data: ,");
+  - an unknown trigger name in any parameter Ikemen GO reads: `redirectid`, `value`, `ctrl`, `anim`, `continue`, `readplayerid` (ChangeState, SelfState); `x`, `y`, `z` (the five position and velocity controllers, each run); `absolute`, `kill`; `edge`, `player`, `value` of Width; `layerno`, `value` of SprPriority; `redirectid` of Turn, Gravity, Width;
+  - a comma after the last expression: `value = 1, 2`, `value = 3,`, `x = 1, 2`, `edge = 1, 2, 3`, `value = 1, 2, 3` of Width, `value = 1, 2` of SprPriority and LifeAdd; and an empty first expression (`edge = ,5`, `edge = 1,,2`, `range = ,5` of VarRandom: "Invalid data: ,").
+- Played, so accepted: a controller with none of its optional parameters (VelSet, SprPriority); a blank `x`, `ctrl`, `redirectid`, `kill`, `edge`, `SprPriority value`; `anim = F100`, `S100`, `F 40+1`, `5000+1`; the dynamic prefix `anim = "F", 100`; `edge = 1,`; Width with `value = 1` (one expression), `edge` or `player` alone; `Width edge = 1` beside `value = Foo(1)` (not read); `Turn value = Foo(1)` and `Gravity x = Foo(1)` (parameters they do not read); `continue = 1`, `readplayerid = 1`.
+- Not refused though Ikemen GO refuses: `anim = F` alone ("Invalid data: f": a bare unknown name, which `IkemenRefusal` does not flag), and `anim` holding a string (`"F", 100` played; the other string forms are not checked).
+
+**Collection scan.** The same 620 `.def` files, before and after this slice: 602 load, 17 not characters, 1 refused (Akiha_TL), no difference. No character is newly refused, so there is nothing to run in the nightly on that side.
+
+**Changes outside the handlers.** `tick_controllers_test.go`'s allocation helper builds its first program through `WithStates`, as a loader does (a literal program compiles its states at every run, which the test then counted). A resolved controller keeps only the parameters it writes (a bitmask and a short list), which brought the heap kept by venom_ggxx from +11 MB to +3 MB over the previous commit (Ronald +1, Ramlethal-Valentine-EX +1).
+
+**What is left in the table's order:** `PlaySnd`, `ChangeAnim`, `StateTypeSet`, `HitBy`, `NotHitBy` (keyword and prefixed parameters), then `Explod`, `ModifyExplod`, `Helper`, `Projectile`, `HitDef`, `HitOverride`, `Pause`, `SuperPause` (the loose mode), `ReversalDef`, and the `.zss` side.

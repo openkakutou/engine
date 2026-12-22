@@ -7,7 +7,7 @@ import (
 
 func init() {
 	registerResolved("VarRandom", applyVarRandom)
-	RegisterController("PowerSet", applyPowerSet)
+	registerResolved("PowerSet", applyPowerSet)
 	RegisterController("AttackMulSet", applyAttackMulSet)
 	RegisterController("MoveHitReset", applyMoveHitReset)
 	RegisterController("HitAdd", applyHitAdd)
@@ -27,14 +27,19 @@ func applyVarRandom(c *ResolvedController, ctx *evaluator.Context) error {
 	rng := c.param(varRandomRange)
 	if rng.present {
 		var bounds [2]int32
-		for i := 0; i < rng.n; i++ {
+		evaluated := 0
+		for i := range rng.parts {
+			if rng.parts[i].raw == "" {
+				break
+			}
 			b, err := c.evalPart(rng, i, ctx)
 			if err != nil {
 				return err
 			}
 			bounds[i] = int32(b.Int())
+			evaluated++
 		}
-		switch rng.n {
+		switch evaluated {
 		case 1:
 			hi = bounds[0]
 		case 2:
@@ -50,8 +55,8 @@ func applyVarRandom(c *ResolvedController, ctx *evaluator.Context) error {
 
 // applyPowerSet is powerSet.Run: the power is value, kept within 0 and the
 // fighter's maximum.
-func applyPowerSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	v, ok, err := evalOptional(ctrl, "value", ctx)
+func applyPowerSet(c *ResolvedController, ctx *evaluator.Context) error {
+	v, ok, err := c.evalParam(valueParamValue, ctx)
 	if err != nil || !ok {
 		return err
 	}

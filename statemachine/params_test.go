@@ -28,6 +28,14 @@ func TestParamTable_Indices_AreTheOnesTheHandlersRead(t *testing.T) {
 		{"varrangeset", varRangeSetRedirectID, "redirectid"}, {"varrangeset", varRangeSetFirst, "first"}, {"varrangeset", varRangeSetLast, "last"},
 		{"varrangeset", varRangeSetValue, "value"}, {"varrangeset", varRangeSetFValue, "fvalue"},
 		{"varset", varAssignRedirectID, "redirectid"},
+		{"changestate", changeStateValue, "value"}, {"changestate", changeStateCtrl, "ctrl"}, {"changestate", changeStateAnim, "anim"},
+		{"changestate", changeStateContinue, "continue"}, {"changestate", changeStateReadPlayerID, "readplayerid"},
+		{"selfstate", changeStateValue, "value"},
+		{"velset", posSetX, "x"}, {"posadd", posSetY, "y"},
+		{"lifeadd", lifeAddAbsolute, "absolute"}, {"lifeadd", lifeAddKill, "kill"}, {"lifeadd", lifeAddValue, "value"},
+		{"lifeset", valueParamValue, "value"}, {"poweradd", valueParamValue, "value"}, {"powerset", valueParamValue, "value"}, {"ctrlset", valueParamValue, "value"},
+		{"width", widthEdge, "edge"}, {"width", widthPlayer, "player"}, {"width", widthValue, "value"},
+		{"sprpriority", sprPriorityLayerNo, "layerno"}, {"sprpriority", sprPriorityValue, "value"},
 	} {
 		if got := controllerSpecs[c.typ].Params[c.index].Name; got != c.name {
 			t.Errorf("%s parameter %d = %q, want %q", c.typ, c.index, got, c.name)
@@ -52,7 +60,7 @@ func TestRunCompiled_VarSetParametersEditedAfterCompile_KeepTheResolvedOnes(t *t
 	}
 }
 
-func TestRunCompiled_VarFamily_GivesWhatApplyControllerGivesForTheSameText(t *testing.T) {
+func TestRunCompiled_MovedControllers_GiveWhatApplyControllerGivesForTheSameText(t *testing.T) {
 	for name, ctrl := range map[string]cns.Controller{
 		"VarSet var(N)":            ctrlOf("VarSet", map[string]string{"var(3)": "1 + 1"}),
 		"VarSet v and value":       ctrlOf("VarSet", map[string]string{"v": "4", "value": "7"}),
@@ -62,6 +70,23 @@ func TestRunCompiled_VarFamily_GivesWhatApplyControllerGivesForTheSameText(t *te
 		"VarRandom with one bound": ctrlOf("VarRandom", map[string]string{"v": "5", "range": "10"}),
 		"VarRangeSet":              ctrlOf("VarRangeSet", map[string]string{"first": "2", "last": "4", "value": "9"}),
 		"VarRangeSet fvalue":       ctrlOf("VarRangeSet", map[string]string{"fvalue": "2.5"}),
+		"VelSet":                   ctrlOf("VelSet", map[string]string{"x": "3", "y": "-2"}),
+		"VelAdd":                   ctrlOf("VelAdd", map[string]string{"x": "3"}),
+		"VelMul":                   ctrlOf("VelMul", map[string]string{"y": "2"}),
+		"PosSet":                   ctrlOf("PosSet", map[string]string{"x": "30", "y": "-5"}),
+		"PosAdd":                   ctrlOf("PosAdd", map[string]string{"x": "3"}),
+		"LifeAdd":                  ctrlOf("LifeAdd", map[string]string{"value": "-10", "kill": "0"}),
+		"LifeSet":                  ctrlOf("LifeSet", map[string]string{"value": "500"}),
+		"PowerAdd":                 ctrlOf("PowerAdd", map[string]string{"value": "40"}),
+		"PowerSet":                 ctrlOf("PowerSet", map[string]string{"value": "40"}),
+		"CtrlSet":                  ctrlOf("CtrlSet", map[string]string{"value": "1"}),
+		"Turn":                     ctrlOf("Turn", map[string]string{}),
+		"Gravity":                  ctrlOf("Gravity", map[string]string{}),
+		"Width value":              ctrlOf("Width", map[string]string{"value": "20, 10"}),
+		"Width edge":               ctrlOf("Width", map[string]string{"edge": "5, 6", "value": "20, 10"}),
+		"SprPriority":              ctrlOf("SprPriority", map[string]string{"value": "2"}),
+		"ChangeState":              ctrlOf("ChangeState", map[string]string{"value": "200", "ctrl": "1", "anim": "5"}),
+		"SelfState":                ctrlOf("SelfState", map[string]string{"value": "200"}),
 	} {
 		viaCompile, errCompile := runCompiledController(t, ctrl)
 		viaText := compiledTestContext()
@@ -72,6 +97,9 @@ func TestRunCompiled_VarFamily_GivesWhatApplyControllerGivesForTheSameText(t *te
 		}
 		if viaCompile.Vars != viaText.Vars || viaCompile.FVars != viaText.FVars {
 			t.Errorf("%s: compiled Vars/FVars differ from ApplyController's", name)
+		}
+		if viaCompile.FighterState != viaText.FighterState || viaCompile.Anim != viaText.Anim || viaCompile.WidthEdge != viaText.WidthEdge || viaCompile.SprPriority != viaText.SprPriority {
+			t.Errorf("%s: the compiled fighter differs from ApplyController's", name)
 		}
 	}
 }
@@ -136,7 +164,54 @@ func TestParameterExpressions_VarSet_ListsWhatIkemenGoCompiles(t *testing.T) {
 	if len(exprs) != 3 || exprs[0] != "3" || exprs[1] != "1+2" || exprs[2] != "5" {
 		t.Errorf("expressions = %q, want [3 1+2 5] (ignorehitpause is no expression)", exprs)
 	}
-	if _, moved := ParameterExpressions(cns.Controller{Type: "VelSet"}); moved {
-		t.Error("VelSet is not read through the table")
+	if _, moved := ParameterExpressions(cns.Controller{Type: "HitVelSet"}); moved {
+		t.Error("HitVelSet is not read through the table")
+	}
+}
+
+func TestRunCompiled_ChangeStateParametersEditedAfterCompile_KeepTheResolvedOnes(t *testing.T) {
+	ctrl := ctrlOf("ChangeState", map[string]string{"value": "200", "ctrl": "1"})
+	compiled := Compile(0, cns.StateDef{Number: 0, Controllers: []cns.Controller{ctrl}})
+	ctrl.Parameters["value"] = "300"
+	ctrl.Parameters["ctrl"] = "0"
+	ctx := compiledTestContext()
+
+	if _, err := RunCompiled(ctx, compiled, anyState, false); err != nil {
+		t.Fatal(err)
+	}
+
+	if ctx.StateNo != 200 || !ctx.Ctrl {
+		t.Errorf("StateNo, Ctrl = %d, %v, want 200, true: the parameters were read again", ctx.StateNo, ctx.Ctrl)
+	}
+}
+
+// Before the table, anim = F100 failed because the whole text was evaluated;
+// it still fails the tick, now for its prefix.
+func TestApplyController_ChangeStateAnimWithFightFxPrefix_FailsTheRun(t *testing.T) {
+	ctrl := ctrlOf("ChangeState", map[string]string{"value": "200", "anim": "F100"})
+
+	if _, err := ApplyController(ctrl, compiledTestContext(), anyState); err == nil {
+		t.Error("ChangeState anim = F100 ran")
+	}
+	if _, err := runCompiledController(t, ctrl); err == nil {
+		t.Error("the compiled ChangeState anim = F100 ran")
+	}
+}
+
+func TestApplyController_ChangeStateFromText_AllocatesNothingOnceWarm(t *testing.T) {
+	ctrl := ctrlOf("ChangeState", map[string]string{"value": "200", "ctrl": "1"})
+	ctx := compiledTestContext()
+	if _, err := ApplyController(ctrl, ctx, anyState); err != nil {
+		t.Fatal(err)
+	}
+
+	allocs := testing.AllocsPerRun(100, func() {
+		if _, err := ApplyController(ctrl, ctx, anyState); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	if allocs != 0 {
+		t.Errorf("allocations per ApplyController = %v, want 0", allocs)
 	}
 }
