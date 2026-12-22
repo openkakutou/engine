@@ -153,13 +153,13 @@ func TestLoadCommonFighterProgramFS_CommonFilesNotFound_AreReportedMissing(t *te
 	}
 }
 
-func TestLoadTagFighterProgramFS_MalformedCommonCmd_ReturnsAnErrorNamingTheFile(t *testing.T) {
+func TestLoadTagFighterProgramFS_UnreadableCommonCmd_ReturnsAnErrorNamingTheFile(t *testing.T) {
 	fsys := mapFSOf(t, referenceDir)
-	fsys["common.cmd"] = &fstest.MapFile{Data: []byte("[Command]\nname = \"x\"\ncommand = \n[Command\n")}
+	fsys["common.cmd"] = &fstest.MapFile{Mode: fs.ModeDir}
 	ch := loadChar(t, filepath.Join(referenceDir, kfmZssDef))
 	_, _, err := LoadTagFighterProgramFS(fsys, ch, kfmZssDef, ".")
 	if err == nil {
-		t.Fatal("LoadTagFighterProgramFS with a malformed common.cmd returned no error")
+		t.Fatal("LoadTagFighterProgramFS with an unreadable common.cmd returned no error")
 	}
 	if !strings.Contains(err.Error(), "common.cmd") {
 		t.Errorf("error = %q, want it to name common.cmd", err)

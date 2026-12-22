@@ -13,6 +13,7 @@ import (
 	"sort"
 	"unsafe"
 
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2"
 	"github.com/openkakutou/engine/v2/evaluator"
 )
@@ -35,6 +36,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.Constants{}), reason: "a character's constants, read-only once loaded (Context.Consts, Opponent.Consts)"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Anims", reason: "the animation table of the program, shared and read-only"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "OpponentAnims", reason: "the animation table of the opponent's program, shared and read-only"},
+	{typ: reflect.TypeOf(cns.Controller{}), field: "TriggerLines", reason: "the lines of the file its Triggers were read from, never written during a match"},
 	{typ: reflect.TypeOf(engine.TickResult{}), field: "State", reason: "the runner's own State, already read"},
 	{typ: reflect.TypeOf(engine.TickResult{}), field: "Fighters", reason: "the runner's own Runtimes, already read"},
 	{typ: reflect.TypeOf(engine.TickResult{}), field: "Projectiles", reason: "the runtimes' own slices, already read"},

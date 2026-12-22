@@ -60,7 +60,7 @@ func TestLoadFighterProgram_MissingStcommonFile_IsIgnored(t *testing.T) {
 
 func TestLoadFighterProgram_UnparsableStateFile_ReturnsError(t *testing.T) {
 	dir := t.TempDir()
-	defPath := writeCharacter(t, dir, "bad", dupOwnCNS, "cns = bad.cns\nst = bad_st.cns", map[string]string{"bad_st.cns": "[Statedef abc]\n"})
+	defPath := writeCharacter(t, dir, "bad", dupOwnCNS, "cns = bad.cns\nst = bad_st.zss", map[string]string{"bad_st.zss": "[Statedef 1; type: S\n"})
 	ch, err := character.Load(defPath)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
