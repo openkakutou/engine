@@ -164,16 +164,13 @@ assert(transitionTick.data?.animations?.[1]?.animTime === 2, `transition tick: P
 // --- next tick: P1 is now actually in state 200, so its own HitDef
 // controller (trigger "Time = 0", true on the first tick spent in that
 // state) evaluates, landing on P2 (whose Clsn2 box overlaps P1's Clsn1 box
-// at the same position) and reducing P2's health from 20 to 0 -- a KO,
-// deciding round 1 for P1. ---
+// at the same position). P2 loses its health in its own next action, as in
+// Ikemen GO (decision 039), so nothing is decided yet. ---
 const hitTick = call(globalThis.OpenKakutouEngine.tick, { matchId, inputs: [{}, {}] });
 assert(hitTick.error === null, `hit tick reports no error (got: ${hitTick.error})`);
-assert(hitTick.data?.state?.fighters?.[1]?.health === 0, `P2 health drops to 0 (got: ${hitTick.data?.state?.fighters?.[1]?.health})`);
+assert(hitTick.data?.state?.fighters?.[1]?.health === 20, `hit tick: P2 still has its health (got: ${hitTick.data?.state?.fighters?.[1]?.health})`);
 assert(hitTick.data?.state?.fighters?.[0]?.power === 2000, `P1's PowerAdd controller raises its power to 2000 (got: ${hitTick.data?.state?.fighters?.[0]?.power})`);
-assert(hitTick.data?.round?.outcome === 1, `hit tick reports OutcomeKO (got: ${hitTick.data?.round?.outcome})`);
-assert(hitTick.data?.round?.winner === 0, `P1 (side 0) wins the round (got: ${hitTick.data?.round?.winner})`);
-assert(hitTick.data?.progress?.wins?.[0] === 1, "P1's round win is recorded in progress");
-assert(hitTick.data?.matchOver === false, "bestOf 3 is not decided after a single round win");
+assert(hitTick.data?.round?.outcome === 0, `hit tick reports OutcomeNone (got: ${hitTick.data?.round?.outcome})`);
 assert(hitTick.data?.animations?.[0]?.animNo === 200, `hit tick: P1 stays in animNo 200, no further transition (got: ${hitTick.data?.animations?.[0]?.animNo})`);
 assert(hitTick.data?.animations?.[0]?.animTime === 2, `hit tick: P1's animTime advances to 2 within animNo 200 (got: ${hitTick.data?.animations?.[0]?.animTime})`);
 assert(JSON.stringify(hitTick.data?.sounds?.[0]) === JSON.stringify([{ group: 1, sample: 3, common: false, channel: -1, lowPriority: false }]), `hit tick: P1's PlaySnd controller triggers group 1 sample 3 (got: ${JSON.stringify(hitTick.data?.sounds?.[0])})`);
@@ -181,6 +178,15 @@ assert(Array.isArray(hitTick.data?.sounds?.[1]) && hitTick.data.sounds[1].length
 
 assert(JSON.stringify(hitTick.data?.unsupported?.[0]) === JSON.stringify(["displaytoclipboard"]), `hit tick: P1's DisplayToClipboard is reported as unsupported (got: ${JSON.stringify(hitTick.data?.unsupported?.[0])})`);
 assert(Array.isArray(hitTick.data?.unsupported?.[1]) && hitTick.data.unsupported[1].length === 0, `hit tick: P2 has an empty unsupported array (got: ${JSON.stringify(hitTick.data?.unsupported?.[1])})`);
+
+// --- next tick: P2's health goes from 20 to 0 -- a KO, deciding round 1 for P1. ---
+const koTick = call(globalThis.OpenKakutouEngine.tick, { matchId, inputs: [{}, {}] });
+assert(koTick.error === null, `KO tick reports no error (got: ${koTick.error})`);
+assert(koTick.data?.state?.fighters?.[1]?.health === 0, `KO tick: P2's health drops to 0 (got: ${koTick.data?.state?.fighters?.[1]?.health})`);
+assert(koTick.data?.round?.outcome === 1, `KO tick reports OutcomeKO (got: ${koTick.data?.round?.outcome})`);
+assert(koTick.data?.round?.winner === 0, `P1 (side 0) wins the round (got: ${koTick.data?.round?.winner})`);
+assert(koTick.data?.progress?.wins?.[0] === 1, "P1's round win is recorded in progress");
+assert(koTick.data?.matchOver === false, "bestOf 3 is not decided after a single round win");
 
 // --- ticks past the KO, as a host showing it before resetRound does: the
 // round's result is recorded once, so the wins stay at 1 and the match goes
@@ -216,6 +222,7 @@ assert(reset.data?.animations?.[0]?.animTime === 0, `resetRound restores P1's an
 // --- round 2: the same attack KOs P2 again; resetRound cleared the
 // recorded result, so this KO counts and decides the best-of-3. ---
 call(globalThis.OpenKakutouEngine.tick, { matchId, inputs: [{ buttons: { a: true } }, {}] });
+call(globalThis.OpenKakutouEngine.tick, { matchId, inputs: [{}, {}] });
 const secondKO = call(globalThis.OpenKakutouEngine.tick, { matchId, inputs: [{}, {}] });
 assert(secondKO.data?.round?.outcome === 1, `round 2: the attack KOs P2 (got outcome: ${secondKO.data?.round?.outcome})`);
 assert(secondKO.data?.progress?.wins?.[0] === 2, `round 2: P1's second KO is recorded (got: ${secondKO.data?.progress?.wins?.[0]})`);
