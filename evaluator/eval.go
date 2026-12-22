@@ -1108,13 +1108,13 @@ func evalOldTime(n oldTimeNode, ctx *Context) (Value, error) {
 		return v, err
 	}
 	t := projTime(ctx, n.kind, n.id)
-	res := t == 0
-	if n.hasSecond {
-		v, _, err := evalComparisonOrLogical(n.op, intValue(float64(t)), right)
-		if err != nil {
-			return Value{}, err
-		}
-		res = t >= 0 && v.Bool()
+	v, _, err := evalComparisonOrLogical(n.op, intValue(float64(t)), right)
+	if err != nil {
+		return Value{}, err
+	}
+	res := v.Bool()
+	if n.contacted {
+		res = res && t >= 0
 	}
 	if n.n == 0 {
 		res = !res

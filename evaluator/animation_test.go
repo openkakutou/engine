@@ -143,6 +143,11 @@ func TestEval_AnimElemEquals_TrueOnlyWhenTheElementTimeComparisonHolds(t *testin
 		{"AnimElem = 3, != 2", 4, true},
 		{"AnimElem = 3, 2", 5, true},
 		{"AnimElem = 3, -2", 1, true},
+		// The comma may be missing before an operator (evaluateComparison,
+		// compiler.go:1057-1139), as in the state 105 of Misc/Kung Fu Man.
+		{"AnimElem = 3 > 0", 3, false},
+		{"AnimElem = 3 > 0", 5, true},
+		{"AnimElem = 3 >= 2 && Anim = 200", 5, true},
 		// Parts of a larger trigger.
 		{"AnimElem = 3 && Anim = 200", 3, true},
 		{"AnimElem = 3, >= 2 && AnimElem = 1, > 4", 5, true},
@@ -306,6 +311,22 @@ func TestEval_AnimTime_NoAnimation_ReadsZero(t *testing.T) {
 	for _, ctx := range []Context{animCtx(t, 9999, 3), {Anim: 200, AnimElapsed: 3}} {
 		if got := mustEval(t, "AnimTime", ctx); got.Number != 0 {
 			t.Errorf("AnimTime with no animation = %v, want 0", got.Number)
+		}
+	}
+}
+
+// The comma-less second comparison is not a CNS-only form: evaluateComparison
+// (compiler.go:1057-1139) has no zssMode test, so a .zss script, which the
+// evaluator reads with short circuit on, takes it too.
+func TestEvalMutShortCircuit_AnimElemWithoutTheComma_IsTheSameTest(t *testing.T) {
+	for animTime, want := range map[int]bool{3: false, 5: true} {
+		ctx := animCtx(t, 200, animTime)
+		v, err := EvaluateMutShortCircuit("AnimElem = 3 > 0", &ctx)
+		if err != nil {
+			t.Fatalf("AnimElem = 3 > 0 at AnimTime %d: %v", animTime, err)
+		}
+		if v.Bool() != want {
+			t.Errorf("AnimElem = 3 > 0 at AnimTime %d = %v, want %v", animTime, v.Bool(), want)
 		}
 	}
 }

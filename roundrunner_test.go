@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -213,5 +214,49 @@ func TestRoundRunner_KOWin_IsPerfectOnlyWhenTheWinnerIsAtFullLife(t *testing.T) 
 		if got := r.Runtimes[0].Context.RoundEnd.Perfect; got != c.want {
 			t.Errorf("winner at %d life: RoundEnd.Perfect = %v, want %v", c.life, got, c.want)
 		}
+	}
+}
+
+// system.go:3470-3477: the winner, still in control and at rest in RoundState
+// 3, has its control taken on the first tick of RoundState 4.
+func TestRoundRunner_TheWinnerLosesItsControlOnTheFirstTickOfRoundState4(t *testing.T) {
+	// With an over.wintime of 1 the poses come on that same tick.
+	for _, overWinTime := range []int{20, 1} {
+		t.Run(fmt.Sprintf("over.wintime %d", overWinTime), func(t *testing.T) {
+			testWinnerLosesItsControl(t, overWinTime)
+		})
+	}
+}
+
+func testWinnerLosesItsControl(t *testing.T, overWinTime int) {
+	t.Helper()
+	r := kfmRunner(t, round.Timings{StartWaitTime: 5, CtrlTime: 5, OverWaitTime: 5, OverWinTime: overWinTime, OverTime: 5})
+	// Without a win pose, whose header would take the control too.
+	delete(r.Programs[0].States, 180)
+	cfg := TickConfig{Bounds: testBounds()}
+	step := func() {
+		t.Helper()
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for tick := 0; r.Clock.State() != 2; tick++ {
+		if tick > 600 {
+			t.Fatal("the fight never started")
+		}
+		step()
+	}
+	r.State.Fighters[1].Health, r.Runtimes[1].Context.Health = 0, 0
+	for r.Clock.State() != 3 {
+		step()
+	}
+	if !r.Runtimes[0].Context.Ctrl {
+		t.Fatal("the winner has no control in RoundState 3")
+	}
+	for r.Clock.State() != 4 {
+		step()
+	}
+	if r.Runtimes[0].Context.Ctrl {
+		t.Error("the winner keeps its control in RoundState 4")
 	}
 }

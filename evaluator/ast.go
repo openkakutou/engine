@@ -79,9 +79,9 @@ type assignNode struct {
 	value  node
 }
 
-// animElemNode is "AnimElem = n" or "AnimElem = n, op t": the AnimElemTime(n)
-// comparison Ikemen GO compiles it to. op is "=" when the source has no
-// comparison after the comma, and value is t, 0 when there is no comma.
+// animElemNode is "AnimElem = n" or "AnimElem = n[,] op t": the
+// AnimElemTime(n) comparison Ikemen GO compiles it to. op is "=" and value 0
+// when no second comparison follows (see oldSecondComparison for the comma).
 //
 // With interval set it is "AnimElem = n, = [lo, hi]" (or "!=", not set):
 // AnimElemTime(n) checked against integer bounds, op and value unused.
@@ -119,14 +119,15 @@ func (binaryNode) isNode()     {}
 // oldTimeNode is one of MUGEN's old comparison forms Ikemen GO compiles to a
 // time test (compiler.go:4318-4332, 5587-5650): "TimeMod = d, op v" is
 // Time % d op v; "ProjHit<id> = 1" is ProjHitTime(id) = 0, with ", op v"
-// ProjHitTime(id) op v and at least 0, and "= 0" negating either (likewise
+// ProjHitTime(id) op v and at least 0 (contacted; not without the comma,
+// compiler.go:5623, 5634-5648), and "= 0" negating either (likewise
 // ProjGuarded and ProjContact).
 type oldTimeNode struct {
 	kind      string // "timemod", "hit", "guarded" or "contact"
 	id, n     int
 	op        string
 	value     node
-	hasSecond bool
+	contacted bool
 }
 
 func (oldTimeNode) isNode() {}

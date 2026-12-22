@@ -318,6 +318,13 @@ func (r *TeamRunner) stepClock() error {
 		r.Clock.Hold()
 		event = round.EventNone
 	}
+	if r.Clock.TakesControl() {
+		for slot := range match.MaxPlayers {
+			if m.State.IsPresent(slot) {
+				m.Runtimes[slot].Context.Ctrl = false
+			}
+		}
+	}
 	switch event {
 	case round.EventFightStart:
 		return r.eachActive(func(slot int) error {

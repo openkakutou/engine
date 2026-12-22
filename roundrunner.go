@@ -69,7 +69,8 @@ func NewRoundRunner(programs [2]FighterProgram, starts [2]match.FighterState, ro
 }
 
 // Step plays one tick in Ikemen GO's order (stepRoundState before charUpdate,
-// system.go:2862 and 2935): the clock starts the fight, sends the fighters to
+// system.go:2862 and 2935): the clock starts the fight, takes control from
+// the fighters in RoundState 4, sends them to
 // their poses or ends the round, then the inputs wait while the clock says so
 // and Tick runs with the round's progress. The tick that ends the round is
 // still played. cfg's Tick and Round are set here, its
@@ -104,7 +105,13 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 func (r *RoundRunner) stepClock() error {
 	intro := IntroAsserted(&r.Runtimes[0]) || IntroAsserted(&r.Runtimes[1])
 	settled := Settled(&r.Runtimes[0]) && Settled(&r.Runtimes[1])
-	switch r.Clock.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled) {
+	event := r.Clock.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled)
+	if r.Clock.TakesControl() {
+		for i := range r.Runtimes {
+			r.Runtimes[i].Context.Ctrl = false
+		}
+	}
+	switch event {
 	case round.EventFightStart:
 		return StartFight(r.Programs, &r.State, &r.Runtimes)
 	case round.EventPoses:

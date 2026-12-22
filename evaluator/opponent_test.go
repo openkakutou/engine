@@ -443,6 +443,7 @@ func TestEval_SurveyTriggers(t *testing.T) {
 		"teammode = single": 1, "teammode != single": 0, "teammode = simul": 0, "teammode = Turns": 0,
 		"timemod = 2, 0": 1, "timemod = 4, 2": 1, "timemod = 4, 1": 0,
 		"projhit1000 = 1": 0, "projhit1000 = 1, = 2": 1, "projhit1000 = 1, > 5": 0, "projhit1000 = 0, > 5": 1,
+		"timemod = 4 > 1": 1, "projhit1000 = 1 > 1": 1, "projhit7 = 1 < 30": 1, "projhit7 = 1, < 30": 0,
 		"projhit7 = 1, >= 0": 0, "projhittime(1000)": 2, "projhittime(7)": -1, "numprojid(1000)": 2,
 		"parentdist x": 30, "parentdist y": 5, "rootdist x": -30, "screenpos x": 110, "screenpos y": 215,
 		"partner,life": 0,

@@ -258,3 +258,45 @@ func TestTick_AHelpersP1FacingTurnsTheHelper(t *testing.T) {
 		t.Errorf("facing: helper %v, player %v; want left, right", h.Facing, p.Facing)
 	}
 }
+
+// helperInit gives the helper control before its first state runs
+// (changeStateEx(st, pn, 0, 1)); the state's header then takes it away.
+func TestTick_AHelpersFirstStateHeaderSetsItsControl(t *testing.T) {
+	for ctrl, want := range map[string]bool{"0": false, "": true} {
+		prog := spawnerProgram(nil)
+		s := prog.States[1000]
+		s.Written = map[string]string{}
+		if ctrl != "" {
+			s.Written["ctrl"] = ctrl
+		}
+		prog.States[1000] = s
+		state, progs, rts := projMatch(t, prog, 900)
+		_, all := runProj(t, state, progs, rts, 1)
+		if got := all[0].Helpers[match.SideP1][0].Context.Ctrl; got != want {
+			t.Errorf("header ctrl %q: helper ctrl %v, want %v", ctrl, got, want)
+		}
+	}
+}
+
+// getTarget (char.go:8561-8586) is any char's: a helper that threw the
+// enemy moves it on with its own TargetState.
+func TestTick_AHelpersTargetStateMovesTheEnemyItHit(t *testing.T) {
+	prog := spawnerProgram(nil)
+	s := prog.States[1000]
+	s.MoveType = cns.MoveTypeAttack
+	s.Controllers = []cns.Controller{
+		ctrlWith("VelSet", "1", map[string]string{"x": "2"}),
+		ctrlWith("HitDef", "Time = 0", map[string]string{"attr": "S, NT", "hitflag": "MAF", "p2stateno": "850"}),
+		ctrlWith("TargetState", "NumTarget", map[string]string{"value": "851"}),
+	}
+	prog.States[1000] = s
+	for _, n := range []int{850, 851} {
+		prog.States[n] = cns.StateDef{Number: n, Type: cns.StateTypeAir, MoveType: "H", Physics: "N"}
+	}
+	state, progs, rts := projMatch(t, prog, 40)
+	_, all := runProj(t, state, progs, rts, 4)
+	c := all[3].Fighters[match.SideP2].Context
+	if c.StateNo != 851 || !c.InOpponentStates {
+		t.Errorf("enemy in state %d (opponent's %v), want 851 of the helper's player", c.StateNo, c.InOpponentStates)
+	}
+}

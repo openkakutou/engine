@@ -206,3 +206,44 @@ func TestClock_NoCallTimeNoHold(t *testing.T) {
 		t.Errorf("fight starts after %d ticks, want 61 (start.waittime + ctrl.time + 1)", n)
 	}
 }
+
+// system.go:3444, 3541-3543: past over.forcewintime (900, "Hardcoded in
+// Mugen") a fighter that never comes to rest no longer holds the round.
+func TestClock_AFighterNeverSettled_IsForcedToThePosesAfter900Ticks(t *testing.T) {
+	c := NewClock(DefaultTimings)
+	for c.State() != 2 {
+		c.Step(false, false, false)
+	}
+	ticks := 0
+	for c.Step(false, true, false) != EventPoses {
+		if ticks++; ticks > 2000 {
+			t.Fatal("no poses 2000 ticks after the decision")
+		}
+	}
+	if ticks != 900+DefaultTimings.OverWinTime-1 {
+		t.Errorf("poses after %d more ticks, want %d", ticks, 900+DefaultTimings.OverWinTime-1)
+	}
+}
+
+// system.go:3470-3477: the first tick of RoundState 4, and only it, takes
+// control from the fighters, once the wait for them at rest is over.
+func TestClock_TakesControlOnTheFirstTickOfRoundState4Only(t *testing.T) {
+	c := NewClock(plainTimings)
+	stepUntil(c, false, false, EventFightStart, 100)
+	for i := range 300 {
+		c.Step(false, true, false)
+		if c.TakesControl() {
+			t.Fatalf("control taken after %d decided ticks while a fighter is not settled", i+1)
+		}
+	}
+	c.Step(false, true, true)
+	if !c.TakesControl() || c.State() != 4 {
+		t.Fatalf("first settled tick: takes control %v, state %d, want true and 4", c.TakesControl(), c.State())
+	}
+	for i := range 100 {
+		c.Step(false, true, true)
+		if c.TakesControl() {
+			t.Fatalf("control taken again %d ticks later", i+1)
+		}
+	}
+}

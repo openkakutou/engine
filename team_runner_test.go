@@ -283,3 +283,20 @@ func TestTeamRunner_KnockOutTurnsTheRoundStateOnTheTickAfterTheLifeIsGone(t *tes
 		t.Errorf("tick after the KO: round state %d, want 3", got)
 	}
 }
+
+// system.go:3470-3477: every player's first char, a winner in control and
+// one on standby alike, loses control on the first tick of RoundState 4.
+func TestTeamRunner_RoundState4TakesControlFromEveryPresentMember(t *testing.T) {
+	r := tagRunner(t)
+	r.stepUntil(t, 200, func() bool { return r.Clock.State() == 2 })
+	for _, slot := range []int{1, 3} {
+		r.Match.State.Fighters[slot].Health = 0
+		r.Match.Runtimes[slot].Context.Health = 0
+	}
+	r.stepUntil(t, 300, func() bool { return r.Clock.State() == 4 })
+	for slot := 0; slot < match.MaxPlayers; slot++ {
+		if r.Match.State.IsPresent(slot) && r.Match.Runtimes[slot].Context.Ctrl {
+			t.Errorf("slot %d keeps its control in RoundState 4", slot)
+		}
+	}
+}

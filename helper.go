@@ -40,8 +40,9 @@ type helperTick struct {
 // leaves the player's Helpers snapshots for NumHelper and helper(id).
 // shortcut: helpers cannot be hit, pushed or screen-bound; a keyctrl
 // helper matches the player's commands with its own buffer, from its spawn.
-func tickHelpers(state *match.TeamState, rt *FighterRuntime, prog FighterProgram, opponent evaluator.Opponent, in input.TickInput, cfg TickConfig, screen [2]float64, round int, seed *int32) (helperTick, error) {
+func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot, p2 int, prog FighterProgram, opponent evaluator.Opponent, in input.TickInput, cfg TickConfig, screen [2]float64, round int, seed *int32) (helperTick, error) {
 	var out helperTick
+	rt := &runtimes[slot]
 	// A fresh list: the snapshot slice of the tick before belongs to it.
 	rt.Context.Helpers = helperSnapshots(nil, rt.Helpers)
 	out.warnings = spawnHelpers(rt, &rt.Context, 0, prog, opponent, out.warnings)
@@ -65,7 +66,8 @@ func tickHelpers(state *match.TeamState, rt *FighterRuntime, prog FighterProgram
 		if h.Context.KeyCtrl[0] {
 			helperIn = in
 		}
-		h.targetMove = opponent.MoveType
+		h.targetMove = runtimes[targetSlot(&h.FighterRuntime, p2)].Context.MoveType
+		h.Context.TargetSlot = h.targetSlot
 		res, err := tickFighter(fighterPrograms{prog, prog}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, cfg.Bounds, screen, round, *seed)
 		if err != nil {
 			return out, fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
@@ -76,6 +78,12 @@ func tickHelpers(state *match.TeamState, rt *FighterRuntime, prog FighterProgram
 			return out, fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 		}
 		bindHelper(rt, h)
+		// getTarget (char.go:8561-8586) is any char's, helpers included.
+		target := targetSlot(&h.FighterRuntime, p2)
+		if err := applyTargetOps(&h.Context, &runtimes[target].Context, prog, slot); err != nil {
+			return out, fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
+		}
+		state.Fighters[target] = runtimes[target].Context.FighterState
 		armHitDef(&h.FighterRuntime, res)
 		out.sounds = append(out.sounds, res.Sounds...)
 		out.warnings = append(out.warnings, res.Warnings...)
@@ -130,7 +138,7 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 			life = rt.Context.Health
 		}
 		fighter := match.FighterState{Side: rt.Context.Side, Position: pos, Facing: facing, Health: life, StateNo: s.StateNo}
-		hrt, err := prog.NewRuntime(fighter)
+		hrt, err := prog.newRuntime(fighter)
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("helper %d: %v", s.ID, err))
 			continue

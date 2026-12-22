@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- A character no longer flies away for ever after a back hop: the old-style triggers written without their comma, such as `AnimElem = 2 > 0`, are read as Ikemen GO reads them (`AnimElem = 2, > 0`); the same goes for `TimeMod`, `ProjHit`, `ProjGuarded` and `ProjContact`.
+- A helper's `Target` controllers (`TargetState`, `TargetLifeAdd`...) act on the enemy it hit, so a victim thrown by a helper no longer stays frozen, and a helper whose first state says `ctrl = 0` starts without control.
+- A round always ends: a fighter that never comes to rest holds the winner's pose for 900 ticks at most, as in Ikemen GO.
+- The winner keeps its win pose: every player loses its control as the round's last phase begins, as in Ikemen GO.
+
 ## [2.85.1] - 2026-12-22
 
 ### Fixed

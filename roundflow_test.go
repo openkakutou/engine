@@ -90,3 +90,26 @@ func TestPoseFighter_EntersThePoseOfAShakingFighterButNotOfOneInHitPause(t *test
 		})
 	}
 }
+
+// A fighter held in its opponent's custom state, as Dee Jay is in the state
+// 182 of its opponent, is taken to its own pose by the round's end: selfState
+// enters it with the fighter's own player number (selfState, char.go:7061-7069).
+func TestPoseFighter_AFighterInItsOpponentsStatesEntersItsOwnPose(t *testing.T) {
+	states := map[int]cns.StateDef{
+		0:   {Number: 0, Type: cns.StateTypeStanding, Ctrl: true},
+		180: {Number: 180, Type: cns.StateTypeStanding},
+	}
+	fs := match.FighterState{Side: match.SideP1, Health: 1000}
+	rt, err := NewFighterRuntime(fs, states)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.Context.InOpponentStates, rt.Context.AnimFromOpponent = true, true
+	result := round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP1}
+	if err := poseFighter(FighterProgram{States: states}, &rt, &fs, match.SideP1, result); err != nil {
+		t.Fatal(err)
+	}
+	if rt.Context.InOpponentStates || rt.Context.AnimFromOpponent {
+		t.Errorf("still in its opponent's states (%v) and animations (%v) in its own pose", rt.Context.InOpponentStates, rt.Context.AnimFromOpponent)
+	}
+}

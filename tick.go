@@ -402,6 +402,18 @@ func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) 
 // the Statedef header of whichever format defines it. It returns a
 // descriptive error if neither does.
 func (p FighterProgram) NewRuntime(fighter match.FighterState) (FighterRuntime, error) {
+	rt, err := p.newRuntime(fighter)
+	if err != nil {
+		return FighterRuntime{}, err
+	}
+	rt.Context.Ctrl = true // round start, as NewFighterRuntime
+	return rt, nil
+}
+
+// newRuntime is NewRuntime for any char, a helper too: it enters its first
+// state in control, which the state's header may take away (helperInit's
+// changeStateEx(st, pn, 0, 1), then the header's ctrl).
+func (p FighterProgram) newRuntime(fighter match.FighterState) (FighterRuntime, error) {
 	def, ok := p.stateHeader(fighter.StateNo)
 	if !ok {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: state %d not found in loaded character", fighter.StateNo)
@@ -410,10 +422,10 @@ func (p FighterProgram) NewRuntime(fighter match.FighterState) (FighterRuntime, 
 	ctx.IkemenChar = p.IkemenVersion[0] != 0 || p.IkemenVersion[1] != 0
 	ctx.Name, ctx.AuthorName = p.Name, p.Author
 	ctx.MugenVersion = [2]int{int(p.MugenVersion[0]), int(p.MugenVersion[1])}
+	ctx.Ctrl = true
 	if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
 	}
-	ctx.Ctrl = true // round start, as NewFighterRuntime
 	return FighterRuntime{Context: ctx}, nil
 }
 
@@ -757,7 +769,7 @@ func tickSlots(
 	var helpers [match.MaxPlayers]helperTick
 	for _, i := range live {
 		var err error
-		helpers[i], err = tickHelpers(&state, &runtimes[i], programs[i], seen[p2[i]], inputs[i], cfg, screen, state.Round, &state.RandSeed)
+		helpers[i], err = tickHelpers(&state, runtimes, i, p2[i], programs[i], seen[p2[i]], inputs[i], cfg, screen, state.Round, &state.RandSeed)
 		if err != nil {
 			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 		}

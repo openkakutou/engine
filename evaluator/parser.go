@@ -496,9 +496,21 @@ func (p *parser) peekOldEquality() bool {
 	return !p.shortCircuit && p.peekIsOp(">=", "<=", "!=")
 }
 
+// oldSecondComparison reports whether an old-style trigger has a second
+// comparison, and skips the comma before it. Ikemen GO makes that comma
+// optional before an operator: "AnimElem = 2 > 0" is "AnimElem = 2, > 0"
+// (evaluateComparison, compiler.go:1057-1139).
+func (p *parser) oldSecondComparison() bool {
+	if p.peek().kind == tokComma {
+		p.next()
+		return true
+	}
+	return p.peekIsOp("=", "!=", "<", ">", "<=", ">=")
+}
+
 // parseAnimElem parses what follows the AnimElem trigger: "= n" and an
-// optional ", op t" (Ikemen GO's old-style trigger, compiler.go:1296-1311 and
-// 4297-4318). The first comparison is "=" with a positive integer; after the
+// optional "[,] op t" (see oldSecondComparison; Ikemen GO's old-style trigger,
+// compiler.go:1296-1311 and 4297-4318). The first comparison is "=" with a positive integer; after the
 // comma the operator may be omitted, meaning "=".
 func (p *parser) parseAnimElem() (node, error) {
 	if !p.peekOldEquality() {
@@ -514,10 +526,9 @@ func (p *parser) parseAnimElem() (node, error) {
 		return nil, fmt.Errorf("evaluator: AnimElem must be greater than 0")
 	}
 	p.next()
-	if p.peek().kind != tokComma {
+	if !p.oldSecondComparison() {
 		return animElemNode{elem: elem, op: "=", value: numberNode{}}, nil
 	}
-	p.next()
 	op := "="
 	if p.peekIsOp("=", "!=", "<", ">", "<=", ">=") {
 		op = p.next().text
@@ -581,7 +592,7 @@ func (p *parser) skipToOldEquality() bool {
 	return false
 }
 
-// parseOldTime parses "= n" and an optional ", op value" after an old time
+// parseOldTime parses "= n" and an optional "[,] op value" after an old time
 // trigger (parseOldAnimElemStyle, then evaluateComparison).
 func (p *parser) parseOldTime(kind string, id int) (node, error) {
 	p.next() // "="
@@ -594,10 +605,10 @@ func (p *parser) parseOldTime(kind string, id int) (node, error) {
 		return nil, fmt.Errorf("evaluator: TimeMod must be greater than 0")
 	}
 	node := oldTimeNode{kind: kind, id: id, n: n, op: "=", value: numberNode{}}
-	if p.peek().kind != tokComma {
+	contacted := p.peek().kind == tokComma
+	if !p.oldSecondComparison() {
 		return node, nil
 	}
-	p.next()
 	if p.peekIsOp("=", "!=", "<", ">", "<=", ">=") {
 		node.op = p.next().text
 	}
@@ -605,7 +616,7 @@ func (p *parser) parseOldTime(kind string, id int) (node, error) {
 	if err != nil {
 		return nil, err
 	}
-	node.value, node.hasSecond = value, true
+	node.value, node.contacted = value, contacted
 	return node, nil
 }
 

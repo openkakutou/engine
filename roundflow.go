@@ -149,6 +149,7 @@ func (p FighterProgram) selfState(rt *FighterRuntime, number int) error {
 		return nil
 	}
 	c := &rt.Context
+	leaveCustomState(c)
 	c.PrevStateNo, c.StateNo = c.StateNo, number
 	_, err := enterState(c, def)
 	return err

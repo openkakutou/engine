@@ -33,12 +33,21 @@ type Clock struct {
 	// winPose counts down to the poses once RoundState 4 is reached.
 	winPose int
 	posed   bool
+	// settleWait counts down the ticks after the decision during which
+	// RoundState 4 still waits for the fighters to be at rest.
+	settleWait int
 }
+
+// forceWinTime is over.forcewintime: how long after the decision RoundState 4
+// waits for fighters at rest before the poses are forced (fightscreen.go:3309,
+// "Hardcoded in Mugen"; system.go:2526, 3444, 3541-3543).
+// shortcut: a fight.def's own over.forcewintime is not read.
+const forceWinTime = 900
 
 // NewClock starts a round's clock: intro = start.waittime + ctrl.time + 1
 // (system.go:2528).
 func NewClock(t Timings) *Clock {
-	return &Clock{t: t, intro: t.StartWaitTime + t.CtrlTime + 1, call: t.CallTime, winPose: t.OverWinTime}
+	return &Clock{t: t, intro: t.StartWaitTime + t.CtrlTime + 1, call: t.CallTime, winPose: t.OverWinTime, settleWait: forceWinTime}
 }
 
 // State is Ikemen GO's RoundState (system.go:1908-1923): 0 before the
@@ -94,7 +103,8 @@ const (
 // shortcut: the KO slow motion is not modelled.
 //
 // settled reports every fighter at rest (in control, idle and standing, or
-// knocked out): RoundState 4 waits for it (system.go:3441-3466).
+// knocked out): RoundState 4 waits for it (system.go:3441-3466), for
+// forceWinTime at most.
 func (c *Clock) Step(intro, decided, settled bool) Event {
 	switch {
 	case c.intro > c.t.CtrlTime:
@@ -116,8 +126,11 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 		return EventNone
 	}
 	c.intro--
-	if c.intro == -c.t.OverWaitTime-1 && !settled {
+	if c.intro == -c.t.OverWaitTime-1 && !settled && c.settleWait > 0 {
 		c.intro = -c.t.OverWaitTime
+	}
+	if c.settleWait > 0 {
+		c.settleWait--
 	}
 	if c.State() == 4 && !c.posed {
 		c.winPose--
@@ -130,6 +143,12 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 		return EventRoundOver
 	}
 	return EventNone
+}
+
+// TakesControl reports the first tick of RoundState 4, on which every player
+// loses its control (system.go:3470-3477).
+func (c *Clock) TakesControl() bool {
+	return c.intro == -c.t.OverWaitTime-1
 }
 
 // Hold takes back the tick the last Step counted, so that the round does not
