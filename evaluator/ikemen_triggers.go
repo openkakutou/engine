@@ -1,8 +1,10 @@
 package evaluator
 
-// ikemenTriggerNames are the names in Ikemen GO's triggerMap (compiler.go:208-492,
-// commit 54d4148a), redirections included: its compiler rejects any other
-// trigger name. Kept apart from IsKnownTrigger, which tells what this engine
+// ikemenTriggerNames are the trigger names Ikemen GO's expValue compiles
+// (commit 54d4148a): the names in its triggerMap (compiler.go:208-492),
+// redirections included, and the aliases its switch reads without them
+// (below the map's names); it rejects any other ("Invalid data",
+// compiler.go:5664). Kept apart from IsKnownTrigger, which tells what this engine
 // implements.
 var ikemenTriggerNames = map[string]bool{
 	"player":             true,
@@ -285,4 +287,14 @@ var ikemenTriggerNames = map[string]bool{
 	"xshear":             true,
 	"yangle":             true,
 	"zoomvar":            true,
+	// In expValue's switch only, not in triggerMap: compiler.go:4763 debugmode,
+	// :2554 drawpal, :2974 groundlevel, :5180 jugglepoints, :5477 and :5491
+	// stagebackedge and stagefrontedge (deprecated names), :4261 statetime.
+	"debugmode":      true,
+	"drawpal":        true,
+	"groundlevel":    true,
+	"jugglepoints":   true,
+	"stagebackedge":  true,
+	"stagefrontedge": true,
+	"statetime":      true,
 }

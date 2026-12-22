@@ -52,10 +52,18 @@ func parse(expr string, shortCircuit bool) (*Expression, error) {
 		return nil, err
 	}
 	if p.peek().kind != tokEOF {
-		return nil, fmt.Errorf("evaluator: unexpected token %q after expression %q", p.peek().text, expr)
+		return nil, leftoverTokenError{token: p.peek().text, expr: expr}
 	}
 
 	return &Expression{root: root, hasAssign: p.hasAssign}, nil
+}
+
+// leftoverTokenError is a token left after a whole expression: Ikemen GO's
+// fullExpression refuses it as "Invalid data" (compiler.go:6172-6181).
+type leftoverTokenError struct{ token, expr string }
+
+func (e leftoverTokenError) Error() string {
+	return fmt.Sprintf("evaluator: unexpected token %q after expression %q", e.token, e.expr)
 }
 
 type parser struct {
@@ -370,7 +378,9 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 			return componentNode{name: strings.ToLower(name), axis: axis[0]}, nil
 		}
 	}
-	if strings.EqualFold(name, "animelem") && p.peekIsOp("=", "!=", "<", ">", "<=", ">=") {
+	// Ikemen GO reads every AnimElem as the old-style trigger, skipping any
+	// token before the one ending in "=" (compiler.go:951-971, 4297).
+	if strings.EqualFold(name, "animelem") && (p.peekIsOp("=", "!=", "<", ">", "<=", ">=") || p.skipToOldEquality()) {
 		return p.parseAnimElem()
 	}
 	if strings.EqualFold(name, "hitdefattr") && p.peekIsOp("=", "!=") {
@@ -403,10 +413,16 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 	// Command takes its "= \"name\"" at once (Ikemen GO eqne,
 	// compiler.go:2197-2238), so "Time = command = \"x\"" (kfm.cns state
 	// 1300) is Time = (command = "x").
-	if strings.EqualFold(name, "command") && p.peekIsOp("=", "!=") && p.pos+1 < len(p.toks) && p.toks[p.pos+1].kind == tokString {
-		op := p.next().text
-		text := p.next().text
-		return binaryNode{op: op, left: identifierNode{name: "command"}, right: stringNode{value: text}}, nil
+	// checkEquality skips any token before the "=" (compiler.go:951-966).
+	if strings.EqualFold(name, "command") {
+		start := p.pos
+		atEquality := p.peekIsOp("=", "!=") || (p.skipToOldEquality() && p.peekIsOp("=", "!="))
+		if atEquality && p.pos+1 < len(p.toks) && p.toks[p.pos+1].kind == tokString {
+			op := p.next().text
+			text := p.next().text
+			return binaryNode{op: op, left: identifierNode{name: "command"}, right: stringNode{value: text}}, nil
+		}
+		p.pos = start
 	}
 	if _, isRedirect := redirectKinds[strings.ToLower(name)]; isRedirect {
 		return p.parseRedirect(strings.ToLower(name))

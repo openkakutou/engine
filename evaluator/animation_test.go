@@ -168,6 +168,42 @@ func TestEval_AnimElemEquals_TrueOnlyWhenTheElementTimeComparisonHolds(t *testin
 	}
 }
 
+// compiler.go:951-971: in a CNS expression Ikemen GO skips every token up to
+// the first one ending in "=" after AnimElem, then reads the integer that
+// follows: Emma Frost's "animelem[1,17] && anim=3600" is "AnimElem = 3600",
+// the "&& anim" skipped with the interval.
+func TestEval_AnimElemWithoutItsEquals_SkipsToTheFirstEqualsLikeIkemen(t *testing.T) {
+	cases := []struct {
+		expr     string
+		animTime int
+		want     bool
+	}{
+		// kfm.air action 200 starts element 3 at time 3 (see animCtx).
+		{"animelem[1,17] && anim=3", 3, true},
+		{"animelem[1,17] && anim=3", 2, false},
+		{"animelem(1,17)=2", 2, true},
+		{"animelem(1,17)=2", 3, false},
+		{"animelem 1 <= 3", 3, true},
+	}
+	for _, tc := range cases {
+		got := mustEval(t, tc.expr, animCtx(t, 200, tc.animTime))
+		if got.Bool() != tc.want {
+			t.Errorf("%q at AnimTime %d = %v, want %v", tc.expr, tc.animTime, got.Bool(), tc.want)
+		}
+	}
+}
+
+// Ikemen GO's .zss compiler is strict (ignoreMostErrors is off there): the
+// first token after AnimElem must be the equality (checkEquality).
+func TestParseShortCircuit_AnimElemWithoutItsEquals_StaysAnError(t *testing.T) {
+	if _, err := ParseShortCircuit("animelem[1,17] && anim=3"); err == nil {
+		t.Error("ParseShortCircuit accepted AnimElem without its '=' in a .zss expression")
+	}
+	if _, err := Parse("animelem[1,17] && anim"); err == nil {
+		t.Error("an AnimElem with no '=' anywhere parses, Ikemen GO: Missing '=' or '!='")
+	}
+}
+
 func TestParse_AnimElemMisuse_IsADescriptiveErrorNotAnUnknownTrigger(t *testing.T) {
 	cases := []struct{ expr, wantInError string }{
 		{"AnimElem = 0", "greater than 0"},

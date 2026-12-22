@@ -135,7 +135,7 @@ func runCharacter(defPath, display string, opts Options) CharacterReport {
 			}
 		}
 	}
-	prog, _, err := engine.LoadFighterProgram(ch, defPath, opts.SearchDirs...)
+	prog, _, err := engine.LoadFighterProgramUnrefused(ch, defPath, opts.SearchDirs...)
 	if err != nil {
 		report.Status = StatusLoadError
 		report.Error = err.Error()

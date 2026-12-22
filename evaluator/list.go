@@ -14,8 +14,8 @@ var listCache = map[string][]string{}
 // ("damage = floor(90*root,fvar(0)),10") at its top-level commas, as Ikemen
 // GO reads one expression after another: a comma inside parentheses or right
 // after a redirection ("root,", "enemy(1),") belongs to the expression, as
-// one inside an interval ("[2, 3]"). Each
-// part is trimmed. The result is shared: do not modify it.
+// one inside an interval ("[2, 3]"). Each part is trimmed; a comma at the very
+// end ends the list ("32," is "32"). The result is shared: do not modify it.
 func SplitList(raw string) []string {
 	if parts, ok := listCache[raw]; ok {
 		return parts
@@ -59,7 +59,16 @@ func SplitList(raw string) []string {
 			}
 		}
 	}
-	parts = append(parts, strings.TrimSpace(raw[start:]))
+	last := strings.TrimSpace(raw[start:])
+	// A comma with nothing after it ends the list: Ikemen GO's argExpression
+	// reads "32," as the one value 32 (compiler.go:6153-6168). An empty part
+	// before another one, or right after a comma, stays for the caller to
+	// refuse.
+	if last == "" && len(parts) > 0 && parts[len(parts)-1] != "" {
+		listCache[raw] = parts
+		return parts
+	}
+	parts = append(parts, last)
 	listCache[raw] = parts
 	return parts
 }

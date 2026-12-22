@@ -51,7 +51,9 @@ import (
 //
 // missing lists the entries found in no folder, in load order: they are
 // skipped, not an error, and the caller decides whether to report them. An
-// unreadable file or one that fails to parse is an error naming it.
+// unreadable file or one that fails to parse is an error naming it, and so is
+// a trigger Ikemen GO's compiler rejects, as Ikemen GO refuses the character
+// when it loads it (see refusedByIkemen); every loader below does the same.
 //
 // A negative state (-4 to -1) defined in several files keeps the controllers
 // of all of them, in file order, when a .zss file defines it (:8466-8467);
@@ -64,7 +66,7 @@ func LoadFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, s
 	for _, dir := range searchDirs {
 		dirs = append(dirs, slashed(dir))
 	}
-	return assembleFighterProgram(fsAccess{fsys}, ch, dirs, nil)
+	return refused(assembleFighterProgram(fsAccess{fsys}, ch, dirs, nil))
 }
 
 // LoadTagFighterProgramFS is LoadFighterProgramFS for a member of a Tag team:
@@ -87,14 +89,14 @@ func LoadTagFighterProgramFS(fsys fs.FS, ch *character.Character, defName string
 	for _, dir := range searchDirs {
 		dirs = append(dirs, slashed(dir))
 	}
-	return assembleFighterProgram(fsAccess{fsys}, ch, dirs, tagCommon)
+	return refused(assembleFighterProgram(fsAccess{fsys}, ch, dirs, tagCommon))
 }
 
 // LoadTagFighterProgram is LoadTagFighterProgramFS over the disk, as
 // LoadFighterProgram is LoadFighterProgramFS.
 func LoadTagFighterProgram(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
-	return assembleFighterProgram(osAccess{}, ch, dirs, tagCommon)
+	return refused(assembleFighterProgram(osAccess{}, ch, dirs, tagCommon))
 }
 
 // commonData is the part of Ikemen GO's common data (defaultConfig.ini
@@ -132,14 +134,14 @@ func LoadTurnsFighterProgramFS(fsys fs.FS, ch *character.Character, defName stri
 	for _, dir := range searchDirs {
 		dirs = append(dirs, slashed(dir))
 	}
-	return assembleFighterProgram(fsAccess{fsys}, ch, dirs, turnsCommon)
+	return refused(assembleFighterProgram(fsAccess{fsys}, ch, dirs, turnsCommon))
 }
 
 // LoadTurnsFighterProgram is LoadTurnsFighterProgramFS over the disk, as
 // LoadFighterProgram is LoadFighterProgramFS.
 func LoadTurnsFighterProgram(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
-	return assembleFighterProgram(osAccess{}, ch, dirs, turnsCommon)
+	return refused(assembleFighterProgram(osAccess{}, ch, dirs, turnsCommon))
 }
 
 // LoadFighterProgram is LoadFighterProgramFS over the disk: defPath and
@@ -148,7 +150,7 @@ func LoadTurnsFighterProgram(ch *character.Character, defPath string, searchDirs
 // with those paths.
 func LoadFighterProgram(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
-	return assembleFighterProgram(osAccess{}, ch, dirs, nil)
+	return refused(assembleFighterProgram(osAccess{}, ch, dirs, nil))
 }
 
 // fileAccess is what the search needs of a file tree, so that one resolution
@@ -297,6 +299,124 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 	prog.MugenVersion = parseMugenVersion(ch.MugenVersion)
 	prog.Name, prog.Author = ch.Name, ch.Author
 	return prog, missing, nil
+}
+
+// refused is what a loader returns: the program assembleFighterProgram built,
+// or the error that Ikemen GO refuses it with (see refusedByIkemen).
+func refused(prog FighterProgram, missing []string, err error) (FighterProgram, []string, error) {
+	if err != nil {
+		return FighterProgram{}, nil, err
+	}
+	prog, err = refusedByIkemen(prog)
+	if err != nil {
+		return FighterProgram{}, nil, err
+	}
+	return prog, missing, nil
+}
+
+// LoadFighterProgramUnrefused is LoadFighterProgram without Ikemen GO's
+// refusal of a character with a trigger it does not compile, for a tool that
+// audits the content Ikemen GO refuses too (the conformance report).
+func LoadFighterProgramUnrefused(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
+	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
+	return assembleFighterProgram(osAccess{}, ch, dirs, nil)
+}
+
+// refusedByIkemen returns the first trigger Ikemen GO's compiler rejects, as
+// an error: Ikemen GO compiles every trigger of every state when it loads a
+// character (system.go:6511 Compile, compiler.go:7361 fullExpression) and
+// refuses the character on the first one that does not compile -- a token
+// left after the expression ("Invalid data: ]"), bytes that are no token, a
+// name outside its trigger table, an empty line (compiler.go:6349). A .zss
+// condition is checked the same way (the .zss compiler is the stricter of the
+// two). The states are taken in number order, then the .zss blocks in file
+// order.
+//
+// A trigger read while a lower-numbered one is still missing has its error
+// ignored and is not kept (compiler.go:7350-7383), and the controllers carry
+// no line order. So a trigger that does not compile is refused only in
+// triggerall and trigger1, which no order excuses (an empty line is refused
+// wherever it is: it fails while the lines are read, compiler.go:6349). A line
+// of group 2 or later that does not compile is dropped from the program
+// returned, with the groups after a group it empties, as Ikemen GO's loop
+// stops at the first missing group.
+// shortcut: a line of group 2 or later is dropped whatever its place in the
+// file, so a character Ikemen GO refuses because that line follows the lower
+// groups is played, not refused; an empty line of a group the parser already
+// cut is not seen; the controller parameters and a state hidden by an earlier
+// file's state of the same number are not checked. Upgrade with the line order
+// in cns.Controller.
+func refusedByIkemen(prog FighterProgram) (FighterProgram, error) {
+	numbers := make([]int, 0, len(prog.States))
+	for number := range prog.States {
+		numbers = append(numbers, number)
+	}
+	slices.Sort(numbers)
+	states := make(map[int]cns.StateDef, len(prog.States))
+	for _, number := range numbers {
+		state := prog.States[number]
+		state.Controllers = slices.Clone(state.Controllers)
+		for i, ctrl := range state.Controllers {
+			kept, err := compiledTriggers(ctrl)
+			if err != nil {
+				return FighterProgram{}, fmt.Errorf("Ikemen GO refuses this character: state %d controller %d (%s): %w", number, i, ctrl.Type, err)
+			}
+			state.Controllers[i] = kept
+		}
+		states[number] = state
+	}
+	prog.States = states
+	for _, expr := range prog.script.Expressions() {
+		if err := evaluator.IkemenRefusal(expr.Text, true); err != nil {
+			return FighterProgram{}, fmt.Errorf("Ikemen GO refuses this character: %s: expression %q: %w", expr.Block, expr.Text, err)
+		}
+	}
+	return prog, nil
+}
+
+// compiledTriggers returns ctrl as Ikemen GO keeps it (see refusedByIkemen), or
+// the error that refuses it.
+func compiledTriggers(ctrl cns.Controller) (cns.Controller, error) {
+	for _, line := range ctrl.TriggerAll {
+		if err := refusedTrigger("triggerall", line); err != nil {
+			return ctrl, err
+		}
+	}
+	var groups [][]string
+	for i, group := range ctrl.TriggerGroups {
+		name := "trigger" + strconv.Itoa(i+1)
+		var kept []string
+		for _, line := range group {
+			if strings.TrimSpace(line) == "" {
+				return ctrl, fmt.Errorf("%s cannot be empty", name)
+			}
+			err := refusedTrigger(name, line)
+			if err != nil && i == 0 {
+				return ctrl, err
+			}
+			if err == nil {
+				kept = append(kept, line)
+			}
+		}
+		if len(kept) == 0 {
+			break
+		}
+		groups = append(groups, kept)
+	}
+	ctrl.TriggerGroups = groups
+	return ctrl, nil
+}
+
+// refusedTrigger returns why Ikemen GO's compiler rejects the line of the
+// trigger called name, or nil.
+func refusedTrigger(name, line string) error {
+	if strings.TrimSpace(line) == "" {
+		return fmt.Errorf("%s cannot be empty", name)
+	}
+	if err := evaluator.IkemenRefusal(line, false); err != nil {
+		return fmt.Errorf("trigger %q: %w", line, err)
+	}
+	return nil
 }
 
 // loadConstants reads the character's constants file, the .def's "cns"

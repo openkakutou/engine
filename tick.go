@@ -1418,9 +1418,10 @@ func hitSound(raw string, ctx *evaluator.Context) (evaluator.SoundEvent, bool) {
 	case 'F', 'f':
 		raw = raw[1:]
 	}
-	groupRaw, sampleRaw := raw, ""
-	if parts := evaluator.SplitList(raw); len(parts) > 1 {
-		groupRaw, sampleRaw = parts[0], parts[1]
+	parts := evaluator.SplitList(raw)
+	groupRaw, sampleRaw := parts[0], ""
+	if len(parts) > 1 {
+		sampleRaw = parts[1]
 	}
 	group, err := evaluator.EvaluateMut(strings.TrimSpace(groupRaw), ctx)
 	if err != nil || group.Int() < 0 {

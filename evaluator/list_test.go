@@ -30,3 +30,24 @@ func TestSplitList_RepeatsWithoutAllocating(t *testing.T) {
 		t.Errorf("allocs = %v, want 0", n)
 	}
 }
+
+// compiler.go:6153-6168 (argExpression): a comma with nothing after it ends
+// the list of a parameter that takes more arguments; "edge = 32," is edge 32.
+// Etna and Saiki (XIII) write it.
+func TestSplitList_TrailingCommaEndsTheList(t *testing.T) {
+	for raw, want := range map[string][]string{
+		"32,":       {"32"},
+		"32, ":      {"32"},
+		"1, 2,":     {"1", "2"},
+		"max(1,2),": {"max(1,2)"},
+		// What Ikemen GO still refuses stays an empty part for the caller.
+		",":    {"", ""},
+		",5":   {"", "5"},
+		"1,,2": {"1", "", "2"},
+		"1,,":  {"1", "", ""},
+	} {
+		if got := SplitList(raw); !reflect.DeepEqual(got, want) {
+			t.Errorf("SplitList(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}

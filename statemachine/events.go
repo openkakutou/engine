@@ -57,24 +57,37 @@ func applySprPriority(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Con
 }
 
 // applyWidth is width.Run's edge: the front and back widths against the
-// screen edges, for this tick.
-// shortcut: the player width (value, player) that changes the push box is
-// not applied; upgrade with the push.
+// screen edges, for this tick. The edge parameter sets them, and so does
+// value, which the compiler keeps only when neither edge nor player is
+// written (compiler_functions.go:2618-2652, bytecode.go:10281-10289).
+// shortcut: only the push box is not applied, the player width (player, and
+// the player half of value); redirectid is not read, so the controller acts
+// on its own fighter, where redirscale (the ratio of the two base local
+// scales) is 1. Upgrade with the push and with redirectid.
 func applyWidth(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
-	raw, ok := ctrl.Parameters["edge"]
-	if !ok {
+	key := "edge"
+	_, hasEdge := ctrl.Parameters["edge"]
+	_, hasPlayer := ctrl.Parameters["player"]
+	if !hasEdge && !hasPlayer {
+		key = "value"
+	}
+	raw, ok := ctrl.Parameters[key]
+	if !ok || strings.TrimSpace(raw) == "" {
 		return ctx, nil
 	}
+	// width.Run: the second value is 0 when only one is given.
+	var edge [2]float64
 	for i, part := range evaluator.SplitList(raw) {
 		if i > 1 {
 			break
 		}
-		v, err := evalPart(ctrl, "edge", part, &ctx)
+		v, err := evalPart(ctrl, key, part, &ctx)
 		if err != nil {
 			return ctx, err
 		}
-		ctx.WidthEdge[i] = v.Float()
+		edge[i] = v.Float()
 	}
+	ctx.WidthEdge = edge
 	return ctx, nil
 }
 

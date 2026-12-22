@@ -124,3 +124,69 @@ func TestScreenBound_DefaultsToFalse(t *testing.T) {
 		t.Errorf("value 1, movecamera 0,1: bound %v camera %v", ctx.ScreenBound, ctx.MoveCamera)
 	}
 }
+
+// width.Run (bytecode.go:10256-10293) reads one or two floats, the second 0
+// when absent; compiler_functions.go:2618-2652 compiles "edge =" as no edge
+// at all and "edge = 32," as the one value 32 (argExpression drops the comma).
+func TestApplyController_WidthEdgeReadsLikeIkemen(t *testing.T) {
+	cases := []struct {
+		name  string
+		edge  string
+		start [2]float64
+		want  [2]float64
+	}{
+		{"trailing comma is the front edge alone", "32,", [2]float64{}, [2]float64{32, 0}},
+		{"a single value resets the back edge to 0", "7", [2]float64{1, 9}, [2]float64{7, 0}},
+		{"empty edge is ignored", "", [2]float64{4, 5}, [2]float64{4, 5}},
+		{"two values", "20, 5", [2]float64{}, [2]float64{20, 5}},
+	}
+	for _, tc := range cases {
+		ctx := evaluator.Context{WidthEdge: tc.start}
+		if err := applyCtrl(t, &ctx, "Width", map[string]string{"edge": tc.edge}); err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if ctx.WidthEdge != tc.want {
+			t.Errorf("%s: WidthEdge = %v, want %v", tc.name, ctx.WidthEdge, tc.want)
+		}
+	}
+}
+
+func TestApplyController_WidthEdgeIkemenRefusesStaysAnError(t *testing.T) {
+	for _, edge := range []string{",5", "1,,2", "1 +"} {
+		var ctx evaluator.Context
+		if err := applyCtrl(t, &ctx, "Width", map[string]string{"edge": edge}); err == nil {
+			t.Errorf("Width edge = %q applied, want an error", edge)
+		}
+	}
+}
+
+// width.Run's value sets the player width and the edge width (bytecode.go:
+// 10281-10289); the compiler adds it only when neither edge nor player is
+// written, even empty (compiler_functions.go:2618-2652).
+func TestApplyController_WidthValueSetsTheEdgeWidth(t *testing.T) {
+	cases := []struct {
+		name   string
+		params map[string]string
+		start  [2]float64
+		want   [2]float64
+	}{
+		{"two values", map[string]string{"value": "20, 5"}, [2]float64{}, [2]float64{20, 5}},
+		{"one value resets the back edge", map[string]string{"value": "7"}, [2]float64{1, 9}, [2]float64{7, 0}},
+		{"trailing comma", map[string]string{"value": "32,"}, [2]float64{}, [2]float64{32, 0}},
+		{"edge written: value is not compiled", map[string]string{"edge": "3, 4", "value": "20, 5"}, [2]float64{}, [2]float64{3, 4}},
+		{"empty edge written: value is not compiled", map[string]string{"edge": "", "value": "20, 5"}, [2]float64{1, 2}, [2]float64{1, 2}},
+		{"player written: value is not compiled", map[string]string{"player": "6", "value": "20, 5"}, [2]float64{1, 2}, [2]float64{1, 2}},
+		{"empty value is ignored", map[string]string{"value": " "}, [2]float64{1, 2}, [2]float64{1, 2}},
+	}
+	for _, tc := range cases {
+		ctx := evaluator.Context{WidthEdge: tc.start}
+		if err := applyCtrl(t, &ctx, "Width", tc.params); err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if ctx.WidthEdge != tc.want {
+			t.Errorf("%s: WidthEdge = %v, want %v", tc.name, ctx.WidthEdge, tc.want)
+		}
+	}
+}

@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: []
 ---
 # Expressions real characters write, read as Ikemen GO reads them
@@ -15,5 +15,12 @@ What Ikemen GO does with each is not checked: read it as the author meant, ignor
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] For each of the six, what Ikemen GO does is stated with its source line, and the engine does the same
-- [ ] Each form has a test; the six characters play the same match to its end, or are refused at load time as Ikemen GO refuses them
+- [x] For each of the six, what Ikemen GO does is stated with its source line, and the engine does the same
+- [x] Each form has a test; the six characters play the same match to its end, or are refused at load time as Ikemen GO refuses them
+
+## Result
+What the Ikemen GO nightly does with each, run on 2026-12-22 against Kung Fu Man:
+- Trunks SSJ1 and ROBO-KY MK-II: played. The faulty trigger is in a block whose header does not end with `]`, which Ikemen GO skips (character v0.31.0).
+- Saiki and Emma Frost: played.
+- Akiha_TL: refused ("Akiha-AI.zss:392: Invalid data: rand"). Refused here when she loads.
+- Etna: refused for another line ("etna_common.cns:527: Invalid data: h"). Played here: controller parameters are not checked (decision 040).

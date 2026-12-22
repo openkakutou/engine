@@ -3,8 +3,8 @@ module github.com/openkakutou/engine/v2
 go 1.26.7
 
 require (
-	github.com/openkakutou/character v0.30.1
-	github.com/openkakutou/stage v0.21.4
+	github.com/openkakutou/character v0.31.0
+	github.com/openkakutou/stage v0.22.0
 )
 
 require (

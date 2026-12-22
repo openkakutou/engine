@@ -3,6 +3,8 @@ package evaluator
 import (
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // tokenKind classifies a single lexical token produced by lex.
@@ -95,6 +97,19 @@ func lex(input string) ([]token, error) {
 			toks = append(toks, tok)
 			i = next
 
+		case c >= 0x80:
+			// Ikemen GO's tokenizer trims Unicode white space before a
+			// token, and any other byte beyond ASCII starts a name that
+			// runs to the next special symbol (compiler.go:494-636).
+			r, size := utf8.DecodeRuneInString(input[i:])
+			if unicode.IsSpace(r) {
+				i += size
+				continue
+			}
+			tok, next := scanForeign(input, i)
+			toks = append(toks, tok)
+			i = next
+
 		default:
 			if op, ok := matchMultiCharOp(input[i:]); ok {
 				toks = append(toks, token{kind: tokOp, text: op})
@@ -155,7 +170,37 @@ func scanIdent(input string, i int) (token, int) {
 	for j < n && isIdentPart(input[j]) {
 		j++
 	}
+	if j < n && input[j] >= 0x80 {
+		// A byte beyond ASCII glued to a name is part of it, as the
+		// white space of "Time\u3000> 0" is: it is no special symbol.
+		return scanForeign(input, i)
+	}
 	return token{kind: tokIdent, text: input[i:j]}, j
+}
+
+// ikemenSpecialSymbols ends a token in Ikemen GO's tokenizer
+// (compiler.go:11 specialSymbols).
+const ikemenSpecialSymbols = " !=<>()|&+-*/%,[]^:;{}#\"\t\r\n"
+
+// scanForeign scans a name that holds a byte beyond ASCII, from i to the next
+// special symbol: such a name is no trigger of Ikemen GO, but it is a map key,
+// or the token skipped before the "=" of an old-style trigger.
+func scanForeign(input string, i int) (token, int) {
+	j := i
+	for j < len(input) && !strings.ContainsRune(ikemenSpecialSymbols, rune(input[j])) {
+		j++
+	}
+	return token{kind: tokIdent, text: input[i:j]}, j
+}
+
+// hasForeignByte reports whether text holds a byte beyond ASCII.
+func hasForeignByte(text string) bool {
+	for i := 0; i < len(text); i++ {
+		if text[i] >= 0x80 {
+			return true
+		}
+	}
+	return false
 }
 
 func matchMultiCharOp(rest string) (string, bool) {

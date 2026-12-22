@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.86.0] - 2026-12-22
+
+### Added
+- A character Ikemen GO refuses because an expression does not compile is refused when it loads, with the state and the expression, instead of stopping the match with an error. `LoadFighterProgramUnrefused` still loads it, for tools.
+
+### Changed
+- State headers follow Ikemen GO's rule (character v0.31.0): the lines under a `[State ...]` line that does not end with `]` are skipped, so 98 real characters no longer run controllers Ikemen GO ignores.
+
+### Fixed
+- Trunks SSJ1, ROBO-KY MK-II, Saiki, Emma Frost and Etna no longer stop the match with an error: `AnimElem` written without its `=`, an empty `Width` value and a list ending with a comma are read as Ikemen GO reads them.
+- `Width`'s `value` parameter also moves the fighter's edges, so `FrontEdgeBodyDist` and `BackEdgeBodyDist` give Ikemen GO's distance.
+- Full-width and no-break spaces inside an expression, and map names written outside ASCII, are read.
+
 ## [2.85.2] - 2026-12-22
 
 ### Fixed
@@ -816,7 +829,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.85.2...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.86.0...HEAD
+[2.86.0]: https://github.com/openkakutou/engine/compare/v2.85.2...v2.86.0
 [2.85.2]: https://github.com/openkakutou/engine/compare/v2.85.1...v2.85.2
 [2.85.1]: https://github.com/openkakutou/engine/compare/v2.85.0...v2.85.1
 [2.85.0]: https://github.com/openkakutou/engine/compare/v2.84.2...v2.85.0
