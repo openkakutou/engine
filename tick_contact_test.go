@@ -56,7 +56,7 @@ func TestTick_OpponentTriggers_SecondFighterSeesTheFirstOnesNewState_FirstSeesTh
 	if err != nil {
 		t.Fatal(err)
 	}
-	progs := [2]FighterProgram{{States: p1States}, {States: p2States}}
+	progs := [2]FighterProgram{FighterProgram{}.WithStates(p1States), FighterProgram{}.WithStates(p2States)}
 	runtimes := [2]FighterRuntime{r1, r2}
 	for tick := 1; tick <= 2; tick++ {
 		res, err := Tick(*st, progs, runtimes, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60})
@@ -333,7 +333,7 @@ func tickAllocs(t *testing.T, ctrls []cns.Controller) float64 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	progs := [2]FighterProgram{{States: states}, {States: states}}
+	progs := [2]FighterProgram{FighterProgram{}.WithStates(states), FighterProgram{}.WithStates(states)}
 	runtimes := [2]FighterRuntime{rt1, rt2}
 	tick := 1
 	run := func() {

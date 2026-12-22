@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 depends_on: [110]
 ---
 # A character is compiled once, when it loads

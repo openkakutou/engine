@@ -183,7 +183,7 @@ func simulate(report *CharacterReport, ch *character.Character, prog engine.Figh
 	zssStates := zssStateNumbers(ch, table)
 	report.StatesTotal = len(table) + len(zssStates)
 
-	prog.States = neutral
+	prog = prog.WithStates(neutral)
 	programs := [2]engine.FighterProgram{match.SideP1: prog, match.SideP2: prog}
 	bounds := &stage.StageBoundaries{Left: -stageBound, Right: stageBound}
 	p1Start := match.FighterState{Side: match.SideP1, Position: match.Position{X: -startX}, Facing: match.FacingRight, Health: startHealth}

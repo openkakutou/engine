@@ -24,10 +24,10 @@ func throw(triggers ...string) cns.Controller {
 }
 
 func countProgram(states map[int]cns.StateDef) FighterProgram {
-	return FighterProgram{States: states, Animations: []air.Animation{
+	return FighterProgram{Animations: []air.Animation{
 		{Number: 0, Frames: []air.Frame{{Time: -1}}},
 		{Number: 100, Frames: []air.Frame{{Time: -1, Clsn1: projBox}}},
-	}}
+	}}.WithStates(states)
 }
 
 func countMatch(t *testing.T, p1, p2 FighterProgram) (*match.MatchState, [2]FighterProgram, [2]FighterRuntime) {

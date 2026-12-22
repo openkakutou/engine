@@ -49,6 +49,12 @@ type FighterProgram struct {
 	// existing construction paths needs to change.
 	animIndex map[int]air.Animation
 
+	// compiled is States with each controller resolved once, built by
+	// NewFighterProgram and WithStates -- see .vibe/decisions/042. It is nil
+	// on a program built by a struct literal, and stale when States was
+	// replaced by hand; compiledState compiles on the spot in both cases.
+	compiled map[int]statemachine.CompiledState
+
 	// Constants is the character's constants table (Const(name), and the
 	// physics of backlog item 043), read from the .def's "cns" file by
 	// LoadFighterProgram. Nil reads Ikemen GO's defaults. Not part of the
@@ -106,12 +112,14 @@ type StateFile struct {
 // shortcut: Ikemen GO also appends a negative .cns state for a character
 // flagged ikemenversion; here a later one is dropped.
 func NewFighterProgramFromFiles(files []StateFile, animations []air.Animation, commands cmd.CommandFile) FighterProgram {
-	return newFighterProgramFromFiles(files, animations, commands, nil)
+	prog := newFighterProgramFromFiles(files, animations, commands, nil)
+	return prog.WithStates(prog.States)
 }
 
 // newFighterProgramFromFiles is NewFighterProgramFromFiles for a character
 // with constants, which a .zss Statedef numbered by an expression needs
-// (zssexec.CompileWith).
+// (zssexec.CompileWith). The .cns states are not resolved yet (WithStates
+// does it): a loader resolves them once, after the checks that may change them.
 func newFighterProgramFromFiles(files []StateFile, animations []air.Animation, commands cmd.CommandFile, consts *evaluator.Constants) FighterProgram {
 	states := map[int]cns.StateDef{}
 	zssNumbers := map[int]bool{}
@@ -139,7 +147,7 @@ func newFighterProgramFromFiles(files []StateFile, animations []air.Animation, c
 			states[def.Number] = def
 		}
 	}
-	prog := NewFighterProgram(states, animations, commands)
+	prog := FighterProgram{States: states, Animations: animations, Commands: commands, animIndex: indexAnimations(animations)}
 	prog.Constants = consts
 	return prog.WithScripts(scripts)
 }
@@ -243,15 +251,10 @@ func (p FighterProgram) stepIn(ctx *evaluator.Context, number int, frozen bool) 
 
 // stepStates runs state number of the .cns table.
 func (p FighterProgram) stepStates(ctx *evaluator.Context, number int, frozen bool) (stepEffects, error) {
-	var r statemachine.Effects
-	var err error
-	if frozen {
-		r, err = statemachine.RunStateDuringHitPauseWith(ctx, number, p.States, p.hasState)
-	} else {
-		r, err = statemachine.RunStateWith(ctx, number, p.States, p.hasState)
-	}
+	def := p.States[number]
+	r, err := statemachine.RunCompiled(ctx, p.compiledState(number, def), p.hasState, frozen)
 	out := stepEffects{Sounds: r.Sounds, Unsupported: r.Unsupported, Warnings: r.Warnings}
-	controllers := p.States[number].Controllers
+	controllers := def.Controllers
 	for _, i := range r.Applied {
 		// The last HitDef that ran wins (bytecode.go:8631-8650).
 		if strings.EqualFold(controllers[i].Type, statemachine.ControllerTypeHitDef) {
@@ -260,6 +263,33 @@ func (p FighterProgram) stepStates(ctx *evaluator.Context, number int, frozen bo
 		}
 	}
 	return out, err
+}
+
+// compiledState is the resolved form of state number, def being its entry in
+// States. A program built without NewFighterProgram, or whose States was
+// replaced since, has none that matches def: it is compiled here, at every
+// run, which only tests and hand-built programs pay.
+func (p FighterProgram) compiledState(number int, def cns.StateDef) statemachine.CompiledState {
+	compiled, ok := p.compiled[number]
+	if ok && compiled.Matches(def) {
+		return compiled
+	}
+	return statemachine.Compile(number, def)
+}
+
+// WithStates returns p with its .cns states replaced by states, resolved
+// again. Assigning States directly runs the new states as well, compiled at
+// every run.
+func (p FighterProgram) WithStates(states map[int]cns.StateDef) FighterProgram {
+	return p.withStates(states, evaluator.NewParseMemo())
+}
+
+// withStates is WithStates reading the parse of each trigger from memo, which
+// the loader's check of what Ikemen GO refuses has filled.
+func (p FighterProgram) withStates(states map[int]cns.StateDef, memo *evaluator.ParseMemo) FighterProgram {
+	p.States = states
+	p.compiled = statemachine.CompileStatesWith(states, memo)
+	return p
 }
 
 // stepScript runs state number of the .zss script.
@@ -323,6 +353,17 @@ func (p FighterProgram) stepAppended(ctx *evaluator.Context, number int, frozen 
 // malformed input, not silently flipped to last-occurrence-wins by a naive
 // overwriting map-build loop.
 func NewFighterProgram(states map[int]cns.StateDef, animations []air.Animation, commands cmd.CommandFile) FighterProgram {
+	return FighterProgram{
+		States:     states,
+		Animations: animations,
+		Commands:   commands,
+		animIndex:  indexAnimations(animations),
+		compiled:   statemachine.CompileStates(states),
+	}
+}
+
+// indexAnimations is animations by number, the first of a number winning.
+func indexAnimations(animations []air.Animation) map[int]air.Animation {
 	index := make(map[int]air.Animation, len(animations))
 	for _, a := range animations {
 		if _, exists := index[a.Number]; exists {
@@ -330,13 +371,7 @@ func NewFighterProgram(states map[int]cns.StateDef, animations []air.Animation, 
 		}
 		index[a.Number] = a
 	}
-
-	return FighterProgram{
-		States:     states,
-		Animations: animations,
-		Commands:   commands,
-		animIndex:  index,
-	}
+	return index
 }
 
 // FighterRuntime is one fighter's evolving simulation state, threaded
@@ -455,7 +490,7 @@ func (p FighterProgram) animationTable() map[int]air.Animation {
 	if p.animIndex != nil {
 		return p.animIndex
 	}
-	return NewFighterProgram(nil, p.Animations, p.Commands).animIndex
+	return indexAnimations(p.Animations)
 }
 
 // TickResult is the outcome of one Tick call: the updated MatchState, both

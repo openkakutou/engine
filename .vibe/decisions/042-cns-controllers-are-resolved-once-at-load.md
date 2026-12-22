@@ -1,0 +1,37 @@
+---
+date: 2026-12-22
+status: accepted
+---
+# The controllers of a `.cns` state are resolved once, when the character loads
+
+Step 1 of backlog item 111. Builds on decision 013 (precompute once through a constructor) and decision 040 (what Ikemen GO refuses, refused at load).
+
+**Context:** A match looked up, at every tick and for every controller it reached, the handler of its type (a lower-cased name in a map), its `persistent` and `ignorehitpause` (read from the text of the parameter), and each trigger expression (a map keyed by the expression's text). Ikemen GO compiles all of this when it loads a character.
+
+**Decision:**
+1. `statemachine.Compile(number, def)` and `statemachine.CompileStates(states)` resolve each controller into a `CompiledState`: the handler (or the state-change special case of `ChangeState` and `SelfState`), `persistent` as the number `persistentValue` returns (1 in a negative state), `ignorehitpause` as a bool, `triggerall` and each trigger group as parsed `*evaluator.Expression`. `statemachine.RunCompiled(ctx, state, exists, hitPause)` runs one; `RunStateWith`, `RunStateDuringHitPauseWith`, `Step*` compile the state they are given, then call it. Their signatures and results are unchanged. `triggersPass`, `allHold` (the text versions) are gone.
+2. `FighterProgram` holds `compiled map[int]statemachine.CompiledState`, built by `NewFighterProgram` and by the new `WithStates(states)`, which replaces the `.cns` states and resolves them again. The loaders resolve once, last: `assembleFighterProgram` returns the states not yet resolved, `refusedByIkemen` (which drops the triggers Ikemen GO ignores) calls `WithStates`, and `LoadFighterProgramUnrefused` calls it too. `conformance` replaces its neutralized states with `WithStates`.
+3. A program built by a struct literal (tests, and anyone outside the module), or whose exported `States` field was assigned after construction, still runs: `compiledState` finds no compiled state made from the very controllers slice of the state it runs (`CompiledState.Matches` compares the address of the first controller) and compiles on the spot, at every run. This is decision 013's fallback; only hand-built programs pay it. Editing a controller in place after construction is not detected: the compiled form keeps running. Nothing in the module does it.
+4. A trigger this engine cannot parse is kept with its parse error. The run that reaches the line fails with that error, in the same message ("statemachine: state N controller I (Type): evaluating triggers: ..."), at the same tick, and not before, since a line after a false one has never been evaluated. `evaluator.Parse` is what `EvaluateMut` called for a `.cns` line, so the error is the same text. Decision 040's refusal at load is unchanged.
+5. One parse per distinct line, for the check and the compile. `evaluator.ParseMemo` (one per load, dropped after it) parses each distinct trigger text once; `refusedByIkemen` reads it through `memo.Refusal` (the answer of `IkemenRefusal(line, false)`, same messages) and gives it to `CompileStatesWith`, so the compile reads what the check parsed. A line with spaces around it is parsed trimmed for the check, as `IkemenRefusal` does, and untrimmed for the compile, since a full-width space can make the two differ: such a line is parsed twice. Only the triggers of the states that remain after the drops are compiled. `LoadFighterProgramUnrefused` runs no check and compiles with its own memo. The package-level parse caches are not used or grown. `.zss` expressions are untouched.
+6. States overridden or appended: the compiled form is built from `States` after `NewFighterProgramFromFiles` has chosen, per number, which `.cns` definition wins; a negative state defined by `.cns` and `.zss` runs the compiled `.cns` controllers, then the `.zss` ones (`stepAppended` as before). Nothing in the engine changes a controller during a match (no `ModifyStateDef`: `grep` of `ModifyStateDef` in the module finds nothing).
+
+**Measured** (2026-12-22, shared machine, load average 10 to 25 on 8 cores; game harness of item 108 with this checkout as engine; load of each character 3 times per process, 5 processes alternating v2.88.0 and this change, so 15 loads each; wall-clock is noisy, memory is not):
+
+| Load of | v2.88.0 best (median) | after best (median) | heap kept before / after | total allocated before / after |
+|---|---|---|---|---|
+| venom_ggxx | 1140 ms (1289) | 956 ms (1081) | 33 / 40 MB | 339 / 299 MB |
+| Ronald | 835 ms (949) | 732 ms (997) | 84 / 87 MB | 559 / 552 MB |
+| Ramlethal-Valentine-EX | 1969 ms (2190) | 1716 ms (2017) | 70 / 75 MB | 850 / 831 MB |
+
+A load is not slower than v2.88.0 (best and median, except Ronald's median, 5 % over within the noise). Before the shared parse it was 5 to 27 % slower, because the check and the compile each parsed every trigger. Trigger lines against distinct texts (rough count of the `trigger*` lines of the character's files, text after the `=`): venom_ggxx 71,765 for 4,576, Ronald 23,236 for 4,965, Ramlethal-Valentine-EX 27,526 for 4,110; the memo shares them, which is why the total allocated falls below v2.88.0. The heap kept is still 3 to 7 MB more than before: the resolved controllers (a copy of each `cns.Controller` header and its trigger lists) are held next to the states.
+
+Per tick, best of 6 (median) before this second step, v2.88.0 then change: Felicia 4.5 ms (5.1) then 4.0 ms (4.3); Hiryu 831 us (1036) then 544 us (904); Athena (98) 289 us (399) then 210 us (454); Rock Lee 768 us (1302) then 656 us (843). Within the noise of the machine: no gain is claimed.
+
+**Proof the matches are the same:** `go test ./samematch` passes without its reference updated, and the four differential traces are unchanged (1015/1015, 207/819, 207/207, 207/224).
+
+**Consequences:**
+- Three allocation tests built their programs by struct literal; they now go through `WithStates`, as `cmd/wasm` goes through `NewFighterProgram`, or each tick compiled on the spot and allocated.
+- `FighterProgram` gains one method (`WithStates`) and `statemachine` gains `Compile`, `CompileStates`, `CompiledState`, `RunCompiled`. Nothing exported is removed or changed, `game` is unaffected.
+
+**What step 2 should be:** the parameters, read by one table the match and the conformance report share (`statemachine/inspect.go`, `ikemen_params.go`, 634 lines, repeat what the handlers read). By a rough count of `ctrl.Parameters[` and `evalOptional`/`evalParam` calls (not an exact audit), about 70 registered handlers in 16 files read their parameters by name and parse their values through the text-keyed cache at every application; `Explod` (10 reads, `statemachine/explod.go`), the movement controllers (`movement.go`), `HitDef` (`hitdef_params.go` in the root package and `ikemen_params.go`), `SuperPause`/`Pause` (`pause.go`, loose reads), `VarSet`/`VarAdd` (`parseVarSetKey`, the key text parsed at every run) and the helper and projectile creation (`helper.go`, `projectile.go`) read the most. Start with the families where the engine and Ikemen GO disagree most and where the refusal at load matters: the var controllers (Etna's `etna_common.cns` line 527 is a parameter Ikemen GO refuses), then `Explod`, `HitDef`, then `Helper` and `Projectile`; the rest follow one family per change. A table entry per parameter (name, how it is read: expression, Atoi integer, keyword, loose; default; required) would let the compile pass refuse at load what Ikemen GO refuses, and let `inspect.go` read the same entry.

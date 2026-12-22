@@ -103,6 +103,11 @@ func IkemenRefusal(expr string, zss bool) error {
 		return err
 	}
 	e, err := parse(text, zss)
+	return refusalOfParse(text, e, err)
+}
+
+// refusalOfParse is IkemenRefusal once text has been parsed, as e and err.
+func refusalOfParse(text string, e *Expression, err error) error {
 	if err != nil {
 		var left leftoverTokenError
 		if errors.As(err, &left) && hasForeignByte(left.token) {

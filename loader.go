@@ -236,7 +236,8 @@ func (osAccess) open(name string) (io.ReadCloser, error) {
 }
 
 // assembleFighterProgram is the one implementation behind both loaders; dirs is
-// the .def's folder followed by the search folders.
+// the .def's folder followed by the search folders. The program it returns has
+// its .cns states not yet resolved (WithStates): each loader does it once, last.
 func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []string, common *commonData) (prog FighterProgram, missing []string, err error) {
 	entries := append([]string{}, ch.StateFiles...)
 	entries = append(entries, ch.CommandFile, ch.StateCommonFile)
@@ -319,7 +320,11 @@ func refused(prog FighterProgram, missing []string, err error) (FighterProgram, 
 // audits the content Ikemen GO refuses too (the conformance report).
 func LoadFighterProgramUnrefused(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
-	return assembleFighterProgram(osAccess{}, ch, dirs, nil)
+	prog, missing, err = assembleFighterProgram(osAccess{}, ch, dirs, nil)
+	if err != nil {
+		return FighterProgram{}, nil, err
+	}
+	return prog.WithStates(prog.States), missing, nil
 }
 
 // refusedByIkemen returns the first trigger Ikemen GO's compiler rejects, as
@@ -347,6 +352,7 @@ func LoadFighterProgramUnrefused(ch *character.Character, defPath string, search
 // file's state of the same number are not checked. Upgrade with the line order
 // in cns.Controller.
 func refusedByIkemen(prog FighterProgram) (FighterProgram, error) {
+	memo := evaluator.NewParseMemo()
 	numbers := make([]int, 0, len(prog.States))
 	for number := range prog.States {
 		numbers = append(numbers, number)
@@ -357,7 +363,7 @@ func refusedByIkemen(prog FighterProgram) (FighterProgram, error) {
 		state := prog.States[number]
 		state.Controllers = slices.Clone(state.Controllers)
 		for i, ctrl := range state.Controllers {
-			kept, err := compiledTriggers(ctrl)
+			kept, err := compiledTriggers(ctrl, memo)
 			if err != nil {
 				return FighterProgram{}, fmt.Errorf("Ikemen GO refuses this character: state %d controller %d (%s): %w", number, i, ctrl.Type, err)
 			}
@@ -365,7 +371,7 @@ func refusedByIkemen(prog FighterProgram) (FighterProgram, error) {
 		}
 		states[number] = state
 	}
-	prog.States = states
+	prog = prog.withStates(states, memo)
 	for _, expr := range prog.script.Expressions() {
 		if err := evaluator.IkemenRefusal(expr.Text, true); err != nil {
 			return FighterProgram{}, fmt.Errorf("Ikemen GO refuses this character: %s: expression %q: %w", expr.Block, expr.Text, err)
@@ -376,9 +382,9 @@ func refusedByIkemen(prog FighterProgram) (FighterProgram, error) {
 
 // compiledTriggers returns ctrl as Ikemen GO keeps it (see refusedByIkemen), or
 // the error that refuses it.
-func compiledTriggers(ctrl cns.Controller) (cns.Controller, error) {
+func compiledTriggers(ctrl cns.Controller, memo *evaluator.ParseMemo) (cns.Controller, error) {
 	for _, line := range ctrl.TriggerAll {
-		if err := refusedTrigger("triggerall", line); err != nil {
+		if err := refusedTrigger("triggerall", line, memo); err != nil {
 			return ctrl, err
 		}
 	}
@@ -390,7 +396,7 @@ func compiledTriggers(ctrl cns.Controller) (cns.Controller, error) {
 			if strings.TrimSpace(line) == "" {
 				return ctrl, fmt.Errorf("%s cannot be empty", name)
 			}
-			err := refusedTrigger(name, line)
+			err := refusedTrigger(name, line, memo)
 			if err != nil && i == 0 {
 				return ctrl, err
 			}
@@ -409,11 +415,11 @@ func compiledTriggers(ctrl cns.Controller) (cns.Controller, error) {
 
 // refusedTrigger returns why Ikemen GO's compiler rejects the line of the
 // trigger called name, or nil.
-func refusedTrigger(name, line string) error {
+func refusedTrigger(name, line string, memo *evaluator.ParseMemo) error {
 	if strings.TrimSpace(line) == "" {
 		return fmt.Errorf("%s cannot be empty", name)
 	}
-	if err := evaluator.IkemenRefusal(line, false); err != nil {
+	if err := memo.Refusal(line); err != nil {
 		return fmt.Errorf("trigger %q: %w", line, err)
 	}
 	return nil

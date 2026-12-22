@@ -198,91 +198,7 @@ func runState(ctx *evaluator.Context, number int, states map[int]cns.StateDef, e
 	if !ok {
 		return Effects{}, fmt.Errorf("statemachine: state %d not found in loaded character", number)
 	}
-	// The controllers run on handlerCtx, so that ctx itself never reaches a
-	// handler and stays off the heap (see handlerCtx).
-	working := &handlerCtx
-	*working = *ctx
-	effects, err := runControllers(working, number, def, exists, hitPause)
-	if err != nil {
-		return Effects{}, err
-	}
-	*ctx = *working
-	return effects, nil
-}
-
-func runControllers(working *evaluator.Context, number int, def cns.StateDef, exists func(int) bool, hitPause bool) (Effects, error) {
-	// Sounds is this call's own event log, never Context's carried-forward
-	// state -- reset here so a previous tick's already-reported events
-	// (still sitting in ctx.Sounds because the caller threads Context
-	// tick-to-tick via FighterRuntime) can never be mistaken for this
-	// call's. See evaluator.Context.Sounds's own doc comment.
-	working.Sounds = nil
-	working.Warnings = nil
-	working.Unsupported = working.Unsupported[:0]
-	applied := appliedBuf[:0]
-
-	persistIdx := 0
-	for i, ctrl := range def.Controllers {
-		// A controller's persistent counter slot, -1 for an every-tick one
-		// (persistent 1, or any controller of a negative state).
-		slot := -1
-		persist := int32(1)
-		if number >= 0 {
-			persist = persistentValue(ctrl.Parameters["persistent"])
-		}
-		if persist != 1 && persistIdx < len(working.Persistent) {
-			slot = persistIdx
-			persistIdx++
-		}
-		if hitPause {
-			if !ignoresHitPause(ctrl) {
-				continue
-			}
-		}
-		// StateBlock.Run (bytecode.go:5136-5143): the counter counts down
-		// before the triggers and the controller is skipped while it is
-		// above 0.
-		if slot >= 0 {
-			if working.Persistent[slot] != math.MaxInt32 {
-				working.Persistent[slot]--
-			}
-			if working.Persistent[slot] > 0 {
-				continue
-			}
-		}
-		pass, err := triggersPass(ctrl, working)
-		if err != nil {
-			return Effects{}, fmt.Errorf("statemachine: state %d controller %d (%s): evaluating triggers: %w", number, i, ctrl.Type, err)
-		}
-		if !pass {
-			continue
-		}
-		applied = append(applied, i)
-
-		changedState, err := applyController(ctrl, working, exists)
-		if err != nil {
-			return Effects{}, fmt.Errorf("statemachine: state %d controller %d (%s): %w", number, i, ctrl.Type, err)
-		}
-		if changedState {
-			break
-		}
-		// A run that kept the state sets the counter again: once for
-		// persistent 0, every N ticks for N.
-		if slot >= 0 {
-			working.Persistent[slot] = persist
-		}
-	}
-
-	sounds := working.Sounds
-	working.Sounds = nil
-	warnings := working.Warnings
-	working.Warnings = nil
-	unsupported := TakeUnsupported(working)
-	appliedBuf = applied
-	if len(applied) == 0 {
-		applied = nil
-	}
-	return Effects{Applied: applied, Sounds: sounds, Unsupported: unsupported, Warnings: warnings}, nil
+	return RunCompiled(ctx, Compile(number, def), exists, hitPause)
 }
 
 // ignoresHitPause reads "ignorehitpause" as Ikemen GO does: its leading
@@ -324,53 +240,6 @@ func ikemenAtoi(raw string) int32 {
 		n = -n
 	}
 	return int32(n)
-}
-
-// triggersPass reports whether ctrl's trigger condition holds, in Ikemen
-// GO's evaluation order (stateCompileCNS, src/compiler.go:7442-7495, commit
-// 54d4148a): every TriggerAll line first, stopping at the first false one,
-// then the groups in order, each stopping at its first false line, the
-// whole stopping at the first true group -- so a later line's ":=" or
-// Random never runs once the outcome is known. Non-empty Triggers with no
-// TriggerGroups means no trigger1, which Ikemen GO refuses ("Missing
-// trigger1", src/compiler.go:7439-7441): such a controller never fires.
-//
-// shortcut: a controller with neither TriggerAll nor TriggerGroups (built
-// by hand, not by cns.Parse) falls back to ANDing its flat Triggers, and
-// an empty Triggers is unconditional, as before groups existed.
-func triggersPass(ctrl cns.Controller, ctx *evaluator.Context) (bool, error) {
-	if len(ctrl.TriggerAll) == 0 && len(ctrl.TriggerGroups) == 0 {
-		return allHold(ctrl.Triggers, ctx)
-	}
-	pass, err := allHold(ctrl.TriggerAll, ctx)
-	if err != nil || !pass {
-		return false, err
-	}
-	for _, group := range ctrl.TriggerGroups {
-		pass, err := allHold(group, ctx)
-		if err != nil {
-			return false, err
-		}
-		if pass {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-// allHold reports whether every expression in lines evaluates true,
-// stopping at the first false one; an empty list holds.
-func allHold(lines []string, ctx *evaluator.Context) (bool, error) {
-	for _, line := range lines {
-		v, err := evaluator.EvaluateMut(line, ctx)
-		if err != nil {
-			return false, err
-		}
-		if !v.Bool() {
-			return false, nil
-		}
-	}
-	return true, nil
 }
 
 // ControllerHandler computes one non-state-changing controller type's
