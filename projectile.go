@@ -257,7 +257,7 @@ func projectileHitPause(params combat.HitDefParams, guarded bool, mugenVersion [
 func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, hitDef cns.Controller, from *evaluator.Context, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) (combat.HitResult, bool, combat.HitDefParams) {
 	rt := &runtimes[attacker]
 	defender := &runtimes[defenderSlot].Context
-	params := combat.ParseHitDef(hitDef.Parameters)
+	params := combat.ParseHitDefAt(hitDef.Parameters, originLs(from))
 	params.Attr, _ = evaluator.ParseAttr(hitDef.Parameters["attr"], true)
 	// hitflag decides whether the defender's stance and hit state can be hit
 	// at all (char.go:11100-11118).

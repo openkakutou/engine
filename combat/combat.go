@@ -334,11 +334,19 @@ type HitDefParams struct {
 // expressions here, see .vibe/decisions/018). Allocation-free: it runs on
 // the hit path of the per-tick hot loop.
 func ParseHitDef(params map[string]string) HitDefParams {
+	return ParseHitDefAt(params, 1)
+}
+
+// ParseHitDefAt is ParseHitDef for a HitDef whose owner is written in a space of
+// ratio originLs to the common one: the defaults yaccel and fall.yvelocity are
+// its own lengths, divided by it (char.go:804, 818; HitDef.reset). 1 is
+// ParseHitDef's.
+func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p := HitDefParams{
 		AirHitTime:        defaultAirHitTime,
 		GroundType:        defaultGroundType,
-		YAccel:            parseFloatOr(params["yaccel"], defaultYAccel),
-		FallYVelocity:     parseFloatOr(params["fall.yvelocity"], defaultFallYVelocity),
+		YAccel:            parseFloatOr(params["yaccel"], atScale(defaultYAccel, originLs)),
+		FallYVelocity:     parseFloatOr(params["fall.yvelocity"], atScale(defaultFallYVelocity, originLs)),
 		FallDamage:        parseIntOr(params["fall.damage"], 0),
 		FallKill:          parseIntOr(params["fall.kill"], 1) != 0,
 		DownRecoverTime:   parseIntOr(params["down.recovertime"], -1),
@@ -670,4 +678,13 @@ func hitTypeCode(s string, def int) int {
 	default:
 		return def
 	}
+}
+
+// atScale is a default length of the common space in a space of ratio scl: v /
+// scl in float32, v itself for 1.
+func atScale(v, scl float64) float64 {
+	if scl == 1 {
+		return v
+	}
+	return float64(float32(v) / float32(scl))
 }

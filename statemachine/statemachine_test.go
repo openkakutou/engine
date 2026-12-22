@@ -1244,3 +1244,19 @@ trigger2 = time > 6
 		t.Errorf("Applied = %v, Time = %d, want [0] and a re-entry of state 200", result.Applied, result.Context.Time)
 	}
 }
+
+// char.go:6731-6745 with distX (char.go:9200): the opponent behind is told in the
+// fighter's space. A fighter of 320 at x 50 facing right, the opponent 640 wide at
+// x 90: 45 in the common space, behind it; in raw numbers 90 > 50 it would be ahead.
+func TestTurnToP2_OpponentOf640_IsBehindInTheCommonSpace(t *testing.T) {
+	wide, err := evaluator.ParseConstantFilesAt(640, 480)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 50}, Facing: match.FacingRight}, StateType: 'S'}
+	ctx.P2 = evaluator.Opponent{Valid: true, FighterState: match.FighterState{Position: match.Position{X: 90}}, Consts: wide}
+	TurnToP2(&ctx)
+	if ctx.Facing != match.FacingLeft {
+		t.Errorf("facing = %v, want left (turned toward the opponent behind it)", ctx.Facing)
+	}
+}

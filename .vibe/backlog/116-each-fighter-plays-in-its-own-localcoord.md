@@ -5,7 +5,7 @@ depends_on: []
 # Each fighter plays in its own localcoord
 
 ## Description
-A character's positions, speeds, boxes and offsets are written in its own localcoord, and Ikemen GO multiplies them by 320 divided by its width (`localscl`, about 350 uses in src/char.go @ 54d4148a) wherever two fighters, the stage or the camera meet. The engine takes every fighter for a 320-wide one. Ash XIII (854x480) therefore moves, hits and is hit in the wrong scale, on top of being drawn too large (game#142). 16 of the collection's 490 characters are concerned (character#106 has the list's origin).
+A character's positions, speeds, boxes and offsets are written in its own localcoord, and Ikemen GO multiplies them by 320 divided by its width (`localscl`, about 350 uses in src/char.go @ 54d4148a) wherever two fighters, the stage or the camera meet. The engine takes every fighter for a 320-wide one. Ash XIII (854x480) therefore moves, hits and is hit in the wrong scale, on top of being drawn too large (game#142). 19 of the collection's 490 characters are concerned (listed in character#106).
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria

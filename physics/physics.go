@@ -30,6 +30,14 @@ import (
 // usable range, both produce a descriptive error rather than a panic or a
 // silently unclamped result.
 func Step(f match.FighterState, bounds *stage.StageBoundaries, gravity float64) (match.FighterState, error) {
+	return StepIn(f, bounds, gravity, 1)
+}
+
+// StepIn is Step for a fighter written in a space of ratio scl to the common
+// one (localscl, decision 045): the stage's limits are in the common space, so
+// the fighter is clamped to them over scl (char.go:10343), its velocity and
+// gravity being its own. A scl of 1 is Step.
+func StepIn(f match.FighterState, bounds *stage.StageBoundaries, gravity, scl float64) (match.FighterState, error) {
 	if bounds == nil {
 		return match.FighterState{}, fmt.Errorf("physics: Step requires stage boundary data, got nil")
 	}
@@ -40,7 +48,7 @@ func Step(f match.FighterState, bounds *stage.StageBoundaries, gravity float64) 
 	out := f
 	out.Position.X += out.Velocity.X
 	out.Position.Y += out.Velocity.Y
-	out.Position.X = clamp(out.Position.X, float64(bounds.Left), float64(bounds.Right))
+	out.Position.X = clamp(out.Position.X, match.FromCommon(float64(bounds.Left), scl), match.FromCommon(float64(bounds.Right), scl))
 	out.Velocity.Y -= gravity
 
 	return out, nil

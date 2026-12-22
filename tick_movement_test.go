@@ -72,3 +72,25 @@ func TestTick_StandAndCrouchFriction(t *testing.T) {
 		t.Errorf("default stand.friction: vel %v, want 3.4", got.Velocity.X)
 	}
 }
+
+// char.go:10120-10126: a standing fighter's velocity is cut to 0 under 1 /
+// localscl: friction 0.85 turns 1.6 into 1.36, which a fighter of 640 (limit 2)
+// loses and a fighter of 320 (limit 1) keeps.
+func TestApplyFriction_StandingFighterOf640_StopsUnderTwo(t *testing.T) {
+	wide, err := evaluator.ParseConstantFilesAt(640, 480)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := evaluator.Context{Consts: wide, Physics: 'S'}
+	ctx.Velocity.X = 1.6
+	applyFriction(&ctx)
+	if ctx.Velocity.X != 0 {
+		t.Errorf("fighter of 640: velocity = %v, want 0", ctx.Velocity.X)
+	}
+	narrow := evaluator.Context{Physics: 'S'}
+	narrow.Velocity.X = 1.6
+	applyFriction(&narrow)
+	if narrow.Velocity.X < 1.35 || narrow.Velocity.X > 1.37 {
+		t.Errorf("fighter of 320: velocity = %v, want 1.36", narrow.Velocity.X)
+	}
+}

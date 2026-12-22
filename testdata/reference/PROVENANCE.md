@@ -1,6 +1,6 @@
 # Reference fixtures provenance
 
-Unmodified third-party files, committed whatever their licence (roadmap decision 044). A test checks every SHA-256 below and that no file is unlisted.
+Unmodified third-party files, committed whatever their licence (roadmap decision 044), except chars/kfm640: Kung Fu Man with every length doubled for a 640 by 480 localcoord (item 116), made by chars/kfm640/double.py from chars/kfm; its kfm.sff and kfm.snd are unmodified copies. A test checks every SHA-256 below and that no file is unlisted.
 
 - Ikemen GO: github.com/ikemen-engine/Ikemen-GO @ 54d4148a728153c2097a0fb899a06812b2d3e193
 - Ikemen GO Screenpack: github.com/ikemen-engine/Ikemen-GO-Screenpack @ c3d5059a6b70f863bda906e39d1a9c8f73c4082e (Elecbyte content under Elecbyte's non-commercial terms, see its README)
@@ -44,3 +44,10 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | system.zss | 50c1264c0cf5f4e0fb86860b5fef9c3e60c614de0004e7cdc701557d294d56a5 | Ikemen-GO @ 54d4148a data/system.zss | MIT (LICENCE-ikemen-go.txt) |
 | LICENCE-ikemen-go-screenpack.txt | 231698bd8541d1a4503cec171bdc88c1dbbd92c146840730d5e840a1adb095f5 | Ikemen-GO-Screenpack @ c3d5059a LICENCE.txt | as stated in the file |
 | LICENCE-ikemen-go.txt | 0779202d0207f16bb50a76f04da4d5458c78d69e48a423f75536154006a1f558 | Ikemen-GO @ 54d4148a LICENCE.txt | MIT |
+| chars/kfm640/double.py | 7ed94159b12e9665a44ba506da4b30584943138e84249f76d3dd4ad335acf7a7 | written for this repository (item 116): makes the derived files above from chars/kfm | this repository |
+| chars/kfm640/kfm.air | 1ac5fd9ca83adca3e686109c2098b28bc528fec4e13a920b274ef6a830446f80 | chars/kfm/kfm.air, every Clsn box doubled by double.py | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm640/kfm.cmd | a71f394076e76003da0ae42885ee9dc27df56cb1d09156affadd13748e24b31a | chars/kfm/kfm.cmd, the distances of the throw doubled by double.py | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm640/kfm.cns | 57b6431eb7d95d2668cc5823927e034d0e29441e96209cb94719476613d6ec27 | chars/kfm/kfm.cns, every length doubled by double.py | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm640/kfm.def | 43f8e4895ff8b30041f19617faa8bb9542c37464f761f186e0a87d80d10481bc | chars/kfm/kfm.def with localcoord = 640,480 (derived by double.py) | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm640/kfm.sff | d838a37e81ad32969799d18e00fda239441727b29b80c05970550ab546ddcca0 | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/kfm.sff (unmodified) | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm640/kfm.snd | daae16a39cc22b5eaf7b40c09a20076ee2278c1fb34ab40af4caa3f3b4db669a | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/kfm.snd (unmodified) | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |

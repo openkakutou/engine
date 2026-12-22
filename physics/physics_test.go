@@ -118,3 +118,18 @@ func TestStep_ReturnsError_WhenBoundsIsInvalid(t *testing.T) {
 		t.Fatal("Step returned no error for a left >= right stage boundary, want a descriptive error")
 	}
 }
+
+// char.go:10343: the stage's limits are in the common space, a fighter of 640
+// (localscl 0.5) is clamped to limit / 0.5: right limit 100 -> 200, left -100
+// -> -200; a velocity of 30 from 190 stops at 200, and from -190 by -30 at -200.
+func TestStepIn_FighterOf640_IsClampedToTheStageOverItsLocalScl(t *testing.T) {
+	bounds := &stage.StageBoundaries{Left: -100, Right: 100}
+	right, err := StepIn(match.FighterState{Position: match.Position{X: 190}, Velocity: match.Velocity{X: 30}}, bounds, 0, 0.5)
+	if err != nil || right.Position.X != 200 {
+		t.Errorf("right: %v, %v, want 200", right.Position.X, err)
+	}
+	left, err := StepIn(match.FighterState{Position: match.Position{X: -190}, Velocity: match.Velocity{X: -30}}, bounds, 0, 0.5)
+	if err != nil || left.Position.X != -200 {
+		t.Errorf("left: %v, %v, want -200", left.Position.X, err)
+	}
+}

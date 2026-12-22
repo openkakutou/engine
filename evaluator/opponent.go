@@ -61,6 +61,8 @@ type Opponent struct {
 	// redirections read them).
 	IsHelper bool
 	HelperID int
+	// LocalScl is its localscl (Context.LocalScl), 0 for its own character's.
+	LocalScl float64
 	// InCustomState is its being in another player's states (InCustomState).
 	InCustomState bool
 	// InGuardDist is its InGuardDist flag.
@@ -108,6 +110,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.InGuardDist = o.InGuardDist
 	c.ReversalAttr = o.ReversalAttr
 	c.Consts = o.Consts
+	c.LocalScl = o.LocalScl
 	c.ScreenLeft = o.ScreenLeft
 	c.ScreenRight = o.ScreenRight
 	c.Camera = o.Camera
@@ -376,17 +379,33 @@ const distSnap = 0.0001
 // distX is Char.distX (char.go:9200-9221): the opponent's X minus the
 // fighter's, snapped to 0 when negligible.
 func distX(ctx *Context) float64 {
-	d := ctx.P2.Position.X - ctx.Position.X
+	return distXTo(ctx, &ctx.P2)
+}
+
+// DistX is the opponent's distance on X in the fighter's space, not turned to
+// its facing: Ikemen GO's distX (char.go:9200-9221).
+func DistX(ctx *Context) float64 { return distX(ctx) }
+
+// distXTo is distX to another fighter: both positions in the common space,
+// the difference in the reader's (char.go:9200-9221).
+func distXTo(ctx *Context, other *Opponent) float64 {
+	d := match.ToCommon(other.Position.X, other.Scl()) - match.ToCommon(ctx.Position.X, ctx.Scl())
+	d = match.FromCommon(d, ctx.Scl())
 	if math.Abs(d) < distSnap {
 		return 0
 	}
 	return d
 }
 
-// distY is Char.distY (char.go:9223): the content's Y points down and the
+// distY is Char.distY (char.go:9223-9235): the content's Y points down and the
 // engine's up, so each Position.Y is negated.
 func distY(ctx *Context) float64 {
-	return -ctx.P2.Position.Y + ctx.Position.Y
+	return distYTo(ctx, &ctx.P2)
+}
+
+func distYTo(ctx *Context, other *Opponent) float64 {
+	d := match.ToCommon(ctx.Position.Y, ctx.Scl()) - match.ToCommon(other.Position.Y, other.Scl())
+	return match.FromCommon(d, ctx.Scl())
 }
 
 // sizeFrontBack is a fighter's size box edges, front and back as positive
@@ -418,6 +437,8 @@ func bodyDistX(ctx *Context) float64 {
 	} else {
 		oppEdge = -oppBack * oppFacing
 	}
+	// The opponent's box is in its space: char.go:9263-9272.
+	oppEdge = match.FromCommon(match.ToCommon(oppEdge, ctx.P2.Scl()), ctx.Scl())
 	return facing * (dist - front*facing + oppEdge)
 }
 

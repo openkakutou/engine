@@ -2,6 +2,7 @@ package engine
 
 import (
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/statemachine"
 )
 
@@ -26,8 +27,13 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 		case "bindtotarget":
 			bindToTarget(attacker, defender, op)
 		case "targetbind":
-			defender.Position.X = attacker.Position.X + op.X*facingSign(attacker.Facing)
-			defender.Position.Y = attacker.Position.Y - op.Y
+			// pos is in the attacker's space, the place in the target's
+			// (char.go:8608-8612, 10272-10282).
+			attScl, defScl := attacker.Scl(), defender.Scl()
+			x := match.ToCommon(attacker.Position.X, attScl) + match.ToCommon(op.X*facingSign(attacker.Facing), attScl)
+			y := match.ToCommon(attacker.Position.Y, attScl) - match.ToCommon(op.Y, attScl)
+			defender.Position.X = match.FromCommon(x, defScl)
+			defender.Position.Y = match.FromCommon(y, defScl)
 			defender.PosMoved = [2]bool{true, true}
 			defender.GetHit.BindTime = max(op.Time, 1)
 		case "targetfacing":
@@ -60,7 +66,9 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 		case "targetpoweradd":
 			defender.Power = max(defender.Power+op.Value, 0)
 		case "targetvelset", "targetveladd":
-			x := op.X * facingSign(defender.Facing)
+			// The speed is in the attacker's space (char.go:8750-8805).
+			attScl, defScl := attacker.Scl(), defender.Scl()
+			x := match.Rescale(op.X, attScl, defScl) * facingSign(defender.Facing)
 			if op.Kind == "targetveladd" {
 				x += defender.Velocity.X
 			}
@@ -68,7 +76,7 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 				defender.Velocity.X = x
 			}
 			if op.HasY {
-				y := -op.Y
+				y := match.Rescale(-op.Y, attScl, defScl)
 				if op.Kind == "targetveladd" {
 					y += defender.Velocity.Y
 				}
@@ -89,20 +97,23 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 // when asked), then binds the target where it stands, for time.
 func bindToTarget(c, target *evaluator.Context, op evaluator.TargetOp) {
 	x, y := op.X, op.Y
+	// The target's own head and mid are in its space, the fighter's pos in the
+	// fighter's (char.go:8624-8637).
+	cScl, tScl := c.Scl(), target.Scl()
 	switch op.Value {
 	case statemachine.BindHead:
-		x += target.Consts.Lookup("size.head.pos.x").Number
-		y += target.Consts.Lookup("size.head.pos.y").Number
+		x += match.Rescale(target.Consts.Lookup("size.head.pos.x").Number, tScl, cScl)
+		y += match.Rescale(target.Consts.Lookup("size.head.pos.y").Number, tScl, cScl)
 	case statemachine.BindMid:
-		x += target.Consts.Lookup("size.mid.pos.x").Number
-		y += target.Consts.Lookup("size.mid.pos.y").Number
+		x += match.Rescale(target.Consts.Lookup("size.mid.pos.x").Number, tScl, cScl)
+		y += match.Rescale(target.Consts.Lookup("size.mid.pos.y").Number, tScl, cScl)
 	}
 	if op.HasX {
-		c.Position.X = target.Position.X + x*facingSign(target.Facing)
+		c.Position.X = match.Rescale(target.Position.X, tScl, cScl) + x*facingSign(target.Facing)
 		c.PosMoved[0] = true
 	}
 	if op.HasY {
-		c.Position.Y = target.Position.Y - y
+		c.Position.Y = match.Rescale(target.Position.Y, tScl, cScl) - y
 		c.PosMoved[1] = true
 	}
 	target.GetHit.BindTime = max(op.Time, 1)

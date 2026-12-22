@@ -494,9 +494,11 @@ func TurnOnChange(ctx *evaluator.Context) {
 // animation (5 standing, 6 crouching) when it has it (autoTurn,
 // char.go:6731-6745).
 func TurnToP2(ctx *evaluator.Context) {
-	behind := ctx.P2.Position.X < ctx.Position.X
+	// shouldFaceP2: the distance in the fighter's space is behind it (char.go:6731-6745).
+	dist := evaluator.DistX(ctx)
+	behind := dist < 0
 	if ctx.Facing == match.FacingLeft {
-		behind = ctx.P2.Position.X > ctx.Position.X
+		behind = dist > 0
 	}
 	if !behind {
 		return

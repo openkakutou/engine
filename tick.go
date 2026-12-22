@@ -60,6 +60,13 @@ type FighterProgram struct {
 	// LoadFighterProgram. Nil reads Ikemen GO's defaults. Not part of the
 	// JSON request shape.
 	Constants *evaluator.Constants `json:"-"`
+	// LocalcoordWidth and LocalcoordHeight are the space the character is
+	// written in, the .def's [Info] localcoord, filled by the loaders: its
+	// positions, speeds, boxes and offsets are in it, and a consumer draws it
+	// scaled by 320 / LocalcoordWidth (see decision 045). 0 reads 320 by 240,
+	// as a program built by a struct literal. Not part of the JSON request
+	// shape.
+	LocalcoordWidth, LocalcoordHeight int `json:"-"`
 	// IkemenVersion is the .def's [Info] ikemenversion, read as Ikemen GO's
 	// ParseIkemenVersion does (common.go:931-945); all zero for a MUGEN
 	// character. Not part of the JSON request shape.
@@ -701,9 +708,13 @@ func nearestEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRun
 			continue
 		}
 		knockedOut := runtimes[other].Context.StateNo == 5150
-		dist := (state.Fighters[other].Position.X - state.Fighters[slot].Position.X) * facingSign(state.Fighters[slot].Facing)
+		// The distance is in the searching fighter's space and so is the 30
+		// buffer (char.go:3989-3997).
+		reader := &runtimes[slot].Context
+		gap := match.ToCommon(state.Fighters[other].Position.X, runtimes[other].Context.Scl()) - match.ToCommon(state.Fighters[slot].Position.X, reader.Scl())
+		dist := match.FromCommon(gap, reader.Scl()) * facingSign(state.Fighters[slot].Facing)
 		if dist < 0 {
-			dist -= 30
+			dist -= match.FromCommon(30, reader.Scl())
 		}
 		dist = math.Abs(dist)
 		if best >= 0 && knockedOut && !bestKnockedOut {
@@ -1190,7 +1201,7 @@ func contacts(state *match.TeamState, live []int, frames *[match.MaxPlayers]air.
 			if a == d || !fights(state, a, d) {
 				continue
 			}
-			events := hitdetect.DetectPair(nil, state.Fighters[a], state.Fighters[d], frames[a], frames[d])
+			events := hitdetect.DetectPairIn(nil, state.Fighters[a], runtimes[a].Context.Scl(), state.Fighters[d], runtimes[d].Context.Scl(), frames[a], frames[d])
 			if len(events) > 0 && evaluator.HittableBy(runtimes[d].Context.HitBy, runtimes[a].Context.HitDefAttr) {
 				touching[a] |= 1 << d
 			}
@@ -1364,8 +1375,11 @@ func inGuardDist(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 	if getter.slot >= 0 && state.IsStandby(getter.slot) {
 		return false
 	}
-	reaches := func(from match.Position, facing match.Facing, dist [2]float64) bool {
-		d := (getter.x - from.X) * facingSign(facing)
+	// The distance is the attacker's, in its own space (char.go:14160, 14421).
+	getterScl := getter.self.Context.Scl()
+	reaches := func(from match.Position, fromScl float64, facing match.Facing, dist [2]float64) bool {
+		gap := match.ToCommon(getter.x, getterScl) - match.ToCommon(from.X, fromScl)
+		d := match.FromCommon(gap, fromScl) * facingSign(facing)
 		return d < dist[0] && d > -dist[1]
 	}
 	attacks := func(rt *FighterRuntime) bool {
@@ -1380,7 +1394,7 @@ func inGuardDist(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		if !affectsSide(rt.HitDef, hitSide, getter.side) {
 			return false
 		}
-		return reaches(rt.Context.Position, rt.Context.Facing, rt.Context.HitDefGuardDist)
+		return reaches(rt.Context.Position, rt.Context.Scl(), rt.Context.Facing, rt.Context.HitDefGuardDist)
 	}
 	for _, i := range live {
 		if !state.IsStandby(i) && attacks(&runtimes[i]) {
@@ -1401,7 +1415,7 @@ func inGuardDist(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 			if i == getter.slot && proj.Side == getter.side {
 				continue
 			}
-			if affectsTeam(proj.AffectTeam, proj.Side, getter.side) && reaches(proj.Position, proj.Facing, proj.GuardDist) {
+			if affectsTeam(proj.AffectTeam, proj.Side, getter.side) && reaches(proj.Position, runtimes[i].Context.Scl(), proj.Facing, proj.GuardDist) {
 				return true
 			}
 		}
@@ -1552,7 +1566,11 @@ func hitSpark(attacker, defender *evaluator.Context, params map[string]string, g
 		edge = defender.Consts.Lookup("size.ground.front").Number
 	}
 	defFacing, attFacing := facingSign(defender.Facing), facingSign(attacker.Facing)
-	x := defender.Position.X + edge*defFacing - offset[0]*attFacing
+	// The spark is the attacker's: its place is worked out in the common space
+	// and given in the attacker's (char.go:11343-11375).
+	attScl, defScl := attacker.Scl(), defender.Scl()
+	x := match.ToCommon(defender.Position.X, defScl) + match.ToCommon(edge*defFacing, defScl) - match.ToCommon(offset[0]*attFacing, attScl)
+	x = match.FromCommon(x, attScl)
 	y := attacker.Position.Y - offset[1]
 	return evaluator.ControllerEvent{Type: "HitSpark", Params: []evaluator.EventParam{
 		{Name: "anim", Raw: anim},
@@ -1660,7 +1678,8 @@ func screenBound(ctx *evaluator.Context, screen [2]float64) {
 		return
 	}
 	before := ctx.Position.X
-	ctx.Position.X = min(max(ctx.Position.X, screen[0]), screen[1])
+	scl := ctx.Scl()
+	ctx.Position.X = min(max(ctx.Position.X, match.FromCommon(screen[0], scl)), match.FromCommon(screen[1], scl))
 	if ctx.Position.X != before {
 		ctx.HeldPos.X = ctx.Position.X // setPosX with all (char.go:10347)
 	}
@@ -1885,7 +1904,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// char.go:12583), then lands it (char.go:12584-12590).
 	start := newCtx.Position
 	newCtx.PosMoved = [2]bool{} // what moves it from here on moves the start too
-	moved, err := physics.Step(newCtx.FighterState, bounds, gravityFor(&newCtx))
+	moved, err := physics.StepIn(newCtx.FighterState, bounds, gravityFor(&newCtx), newCtx.Scl())
 	if err != nil {
 		return fighterTickOutput{}, fmt.Errorf("physics: %w", err)
 	}
@@ -2260,6 +2279,7 @@ func resolveAnimElem(ctx *evaluator.Context, anim air.Animation) {
 // get-hit entry. Juggle points, sprpriority and hitcountpersist are not
 // modelled and are not read.
 func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, err error) {
+	ctx.FollowStateOwner()
 	ctx.Time = 0
 	ctx.Persistent = [evaluator.MaxPersistent]int32{} // Ikemen GO char.go:6896-6903
 	// An omitted physics is N (Ikemen GO newStateBytecode); U or an unknown
@@ -2469,6 +2489,7 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 		InGuardDist:      ctx.InGuardDist,
 		ReversalAttr:     ctx.ReversalAttr,
 		Consts:           ctx.Consts,
+		LocalScl:         ctx.LocalScl,
 		ScreenLeft:       ctx.ScreenLeft,
 		ScreenRight:      ctx.ScreenRight,
 		Camera:           ctx.Camera,
@@ -2547,6 +2568,32 @@ type striker struct {
 	projectile *Projectile
 }
 
+// originLs is the ratio the defaults of a HitDef's lengths are divided by:
+// the owner's localscl, or 1 for a character that asks for MUGEN's
+// legacy.fallyvelyaccel (char.go:732-740).
+func originLs(owner *evaluator.Context) float64 {
+	if owner.Consts.Lookup("legacy.fallyvelyaccel").Float() == 1 {
+		return 1
+	}
+	return owner.Scl()
+}
+
+// scl is the localscl the HitDef's numbers are written in: the striker's, which
+// for a projectile is its owner's (shortcut: a projectile keeps the ratio its owner
+// has now, not the one it was spawned with, until it has its own: decision 045).
+func (s striker) scl() float64 {
+	return s.rt.Context.Scl()
+}
+
+// fallShakeAmpl is fall.envshake.ampl in the defender's space, truncated as
+// Ikemen GO does when the two spaces differ (char.go:11737).
+func fallShakeAmpl(ampl, attackerScl, defenderScl float64) float64 {
+	if attackerScl == defenderScl {
+		return ampl
+	}
+	return math.Trunc(match.Rescale(ampl, attackerScl, defenderScl))
+}
+
 // hitSide is the teamside of the HitDef that hit: the projectile's or the
 // fighter's.
 func (s striker) hitSide() match.Side {
@@ -2616,7 +2663,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 			by.rt.HitPause = params.GuardPauseTime[0]
 		}
 		runtimes[defenderSlot].gotHit = true
-		target := guardReaction(ctx, defender, params, by.knockbackFacing(), guardKills(ctx))
+		target := guardReaction(ctx, defender, params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
 		holdsPauseMoveTime(state, &runtimes[defenderSlot])
 		// A HitOverride forcing the guard still catches the hit: keepstate
 		// leaves the fighter as it is (char.go:13134), a stateno replaces the
@@ -2664,7 +2711,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	case 'A':
 		target = 5020
 	}
-	ctx.GetHit = getHitFor(params, ctx, !attackerCtx.IkemenChar, by.knockbackFacing())
+	ctx.GetHit = getHitFor(params, ctx, !attackerCtx.IkemenChar, by.knockbackFacing(), by.scl(), ctx.Scl())
 	holdsPauseMoveTime(state, &runtimes[defenderSlot])
 	// A HitOverride catching the hit keeps the fighter as it is with keepstate
 	// (no get-hit change, hit pause and move type kept: char.go:11562, 13134),
@@ -2761,7 +2808,7 @@ func pendState(ctx *evaluator.Context, number int) {
 // (changeStateEx enters at once with c.minus 0 only, char.go:6985, 13045).
 // It records the guard variables and returns that state, 0 for none; the
 // caller enters it.
-func guardReaction(ctx *evaluator.Context, defender FighterProgram, params combat.HitDefParams, attackerFacing match.Facing, ko bool) int {
+func guardReaction(ctx *evaluator.Context, defender FighterProgram, params combat.HitDefParams, attackerFacing match.Facing, ko bool, attackerScl, defenderScl float64) int {
 	hitTime := params.GuardHitTime
 	if hitTime < 0 {
 		hitTime = params.GroundSlideTime // MUGEN characters (char.go:937-938)
@@ -2784,9 +2831,9 @@ func guardReaction(ctx *evaluator.Context, defender FighterProgram, params comba
 	g := evaluator.GetHit{
 		Active: true, Guarded: true,
 		HitShakeTime: params.GuardPauseTime[1], HitTime: hitTime, SlideTime: slideTime, CtrlTime: ctrlTime,
-		GroundType: params.GroundType, AirType: params.AirType, Yaccel: params.YAccel,
+		GroundType: params.GroundType, AirType: params.AirType, Yaccel: match.Rescale(params.YAccel, attackerScl, defenderScl),
 		DownRecoverTime: ctx.GetHit.DownRecoverTime,
-		Xvel:            -params.GuardVelocityX * byf,
+		Xvel:            match.Rescale(-params.GuardVelocityX*byf, attackerScl, defenderScl),
 	}
 	target := 150
 	switch ctx.StateType {
@@ -2794,7 +2841,8 @@ func guardReaction(ctx *evaluator.Context, defender FighterProgram, params comba
 		target = 152
 	case 'A':
 		target = 154
-		g.Xvel, g.Yvel = -params.AirGuardVelocityX*byf, params.AirGuardVelocityY
+		g.Xvel = match.Rescale(-params.AirGuardVelocityX*byf, attackerScl, defenderScl)
+		g.Yvel = match.Rescale(params.AirGuardVelocityY, attackerScl, defenderScl)
 		if params.AirGuardCtrlTime >= 0 {
 			g.CtrlTime = params.AirGuardCtrlTime
 		}
@@ -2848,27 +2896,27 @@ func holdsPauseMoveTime(state *match.TeamState, rt *FighterRuntime) {
 // shortcut: a defender lying down (type L) takes the ground branch, where
 // Ikemen GO uses down.velocity and down.hittime (char.go:11773-11787); Tick does
 // not put a lying fighter into a get-hit state yet.
-func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAttacker bool, attackerFacing match.Facing) evaluator.GetHit {
+func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAttacker bool, attackerFacing match.Facing, attackerScl, defenderScl float64) evaluator.GetHit {
 	g := evaluator.GetHit{
 		Active:          true,
 		HitShakeTime:    params.PauseTime[1],
 		SlideTime:       params.GroundSlideTime,
 		GroundType:      params.GroundType,
 		AirType:         params.AirType,
-		Yaccel:          params.YAccel,
-		FallYvel:        params.FallYVelocity,
+		Yaccel:          match.Rescale(params.YAccel, attackerScl, defenderScl),
+		FallYvel:        match.Rescale(params.FallYVelocity, attackerScl, defenderScl),
 		FallRecover:     params.FallRecover,
 		FallRecoverTime: params.FallRecoverTime,
 		DownRecoverTime: downRecoverTime(params, defender),
 		HitID:           params.HitID,
 		Fall:            defender.GetHit.Fall,
-		FallXvel:        params.FallXVelocity,
+		FallXvel:        match.Rescale(params.FallXVelocity, attackerScl, defenderScl),
 		HasFallXvel:     params.HasFallXVelocity,
 		FallDamage:      params.FallDamage,
 		FallKill:        params.FallKill,
 		FallEnvShake: evaluator.EnvShake{
 			Time: params.FallEnvShakeTime, Freq: params.FallEnvShakeFreq,
-			Ampl: params.FallEnvShakeAmpl, Phase: params.FallEnvShakePhase,
+			Ampl: fallShakeAmpl(params.FallEnvShakeAmpl, attackerScl, defenderScl), Phase: params.FallEnvShakePhase,
 		},
 	}
 	// ghv.xvel = velocity x * -attacker facing (char.go:11690-11793).
@@ -2878,13 +2926,13 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 	}
 	airborne := defender.StateType == 'A'
 	if airborne {
-		g.Xvel = -params.AirVelocityX * byf
-		g.Yvel = params.AirVelocityY
+		g.Xvel = match.Rescale(-params.AirVelocityX*byf, attackerScl, defenderScl)
+		g.Yvel = match.Rescale(params.AirVelocityY, attackerScl, defenderScl)
 		g.Fall = g.Fall || params.AirFall
 		g.CtrlTime = params.AirHitTime
 	} else {
-		g.Xvel = -params.GroundVelocityX * byf
-		g.Yvel = params.GroundVelocityY
+		g.Xvel = match.Rescale(-params.GroundVelocityX*byf, attackerScl, defenderScl)
+		g.Yvel = match.Rescale(params.GroundVelocityY, attackerScl, defenderScl)
 		g.Fall = g.Fall || params.GroundFall
 		g.CtrlTime = params.GroundHitTime
 		if g.Fall && g.Yvel == 0 {
@@ -2973,7 +3021,8 @@ func applyFriction(ctx *evaluator.Context) {
 	switch ctx.Physics {
 	case 'S':
 		ctx.Velocity.X *= ctx.Consts.Lookup("movement.stand.friction").Number
-		if math.Abs(ctx.Velocity.X) < 1 {
+		// 1 in the common space, 1 / localscl in the fighter's (char.go:10124).
+		if math.Abs(ctx.Velocity.X) < match.FromCommon(1, ctx.Scl()) {
 			ctx.Velocity.X = 0
 		}
 	case 'C':

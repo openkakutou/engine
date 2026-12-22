@@ -66,7 +66,7 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		// char.go:5648-5650: the top plus the game height, the screen's over
 		// the camera's scale.
 		cam := viewCamera(ctx)
-		return floatValue(viewTop(ctx) + ScreenHeight/cam.Zoom), true, nil
+		return floatValue(viewTop(ctx) + float64(screenHeight(ctx))/cam.Zoom), true, nil
 	case "inguarddist":
 		return boolValue(ctx.InGuardDist), true, nil
 	case "tickspersecond":
@@ -138,24 +138,24 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		return floatValue(viewCamera(ctx).Zoom), true, nil // bytecode.go:2540-2541
 	case "screenwidth":
 		// char.go:6381-6383: the character's localcoord width.
-		// shortcut: 320, the MUGEN default; a .def localcoord is not read.
-		return intValue(320), true, nil
+		return intValue(float64(screenWidth(ctx))), true, nil
 	case "screenheight":
-		// char.go:6367-6379: the width over the fight's aspect. shortcut: 4:3.
-		return intValue(240), true, nil
+		// char.go:6367-6379: the width over the fight's aspect.
+		// shortcut: the aspect is 4:3.
+		return intValue(float64(screenHeight(ctx))), true, nil
 	case "gamewidth":
 		// char.go:5790-5792: the screen's over the camera's scale, unless a
 		// MUGEN 1.0 character asks for the unzoomed screen (bytecode.go:2591-2598).
 		if legacyGameDistance(ctx) {
-			return floatValue(ScreenWidth), true, nil
+			return floatValue(float64(screenWidth(ctx))), true, nil
 		}
-		return floatValue(viewCamera(ctx).GameWidth()), true, nil
+		return floatValue(float64(screenWidth(ctx)) / viewCamera(ctx).Zoom), true, nil
 	case "gameheight":
 		// char.go:5786-5788, bytecode.go:2581-2590.
 		if legacyGameDistance(ctx) {
-			return floatValue(ScreenHeight), true, nil
+			return floatValue(float64(screenHeight(ctx))), true, nil
 		}
-		return floatValue(ScreenHeight / viewCamera(ctx).Zoom), true, nil
+		return floatValue(float64(screenHeight(ctx)) / viewCamera(ctx).Zoom), true, nil
 	case "hitcount", "uniqhitcount":
 		// char.go:13125-13129 (uniqhitcount counts once per target; one target
 		// here).
@@ -321,8 +321,8 @@ func evalComponent(n componentNode, ctx *Context) (Value, error) {
 			other = ctx.Root
 		}
 		if other.Valid {
-			x = (other.Position.X - ctx.Position.X) * facingSign(ctx.Facing)
-			y = other.Position.Y - ctx.Position.Y
+			x = distXTo(ctx, &other) * facingSign(ctx.Facing)
+			y = -distYTo(ctx, &other)
 		}
 	case "screenpos":
 		x, y = screenPos(ctx)
@@ -331,7 +331,7 @@ func evalComponent(n componentNode, ctx *Context) (Value, error) {
 		// anchor corrections; y goes through the flip below, so it is given
 		// up.
 		cam := viewCamera(ctx)
-		x, y = cam.Pos[0], -(cam.Pos[1] + cam.YCorrection)
+		x, y = match.FromCommon(cam.Pos[0], ctx.Scl()), -match.FromCommon(cam.Pos[1]+cam.YCorrection, ctx.Scl())
 	case "vel":
 		// Vel X is relative to facing: positive is forward. The engine's
 		// Velocity.X is in world space; Ikemen GO moves by vel[0]*facing
@@ -526,11 +526,19 @@ func evalFighterCall(n callNode, ctx *Context) (v Value, ok bool, err error) {
 	return Value{}, false, nil
 }
 
-// defaultLocalCoordWidth is the character's localcoord width Const240p and its
-// siblings scale from: Ikemen GO's c.stOgi().localcoord[0] (char.go:5746).
-// shortcut: taken as the 320x240 default, the .def's [Info] localcoord is not
-// read yet.
-const defaultLocalCoordWidth = 320
+// screenWidth is the character's localcoord width, Ikemen GO's screenWidth
+// (char.go:6381-6383); Const240p and its siblings scale from it (char.go:5746).
+func screenWidth(ctx *Context) int32 {
+	width, _ := ctx.Consts.Localcoord()
+	return int32(width)
+}
+
+// screenHeight is that width over the fight's aspect, rounded (char.go:6367-6379).
+// shortcut: the aspect is 4:3 (320 by 240), as the camera's; upgrade with it.
+func screenHeight(ctx *Context) int32 {
+	aspect := float32(ScreenWidth) / float32(ScreenHeight)
+	return int32(float32(screenWidth(ctx))/aspect + 0.5)
+}
 
 // evalConstScale is Const240p(v) and its siblings: v scaled from a screen of
 // the given width to the character's own coordinates, in float32 as
@@ -543,7 +551,7 @@ func evalConstScale(n callNode, ctx *Context, coordinate float32) (Value, bool, 
 	if err != nil {
 		return Value{}, true, err
 	}
-	return floatValue(float64(defaultLocalCoordWidth / coordinate * float32(a.Number))), true, nil
+	return floatValue(float64(float32(screenWidth(ctx)) / coordinate * float32(a.Number))), true, nil
 }
 
 // floatFn lifts a float64 function to a Value function with Ikemen GO's
@@ -748,9 +756,9 @@ func evalTypeComparison(n binaryNode, ctx *Context) (Value, bool, error) {
 func edgeDist(ctx *Context, front bool) float64 {
 	right := ctx.Facing == match.FacingRight
 	if front == right {
-		return ctx.ScreenRight - ctx.Position.X
+		return match.FromCommon(ctx.ScreenRight, ctx.Scl()) - ctx.Position.X
 	}
-	return ctx.Position.X - ctx.ScreenLeft
+	return ctx.Position.X - match.FromCommon(ctx.ScreenLeft, ctx.Scl())
 }
 
 // mugenBodyOffset is how much nearer an edge a MUGEN character's body is in
@@ -762,9 +770,9 @@ func mugenBodyOffset(ctx *Context) float64 {
 	}
 	switch ctx.StateType {
 	case 'A':
-		return 0.5
+		return match.FromCommon(0.5, ctx.Scl())
 	case 'L':
-		return 1
+		return match.FromCommon(1, ctx.Scl())
 	}
 	return 0
 }
@@ -823,8 +831,8 @@ func screenPos(ctx *Context) (x, y float64) {
 		return ctx.Position.X - ctx.ScreenLeft, ctx.Position.Y - DefaultGroundLevel
 	}
 	cam := ctx.Camera
-	top := (cam.Pos[1] - cam.GroundLevel) / cam.Zoom
-	return ctx.Position.X - cam.Left(), ctx.Position.Y + top
+	top := match.FromCommon((cam.Pos[1]-cam.GroundLevel)/cam.Zoom, ctx.Scl())
+	return ctx.Position.X - match.FromCommon(cam.Left(), ctx.Scl()), ctx.Position.Y + top
 }
 
 // viewEdge is the view's right or left edge, Ikemen GO's ScreenPos[0] (the
@@ -832,17 +840,18 @@ func screenPos(ctx *Context) (x, y float64) {
 // (the screen's over the scale, char.go:5790-5792, 6334-6336).
 func viewEdge(ctx *Context, right bool) float64 {
 	cam := viewCamera(ctx)
+	left := match.FromCommon(cam.Left(), ctx.Scl())
 	if right {
-		return cam.Left() + cam.GameWidth()
+		return left + float64(screenWidth(ctx))/cam.Zoom
 	}
-	return cam.Left()
+	return left
 }
 
 // viewTop is the view's top edge, Ikemen GO's ScreenPos[1]: the camera's
 // height less the ground level over the scale (camera.go:233-234), y down.
 func viewTop(ctx *Context) float64 {
 	cam := viewCamera(ctx)
-	return cam.Pos[1] - cam.GroundLevel/cam.Zoom
+	return match.FromCommon(cam.Pos[1]-cam.GroundLevel/cam.Zoom, ctx.Scl())
 }
 
 // legacyGameDistance is the exception that keeps GameWidth and GameHeight out

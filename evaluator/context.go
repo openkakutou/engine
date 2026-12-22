@@ -170,6 +170,10 @@ type Context struct {
 	// StateOwner is the slot whose character's states and animations a custom
 	// state is (while InOpponentStates): the one that sent the fighter there.
 	StateOwner int
+	// LocalScl is the localscl the fighter's position and speeds are written
+	// in (Scl): 0 reads the ratio of its own character. FollowStateOwner sets
+	// it when the state it enters belongs to a character of another localcoord.
+	LocalScl float64
 	// TargetOps are the Target* controllers that ran this tick, which the
 	// engine applies to the fighter's target.
 	TargetOps []TargetOp

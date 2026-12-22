@@ -26,6 +26,10 @@ type Constants struct {
 	// map that Const() falls back to for any other name (compiler.go:2518,
 	// char.go:4663-4668), seeded with initConstants' custom defaults.
 	custom map[string]Value
+	// width and height are the character's [Info] localcoord; 0 reads the
+	// 320x240 default. They scale the defaults (defaultConstantsAt) and
+	// Const240p and its siblings, ScreenWidth and GameWidth read the width.
+	width, height int
 }
 
 // defaultConstants is what a nil *Constants reads.
@@ -211,8 +215,71 @@ var customDefaults = map[string]Value{
 	"input.fbflipenemydistance":     floatValue(-1),
 }
 
+// Localcoord is the width and height of the space the character is written
+// in (the .def's [Info] localcoord): 320 by 240 for a nil table or a width or
+// height of 0 or less, which Ikemen GO would divide by.
+func (c *Constants) Localcoord() (width, height int) {
+	if c == nil || c.width <= 0 || c.height <= 0 {
+		return DefaultLocalcoordWidth, DefaultLocalcoordHeight
+	}
+	return c.width, c.height
+}
+
+// RawLocalScl is Ikemen GO's rawlocalscl: the ratio between 320 and the
+// character's localcoord width, in float32 (char.go:4263). 1 for a 320-wide
+// character, 0.5 for a 640-wide one.
+func (c *Constants) RawLocalScl() float32 {
+	width, _ := c.Localcoord()
+	return DefaultLocalcoordWidth / float32(width)
+}
+
+// DefaultLocalcoordWidth and DefaultLocalcoordHeight are the localcoord of a
+// character that writes none (char.go:3508).
+const (
+	DefaultLocalcoordWidth  = 320
+	DefaultLocalcoordHeight = 240
+)
+
+// lengthDefaults are the defaults initConstants multiplies by 1 / rawlocalscl
+// (char.go:8128-8187): lengths, speeds and accelerations of the character's own
+// space. A factor (airrecover.mul, ko.xmul), a count or a time stays as it is.
+// A velocity or movement name absent from constantDefaults is 0 and stays 0.
+var lengthDefaults = []string{
+	"size.ground.back", "size.ground.front", "size.air.back", "size.air.front", "size.height",
+	"size.attack.dist.width.front", "size.attack.dist.width.back",
+	"size.attack.dist.height.top", "size.attack.dist.height.bottom",
+	"size.attack.dist.depth.top", "size.attack.dist.depth.bottom",
+	"size.proj.attack.dist.width.front", "size.proj.attack.dist.width.back",
+	"size.proj.attack.dist.height.top", "size.proj.attack.dist.height.bottom",
+	"size.proj.attack.dist.depth.top", "size.proj.attack.dist.depth.bottom",
+	"size.head.pos.x", "size.head.pos.y", "size.mid.pos.x", "size.mid.pos.y",
+	"size.shadowoffset", "size.draw.offset.x", "size.draw.offset.y",
+	"size.depth.top", "size.depth.bottom", "size.attack.depth.top", "size.attack.depth.bottom",
+	"velocity.air.gethit.groundrecover.x", "velocity.air.gethit.groundrecover.y",
+	"velocity.air.gethit.airrecover.add.x", "velocity.air.gethit.airrecover.add.y",
+	"velocity.air.gethit.airrecover.back", "velocity.air.gethit.airrecover.fwd",
+	"velocity.air.gethit.airrecover.up", "velocity.air.gethit.airrecover.down",
+	"velocity.air.gethit.ko.add.x", "velocity.air.gethit.ko.add.y", "velocity.air.gethit.ko.ymin",
+	"velocity.ground.gethit.ko.add.x", "velocity.ground.gethit.ko.add.y", "velocity.ground.gethit.ko.ymin",
+	"movement.airjump.height", "movement.yaccel",
+	"movement.stand.friction.threshold", "movement.crouch.friction.threshold",
+	"movement.air.gethit.groundlevel", "movement.air.gethit.groundrecover.ground.threshold",
+	"movement.air.gethit.groundrecover.groundlevel", "movement.air.gethit.airrecover.threshold",
+	"movement.air.gethit.airrecover.yaccel", "movement.air.gethit.trip.groundlevel",
+	"movement.down.bounce.offset.x", "movement.down.bounce.offset.y",
+	"movement.down.bounce.yaccel", "movement.down.bounce.groundlevel",
+	"movement.down.gethit.offset.x", "movement.down.gethit.offset.y",
+	"movement.down.friction.threshold",
+}
+
 func newDefaultConstants() *Constants {
-	c := &Constants{builtIn: map[string]Value{}, custom: make(map[string]Value, len(customDefaults))}
+	return defaultConstantsAt(DefaultLocalcoordWidth, DefaultLocalcoordHeight)
+}
+
+// defaultConstantsAt is Ikemen GO's defaults for a character whose localcoord
+// is width by height; a width or height of 0 or less is the 320x240 default.
+func defaultConstantsAt(width, height int) *Constants {
+	c := &Constants{builtIn: map[string]Value{}, custom: make(map[string]Value, len(customDefaults)), width: width, height: height}
 	for _, keys := range [][]constantKey{dataKeys, sizeKeys, velocityJumpKeys, velocityKeys, movementKeys} {
 		for _, k := range keys {
 			for _, name := range k.names {
@@ -222,12 +289,26 @@ func newDefaultConstants() *Constants {
 	}
 	c.set("data.volume", constantDefaults["data.volume"], true)
 	c.set("data.fall.defence_mul", 0, false)
+	c.scaleLengthDefaults()
 	c.setAttackDistAliases()
 	c.setDefenceMul()
 	for name, v := range customDefaults {
 		c.custom[name] = v
 	}
 	return c
+}
+
+// scaleLengthDefaults multiplies the defaults of lengthDefaults by 1 /
+// rawlocalscl in float32, and not at all for a 320-wide character
+// (char.go:8128-8131), so that its table is the unscaled one bit for bit.
+func (c *Constants) scaleLengthDefaults() {
+	ratio := 1 / c.RawLocalScl()
+	if ratio == 1 {
+		return
+	}
+	for _, name := range lengthDefaults {
+		c.set(name, float64(float32(constantDefaults[name])*ratio), false)
+	}
 }
 
 func (c *Constants) set(name string, v float64, isInt bool) {
@@ -278,9 +359,8 @@ func (c *Constants) Lookup(name string) Value {
 // (common.go:1241-1280).
 //
 // shortcut: string-valued [Constants] entries are skipped -- no trigger
-// compares strings yet -- and the character's localcoord, which Ikemen GO
-// scales every default by (char.go:8123-8125) and Const240p by, is taken as
-// the 320x240 default, since the .def's [Info] is not read here.
+// compares strings yet. The localcoord is 320x240; ParseConstantFilesAt takes
+// another one.
 func ParseConstants(r io.Reader) (*Constants, error) {
 	return ParseConstantFiles(r)
 }
@@ -290,7 +370,14 @@ func ParseConstants(r io.Reader) (*Constants, error) {
 // (data/common.const, which every character loads, defaultConfig.ini
 // Common.Const), then the character's own, which overrides it.
 func ParseConstantFiles(files ...io.Reader) (*Constants, error) {
-	c := newDefaultConstants()
+	return ParseConstantFilesAt(DefaultLocalcoordWidth, DefaultLocalcoordHeight, files...)
+}
+
+// ParseConstantFilesAt is ParseConstantFiles for a character whose [Info]
+// localcoord is width by height: the defaults a file leaves out are scaled to
+// that space (lengthDefaults), what it writes is read as written.
+func ParseConstantFilesAt(width, height int, files ...io.Reader) (*Constants, error) {
+	c := defaultConstantsAt(width, height)
 	for _, r := range files {
 		if err := c.parseInto(r); err != nil {
 			return nil, err

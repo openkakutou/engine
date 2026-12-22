@@ -263,3 +263,20 @@ func TestDetectPair_ReportsNoEvent_WhenDefenderFrameHasNoHurtBoxes(t *testing.T)
 		t.Errorf("expected no hit events against a frame without Clsn2, got %+v", events)
 	}
 }
+
+// char.go:10943-10948: a fighter of 640 (scale 0.5) at x 100 facing right with a
+// hit box 0..60 holds common 50..80; a fighter of 320 at x 85 facing left with a
+// hurt box -10..10 holds 75..95: they overlap, though 100..160 against 75..95 in
+// raw numbers do not. At x 100 it holds 90..110: no overlap, though raw 100..160
+// against 90..110 do.
+func TestDetectPairIn_TwoSpaces_MeetInTheCommonSpace(t *testing.T) {
+	attacker := match.FighterState{Side: match.SideP1, Position: match.Position{X: 100}, Facing: match.FacingRight}
+	hit := air.Frame{Clsn1: []air.ClsnBox{{Left: 0, Top: -10, Right: 60, Bottom: 0}}}
+	hurt := air.Frame{Clsn2: []air.ClsnBox{{Left: -10, Top: -10, Right: 10, Bottom: 0}}}
+	for x, want := range map[float64]int{85: 1, 100: 0} {
+		defender := match.FighterState{Side: match.SideP2, Position: match.Position{X: x}, Facing: match.FacingLeft}
+		if got := len(DetectPairIn(nil, attacker, 0.5, defender, 1, hit, hurt)); got != want {
+			t.Errorf("defender at %v: %d events, want %d", x, got, want)
+		}
+	}
+}

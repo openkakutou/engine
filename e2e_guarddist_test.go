@@ -577,3 +577,22 @@ func TestGuardDist_StandbyFightersNeitherReachNorAreReached(t *testing.T) {
 		})
 	}
 }
+
+// Two spaces (char.go:14160-14166): an attacker of 320 reaches 160 in front of
+// it; a defender of 640 (localscl 0.5) at x 300 is at 150 in the common space
+// (in guard distance, though 300 > 160 in its own numbers), at x 340 it is at 170
+// (out of it).
+func TestGuardDist_DefenderOf640_IsMeasuredInTheAttackersSpace(t *testing.T) {
+	wide, err := evaluator.ParseConstantFilesAt(640, 480)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for x, want := range map[float64]bool{300: true, 340: false} {
+		g := newGuardRig(t, attackerStates(nil), 300, x, 0)
+		g.runtimes[match.SideP2].Context.Consts = wide
+		g.step(input.TickInput{})
+		if got := g.inGuardDist(); got != want {
+			t.Errorf("defender of 640 at x %v: InGuardDist = %v, want %v", x, got, want)
+		}
+	}
+}

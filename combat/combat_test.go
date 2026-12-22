@@ -597,3 +597,17 @@ func TestParseHitDef_GetPowerAndGivePowerPairs(t *testing.T) {
 		}
 	}
 }
+
+// char.go:804, 818: the defaults yaccel 0.35 and fall.yvelocity -4.5 are divided by
+// the origin localscl of the HitDef's owner: 0.5 for a fighter of 640 gives 0.7 and
+// -9; a value the HitDef writes is read as written.
+func TestParseHitDefAt_FighterOf640_ScalesTheDefaultsOnly(t *testing.T) {
+	p := ParseHitDefAt(map[string]string{}, 0.5)
+	if p.YAccel != float64(float32(0.35)/float32(0.5)) || p.FallYVelocity != -9 {
+		t.Errorf("defaults = yaccel %v, fall.yvelocity %v, want 0.7, -9", p.YAccel, p.FallYVelocity)
+	}
+	w := ParseHitDefAt(map[string]string{"yaccel": "0.2", "fall.yvelocity": "-3"}, 0.5)
+	if w.YAccel != 0.2 || w.FallYVelocity != -3 {
+		t.Errorf("written = yaccel %v, fall.yvelocity %v, want 0.2, -3", w.YAccel, w.FallYVelocity)
+	}
+}

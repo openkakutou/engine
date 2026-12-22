@@ -58,40 +58,51 @@ func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.
 	}()
 	f1, f2 := pushFactors(p1, p2)
 	dir := pushDirection(p1, p2)
+	// The overlap and the moves are in the common space; each fighter moves by
+	// its share over its own localscl (char.go:14767-14817).
+	scl1, scl2 := p1.Scl(), p2.Scl()
 	old1, old2 := p1.Position.X, p2.Position.X
 	move1, move2 := overlapX*f1, overlapX*f2
 	if p1.PushPriority >= p2.PushPriority {
-		p2.Position.X -= dir * move2
+		p2.Position.X -= dir * match.FromCommon(move2, scl2)
 	}
 	if p1.PushPriority <= p2.PushPriority {
-		p1.Position.X += dir * move1
+		p1.Position.X += dir * match.FromCommon(move1, scl1)
 	}
-	left, right := float64(bounds.Left), float64(bounds.Right)
-	p1.Position.X = clampX(p1.Position.X, left, right)
-	p2.Position.X = clampX(p2.Position.X, left, right)
+	left1, right1 := stageLimits(bounds, scl1)
+	left2, right2 := stageLimits(bounds, scl2)
+	p1.Position.X = clampX(p1.Position.X, left1, right1)
+	p2.Position.X = clampX(p2.Position.X, left2, right2)
 
 	// A cornered fighter: the other takes the whole overlap times its own
 	// pushfactor (char.go:14787-14820).
 	if p1.PushPriority != p2.PushPriority {
 		return
 	}
-	moved1, moved2 := math.Abs(p1.Position.X-old1), math.Abs(p2.Position.X-old2)
+	moved1 := match.ToCommon(math.Abs(p1.Position.X-old1), scl1)
+	moved2 := match.ToCommon(math.Abs(p2.Position.X-old2), scl2)
 	cornered1 := moved1+cornerEpsilon < move1
 	cornered2 := moved2+cornerEpsilon < move2
 	if cornered1 && !cornered2 {
-		extend(p2, old2, overlapX*pushFactor(p2)-moved2, left, right)
+		extend(p2, old2, overlapX*pushFactor(p2)-moved2, left2, right2)
 	}
 	if cornered2 && !cornered1 {
-		extend(p1, old1, overlapX*pushFactor(p1)-moved1, left, right)
+		extend(p1, old1, overlapX*pushFactor(p1)-moved1, left1, right1)
 	}
 }
 
-// extend moves ctx a further extra in the direction it was already pushed
-// from old, clamped to the stage.
+// stageLimits is the stage's limits in a fighter's own space (char.go:10343).
+func stageLimits(bounds *stage.StageBoundaries, scl float64) (left, right float64) {
+	return match.FromCommon(float64(bounds.Left), scl), match.FromCommon(float64(bounds.Right), scl)
+}
+
+// extend moves ctx a further extra (in the common space) in the direction it
+// was already pushed from old, clamped to its limits.
 func extend(ctx *evaluator.Context, old, extra, left, right float64) {
 	if extra <= 0 {
 		return
 	}
+	extra = match.FromCommon(extra, ctx.Scl())
 	if ctx.Position.X > old {
 		ctx.Position.X = clampX(ctx.Position.X+extra, left, right)
 	}
@@ -123,7 +134,7 @@ func pushFactor(ctx *evaluator.Context) float64 {
 // pushDirection is +1 when p1 goes right and p2 left, -1 otherwise: the
 // side p1 is on, or on a tie Ikemen GO's tie-break (char.go:14697-14725).
 func pushDirection(p1, p2 *evaluator.Context) float64 {
-	dist := p1.Position.X - p2.Position.X
+	dist := match.ToCommon(p1.Position.X, p1.Scl()) - match.ToCommon(p2.Position.X, p2.Scl())
 	if math.Abs(dist) >= cornerEpsilon {
 		return math.Copysign(1, dist)
 	}
@@ -140,7 +151,7 @@ func pushDirection(p1, p2 *evaluator.Context) float64 {
 		return facingSign(p2.Facing)
 	case p1.MoveType != 'A' && p2.MoveType == 'A':
 		return -facingSign(p1.Facing)
-	case p1.Position.Y > p2.Position.Y: // higher, Ikemen GO's Y points down
+	case match.ToCommon(p1.Position.Y, p1.Scl()) > match.ToCommon(p2.Position.Y, p2.Scl()): // higher, Ikemen GO's Y points down
 		return facingSign(p2.Facing)
 	}
 	return -facingSign(p1.Facing)
@@ -164,7 +175,7 @@ func facingSign(f match.Facing) float64 {
 // The air box for state type A, the ground box otherwise, both as tall as
 // size.height (Ikemen GO baseSizeBox, sizeToBox, char.go:4444-4459,
 // 10484-10522).
-func sizeBox(ctx *evaluator.Context) (left, right, bottom, top float64) {
+func sizeBox(ctx *evaluator.Context) (left, right, bottom, top float64) { // in the common space
 	back, front := "size.ground.back", "size.ground.front"
 	if ctx.StateType == 'A' {
 		back, front = "size.air.back", "size.air.front"
@@ -175,7 +186,9 @@ func sizeBox(ctx *evaluator.Context) (left, right, bottom, top float64) {
 		l, r = -r, -l
 	}
 	height := ctx.Consts.Lookup("size.height").Float()
-	return ordered(ctx.Position.X+l, ctx.Position.X+r, ctx.Position.Y, ctx.Position.Y+height)
+	scl := ctx.Scl()
+	x, y := match.ToCommon(ctx.Position.X, scl), match.ToCommon(ctx.Position.Y, scl)
+	return ordered(x+match.ToCommon(l, scl), x+match.ToCommon(r, scl), y, y+match.ToCommon(height, scl))
 }
 
 // clsn2Touch reports whether any Clsn2 box of p1 overlaps one of p2's, by
@@ -195,7 +208,7 @@ func clsn2Touch(p1, p2 *evaluator.Context, frames [2]air.Frame) bool {
 
 // clsnWorld is box in world space, Y up (decision 009).
 func clsnWorld(ctx *evaluator.Context, box air.ClsnBox) (left, right, bottom, top float64) {
-	left, bottom, right, top = hitdetect.WorldBox(ctx.Position, ctx.Facing, box)
+	left, bottom, right, top = hitdetect.WorldBoxIn(ctx.Position, ctx.Facing, box, ctx.Scl())
 	return left, right, bottom, top
 }
 

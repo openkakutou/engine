@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -66,7 +67,7 @@ func LoadFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, s
 	for _, dir := range searchDirs {
 		dirs = append(dirs, slashed(dir))
 	}
-	return refused(assembleFighterProgram(fsAccess{fsys}, ch, dirs, nil))
+	return refused(assembleFighterProgram(fsAccess{fsys}, ch, defName, dirs, nil))
 }
 
 // LoadTagFighterProgramFS is LoadFighterProgramFS for a member of a Tag team:
@@ -89,14 +90,14 @@ func LoadTagFighterProgramFS(fsys fs.FS, ch *character.Character, defName string
 	for _, dir := range searchDirs {
 		dirs = append(dirs, slashed(dir))
 	}
-	return refused(assembleFighterProgram(fsAccess{fsys}, ch, dirs, tagCommon))
+	return refused(assembleFighterProgram(fsAccess{fsys}, ch, defName, dirs, tagCommon))
 }
 
 // LoadTagFighterProgram is LoadTagFighterProgramFS over the disk, as
 // LoadFighterProgram is LoadFighterProgramFS.
 func LoadTagFighterProgram(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
-	return refused(assembleFighterProgram(osAccess{}, ch, dirs, tagCommon))
+	return refused(assembleFighterProgram(osAccess{}, ch, defPath, dirs, tagCommon))
 }
 
 // commonData is the part of Ikemen GO's common data (defaultConfig.ini
@@ -134,14 +135,14 @@ func LoadTurnsFighterProgramFS(fsys fs.FS, ch *character.Character, defName stri
 	for _, dir := range searchDirs {
 		dirs = append(dirs, slashed(dir))
 	}
-	return refused(assembleFighterProgram(fsAccess{fsys}, ch, dirs, turnsCommon))
+	return refused(assembleFighterProgram(fsAccess{fsys}, ch, defName, dirs, turnsCommon))
 }
 
 // LoadTurnsFighterProgram is LoadTurnsFighterProgramFS over the disk, as
 // LoadFighterProgram is LoadFighterProgramFS.
 func LoadTurnsFighterProgram(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
-	return refused(assembleFighterProgram(osAccess{}, ch, dirs, turnsCommon))
+	return refused(assembleFighterProgram(osAccess{}, ch, defPath, dirs, turnsCommon))
 }
 
 // LoadFighterProgram is LoadFighterProgramFS over the disk: defPath and
@@ -150,7 +151,7 @@ func LoadTurnsFighterProgram(ch *character.Character, defPath string, searchDirs
 // with those paths.
 func LoadFighterProgram(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
-	return refused(assembleFighterProgram(osAccess{}, ch, dirs, nil))
+	return refused(assembleFighterProgram(osAccess{}, ch, defPath, dirs, nil))
 }
 
 // fileAccess is what the search needs of a file tree, so that one resolution
@@ -238,7 +239,7 @@ func (osAccess) open(name string) (io.ReadCloser, error) {
 // assembleFighterProgram is the one implementation behind both loaders; dirs is
 // the .def's folder followed by the search folders. The program it returns has
 // its .cns states not yet resolved (WithStates): each loader does it once, last.
-func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []string, common *commonData) (prog FighterProgram, missing []string, err error) {
+func assembleFighterProgram(files fileAccess, ch *character.Character, defFile string, dirs []string, common *commonData) (prog FighterProgram, missing []string, err error) {
 	entries := append([]string{}, ch.StateFiles...)
 	entries = append(entries, ch.CommandFile, ch.StateCommonFile)
 
@@ -285,7 +286,11 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 		}
 		commonConst = commonConstFile
 	}
-	constants, found, err := loadConstants(files, dirs, ch.ConstantsFile, commonConst)
+	width, height, err := localcoordOf(files, defFile)
+	if err != nil {
+		return FighterProgram{}, nil, err
+	}
+	constants, found, err := loadConstants(files, dirs, ch.ConstantsFile, commonConst, width, height)
 	if err != nil {
 		return FighterProgram{}, nil, err
 	}
@@ -299,7 +304,79 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 	prog.IkemenVersion = parseIkemenVersion(ch.IkemenVersion)
 	prog.MugenVersion = parseMugenVersion(ch.MugenVersion)
 	prog.Name, prog.Author = ch.Name, ch.Author
+	prog.LocalcoordWidth, prog.LocalcoordHeight = width, height
 	return prog, missing, nil
+}
+
+// localcoordOf is the width and height of the space the character is written
+// in: 320 by 240 when the .def is not there, writes none or a width or height of 0 or less,
+// which Ikemen GO would divide by.
+//
+// shortcut: reads the .def's [Info] itself, as the library gives no width yet.
+// When character v0.34.0 is tagged (character#106), replace the body with
+// ch.LocalCoordWidth and ch.LocalCoordHeight, and drop readLocalcoord and the
+// defFile parameter of assembleFighterProgram.
+func localcoordOf(files fileAccess, defFile string) (width, height int, err error) {
+	found, err := files.exists(defFile)
+	if err != nil {
+		return 0, 0, fmt.Errorf(".def %q: %w", defFile, err)
+	}
+	if !found {
+		return evaluator.DefaultLocalcoordWidth, evaluator.DefaultLocalcoordHeight, nil
+	}
+	f, err := files.open(defFile)
+	if err != nil {
+		return 0, 0, fmt.Errorf("opening %q: %w", defFile, err)
+	}
+	defer f.Close()
+	width, height = readLocalcoord(f)
+	if width <= 0 || height <= 0 {
+		return evaluator.DefaultLocalcoordWidth, evaluator.DefaultLocalcoordHeight, nil
+	}
+	return width, height, nil
+}
+
+// readLocalcoord is the first "localcoord" line of the first [Info] of a .def,
+// as Ikemen GO reads it (char.go:4261, ReadI32 common.go:1102): each value
+// by Atoi, a value left out keeps its default, 320 and 240 when there is none.
+func readLocalcoord(r io.Reader) (width, height int) {
+	width, height = evaluator.DefaultLocalcoordWidth, evaluator.DefaultLocalcoordHeight
+	inInfo, seenInfo := false, false
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(nil, 1<<24)
+	for scanner.Scan() {
+		line, _, _ := strings.Cut(scanner.Text(), ";")
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			inInfo = !seenInfo && strings.EqualFold(strings.TrimSpace(strings.Trim(line, "[]")), "info")
+			seenInfo = seenInfo || inInfo
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !inInfo || !ok || !strings.EqualFold(strings.TrimSpace(key), "localcoord") {
+			continue
+		}
+		first, second, _ := strings.Cut(value, ",")
+		if strings.TrimSpace(first) != "" {
+			width = atoi(first)
+		}
+		if strings.TrimSpace(second) != "" {
+			height = atoi(second)
+		}
+		return width, height
+	}
+	return width, height
+}
+
+// atoi is Ikemen GO's Atoi: the integer a text starts with, 0 for none.
+func atoi(s string) int {
+	s = strings.TrimSpace(s)
+	end := 0
+	for end < len(s) && (s[end] >= '0' && s[end] <= '9' || end == 0 && (s[end] == '-' || s[end] == '+')) {
+		end++
+	}
+	n, _ := strconv.Atoi(s[:end])
+	return n
 }
 
 // refused is what a loader returns: the program assembleFighterProgram built,
@@ -320,7 +397,7 @@ func refused(prog FighterProgram, missing []string, err error) (FighterProgram, 
 // audits the content Ikemen GO refuses too (the conformance report).
 func LoadFighterProgramUnrefused(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
-	prog, missing, err = assembleFighterProgram(osAccess{}, ch, dirs, nil)
+	prog, missing, err = assembleFighterProgram(osAccess{}, ch, defPath, dirs, nil)
 	if err != nil {
 		return FighterProgram{}, nil, err
 	}
@@ -467,9 +544,10 @@ func refusedTrigger(name, line string, memo *evaluator.ParseMemo) error {
 // entry, searched in the same folders as a state file (Ikemen GO
 // src/char.go:4403 LoadFile dirs {def, "", "data/"}), over the common
 // constants file when common names one that is found (commonFound). It
-// returns nil when the entry is empty or found in no folder and there is no
-// common file, and the character keeps Ikemen GO's defaults.
-func loadConstants(files fileAccess, dirs []string, entry, common string) (constants *evaluator.Constants, found [2]bool, err error) {
+// returns nil when the entry is empty or found in no folder, there is no
+// common file and the character is 320 wide, and the character keeps Ikemen
+// GO's defaults; the defaults it leaves out are scaled to its width and height.
+func loadConstants(files fileAccess, dirs []string, entry, common string, width, height int) (constants *evaluator.Constants, found [2]bool, err error) {
 	var readers []io.Reader
 	if common != "" {
 		name, ok, err := searchFile(files, dirs, common)
@@ -499,10 +577,10 @@ func loadConstants(files fileAccess, dirs []string, entry, common string) (const
 			readers, found[1] = append(readers, f), true
 		}
 	}
-	if len(readers) == 0 {
+	if len(readers) == 0 && width == evaluator.DefaultLocalcoordWidth {
 		return nil, found, nil
 	}
-	constants, err = evaluator.ParseConstantFiles(readers...)
+	constants, err = evaluator.ParseConstantFilesAt(width, height, readers...)
 	if err != nil {
 		return nil, found, fmt.Errorf("constants files of %q: %w", entry, err)
 	}

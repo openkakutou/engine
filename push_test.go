@@ -361,3 +361,19 @@ func TestTickTeams_GetterAssertingRunfirst_IsPushedAgainstFirst(t *testing.T) {
 		}
 	}
 }
+
+// Two spaces. A is 640 wide (localscl 0.5) at x 100, facing right: size box
+// +-32 own = [34, 66] common (position 50). B is 320 wide at 60, facing left:
+// [44, 76]. Overlap 22, equal weights and pushfactors: 11 each. A is on B's left
+// (50 < 60), so A goes left by 11 common = 22 in its own space (78), B right by
+// 11 (71). In the common space they then touch: 39 + 16 = 55 = 71 - 16.
+func TestPushFighters_TwoSpaces_SplitTheOverlapInTheCommonSpace(t *testing.T) {
+	wide, err := evaluator.ParseConstantFilesAt(640, 480)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := pushCtx(100, 0, match.FacingRight, 'S')
+	a.Consts = wide
+	p1, p2 := runPush(a, pushCtx(60, 0, match.FacingLeft, 'S'), testBounds())
+	wantXs(t, p1, p2, 78, 71)
+}

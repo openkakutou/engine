@@ -79,3 +79,49 @@ func TestTargetBind_PutsTheTargetBeforeTheFighter(t *testing.T) {
 		t.Errorf("target at %v bound %d, want 30,20 for 3", d.Position, d.GetHit.BindTime)
 	}
 }
+
+func wide640(t *testing.T) *evaluator.Constants {
+	t.Helper()
+	c, err := evaluator.ParseConstantFilesAt(640, 480)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// char.go:8608-8612: TargetBind's pos is in the attacker's space. An attacker of
+// 640 (0.5) at x 100 with pos 20,-10 puts a 320-wide target at (50 + 10) = 60,
+// and 5 high (10 own = 5 common).
+func TestTargetBind_AttackerOf640_PlacesTheTargetInTheCommonSpace(t *testing.T) {
+	a, d := boundPair()
+	a.Consts = wide640(t)
+	a.Position.X = 100
+	runOps(t, &a, &d, cns.Controller{Type: "TargetBind", Parameters: map[string]string{"pos": "20, -10", "time": "5"}})
+	if d.Position.X != 60 || d.Position.Y != 5 {
+		t.Errorf("target at %v, want 60, 5", d.Position)
+	}
+}
+
+// char.go:8750-8805: TargetVelSet x 4, y -6 from an attacker of 640 gives a 320-wide
+// target 2 (toward its own facing, left: -2) and 3.
+func TestTargetVelSet_AttackerOf640_ScalesTheSpeedToTheTargetsSpace(t *testing.T) {
+	a, d := boundPair()
+	a.Consts = wide640(t)
+	runOps(t, &a, &d, cns.Controller{Type: "TargetVelSet", Parameters: map[string]string{"x": "4", "y": "-6"}})
+	if d.Velocity.X != -2 || d.Velocity.Y != 3 {
+		t.Errorf("target velocity %v, want -2, 3", d.Velocity)
+	}
+}
+
+// char.go:8634-8637: BindToTarget from a fighter of 320 to a target of 640 at x
+// 100 (50 common): the fighter goes to 50 plus pos x 20 toward the target's
+// facing (left): 30.
+func TestBindToTarget_TargetOf640_IsReadInTheFightersSpace(t *testing.T) {
+	a, d := boundPair()
+	d.Consts = wide640(t)
+	d.Position.X = 100
+	runOps(t, &a, &d, cns.Controller{Type: "BindToTarget", Parameters: map[string]string{"pos": "20, 0", "time": "5"}})
+	if a.Position.X != 30 {
+		t.Errorf("fighter at %v, want 30", a.Position.X)
+	}
+}
