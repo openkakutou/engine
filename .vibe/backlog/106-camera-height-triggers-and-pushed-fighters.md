@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 depends_on: []
 ---
 # The camera's height in the triggers, and which fighters were pushed

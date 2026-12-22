@@ -1,0 +1,337 @@
+// Package samematch plays real characters through the engine and takes a
+// digest of the whole match state after every tick, to tell that a change of
+// the engine left every match the same, tick for tick (backlog item 110).
+// The digest reads the state with reflection, so a field added to the
+// runtime is hashed without anyone thinking of it; what is left out is the
+// explicit list in skips, a reason each.
+package samematch
+
+import (
+	"fmt"
+	"math"
+	"reflect"
+	"sort"
+	"unsafe"
+
+	"github.com/openkakutou/engine/v2"
+	"github.com/openkakutou/engine/v2/evaluator"
+)
+
+// A skip is a field or a whole type the digest does not read.
+type skip struct {
+	// typ and field name the field of a struct; with no field, the type
+	// itself is left out wherever it is met.
+	typ    reflect.Type
+	field  string
+	reason string
+}
+
+// skips is everything the digest leaves out. Each entry must still exist
+// (the digest panics at start if a field was renamed or removed) and is
+// counted when it applies, so a dead entry is told by the tests.
+var skips = []skip{
+	{typ: reflect.TypeOf(engine.FighterProgram{}), reason: "a character's loaded program: states, animations and commands, never written during a match"},
+	{typ: reflect.TypeOf(evaluator.Opponent{}), reason: "a copy of another fighter's state (Context.P2, Root, Parent, Players, Helpers), built every tick from the runtimes, which are read; what it carries is checked by TestSnapshotOf_EveryFieldOfOpponentIsSet and TestOpponent_EveryFieldIsCarriedByFillContext"},
+	{typ: reflect.TypeOf(evaluator.Constants{}), reason: "a character's constants, read-only once loaded (Context.Consts, Opponent.Consts)"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "Anims", reason: "the animation table of the program, shared and read-only"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "OpponentAnims", reason: "the animation table of the opponent's program, shared and read-only"},
+	{typ: reflect.TypeOf(engine.TickResult{}), field: "State", reason: "the runner's own State, already read"},
+	{typ: reflect.TypeOf(engine.TickResult{}), field: "Fighters", reason: "the runner's own Runtimes, already read"},
+	{typ: reflect.TypeOf(engine.TickResult{}), field: "Projectiles", reason: "the runtimes' own slices, already read"},
+	{typ: reflect.TypeOf(engine.TickResult{}), field: "Helpers", reason: "the runtimes' own slices, already read"},
+	{typ: reflect.TypeOf(engine.TickResult{}), field: "Explods", reason: "the runtimes' own slices, already read"},
+	{typ: reflect.TypeOf(engine.TeamTickResult{}), field: "State", reason: "the team match's own State, already read"},
+	{typ: reflect.TypeOf(engine.RoundRunner{}), field: "EndsMatch", reason: "a function the caller sets, not state"},
+	{typ: reflect.TypeOf(engine.TeamRunner{}), field: "EndsMatch", reason: "a function the caller sets, not state"},
+}
+
+// orderless are the slices whose order is not part of the state: the
+// controller events build their parameters from a map, so two runs of the
+// same match list them in two orders, and everything reads them by name
+// (ControllerEvent.Param). They are hashed as sets.
+var orderless = map[reflect.Type]string{
+	reflect.TypeOf([]evaluator.EventParam(nil)): "built from a map by statemachine.controllerEvent, read by name only",
+}
+
+type fieldKey struct {
+	typ   reflect.Type
+	field string
+}
+
+var (
+	typeSkips  = map[reflect.Type]*skipUse{}
+	fieldSkips = map[fieldKey]*skipUse{}
+)
+
+type skipUse struct {
+	skip skip
+	used bool
+}
+
+func init() {
+	for _, s := range skips {
+		use := &skipUse{skip: s}
+		if s.field == "" {
+			typeSkips[s.typ] = use
+			continue
+		}
+		if _, ok := s.typ.FieldByName(s.field); !ok {
+			panic(fmt.Sprintf("samematch: %v has no field %s: update the skip list", s.typ, s.field))
+		}
+		fieldSkips[fieldKey{s.typ, s.field}] = use
+	}
+}
+
+// UnusedSkips lists the skip entries no digest has needed yet.
+func UnusedSkips() []string {
+	var out []string
+	for _, u := range typeSkips {
+		if !u.used {
+			out = append(out, u.skip.typ.String())
+		}
+	}
+	for _, u := range fieldSkips {
+		if !u.used {
+			out = append(out, u.skip.typ.String()+"."+u.skip.field)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Hasher folds a value into a 64-bit digest, walking every field it reaches.
+// The mixing is its own (a multiply and a fold per word) rather than a hash
+// from the standard library: a tick folds hundreds of thousands of words.
+type Hasher struct {
+	h     uint64
+	stack map[uintptr]bool
+	memo  map[sliceKey]uint64
+}
+
+type sliceKey struct {
+	ptr uintptr
+	n   int
+	typ reflect.Type
+}
+
+const mixPrime = 0x9E3779B97F4A7C15
+
+func newHasher(stack map[uintptr]bool, memo map[sliceKey]uint64) *Hasher {
+	return &Hasher{h: 0xcbf29ce484222325, stack: stack, memo: memo}
+}
+
+// Digest is a 32-bit digest of everything root points to. It panics on a
+// value it cannot read (a function, a channel, an unsafe pointer) that is not
+// in the skip list: a state of that kind must be looked at, not ignored.
+func Digest(root any) uint32 {
+	z := newHasher(map[uintptr]bool{}, map[sliceKey]uint64{})
+	z.walk(reflect.ValueOf(root))
+	return uint32(z.h >> 32)
+}
+
+func (z *Hasher) u(v uint64) {
+	z.h = (z.h ^ v) * mixPrime
+	z.h ^= z.h >> 29
+}
+
+func (z *Hasher) walk(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Bool:
+		if v.Bool() {
+			z.u(1)
+		} else {
+			z.u(0)
+		}
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		z.u(uint64(v.Int()))
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		z.u(v.Uint())
+	case reflect.Float32, reflect.Float64:
+		z.u(math.Float64bits(v.Float()))
+	case reflect.String:
+		str := v.String()
+		z.u(uint64(len(str)))
+		for i := 0; i < len(str); i++ {
+			z.u(uint64(str[i]))
+		}
+	case reflect.Slice:
+		z.slice(v)
+	case reflect.Array:
+		if v.CanAddr() && plain(v.Type().Elem()) && v.Len() > 0 {
+			z.words(v.Addr().UnsafePointer(), v.Len()*int(v.Type().Elem().Size()))
+			return
+		}
+		for i := 0; i < v.Len(); i++ {
+			z.walk(v.Index(i))
+		}
+	case reflect.Map:
+		z.mapValue(v)
+	case reflect.Pointer:
+		z.pointer(v)
+	case reflect.Interface:
+		if v.IsNil() {
+			z.u(0xfeed)
+			return
+		}
+		name := v.Elem().Type().String()
+		for i := 0; i < len(name); i++ {
+			z.u(uint64(name[i]))
+		}
+		z.walk(v.Elem())
+	case reflect.Struct:
+		z.structValue(v)
+	default:
+		panic(fmt.Sprintf("samematch: cannot read a %v (%v): add it to the skip list with a reason, or give it a state", v.Kind(), v.Type()))
+	}
+}
+
+// plan is what the digest reads of a struct type: the indices of its fields
+// that are not skipped, nil when the whole type is.
+type plan struct {
+	fields []int
+	whole  *skipUse
+	skips  []*skipUse
+}
+
+var plans = map[reflect.Type]*plan{}
+
+func planOf(t reflect.Type) *plan {
+	if p, ok := plans[t]; ok {
+		return p
+	}
+	p := &plan{whole: typeSkips[t]}
+	for i := 0; i < t.NumField(); i++ {
+		if use, ok := fieldSkips[fieldKey{t, t.Field(i).Name}]; ok {
+			p.skips = append(p.skips, use)
+			continue
+		}
+		p.fields = append(p.fields, i)
+	}
+	plans[t] = p
+	return p
+}
+
+func (z *Hasher) structValue(v reflect.Value) {
+	p := planOf(v.Type())
+	if p.whole != nil {
+		p.whole.used = true
+		return
+	}
+	for _, use := range p.skips {
+		use.used = true
+	}
+	for _, i := range p.fields {
+		z.walk(v.Field(i))
+	}
+}
+
+func (z *Hasher) pointer(v reflect.Value) {
+	if v.IsNil() {
+		z.u(0xbeef)
+		return
+	}
+	p := v.Pointer()
+	if z.stack[p] {
+		z.u(0xc1c)
+		return
+	}
+	z.stack[p] = true
+	z.walk(v.Elem())
+	delete(z.stack, p)
+}
+
+func (z *Hasher) slice(v reflect.Value) {
+	if v.IsNil() {
+		z.u(0xdead)
+		return
+	}
+	z.u(uint64(v.Len()))
+	if v.Len() == 0 {
+		return
+	}
+	if _, ok := orderless[v.Type()]; ok {
+		z.set(v)
+		return
+	}
+	if plain(v.Type().Elem()) {
+		z.words(v.UnsafePointer(), v.Len()*int(v.Type().Elem().Size()))
+		return
+	}
+	// A slice shared by many snapshots (Helpers, Players) is hashed once.
+	key := sliceKey{v.Pointer(), v.Len(), v.Type()}
+	if sum, ok := z.memo[key]; ok {
+		z.u(sum)
+		return
+	}
+	sub := newHasher(z.stack, z.memo)
+	for i := 0; i < v.Len(); i++ {
+		sub.walk(v.Index(i))
+	}
+	z.memo[key] = sub.h
+	z.u(sub.h)
+}
+
+// plain is a type made of numbers and booleans only, with no padding between
+// its elements: its memory is its value, read in words.
+func plain(t reflect.Type) bool {
+	switch t.Kind() {
+	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
+		reflect.Float32, reflect.Float64:
+		return true
+	}
+	return false
+}
+
+// words folds n bytes of memory at p, the whole words first.
+func (z *Hasher) words(p unsafe.Pointer, n int) {
+	whole := n / 8
+	for _, w := range unsafe.Slice((*uint64)(p), whole) {
+		z.u(w)
+	}
+	if rest := n - whole*8; rest > 0 {
+		var tail uint64
+		for i, b := range unsafe.Slice((*byte)(unsafe.Add(p, whole*8)), rest) {
+			tail |= uint64(b) << (8 * i)
+		}
+		z.u(tail)
+	}
+}
+
+// set hashes the elements of v in the order of their own digests.
+func (z *Hasher) set(v reflect.Value) {
+	sums := make([]uint64, v.Len())
+	for i := range sums {
+		sub := newHasher(z.stack, z.memo)
+		sub.walk(v.Index(i))
+		sums[i] = sub.h
+	}
+	sort.Slice(sums, func(i, j int) bool { return sums[i] < sums[j] })
+	for _, s := range sums {
+		z.u(s)
+	}
+}
+
+func (z *Hasher) mapValue(v reflect.Value) {
+	if v.IsNil() {
+		z.u(0xdeaf)
+		return
+	}
+	type entry struct {
+		key   uint64
+		value reflect.Value
+	}
+	entries := make([]entry, 0, v.Len())
+	it := v.MapRange()
+	for it.Next() {
+		sub := newHasher(z.stack, z.memo)
+		sub.walk(it.Key())
+		entries = append(entries, entry{sub.h, it.Value()})
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].key < entries[j].key })
+	z.u(uint64(len(entries)))
+	for _, e := range entries {
+		z.u(e.key)
+		z.walk(e.value)
+	}
+}
