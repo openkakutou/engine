@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: []
 ---
 # A projectile counts as soon as it is spawned, and a player has 256 at most
@@ -10,6 +10,9 @@ Here Felicia (`Darkstalkers/Felicia` of the `ikemen-quick-versus` collection) sh
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] `NumProj` and `NumProjID` give Ikemen GO's count at every moment of a tick, read by the player, a helper, or through a redirection
-- [ ] A player's 257th projectile is not spawned, with a warning
-- [ ] A tick of Felicia's match stays under 16 ms (item 108)
+- [x] `NumProj` and `NumProjID` give Ikemen GO's count at every moment of a tick, read by the player, a helper, or through a redirection
+- [x] A player's 257th projectile is not spawned, with a warning
+- [x] A tick of Felicia's match stays under 16 ms (item 108)
+
+## Result
+The count was 0 through any redirection because the snapshot of the other fighters did not carry the projectile ids. The limit's warning is one line a tick with the number of refused throws, where Ikemen GO prints one per throw. A helper's `ownprojectile` is still ignored.

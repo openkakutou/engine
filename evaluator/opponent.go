@@ -38,6 +38,11 @@ type Opponent struct {
 	WidthEdge               [2]float64
 	IkemenChar              bool
 	NumProjectiles          int
+	// ProjectileIDs and ProjectileTotal are the Context's own (see
+	// Context.NumProjectiles), for NumProjID and ProjectileMax read through a
+	// redirection.
+	ProjectileIDs   []int
+	ProjectileTotal int
 	// Name and AuthorName are its character's, for P2Name and the
 	// redirected name triggers.
 	Name, AuthorName string
@@ -105,6 +110,8 @@ func (o *Opponent) fillContext(c *Context) {
 	c.WidthEdge = o.WidthEdge
 	c.IkemenChar = o.IkemenChar
 	c.NumProjectiles = o.NumProjectiles
+	c.ProjectileIDs = o.ProjectileIDs
+	c.ProjectileTotal = o.ProjectileTotal
 	c.Name = o.Name
 	c.AuthorName = o.AuthorName
 	c.IsHelper = o.IsHelper

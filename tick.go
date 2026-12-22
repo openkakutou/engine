@@ -716,8 +716,9 @@ func tickSlots(
 	}
 	for _, i := range live {
 		setRoundProgress(&runtimes[i].Context, cfg.Round)
-		runtimes[i].Context.NumProjectiles = len(runtimes[i].Projectiles)
-		runtimes[i].Context.ProjectileIDs = projectileIDs(runtimes[i].Projectiles)
+		runtimes[i].Context.ProjectileTotal = len(runtimes[i].Projectiles)
+		runtimes[i].Context.ProjectileIDs = activeProjectileIDs(runtimes[i].Projectiles)
+		runtimes[i].Context.NumProjectiles = len(runtimes[i].Context.ProjectileIDs)
 		setTeamPlace(&state, &runtimes[i], i)
 		pullPower(&state, &runtimes[i], &given[i], i)
 	}
@@ -792,6 +793,11 @@ func tickSlots(
 		if err != nil {
 			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 		}
+		// What its helpers threw counts at once (spawnProjectile,
+		// char.go:7848) for the helpers of the players that act after.
+		seen[i].NumProjectiles = runtimes[i].Context.NumProjectiles
+		seen[i].ProjectileIDs = runtimes[i].Context.ProjectileIDs
+		seen[i].ProjectileTotal = runtimes[i].Context.ProjectileTotal
 	}
 	// Then the explods: the live ones update, the new ones appear.
 	for _, i := range live {
@@ -1757,6 +1763,9 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		newCtx.Guarding = true
 	}
 	if frozen {
+		warnings = warnProjectilesRefused(&newCtx, &runs)
+	}
+	if frozen {
 		// The runtime as it came in, with this tick's context, input and
 		// reports: every other field carries over.
 		frozenRuntime := runtime
@@ -1784,6 +1793,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		return fighterTickOutput{}, err
 	}
 	sounds, warnings, unsupported, skippedCalls = runs.sounds, runs.warnings, runs.unsupported, runs.skippedCalls
+	warnings = warnProjectilesRefused(&newCtx, &runs)
 	// A state entered this tick shows its first frame to collision detection
 	// (char.go:12608-12610); the animation steps after it (char.go:13055-13061).
 	if runs.entered {
@@ -1944,6 +1954,18 @@ func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context,
 		}
 	}
 	return nil
+}
+
+// warnProjectilesRefused reports the throws the limit refused this tick, once
+// the last state of the tick has run. Ikemen GO says so for every throw
+// (char.go:7854-7856); one line a tick with their number is all a state
+// throwing hundreds of times a tick can afford.
+func warnProjectilesRefused(ctx *evaluator.Context, runs *stateRuns) []string {
+	if ctx.ProjectilesSkipped > 0 {
+		runs.warnings = append(runs.warnings, fmt.Sprintf("Reached limit of %d projectiles. New projectile creation skipped (%d times this tick)", evaluator.ProjectileMax, ctx.ProjectilesSkipped))
+		ctx.ProjectilesSkipped = 0
+	}
+	return runs.warnings
 }
 
 // land is Ikemen GO's hard-coded landing (char.go:12584-12590): a fighter in
@@ -2344,6 +2366,8 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 		WidthEdge:        ctx.WidthEdge,
 		IkemenChar:       ctx.IkemenChar,
 		NumProjectiles:   ctx.NumProjectiles,
+		ProjectileIDs:    ctx.ProjectileIDs,
+		ProjectileTotal:  ctx.ProjectileTotal,
 		Name:             ctx.Name,
 		AuthorName:       ctx.AuthorName,
 		IsHelper:         ctx.IsHelper,

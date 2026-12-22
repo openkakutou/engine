@@ -1,6 +1,7 @@
 package evaluator
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/match"
@@ -149,5 +150,67 @@ func BenchmarkEvaluate_RedirectedTriggers(b *testing.B) {
 		if _, err := EvaluateMut("Root,Facing != Enemy(Root,Var(57)),Facing", ctx); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// What a := in a redirection writes goes with the Context it was written
+// in: the variables Opponent does not carry (var(60) and up, fvar(40) and up,
+// sysfvar, map) must read as they do in any other redirection afterwards.
+func TestEvaluate_AssignmentOfAVariableTheSnapshotDoesNotCarry_IsNotSeenByTheNextRedirection(t *testing.T) {
+	for _, tc := range []struct{ assign, read string }{
+		{"Root,var(70) := 1", "P2,var(70)"},
+		{"Root,fvar(45) := 1.5", "P2,fvar(45)"},
+		{"Root,sysfvar(0) := 2.5", "P2,sysfvar(0)"},
+		{"Root,map(x) := 3", "P2,map(x)"},
+	} {
+		ctx := redirectCtx()
+		if _, err := EvaluateMut(tc.assign, ctx); err != nil {
+			t.Fatalf("%q: %v", tc.assign, err)
+		}
+		v, err := EvaluateMut(tc.read, ctx)
+		if err != nil {
+			t.Fatalf("%q: %v", tc.read, err)
+		}
+		if v.Number != 0 {
+			t.Errorf("%q after %q = %v, want 0 (the assignment wrote a copy)", tc.read, tc.assign, v.Number)
+		}
+	}
+}
+
+// The Context a redirection reads shares its slices and maps with the
+// fighter it was filled from (Helpers, Anims, Consts, Players); a := in the
+// redirection must not write through them.
+func TestEvaluate_AssignmentInARedirection_DoesNotWriteTheFightersOwnMapsOrVariables(t *testing.T) {
+	ctx := redirectCtx()
+	ctx.Maps = map[string]Value{}
+	ctx.Root.Vars[2] = 4
+	for _, expr := range []string{"Root,var(2) := 9", "Root,map(y) := 1", "Root,var(70) := 5"} {
+		if _, err := EvaluateMut(expr, ctx); err != nil {
+			t.Fatalf("%q: %v", expr, err)
+		}
+	}
+	if ctx.Root.Vars[2] != 4 || len(ctx.Maps) != 0 || len(ctx.ExtraVars) != 0 || ctx.Vars[2] != 0 {
+		t.Errorf("after the assignments: root var(2) %d, maps %v, extra vars %v, own var(2) %d, want 4, none, none, 0", ctx.Root.Vars[2], ctx.Maps, ctx.ExtraVars, ctx.Vars[2])
+	}
+}
+
+// Nothing a redirection that writes nothing reads leaves a trace in the
+// Context it read from but the fields fillContext sets: after a battery of
+// redirected triggers, Random included, the Context is the one built the long
+// way (the fields it does not set are zero, which is what a redirected
+// fighter's snapshot does not carry).
+func TestEvaluate_RedirectedTriggers_LeaveTheScratchContextAsFreshlyBuilt(t *testing.T) {
+	ctx := redirectCtx()
+	ctx.RandSeed = 777
+	ctx.Root.Vars[3] = 2
+	ctx.Root.Position = match.Position{X: 12, Y: -3}
+	for _, expr := range []string{"Root,Random", "Root,Var(3) + Pos X", "Root,P2Dist X", "Root,Time", "Root,StateNo = 0", "Root,Anim"} {
+		evalInt(t, expr, ctx)
+	}
+	want := ctx.Root.context()
+	want.Round, want.GameTime, want.Players = ctx.Round, ctx.GameTime, ctx.Players
+	want.P2 = ctx.P2
+	if !reflect.DeepEqual(redirectScratch[0], want) {
+		t.Errorf("the Context a redirection read from is not the one built from the snapshot")
 	}
 }

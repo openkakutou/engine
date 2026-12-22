@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.87.0] - 2026-12-22
+
+### Added
+- A player has at most 256 projectiles, its helpers' included, as in Ikemen GO; further ones are skipped, with one warning a tick.
+
+### Changed
+- A match step is faster: three real characters measured take 15 to 40 % less time.
+- `statemachine.ControllerHandler` takes a pointer to the fighter's context and updates it in place (decision 041): a caller that registers its own controllers must follow.
+
+### Fixed
+- A projectile counts in `NumProj` and `NumProjID` as soon as it is thrown, read by the player, its helpers or another fighter, and no longer counts once it has hit or been removed. Felicia, who throws one only when she has none, threw thousands a second and was too slow to play.
+
 ## [2.86.0] - 2026-12-22
 
 ### Added
@@ -829,7 +841,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.86.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.87.0...HEAD
+[2.87.0]: https://github.com/openkakutou/engine/compare/v2.86.0...v2.87.0
 [2.86.0]: https://github.com/openkakutou/engine/compare/v2.85.2...v2.86.0
 [2.85.2]: https://github.com/openkakutou/engine/compare/v2.85.1...v2.85.2
 [2.85.1]: https://github.com/openkakutou/engine/compare/v2.85.0...v2.85.1

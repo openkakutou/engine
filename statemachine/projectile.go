@@ -28,6 +28,12 @@ var projectileKeys = map[string]bool{
 // projmisstime to 0, projremove to 1.
 // shortcut: postype other than p1 and the bounds are not read.
 func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
+	// The limit is judged before anything is read or allocated, as Ikemen GO
+	// does (bytecode.go:8782-8785): a state throwing every run for hundreds
+	// of runs costs nothing once the player is full.
+	if ctx.ProjectileRefused() {
+		return nil
+	}
 	s := evaluator.ProjectileSpawn{RemoveTime: -1, HitAnim: -1, VelMul: [2]float64{1, 1}, HitDef: map[string]string{}, Hits: 1, Priority: 1}
 	ints := []struct {
 		key string
@@ -101,6 +107,7 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if hasCancelAnim {
 		s.CancelAnim = max(int(cancelAnim), -1)
 	}
+	ctx.ThrowProjectile(s.ID)
 	ctx.NewProjectiles = append(ctx.NewProjectiles, s)
 	return nil
 }

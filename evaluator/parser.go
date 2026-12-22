@@ -744,6 +744,8 @@ func (p *parser) parseRedirect(kind string) (node, error) {
 	if !redirectKinds[kind] {
 		return nil, unsupportedRedirectError{kind: kind}
 	}
+	outerAssign := p.hasAssign
+	p.hasAssign = false
 	inner, err := p.parsePrimary()
 	if err != nil {
 		return nil, err
@@ -756,7 +758,9 @@ func (p *parser) parseRedirect(kind string) (node, error) {
 		}
 		inner = binaryNode{op: op, left: id, right: identifierNode{name: strings.ToLower(letter.text)}}
 	}
-	return redirectNode{kind: kind, arg: arg, inner: inner}, nil
+	assigns := p.hasAssign
+	p.hasAssign = outerAssign || assigns
+	return redirectNode{kind: kind, arg: arg, inner: inner, assigns: assigns}, nil
 }
 
 // unsupportedRedirectError is a redirection Ikemen GO compiles and this

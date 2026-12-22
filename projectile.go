@@ -81,6 +81,11 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 			Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
 			HitDef: hitDef, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
 		})
+		// A helper's throw was counted for its root's snapshot as it ran; the
+		// player's own Context takes it now, for the helpers that run next.
+		if thrower.IsHelper {
+			rt.Context.NoteProjectile(s.ID)
+		}
 	}
 	thrower.NewProjectiles = nil
 }
@@ -353,14 +358,15 @@ func hitBoxesTouch(pos match.Position, facing match.Facing, clsn1 []air.ClsnBox,
 	return hitdetect.BoxesOverlap(pos, facing, clsn1, defender.Position, defender.Facing, clsn2)
 }
 
-// projectileIDs are the ids of projectiles, nil for none.
-func projectileIDs(projectiles []Projectile) []int {
-	if len(projectiles) == 0 {
-		return nil
-	}
-	ids := make([]int, 0, len(projectiles))
+// activeProjectileIDs are the ids of the projectiles still active, the ones
+// NumProj and NumProjID count (getMultipleProjs, char.go:7958-7998: a hit,
+// removed or cancelled one only plays its last animation), nil for none.
+func activeProjectileIDs(projectiles []Projectile) []int {
+	var ids []int
 	for _, p := range projectiles {
-		ids = append(ids, p.ID)
+		if p.Status == ProjectileActive {
+			ids = append(ids, p.ID)
+		}
 	}
 	return ids
 }

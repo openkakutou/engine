@@ -1,6 +1,60 @@
 package evaluator
 
-import "github.com/openkakutou/engine/v2/match"
+import (
+	"slices"
+
+	"github.com/openkakutou/engine/v2/match"
+)
+
+// ProjectileMax is how many projectiles a player has at most, helpers'
+// included (Ikemen GO Config.ProjectileMax, defaultConfig.ini:118; the limit
+// of spawnProjectile, char.go:7853).
+const ProjectileMax = 256
+
+// ProjectileRefused reports, and counts for the tick's warning, that the
+// player already has ProjectileMax projectiles (spawnProjectile,
+// char.go:7853-7857): a helper's count against its root's.
+func (c *Context) ProjectileRefused() bool {
+	total := c.ProjectileTotal
+	if c.IsHelper {
+		total = c.Root.ProjectileTotal
+	}
+	if total < ProjectileMax {
+		return false
+	}
+	c.ProjectilesSkipped++
+	return true
+}
+
+// ThrowProjectile counts a Projectile controller's projectile id the moment
+// the controller runs, as Ikemen GO appends it to the player's list then
+// (spawnProjectile, char.go:7848): NumProj and NumProjID count it from here
+// on, for the player and, through Root and Parent, for its helpers. A helper's
+// projectile belongs to its root (initFromChar, char.go:2766-2771).
+func (c *Context) ThrowProjectile(id int) {
+	if !c.IsHelper {
+		c.NoteProjectile(id)
+		return
+	}
+	c.Root.noteProjectile(id)
+	if !c.Parent.IsHelper {
+		c.Parent.noteProjectile(id)
+	}
+}
+
+// NoteProjectile adds an active projectile id to the player's counts.
+func (c *Context) NoteProjectile(id int) {
+	c.ProjectileTotal++
+	c.NumProjectiles++
+	// Clipped: the list may be shared with the snapshots taken of it.
+	c.ProjectileIDs = append(slices.Clip(c.ProjectileIDs), id)
+}
+
+func (o *Opponent) noteProjectile(id int) {
+	o.ProjectileTotal++
+	o.NumProjectiles++
+	o.ProjectileIDs = append(slices.Clip(o.ProjectileIDs), id)
+}
 
 // ProjectileSpawn is a Projectile controller that ran: what the engine needs
 // to create the projectile, its numbers evaluated when the controller ran

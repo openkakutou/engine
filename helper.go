@@ -88,7 +88,10 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		out.sounds = append(out.sounds, res.Sounds...)
 		out.warnings = append(out.warnings, res.Warnings...)
 		rt.Context.Events = append(rt.Context.Events, h.Context.Events...)
-		spawnProjectiles(&h.Context, rt)
+		if len(h.Context.NewProjectiles) > 0 {
+			spawnProjectiles(&h.Context, rt)
+			refreshSnapshot(state, runtimes, slot)
+		}
 		spawner := h.Context
 		h.Context.NewHelpers = nil
 		out.warnings = spawnHelpers(rt, &spawner, h.Serial, prog, opponent, out.warnings)
