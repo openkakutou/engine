@@ -55,7 +55,7 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 	case "frontedgebodydist":
 		return floatValue(edgeDist(ctx, true) - ctx.WidthEdge[0] - mugenBodyOffset(ctx)), true, nil // char.go:5766-5777
 	case "inguarddist":
-		return boolValue(inGuardDist(ctx)), true, nil
+		return boolValue(ctx.InGuardDist), true, nil
 	case "tickspersecond":
 		// Ikemen GO's game logic speed (sys.gameLogicSpeed), 60 at normal
 		// speed.
@@ -733,26 +733,6 @@ func edgeDist(ctx *Context, front bool) float64 {
 		return ctx.ScreenRight - ctx.Position.X
 	}
 	return ctx.Position.X - ctx.ScreenLeft
-}
-
-// InGuardDist is the InGuardDist trigger, for the engine's own guard entry.
-func InGuardDist(ctx *Context) bool { return inGuardDist(ctx) }
-
-// inGuardDist is Ikemen GO's guard distance check (char.go:14159-14183) seen
-// from the defender: the opponent attacks with an active HitDef whose
-// guard.dist reaches it.
-// shortcut: the y and z guard distances are not checked; their defaults
-// reach everything a 2D match has.
-func inGuardDist(ctx *Context) bool {
-	o := ctx.P2
-	if !o.Valid || o.MoveType != 'A' || o.HitDefAttr == 0 {
-		return false
-	}
-	dist := ctx.Position.X - o.Position.X
-	if o.Facing == match.FacingLeft {
-		dist = -dist
-	}
-	return dist < o.GuardDist[0] && dist > -o.GuardDist[1]
 }
 
 // mugenBodyOffset is how much nearer an edge a MUGEN character's body is in

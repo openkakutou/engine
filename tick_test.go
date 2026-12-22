@@ -212,6 +212,15 @@ func TestTick_AppliesActiveHitDef_ReducesDefenderHealthAndReportsKO(t *testing.T
 		t.Fatalf("Tick returned an error: %v", err)
 	}
 
+	// The hit lands on tick 1; the life goes down, and the KO is decided, in the
+	// defender's next action (char.go:12612-12617, 12775-12793).
+	if result.Round.Outcome != round.OutcomeNone {
+		t.Fatalf("tick 1: Round.Outcome = %v, want none", result.Round.Outcome)
+	}
+	result, err = Tick(result.State, [2]FighterProgram{match.SideP1: attacker, match.SideP2: defender}, result.Fighters, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: 2, ComboWindow: 60})
+	if err != nil {
+		t.Fatalf("Tick 2 returned an error: %v", err)
+	}
 	if got := result.State.Fighter(match.SideP2).Health; got != 0 {
 		t.Errorf("P2 health = %d, want 0 (20 - 30, floored)", got)
 	}

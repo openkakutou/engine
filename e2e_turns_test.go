@@ -92,20 +92,21 @@ func playPunchRound(t *testing.T, r *TeamRunner, hurt, timeLeft int) {
 // (data/system.zss:63-89): with a life max of 1000, Recovery.Base 0 and
 // .Bonus 27.5 (defaultConfig.ini:93-95) it recovers
 // round(1000*0/100 + 1000*27.5/100 * timeRemaining/(timeRemaining+timeElapsed)).
-// The timer is 600 ticks, set to 150 left when P1 punches; the round ends 4
-// ticks later with 146 left and 454 elapsed: 1000*27.5/100 = 275,
-// 275 * 146/(146+454) = 66.9, rounded 67.
+// The timer is 600 ticks, set to 150 left when P1 punches; the punch lands
+// that tick and the life goes down in the defender's next action
+// (char.go:12612-12617), so the round ends 5 ticks later with 145 left and 455
+// elapsed: 1000*27.5/100 = 275, 275 * 145/(145+455) = 66.46, rounded 66.
 func TestE2E_TurnsTeamRunner_KnockedOutMemberIsReplacedAndTheSurvivorRecoversPerSystemZss(t *testing.T) {
 	r := punchTurnsRunner(t, 1000)
 	playPunchRound(t, r, 400, 150)
 	if want := (round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP1}); r.Decided != want {
 		t.Fatalf("decided = %+v, want %+v", r.Decided, want)
 	}
-	if remaining := r.Match.State.RoundTimer; remaining != 146 {
-		t.Fatalf("time remaining when the round ended = %d, want 146 (the hand calculation above)", remaining)
+	if remaining := r.Match.State.RoundTimer; remaining != 145 {
+		t.Fatalf("time remaining when the round ended = %d, want 145 (the hand calculation above)", remaining)
 	}
-	if got := r.Match.State.Fighters[0].Health; got != 400+67 {
-		t.Errorf("P1 life at the end of the round = %d, want 400 + 67 recovered", got)
+	if got := r.Match.State.Fighters[0].Health; got != 400+66 {
+		t.Errorf("P1 life at the end of the round = %d, want 400 + 66 recovered", got)
 	}
 	carried := r.Match.State.Fighters[1].Power
 	if carried < turnsFirstMemberPower {

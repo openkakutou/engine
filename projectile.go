@@ -55,8 +55,13 @@ type Projectile struct {
 	HitDef                          cns.Controller
 	// Side is the projectile's teamside, its thrower's unless the Projectile
 	// gave one.
-	Side    match.Side
-	contact bool
+	Side match.Side
+	// GuardDist is the projectile's guard.dist x reach and AffectTeam its
+	// HitDef's affectteam, both read once as it is thrown for the guard
+	// distance of the fighters (char.go:14426-14450).
+	GuardDist  [2]float64
+	AffectTeam int
+	contact    bool
 }
 
 // spawnProjectiles turns the Projectile controllers the thrower (the player
@@ -68,12 +73,13 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 		pos := thrower.Position
 		pos.X += s.Offset[0] * facingSign(thrower.Facing)
 		pos.Y -= s.Offset[1]
+		hitDef := cns.Controller{Type: "HitDef", Parameters: s.HitDef}
 		rt.Projectiles = append(rt.Projectiles, Projectile{
 			ID: s.ID, Anim: s.Anim, Position: pos, Facing: thrower.Facing,
 			RemoveTime: s.RemoveTime, HitAnim: s.HitAnim, RemAnim: s.RemAnim, CancelAnim: s.CancelAnim,
 			Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
 			Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
-			HitDef: cns.Controller{Type: "HitDef", Parameters: s.HitDef}, Side: s.TeamSide,
+			HitDef: hitDef, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
 		})
 	}
 	thrower.NewProjectiles = nil
@@ -220,7 +226,7 @@ func hitWithProjectiles(state *match.TeamState, programs *[match.MaxPlayers]Figh
 		p.contact = true
 		p.HitPause = projectileHitPause(params, guarded, rt.Context.MugenVersion)
 		rt.Context.ProjContacts = recordProjContact(rt.Context.ProjContacts, p.ID, cfg.Tick, guarded)
-		return applyHitReaction(programs, runtimes, striker{slot: attacker, rt: rt, projectile: p}, defenderSlot, params, hit, guarded)
+		return applyHitReaction(state, programs, runtimes, striker{slot: attacker, rt: rt, projectile: p}, defenderSlot, params, hit, guarded)
 	}
 	return nil
 }
@@ -259,13 +265,22 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 	damage := combat.DamageParams{Damage: hitDef.Parameters["damage"], Multiplier: damageMultiplier(from, defender)}
 	_, guardDamage := combat.Damages(damage)
 	damage.Guarded = guards(from, defender, params, guardDamage)
-	lifeBefore := state.Fighters[defenderSlot].Health
+	// A HitOverride catching the attack makes the guard a plain hit unless it
+	// forces the guard (char.go:11526-11589).
+	if override, caught := catchingOverride(defender, params); damage.Guarded && caught && !override.ForceGuard {
+		damage.Guarded = false
+	}
+	// What is left of the life once the earlier hits of this tick are taken.
+	lifeBefore := max(state.Fighters[defenderSlot].Health-defender.PendingHitDamage, 0)
 	life, newCombo, hit := combat.ApplyHit(lifeBefore, damage, rt.Combo, cfg.Tick, cfg.ComboWindow)
 	if damage.Guarded {
 		life = lifeBefore - guardChip(guardDamage, lifeBefore, params)
 	}
-	state.Fighters[defenderSlot].Health = life
-	defender.Health = life
+	defender.PendingHitDamage += lifeBefore - life
+	// The default power follows the HitDef's damage as written, not the one
+	// the defence scales (char.go:1013-1044 reads hd.hitdamage).
+	writtenDamage, _ := combat.Damages(combat.DamageParams{Damage: hitDef.Parameters["damage"]})
+	noteHitPower(&rt.Context, defender, &params, writtenDamage, damage.Guarded)
 	if !damage.Guarded {
 		rt.Combo = newCombo
 	}
@@ -278,6 +293,38 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 		hitSounds[attacker] = append(hitSounds[attacker], snd)
 	}
 	return hit, damage.Guarded, params
+}
+
+// noteHitPower notes the power a landed hit gives its attacker and its
+// defender, to be added in their next action (char.go:12058-12071):
+// getpower and givepower, by default the HitDef's hitDamage times the
+// lifetopowermul constants of the attacker (char.go:1013-1044), the super ones
+// for a hyper.
+func noteHitPower(attacker, defender *evaluator.Context, params *combat.HitDefParams, hitDamage int, guarded bool) {
+	attackMul, getHitMul := "default.attack.lifetopowermul", "default.gethit.lifetopowermul"
+	if evaluator.IsHyper(params.Attr) {
+		attackMul, getHitMul = "super.attack.lifetopowermul", "super.gethit.lifetopowermul"
+	}
+	getPower, givenPower := params.GetPower, params.GivePower
+	if !params.HasGetPower {
+		getPower = defaultPower(attacker, attackMul, hitDamage)
+	}
+	if !params.HasGivePower {
+		givenPower = defaultPower(attacker, getHitMul, hitDamage)
+	}
+	i := 0
+	if guarded {
+		i = 1
+	}
+	attacker.PendingHitPower += getPower[i]
+	defender.PendingHitPower += givenPower[i]
+}
+
+// defaultPower is the power {on hit, on guard} the damage gives by a
+// constant, in float32 as Ikemen GO computes it.
+func defaultPower(attacker *evaluator.Context, constant string, hitDamage int) [2]int {
+	onHit := int(float32(attacker.Consts.Lookup(constant).Number) * float32(hitDamage))
+	return [2]int{onHit, combat.HalfPower(onHit)}
 }
 
 // animationLength is the ticks anim plays before it ends, Ikemen GO's

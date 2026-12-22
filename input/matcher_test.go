@@ -111,6 +111,10 @@ func TestStep_RawRightWithFighterFacingLeft_CountsAsForward(t *testing.T) {
 	}
 }
 
+// Ikemen GO's Command.Step takes one off the buffer time before it matches and
+// sets it to buffer.time on the completing tick (input.go:2557-2559, 2707); the
+// command reads active while that time is above 0 (input.go:3070), so a
+// buffer.time of 1 lasts the completing tick only.
 func TestStep_RecognizedCommandStaysActiveOnlyForItsBufferWindow(t *testing.T) {
 	cmds := qcfCommands() // Defaults.BufferTime = 1
 	s := State{}
@@ -129,16 +133,56 @@ func TestStep_RecognizedCommandStaysActiveOnlyForItsBufferWindow(t *testing.T) {
 		t.Fatalf("QCF_a not recognized at the completing tick; active = %+v", active)
 	}
 
-	// BufferTime = 1: it should still read active exactly one tick later...
-	s, active = Step(s, len(ticks), match.FacingRight, TickInput{}, cmds)
-	if !active["QCF_a"] {
-		t.Errorf("QCF_a dropped before its 1-tick buffer window elapsed; active = %+v", active)
-	}
-
-	// ...but not two ticks later.
-	_, active = Step(s, len(ticks)+1, match.FacingRight, TickInput{}, cmds)
+	_, active = Step(s, len(ticks), match.FacingRight, TickInput{}, cmds)
 	if active["QCF_a"] {
-		t.Errorf("QCF_a still active after its 1-tick buffer window elapsed; active = %+v", active)
+		t.Errorf("QCF_a still active the tick after the completing tick with a buffer time of 1; active = %+v", active)
+	}
+}
+
+// How many ticks a tapped command "a" reads active from its completing tick,
+// for a buffer.time and a [Defaults] buffer time (0 when the file gives none).
+func tapActiveTicks(buffer, defaultBuffer int) int {
+	cmds := cmd.CommandFile{
+		Defaults: cmd.CommandDefaults{Time: 15, BufferTime: defaultBuffer},
+		Commands: []cmd.Command{{Name: "tap", Input: "a", BufferTime: buffer}},
+	}
+	s := State{}
+	count := 0
+	for i := range 10 {
+		in := TickInput{}
+		if i == 0 {
+			in.Buttons = map[string]bool{"a": true}
+		}
+		var active map[string]bool
+		s, active = Step(s, i, match.FacingRight, in, cmds)
+		if active["tap"] {
+			count++
+		}
+	}
+	return count
+}
+
+// buffer.time 3 reads active on the completing tick and the two after it
+// (input.go:2557-2559, 2707, 3070).
+func TestStep_BufferTimeOfThreeKeepsTheCommandActiveForThreeTicks(t *testing.T) {
+	if got := tapActiveTicks(3, 1); got != 3 {
+		t.Errorf("a command with buffer.time 3 read active for %d ticks, want 3", got)
+	}
+}
+
+// A [Defaults] buffer time applies to a command that gives none
+// (compiler.go:8730).
+func TestStep_DefaultsBufferTimeAppliesToACommandWithNone(t *testing.T) {
+	if got := tapActiveTicks(0, 2); got != 2 {
+		t.Errorf("a command taking the default buffer time 2 read active for %d ticks, want 2", got)
+	}
+}
+
+// buffer.time is at least 1 (compiler.go:8745-8746): without any buffer time
+// the command still reads active on its completing tick.
+func TestStep_NoBufferTimeStillReadsActiveOnTheCompletingTick(t *testing.T) {
+	if got := tapActiveTicks(0, 0); got != 1 {
+		t.Errorf("a command with no buffer time read active for %d ticks, want 1", got)
 	}
 }
 

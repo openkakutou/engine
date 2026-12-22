@@ -566,3 +566,34 @@ func TestHitFlagAllows(t *testing.T) {
 		}
 	}
 }
+
+// getpower and givepower read "hit[, guard]" (char.go:1013-1047): an absent
+// guard value is half the hit one, truncated toward zero in float32; a first
+// value that is absent or not a number leaves the default to the caller.
+func TestParseHitDef_GetPowerAndGivePowerPairs(t *testing.T) {
+	cases := []struct {
+		raw     string
+		want    [2]int
+		written bool
+	}{
+		{"30, 4", [2]int{30, 4}, true},
+		{"30", [2]int{30, 15}, true},
+		{"7", [2]int{7, 3}, true},
+		{"-7", [2]int{-7, -3}, true},
+		{"0", [2]int{0, 0}, true},
+		{"30, x", [2]int{30, 15}, true},
+		{"12.9", [2]int{12, 6}, true},
+		{"", [2]int{}, false},
+		{"abc", [2]int{}, false},
+		{", 4", [2]int{}, false},
+	}
+	for _, c := range cases {
+		p := ParseHitDef(map[string]string{"getpower": c.raw, "givepower": c.raw})
+		if p.HasGetPower != c.written || p.HasGivePower != c.written {
+			t.Errorf("%q: written %v/%v, want %v", c.raw, p.HasGetPower, p.HasGivePower, c.written)
+		}
+		if c.written && (p.GetPower != c.want || p.GivePower != c.want) {
+			t.Errorf("%q: getpower %v givepower %v, want %v", c.raw, p.GetPower, p.GivePower, c.want)
+		}
+	}
+}

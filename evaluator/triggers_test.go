@@ -415,34 +415,20 @@ func TestEval_EdgeDistancesFollowFacing(t *testing.T) {
 	}
 }
 
-// char.go:14159-14183: a fighter is in guard distance while its attacking
-// opponent's HitDef reaches it: distX = (self x - opponent x) * opponent
-// facing, inside (-guard.dist back, guard.dist front), strictly.
-func TestEval_InGuardDistFollowsTheOpponentsHitDef(t *testing.T) {
+// Ikemen GO sets inguarddist in hit detection (char.go:14158-14181) and clears
+// it at the end of the next action (char.go:12768): the trigger reads the flag
+// the engine's hit detection left in the context, not the opponent's state of
+// the moment (the distances are tested in the root package, e2e_guarddist_test.go).
+func TestEval_InGuardDistReadsTheFlagOfTheLastHitDetection(t *testing.T) {
 	ctx := fighterCtx()
-	ctx.Position.X = 100
-	ctx.P2 = Opponent{Valid: true, MoveType: 'A', HitDefAttr: 1, GuardDist: [2]float64{60, 10}}
-	ctx.P2.Position.X = 50
-	ctx.P2.Facing = match.FacingRight
+	ctx.P2 = Opponent{Valid: true, MoveType: 'A', HitDefAttr: 1}
+	if mustEval(t, "InGuardDist", ctx).Bool() {
+		t.Error("flag off: want out, whatever the opponent is doing")
+	}
+	ctx.InGuardDist = true
+	ctx.P2 = Opponent{}
 	if !mustEval(t, "InGuardDist", ctx).Bool() {
-		t.Error("50 ahead of an attacker reaching 60: want in guard distance")
-	}
-	ctx.P2.Position.X = 40 // 60 ahead: not strictly inside
-	if mustEval(t, "InGuardDist", ctx).Bool() {
-		t.Error("exactly at the reach: want out (Ikemen GO uses <)")
-	}
-	ctx.P2.Position.X = 105 // 5 behind the attacker, back reach 10
-	if !mustEval(t, "InGuardDist", ctx).Bool() {
-		t.Error("5 behind with a back reach of 10: want in")
-	}
-	ctx.P2.Position.X = 50
-	ctx.P2.MoveType = 'I'
-	if mustEval(t, "InGuardDist", ctx).Bool() {
-		t.Error("an opponent not attacking: want out")
-	}
-	ctx.P2.MoveType, ctx.P2.HitDefAttr = 'A', 0
-	if mustEval(t, "InGuardDist", ctx).Bool() {
-		t.Error("an attacking opponent without an active HitDef: want out")
+		t.Error("flag on: want in")
 	}
 }
 

@@ -195,7 +195,7 @@ func hitWithHelpers(state *match.TeamState, programs *[match.MaxPlayers]FighterP
 			continue
 		}
 		h.HitDefHits = spendHitDef(h.HitDef, h.HitDefHits, bit)
-		return applyHitReaction(programs, runtimes, striker{slot: attacker, rt: &h.FighterRuntime}, defenderSlot, params, hit, guarded)
+		return applyHitReaction(state, programs, runtimes, striker{slot: attacker, rt: &h.FighterRuntime}, defenderSlot, params, hit, guarded)
 	}
 	return nil
 }

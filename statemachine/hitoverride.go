@@ -13,7 +13,9 @@ func init() {
 
 // applyHitOverride is HitOverride (bytecode.go:11047-11100): slot (0 to 7, 0
 // past them), attr, stateno (-1), time (1; 0 and below -1 are 1), keepstate.
-// shortcut: forceair, forceguard and guardflag are not read.
+// forceguard keeps a hit guarded (bytecode.go:11047-11100, char.go:11582-11589).
+// shortcut: forceair and guardflag are not read, and forceguard does not turn
+// a hit that was not guarded into a guard; read them when a character needs them.
 func applyHitOverride(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Context, error) {
 	o := evaluator.HitOverride{StateNo: -1, Time: 1}
 	attr, err := evaluator.ParseAttr(ctrl.Parameters["attr"], false)
@@ -46,6 +48,11 @@ func applyHitOverride(ctrl cns.Controller, ctx evaluator.Context) (evaluator.Con
 		return ctx, err
 	}
 	o.KeepState = hasKeep && keep != 0
+	force, hasForce, err := evalOptional(ctrl, "forceguard", &ctx)
+	if err != nil {
+		return ctx, err
+	}
+	o.ForceGuard = hasForce && force != 0
 	ctx.HitOverrides[slot] = o
 	return ctx, nil
 }

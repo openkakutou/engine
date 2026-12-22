@@ -15,6 +15,15 @@ import (
 // tickPair runs one Tick with each fighter in the given state of its program.
 func tickPair(t *testing.T, progs [2]FighterProgram, fighters [2]match.FighterState, gravity float64) TickResult {
 	t.Helper()
+	return tickPairFor(t, progs, fighters, gravity, 1)
+}
+
+// tickPairFor runs ticks Ticks as tickPair does the first, and returns the
+// last one's result. A hit's damage is taken in the defender's next action
+// (char.go:12612-12617), so a test of a life that a hit lowered reads it after
+// two ticks.
+func tickPairFor(t *testing.T, progs [2]FighterProgram, fighters [2]match.FighterState, gravity float64, ticks int) TickResult {
+	t.Helper()
 	fighters[match.SideP1].Side = match.SideP1
 	fighters[match.SideP2].Side = match.SideP2
 	var runtimes [2]FighterRuntime
@@ -30,9 +39,13 @@ func tickPair(t *testing.T, progs [2]FighterProgram, fighters [2]match.FighterSt
 	if err != nil {
 		t.Fatalf("NewMatchState: %v", err)
 	}
-	result, err := Tick(*state, progs, runtimes, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60})
-	if err != nil {
-		t.Fatalf("Tick returned an error: %v", err)
+	var result TickResult
+	for tick := 1; tick <= ticks; tick++ {
+		result, err = Tick(*state, progs, runtimes, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60})
+		if err != nil {
+			t.Fatalf("Tick returned an error: %v", err)
+		}
+		state, runtimes = &result.State, result.Fighters
 	}
 	return result
 }
@@ -339,13 +352,13 @@ func TestTick_PosAddMovingAttackerIntoTheDefender_MakesTheHitLand(t *testing.T) 
 		match.SideP1: {Position: match.Position{X: 0}, Health: 1000},
 		match.SideP2: {Position: match.Position{X: 100}, Health: 1000},
 	}
-	missing := tickPair(t, [2]FighterProgram{hitProgram(), hurtProgram()}, fighters, 0)
+	missing := tickPairFor(t, [2]FighterProgram{hitProgram(), hurtProgram()}, fighters, 0, 2)
 	if got := missing.State.Fighters[match.SideP2].Health; got != 1000 {
 		t.Fatalf("without the move P2 Health = %d, want 1000 (100 units apart)", got)
 	}
-	landing := tickPair(t, [2]FighterProgram{hitProgram(ctrl("PosAdd", "x", "100")), hurtProgram()}, fighters, 0)
+	landing := tickPairFor(t, [2]FighterProgram{hitProgram(ctrl("PosAdd", "x", "100")), hurtProgram()}, fighters, 0, 2)
 	if got := landing.State.Fighters[match.SideP2].Health; got != 970 {
-		t.Errorf("with PosAdd 100 P2 Health = %d, want 970 (the move happens before hit detection)", got)
+		t.Errorf("with PosAdd 100 P2 Health = %d, want 970 (the move happens before hit detection; the damage of the tick-1 hit is taken on tick 2)", got)
 	}
 }
 
@@ -354,11 +367,11 @@ func TestTick_PosAddMovingAttackerOutOfTheDefender_MakesTheHitMiss(t *testing.T)
 		match.SideP1: {Position: match.Position{X: 100}, Health: 1000},
 		match.SideP2: {Position: match.Position{X: 100}, Health: 1000},
 	}
-	landing := tickPair(t, [2]FighterProgram{hitProgram(), hurtProgram()}, fighters, 0)
+	landing := tickPairFor(t, [2]FighterProgram{hitProgram(), hurtProgram()}, fighters, 0, 2)
 	if got := landing.State.Fighters[match.SideP2].Health; got != 970 {
 		t.Fatalf("without the move P2 Health = %d, want 970", got)
 	}
-	missing := tickPair(t, [2]FighterProgram{hitProgram(ctrl("PosAdd", "x", "50")), hurtProgram()}, fighters, 0)
+	missing := tickPairFor(t, [2]FighterProgram{hitProgram(ctrl("PosAdd", "x", "50")), hurtProgram()}, fighters, 0, 2)
 	if got := missing.State.Fighters[match.SideP2].Health; got != 1000 {
 		t.Errorf("with PosAdd 50 P2 Health = %d, want 1000 (the attacker has moved 50 away)", got)
 	}
@@ -369,7 +382,9 @@ func TestTick_LifeAddAndLandingHitDefInTheSameTick_Sum(t *testing.T) {
 		match.SideP1: {Health: 1000},
 		match.SideP2: {Health: 1000},
 	}
-	result := tickPair(t, [2]FighterProgram{hitProgram(), hurtProgram(ctrl("LifeAdd", "value", "-50"))}, fighters, 0)
+	lifeAdd := ctrl("LifeAdd", "value", "-50")
+	lifeAdd.Triggers = []string{"Time = 0"} // once: the second tick takes the hit's damage
+	result := tickPairFor(t, [2]FighterProgram{hitProgram(), hurtProgram(lifeAdd)}, fighters, 0, 2)
 	if got := result.State.Fighters[match.SideP2].Health; got != 920 {
 		t.Errorf("P2 Health = %d, want 920 (1000 - 50 LifeAdd - 30 hit)", got)
 	}
@@ -501,6 +516,9 @@ func reactionDefender(declared cns.StateType, controllers ...cns.Controller) Fig
 	return prog
 }
 
+// hitWithAirHitTime hits with air.hittime 17 and ground.hittime 9; the attacker
+// is a MUGEN character, so the hit time the defender gets is one more (char.go:
+// 11811-11813).
 func hitWithAirHitTime() FighterProgram {
 	prog := hitProgram()
 	prog.States[0].Controllers[0].Parameters["air.hittime"] = "17"
@@ -513,8 +531,8 @@ func TestTick_DefenderWhoStateTypeSetToAir_GetsTheAirReaction(t *testing.T) {
 	result := tickPair(t, [2]FighterProgram{hitWithAirHitTime(), defender},
 		[2]match.FighterState{match.SideP1: {Health: 1000}, match.SideP2: {Health: 1000}}, 0)
 	got := result.Fighters[match.SideP2].Context
-	if got.StateNo != 5020 || got.GetHit.HitTime != 17 {
-		t.Errorf("StateNo, HitTime = %d, %d, want 5020, 17 (air reaction)", got.StateNo, got.GetHit.HitTime)
+	if got.StateNo != 5020 || got.GetHit.HitTime != 18 {
+		t.Errorf("StateNo, HitTime = %d, %d, want 5020, 18 (air reaction: 17 + 1)", got.StateNo, got.GetHit.HitTime)
 	}
 }
 
@@ -542,8 +560,8 @@ func TestTick_DefenderInUnchangedTypeState_ReactsByTheInheritedAirType(t *testin
 		t.Fatal(err)
 	}
 	got := result.Fighters[match.SideP2].Context
-	if got.StateNo != 5020 || got.GetHit.HitTime != 17 {
-		t.Errorf("StateNo, HitTime = %d, %d, want 5020, 17", got.StateNo, got.GetHit.HitTime)
+	if got.StateNo != 5020 || got.GetHit.HitTime != 18 {
+		t.Errorf("StateNo, HitTime = %d, %d, want 5020, 18 (17 + 1)", got.StateNo, got.GetHit.HitTime)
 	}
 }
 
@@ -552,8 +570,8 @@ func TestTick_DefenderDeclaredAirButStateTypeSetToStanding_GetsTheGroundReaction
 	result := tickPair(t, [2]FighterProgram{hitWithAirHitTime(), defender},
 		[2]match.FighterState{match.SideP1: {Health: 1000}, match.SideP2: {Health: 1000}}, 0)
 	got := result.Fighters[match.SideP2].Context
-	if got.StateNo != 5000 || got.GetHit.HitTime != 9 {
-		t.Errorf("StateNo, HitTime = %d, %d, want 5000, 9 (ground reaction)", got.StateNo, got.GetHit.HitTime)
+	if got.StateNo != 5000 || got.GetHit.HitTime != 10 {
+		t.Errorf("StateNo, HitTime = %d, %d, want 5000, 10 (ground reaction: 9 + 1)", got.StateNo, got.GetHit.HitTime)
 	}
 }
 

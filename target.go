@@ -15,7 +15,7 @@ import (
 // life, scaled by its defence unless absolute, never killing it without
 // kill; TargetPowerAdd adds power; TargetVelSet / TargetVelAdd set or add to
 // its velocity, x toward its facing; TargetDrop lets it go.
-func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterProgram) error {
+func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterProgram, attackerSlot int) error {
 	ops := attacker.TargetOps
 	attacker.TargetOps = nil
 	for _, op := range ops {
@@ -40,7 +40,7 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 				continue
 			}
 			defender.PrevStateNo, defender.StateNo = defender.StateNo, op.Value
-			defender.InOpponentStates = true
+			defender.InOpponentStates, defender.StateOwner = true, attackerSlot
 			if _, err := enterState(defender, def); err != nil {
 				return err
 			}

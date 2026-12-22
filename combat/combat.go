@@ -303,6 +303,13 @@ type HitDefParams struct {
 	// AirGuardVelocityX/Y airguard.velocity (air.velocity times 1.5 and 0.5).
 	GuardVelocityX                       float64
 	AirGuardVelocityX, AirGuardVelocityY float64
+	// GetPower and GivePower are getpower and givepower, {on hit, on guard}:
+	// the power the attacker and the defender get. HasGetPower and
+	// HasGivePower tell the first value is written; without it the default is
+	// the damage times a constant of the attacker (char.go:1013-1044), which
+	// the caller fills in. An absent second value is half the first.
+	GetPower, GivePower       [2]int
+	HasGetPower, HasGivePower bool
 	// GuardKill is guard.kill (true by default).
 	GuardKill bool
 	// HitID is the HitDef's id, the one NumTarget(id) filters on.
@@ -409,10 +416,36 @@ func ParseHitDef(params map[string]string) HitDefParams {
 		p.AirGuardVelocityX = velocityX(raw)
 		p.AirGuardVelocityY = velocityY(raw)
 	}
+	p.GetPower, p.HasGetPower = powerPair(params["getpower"])
+	p.GivePower, p.HasGivePower = powerPair(params["givepower"])
 	p.GuardKill = parseIntOr(params["guard.kill"], 1) != 0
 	p.AirFall = parseIntOr(params["air.fall"], boolInt(p.GroundFall)) != 0
 	return p
 }
+
+// unwrittenPower stands for a getpower or givepower value that is absent or
+// not a number.
+const unwrittenPower = math.MinInt
+
+// powerPair reads "hit[, guard]" of getpower or givepower; written is false
+// when the first value is absent or not a number, and the default applies.
+func powerPair(raw string) (pair [2]int, written bool) {
+	first, second, hasSecond := strings.Cut(raw, ",")
+	onHit := parseIntOr(first, unwrittenPower)
+	if onHit == unwrittenPower {
+		return pair, false
+	}
+	pair[0] = onHit
+	pair[1] = HalfPower(pair[0])
+	if hasSecond {
+		pair[1] = parseIntOr(second, pair[1])
+	}
+	return pair, true
+}
+
+// HalfPower is the power on guard when only the one on hit is given
+// (char.go:1043-1044).
+func HalfPower(onHit int) int { return int(float32(onHit) * 0.5) }
 
 // The guardflag bits (Ikemen GO HF_H, HF_L, HF_A).
 const (

@@ -269,26 +269,19 @@ func TestTick_ZssIgnoreHitPauseBlock_RunsWhileFrozenAndTheRestDoesNot(t *testing
 		"varSet{v: 1; value: 1}\n"+
 		"if 1 {\n varSet{v: 2; value: 2}\n}\n"+
 		"ignoreHitPause {\n varSet{v: 3; value: 3}\n}")
-	for name, freeze := range map[string]func(*FighterRuntime){
-		"attacker hit pause": func(rt *FighterRuntime) { rt.HitPause = 3 },
-		"defender shake":     func(rt *FighterRuntime) { rt.Context.GetHit.HitShakeTime = 3 },
-	} {
-		t.Run(name, func(t *testing.T) {
-			rt := newP1Runtime(t, prog)
-			freeze(&rt)
-			rt.Context.Time = 5
-			result, err := tickP1Only(t, prog, rt)
-			if err != nil {
-				t.Fatalf("Tick returned an error: %v", err)
-			}
-			got := result.Fighters[match.SideP1].Context
-			if got.Vars[1] != 0 || got.Vars[2] != 0 || got.Vars[3] != 3 {
-				t.Errorf("var(1..3) = %d, %d, %d, want 0, 0, 3", got.Vars[1], got.Vars[2], got.Vars[3])
-			}
-			if got.Time != 5 {
-				t.Errorf("Time = %d, want 5 (held during a hit pause)", got.Time)
-			}
-		})
+	rt := newP1Runtime(t, prog)
+	rt.HitPause = 3 // a defender's shake freezes nothing (char.go:9510)
+	rt.Context.Time = 5
+	result, err := tickP1Only(t, prog, rt)
+	if err != nil {
+		t.Fatalf("Tick returned an error: %v", err)
+	}
+	got := result.Fighters[match.SideP1].Context
+	if got.Vars[1] != 0 || got.Vars[2] != 0 || got.Vars[3] != 3 {
+		t.Errorf("var(1..3) = %d, %d, %d, want 0, 0, 3", got.Vars[1], got.Vars[2], got.Vars[3])
+	}
+	if got.Time != 5 {
+		t.Errorf("Time = %d, want 5 (held during a hit pause)", got.Time)
 	}
 }
 
@@ -385,11 +378,14 @@ func TestTick_ZssHitDef_LandsExactlyAsTheSameCnsHitDef(t *testing.T) {
 					tick, side, c, cnsRun.runtimes[side].HitPause, z, zssRun.runtimes[side].HitPause)
 			}
 		}
+		if tick == 2 {
+			// The damage of the tick-1 hit is taken on tick 2 (char.go:12612-12617).
+			if got := zssRun.state.Fighter(match.SideP2).Health; got != 1000-23 {
+				t.Fatalf("tick 2: defender health = %d, want %d", got, 1000-23)
+			}
+		}
 		if tick == 1 {
 			// The anchor the comparison stands on: the hit lands on tick 1.
-			if got := zssRun.state.Fighter(match.SideP2).Health; got != 1000-23 {
-				t.Fatalf("tick 1: defender health = %d, want %d", got, 1000-23)
-			}
 			if got := zssRun.ctx(match.SideP2).StateNo; got != 5000 {
 				t.Fatalf("tick 1: defender StateNo = %d, want 5000", got)
 			}
@@ -403,25 +399,27 @@ func TestTick_ZssHitDef_LandsExactlyAsTheSameCnsHitDef(t *testing.T) {
 func TestTick_ZssHitDefReadingLocals_UsesTheirValues(t *testing.T) {
 	s := newZssHitScenario(t, "let d = 40;\nlet p = 6;\nif time = 0 {\n\thitDef{attr: S, NA; damage: $d, 0; pausetime: $p, $p + 1}\n}")
 	s.step()
-	if got := s.state.Fighter(match.SideP2).Health; got != 1000-40 {
-		t.Errorf("defender health = %d, want %d (damage $d = 40)", got, 1000-40)
-	}
 	if got := s.runtimes[match.SideP1].HitPause; got != 6 {
 		t.Errorf("attacker HitPause = %d, want 6 (pausetime $p)", got)
 	}
 	if got := s.ctx(match.SideP2).GetHit.HitShakeTime; got != 7 {
 		t.Errorf("defender HitShakeTime = %d, want 7 (pausetime $p + 1)", got)
 	}
+	s.step() // the damage is taken on the next tick (char.go:12612-12617)
+	if got := s.state.Fighter(match.SideP2).Health; got != 1000-40 {
+		t.Errorf("defender health = %d, want %d (damage $d = 40)", got, 1000-40)
+	}
 }
 
 func TestTick_ZssHitDefInACalledFunction_Lands(t *testing.T) {
 	s := newZssHitScenario(t, "if time = 0 {\n\tcall Attack(31);\n}\n\n[Function Attack(dmg)]\nhitDef{attr: S, NA; damage: $dmg; pausetime: 8, 8}")
 	s.step()
-	if got := s.state.Fighter(match.SideP2).Health; got != 1000-31 {
-		t.Errorf("defender health = %d, want %d", got, 1000-31)
-	}
 	if got := s.ctx(match.SideP2).StateNo; got != 5000 {
 		t.Errorf("defender StateNo = %d, want 5000", got)
+	}
+	s.step() // the damage is taken on the next tick (char.go:12612-12617)
+	if got := s.state.Fighter(match.SideP2).Health; got != 1000-31 {
+		t.Errorf("defender health = %d, want %d", got, 1000-31)
 	}
 }
 
@@ -437,6 +435,7 @@ func TestTick_ZssIgnoreHitPauseHitDef_StartsNoHitWhileFrozenButLandsOnceUnfrozen
 
 	unfrozen := newZssHitScenario(t, body)
 	unfrozen.step()
+	unfrozen.step() // the damage is taken on the next tick (char.go:12612-12617)
 	if got := unfrozen.state.Fighter(match.SideP2).Health; got != 1000-50 {
 		t.Errorf("unfrozen attacker: defender health = %d, want %d", got, 1000-50)
 	}

@@ -251,3 +251,35 @@ func TestTeamRunner_KOWin_IsPerfectOnlyWhenEveryMemberOfTheWinnersIsAtFullLife(t
 		})
 	}
 }
+
+// A KO is decided on the tick the life is gone (Tick's result, the ADR 039
+// point 6) and the round state turns 3 on the tick after: Ikemen GO decides
+// in roundEndDecision at the start of a tick, from the alive flags the
+// previous tick's actionFinish left (system.go:3554-3640, char.go:12775-12793).
+func TestTeamRunner_KnockOutTurnsTheRoundStateOnTheTickAfterTheLifeIsGone(t *testing.T) {
+	sides := [2]TeamSetup{
+		bodySetup(match.Team{Mode: match.TeamSingle, Size: 1}, -100),
+		bodySetup(match.Team{Mode: match.TeamSingle, Size: 1}, 100),
+	}
+	r, err := NewTeamRunner(sides, match.DefaultTeamOptions(), 600, fastTimings, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
+	r.Match.State.Fighters[1].Health, r.Match.Runtimes[1].Context.Health = 0, 0
+	cfg := TickConfig{Bounds: testBounds()}
+	step := func() {
+		t.Helper()
+		if err := r.Step([match.MaxPlayers]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	step() // the tick the life is gone
+	if r.Decided.Outcome != round.OutcomeKO || r.Match.Runtimes[0].Context.RoundState != 2 {
+		t.Errorf("tick of the KO: decided %+v round state %d, want a KO decided and round state 2", r.Decided, r.Match.Runtimes[0].Context.RoundState)
+	}
+	step()
+	if got := r.Match.Runtimes[0].Context.RoundState; got != 3 {
+		t.Errorf("tick after the KO: round state %d, want 3", got)
+	}
+}

@@ -124,10 +124,11 @@ func TestTick_ProjHitTimeAndNumProjID(t *testing.T) {
 	if v := all[1].Fighters[match.SideP1].Context.Vars[1]; v != 1 {
 		t.Errorf("tick 2 NumProjID(1000) = %d, want 1", v)
 	}
+	// The life goes down on the tick after the hit (char.go:12612-12617).
 	hitTick := -1
 	for i, r := range all {
 		if hitTick < 0 && r.State.Fighters[match.SideP2].Health < 1000 {
-			hitTick = i
+			hitTick = i - 1
 		}
 	}
 	if hitTick < 0 {
@@ -171,9 +172,10 @@ func TestTick_AProjectilesHitPauseIsShorterForAWinMugenCharacter(t *testing.T) {
 		state, progs, rts := projMatch(t, caster, 60)
 		_, all := runProj(t, state, progs, rts, 20)
 		got := -1
-		for _, res := range all {
+		for i, res := range all {
+			// The life goes down on the tick after the hit (char.go:12612-12617).
 			if res.State.Fighters[match.SideP2].Health < 1000 {
-				got = res.Fighters[match.SideP1].Projectiles[0].HitPause
+				got = all[i-1].Fighters[match.SideP1].Projectiles[0].HitPause
 				break
 			}
 		}

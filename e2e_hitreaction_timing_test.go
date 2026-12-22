@@ -1,0 +1,668 @@
+package engine
+
+import (
+	"testing"
+
+	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/combat"
+	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/round"
+)
+
+// Item 093, the timing of a hit's effects in Ikemen GO (char.go, commit
+// 54d4148a). The hit lands in hit detection at the end of tick N (kfm's state
+// 200 hits P2 on the first tick here); what it does to the defender happens
+// as the defender acts in tick N+1:
+//   - the damage and the power the hit gives are taken at the end of each
+//     fighter's next action (12612-12617, 12720-12727), not at the hit;
+//   - the get-hit state is only chosen at the hit (13131-13197) and entered,
+//     its header and controllers run, at the start of the next tick
+//     (stateChange2, 6943-6944);
+//   - the defender's hit shake does not freeze it: its state runs and Time
+//     advances (hitPause() is hitPauseTime only, 9510, set to 0 at the hit,
+//     13141), the shake counting down in the same action (12644-12650);
+//   - the hit time counts down from the tick the shake reaches 0 (12699), a
+//     MUGEN attacker's hit lasting one tick more (11811-11813).
+// newHitScenario's attacker hits for damage 23 with pausetime 8, 8 and
+// ground.hittime 11; the defender runs a counter in var(1) in states 0 and
+// 5000.
+
+func TestHit_LifeIsTakenInTheDefendersNextAction(t *testing.T) {
+	s := newHitScenario(t, nil)
+	s.step()
+	if got := s.ctx(match.SideP2).Health; got != 1000 {
+		t.Errorf("tick 1 (the hit lands): defender life %d, want 1000", got)
+	}
+	s.step()
+	if got := s.ctx(match.SideP2).Health; got != 977 {
+		t.Errorf("tick 2 (the defender's next action): defender life %d, want 977", got)
+	}
+	if got := s.state.Fighter(match.SideP2).Health; got != 977 {
+		t.Errorf("tick 2: match state life %d, want 977", got)
+	}
+}
+
+// A KO is decided on the tick the life goes down: tick N+1, so that the
+// round clock, which reads the decision at the start of the next tick as
+// stepRoundState does (system.go:3385, 3554-3640), sees it on N+2.
+func TestHit_KnockOutIsDecidedWhenTheLifeGoesDown(t *testing.T) {
+	s := newHitScenario(t, nil)
+	s.state.Fighters[match.SideP2].Health = 20
+	s.runtimes[match.SideP2].Context.Health = 20
+	res := s.step()
+	if res.Round.Outcome != round.OutcomeNone {
+		t.Errorf("tick 1 (the hit lands): outcome %v, want none", res.Round.Outcome)
+	}
+	res = s.step()
+	if res.Round.Outcome != round.OutcomeKO || res.Round.Winner != match.SideP1 {
+		t.Errorf("tick 2: outcome %v winner %v, want a KO won by P1", res.Round.Outcome, res.Round.Winner)
+	}
+	if got := s.ctx(match.SideP2).Health; got != 0 {
+		t.Errorf("tick 2: defender life %d, want 0", got)
+	}
+}
+
+// tradeScenario is newHitScenario with both fighters in state 200 landing a
+// hit on the first tick: P1's pausetime is p1Pause, P2's p2Pause (attacker
+// pause, defender shake).
+func tradeScenario(t *testing.T, p1Pause, p2Pause string) *hitScenario {
+	t.Helper()
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		for k, v := range parseStatesFiles(t, "common1_gethit.cns") {
+			a[k] = v
+		}
+		setHitDefParam(a, "pausetime", p1Pause)
+		def := a[200]
+		def.Anim = 201 // has a hurtbox too, so the attacker can be hit back
+		a[200] = def
+		d[200] = def
+		setHitDefParam(d, "pausetime", p2Pause)
+		withoutPush(a)
+		withoutPush(d)
+	})
+	s.state.Fighters[match.SideP2].StateNo = 200
+	r2, err := NewFighterRuntime(s.state.Fighter(match.SideP2), s.programs[match.SideP2].States)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.runtimes[match.SideP2] = r2
+	return s
+}
+
+// In a trade each loses its life in its own next action.
+func TestHit_TradeLosesLifeInEachFightersNextAction(t *testing.T) {
+	s := tradeScenario(t, "3, 6", "7, 2")
+	s.step()
+	for side, name := range map[match.Side]string{match.SideP1: "P1", match.SideP2: "P2"} {
+		if life := s.ctx(side).Health; life != 1000 {
+			t.Errorf("%s life after the trade tick = %d, want 1000", name, life)
+		}
+	}
+	s.step()
+	for side, name := range map[match.Side]string{match.SideP1: "P1", match.SideP2: "P2"} {
+		if life := s.ctx(side).Health; life != 977 {
+			t.Errorf("%s life one tick after the trade = %d, want 977", name, life)
+		}
+	}
+}
+
+// Both knocked out by the trade: a double KO, decided on the tick the lives
+// go down (system.go:3585-3591).
+func TestHit_TradeThatKnocksBothOutIsADoubleKnockOutTheTickAfter(t *testing.T) {
+	s := tradeScenario(t, "3, 6", "7, 2")
+	for side := range s.state.Fighters {
+		s.state.Fighters[side].Health = 20
+		s.runtimes[side].Context.Health = 20
+	}
+	if res := s.step(); res.Round.Outcome != round.OutcomeNone {
+		t.Errorf("tick 1: outcome %v, want none", res.Round.Outcome)
+	}
+	if res := s.step(); res.Round.Outcome != round.OutcomeDoubleKO {
+		t.Errorf("tick 2: outcome %v, want a double KO", res.Round.Outcome)
+	}
+}
+
+func TestHit_PowerIsGivenInTheNextAction(t *testing.T) {
+	// 23 damage times default.attack.lifetopowermul 0.7 gives the attacker 16
+	// (16.1), times default.gethit.lifetopowermul 0.6 gives the defender 13
+	// (13.8), both in float32 and truncated (char.go:1013-1044).
+	s := newHitScenario(t, nil)
+	s.step()
+	if a, d := s.ctx(match.SideP1).Power, s.ctx(match.SideP2).Power; a != 0 || d != 0 {
+		t.Errorf("tick 1: power %d and %d, want 0 and 0 (taken in the next action)", a, d)
+	}
+	s.step()
+	if a, d := s.ctx(match.SideP1).Power, s.ctx(match.SideP2).Power; a != 16 || d != 13 {
+		t.Errorf("tick 2: power %d and %d, want 16 and 13", a, d)
+	}
+	if got := s.state.Fighter(match.SideP2).Power; got != 13 {
+		t.Errorf("tick 2: match state power %d, want 13", got)
+	}
+}
+
+// getpower and givepower replace the defaults (char.go:1013-1044 only fills
+// what the HitDef leaves unset); the attacker's power is given although it is
+// in its hit pause (char.go:12720-12727 runs in actionRun's tail).
+func TestHit_GetPowerAndGivePowerOfTheHitDefReplaceTheDefaults(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "getpower", "30, 4")
+		setHitDefParam(a, "givepower", "9")
+	})
+	s.step()
+	s.step()
+	if a, d := s.ctx(match.SideP1).Power, s.ctx(match.SideP2).Power; a != 30 || d != 9 {
+		t.Errorf("power %d and %d, want 30 and 9", a, d)
+	}
+}
+
+// A getpower or givepower with no usable first value leaves the default.
+func TestHit_MalformedGetPowerAndGivePowerKeepTheDefaults(t *testing.T) {
+	for _, bad := range []string{"abc", ", 4", ""} {
+		s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+			setHitDefParam(a, "getpower", bad)
+			setHitDefParam(a, "givepower", bad)
+		})
+		s.step()
+		s.step()
+		if a, d := s.ctx(match.SideP1).Power, s.ctx(match.SideP2).Power; a != 16 || d != 13 {
+			t.Errorf("getpower and givepower %q: power %d and %d, want the defaults 16 and 13", bad, a, d)
+		}
+	}
+}
+
+// The hit's power is capped at the fighter's power max, and a negative one
+// stops at 0 (powerAdd and setPower clamp to [0, powermax], char.go:9019-9039).
+func TestHit_GivenPowerStaysBetweenZeroAndTheMax(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "getpower", "100")
+		setHitDefParam(a, "givepower", "-50")
+	})
+	s.state.Fighters[match.SideP1].Power = 2950
+	s.state.Fighters[match.SideP2].Power = 20
+	s.step()
+	s.step()
+	if a, d := s.ctx(match.SideP1).Power, s.ctx(match.SideP2).Power; a != 3000 || d != 0 {
+		t.Errorf("power %d and %d, want 3000 (the default max) and 0", a, d)
+	}
+}
+
+// The hit time counts down from the tick the shake reaches 0: shake 8 ends at
+// the end of tick 9, which takes one off the hit time. A MUGEN attacker's
+// ground.hittime 11 lasts one tick more than an Ikemen GO one's.
+func TestHit_HitTimeCountsFromTheLastShakeTickAndMugenHitsLastOneMore(t *testing.T) {
+	cases := []struct {
+		name   string
+		ikemen bool
+		start  int
+	}{
+		{"MUGEN attacker", false, 12},
+		{"Ikemen GO attacker", true, 11},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := newHitScenario(t, nil)
+			s.runtimes[match.SideP1].Context.IkemenChar = c.ikemen
+			s.step()
+			if got := s.ctx(match.SideP2).GetHit.HitTime; got != c.start {
+				t.Fatalf("tick 1: HitTime %d, want %d", got, c.start)
+			}
+			for tick := 2; tick <= 8; tick++ {
+				s.step()
+			}
+			if shake, hit := s.ctx(match.SideP2).GetHit.HitShakeTime, s.ctx(match.SideP2).GetHit.HitTime; shake != 1 || hit != c.start {
+				t.Errorf("tick 8: shake %d HitTime %d, want 1 and %d", shake, hit, c.start)
+			}
+			s.step()
+			if shake, hit := s.ctx(match.SideP2).GetHit.HitShakeTime, s.ctx(match.SideP2).GetHit.HitTime; shake != 0 || hit != c.start-1 {
+				t.Errorf("tick 9: shake %d HitTime %d, want 0 and %d", shake, hit, c.start-1)
+			}
+			s.step()
+			if got := s.ctx(match.SideP2).GetHit.HitTime; got != c.start-2 {
+				t.Errorf("tick 10: HitTime %d, want %d", got, c.start-2)
+			}
+		})
+	}
+}
+
+// p2stateno sends the defender into the attacker's state, entered on the next
+// tick like the get-hit state (stateChange1 at the hit, char.go:11597-11607).
+func TestHit_P2StateNoIsEnteredOnTheNextTick(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "p2stateno", "8000")
+		a[8000] = cns.StateDef{Number: 8000, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeHit, Controllers: []cns.Controller{countVarSet("3")}}
+	})
+	s.step()
+	d := s.ctx(match.SideP2)
+	if d.StateNo != 8000 || !d.InOpponentStates || d.Ctrl || d.Vars[3] != 0 {
+		t.Errorf("tick 1: state %d in the opponent's states %v ctrl %v var(3) %d, want 8000, true, no control and 0 (not run yet)", d.StateNo, d.InOpponentStates, d.Ctrl, d.Vars[3])
+	}
+	s.step()
+	if got := s.ctx(match.SideP2).Vars[3]; got != 1 {
+		t.Errorf("tick 2: var(3) = %d, want 1 (the attacker's state 8000 ran on the defender)", got)
+	}
+}
+
+// A hit in a SuperPause or a Pause gives the fighter hit the move time of its
+// shake: pauseMovetime = max(current, hitshaketime) (char.go:11948-11953), so
+// it acts at once and the damage is taken in its next action, where a fighter
+// without move time stays frozen. P1 has move time of its own so that it hits.
+func TestHit_InAPauseTheDefenderMovesForItsShakeTime(t *testing.T) {
+	cases := []struct {
+		name  string
+		pause func(s *hitScenario)
+		moveT func(rt *FighterRuntime) int
+	}{
+		{"SuperPause", func(s *hitScenario) {
+			s.state.SuperTime = 10
+			s.runtimes[match.SideP1].SuperMoveTime = 10
+		}, func(rt *FighterRuntime) int { return rt.SuperMoveTime }},
+		{"Pause", func(s *hitScenario) {
+			s.state.PauseTime = 10
+			s.runtimes[match.SideP1].PauseMoveTime = 10
+		}, func(rt *FighterRuntime) int { return rt.PauseMoveTime }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := newHitScenario(t, nil)
+			c.pause(s)
+			s.step()
+			if got := s.ctx(match.SideP2).GetHit.HitShakeTime; got != 8 {
+				t.Fatalf("tick 1: the hit did not land (shake %d, want 8)", got)
+			}
+			s.step()
+			d := s.ctx(match.SideP2)
+			if d.Health != 977 || d.Vars[1] != 1 || d.StateNo != 5000 {
+				t.Errorf("tick 2: defender life %d var(1) %d state %d, want 977, 1 and 5000 (it acted: state 5000 ran once)", d.Health, d.Vars[1], d.StateNo)
+			}
+			if left := c.moveT(&s.runtimes[match.SideP2]); left != 7 {
+				t.Errorf("tick 2: defender move time left %d, want 7 (the shake time 8 less this tick)", left)
+			}
+		})
+	}
+}
+
+// A guard state keeps the guard only while its fighter acts (char.go:12895-
+// 12897 runs when acttmp > 0): in a pause it is computed from the keys alone
+// (char.go:12535-12543, outside the paused part), so a fighter in state 150
+// holding nothing does not guard a hit landing in the pause.
+func TestHit_FighterInAGuardStateDoesNotGuardInAPauseHoldingNothing(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		d[150] = cns.StateDef{Number: 150, Type: cns.StateTypeStanding}
+		setHitDefParam(a, "guardflag", "MA")
+	})
+	s.state.SuperTime = 10
+	s.runtimes[match.SideP1].SuperMoveTime = 10
+	defender := &s.runtimes[match.SideP2].Context
+	defender.StateNo, defender.Guarding = 150, true
+	s.state.Fighters[match.SideP2].StateNo = 150
+	s.step()
+	d := s.ctx(match.SideP2)
+	if d.GetHit.Guarded || d.StateNo != 5000 {
+		t.Errorf("hit in the pause: guarded %v state %d, want a plain hit into 5000", d.GetHit.Guarded, d.StateNo)
+	}
+}
+
+// A HitOverride with keepstate keeps the fighter as it is (char.go:11562,
+// 13134): not a hit fighter, so its own hit pause stays (13141 clears it only
+// for a get-hit change). P1 trades with P2 and keeps the pause of its hit.
+func TestHit_TradeAttackerWithAKeepStateHitOverrideKeepsItsHitPause(t *testing.T) {
+	s := tradeScenario(t, "3, 6", "7, 2")
+	keep := cns.Controller{Type: "HitOverride", Triggers: []string{"1"}, Parameters: map[string]string{"attr": "SCA, AA, AP, AT", "keepstate": "1", "time": "-1"}}
+	def := s.programs[match.SideP1].States[200]
+	def.Controllers = append([]cns.Controller{keep}, def.Controllers...)
+	s.programs[match.SideP1].States[200] = def
+	s.step()
+	if got := s.runtimes[match.SideP1].HitPause; got != 3 {
+		t.Errorf("P1 HitPause = %d, want 3 (its own hit's pause, it was not made a hit fighter)", got)
+	}
+	if got := s.runtimes[match.SideP2].HitPause; got != 0 {
+		t.Errorf("P2 HitPause = %d, want 0 (it was hit)", got)
+	}
+	p1 := s.ctx(match.SideP1)
+	if p1.StateNo != 200 || p1.MoveType != 'A' {
+		t.Errorf("P1 state %d movetype %c, want 200 and A (kept)", p1.StateNo, p1.MoveType)
+	}
+	s.step()
+	if life := s.ctx(match.SideP1).Health; life != 1000 {
+		t.Errorf("P1 life after its next action = %d, want 1000 (a kept state is no hit state, char.go:12612-12617)", life)
+	}
+}
+
+// A HitOverride with neither stateno nor keepstate catches nothing of the hit:
+// the get-hit change is made (char.go:13134 needs only no keepstate, 13205
+// changes the state only for a stateno >= 0).
+func TestHit_HitOverrideWithoutStateNoOrKeepStateIsAPlainHit(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		def := d[0]
+		def.Controllers = append([]cns.Controller{{Type: "HitOverride", Triggers: []string{"1"}, Parameters: map[string]string{"attr": "SCA, AA", "time": "-1"}}}, def.Controllers...)
+		d[0] = def
+	})
+	s.step()
+	if no := s.ctx(match.SideP2).StateNo; no != 5000 {
+		t.Errorf("tick 1: defender state %d, want 5000", no)
+	}
+	s.step()
+	if life := s.ctx(match.SideP2).Health; life != 977 {
+		t.Errorf("tick 2: defender life %d, want 977", life)
+	}
+}
+
+// Two guarded hits of one tick that together reach the defender's life put it
+// into the get-hit state, not the guard state: Ikemen GO enters 150, 152 or
+// 154 only while ghv.damage < life (char.go:13163-13164). With guard.kill 0
+// the damage stops at life - 1, and noguardko (char.go:11494-11498) keeps the
+// guard. P1 and its partner hit the defender (life 20) for 15 and 10.
+func TestHit_TwoGuardedHitsThatTogetherKillLeaveTheGuardState(t *testing.T) {
+	cases := []struct {
+		name      string
+		extra     map[string]string
+		noGuardKO bool
+		wantState int
+		wantTaken int
+		wantLife  int
+	}{
+		{"guard.kill 1 kills", nil, false, 5000, 25, 0},
+		{"guard.kill 0 leaves 1 life in the guard state", map[string]string{"guard.kill": "0"}, false, 150, 19, 1},
+		{"noguardko keeps the guard", nil, true, 150, 25, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			hit := func(guardDamage string) FighterProgram {
+				params := map[string]string{"damage": "30," + guardDamage, "attr": "S, NA", "guardflag": "MA", "hitonce": "1"}
+				for k, v := range c.extra {
+					params[k] = v
+				}
+				return timedHitProgram("1", params)
+			}
+			defenderStates := hurtProgram().States
+			for _, no := range []int{150, 5000} {
+				defenderStates[no] = cns.StateDef{Number: no, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeHit}
+			}
+			if c.noGuardKO {
+				// Holding back it walks first (state 20), so both states assert it.
+				assert := ctrlWith("AssertSpecial", "1", map[string]string{"flag": "noguardko"})
+				defenderStates[0] = standing(0, assert)
+				defenderStates[20] = standing(20, assert)
+			}
+			defender := hurtProgram()
+			defender.States = defenderStates
+			m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+				0: {hit("15"), at(0, match.FacingRight)},
+				1: {defender, match.FighterState{Position: match.Position{X: 40}, Facing: match.FacingLeft, Health: 20}},
+				2: {hit("10"), at(-10, match.FacingRight)},
+				3: {hurtProgram(), at(500, match.FacingLeft)},
+			})
+			back := &[match.MaxPlayers]input.TickInput{1: {Right: true}}
+			tickTeams(t, m, 1, back)
+			d := m.Runtimes[1].Context
+			if !d.GetHit.Guarded || d.PendingHitDamage != c.wantTaken {
+				t.Fatalf("tick 1: guarded %v, damage to take %d, want both hits guarded and %d", d.GetHit.Guarded, d.PendingHitDamage, c.wantTaken)
+			}
+			if d.StateNo != c.wantState {
+				t.Errorf("tick 1: defender state %d, want %d", d.StateNo, c.wantState)
+			}
+			tickTeams(t, m, 2, back)
+			if life := m.State.Fighters[1].Health; life != c.wantLife {
+				t.Errorf("tick 2: defender life %d, want %d", life, c.wantLife)
+			}
+		})
+	}
+}
+
+// p2stateno sends the defender into the state of the striker's own program,
+// whoever the defender's nearest enemy is (ss.sb.playerNo, char.go:11597-
+// 11607): the partner standing nearer, with a state 8000 of its own, does not
+// lend it.
+func TestHit_P2StateNoRunsTheStrikersStateNotTheNearestEnemys(t *testing.T) {
+	sets := func(v string) cns.StateDef {
+		return cns.StateDef{Number: 8000, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeHit, Controllers: []cns.Controller{ctrlWith("VarSet", "1", map[string]string{"var(3)": v})}}
+	}
+	striker := timedHitProgram("1", map[string]string{"p2stateno": "8000"})
+	striker.States[8000] = sets("1")
+	nearer := bodyProgram()
+	nearer.States[8000] = sets("2")
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {nearer, at(20, match.FacingRight)},
+		1: {hurtProgram(), at(40, match.FacingLeft)},
+		2: {striker, at(-10, match.FacingRight)},
+		3: {hurtProgram(), at(500, match.FacingLeft)},
+	})
+	tickTeams(t, m, 1, noInput)
+	tickTeams(t, m, 2, noInput)
+	if got := m.Runtimes[1].Context.Vars[3]; got != 1 {
+		t.Errorf("var(3) of the defender = %d, want 1 (the striker's state 8000, not the partner's 2)", got)
+	}
+}
+
+// The hit time is chosen in one place (char.go:11801-11813): ground.hittime
+// on the ground, air.hittime in the air or when the ground hit lifts, never
+// negative, and one more only for a MUGEN attacker's positive one.
+func TestGetHitTime_PicksAirOrGroundNeverNegativeAndOneMoreForMugen(t *testing.T) {
+	params := combat.HitDefParams{GroundHitTime: 11, AirHitTime: 15}
+	cases := []struct {
+		name   string
+		params combat.HitDefParams
+		stance byte
+		yvel   float64
+		mugen  bool
+		want   int
+	}{
+		{"ground hit", params, 'S', 0, false, 11},
+		{"ground hit lifting the fighter", params, 'S', -0.001, false, 15},
+		{"fighter in the air", params, 'A', 0, false, 15},
+		{"MUGEN attacker lasts one more", params, 'S', 0, true, 12},
+		{"zero stays zero for a MUGEN attacker", combat.HitDefParams{}, 'S', 0, true, 0},
+		{"negative becomes zero", combat.HitDefParams{GroundHitTime: -1}, 'S', 0, true, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := getHitTime(c.params, c.stance, c.yvel, c.mugen); got != c.want {
+				t.Errorf("getHitTime = %d, want %d", got, c.want)
+			}
+		})
+	}
+}
+
+// The move time a hit gives in a pause is cancelled once no pause runs, for a
+// fighter in move type H (char.go:12945-12948): a second SuperPause then
+// freezes it at once. P1 hits on the last tick of a SuperPause; P2 acts the
+// tick after, with none running; a SuperPause started then holds P2, whose
+// state 5000 counter in var(1) does not advance.
+func TestHit_PauseMoveTimeGivenByAHitEndsWithThePause(t *testing.T) {
+	s := newHitScenario(t, nil)
+	s.state.SuperTime = 1
+	s.runtimes[match.SideP1].SuperMoveTime = 1
+	s.step()
+	if got := s.runtimes[match.SideP2].SuperMoveTime; got != 8 {
+		t.Fatalf("tick 1: defender super move time %d, want 8 (the shake time)", got)
+	}
+	s.step()
+	if got := s.runtimes[match.SideP2].SuperMoveTime; got != 0 {
+		t.Errorf("tick 2 (no pause runs): defender super move time %d, want 0", got)
+	}
+	counter := s.ctx(match.SideP2).Vars[1]
+	s.state.SuperTime = 10
+	s.step()
+	if got := s.ctx(match.SideP2).Vars[1]; got != counter {
+		t.Errorf("tick 3 (second SuperPause): var(1) went %d to %d, want the defender frozen", counter, got)
+	}
+}
+
+// guardedOverrideScenario is the hit scenario with the defender guarding in
+// state 150 (holding back) a hit of guardflag MA, with a HitOverride slot set
+// as override (the attr written attr, for ever) and a state 777 to go to.
+func guardedOverrideScenario(t *testing.T, attr string, override evaluator.HitOverride) *hitScenario {
+	t.Helper()
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "guardflag", "MA")
+		d[150] = cns.StateDef{Number: 150, Type: cns.StateTypeStanding}
+		d[777] = cns.StateDef{Number: 777, Type: cns.StateTypeStanding}
+	})
+	parsed, err := evaluator.ParseAttr(attr, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	override.Attr, override.Time = parsed, -1
+	defender := &s.runtimes[match.SideP2].Context
+	defender.StateNo, defender.Ctrl = 150, false
+	defender.HitOverrides[0] = override
+	s.state.Fighters[match.SideP2].StateNo = 150
+	s.in[match.SideP2] = input.TickInput{Right: true}
+	return s
+}
+
+// The HitOverride is matched whatever the guard decision (char.go:11526-
+// 11568), and a match without forceguard makes the guard a plain hit
+// (11582-11589: hitResult 2 becomes 1): the hit's damage and power, the hit
+// counted, the get-hit variables of a hit. Its stateno then replaces the
+// get-hit change (13205-13212). Power: 23 damage gives the attacker 16 and the
+// defender 13 on a hit, half of it (8 and 6) on a guard (char.go:1013-1044).
+func TestHit_GuardedHitCaughtByAHitOverrideWithoutForceGuardIsAHit(t *testing.T) {
+	s := guardedOverrideScenario(t, "SCA, AA", evaluator.HitOverride{StateNo: 777})
+	s.step()
+	s.step()
+	d, a := s.ctx(match.SideP2), s.ctx(match.SideP1)
+	if d.GetHit.Guarded || d.StateNo != 777 {
+		t.Errorf("defender guarded %v state %d, want a hit sent to state 777", d.GetHit.Guarded, d.StateNo)
+	}
+	if a.Power != 16 || d.Power != 13 {
+		t.Errorf("power %d and %d, want the power of a hit, 16 and 13", a.Power, d.Power)
+	}
+	if a.HitCount != 1 || a.ContactGuarded {
+		t.Errorf("attacker hit count %d guarded %v, want 1 hit and not guarded", a.HitCount, a.ContactGuarded)
+	}
+}
+
+// With forceguard the guard stays (11582-11589); keepstate then makes no
+// get-hit change (13134): the fighter stays in its state, not in move type H,
+// takes no life (12612-12617), and has the get-hit variables of a guard
+// and the power of a guard.
+func TestHit_ForcedGuardCaughtByAKeepStateHitOverrideChangesNoState(t *testing.T) {
+	s := guardedOverrideScenario(t, "SCA, AA", evaluator.HitOverride{StateNo: -1, KeepState: true, ForceGuard: true})
+	s.step()
+	d := s.ctx(match.SideP2)
+	if !d.GetHit.Guarded || d.StateNo != 150 || d.MoveType == 'H' || d.StateEntryPending {
+		t.Errorf("tick 1: defender guarded %v state %d movetype %c entry pending %v, want a guard with no get-hit change (state 150, not H)", d.GetHit.Guarded, d.StateNo, d.MoveType, d.StateEntryPending)
+	}
+	s.step()
+	a, d := s.ctx(match.SideP1), s.ctx(match.SideP2)
+	if d.Health != 1000 {
+		t.Errorf("tick 2: defender life %d, want 1000 (not in a hit state)", d.Health)
+	}
+	if a.Power != 8 || d.Power != 6 {
+		t.Errorf("tick 2: power %d and %d, want the power of a guard, 8 and 6", a.Power, d.Power)
+	}
+}
+
+// With forceguard and a stateno the state replaces the guard state 150
+// (13205-13212), the guard variables kept.
+func TestHit_ForcedGuardCaughtByAHitOverrideStateNoReplacesTheGuardState(t *testing.T) {
+	s := guardedOverrideScenario(t, "SCA, AA", evaluator.HitOverride{StateNo: 777, ForceGuard: true})
+	s.step()
+	d := s.ctx(match.SideP2)
+	if !d.GetHit.Guarded || d.StateNo != 777 {
+		t.Errorf("defender guarded %v state %d, want a guard sent to state 777", d.GetHit.Guarded, d.StateNo)
+	}
+}
+
+// A HitOverride of another attack class catches nothing: the hit stays a
+// guard into 150 (here 150 to 150, the guard state again).
+func TestHit_GuardedHitNotCaughtByAHitOverrideStaysAGuard(t *testing.T) {
+	s := guardedOverrideScenario(t, "SCA, AP", evaluator.HitOverride{StateNo: 777})
+	s.step()
+	d := s.ctx(match.SideP2)
+	if !d.GetHit.Guarded || d.StateNo != 150 {
+		t.Errorf("defender guarded %v state %d, want a guard in state 150", d.GetHit.Guarded, d.StateNo)
+	}
+}
+
+// A fighter in a custom state (the opponent's state it was sent to) that an
+// ordinary hit lands on, or guards, goes back to its own states: the get-hit
+// change is changeStateEx(5000, c.playerNo) and the guard one selfState
+// (char.go:13143-13197, 6880), the state of its own character, not of the
+// custom state's owner. P1's program has a decoy state (5000 or 150) setting
+// var(2); P2's own one counts in var(1); P2 starts in P1's state 8000 with
+// the owner's animation.
+func TestHit_FighterInACustomStateGoesBackToItsOwnStatesWhenHit(t *testing.T) {
+	cases := []struct {
+		name  string
+		state int
+		guard bool
+	}{
+		{"hit into 5000", 5000, false},
+		{"guard into 150", 150, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+				setHitDefParam(a, "guardflag", "MA")
+				a[8000] = cns.StateDef{Number: 8000, Type: cns.StateTypeStanding}
+				a[c.state] = cns.StateDef{Number: c.state, Type: cns.StateTypeStanding, Controllers: []cns.Controller{ctrlWith("VarSet", "1", map[string]string{"var(2)": "99"})}}
+				d[c.state] = withCounter(cns.StateDef{Number: c.state, Type: cns.StateTypeStanding}, "1")
+			})
+			defender := &s.runtimes[match.SideP2].Context
+			defender.StateNo, defender.Ctrl = 8000, false
+			defender.InOpponentStates, defender.StateOwner, defender.AnimFromOpponent = true, int(match.SideP1), true
+			s.state.Fighters[match.SideP2].StateNo = 8000
+			if c.guard {
+				// Holding back in the owner's guard state 151, empty, it guards
+				// (char.go:12895-12897); the decoy is its state 150.
+				s.programs[match.SideP1].States[151] = cns.StateDef{Number: 151, Type: cns.StateTypeStanding}
+				defender.StateNo = 151
+				s.state.Fighters[match.SideP2].StateNo = 151
+				s.in[match.SideP2] = input.TickInput{Right: true}
+			}
+			s.step()
+			s.step()
+			d := s.ctx(match.SideP2)
+			if d.GetHit.Guarded != c.guard {
+				t.Fatalf("guarded %v, want %v", d.GetHit.Guarded, c.guard)
+			}
+			if d.StateNo != c.state || d.InOpponentStates || d.AnimFromOpponent {
+				t.Errorf("state %d in custom state %v animation of the owner %v, want state %d, back in its own states", d.StateNo, d.InOpponentStates, d.AnimFromOpponent, c.state)
+			}
+			if d.Vars[1] != 1 || d.Vars[2] != 0 {
+				t.Errorf("var(1) %d var(2) %d, want 1 and 0 (its own state ran, not the owner's)", d.Vars[1], d.Vars[2])
+			}
+		})
+	}
+}
+
+// The same for a projectile's hit (the get-hit change is the one of any hit).
+func TestHit_FighterInACustomStateGoesBackToItsOwnStatesWhenAProjectileHitsIt(t *testing.T) {
+	caster := casterProgram(nil)
+	caster.States[8000] = cns.StateDef{Number: 8000, Type: cns.StateTypeStanding}
+	caster.States[5000] = cns.StateDef{Number: 5000, Type: cns.StateTypeStanding, Controllers: []cns.Controller{ctrlWith("VarSet", "1", map[string]string{"var(2)": "99"})}}
+	state, progs, rts := projMatch(t, caster, 40)
+	progs[match.SideP2].States[5000] = withCounter(cns.StateDef{Number: 5000, Type: cns.StateTypeStanding}, "1")
+	rts[match.SideP2].Context.StateNo, rts[match.SideP2].Context.Ctrl = 8000, false
+	rts[match.SideP2].Context.InOpponentStates, rts[match.SideP2].Context.StateOwner = true, int(match.SideP1)
+	state.Fighters[match.SideP2].StateNo = 8000
+	var last TickResult
+	for tick := 1; tick <= 12; tick++ {
+		res, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60})
+		if err != nil {
+			t.Fatal(err)
+		}
+		*state, rts, last = res.State, res.Fighters, res
+		if rts[match.SideP2].Context.GetHit.Active {
+			break
+		}
+	}
+	if !last.Fighters[match.SideP2].Context.GetHit.Active {
+		t.Fatal("the projectile did not hit")
+	}
+	res, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: 13, ComboWindow: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := res.Fighters[match.SideP2].Context
+	if d.StateNo != 5000 || d.InOpponentStates {
+		t.Errorf("state %d in custom state %v, want 5000 in its own states", d.StateNo, d.InOpponentStates)
+	}
+	if d.Vars[1] != 1 || d.Vars[2] != 0 {
+		t.Errorf("var(1) %d var(2) %d, want 1 and 0 (its own state ran, not the owner's)", d.Vars[1], d.Vars[2])
+	}
+}

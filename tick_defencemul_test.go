@@ -15,12 +15,12 @@ import (
 func TestStepFall_ALandingRaisesTheFallDefence(t *testing.T) {
 	ctx := evaluator.Context{}
 	ctx.MoveType, ctx.StateNo, ctx.Time = 'H', 5100, 1
-	stepFall(&ctx, true)
+	stepFall(&ctx)
 	if ctx.FallDefenceMul != 1.5 {
 		t.Fatalf("fall defence after the first bounce = %v, want 1.5 (fall.defence_up 50)", ctx.FallDefenceMul)
 	}
 	ctx.StateNo = 5070
-	stepFall(&ctx, true)
+	stepFall(&ctx)
 	if ctx.FallDefenceMul != 2.25 {
 		t.Errorf("fall defence after a second landing = %v, want 2.25", ctx.FallDefenceMul)
 	}
@@ -29,7 +29,7 @@ func TestStepFall_ALandingRaisesTheFallDefence(t *testing.T) {
 	if err := asserted.Asserted.Set("nofalldefenceup", true); err != nil {
 		t.Fatal(err)
 	}
-	stepFall(&asserted, true)
+	stepFall(&asserted)
 	if asserted.FallDefenceMul > 1 {
 		t.Errorf("fall defence with nofalldefenceup = %v, want unchanged", asserted.FallDefenceMul)
 	}
@@ -40,7 +40,7 @@ func TestStepFall_ALandingRaisesTheFallDefence(t *testing.T) {
 func TestStepFall_OutOfAHitTheDefenceMultipliersReset(t *testing.T) {
 	ctx := evaluator.Context{FallDefenceMul: 2.25, SuperDefenceMul: 1.5}
 	ctx.MoveType = 'I'
-	stepFall(&ctx, true)
+	stepFall(&ctx)
 	if ctx.FinalDefence() != 1 {
 		t.Errorf("final defence after the combo = %v, want 1", ctx.FinalDefence())
 	}

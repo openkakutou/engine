@@ -66,6 +66,7 @@ func TestTickTeams_StandbyEnemy_IsNotCountedNorListedAsAnEnemy(t *testing.T) {
 func TestTickTeams_StandbyEnemy_CannotBeHitButAnEnemyBesideItCan(t *testing.T) {
 	m := standbyMatch(t, timedHitProgram("Time = 0", nil), 1)
 	tickTeams(t, m, 1, noInput)
+	tickTeams(t, m, 2, noInput) // the damage of the hit is taken on the next tick (char.go:12612-12617)
 	if got := healths(m); got != [4]int{1000, 1000, 1000, 970} {
 		t.Errorf("health = %v, want only slot 3 hit (hitDetectionPlayer skips a standby getter, char.go:14146)", got)
 	}

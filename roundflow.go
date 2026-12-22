@@ -108,7 +108,7 @@ func EnterPoses(programs [2]FighterProgram, state *match.MatchState, runtimes *[
 // poseFighter is EnterPoses for one fighter of the given side, whose match
 // state is fs.
 func poseFighter(program FighterProgram, rt *FighterRuntime, fs *match.FighterState, side match.Side, result round.RoundResult) error {
-	if rt.Context.Health <= 0 || rt.HitPause > 0 || rt.Context.GetHit.HitShakeTime > 0 {
+	if rt.Context.Health <= 0 || rt.HitPause > 0 {
 		return nil
 	}
 	pose := 175

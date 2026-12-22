@@ -189,7 +189,9 @@ func TestTickTeams_HitDef_HitsEveryTouchingEnemyAndNoTeammate(t *testing.T) {
 		2: {hurtProgram(), at(-50, match.FacingRight)},
 		3: {hurtProgram(), at(50, match.FacingLeft)},
 	})
-	res := tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	// The damage of the tick-1 hit is taken on tick 2 (char.go:12612-12617).
+	res := tickTeams(t, m, 2, &[match.MaxPlayers]input.TickInput{})
 	want := map[int]int{0: 1000, 1: 970, 2: 1000, 3: 970}
 	for slot, health := range want {
 		if got := res.State.Fighters[slot].Health; got != health {
@@ -211,11 +213,11 @@ func TestTickTeams_TargetControllers_ActOnTheEnemyHitNotTheP2(t *testing.T) {
 		3: {hurtProgram(), at(50, match.FacingLeft)},
 	})
 	tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
-	// Tick 1: slot 3 takes the 30 of the hit and becomes the target. Tick 2:
-	// the controller's -5 reaches it before the hit of that tick (-30 again).
+	// Tick 1: slot 3 is hit and becomes the target. Tick 2: the controller's
+	// -5 reaches it, and the 30 of the tick-1 hit are taken (char.go:12612-12617).
 	res := tickTeams(t, m, 2, &[match.MaxPlayers]input.TickInput{})
-	if got := res.State.Fighters[3].Health; got != 935 {
-		t.Errorf("slot 3 health = %d, want 935 (30, then -5 and 30)", got)
+	if got := res.State.Fighters[3].Health; got != 965 {
+		t.Errorf("slot 3 health = %d, want 965 (-5 and the 30 of the first hit)", got)
 	}
 	if got := res.State.Fighters[1].Health; got != 1000 {
 		t.Errorf("slot 1 health = %d, want 1000: the P2 is not the target", got)
@@ -361,11 +363,21 @@ func TestTickTeams_PowerShareOff_EachMemberKeepsItsOwnPower(t *testing.T) {
 	}
 }
 
-// powerAdd of an entered state's StateDef (bytecode.go:5511-5512) lands in the
-// hit phase when a HitDef's p2stateno sends the defender there: the team's
-// power then changes as any other power change (powerAdd, char.go:9032-9044).
+// noHitPower adds getpower and givepower 0 to a HitDef's parameters: these tests
+// follow the poweradd of a state a hit sends the defender to, not the power the
+// hit gives by default (damage times lifetopowermul, char.go:1013-1044).
+func noHitPower(params map[string]string) map[string]string {
+	params["getpower"], params["givepower"] = "0", "0"
+	return params
+}
+
+// powerAdd of an entered state's StateDef (bytecode.go:5511-5512) lands when a
+// HitDef's p2stateno sends the defender there, on the tick after the hit, when
+// the state is entered (stateChange2, char.go:6943-6944): the team's power then
+// changes as any other power change (powerAdd, char.go:9032-9044). The tests
+// below with a hit-phase gain read it after that second tick.
 func TestTickTeams_PowerShare_PowerAddOfAHitStateHeaderReachesThePartner(t *testing.T) {
-	attacker := timedHitProgram("Time = 0", map[string]string{"p2stateno": "700"})
+	attacker := timedHitProgram("Time = 0", noHitPower(map[string]string{"p2stateno": "700"}))
 	attacker.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: 40}
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
 		0: {attacker, at(0, match.FacingRight)},
@@ -373,7 +385,8 @@ func TestTickTeams_PowerShare_PowerAddOfAHitStateHeaderReachesThePartner(t *test
 		2: {bodyProgram(), at(-200, match.FacingRight)},
 		3: {bodyProgram(), at(200, match.FacingLeft)},
 	})
-	res := tickTeams(t, m, 1, noInput)
+	tickTeams(t, m, 1, noInput)
+	res := tickTeams(t, m, 2, noInput)
 	if got := res.State.Fighters[1].StateNo; got != 700 {
 		t.Fatalf("defender state = %d, want 700 (the hit must land and enter p2stateno)", got)
 	}
@@ -390,7 +403,7 @@ func TestTickTeams_PowerShare_PowerAddOfAHitStateHeaderReachesThePartner(t *test
 // Under PowerShare the team holds one power (powerOwner, char.go:5814-5827),
 // so two members gaining power in the same hit phase add both gains.
 func TestTickTeams_PowerShare_TwoHitStateHeadersInOneTickAddUp(t *testing.T) {
-	attacker := timedHitProgram("Time = 0", map[string]string{"p2stateno": "700"})
+	attacker := timedHitProgram("Time = 0", noHitPower(map[string]string{"p2stateno": "700"}))
 	attacker.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: 40}
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
 		0: {attacker, at(0, match.FacingRight)},
@@ -398,7 +411,8 @@ func TestTickTeams_PowerShare_TwoHitStateHeadersInOneTickAddUp(t *testing.T) {
 		2: {bodyProgram(), at(-200, match.FacingRight)},
 		3: {hurtProgram(), at(40, match.FacingLeft)},
 	})
-	res := tickTeams(t, m, 1, noInput)
+	tickTeams(t, m, 1, noInput)
+	res := tickTeams(t, m, 2, noInput)
 	for _, slot := range []int{1, 3} {
 		if got := res.State.Fighters[slot].StateNo; got != 700 {
 			t.Fatalf("slot %d state = %d, want 700 (both defenders must be hit)", slot, got)
@@ -513,7 +527,7 @@ func TestTickTeams_PowerShare_PowerAddIsClampedOnTheOwnersPowerMax(t *testing.T)
 
 func hitPowerMatch(t *testing.T, header int, defenders ...int) *TeamMatch {
 	t.Helper()
-	attacker := timedHitProgram("Time = 0", map[string]string{"p2stateno": "700"})
+	attacker := timedHitProgram("Time = 0", noHitPower(map[string]string{"p2stateno": "700"}))
 	attacker.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: header}
 	slots := map[int]teamSlot{
 		0: {attacker, at(0, match.FacingRight)},
@@ -527,7 +541,8 @@ func hitPowerMatch(t *testing.T, header int, defenders ...int) *TeamMatch {
 func TestTickTeams_PowerShare_HitPhaseGainIsClampedOnTheOwnersPowerMax(t *testing.T) {
 	m := hitPowerMatch(t, 40)
 	withPowerMax(t, m, 1, 50)
-	res := tickTeams(t, m, 1, noInput)
+	tickTeams(t, m, 1, noInput)
+	res := tickTeams(t, m, 2, noInput)
 	if got, want := powers(m, res), [4]int{0, 50, 0, 50}; got != want {
 		t.Errorf("powers = %v, want %v (two gains of 40 capped by P2's 50, P4 reads the same)", got, want)
 	}
@@ -537,7 +552,8 @@ func TestTickTeams_PowerShare_NegativeHitPhasePowerAddStopsAtZero(t *testing.T) 
 	m := hitPowerMatch(t, -40)
 	withPower(m, 1, 10)
 	withPower(m, 3, 10)
-	res := tickTeams(t, m, 1, noInput)
+	tickTeams(t, m, 1, noInput)
+	res := tickTeams(t, m, 2, noInput)
 	if got, want := powers(m, res), [4]int{0, 0, 0, 0}; got != want {
 		t.Errorf("powers = %v, want %v (the team's 10 cannot go below 0)", got, want)
 	}
@@ -546,7 +562,8 @@ func TestTickTeams_PowerShare_NegativeHitPhasePowerAddStopsAtZero(t *testing.T) 
 func TestTickTeams_PowerShareOff_HitPhasePowerAddChangesOnlyTheDefender(t *testing.T) {
 	m := hitPowerMatch(t, 40)
 	m.State.Options.PowerShare = false
-	res := tickTeams(t, m, 1, noInput)
+	tickTeams(t, m, 1, noInput)
+	res := tickTeams(t, m, 2, noInput)
 	if got := res.State.Fighters[1].StateNo; got != 700 {
 		t.Fatalf("defender state = %d, want 700", got)
 	}
@@ -561,14 +578,15 @@ func TestTickTeams_PowerShareOff_HitPhasePowerAddOfOneDefenderLeavesItsPartnerAl
 	m.State.Options.PowerShare = false
 	m.State.Fighters[3].Position.X = 900 // out of reach of the hit box
 	m.Runtimes[3].Context.Position.X = 900
-	res := tickTeams(t, m, 1, noInput)
+	tickTeams(t, m, 1, noInput)
+	res := tickTeams(t, m, 2, noInput)
 	if got, want := powers(m, res), [4]int{0, 40, 0, 0}; got != want {
 		t.Errorf("powers = %v, want %v", got, want)
 	}
 }
 
 func TestTickTeams_PowerShare_NeutralDefenderInTheHitPhaseGainsAlone(t *testing.T) {
-	attacker := timedHitProgram("Time = 1", map[string]string{"p2stateno": "700", "affectteam": "B"})
+	attacker := timedHitProgram("Time = 1", noHitPower(map[string]string{"p2stateno": "700", "affectteam": "B"}))
 	attacker.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: 40}
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
 		0: {attacker, at(0, match.FacingRight)},
@@ -577,7 +595,8 @@ func TestTickTeams_PowerShare_NeutralDefenderInTheHitPhaseGainsAlone(t *testing.
 		3: {hurtProgramWith(modifyTeamSide("0")), at(40, match.FacingLeft)},
 	})
 	tickTeams(t, m, 1, noInput)
-	res := tickTeams(t, m, 2, noInput)
+	tickTeams(t, m, 2, noInput)
+	res := tickTeams(t, m, 3, noInput)
 	if got := res.State.Fighters[3].StateNo; got != 700 {
 		t.Fatalf("neutral defender state = %d, want 700 (affectteam B hits it)", got)
 	}
@@ -587,7 +606,7 @@ func TestTickTeams_PowerShare_NeutralDefenderInTheHitPhaseGainsAlone(t *testing.
 }
 
 func TestTickTeams_PowerShare_FighterMovedToAnotherTeamAddsItsHitPhaseGainToThatTeam(t *testing.T) {
-	attacker := timedHitProgram("Time = 1", map[string]string{"p2stateno": "700"})
+	attacker := timedHitProgram("Time = 1", noHitPower(map[string]string{"p2stateno": "700"}))
 	attacker.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: 40}
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
 		0: {attacker, at(0, match.FacingRight)},
@@ -596,7 +615,8 @@ func TestTickTeams_PowerShare_FighterMovedToAnotherTeamAddsItsHitPhaseGainToThat
 		3: {hurtProgram(), at(50, match.FacingLeft)},
 	})
 	tickTeams(t, m, 1, noInput)
-	res := tickTeams(t, m, 2, noInput)
+	tickTeams(t, m, 2, noInput)
+	res := tickTeams(t, m, 3, noInput)
 	for _, slot := range []int{1, 2, 3} {
 		if got := res.State.Fighters[slot].StateNo; got != 700 {
 			t.Fatalf("slot %d state = %d, want 700", slot, got)
@@ -636,7 +656,7 @@ func TestTickTeams_PowerShare_FighterMovedToAnotherTeamReadsAndAddsToThatPool(t 
 // first slot, which may have left the team: P1 joins team 2, P2 adds 300, then
 // P3 alone on team 1 is hit into a state with poweradd 40.
 func TestTickTeams_PowerShare_HitPhaseGainOfATeamWhoseFirstSlotLeftStartsFromThePool(t *testing.T) {
-	attacker := timedHitProgram("Time = 2", map[string]string{"p2stateno": "700"}, powerAddAt("Time = 1", "300"))
+	attacker := timedHitProgram("Time = 2", noHitPower(map[string]string{"p2stateno": "700"}), powerAddAt("Time = 1", "300"))
 	attacker.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: 40}
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
 		0: {wakeProgram(modifyTeamSide("2")), at(-400, match.FacingRight)},
@@ -646,7 +666,8 @@ func TestTickTeams_PowerShare_HitPhaseGainOfATeamWhoseFirstSlotLeftStartsFromThe
 	})
 	tickTeams(t, m, 1, noInput)
 	tickTeams(t, m, 2, noInput)
-	res := tickTeams(t, m, 3, noInput)
+	tickTeams(t, m, 3, noInput)
+	res := tickTeams(t, m, 4, noInput)
 	if got := res.State.Fighters[2].StateNo; got != 700 {
 		t.Fatalf("P3 state = %d, want 700 (the hit must land)", got)
 	}
@@ -658,9 +679,9 @@ func TestTickTeams_PowerShare_HitPhaseGainOfATeamWhoseFirstSlotLeftStartsFromThe
 // A team whose members gain 40 and lose 40 in one hit phase still ends with
 // the one pool value, 100, in every copy.
 func TestTickTeams_PowerShare_HitPhaseGainsThatCancelStillPoolTheTeam(t *testing.T) {
-	gain := timedHitProgram("Time = 0", map[string]string{"p2stateno": "700"})
+	gain := timedHitProgram("Time = 0", noHitPower(map[string]string{"p2stateno": "700"}))
 	gain.States[700] = cns.StateDef{Number: 700, Type: cns.StateTypeStanding, PowerAdd: 40}
-	loss := timedHitProgram("Time = 0", map[string]string{"p2stateno": "701"})
+	loss := timedHitProgram("Time = 0", noHitPower(map[string]string{"p2stateno": "701"}))
 	loss.States[701] = cns.StateDef{Number: 701, Type: cns.StateTypeStanding, PowerAdd: -40}
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
 		0: {gain, at(0, match.FacingRight)},

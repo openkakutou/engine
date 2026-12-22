@@ -3,8 +3,8 @@ package differential
 import "testing"
 
 // The animation elements of the kfm mirror's intro and fight start, from
-// testdata/differential/kfm-mirror/ikemen.jsonl (nightly e9e99364). Both
-// engines step the animation after the dump of the tick (see dumpedAnimElem):
+// testdata/differential/kfm-mirror/ikemen.jsonl (nightly e9e99364). The dump
+// reads the element of the tick before (see dumpedAnimElem):
 // element 1 of anim 190 lasts the 7 ticks 29 to 35, the 10 elements of the
 // intro end with the state at tick 96, and the idle element 11 is there at
 // tick 207, the last tick before the fight.

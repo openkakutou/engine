@@ -91,11 +91,13 @@ func TestTick_AHelpersHitDefHitsTheOpponent(t *testing.T) {
 	s.Controllers = append(s.Controllers, ctrlWith("HitDef", "1", map[string]string{"attr": "S, SA", "damage": "25"}))
 	prog.States[1000] = s
 	state, progs, rts := projMatch(t, prog, 40)
-	final, _ := runProj(t, state, progs, rts, 1)
+	final, all := runProj(t, state, progs, rts, 2)
+	// The damage of the hit of tick 1 is taken on tick 2 (char.go:12612-12617).
 	if h := final.State.Fighters[match.SideP2].Health; h != 975 {
 		t.Errorf("defender life = %d, want 975", h)
 	}
-	h := final.Helpers[match.SideP1][0].Context
+	h := all[0].Helpers[match.SideP1][0].Context
+	final = all[0]
 	if h.MoveContactTime != 1 || final.Fighters[match.SideP1].Context.MoveContactTime != 0 {
 		t.Errorf("contact: helper %d, player %d; want the helper's only", h.MoveContactTime, final.Fighters[match.SideP1].Context.MoveContactTime)
 	}

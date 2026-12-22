@@ -210,6 +210,7 @@ func TestTickTeams_HitDefAffectTeamAndTeamSide_PickTheFightersHit(t *testing.T) 
 		t.Run(tc.name, func(t *testing.T) {
 			m := friendlyFireMatch(t, timedHitProgram("Time = 0", tc.params))
 			tickTeams(t, m, 1, noInput)
+			tickTeams(t, m, 2, noInput) // the damage of the hit is taken on the next tick (char.go:12612-12617)
 			if got := healths(m); got != tc.want {
 				t.Errorf("health = %v, want %v", got, tc.want)
 			}
@@ -334,6 +335,7 @@ func TestTickTeams_ModifyPlayerToTheOtherTeam_TurnsItsPartnersIntoEnemiesAndTheE
 	m := friendlyFireMatch(t, attacker)
 	tickTeams(t, m, 1, noInput)
 	tickTeams(t, m, 2, noInput)
+	tickTeams(t, m, 3, noInput) // the damage of the tick-2 hit is taken on tick 3 (char.go:12612-12617)
 	// Now on the side of slots 1 and 3, its HitDef of tick 2 hits slot 2, the
 	// one left on the other side, and neither of them.
 	if got, want := healths(m), [4]int{1000, 1000, 970, 1000}; got != want {

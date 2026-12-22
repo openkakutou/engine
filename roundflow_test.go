@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 )
@@ -47,6 +48,44 @@ func TestWinnerPerfect_ByOutcomeSideAndMembers(t *testing.T) {
 			got := winnerPerfect(round.RoundResult{Outcome: c.outcome, Winner: c.winner}, &state, runtimes[:])
 			if got != c.want {
 				t.Errorf("winnerPerfect = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// The poses are entered by a living fighter not in a hit pause
+// (`!p[0].hitPause()`, system.go:3535): a fighter in hit shake is posed, one in
+// the attacker's hit pause is not (char.go:9510).
+func TestPoseFighter_EntersThePoseOfAShakingFighterButNotOfOneInHitPause(t *testing.T) {
+	states := map[int]cns.StateDef{
+		0:   {Number: 0, Type: cns.StateTypeStanding, Ctrl: true},
+		180: {Number: 180, Type: cns.StateTypeStanding},
+	}
+	prog := FighterProgram{States: states}
+	cases := []struct {
+		name      string
+		hitPause  int
+		shake     int
+		wantState int
+	}{
+		{"shaking", 0, 5, 180},
+		{"in hit pause", 3, 0, 0},
+		{"free", 0, 0, 180},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fs := match.FighterState{Side: match.SideP1, Health: 1000}
+			rt, err := NewFighterRuntime(fs, states)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rt.HitPause, rt.Context.GetHit.HitShakeTime = c.hitPause, c.shake
+			result := round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP1}
+			if err := poseFighter(prog, &rt, &fs, match.SideP1, result); err != nil {
+				t.Fatal(err)
+			}
+			if rt.Context.StateNo != c.wantState || fs.StateNo != c.wantState {
+				t.Errorf("state %d (match state %d), want %d", rt.Context.StateNo, fs.StateNo, c.wantState)
 			}
 		})
 	}

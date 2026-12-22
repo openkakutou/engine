@@ -204,6 +204,7 @@ func TestRunEngine_ContactFieldsOfAGuardAndAHit(t *testing.T) {
 		t.Fatal(err)
 	}
 	var guard, hit *Frame
+	hitIndex := 0
 	for i, fr := range got {
 		p := fr.P[0]
 		if p.MoveContact != p.MoveHit+p.MoveGuarded {
@@ -213,7 +214,7 @@ func TestRunEngine_ContactFieldsOfAGuardAndAHit(t *testing.T) {
 			guard = &got[i]
 		}
 		if p.MoveContact == 1 && p.MoveHit == 1 && hit == nil {
-			hit = &got[i]
+			hit, hitIndex = &got[i], i
 		}
 	}
 	if guard == nil || hit == nil || guard.Tick >= hit.Tick {
@@ -222,8 +223,9 @@ func TestRunEngine_ContactFieldsOfAGuardAndAHit(t *testing.T) {
 	if guard.P[1].Life != 1000 {
 		t.Errorf("guarded: P2 life = %d, want 1000", guard.P[1].Life)
 	}
-	if hit.P[1].Life >= 1000 {
-		t.Errorf("hit: P2 life = %d, want it below 1000", hit.P[1].Life)
+	// The defender's life goes down in its next action (char.go:12612-12617).
+	if hit.P[1].Life != 1000 || got[hitIndex+1].P[1].Life >= 1000 {
+		t.Errorf("hit: P2 life = %d then %d, want 1000 then below", hit.P[1].Life, got[hitIndex+1].P[1].Life)
 	}
 }
 
@@ -365,28 +367,20 @@ func TestRunEngine_TeamMatchWithAMissingPartnerFails(t *testing.T) {
 	}
 }
 
-// The dump is read before the tick's animation step, which a frozen fighter
-// does not take (Char.tick, char.go:13056: not under pauseBool, not in
-// hitPause(), which a defender's hit shake is too, char.go:14343): its
-// current element is the dumped one. An element 2 starting at AnimElapsed 3:
-// a fighter that stepped is read one tick back (element 1), a frozen one as
-// it is.
-func TestFighterOf_AnimElemOfAFrozenFighterIsItsCurrent(t *testing.T) {
+// The dump's animElemNo(0) is the trigger AnimElemNo(-1) (script.go:8059-8060),
+// which names the element the animation was in one tick earlier
+// (Animation.AnimElemNo, anim.go:636-651): undefined on the animation's first
+// tick (char.go:5567), the element before on the first tick of an element, and
+// the last element on the first tick of the loop. Two elements of 3 ticks,
+// read at each tick since the animation began: 0, then 1 for ticks 1 to 3,
+// 2 for ticks 4 to 6 (the 7th being the loop's first), and 1 again.
+func TestFighterOf_AnimElemIsTheElementOfTheTickBefore(t *testing.T) {
 	anim := air.Animation{Number: 1, Frames: []air.Frame{{Time: 3}, {Time: 3}}}
-	cases := []struct {
-		name   string
-		frozen bool
-		want   int
-	}{
-		{"stepped", false, 1},
-		{"frozen by a pause, a super pause or a hit", true, 2},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			ctx := evaluator.Context{Anim: 1, AnimElapsed: 3, AnimFrozen: c.frozen, Anims: map[int]air.Animation{1: anim}}
-			if got := FighterOf(ctx).AnimElem; got != c.want {
-				t.Errorf("AnimElem = %d, want %d", got, c.want)
-			}
-		})
+	want := []int{0, 1, 1, 1, 2, 2, 2, 1}
+	for elapsed, w := range want {
+		ctx := evaluator.Context{Anim: 1, AnimElapsed: elapsed, Anims: map[int]air.Animation{1: anim}}
+		if got := FighterOf(ctx).AnimElem; got != w {
+			t.Errorf("AnimElapsed %d: AnimElem = %d, want %d", elapsed, got, w)
+		}
 	}
 }

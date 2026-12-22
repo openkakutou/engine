@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- A hit gives its attacker and its defender the power Ikemen GO gives them (`getpower`, `givepower`, and their defaults from the damage), half of it on guard.
+- HitOverride reads `forceguard`; an overridden attack that would have been guarded is a hit without it, as in Ikemen GO.
+
+### Changed
+- A one-on-one match follows Ikemen GO past the round intro: the recorded Kung Fu Man mirror is identical on all of its 1015 frames, up from 234. What changes in a fight:
+  - holding back while an attack is in reach starts the guard at once instead of walking back, for attacks of helpers and projectiles too, and the end of a guard still blocks;
+  - a hit fighter loses its life and enters its get-hit state on its next action, its own shake no longer freezes its state, and a KO is decided a tick later;
+  - a hit landing during a super pause or a pause acts on its victim at once; two guarded hits that together kill knock the fighter down;
+  - in a trade, neither fighter keeps a hit pause; a MUGEN character's hits stun one tick more, and it turns toward an opponent behind it when it changes state with control;
+  - a command stays active for its buffer time exactly, one tick less than before, which stops moves nobody asked for (a crouching punch on down and punch pressed together);
+  - in a team match, a throw runs the thrower's own states even when its partner stands closer, and a thrown fighter hit by someone else returns to its own states.
+- `InGuardDist` is a flag set by the hit detection of the tick before, as in Ikemen GO. For Go users: `evaluator.Context.InGuardDist` replaces the function `evaluator.InGuardDist` and `Opponent.GuardDist`, and `Context.AnimFrozen` is gone.
+
 ## [2.84.2] - 2026-12-13
 
 ### Fixed

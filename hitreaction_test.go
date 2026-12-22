@@ -158,7 +158,11 @@ func setHitDefParam(states map[int]cns.StateDef, key, value string) {
 	states[200] = def
 }
 
-func TestTick_LandedHit_FreezesBothFightersForTheKfmPauseTime_HoldingTimeAnimTimePositionAndControllers(t *testing.T) {
+// The attacker freezes for pausetime[0]; the defender shakes for pausetime[1]
+// without freezing: its get-hit state runs and its Time advances (hitPause() is
+// hitPauseTime only, char.go:9510, which the hit sets to 0 for the fighter hit,
+// char.go:13141; the shake counts down in actionRun, char.go:12644-12650).
+func TestTick_LandedHit_FreezesTheAttackerForTheKfmPauseTime_HoldingTimeAnimTimePositionAndControllers(t *testing.T) {
 	s := newHitScenario(t, nil)
 
 	s.step() // tick 1: the hit lands (pausetime = 8, 8)
@@ -172,25 +176,26 @@ func TestTick_LandedHit_FreezesBothFightersForTheKfmPauseTime_HoldingTimeAnimTim
 	attackerTime, attackerAnimTime := s.ctx(match.SideP1).Time, s.ctx(match.SideP1).AnimElapsed
 	defenderCounter := s.ctx(match.SideP2).Vars[1] // 1: its state-0 counter ran before the hit landed
 
-	// Ticks 2..9 are the 8 frozen ticks for both sides.
+	// Ticks 2..9 are the 8 frozen ticks of the attacker and the 8 shaking
+	// ticks of the defender, whose state 5000 starts at tick 2.
 	for tick := 2; tick <= 9; tick++ {
 		s.step()
 		a, d := s.ctx(match.SideP1), s.ctx(match.SideP2)
-		if a.Vars[0] != 1 || d.Vars[1] != defenderCounter {
-			t.Fatalf("tick %d: attacker var(0)=%d defender var(1)=%d, want 1 and %d (no controller may run while frozen)", tick, a.Vars[0], d.Vars[1], defenderCounter)
+		if a.Vars[0] != 1 || d.Vars[1] != defenderCounter+tick-1 {
+			t.Fatalf("tick %d: attacker var(0)=%d defender var(1)=%d, want 1 and %d (the attacker's controllers do not run frozen, the defender's do)", tick, a.Vars[0], d.Vars[1], defenderCounter+tick-1)
 		}
 		if a.Time != attackerTime || a.AnimElapsed != attackerAnimTime {
 			t.Fatalf("tick %d: attacker Time/AnimTime = %d/%d, want held at %d/%d", tick, a.Time, a.AnimElapsed, attackerTime, attackerAnimTime)
 		}
-		if d.Time != 0 || d.AnimElapsed != 0 || d.StateNo != 5000 {
-			t.Fatalf("tick %d: defender StateNo/Time/AnimTime = %d/%d/%d, want 5000/0/0", tick, d.StateNo, d.Time, d.AnimElapsed)
+		if d.Time != tick-1 || d.AnimElapsed != tick-1 || d.StateNo != 5000 {
+			t.Fatalf("tick %d: defender StateNo/Time/AnimTime = %d/%d/%d, want 5000/%d/%d (running)", tick, d.StateNo, d.Time, d.AnimElapsed, tick-1, tick-1)
 		}
 		if x := s.state.Fighter(match.SideP1).Position.X; x != attackerX {
 			t.Fatalf("tick %d: attacker X = %v, want held at %v (physics skipped)", tick, x, attackerX)
 		}
 	}
 
-	// Tick 10 is the first unfrozen tick of both sides.
+	// Tick 10 is the first unfrozen tick of the attacker.
 	s.step()
 	if got := s.ctx(match.SideP1).Vars[0]; got != 2 {
 		t.Errorf("tick 10: attacker var(0) = %d, want 2 (controllers run again)", got)
@@ -200,15 +205,17 @@ func TestTick_LandedHit_FreezesBothFightersForTheKfmPauseTime_HoldingTimeAnimTim
 	if want := attackerX + 3*float64(float32(0.85)); s.state.Fighter(match.SideP1).Position.X != want {
 		t.Errorf("tick 10: attacker X = %v, want %v (physics runs again)", s.state.Fighter(match.SideP1).Position.X, want)
 	}
-	if got := s.ctx(match.SideP2).Vars[1]; got != defenderCounter+1 {
-		t.Errorf("tick 10: defender var(1) = %d, want %d (5000's counter ran once)", got, defenderCounter+1)
+	if got := s.ctx(match.SideP2).Vars[1]; got != defenderCounter+9 {
+		t.Errorf("tick 10: defender var(1) = %d, want %d (5000's counter ran on each of the 8 shaking ticks and on tick 10 before its ChangeState)", got, defenderCounter+9)
 	}
 	if got := s.ctx(match.SideP2).StateNo; got != 5001 {
 		t.Errorf("tick 10: defender StateNo = %d, want 5001 (HitShakeOver on the first tick after the shake)", got)
 	}
 }
 
-func TestTick_LandedHit_FreezesEachSideForItsOwnPauseTime(t *testing.T) {
+// The attacker's pause and the defender's shake last each its own time; the
+// defender's state 5000 runs through its shake (char.go:12644-12650).
+func TestTick_LandedHit_PausesTheAttackerAndShakesTheDefenderEachForItsOwnTime(t *testing.T) {
 	s := newHitScenario(t, withPausetime("3, 6"))
 
 	s.step() // tick 1: hit lands
@@ -230,8 +237,8 @@ func TestTick_LandedHit_FreezesEachSideForItsOwnPauseTime(t *testing.T) {
 	if got := s.ctx(match.SideP2).StateNo; got != 5000 {
 		t.Errorf("tick 7: defender StateNo = %d, want still 5000", got)
 	}
-	if got := s.ctx(match.SideP2).Vars[1]; got != 1 {
-		t.Errorf("tick 7: defender var(1) = %d, want 1 (only the pre-hit tick ran; none during the shake)", got)
+	if got := s.ctx(match.SideP2).Vars[1]; got != 7 {
+		t.Errorf("tick 7: defender var(1) = %d, want 7 (the pre-hit tick and the 6 shaking ticks ran)", got)
 	}
 	s.step() // tick 8
 	if got := s.ctx(match.SideP2).StateNo; got != 5001 {
@@ -239,20 +246,27 @@ func TestTick_LandedHit_FreezesEachSideForItsOwnPauseTime(t *testing.T) {
 	}
 }
 
-func TestTick_LandedHit_EntersTheGetHitStateMatchingTheDefendersStanceOnTheLandingTick(t *testing.T) {
+// The get-hit state is chosen on the landing tick (the number and the control
+// change then, char.go:13131-13197) and entered, its animation set, on the next
+// (stateChange2, char.go:6943-6944). The attacker is a MUGEN character, so the
+// hit time is one more than ground.hittime or air.hittime (char.go:11811-11813).
+func TestTick_LandedHit_ChoosesTheGetHitStateMatchingTheDefendersStanceOnTheLandingTick(t *testing.T) {
 	cases := []struct {
 		name        string
 		stateType   cns.StateType
 		wantState   int
 		wantHitTime int
+		// wantPrev is the state the defender left: 0, or 12 for a crouching one
+		// that is not holding down (its own crouch-to-stand, before the hit).
+		wantPrev int
 	}{
-		{"standing defender goes to 5000 with ground.hittime", cns.StateTypeStanding, 5000, 11},
-		{"crouching defender goes to 5010 with ground.hittime", cns.StateTypeCrouching, 5010, 11},
-		{"airborne defender goes to 5020 with air.hittime", cns.StateTypeAir, 5020, 15},
-		{"lowercase type = s is standing", cns.StateType("s"), 5000, 11},
-		{"lowercase type = c is crouching", cns.StateType("c"), 5010, 11},
-		{"lowercase type = a is airborne, with air.hittime", cns.StateType("a"), 5020, 15},
-		{"omitted type line defaults to standing (MUGEN: omitted = S)", cns.StateType(""), 5000, 11},
+		{"standing defender goes to 5000 with ground.hittime", cns.StateTypeStanding, 5000, 12, 0},
+		{"crouching defender goes to 5010 with ground.hittime", cns.StateTypeCrouching, 5010, 12, 12},
+		{"airborne defender goes to 5020 with air.hittime", cns.StateTypeAir, 5020, 16, 0},
+		{"lowercase type = s is standing", cns.StateType("s"), 5000, 12, 0},
+		{"lowercase type = c is crouching", cns.StateType("c"), 5010, 12, 12},
+		{"lowercase type = a is airborne, with air.hittime", cns.StateType("a"), 5020, 16, 0},
+		{"omitted type line defaults to standing (MUGEN: omitted = S)", cns.StateType(""), 5000, 12, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -262,6 +276,7 @@ func TestTick_LandedHit_EntersTheGetHitStateMatchingTheDefendersStanceOnTheLandi
 				def.Ctrl = true
 				d[0] = def
 			})
+			animBefore := s.ctx(match.SideP2).Anim
 			s.step()
 			d := s.ctx(match.SideP2)
 			if d.StateNo != c.wantState {
@@ -270,17 +285,19 @@ func TestTick_LandedHit_EntersTheGetHitStateMatchingTheDefendersStanceOnTheLandi
 			if got := s.state.Fighter(match.SideP2).StateNo; got != c.wantState {
 				t.Errorf("MatchState defender StateNo = %d, want %d", got, c.wantState)
 			}
-			if d.Time != 0 || d.AnimElapsed != 0 {
-				t.Errorf("defender Time/AnimTime = %d/%d, want 0/0", d.Time, d.AnimElapsed)
-			}
-			if d.Anim != c.wantState {
-				t.Errorf("defender Anim = %d, want %d (StateDef anim)", d.Anim, c.wantState)
+			if d.Time != 0 || d.PrevStateNo != c.wantPrev || d.Anim != animBefore {
+				t.Errorf("defender Time/PrevStateNo/Anim = %d/%d/%d, want 0, the state it left (%d) and its animation %d (not entered yet)", d.Time, d.PrevStateNo, d.Anim, c.wantPrev, animBefore)
 			}
 			if d.Ctrl {
 				t.Errorf("defender Ctrl = true, want false (get-hit StateDef has no ctrl)")
 			}
 			if d.GetHit.HitTime != c.wantHitTime {
 				t.Errorf("GetHit.HitTime = %d, want %d", d.GetHit.HitTime, c.wantHitTime)
+			}
+			s.step()
+			d = s.ctx(match.SideP2)
+			if d.Anim != c.wantState || d.Time != 1 || d.AnimElapsed != 1 {
+				t.Errorf("next tick: defender Anim/Time/AnimTime = %d/%d/%d, want %d/1/1 (state entered, its StateDef anim)", d.Anim, d.Time, d.AnimElapsed, c.wantState)
 			}
 		})
 	}
@@ -289,7 +306,7 @@ func TestTick_LandedHit_EntersTheGetHitStateMatchingTheDefendersStanceOnTheLandi
 func TestTick_LandedHit_RecordsTheKfmGetHitVars(t *testing.T) {
 	s := newHitScenario(t, nil)
 	s.step()
-	want := evaluator.GetHit{Active: true, HitShakeTime: 8, HitTime: 11, SlideTime: 5, AnimType: 0, GroundType: 1, AirType: 1,
+	want := evaluator.GetHit{Active: true, HitShakeTime: 8, HitTime: 12, SlideTime: 5, AnimType: 0, GroundType: 1, AirType: 1,
 		Yaccel: 0.35, FallYvel: -4.5, FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, FallRecover: true, FallRecoverTime: 4, CtrlTime: 11,
 		HitCount: 1, Damage: 23, Attr: sNA(t), TeamSide: 2} // P1's HitDef: ghv.teamside 0, plus 2
 	if got := s.ctx(match.SideP2).GetHit; got != want {
@@ -358,8 +375,10 @@ func TestTick_LandedHit_WithNoHitDefParameters_UsesTheDocumentedDefaults(t *test
 		d[0] = def
 	})
 	air.step()
-	if got := air.ctx(match.SideP2).GetHit.HitTime; got != 20 {
-		t.Errorf("airborne defender default hittime = %d, want 20 (air.hittime default)", got)
+	// air.hittime defaults to 20, and a MUGEN attacker's hit lasts one tick
+	// more (char.go:11811-11813).
+	if got := air.ctx(match.SideP2).GetHit.HitTime; got != 21 {
+		t.Errorf("airborne defender default hittime = %d, want 21 (air.hittime default 20, plus one)", got)
 	}
 }
 
@@ -373,19 +392,21 @@ func TestTick_LandedHit_ExpressionHitDefValuesAreEvaluatedWhenItRuns(t *testing.
 	})
 	s.step()
 	got := s.ctx(match.SideP2).GetHit
-	if got.HitShakeTime != 8 || got.HitTime != 12 {
-		t.Errorf("GetHit = %+v, want HitShakeTime 8 and HitTime 12 (11 + 1)", got)
-	}
-	if life := s.state.Fighters[match.SideP2].Health; life != 1000-25 {
-		t.Errorf("defender life = %d, want 975 (floor(10 * 2.5))", life)
+	if got.HitShakeTime != 8 || got.HitTime != 13 {
+		t.Errorf("GetHit = %+v, want HitShakeTime 8 and HitTime 13 (11 + 1, plus one for a MUGEN attacker, char.go:11811-11813)", got)
 	}
 	s.step()
+	if life := s.state.Fighters[match.SideP2].Health; life != 1000-25 {
+		t.Errorf("defender life = %d, want 975 (floor(10 * 2.5), taken in its next action, char.go:12612-12617)", life)
+	}
 	if v := s.ctx(match.SideP1).Vars[0]; v != 1 {
 		t.Errorf("attacker var(0) = %d, want 1 (pausetime var(0) = 1 when the HitDef ran: frozen on tick 2)", v)
 	}
 }
 
-func TestTick_LandedHit_WithoutTheGetHitState_FreezesTheDefenderAndDoesNotFail(t *testing.T) {
+// A defender with no get-hit state to enter shakes without freezing: the state
+// it keeps (an empty 5000, or its own 0 for a stance with no get-hit state) runs.
+func TestTick_LandedHit_WithoutTheGetHitState_ShakesTheDefenderAndDoesNotFail(t *testing.T) {
 	cases := []struct {
 		name      string
 		stateType cns.StateType
@@ -420,21 +441,18 @@ func TestTick_LandedHit_WithoutTheGetHitState_FreezesTheDefenderAndDoesNotFail(t
 				t.Fatalf("defender StateNo=%d GetHit=%+v, want state %d with the get-hit vars applied", d.StateNo, d.GetHit, want)
 			}
 			counter := d.Vars[1]
-			for tick := 2; tick <= 9; tick++ {
+			for tick := 2; tick <= 10; tick++ {
 				s.step()
-				if got := s.ctx(match.SideP2).Vars[1]; got != counter {
-					t.Fatalf("tick %d: defender var(1) = %d, want held at %d (frozen)", tick, got, counter)
+				// The shake does not freeze it (hitPause() is hitPauseTime
+				// only, char.go:9510): state 0 counts on, an empty 5000 runs
+				// nothing.
+				want := counter + tick - 1
+				if c.drop {
+					want = counter
 				}
-			}
-			s.step()
-			// Unfrozen, the defender runs its state again: state 0 counts on,
-			// an empty 5000 runs nothing.
-			after := counter + 1
-			if c.drop {
-				after = counter
-			}
-			if got := s.ctx(match.SideP2).Vars[1]; got != after {
-				t.Errorf("tick 10: defender var(1) = %d, want %d (unfrozen)", got, after)
+				if got := s.ctx(match.SideP2).Vars[1]; got != want {
+					t.Fatalf("tick %d: defender var(1) = %d, want %d", tick, got, want)
+				}
 			}
 		})
 	}
@@ -458,17 +476,18 @@ func TestApplyHitReaction_AllocatesNothingOnALandedHit(t *testing.T) {
 	hit := combatHit(match.SideP2)
 	var progs [match.MaxPlayers]FighterProgram
 	copy(progs[:], s.programs[:])
+	teamState := teamStateOf(s.state)
 	allocs := testing.AllocsPerRun(100, func() {
 		var rts [match.MaxPlayers]FighterRuntime
 		copy(rts[:], s.runtimes[:])
-		applyHitReaction(&progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, int(match.SideP2), params, hit, false)
+		applyHitReaction(&teamState, &progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, int(match.SideP2), params, hit, false)
 	})
 	if allocs != 0 {
 		t.Errorf("applyHitReaction allocated %v times on a landed hit, want 0", allocs)
 	}
 	var rts [match.MaxPlayers]FighterRuntime
 	copy(rts[:], s.runtimes[:])
-	applyHitReaction(&progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, int(match.SideP2), params, hit, false)
+	applyHitReaction(&teamState, &progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, int(match.SideP2), params, hit, false)
 	if rts[match.SideP2].Context.StateNo != 5000 {
 		t.Fatalf("test setup: the measured call did not enter the get-hit state (StateNo %d)", rts[match.SideP2].Context.StateNo)
 	}
@@ -517,9 +536,11 @@ func TestTick_AHitDefThatFiresWithoutLanding_FreezesNobodyAndChangesNoState(t *t
 	}
 }
 
+// The frozen fighter is the attacker: the defender's shake freezes nothing
+// (char.go:9510, 13141).
 func TestTick_InputKeepsBeingReadWhileFrozen_AndTheComboSurvivesTheFreeze(t *testing.T) {
 	s := newHitScenario(t, nil)
-	s.programs[match.SideP2].Commands = cmd.CommandFile{
+	s.programs[match.SideP1].Commands = cmd.CommandFile{
 		Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1},
 		Commands: []cmd.Command{{Name: "atk", Input: "a"}},
 	}
@@ -528,18 +549,18 @@ func TestTick_InputKeepsBeingReadWhileFrozen_AndTheComboSurvivesTheFreeze(t *tes
 		t.Fatalf("after the landing tick: combo count = %d, want 1", got)
 	}
 
-	s.in[match.SideP2] = input.TickInput{Buttons: map[string]bool{"a": true}}
+	s.in[match.SideP1] = input.TickInput{Buttons: map[string]bool{"a": true}}
 	s.step() // tick 2: frozen, the button is held
-	if s.ctx(match.SideP2).Vars[1] != 1 {
-		t.Fatalf("tick 2: defender controllers ran while frozen")
+	if s.ctx(match.SideP1).Vars[0] != 1 {
+		t.Fatalf("tick 2: attacker controllers ran while frozen")
 	}
-	if !s.ctx(match.SideP2).ActiveCommands["atk"] {
+	if !s.ctx(match.SideP1).ActiveCommands["atk"] {
 		t.Errorf("tick 2 (frozen): command atk not active, want it recognised from the held button")
 	}
-	s.in[match.SideP2] = input.TickInput{}
+	s.in[match.SideP1] = input.TickInput{}
 	s.step() // tick 3: frozen, released
 	s.step() // tick 4: frozen, the 1-tick buffer has lapsed
-	if s.ctx(match.SideP2).ActiveCommands["atk"] {
+	if s.ctx(match.SideP1).ActiveCommands["atk"] {
 		t.Errorf("tick 4 (frozen): command atk still active after the button was released")
 	}
 	if got := s.runtimes[match.SideP1].Combo.Count; got != 1 {
@@ -572,45 +593,28 @@ func TestTick_GroundSlideTime_DrivesAGetHitStateControllerThroughGetHitVar(t *te
 	}
 }
 
-func TestTick_Trade_EachFighterGetsItsOwnPauseTimeAndGetHitState(t *testing.T) {
-	// Both fighters are in state 200 and land a HitDef the same tick, with
-	// different pause times. Tick applies P1's reaction, then P2's; neither
-	// overwrites the other's counters. Ordering vs Ikemen GO is unverified.
-	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
-		for k, v := range parseStatesFiles(t, "common1_gethit.cns") {
-			a[k] = v
-		}
-		setHitDefParam(a, "pausetime", "3, 6")
-		def := a[200]
-		def.Anim = 201 // has a hurtbox too, so the attacker can be hit back
-		a[200] = def
-		d[200] = def
-		setHitDefParam(d, "pausetime", "7, 2")
-		// Both at 0 and 5: push would part them before the hits land.
-		withoutPush(a)
-		withoutPush(d)
-	})
-	s.state.Fighters[match.SideP2].StateNo = 200
-	r2, err := NewFighterRuntime(s.state.Fighter(match.SideP2), s.programs[match.SideP2].States)
-	if err != nil {
-		t.Fatalf("NewFighterRuntime(p2): %v", err)
-	}
-	s.runtimes[match.SideP2] = r2
-
+// Both fighters are in state 200 and land a HitDef the same tick, with
+// different pause times (tradeScenario). Each is the other's defender: it gets
+// its own shake and get-hit state, and no hit pause, a fighter that is hit
+// having its hitPauseTime set to 0 (char.go:13141), whichever hit landed
+// first.
+func TestTick_Trade_EachFighterShakesForItsOwnTimeAndNeitherIsPaused(t *testing.T) {
+	s := tradeScenario(t, "3, 6", "7, 2")
 	s.step()
 	p1, p2 := s.runtimes[match.SideP1], s.runtimes[match.SideP2]
-	if p1.HitPause != 3 || p1.Context.GetHit.HitShakeTime != 2 || p1.Context.StateNo != 5000 {
-		t.Errorf("P1 HitPause/HitShakeTime/StateNo = %d/%d/%d, want 3/2/5000", p1.HitPause, p1.Context.GetHit.HitShakeTime, p1.Context.StateNo)
+	if p1.HitPause != 0 || p1.Context.GetHit.HitShakeTime != 2 || p1.Context.StateNo != 5000 {
+		t.Errorf("P1 HitPause/HitShakeTime/StateNo = %d/%d/%d, want 0/2/5000", p1.HitPause, p1.Context.GetHit.HitShakeTime, p1.Context.StateNo)
 	}
-	if p2.HitPause != 7 || p2.Context.GetHit.HitShakeTime != 6 || p2.Context.StateNo != 5000 {
-		t.Errorf("P2 HitPause/HitShakeTime/StateNo = %d/%d/%d, want 7/6/5000", p2.HitPause, p2.Context.GetHit.HitShakeTime, p2.Context.StateNo)
+	if p2.HitPause != 0 || p2.Context.GetHit.HitShakeTime != 6 || p2.Context.StateNo != 5000 {
+		t.Errorf("P2 HitPause/HitShakeTime/StateNo = %d/%d/%d, want 0/6/5000", p2.HitPause, p2.Context.GetHit.HitShakeTime, p2.Context.StateNo)
 	}
 }
 
 func TestTick_LandedHit_WithKfmTwoValueDamage_TakesTheHitDamageOffTheDefender(t *testing.T) {
 	s := newHitScenario(t, nil) // kfm_hitdef.cns: "damage = 23, 0"
 
-	res := s.step()
+	s.step()
+	res := s.step() // the damage is taken in the defender's next action (char.go:12612-12617)
 
 	if got := res.State.Fighter(match.SideP2).Health; got != 1000-23 {
 		t.Fatalf("defender health = %d, want %d (kfm HitDef damage = 23, 0)", got, 1000-23)
@@ -635,10 +639,12 @@ func TestTick_HitFlagDecidesWhoCanBeHit(t *testing.T) {
 }
 
 // char.go:11540-11600 and 13205-13212: a HitOverride matching the hit sends
-// the defender to its state instead of 5000, the damage still taken; one
-// whose attr does not match leaves the usual get-hit state.
+// the defender to its own state instead of 5000. That state is not a hit
+// state (13205-13211 only changes the state number), and the damage is taken
+// only in a hit state (char.go:12612-12614), so the caught hit costs no life;
+// an attack the HitOverride does not match is a plain hit into 5000.
 func TestTick_HitOverrideCatchesTheHit(t *testing.T) {
-	for attr, want := range map[string]int{"SCA, AA": 777, "SCA, AP": 5000} {
+	for attr, want := range map[string]struct{ state, life int }{"SCA, AA": {777, 1000}, "SCA, AP": {5000, 977}} {
 		s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
 			def := d[0]
 			def.Controllers = append([]cns.Controller{{Type: "HitOverride", Triggers: []string{"1"}, Parameters: map[string]string{"attr": attr, "stateno": "777", "time": "-1"}}}, def.Controllers...)
@@ -647,11 +653,12 @@ func TestTick_HitOverrideCatchesTheHit(t *testing.T) {
 		})
 		s.step()
 		d := s.ctx(match.SideP2)
-		if d.StateNo != want {
-			t.Errorf("HitOverride %s: defender state %d, want %d", attr, d.StateNo, want)
+		if d.StateNo != want.state {
+			t.Errorf("HitOverride %s: defender state %d, want %d", attr, d.StateNo, want.state)
 		}
-		if s.state.Fighters[match.SideP2].Health >= 1000 {
-			t.Errorf("HitOverride %s: no damage taken", attr)
+		s.step() // the damage is taken in the defender's next action
+		if life := s.state.Fighters[match.SideP2].Health; life != want.life {
+			t.Errorf("HitOverride %s: defender life %d, want %d", attr, life, want.life)
 		}
 	}
 }

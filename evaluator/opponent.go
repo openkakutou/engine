@@ -32,8 +32,6 @@ type Opponent struct {
 	GetHit              GetHit
 	MoveContactTime     int
 	HitDefAttr          int32
-	// GuardDist is the opponent's HitDef guard.dist x reach, front and back.
-	GuardDist [2]float64
 	// ScreenLeft, ScreenRight, WidthEdge and IkemenChar are what its edge
 	// distances read.
 	ScreenLeft, ScreenRight float64
@@ -57,6 +55,8 @@ type Opponent struct {
 	HelperID int
 	// InCustomState is its being in another player's states (InCustomState).
 	InCustomState bool
+	// InGuardDist is its InGuardDist flag.
+	InGuardDist bool
 	// ReversalAttr is its armed ReversalDef's attr (ReversalDefAttr).
 	ReversalAttr int32
 	// Vars, FVars and SysVars are what var(n), fvar(n) and sysvar(n) read
@@ -90,6 +90,7 @@ func (o *Opponent) context() Context {
 		MoveContactTime:  o.MoveContactTime,
 		HitDefAttr:       o.HitDefAttr,
 		InOpponentStates: o.InCustomState,
+		InGuardDist:      o.InGuardDist,
 		ReversalAttr:     o.ReversalAttr,
 		Consts:           o.Consts,
 		ScreenLeft:       o.ScreenLeft,

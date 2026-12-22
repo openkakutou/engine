@@ -74,6 +74,7 @@ func TestApplyController_UnevaluableParameter_FailsNamingIt(t *testing.T) {
 		{"HitOverride", "stateno", []string{"attr", "SCA"}, false},
 		{"HitOverride", "time", []string{"attr", "SCA"}, false},
 		{"HitOverride", "keepstate", []string{"attr", "SCA"}, false},
+		{"HitOverride", "forceguard", []string{"attr", "SCA"}, false},
 		{"BindToParent", "time", nil, true},
 		{"BindToParent", "facing", nil, true},
 		{"BindToParent", "pos", nil, true},

@@ -48,7 +48,11 @@ func affectTeam(hitDef cns.Controller) int {
 // affectsSide is HitDef.affectsTeamside (char.go:1114-1116): whether the
 // HitDef, of teamside hitSide, can hit a fighter of teamside getter.
 func affectsSide(hitDef cns.Controller, hitSide, getter match.Side) bool {
-	affect := affectTeam(hitDef)
+	return affectsTeam(affectTeam(hitDef), hitSide, getter)
+}
+
+// affectsTeam is affectsSide for an affectteam already read (see affectTeam).
+func affectsTeam(affect int, hitSide, getter match.Side) bool {
 	return affect == 0 || (getter != hitSide) == (affect > 0)
 }
 

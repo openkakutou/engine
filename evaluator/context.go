@@ -117,9 +117,6 @@ type Context struct {
 	// HitPauseTime is the attacker's remaining hit pause (Ikemen GO
 	// c.hitPauseTime), copied from the runtime each tick.
 	HitPauseTime int
-	// AnimFrozen is set by Tick at its end: the fighter was frozen (pause,
-	// super pause, hit pause or hit shake) and took no animation step.
-	AnimFrozen bool
 	// ScreenLeft and ScreenRight are the screen edges the fighter moves
 	// between this tick (Ikemen GO sys.xmin, sys.xmax), read by the edge
 	// distance triggers.
@@ -167,6 +164,9 @@ type Context struct {
 	// AnimFromOpponent its opponent's animation (ChangeAnim2), until
 	// SelfState and ChangeAnim.
 	InOpponentStates, AnimFromOpponent bool
+	// StateOwner is the slot whose character's states and animations a custom
+	// state is (while InOpponentStates): the one that sent the fighter there.
+	StateOwner int
 	// TargetOps are the Target* controllers that ran this tick, which the
 	// engine applies to the fighter's target.
 	TargetOps []TargetOp
@@ -210,7 +210,7 @@ type Context struct {
 	// each tick, char.go:12401-12406).
 	WidthEdge [2]float64
 	// Guarding is Ikemen GO's SCF_guard: the fighter can guard this tick
-	// (char.go:12531-12537), computed by the engine after its states run.
+	// (char.go:12535-12543), computed by the engine after its states run.
 	Guarding bool
 	// ContactGuarded is true when the attacker's last contact was guarded,
 	// for MoveHit and MoveGuarded (Ikemen GO mctype MC_Guarded).
@@ -219,6 +219,9 @@ type Context struct {
 	// this tick; the engine clears them each tick after the built-in
 	// actions read them (Ikemen GO char.go:12300-12345, 12430-12434).
 	Asserted AssertFlags
+	// PrevNoStandGuard is nostandguard as the states asserted it two ticks
+	// ago, which the walk reads (prevNoStandGuard, char.go:12332, 12419).
+	PrevNoStandGuard bool
 	// CustomDefence is the DefenceMulSet multiplier of the fighter's defence
 	// (Ikemen GO customDefense; 0 reads as 1). DefenceMulOnHit applies it
 	// only while the fighter is being hit (defenseMulDelay).
@@ -360,17 +363,29 @@ type Context struct {
 	HitDefAttr int32
 	// HitDefGuardDist is the current HitDef's guard.dist x reach, front and
 	// back (its constants' size.attack.dist.width when the HitDef gives
-	// none), read by the opponent's InGuardDist.
+	// none), which the engine reads to set the InGuardDist of the fighters it
+	// reaches.
 	HitDefGuardDist [2]float64
+	// InGuardDist is whether an attack was within guard distance in the last
+	// tick's hit detection (the InGuardDist trigger).
+	InGuardDist bool
+	// PendingHitDamage is the life the hits of the last tick take off the fighter,
+	// taken at the end of its next action.
+	PendingHitDamage int
+	// PendingHitPower is the power the hits of the last tick give the fighter, as
+	// their striker or their target, taken at the end of its next action.
+	PendingHitPower int
 	// StateChanged reports that a ChangeState ran since the caller last
 	// cleared it, even into the same state number: Ikemen GO re-enters the
 	// state either way (char.go changeStateEx, 6966-6994). Tick clears it
 	// before each phase and enters the state when it is set.
 	StateChanged bool
-	// StateEntryPending is a state change made during a hit pause whose
-	// entry (Ikemen GO stateChange2: the StateDef's anim, ctrl, types and
-	// persist resets) waits until the pause ends (char.go:6943-6944,
-	// applied at 12529 before the current state runs).
+	// StateEntryPending is a state change whose entry (Ikemen GO stateChange2:
+	// the StateDef's anim, ctrl, types and persist resets) waits for the
+	// fighter's next action: one made during a hit pause, or by a hit (the
+	// get-hit state, p2stateno, p1stateno), which Ikemen GO enters at the start
+	// of the next tick (char.go:6943-6944, applied at 12529 before the current
+	// state runs).
 	StateEntryPending bool
 	// HasTarget reports that the fighter hit an enemy and that enemy has not
 	// left its hit states since: the fighter's target (NumTarget, "target,"),
@@ -415,9 +430,10 @@ type GetHit struct {
 	// Active reports that a hit has been taken: false on the zero value,
 	// where HitOver reads true (MUGEN initializes hittime to -1).
 	Active bool
-	// HitShakeTime is the remaining frozen ticks of the defender's shake.
+	// HitShakeTime is the remaining ticks of the defender's shake, which the
+	// defender spends acting (decision 039).
 	HitShakeTime int
-	// HitTime counts down on each unfrozen tick after the shake, stopping
+	// HitTime counts down on each tick from the one the shake reaches 0, stopping
 	// at -1; HitOver reads true once it is negative.
 	HitTime    int
 	SlideTime  int
@@ -540,12 +556,13 @@ type TargetOp struct {
 // HitOverride is a HitOverride slot: a hit of its attr sends the fighter to
 // StateNo (its own state) instead of its get-hit state, or keeps it where it
 // is with KeepState or a negative StateNo, for Time more ticks (-1 for ever,
-// 0 unused).
+// 0 unused). Without ForceGuard it makes a guarded hit a plain hit.
 type HitOverride struct {
-	Attr      int32
-	StateNo   int
-	Time      int
-	KeepState bool
+	Attr       int32
+	StateNo    int
+	Time       int
+	KeepState  bool
+	ForceGuard bool
 }
 
 // HelperBind is a BindToParent or BindToRoot holding a helper on its parent

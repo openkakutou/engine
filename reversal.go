@@ -58,7 +58,7 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 		if def, ok := programs[reverser].stateHeader(params.P2StateNo); ok {
 			c := &att.Context
 			c.PrevStateNo, c.StateNo = c.StateNo, params.P2StateNo
-			c.InOpponentStates = true
+			c.InOpponentStates, c.StateOwner = true, reverser
 			c.Ctrl = false
 			if _, err := enterState(c, def); err != nil {
 				return err

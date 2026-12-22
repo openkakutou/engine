@@ -25,7 +25,7 @@ func runOps(t *testing.T, attacker, defender *evaluator.Context, ctrls ...cns.Co
 			t.Fatal(err)
 		}
 	}
-	if err := applyTargetOps(attacker, defender, FighterProgram{}); err != nil {
+	if err := applyTargetOps(attacker, defender, FighterProgram{}, 0); err != nil {
 		t.Fatal(err)
 	}
 }

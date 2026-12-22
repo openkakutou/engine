@@ -90,12 +90,12 @@ func TestCompare_PrintsBothFiguresAndWritesTheBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "234 of 1015") || !strings.Contains(out, "234 of 1015 matching") {
-		t.Errorf("report = %q, want 234 identical and 234 matching of 1015", out)
+	if !strings.Contains(out, "1015 frames identical") {
+		t.Errorf("report = %q, want all 1015 frames identical", out)
 	}
 	got, ok, err := differential.ReadBaseline(dir)
-	if err != nil || !ok || got != (differential.Baseline{IdenticalFrames: 234, MatchingFrames: 234}) {
-		t.Errorf("baseline = %+v, %v, %v, want 234 and 234", got, ok, err)
+	if err != nil || !ok || got != (differential.Baseline{IdenticalFrames: 1015, MatchingFrames: 1015}) {
+		t.Errorf("baseline = %+v, %v, %v, want 1015 and 1015", got, ok, err)
 	}
 }
 
@@ -111,7 +111,7 @@ func TestCompare_WithoutUpdateLeavesTheBaselineAlone(t *testing.T) {
 
 func TestCompare_RefusesToLowerABaselineUnlessAllowed(t *testing.T) {
 	dir := copyMatch(t, "kfm-mirror")
-	high := differential.Baseline{IdenticalFrames: 234, MatchingFrames: 900}
+	high := differential.Baseline{IdenticalFrames: 1015, MatchingFrames: 2000}
 	if err := differential.WriteBaseline(dir, high); err != nil {
 		t.Fatal(err)
 	}
@@ -125,8 +125,8 @@ func TestCompare_RefusesToLowerABaselineUnlessAllowed(t *testing.T) {
 	if _, err := runCmd("compare", "-ref", reference, "-update-baseline", "-allow-lower", dir); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, _ := differential.ReadBaseline(dir); got.MatchingFrames != 234 {
-		t.Errorf("baseline = %+v, want matching 234 after -allow-lower", got)
+	if got, _, _ := differential.ReadBaseline(dir); got.MatchingFrames != 1015 {
+		t.Errorf("baseline = %+v, want matching 1015 after -allow-lower", got)
 	}
 }
 

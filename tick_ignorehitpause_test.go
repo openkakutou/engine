@@ -10,22 +10,16 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 )
 
-type freezeKind int
-
-const (
-	attackerPause freezeKind = iota
-	defenderShake
-)
-
 func always(c cns.Controller) cns.Controller {
 	c.Triggers = []string{"1"}
 	return c
 }
 
 // tickFrozenP1 runs one Tick with P1 in state 0 (plus extra states), frozen
-// for 3 ticks as an attacker in hit pause or as a defender in shake, with
-// var(0) preset to 1. P2 is idle and far away.
-func tickFrozenP1(t *testing.T, kind freezeKind, states map[int]cns.StateDef) TickResult {
+// for 3 ticks as an attacker in hit pause, with var(0) preset to 1. P2 is idle
+// and far away. A defender's shake freezes nothing (hitPause() is hitPauseTime
+// only, char.go:9510), so it has no counterpart here.
+func tickFrozenP1(t *testing.T, states map[int]cns.StateDef) TickResult {
 	t.Helper()
 	p1 := match.FighterState{Side: match.SideP1, Health: 1000}
 	p2 := match.FighterState{Side: match.SideP2, Position: match.Position{X: 900}, Health: 1000}
@@ -40,11 +34,7 @@ func tickFrozenP1(t *testing.T, kind freezeKind, states map[int]cns.StateDef) Ti
 	rt1.Context.Vars[0] = 1
 	rt1.Context.Time = 5
 	rt1.Context.AnimElapsed = 7
-	if kind == attackerPause {
-		rt1.HitPause = 3
-	} else {
-		rt1.Context.GetHit.HitShakeTime = 3
-	}
+	rt1.HitPause = 3
 	state, err := match.NewMatchState(1, 1000, p1, p2)
 	if err != nil {
 		t.Fatalf("NewMatchState: %v", err)
@@ -66,39 +56,29 @@ func state0(controllers ...cns.Controller) map[int]cns.StateDef {
 	return map[int]cns.StateDef{0: {Number: 0, Type: cns.StateTypeStanding, Ctrl: true, Controllers: controllers}}
 }
 
-var freezeKinds = map[string]freezeKind{"attacker hit pause": attackerPause, "defender shake": defenderShake}
-
 func TestTick_IgnoreHitPauseController_RunsWhileFrozen(t *testing.T) {
-	for name, kind := range freezeKinds {
-		t.Run(name, func(t *testing.T) {
-			states := state0(
-				withFlag(ctrl("VarSet", "v", "1", "value", "42"), "1"),
-				withFlag(ctrl("VelSet", "x", "3"), "1"),
-			)
-			result := tickFrozenP1(t, kind, states)
-			rt := result.Fighters[match.SideP1]
-			if rt.Context.Vars[1] != 42 {
-				t.Errorf("var(1) = %d, want 42 (VarSet with ignorehitpause = 1 must run)", rt.Context.Vars[1])
-			}
-			if got := result.State.Fighters[match.SideP1].Velocity.X; got != 3 {
-				t.Errorf("Velocity.X = %v, want 3 (VelSet with ignorehitpause = 1 must run)", got)
-			}
-		})
+	states := state0(
+		withFlag(ctrl("VarSet", "v", "1", "value", "42"), "1"),
+		withFlag(ctrl("VelSet", "x", "3"), "1"),
+	)
+	result := tickFrozenP1(t, states)
+	rt := result.Fighters[match.SideP1]
+	if rt.Context.Vars[1] != 42 {
+		t.Errorf("var(1) = %d, want 42 (VarSet with ignorehitpause = 1 must run)", rt.Context.Vars[1])
+	}
+	if got := result.State.Fighters[match.SideP1].Velocity.X; got != 3 {
+		t.Errorf("Velocity.X = %v, want 3 (VelSet with ignorehitpause = 1 must run)", got)
 	}
 }
 
 func TestTick_ControllerWithoutIgnoreHitPause_StaysSkippedWhileFrozen(t *testing.T) {
-	for name, kind := range freezeKinds {
-		t.Run(name, func(t *testing.T) {
-			states := state0(
-				always(ctrl("VarSet", "v", "1", "value", "42")),
-				withFlag(ctrl("VarSet", "v", "2", "value", "43"), "0"),
-			)
-			rt := tickFrozenP1(t, kind, states).Fighters[match.SideP1]
-			if rt.Context.Vars[1] != 0 || rt.Context.Vars[2] != 0 {
-				t.Errorf("var(1), var(2) = %d, %d, want 0, 0 (flag absent or 0 stays skipped)", rt.Context.Vars[1], rt.Context.Vars[2])
-			}
-		})
+	states := state0(
+		always(ctrl("VarSet", "v", "1", "value", "42")),
+		withFlag(ctrl("VarSet", "v", "2", "value", "43"), "0"),
+	)
+	rt := tickFrozenP1(t, states).Fighters[match.SideP1]
+	if rt.Context.Vars[1] != 0 || rt.Context.Vars[2] != 0 {
+		t.Errorf("var(1), var(2) = %d, %d, want 0, 0 (flag absent or 0 stays skipped)", rt.Context.Vars[1], rt.Context.Vars[2])
 	}
 }
 
@@ -107,7 +87,7 @@ func TestTick_UnflaggedControllerAfterAFlaggedOne_StaysSkippedWhileFrozen(t *tes
 		withFlag(ctrl("VarSet", "v", "1", "value", "1"), "1"),
 		always(ctrl("VarSet", "v", "2", "value", "2")),
 	)
-	rt := tickFrozenP1(t, attackerPause, states).Fighters[match.SideP1]
+	rt := tickFrozenP1(t, states).Fighters[match.SideP1]
 	if rt.Context.Vars[1] != 1 || rt.Context.Vars[2] != 0 {
 		t.Errorf("var(1), var(2) = %d, %d, want 1, 0", rt.Context.Vars[1], rt.Context.Vars[2])
 	}
@@ -124,37 +104,29 @@ func TestTick_IgnoreHitPauseIsReadAsALeadingInteger(t *testing.T) {
 		withFlag(ctrl("VarSet", "v", "3", "value", "30"), ""),
 		withFlag(ctrl("VarSet", "v", "4", "value", "40"), "nosuchtrigger +"),
 	)
-	rt := tickFrozenP1(t, attackerPause, states).Fighters[match.SideP1]
+	rt := tickFrozenP1(t, states).Fighters[match.SideP1]
 	if got := rt.Context.Vars; got[1] != 0 || got[2] != 20 || got[3] != 0 || got[4] != 0 {
 		t.Errorf("var(1..4) = %d %d %d %d, want 0 20 0 0", got[1], got[2], got[3], got[4])
 	}
 }
 
 func TestTick_IgnoreHitPauseControllerWithFalseTrigger_DoesNotRunWhileFrozen(t *testing.T) {
-	for name, kind := range freezeKinds {
-		t.Run(name, func(t *testing.T) {
-			c := ctrl("VarSet", "v", "1", "value", "42")
-			c.Parameters["ignorehitpause"] = "1"
-			c.Triggers = []string{"0"}
-			rt := tickFrozenP1(t, kind, state0(c)).Fighters[match.SideP1]
-			if rt.Context.Vars[1] != 0 {
-				t.Errorf("var(1) = %d, want 0 (flagged controller whose trigger is false must not run)", rt.Context.Vars[1])
-			}
-		})
+	c := ctrl("VarSet", "v", "1", "value", "42")
+	c.Parameters["ignorehitpause"] = "1"
+	c.Triggers = []string{"0"}
+	rt := tickFrozenP1(t, state0(c)).Fighters[match.SideP1]
+	if rt.Context.Vars[1] != 0 {
+		t.Errorf("var(1) = %d, want 0 (flagged controller whose trigger is false must not run)", rt.Context.Vars[1])
 	}
 }
 
 func TestTick_SkippedControllerWithInvalidTrigger_DoesNotFailFrozenTick(t *testing.T) {
-	for name, kind := range freezeKinds {
-		t.Run(name, func(t *testing.T) {
-			c := ctrl("VarSet", "v", "1", "value", "42")
-			c.Triggers = []string{"nosuchtrigger +"}
-			// tickFrozenP1 fails the test if Tick returns an error.
-			rt := tickFrozenP1(t, kind, state0(c)).Fighters[match.SideP1]
-			if rt.Context.Vars[1] != 0 {
-				t.Errorf("var(1) = %d, want 0", rt.Context.Vars[1])
-			}
-		})
+	c := ctrl("VarSet", "v", "1", "value", "42")
+	c.Triggers = []string{"nosuchtrigger +"}
+	// tickFrozenP1 fails the test if Tick returns an error.
+	rt := tickFrozenP1(t, state0(c)).Fighters[match.SideP1]
+	if rt.Context.Vars[1] != 0 {
+		t.Errorf("var(1) = %d, want 0", rt.Context.Vars[1])
 	}
 }
 
@@ -198,7 +170,7 @@ func TestTick_FlaggedChangeStateInStateMinusOneWhileFrozen_EntersNewStateAndRuns
 		withFlag(ctrl("VarSet", "v", "1", "value", "9"), "1"),
 		always(ctrl("VarSet", "v", "2", "value", "8")),
 	}}
-	ctx := tickFrozenP1(t, attackerPause, states).Fighters[match.SideP1].Context
+	ctx := tickFrozenP1(t, states).Fighters[match.SideP1].Context
 	// Ikemen GO changes the state number during the pause (stateChange1) but
 	// defers the entry -- the StateDef's anim among it -- until the pause
 	// ends (stateChange2, char.go:6943-6944).
@@ -216,7 +188,7 @@ func TestTick_NegativeStateControllerWithIgnoreHitPause_RunsWhileFrozen(t *testi
 		withFlag(ctrl("VarSet", "v", "1", "value", "5"), "1"),
 		always(ctrl("VarSet", "v", "2", "value", "6")),
 	}}
-	rt := tickFrozenP1(t, attackerPause, states).Fighters[match.SideP1]
+	rt := tickFrozenP1(t, states).Fighters[match.SideP1]
 	if rt.Context.Vars[1] != 5 || rt.Context.Vars[2] != 0 {
 		t.Errorf("var(1), var(2) = %d, %d, want 5, 0", rt.Context.Vars[1], rt.Context.Vars[2])
 	}
@@ -225,7 +197,7 @@ func TestTick_NegativeStateControllerWithIgnoreHitPause_RunsWhileFrozen(t *testi
 func TestTick_ChangeStateWithIgnoreHitPause_ChangesStateWhileFrozen(t *testing.T) {
 	states := state0(withFlag(ctrl("ChangeState", "value", "300"), "1"))
 	states[300] = cns.StateDef{Number: 300, Type: cns.StateTypeStanding, Anim: 300}
-	result := tickFrozenP1(t, defenderShake, states)
+	result := tickFrozenP1(t, states)
 	ctx := result.Fighters[match.SideP1].Context
 	if ctx.StateNo != 300 || ctx.Anim != 0 || ctx.Time != 0 || !ctx.StateEntryPending {
 		t.Errorf("StateNo, Anim, Time, pending = %d, %d, %d, %v, want 300, 0 (entry deferred, char.go:6943-6944), 0, true", ctx.StateNo, ctx.Anim, ctx.Time, ctx.StateEntryPending)
@@ -237,7 +209,7 @@ func TestTick_ChangeStateWithIgnoreHitPause_ChangesStateWhileFrozen(t *testing.T
 
 func TestTick_IgnoreHitPausePlaySnd_IsReturnedWhileFrozen(t *testing.T) {
 	states := state0(withFlag(ctrl("PlaySnd", "value", "2, 4"), "1"))
-	result := tickFrozenP1(t, attackerPause, states)
+	result := tickFrozenP1(t, states)
 	want := []evaluator.SoundEvent{{Group: 2, Sample: 4, Channel: -1}}
 	if !reflect.DeepEqual(result.Sounds[match.SideP1], want) {
 		t.Errorf("Sounds = %v, want %v", result.Sounds[match.SideP1], want)
@@ -246,7 +218,7 @@ func TestTick_IgnoreHitPausePlaySnd_IsReturnedWhileFrozen(t *testing.T) {
 
 func TestTick_FrozenTickWithIgnoreHitPauseController_HoldsTimeAndCountsDown(t *testing.T) {
 	states := state0(withFlag(ctrl("VarSet", "v", "1", "value", "1"), "1"))
-	result := tickFrozenP1(t, attackerPause, states)
+	result := tickFrozenP1(t, states)
 	rt := result.Fighters[match.SideP1]
 	if rt.Context.Time != 5 || rt.Context.AnimElapsed != 7 {
 		t.Errorf("Time, AnimTime = %d, %d, want 5, 7 (held)", rt.Context.Time, rt.Context.AnimElapsed)
@@ -262,7 +234,7 @@ func TestTick_FrozenTickWithIgnoreHitPauseController_ReportsUnsupportedAndAddsNo
 		withFlag(ctrl("NoSuchController"), "1"),
 		always(ctrl("AnotherUnknown")),
 	)
-	result := tickFrozenP1(t, attackerPause, states)
+	result := tickFrozenP1(t, states)
 	if want := []string{"nosuchcontroller"}; !reflect.DeepEqual(result.Unsupported[match.SideP1], want) {
 		t.Errorf("Unsupported = %v, want %v (only the flagged controller ran)", result.Unsupported[match.SideP1], want)
 	}

@@ -146,13 +146,10 @@ conversion to Ikemen GO's conventions.
 - One-on-one: the screen edges are not modelled, the stage bounds stand in for
   them; team matches use fixed edges at 145 either side (see Team matches and
   item 094).
-- Known mismatches of the round intro and the fight start, shared by the one-on-one and the
-  team matches: backlog item 092.
-- Known mismatches shared by the one-on-one and the team matches, past the intro (backlog
-  item 093): the walk animation element one tick ahead after a state entry, a hit landing one
-  tick before Ikemen GO's, the get-hit animation and the power a hit gives not set (`an`, `pow`),
-  guards starting a tick late, and a crouch punch (`D a` in one tick) that Ikemen GO does not
-  make.
+- The character dialogue, backlog item 097: kfm_zss's `dialogue` controller holds the round
+  call, which the engine does not model, so the kfm_zss mirror, kfm-simul and kfm_zss-tag stay
+  at 207 identical frames. Holding the round call 175 ticks longer, the kfm_zss mirror is
+  identical on all its 1015 frames.
 - The camera, backlog item 094: the engine has none, so a team match's positions of the fighters
   waiting outside, entering and leaving in Tag differ from Ikemen GO's by the camera's offset.
 - Not compared yet: anything else than the fields of `differential.Fighter`
@@ -167,9 +164,11 @@ fighters, as Ikemen GO does (`stepRoundState`, `system.go:2862`, before
 the flags the fighters asserted the tick before (`intro`, `roundnotover`). The
 clock holds the intro at ctrl.time for `callfight.time` ticks while the round
 call plays (`FightScreenRound.act`, `fightscreen.go:3563-3640`): the kfm mirror
-starts its fight at tick 208. The trace's animation element is read before the
-tick's animation step (`dumpedAnimElem`), which is why a one-tick shift
-appeared once the clock ran first. Known gap: the kfm_zss mirror's fight starts
+starts its fight at tick 208. The trace's animation element is Ikemen GO's Lua
+`animElemNo(0)`, which is the trigger `AnimElemNo(-1)` (`script.go:8059-8060`):
+the element of the tick before, so the first tick of an element reads the
+element before it and the first tick of the loop reads the last one
+(`anim.go:636-651`); `dumpedAnimElem` reads exactly that. Known gap: the kfm_zss mirror's fight starts
 at tick 383 in the trace, held by kfm_zss's `dialogue` controller
 (`kfm.zss:175-190`, `motif.di.active`, `fightscreen.go:3625`), which the engine
 does not model.

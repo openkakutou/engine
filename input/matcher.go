@@ -179,7 +179,11 @@ func Step(state State, tick int, facing match.Facing, in TickInput, cmds cmd.Com
 			a.cmd = i
 			next.attempts = append(next.attempts, a)
 		}
-		if p.matchedTick >= 0 && tick-p.matchedTick <= bufferWindow {
+		// Active while the buffer time left is above 0: it is set on the
+		// completing tick and one is taken off before each later match
+		// (input.go:2557-2559, 2707, 3070); buffer.time is at least 1
+		// (compiler.go:8745-8746).
+		if p.matchedTick >= 0 && tick-p.matchedTick < max(bufferWindow, 1) {
 			active[c.Name] = true
 		}
 	}

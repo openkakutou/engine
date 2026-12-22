@@ -33,8 +33,9 @@ func TestTick_P1StateNoIsEnteredOnceTheHitPauseIsOver(t *testing.T) {
 	state, progs, rts := projMatch(t, p1StateNoHitter(), 5)
 	_, all := runProj(t, state, progs, rts, 6)
 	hit := all[0].Fighters[match.SideP1].Context
-	if all[0].State.Fighters[match.SideP2].Health != 990 {
-		t.Fatalf("defender life = %d, want 990 (the hit lands on tick 1)", all[0].State.Fighters[match.SideP2].Health)
+	// The hit lands on tick 1, its damage is taken on tick 2 (char.go:12612-12617).
+	if all[0].State.Fighters[match.SideP2].Health != 1000 || all[1].State.Fighters[match.SideP2].Health != 990 {
+		t.Fatalf("defender life = %d then %d, want 1000 then 990 (the hit lands on tick 1)", all[0].State.Fighters[match.SideP2].Health, all[1].State.Fighters[match.SideP2].Health)
 	}
 	if hit.StateNo != 300 || hit.Ctrl || hit.Anim != 0 || hit.HitCount != 1 {
 		t.Errorf("hit tick: state %d ctrl %v anim %d hit count %d; want 300, false, 0 (not entered yet), 1", hit.StateNo, hit.Ctrl, hit.Anim, hit.HitCount)

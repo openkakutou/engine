@@ -28,11 +28,19 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 	if pausedFor(state, runtime.SuperMoveTime, runtime.PauseMoveTime) {
 		runtime.Context.FighterState = fighter
 		runtime.Context.Events = nil
+		// The guard flag is computed again from the keys, a guard state
+		// forcing it only while the fighter acts (char.go:12535-12543,
+		// 12895-12897).
+		runtime.Context.Guarding = canGuardNow(&runtime.Context, in.Directions(fighter.Facing))
+		takeHitPower(&runtime.Context)
 		runtime.Unsupported, runtime.SkippedCalls = runtime.Unsupported[:0], runtime.SkippedCalls[:0]
 		frame := currentFrame(findAnimation(progs.anims(&runtime.Context), runtime.Context.Anim), runtime.Context.AnimElapsed)
 		return fighterTickOutput{Runtime: runtime, Frame: frame, Frozen: true}, nil
 	}
 	out, err := tickFighter(progs, runtime, fighter, opponent, in, tick, bounds, screen, round, seed)
+	takeHitDamage(&out.Runtime.Context)
+	takeHitPower(&out.Runtime.Context)
+	endPauseMoveTime(state, &out.Runtime)
 	switch {
 	case state.SuperTime > 0 && out.Runtime.SuperMoveTime > 0:
 		out.Runtime.SuperMoveTime--
@@ -40,6 +48,38 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 		out.Runtime.PauseMoveTime--
 	}
 	return out, err
+}
+
+// endPauseMoveTime cancels the move times of an acting fighter in move type H
+// once no pause runs (char.go:12945-12948), so that those a hit gave it in a
+// pause (holdsPauseMoveTime) do not outlive the pause.
+func endPauseMoveTime(state *match.TeamState, rt *FighterRuntime) {
+	if rt.Context.MoveType == 'H' && state.SuperTime <= 0 && state.PauseTime <= 0 {
+		rt.SuperMoveTime, rt.PauseMoveTime = 0, 0
+	}
+}
+
+// takeHitDamage takes the damage of the hits of the last tick off the
+// fighter's life, at the end of its action, when it is in a hit state
+// (ghv.damage, char.go:12612-12617). A pause leaves it for later: the line
+// is inside the unpaused part of the action.
+func takeHitDamage(ctx *evaluator.Context) {
+	if ctx.MoveType == 'H' {
+		ctx.Health = max(ctx.Health-ctx.PendingHitDamage, 0)
+	}
+	ctx.PendingHitDamage = 0
+}
+
+// takeHitPower adds the power the hits of the last tick gave the fighter, as
+// their striker or their target, at the end of its action, even during a
+// pause (ghv.power and mhv.power, char.go:12720-12727), within 0 and its
+// power max (setPower, char.go:9019-9030).
+func takeHitPower(ctx *evaluator.Context) {
+	if ctx.PendingHitPower == 0 {
+		return
+	}
+	ctx.Power = min(max(ctx.Power+ctx.PendingHitPower, 0), ctx.PowerMax())
+	ctx.PendingHitPower = 0
 }
 
 // unhittableAttr is every attack: a SuperPause's unhittable fighter is hit

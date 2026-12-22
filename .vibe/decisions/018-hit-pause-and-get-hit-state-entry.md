@@ -1,6 +1,6 @@
 ---
 date: 2026-11-17
-status: accepted
+status: superseded by 039
 ---
 # Hit pause and get-hit state entry: same tick, no controllers while frozen, defaults on non-literals
 

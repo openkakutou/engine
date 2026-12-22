@@ -34,6 +34,7 @@ import (
 
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 )
 
 // Controller type names this package recognizes, declared once here rather
@@ -524,6 +525,52 @@ func ApplyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(in
 	return ctx.Destroyed && !wasDestroyed, nil
 }
 
+// TurnOnChange turns a MUGEN character toward an opponent behind it as it
+// changes state with control, standing or crouching, while the round state is
+// 2 or less (changeStateEx, char.go:6966-6974); not one with an ikemenversion,
+// whose states' version counts when it runs another's.
+// shortcut: the opponent's noturntarget and the stage's autoturn switch are not
+// read, as in the engine's own autoTurn.
+func TurnOnChange(ctx *evaluator.Context) {
+	ikemenStates := ctx.IkemenChar
+	if ctx.InOpponentStates {
+		ikemenStates = ctx.P2.IkemenChar
+	}
+	grounded := ctx.StateType == 'S' || ctx.StateType == 'C'
+	if ikemenStates || ctx.IsHelper || !ctx.Ctrl || !grounded || ctx.RoundState > 2 || !ctx.P2.Valid {
+		return
+	}
+	if ctx.Asserted.Has("nofacep2") || ctx.Asserted.Has("noautoturn") {
+		return
+	}
+	TurnToP2(ctx)
+}
+
+// TurnToP2 turns the fighter toward an opponent behind it, showing the turn
+// animation (5 standing, 6 crouching) when it has it (autoTurn,
+// char.go:6731-6745).
+func TurnToP2(ctx *evaluator.Context) {
+	behind := ctx.P2.Position.X < ctx.Position.X
+	if ctx.Facing == match.FacingLeft {
+		behind = ctx.P2.Position.X > ctx.Position.X
+	}
+	if !behind {
+		return
+	}
+	turnAnim := -1
+	switch ctx.StateType {
+	case 'S':
+		turnAnim = 5
+	case 'C':
+		turnAnim = 6
+	}
+	if turnAnim >= 0 && ctx.Anim != turnAnim && len(ctx.Anims[turnAnim].Frames) > 0 {
+		ctx.Anim, ctx.AnimElapsed = turnAnim, 0
+		ctx.AnimElem, ctx.AnimElemTime = 0, 0
+	}
+	ctx.Facing = ctx.Facing.Opposite()
+}
+
 func applyChangeState(ctrl cns.Controller, ctx *evaluator.Context, exists func(int) bool) error {
 	// SelfState goes back to the fighter's own states and animations from a
 	// custom state (bytecode.go selfState).
@@ -551,6 +598,7 @@ func applyChangeState(ctrl cns.Controller, ctx *evaluator.Context, exists func(i
 	if !exists(target) {
 		ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("changed to invalid state %d (from state %d)", target, ctx.StateNo))
 	}
+	TurnOnChange(ctx)
 	// Ikemen GO changeStateEx (char.go:6976-6983): an "anim" other than -1
 	// restarts that animation and a non-negative "ctrl" sets the control,
 	// both before the new state's header runs.

@@ -1,6 +1,6 @@
 ---
 date: 2026-11-18
-status: accepted
+status: superseded by 039
 ---
 # ignorehitpause controllers run during hit pause; the .zss ignoreHitPause{} block is a known gap
 
