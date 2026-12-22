@@ -372,6 +372,11 @@ func refusedByIkemen(prog FighterProgram) (FighterProgram, error) {
 		states[number] = state
 	}
 	prog = prog.withStates(states, memo)
+	for _, number := range numbers {
+		if i, err := prog.compiled[number].Refusal(memo); err != nil {
+			return FighterProgram{}, fmt.Errorf("Ikemen GO refuses this character: state %d controller %d (%s): %w", number, i, states[number].Controllers[i].Type, err)
+		}
+	}
 	for _, expr := range prog.script.Expressions() {
 		if err := evaluator.IkemenRefusal(expr.Text, true); err != nil {
 			return FighterProgram{}, fmt.Errorf("Ikemen GO refuses this character: %s: expression %q: %w", expr.Block, expr.Text, err)

@@ -283,7 +283,8 @@ func transAccepted(params map[string]string, key string) bool {
 
 // UnknownTriggers lists the unknown trigger names the controller's triggers
 // and, for a controller the engine handles, every parameter that is an
-// expression (see keywordParams) mention, sorted, and whether a trigger or a
+// expression (see keywordParams, and ParameterExpressions for the controller
+// types read through the table) mention, sorted, and whether a trigger or a
 // parameter fails to parse. Names of a call are suffixed "()".
 func UnknownTriggers(ctrl cns.Controller) (unknown []string, unparsable bool) {
 	found := map[string]bool{}
@@ -309,7 +310,13 @@ func UnknownTriggers(ctrl cns.Controller) (unknown []string, unparsable bool) {
 			unparsable = true
 		}
 	}
-	if EngineHandles(ctrl.Type) && !strings.EqualFold(ctrl.Type, "Null") {
+	if exprs, moved := ParameterExpressions(ctrl); moved {
+		for _, expr := range exprs {
+			if err := collect(expr); err != nil {
+				unparsable = true
+			}
+		}
+	} else if EngineHandles(ctrl.Type) && !strings.EqualFold(ctrl.Type, "Null") {
 		for key, value := range ctrl.Parameters {
 			name := strings.ToLower(key)
 			if !readsParameter(ctrl.Type, name) {

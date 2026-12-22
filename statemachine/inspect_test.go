@@ -79,7 +79,6 @@ func TestUnknownTriggers_UnknownNameInAnyParameter_IsReported(t *testing.T) {
 	for _, c := range []struct{ typ, key string }{
 		{"ChangeState", "anim"},
 		{"ChangeState", "ctrl"},
-		{"VarSet", "fv"},
 		{"VarSet", "var(3)"},
 		{"Pause", "movetime"},
 		{"HitVelSet", "x"},
@@ -93,6 +92,20 @@ func TestUnknownTriggers_UnknownNameInAnyParameter_IsReported(t *testing.T) {
 		unknown, unparsable := UnknownTriggers(ctrl)
 		if unparsable || !reflect.DeepEqual(unknown, []string{"bogusparam"}) {
 			t.Errorf("%s %s: unknown = %v unparsable = %v, want [bogusparam] false", c.typ, c.key, unknown, unparsable)
+		}
+	}
+}
+
+// A controller type read through the parameter table reports the expressions
+// Ikemen GO compiles: "fv" is read with its "value" (varSetOlderSub), not on
+// its own.
+func TestUnknownTriggers_VarSetOldForm_ReadsTheIndexAndTheValue(t *testing.T) {
+	for _, key := range []string{"fv", "value"} {
+		params := map[string]string{"fv": "1", "value": "1"}
+		params[key] = "1 + bogusParam"
+		unknown, unparsable := UnknownTriggers(cns.Controller{Type: "VarSet", Triggers: []string{"1"}, Parameters: params})
+		if unparsable || !reflect.DeepEqual(unknown, []string{"bogusparam"}) {
+			t.Errorf("VarSet %s: unknown = %v unparsable = %v, want [bogusparam] false", key, unknown, unparsable)
 		}
 	}
 }

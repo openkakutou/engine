@@ -6,7 +6,7 @@ import (
 )
 
 func init() {
-	RegisterController("VarRandom", applyVarRandom)
+	registerResolved("VarRandom", applyVarRandom)
 	RegisterController("PowerSet", applyPowerSet)
 	RegisterController("AttackMulSet", applyAttackMulSet)
 	RegisterController("MoveHitReset", applyMoveHitReset)
@@ -18,25 +18,23 @@ func init() {
 
 // applyVarRandom is varRandom.Run (bytecode.go): var(v) gets a random
 // integer of range (0 to 1000; one value is 0 to it).
-func applyVarRandom(ctrl cns.Controller, ctx *evaluator.Context) error {
-	v, _, err := evalOptional(ctrl, "v", ctx)
+func applyVarRandom(c *ResolvedController, ctx *evaluator.Context) error {
+	v, _, err := c.evalParam(varRandomV, ctx)
 	if err != nil {
 		return err
 	}
 	lo, hi := int32(0), int32(1000)
-	if raw, ok := ctrl.Parameters["range"]; ok {
-		var bounds []int32
-		for _, part := range evaluator.SplitList(raw) {
-			if part == "" || len(bounds) == 2 {
-				break
-			}
-			b, err := evalPart(ctrl, "range", part, ctx)
+	rng := c.param(varRandomRange)
+	if rng.present {
+		var bounds [2]int32
+		for i := 0; i < rng.n; i++ {
+			b, err := c.evalPart(rng, i, ctx)
 			if err != nil {
 				return err
 			}
-			bounds = append(bounds, int32(b.Int()))
+			bounds[i] = int32(b.Int())
 		}
-		switch len(bounds) {
+		switch rng.n {
 		case 1:
 			hi = bounds[0]
 		case 2:

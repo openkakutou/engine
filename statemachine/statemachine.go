@@ -264,11 +264,11 @@ type ControllerHandler func(ctrl cns.Controller, ctx *evaluator.Context) error
 var controllerHandlers = map[string]ControllerHandler{}
 
 func init() {
-	RegisterController(ControllerTypeVarSet, applyVarSet)
-	RegisterController("VarAdd", applyVarAdd)
-	RegisterController("ParentVarSet", applyParentVarAssign("ParentVarSet", false))
-	RegisterController("ParentVarAdd", applyParentVarAssign("ParentVarAdd", true))
-	RegisterController("VarRangeSet", applyVarRangeSet)
+	registerResolved(ControllerTypeVarSet, applyVarSet)
+	registerResolved("VarAdd", applyVarAdd)
+	registerResolved("ParentVarSet", applyParentVarAssign("ParentVarSet", false))
+	registerResolved("ParentVarAdd", applyParentVarAssign("ParentVarAdd", true))
+	registerResolved("VarRangeSet", applyVarRangeSet)
 	RegisterController(ControllerTypePowerAdd, applyPowerAdd)
 	RegisterController(ControllerTypePlaySnd, applyPlaySnd)
 	RegisterController("MapSet", func(ctrl cns.Controller, ctx *evaluator.Context) error {
@@ -628,8 +628,8 @@ func parseVarSetKey(key string) (prefix, index string, ok bool) {
 // A negative or too-large index is an error (Ikemen GO only warns on a
 // negative one, char.go:8295-8365).
 // shortcut: a .zss VarSet naming two variables is not refused.
-func applyVarSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	return applyVarAssign(ctrl, ctx, "VarSet", false)
+func applyVarSet(c *ResolvedController, ctx *evaluator.Context) error {
+	return applyVarAssign(c, ctx, "VarSet", false)
 }
 
 // oldVarSetForm is the v / fv / sysv / sysfv form, read only with a value
@@ -676,12 +676,12 @@ func newVarSetForm(ctrl cns.Controller) (varSetForm, bool) {
 // applyVarAdd is VarAdd: VarSet's forms, the value added to the variable
 // (compiler_functions.go:2889-2898, varSetSub with add). An int variable
 // adds the value truncated to an int first, as Ikemen GO compiles it.
-func applyVarAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
-	return applyVarAssign(ctrl, ctx, "VarAdd", true)
+func applyVarAdd(c *ResolvedController, ctx *evaluator.Context) error {
+	return applyVarAssign(c, ctx, "VarAdd", true)
 }
 
-func applyVarAssign(ctrl cns.Controller, ctx *evaluator.Context, name string, add bool) error {
-	op, ok, err := evalVarAssign(ctrl, ctx, name, add)
+func applyVarAssign(c *ResolvedController, ctx *evaluator.Context, name string, add bool) error {
+	op, ok, err := evalVarAssign(c, ctx, name, add)
 	if err != nil || !ok {
 		return err
 	}
@@ -695,12 +695,12 @@ func applyVarAssign(ctrl cns.Controller, ctx *evaluator.Context, name string, ad
 // VarSet's forms redirected to the parent): a helper's write to its
 // parent's variable, evaluated in the helper and applied by the engine to
 // the parent. A player has no parent: Ikemen GO warns and does nothing.
-func applyParentVarAssign(name string, add bool) ControllerHandler {
-	return func(ctrl cns.Controller, ctx *evaluator.Context) error {
+func applyParentVarAssign(name string, add bool) ResolvedHandler {
+	return func(c *ResolvedController, ctx *evaluator.Context) error {
 		if !ctx.IsHelper {
 			return nil
 		}
-		op, ok, err := evalVarAssign(ctrl, ctx, name, add)
+		op, ok, err := evalVarAssign(c, ctx, name, add)
 		if err != nil || !ok {
 			return err
 		}
@@ -711,35 +711,30 @@ func applyParentVarAssign(name string, add bool) ControllerHandler {
 
 // evalVarAssign evaluates a VarSet-family controller's variable, index and
 // value; ok is false for a value without a variable, which does nothing.
-func evalVarAssign(ctrl cns.Controller, ctx *evaluator.Context, name string, add bool) (evaluator.VarOp, bool, error) {
-	form, ok := oldVarSetForm(ctrl)
-	if !ok {
-		form, ok = newVarSetForm(ctrl)
-	}
-	if !ok && hasAnyKey(ctrl, "value") && !hasAnyKey(ctrl, "v", "fv", "sysv", "sysfv") {
+func evalVarAssign(c *ResolvedController, ctx *evaluator.Context, name string, add bool) (evaluator.VarOp, bool, error) {
+	assign := c.assign
+	switch assign.kind {
+	case assignValueOnly:
 		// A value with no variable: Ikemen GO warns and the controller does
 		// nothing in a CNS file (varSetOlderSub, compiler_functions.go)
 		// (Hulk: "value = var(31) = 0").
 		return evaluator.VarOp{}, false, nil
-	}
-	if !ok && hasAnyKey(ctrl, "v", "fv", "sysv", "sysfv") {
+	case assignMissingValue:
 		return evaluator.VarOp{}, false, fmt.Errorf(`%s is missing its required "value" parameter`, name)
-	}
-	if !ok {
+	case assignNothing, assignUnreadable:
 		return evaluator.VarOp{}, false, fmt.Errorf("%s needs a variable: var(N), sysvar(N), fvar(N), sysfvar(N), or v/sysv/fv/sysfv and value", name)
-	}
-	if strings.TrimSpace(form.indexRaw) == "" {
+	case assignBlankIndex:
 		return evaluator.VarOp{}, false, fmt.Errorf("%s: Missing variable index", name)
 	}
-	idxVal, err := evaluator.EvaluateMut(form.indexRaw, ctx)
+	idxVal, err := assign.index.eval(ctx)
 	if err != nil {
-		return evaluator.VarOp{}, false, fmt.Errorf("%s %s index %q: %w", name, form.prefix, form.indexRaw, err)
+		return evaluator.VarOp{}, false, fmt.Errorf("%s %s index %q: %w", name, assign.prefix, assign.indexRaw, err)
 	}
-	val, err := evaluator.EvaluateMut(form.valueRaw, ctx)
+	val, err := assign.value.eval(ctx)
 	if err != nil {
-		return evaluator.VarOp{}, false, fmt.Errorf("%s %s value %q: %w", name, form.prefix, form.valueRaw, err)
+		return evaluator.VarOp{}, false, fmt.Errorf("%s %s value %q: %w", name, assign.prefix, assign.valueRaw, err)
 	}
-	return evaluator.VarOp{Target: form.prefix, Index: idxVal.Int(), Value: val, Add: add}, true, nil
+	return evaluator.VarOp{Target: assign.prefix, Index: idxVal.Int(), Value: val, Add: add}, true, nil
 }
 
 // ApplyVarOp writes op to ctx's variable: set, or added to its current
@@ -767,26 +762,26 @@ func ApplyVarOp(ctx *evaluator.Context, op evaluator.VarOp) error {
 // first defaults to 0 and last to 59, and a range with first < 0 or first >
 // last sets nothing. Indices past the variables the fighter has are left
 // out (Ikemen GO's variables are unbounded maps).
-func applyVarRangeSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	first, _, err := evalOptional(ctrl, "first", ctx)
+func applyVarRangeSet(c *ResolvedController, ctx *evaluator.Context) error {
+	first, _, err := c.evalParam(varRangeSetFirst, ctx)
 	if err != nil {
 		return err
 	}
-	last, hasLast, err := evalOptional(ctrl, "last", ctx)
+	last, hasLast, err := c.evalParam(varRangeSetLast, ctx)
 	if err != nil {
 		return err
 	}
 	if !hasLast {
 		last = 59 // Ikemen GO's legacy default
 	}
-	value, isInt, err := evalOptional(ctrl, "value", ctx)
+	value, isInt, err := c.evalParam(varRangeSetValue, ctx)
 	if err != nil {
 		return err
 	}
 	target := "var"
 	if !isInt {
 		var isFloat bool
-		value, isFloat, err = evalOptional(ctrl, "fvalue", ctx)
+		value, isFloat, err = c.evalParam(varRangeSetFValue, ctx)
 		if err != nil {
 			return err
 		}

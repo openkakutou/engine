@@ -51,3 +51,22 @@ func TestSplitList_TrailingCommaEndsTheList(t *testing.T) {
 		}
 	}
 }
+
+// Real characters write a command name with a Shift-JIS byte that is "]" inside
+// the quotes of a Command comparison (Ken, Gouki, Yamazaki of the
+// ikemen-quick-versus collection); the brackets and commas of a string are not
+// the expression's.
+func TestSplitList_StringHoldingBracketsAndCommas_StaysOneExpression(t *testing.T) {
+	for _, raw := range []string{
+		"ifelse(Command = \"\x93]\x90g1\", 0, ifelse(Command = \"\x93]\x90g2\", 1, 2))",
+		`ifelse(Command = "a,b", 0, 1)`,
+		`ifelse(Command = "a)b", 0, 1)`,
+	} {
+		if got := SplitList(raw); len(got) != 1 || got[0] != raw {
+			t.Errorf("SplitList(%q) = %q, want the one expression", raw, got)
+		}
+	}
+	if got := SplitList(`1, "a,b"`); len(got) != 2 || got[1] != `"a,b"` {
+		t.Errorf("SplitList of a list with a string = %q, want 2 parts", got)
+	}
+}
