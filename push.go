@@ -49,6 +49,13 @@ func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.
 		return
 	}
 
+	// Both are marked as pushed even when neither moves (char.go:14673).
+	p1.Pushed, p2.Pushed = true, true
+	// The push ends by setting the fighters' interpolation to where they are
+	// (char.go:14825-14826).
+	defer func() {
+		p1.HeldPos.X, p2.HeldPos.X = p1.Position.X, p2.Position.X
+	}()
 	f1, f2 := pushFactors(p1, p2)
 	dir := pushDirection(p1, p2)
 	old1, old2 := p1.Position.X, p2.Position.X

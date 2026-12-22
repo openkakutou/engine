@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: []
 ---
 # An explod's own space
@@ -9,4 +9,7 @@ Ikemen GO places an explod in stage or screen space from its `space` parameter, 
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] `Explod` reports the space Ikemen GO would use, ModifyExplod included, and the game draws from it
+- [x] `Explod` reports the space Ikemen GO would use, ModifyExplod included, and the game draws from it
+
+## Result
+`Explod.Space` tells the space, `Explod.PlacedAt` the place for the camera after its step. The review also found the explods' facing, binding and ModifyExplod wrong; they were corrected, the doubtful points by running the Ikemen GO nightly on modified Kung Fu Men. Left: an explod on p2 is bound to nobody; a stage explod placed from an edge moves during its bind time.

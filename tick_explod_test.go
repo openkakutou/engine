@@ -5,6 +5,8 @@ import (
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -166,5 +168,358 @@ func TestTick_P2sPostypeP2ExplodSeesP1WhereItsTargetBindPutIt(t *testing.T) {
 	es := final.Explods[match.SideP2]
 	if len(es) != 1 || es[0].Position.X != 870 {
 		t.Errorf("P2's explods = %+v, want one at x 870 (P1 after the bind)", es)
+	}
+}
+
+// runProjCamera is runProj with the camera of each tick given.
+func runProjCamera(t *testing.T, state *match.MatchState, progs [2]FighterProgram, rts [2]FighterRuntime, cameras []evaluator.Camera) []TickResult {
+	t.Helper()
+	var all []TickResult
+	s := *state
+	for i, camera := range cameras {
+		res, err := Tick(s, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Camera: camera, Tick: i + 1, ComboWindow: 60})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, rts = res.State, res.Fighters
+		all = append(all, res)
+	}
+	return all
+}
+
+// char.go:1996-2003: an explod placed from a screen edge is in screen space and
+// every other in stage space, unless its space parameter says otherwise.
+func TestTick_AnExplodsSpaceIsItsParameterOrFollowsItsPostype(t *testing.T) {
+	cases := []struct {
+		params map[string]string
+		want   string
+	}{
+		{map[string]string{"postype": "p1"}, "stage"},
+		{map[string]string{"postype": "p2"}, "stage"},
+		{map[string]string{"postype": "none"}, "stage"},
+		{map[string]string{}, "stage"},
+		{map[string]string{"postype": "left"}, "screen"},
+		{map[string]string{"postype": "right"}, "screen"},
+		{map[string]string{"postype": "front"}, "screen"},
+		{map[string]string{"postype": "back"}, "screen"},
+		{map[string]string{"postype": "left", "space": "stage"}, "stage"},
+		{map[string]string{"postype": "p1", "space": "screen"}, "screen"},
+		{map[string]string{"postype": "p1", "space": "Screen"}, "screen"},
+		{map[string]string{"postype": "left", "space": "none"}, "screen"},
+	}
+	for _, c := range cases {
+		state, progs, rts := projMatch(t, explodProgram(c.params), 900)
+		_, all := runProj(t, state, progs, rts, 1)
+		es := all[0].Explods[match.SideP1]
+		if len(es) != 1 || es[0].Space != c.want {
+			t.Errorf("explod %v: %+v, want space %q", c.params, es, c.want)
+		}
+	}
+}
+
+// ModifyExplod (bytecode.go:7218-7225, 7757-7786): an Ikemen GO character's
+// space parameter sets the space; a MUGEN character's is read only along with
+// a postype, which then also takes the space back to its default: the new
+// postype's.
+func TestTick_ModifyExplodSetsTheSpaceAsIkemenGoDoes(t *testing.T) {
+	cases := []struct {
+		name   string
+		ikemen bool
+		modify map[string]string
+		want   string
+	}{
+		{"Ikemen GO, space alone", true, map[string]string{"space": "screen"}, "screen"},
+		{"Ikemen GO, a postype alone keeps the space", true, map[string]string{"postype": "left"}, "stage"},
+		{"MUGEN, space alone is locked", false, map[string]string{"space": "screen"}, "stage"},
+		{"MUGEN, space with a postype", false, map[string]string{"space": "screen", "postype": "p1"}, "screen"},
+		{"MUGEN, a postype takes the space back to its default", false, map[string]string{"postype": "left"}, "screen"},
+	}
+	for _, c := range cases {
+		c.modify["id"] = "3"
+		prog := explodProgram(map[string]string{"anim": "101", "removetime": "-1", "id": "3", "bindtime": "0"},
+			ctrlWith("ModifyExplod", "Time = 1", c.modify))
+		if c.ikemen {
+			prog.IkemenVersion = [3]uint16{1, 0, 0}
+		}
+		state, progs, rts := projMatch(t, prog, 900)
+		_, all := runProj(t, state, progs, rts, 3)
+		es := all[2].Explods[match.SideP1]
+		if len(es) != 1 || es[0].Space != c.want {
+			t.Errorf("%s: %+v, want space %q", c.name, es, c.want)
+		}
+	}
+}
+
+// char.go:1986-2003, 2252-2258 and 2423-2468: with the camera at (10, -30),
+// scale 1.25 and ground level 210 (the camera's left is 10 - 160 / 1.25 =
+// -118), an explod in stage space from the left edge stands at that left plus
+// its pos over the scale, from the right edge at the left plus its pos plus the
+// screen's 320 over the scale; one in screen space stands at the centre less
+// or plus 160 plus its pos, y counted from the screen's top: 210 less it above
+// the ground line.
+func TestTick_ExplodsFromAScreenEdgeTakeTheCamerasScaleOrTheScreenCentre(t *testing.T) {
+	zoomed := evaluator.Camera{Pos: [2]float64{10, -30}, Zoom: 1.25, GroundLevel: 210}
+	cases := []struct {
+		name         string
+		params       map[string]string
+		wantX, wantY float64
+	}{
+		{"stage left", map[string]string{"postype": "left", "space": "stage", "pos": "8, 20"}, -118 + 8/1.25, -20},
+		{"stage right", map[string]string{"postype": "right", "space": "stage", "pos": "-16, 20"}, -118 + (-16+320)/1.25, -20},
+		{"screen left", map[string]string{"postype": "left", "pos": "8, 20"}, -160 + 8, 210 - 20},
+		{"screen right", map[string]string{"postype": "right", "pos": "-16, 20"}, 160 - 16, 210 - 20},
+		{"screen none", map[string]string{"postype": "none", "space": "screen", "pos": "8, 20"}, -160 + 8, 210 - 20},
+		{"front of a fighter facing right is the right edge", map[string]string{"postype": "front", "space": "stage", "pos": "-16, 20"}, -118 + (-16+320)/1.25, -20},
+		{"back of a fighter facing right is the left edge", map[string]string{"postype": "back", "space": "stage", "pos": "8, 20"}, -118 + 8/1.25, -20},
+	}
+	for _, c := range cases {
+		state, progs, rts := projMatch(t, explodProgram(c.params), 900)
+		all := runProjCamera(t, state, progs, rts, []evaluator.Camera{zoomed})
+		es := all[0].Explods[match.SideP1]
+		if len(es) != 1 {
+			t.Fatalf("%s: explods %+v, want one", c.name, es)
+		}
+		if got := es[0].Position; !approx(got.X, c.wantX) || !approx(got.Y, c.wantY) {
+			t.Errorf("%s: at %v, want %v, %v", c.name, got, c.wantX, c.wantY)
+		}
+	}
+}
+
+// char.go:2252-2258 recomputes the offset from the camera's scale on every
+// update, while the edge it started from is the camera's left when it was made:
+// the explod above, the camera then zoomed to 2, is at -118 + 8 / 2.
+func TestTick_AStageExplodFromTheLeftEdgeFollowsTheCamerasScale(t *testing.T) {
+	params := map[string]string{"postype": "left", "space": "stage", "pos": "8, 0", "anim": "101", "removetime": "-1", "bindtime": "0"}
+	state, progs, rts := projMatch(t, explodProgram(params), 900)
+	zoomed := evaluator.Camera{Pos: [2]float64{10, -30}, Zoom: 1.25, GroundLevel: 210}
+	closer := evaluator.Camera{Pos: [2]float64{50, -30}, Zoom: 2, GroundLevel: 210}
+	all := runProjCamera(t, state, progs, rts, []evaluator.Camera{zoomed, closer})
+	if x := all[0].Explods[match.SideP1][0].Position.X; !approx(x, -118+8/1.25) {
+		t.Fatalf("tick 1: x = %v, want %v", x, -118+8/1.25)
+	}
+	if x := all[1].Explods[match.SideP1][0].Position.X; !approx(x, -118+8/2.0) {
+		t.Errorf("tick 2: x = %v, want %v (the camera's left of tick 1, the pos over the new scale)", x, -118+8/2.0)
+	}
+}
+
+// runProjWith is runProjCamera that lets the test change the match state
+// before each tick (a tick numbered from 1).
+func runProjWith(t *testing.T, state *match.MatchState, progs [2]FighterProgram, rts [2]FighterRuntime, cameras []evaluator.Camera, before func(tick int, s *match.MatchState, rts *[2]FighterRuntime)) []TickResult {
+	t.Helper()
+	var all []TickResult
+	s := *state
+	for i, camera := range cameras {
+		if before != nil {
+			before(i+1, &s, &rts)
+		}
+		res, err := Tick(s, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Camera: camera, Tick: i + 1, ComboWindow: 60})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, rts = res.State, res.Fighters
+		all = append(all, res)
+	}
+	return all
+}
+
+var oneTick = []evaluator.Camera{{}}
+
+// char.go:1963-1965, 2181-2186: a bound explod is put where its owner is
+// followed (interPos) plus its pos, whose x took the owner's facing once, when
+// the explod was made: the owner turning does not send it to the other side.
+func TestTick_ABoundExplodFollowsItsOwnerWithoutTurningItsPosWhenTheOwnerTurns(t *testing.T) {
+	prog := explodProgram(map[string]string{"pos": "20, 0", "anim": "101", "bindtime": "-1", "removetime": "-1"})
+	state, progs, rts := projMatch(t, prog, 900)
+	// P2 steps to the other side of P1 before tick 2: P1 turns around.
+	jump := func(tick int, s *match.MatchState, rts *[2]FighterRuntime) {
+		if tick == 2 {
+			s.Fighters[match.SideP2].Position.X = -900
+			rts[match.SideP2].Context.Position.X = -900
+		}
+	}
+	all := runProjWith(t, state, progs, rts, []evaluator.Camera{{}, {}}, jump)
+	if all[0].State.Fighters[match.SideP1].Facing != match.FacingRight || all[1].State.Fighters[match.SideP1].Facing != match.FacingLeft {
+		t.Fatalf("the owner should face right in tick 1 and turn left in tick 2, got %v then %v",
+			all[0].State.Fighters[match.SideP1].Facing, all[1].State.Fighters[match.SideP1].Facing)
+	}
+	if x := all[0].Explods[match.SideP1][0].Position.X; x != 20 {
+		t.Fatalf("tick 1: x = %v, want 20", x)
+	}
+	if x := all[1].Explods[match.SideP1][0].Position.X; x != 20 {
+		t.Errorf("tick 2, the owner turned left at 0: x = %v, want 20 (the pos x took the facing at spawn)", x)
+	}
+}
+
+// char.go:2181-2186 with 13004-13016: a bound explod follows the owner's
+// interPos, which the push of the tick before holds at the start of its move.
+func TestTick_ABoundExplodFollowsItsOwnersInterPos(t *testing.T) {
+	bound := ctrlWith("Explod", "Time = 0", map[string]string{"pos": "20, 0", "anim": "101", "bindtime": "-1", "removetime": "-1"})
+	res := pushedPair(t, -4, 2, bound)
+	if got := res[1].Fighters[match.SideP1].Context.Position.X; got != -10 {
+		t.Fatalf("P1 x = %v, want -10", got)
+	}
+	if x := res[1].Explods[match.SideP1][0].Position.X; x != -6+20 {
+		t.Errorf("explod x = %v, want %v (InterPos -6 plus 20)", x, -6+20)
+	}
+}
+
+// char.go:1901, 1963, 2013, 2313, 2613: the base facing is the owner's for p1,
+// p2 and back and right for the others; the explod is drawn with the product of
+// it and its facing parameter, and moves by the base alone.
+func TestTick_AnExplodsBaseFacingMovesItAndItsFacingParameterOnlyTurnsIt(t *testing.T) {
+	prog := explodProgram(map[string]string{"facing": "-1", "vel": "5, 0", "anim": "101", "bindtime": "0", "removetime": "-1"})
+	state, progs, rts := projMatch(t, prog, -900) // P2 on the left: P1 faces left
+	all := runProjWith(t, state, progs, rts, []evaluator.Camera{{}, {}}, nil)
+	e := all[1].Explods[match.SideP1][0]
+	if e.Facing != match.FacingRight || e.Position.X != -5 {
+		t.Errorf("owner left, facing -1: drawn %v at %v, want right at -5 (moved the owner's way)", e.Facing, e.Position.X)
+	}
+	for postype, want := range map[string]match.Facing{"front": match.FacingRight, "left": match.FacingRight, "none": match.FacingRight, "back": match.FacingLeft, "p1": match.FacingLeft, "p2": match.FacingRight} {
+		state, progs, rts := projMatch(t, explodProgram(map[string]string{"postype": postype}), -900)
+		all := runProjWith(t, state, progs, rts, oneTick, nil)
+		if got := all[0].Explods[match.SideP1][0].Facing; got != want {
+			t.Errorf("postype %s, owner facing left: facing %v, want %v", postype, got, want)
+		}
+	}
+}
+
+// bytecode.go:7226-7241: ModifyExplod assigns the facing parameter's sign,
+// where a toggle would flip it back; a MUGEN character cannot turn an explod
+// that already faces left.
+func TestTick_ModifyExplodAssignsTheFacingAsIkemenGoDoes(t *testing.T) {
+	cases := []struct {
+		name   string
+		ikemen bool
+		create string
+		modify map[string]string
+		want   match.Facing
+	}{
+		{"Ikemen GO, left again stays left", true, "-1", map[string]string{"facing": "-1"}, match.FacingLeft},
+		{"Ikemen GO, right turns a left one", true, "-1", map[string]string{"facing": "1"}, match.FacingRight},
+		{"MUGEN, a left one cannot be turned", false, "-1", map[string]string{"facing": "1", "postype": "p1"}, match.FacingLeft},
+		{"MUGEN, a right one can be turned", false, "1", map[string]string{"facing": "-1", "postype": "p1"}, match.FacingLeft},
+	}
+	for _, c := range cases {
+		c.modify["id"] = "3"
+		prog := explodProgram(map[string]string{"anim": "101", "removetime": "-1", "id": "3", "bindtime": "0", "facing": c.create},
+			ctrlWith("ModifyExplod", "Time = 1", c.modify))
+		if c.ikemen {
+			prog.IkemenVersion = [3]uint16{1, 0, 0}
+		}
+		state, progs, rts := projMatch(t, prog, 900)
+		_, all := runProj(t, state, progs, rts, 3)
+		if es := all[2].Explods[match.SideP1]; len(es) != 1 || es[0].Facing != c.want {
+			t.Errorf("%s: %+v, want facing %v", c.name, es, c.want)
+		}
+	}
+}
+
+// bytecode.go:7741-7782: a MUGEN character's ModifyExplod with a postype clears
+// the explod's position, velocity and acceleration and gives it a bind time,
+// then places it again from the new postype (setPos, char.go:1960): here on
+// P2, at 900 facing left, plus 5 times its facing.
+func TestTick_ModifyExplodWithAPostypePlacesTheExplodAgain(t *testing.T) {
+	prog := explodProgram(map[string]string{"pos": "10, 0", "vel": "3, 0", "anim": "101", "removetime": "-1", "id": "3", "bindtime": "0"},
+		ctrlWith("ModifyExplod", "Time = 1", map[string]string{"id": "3", "postype": "p2", "pos": "5, 0"}))
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 2)
+	e := all[1].Explods[match.SideP1][0]
+	if e.Position.X != 895 || e.Vel != [2]float64{} || e.BindTime != 1 || e.Facing != match.FacingLeft {
+		t.Errorf("explod = x %v vel %v bindtime %d facing %v, want 895, no velocity, 1, left", e.Position.X, e.Vel, e.BindTime, e.Facing)
+	}
+}
+
+// char.go:2012-2019: back becomes the right edge when its fighter faces left,
+// and then its pos x is negated.
+func TestTick_ABackExplodOfAFighterFacingLeftIsPlacedFromTheRightWithItsPosNegated(t *testing.T) {
+	zoomed := []evaluator.Camera{{Pos: [2]float64{10, -30}, Zoom: 1.25, GroundLevel: 210}}
+	cases := []struct {
+		params map[string]string
+		wantX  float64
+	}{
+		{map[string]string{"postype": "back", "space": "stage", "pos": "8, 0"}, -118 + (-8+320)/1.25},
+		{map[string]string{"postype": "back", "pos": "8, 0"}, 160 - 8},
+	}
+	for _, c := range cases {
+		state, progs, rts := projMatch(t, explodProgram(c.params), -900)
+		all := runProjWith(t, state, progs, rts, zoomed, nil)
+		if e := all[0].Explods[match.SideP1][0]; !approx(e.Position.X, c.wantX) || e.PosType != "right" {
+			t.Errorf("%v: %v at %v, want right edge at %v", c.params, e.PosType, e.Position.X, c.wantX)
+		}
+	}
+}
+
+// Ikemen GO places an explod after the camera's step of the tick
+// (system.go:2961-2977); Position uses the camera the tick began with and
+// PlacedAt the camera the caller has after its step.
+func TestTick_AnEdgeExplodCanBePlacedWithTheCameraAfterTheTicksStep(t *testing.T) {
+	params := map[string]string{"postype": "left", "space": "stage", "pos": "8, 20"}
+	state, progs, rts := projMatch(t, explodProgram(params), 900)
+	zoomed := evaluator.Camera{Pos: [2]float64{10, -30}, Zoom: 1.25, GroundLevel: 210}
+	all := runProjCamera(t, state, progs, rts, []evaluator.Camera{zoomed})
+	e := all[0].Explods[match.SideP1][0]
+	later := evaluator.Camera{Pos: [2]float64{50, -30}, Zoom: 2, GroundLevel: 210}
+	if got := e.PlacedAt(later); !approx(got.X, -118+8/2.0) || !approx(got.Y, -20) {
+		t.Errorf("PlacedAt = %v, want %v, -20", got, -118+8/2.0)
+	}
+	if !approx(e.Position.X, -118+8/1.25) {
+		t.Errorf("Position = %v, want it kept at the tick's own camera, %v", e.Position.X, -118+8/1.25)
+	}
+}
+
+// A helper held by a pause does not run, and one made this tick is read before
+// it runs: both have the tick's camera and screen edges, as the players.
+func TestTick_EveryHelperHasTheTicksCameraAndScreen(t *testing.T) {
+	state, progs, rts := projMatch(t, spawnerProgram(nil), 900)
+	first := evaluator.Camera{Pos: [2]float64{1, 0}, Zoom: 1.5, GroundLevel: 200}
+	second := evaluator.Camera{Pos: [2]float64{2, 0}, Zoom: 2, GroundLevel: 200}
+	s := *state
+	var res TickResult
+	for i, camera := range []evaluator.Camera{first, second} {
+		if i == 1 {
+			s.PauseTime = 3
+		}
+		var err error
+		res, err = Tick(s, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Screen: [2]float64{-100 - float64(i), 100}, Camera: camera, Tick: i + 1, ComboWindow: 60})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, rts = res.State, res.Fighters
+		h := res.Helpers[match.SideP1][0].Context
+		if h.Camera != camera || h.ScreenLeft != -100-float64(i) || h.ScreenRight != 100 {
+			t.Errorf("tick %d: helper camera %+v, screen %v, %v; want %+v, %v, 100", i+1, h.Camera, h.ScreenLeft, h.ScreenRight, camera, -100-float64(i))
+		}
+	}
+}
+
+// A p1 explod in screen space with a bind time counts its owner's position
+// twice (char.go:1971-1974, 2181-2186, 2268-2271): the owner's x when it was
+// made is its offset and the owner's interPos is its pos. The nightly shows it
+// (ExplodVar pos x of such an explod = 130 with its owner at 58, which stood at
+// 72 when it made it; screen_p1_bound probe, kfm_v1).
+func TestTick_ABoundScreenExplodOnP1CountsItsOwnersPositionTwice(t *testing.T) {
+	prog := explodProgram(map[string]string{"space": "screen", "pos": "5, 0", "anim": "101", "bindtime": "-1", "removetime": "-1"})
+	state, progs, rts := projMatch(t, prog, 900)
+	place := func(tick int, s *match.MatchState, rts *[2]FighterRuntime) {
+		x := map[int]float64{1: 30, 2: 50}[tick]
+		s.Fighters[match.SideP1].Position.X = x
+		rts[match.SideP1].Context.Position.X = x
+	}
+	all := runProjWith(t, state, progs, rts, []evaluator.Camera{{}, {}}, place)
+	if x := all[0].Explods[match.SideP1][0].Position.X; x != 30+30+5 {
+		t.Errorf("tick 1: x = %v, want 65 (the owner at 30, its offset, and 30 again, its pos)", x)
+	}
+	if x := all[1].Explods[match.SideP1][0].Position.X; x != 50+30+5 {
+		t.Errorf("tick 2: x = %v, want 85 (the owner now at 50, its x at the start 30, pos 5)", x)
+	}
+}
+
+// A helper is followed (and its explods bound to it) from where its own
+// movement ended, as the players are.
+func TestTick_AHelpersInterPosIsWhereItsMovementEnded(t *testing.T) {
+	state, progs, rts := projMatch(t, spawnerProgram(nil), 900)
+	_, all := runProj(t, state, progs, rts, 2)
+	if got := all[1].Helpers[match.SideP1][0].Context.InterPos.X; got != 34 {
+		t.Errorf("helper InterPos x = %v, want 34 (it moves 2 a tick from 30)", got)
 	}
 }

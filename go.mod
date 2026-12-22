@@ -4,7 +4,7 @@ go 1.26.7
 
 require (
 	github.com/openkakutou/character v0.31.0
-	github.com/openkakutou/stage v0.24.0
+	github.com/openkakutou/stage v0.27.0
 )
 
 require (

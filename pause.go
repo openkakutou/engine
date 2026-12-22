@@ -24,7 +24,7 @@ func pausedFor(state *match.TeamState, superMoveTime, pauseMoveTime int) bool {
 // tickOrFreeze is tickFighter for a fighter the pause leaves moving, its
 // move time counting down; a frozen one stays as it was, showing its current
 // frame.
-func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime FighterRuntime, fighter match.FighterState, opponent evaluator.Opponent, in input.TickInput, tick int, bounds *stage.StageBoundaries, screen [2]float64, round int, seed int32) (fighterTickOutput, error) {
+func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime FighterRuntime, fighter match.FighterState, opponent evaluator.Opponent, in input.TickInput, tick int, bounds *stage.StageBoundaries, screen [2]float64, camera evaluator.Camera, round int, seed int32) (fighterTickOutput, error) {
 	if pausedFor(state, runtime.SuperMoveTime, runtime.PauseMoveTime) {
 		runtime.Context.FighterState = fighter
 		runtime.Context.Events = nil
@@ -37,7 +37,7 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 		frame := currentFrame(findAnimation(progs.anims(&runtime.Context), runtime.Context.Anim), runtime.Context.AnimElapsed)
 		return fighterTickOutput{Runtime: runtime, Frame: frame, Frozen: true}, nil
 	}
-	out, err := tickFighter(progs, runtime, fighter, opponent, in, tick, bounds, screen, round, seed)
+	out, err := tickFighter(progs, runtime, fighter, opponent, in, tick, bounds, screen, camera, round, seed)
 	takeHitDamage(&out.Runtime.Context)
 	takeHitPower(&out.Runtime.Context)
 	endPauseMoveTime(state, &out.Runtime)
@@ -108,8 +108,10 @@ func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	c := &rt.Context
 	c.Power = min(max(c.Power+r.PowerAdd, 0), c.PowerMax())
 	if r.Anim >= 0 && len(rt.Explods) < explodMax {
-		rt.Explods = append(rt.Explods, Explod{Time: 1, Anim: r.Anim, Common: r.AnimCommon, Facing: c.Facing, Scale: [2]float64{1, 1},
-			Position: explodAt(c.Position, c.Facing, r.Pos), RemoveTime: -2, OnTop: true, MovesInPause: true, PosType: "p1"})
+		effect := Explod{Time: 1, Anim: r.Anim, Common: r.AnimCommon, BaseFacing: c.Facing, RelFacing: match.FacingRight, Scale: [2]float64{1, 1},
+			Moved: c.Position, Rel: [2]float64{r.Pos[0] * facingSign(c.Facing), r.Pos[1]}, RemoveTime: -2, OnTop: true, MovesInPause: true, PosType: "p1", Space: "stage"}
+		effect.place(evaluator.Camera{})
+		rt.Explods = append(rt.Explods, effect)
 	}
 	if r.Unhittable {
 		c.HitBy[len(c.HitBy)-1] = evaluator.HitBySlot{Attr: unhittableAttr, Time: r.Time + 1, Not: true}

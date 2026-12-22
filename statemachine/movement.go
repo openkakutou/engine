@@ -185,9 +185,11 @@ func applyPosSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 	}
 	if a.hasX {
 		ctx.Position.X = noNegativeZero(a.x)
+		ctx.PosMoved[0] = true
 	}
 	if a.hasY {
 		ctx.Position.Y = worldY(a.y)
+		ctx.PosMoved[1] = true
 	}
 	return nil
 }
@@ -201,9 +203,11 @@ func applyPosAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	}
 	if a.hasX {
 		ctx.Position.X += worldX(a.x, ctx.Facing)
+		ctx.PosMoved[0] = true
 	}
 	if a.hasY {
 		ctx.Position.Y -= a.y
+		ctx.PosMoved[1] = true
 	}
 	return nil
 }

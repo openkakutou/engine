@@ -483,8 +483,8 @@ func TestEval_EdgeBodyDistOffsetOfMugenCharacters(t *testing.T) {
 	ctx.Position.X = 20
 	ctx.Facing = match.FacingRight
 	ctx.StateType = 'A'
-	if got := mustEval(t, "BackEdgeBodyDist", ctx); got.Number != 119.5 {
-		t.Errorf("MUGEN, air: %v, want 119.5", got.Number)
+	if got := mustEval(t, "BackEdgeBodyDist", ctx); got.Number != 119 {
+		t.Errorf("MUGEN, air: %v, want 119 (120 less 0.5, cut to a whole number)", got.Number)
 	}
 	ctx.StateType = 'L'
 	if got := mustEval(t, "FrontEdgeBodyDist", ctx); got.Number != 179 {
@@ -510,5 +510,119 @@ func TestEval_MugenVersion(t *testing.T) {
 	}
 	if _, err := Evaluate("MugenVersion(patch)", ctx); err == nil {
 		t.Error("an argument other than major or minor is an error")
+	}
+}
+
+// zoomedCameraCtx is a fighter facing right at x 40, 50 above the ground, seen
+// by a camera raised and zoomed in: sys.cam.Pos (10, -30), Scale 1.25, ground
+// level 210 and aspectcorrection -8 (the numbers below are worked out by hand
+// from the Ikemen GO lines each test names, commit 54d4148a).
+func zoomedCameraCtx() Context {
+	ctx := fighterCtx()
+	ctx.Facing = match.FacingRight
+	ctx.Position = match.Position{X: 40, Y: 50}
+	ctx.Camera = Camera{Pos: [2]float64{10, -30}, Zoom: 1.25, GroundLevel: 210, YCorrection: -8}
+	return ctx
+}
+
+// bytecode.go:2538-2541: CameraPos X is Pos[0], CameraPos Y is Pos[1] plus the
+// aspect and zoom anchor corrections, CameraZoom is the camera's Scale.
+func TestEval_CameraPosAndZoom_ReadTheCameraTheCallerGave(t *testing.T) {
+	ctx := zoomedCameraCtx()
+	for expr, want := range map[string]float64{"camerapos x": 10, "camerapos y": -38, "camerazoom": 1.25} {
+		if got := evalFloat(t, expr, ctx); got != want {
+			t.Errorf("%s = %v, want %v", expr, got, want)
+		}
+	}
+}
+
+// char.go:6355-6365: ScreenPos is the fighter's place from the camera's left
+// (Pos[0] less half the width over the scale: 10 - 128 = -118) and top
+// (Pos[1] less the ground level, over the scale: (-30 - 210) / 1.25 = -192),
+// y down: -50 + 192.
+func TestEval_ScreenPos_FollowsTheCameraHeightAndZoom(t *testing.T) {
+	ctx := zoomedCameraCtx()
+	for expr, want := range map[string]float64{"screenpos x": 158, "screenpos y": 142} {
+		if got := evalFloat(t, expr, ctx); got != want {
+			t.Errorf("%s = %v, want %v", expr, got, want)
+		}
+	}
+}
+
+// char.go:5948-5950, 6334-6336, 6585-6587, 5648-5650, 5790-5792: the edges of
+// the view the camera shows: left Pos[0] - 128 = -118, right that plus the
+// game width over the scale (320 / 1.25 = 256) = 138, top
+// Pos[1] - 210 / 1.25 = -198, bottom that plus the game height over the scale
+// (240 / 1.25 = 192) = -6. Front is the right edge for a fighter facing right.
+func TestEval_ViewEdges_FollowTheCameraHeightAndZoom(t *testing.T) {
+	ctx := zoomedCameraCtx()
+	for expr, want := range map[string]float64{"frontedge": 138, "backedge": -118, "topedge": -198, "bottomedge": -6} {
+		if got := evalFloat(t, expr, ctx); got != want {
+			t.Errorf("facing right: %s = %v, want %v", expr, got, want)
+		}
+	}
+	ctx.Facing = match.FacingLeft
+	for expr, want := range map[string]float64{"frontedge": -118, "backedge": 138} {
+		if got := evalFloat(t, expr, ctx); got != want {
+			t.Errorf("facing left: %s = %v, want %v", expr, got, want)
+		}
+	}
+}
+
+// Without a camera from the caller the view is Ikemen GO's default one:
+// centred halfway between the screen edges, not zoomed, its top 220 above the
+// ground.
+func TestEval_ViewEdges_WithoutACameraAreTheDefaultView(t *testing.T) {
+	ctx := fighterCtx()
+	ctx.Facing = match.FacingRight
+	ctx.ScreenLeft, ctx.ScreenRight = -100, 100
+	for expr, want := range map[string]float64{"frontedge": 160, "backedge": -160, "topedge": -220, "bottomedge": 20, "camerazoom": 1, "camerapos x": 0} {
+		if got := evalFloat(t, expr, ctx); got != want {
+			t.Errorf("%s = %v, want %v", expr, got, want)
+		}
+	}
+}
+
+// bytecode.go:2531-2533 and 2578-2580: the edge distances are pushed as ints,
+// cut toward zero, after the body offset is taken off.
+func TestEval_EdgeDistances_AreCutToWholeNumbers(t *testing.T) {
+	ctx := fighterCtx()
+	ctx.ScreenLeft, ctx.ScreenRight = -102.6, 120.4
+	ctx.Position.X = 40
+	ctx.Facing = match.FacingRight
+	ctx.StateType = 'A' // a MUGEN character: body distances 0.5 less
+	for expr, want := range map[string]float64{"frontedgedist": 80, "backedgedist": 142, "frontedgebodydist": 79, "backedgebodydist": 142} {
+		if got := evalFloat(t, expr, ctx); got != want {
+			t.Errorf("%s = %v, want %v", expr, got, want)
+		}
+	}
+	ctx.Position.X = 123.7 // past the right edge by 3.3: cut toward zero, not down
+	if got := evalFloat(t, "frontedgedist", ctx); got != -3 {
+		t.Errorf("frontedgedist past the edge = %v, want -3", got)
+	}
+}
+
+// char.go:5786-5792, bytecode.go:2581-2598: the game's width and height are the
+// screen's over the camera's scale, 320 / 1.25 and 240 / 1.25; a MUGEN 1.0
+// character with legacy.gamedistancespec reads the screen's own.
+func TestEval_GameWidthAndHeight_AreTheScreenOverTheCamerasZoom(t *testing.T) {
+	ctx := zoomedCameraCtx()
+	for expr, want := range map[string]float64{"gamewidth": 256, "gameheight": 192} {
+		if got := evalFloat(t, expr, ctx); got != want {
+			t.Errorf("%s = %v, want %v", expr, got, want)
+		}
+	}
+	legacy := newDefaultConstants()
+	legacy.set("legacy.gamedistancespec", 1, true)
+	ctx.Consts = legacy
+	ctx.MugenVersion = [2]int{1, 0}
+	for expr, want := range map[string]float64{"gamewidth": 320, "gameheight": 240} {
+		if got := evalFloat(t, expr, ctx); got != want {
+			t.Errorf("MUGEN 1.0 with the legacy constant: %s = %v, want %v", expr, got, want)
+		}
+	}
+	ctx.MugenVersion = [2]int{1, 1}
+	if got := evalFloat(t, "gamewidth", ctx); got != 256 {
+		t.Errorf("MUGEN 1.1 with the legacy constant: gamewidth = %v, want 256", got)
 	}
 }

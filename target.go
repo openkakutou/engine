@@ -28,6 +28,7 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 		case "targetbind":
 			defender.Position.X = attacker.Position.X + op.X*facingSign(attacker.Facing)
 			defender.Position.Y = attacker.Position.Y - op.Y
+			defender.PosMoved = [2]bool{true, true}
 			defender.GetHit.BindTime = max(op.Time, 1)
 		case "targetfacing":
 			defender.Facing = attacker.Facing
@@ -98,9 +99,11 @@ func bindToTarget(c, target *evaluator.Context, op evaluator.TargetOp) {
 	}
 	if op.HasX {
 		c.Position.X = target.Position.X + x*facingSign(target.Facing)
+		c.PosMoved[0] = true
 	}
 	if op.HasY {
 		c.Position.Y = target.Position.Y - y
+		c.PosMoved[1] = true
 	}
 	target.GetHit.BindTime = max(op.Time, 1)
 }

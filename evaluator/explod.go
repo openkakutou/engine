@@ -10,7 +10,10 @@ type ExplodSpawn struct {
 	Common bool
 	// PosType is postype as written, lower-cased ("p1" when not given, ""
 	// for "none").
-	PosType         string
+	PosType string
+	// Space is the space parameter, "stage" or "screen"; "" when it is not
+	// given or is none (Ikemen GO then takes it from the postype).
+	Space           string
 	Pos, Vel, Accel [2]float64
 	// Scale is the drawing scale, 1,1 by default.
 	Scale [2]float64
@@ -42,6 +45,10 @@ type ExplodModification struct {
 	SetBindTime, SetRemoveTime, SetSprPriority, SetOnTop        bool
 	SetRemoveOnGetHit, SetAnim, SetMovesInPause, SetScale       bool
 	SetTrans                                                    bool
+	// SetSpace is a space the character may change; ResetPlacement is a MUGEN
+	// character's postype, which clears the explod's place, velocity and space
+	// before the modification (bytecode.go:7741-7782).
+	SetSpace, ResetPlacement bool
 	// Relative makes bindtime and removetime count from the explod's age
 	// (an Ikemen GO character).
 	Relative bool

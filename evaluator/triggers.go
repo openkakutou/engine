@@ -46,14 +46,27 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		// sys.roundState (system.go:1908-1923), set by the engine each tick.
 		return intValue(float64(ctx.RoundState)), true, nil
 	case "backedgedist":
-		return floatValue(edgeDist(ctx, false)), true, nil // char.go:5641-5646
+		// char.go:5641-5646, pushed as an int (bytecode.go:2531-2533).
+		return intValue(math.Trunc(edgeDist(ctx, false))), true, nil
 	case "frontedgedist":
-		return floatValue(edgeDist(ctx, true)), true, nil // char.go:5779-5784
+		return intValue(math.Trunc(edgeDist(ctx, true))), true, nil // char.go:5779-5784, bytecode.go:2578-2580
 	case "backedgebodydist":
 		// char.go:5627-5639; widthEdge is the Width controller's.
-		return floatValue(edgeDist(ctx, false) - ctx.WidthEdge[1] - mugenBodyOffset(ctx)), true, nil
+		return intValue(math.Trunc(edgeDist(ctx, false) - ctx.WidthEdge[1] - mugenBodyOffset(ctx))), true, nil
 	case "frontedgebodydist":
-		return floatValue(edgeDist(ctx, true) - ctx.WidthEdge[0] - mugenBodyOffset(ctx)), true, nil // char.go:5766-5777
+		return intValue(math.Trunc(edgeDist(ctx, true) - ctx.WidthEdge[0] - mugenBodyOffset(ctx))), true, nil // char.go:5766-5777
+	case "frontedge", "backedge":
+		// char.go:5759-5765, 5620-5626: the view's edge the fighter faces, or
+		// its back.
+		right := (name == "frontedge") == (ctx.Facing == match.FacingRight)
+		return floatValue(viewEdge(ctx, right)), true, nil
+	case "topedge":
+		return floatValue(viewTop(ctx)), true, nil // char.go:6585-6587
+	case "bottomedge":
+		// char.go:5648-5650: the top plus the game height, the screen's over
+		// the camera's scale.
+		cam := viewCamera(ctx)
+		return floatValue(viewTop(ctx) + ScreenHeight/cam.Zoom), true, nil
 	case "inguarddist":
 		return boolValue(ctx.InGuardDist), true, nil
 	case "tickspersecond":
@@ -122,7 +135,7 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 	case "powermax":
 		return intValue(float64(ctx.PowerMax())), true, nil
 	case "camerazoom":
-		return floatValue(1), true, nil
+		return floatValue(viewCamera(ctx).Zoom), true, nil // bytecode.go:2540-2541
 	case "screenwidth":
 		// char.go:6381-6383: the character's localcoord width.
 		// shortcut: 320, the MUGEN default; a .def localcoord is not read.
@@ -131,11 +144,18 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		// char.go:6367-6379: the width over the fight's aspect. shortcut: 4:3.
 		return intValue(240), true, nil
 	case "gamewidth":
-		// shortcut: a 320 by 240 game, the size MUGEN characters are written
-		// for (localcoord 320).
-		return intValue(320), true, nil
+		// char.go:5790-5792: the screen's over the camera's scale, unless a
+		// MUGEN 1.0 character asks for the unzoomed screen (bytecode.go:2591-2598).
+		if legacyGameDistance(ctx) {
+			return floatValue(ScreenWidth), true, nil
+		}
+		return floatValue(viewCamera(ctx).GameWidth()), true, nil
 	case "gameheight":
-		return intValue(240), true, nil
+		// char.go:5786-5788, bytecode.go:2581-2590.
+		if legacyGameDistance(ctx) {
+			return floatValue(ScreenHeight), true, nil
+		}
+		return floatValue(ScreenHeight / viewCamera(ctx).Zoom), true, nil
 	case "hitcount", "uniqhitcount":
 		// char.go:13125-13129 (uniqhitcount counts once per target; one target
 		// here).
@@ -305,15 +325,13 @@ func evalComponent(n componentNode, ctx *Context) (Value, error) {
 			y = other.Position.Y - ctx.Position.Y
 		}
 	case "screenpos":
-		// shortcut: from the screen's left edge less its margin and from a top
-		// edge 220 above the ground (a 240-high screen), the camera fixed in
-		// height.
-		x = ctx.Position.X - ctx.ScreenLeft
-		y = ctx.Position.Y - 220
+		x, y = screenPos(ctx)
 	case "camerapos":
-		// sys.cam.Pos (bytecode.go:2536-2539): the camera's centre,
-		// halfway between the screen edges; the camera does not move up.
-		x = (ctx.ScreenLeft + ctx.ScreenRight) / 2
+		// sys.cam.Pos (bytecode.go:2536-2539), y with the aspect and zoom
+		// anchor corrections; y goes through the flip below, so it is given
+		// up.
+		cam := viewCamera(ctx)
+		x, y = cam.Pos[0], -(cam.Pos[1] + cam.YCorrection)
 	case "vel":
 		// Vel X is relative to facing: positive is forward. The engine's
 		// Velocity.X is in world space; Ikemen GO moves by vel[0]*facing
@@ -785,4 +803,51 @@ func roundEndTrigger(name string, ctx *Context) bool {
 		return won && end.Perfect
 	}
 	return won
+}
+
+// viewCamera is the camera the camera triggers read: the caller's, or the
+// default one.
+func viewCamera(ctx *Context) Camera {
+	return ctx.Camera.OrDefault(ctx.ScreenLeft, ctx.ScreenRight)
+}
+
+// screenPos is ScreenPos X and Y with y up, the engine's axis (char.go:6355-
+// 6365): the fighter's place from the camera's left, Pos[0] less half the
+// screen over the scale, and top, (Pos[1] less the ground level) over the
+// scale.
+// shortcut: a caller that gave no camera has the fighter measured from the
+// left screen edge, and from a top 220 above the ground, as before cameras
+// were given.
+func screenPos(ctx *Context) (x, y float64) {
+	if ctx.Camera.Zoom <= 0 {
+		return ctx.Position.X - ctx.ScreenLeft, ctx.Position.Y - DefaultGroundLevel
+	}
+	cam := ctx.Camera
+	top := (cam.Pos[1] - cam.GroundLevel) / cam.Zoom
+	return ctx.Position.X - cam.Left(), ctx.Position.Y + top
+}
+
+// viewEdge is the view's right or left edge, Ikemen GO's ScreenPos[0] (the
+// camera's left, char.go:5948-5950) plus, for the right one, the game width
+// (the screen's over the scale, char.go:5790-5792, 6334-6336).
+func viewEdge(ctx *Context, right bool) float64 {
+	cam := viewCamera(ctx)
+	if right {
+		return cam.Left() + cam.GameWidth()
+	}
+	return cam.Left()
+}
+
+// viewTop is the view's top edge, Ikemen GO's ScreenPos[1]: the camera's
+// height less the ground level over the scale (camera.go:233-234), y down.
+func viewTop(ctx *Context) float64 {
+	cam := viewCamera(ctx)
+	return cam.Pos[1] - cam.GroundLevel/cam.Zoom
+}
+
+// legacyGameDistance is the exception that keeps GameWidth and GameHeight out
+// of the camera's zoom: a MUGEN 1.0 character with legacy.gamedistancespec
+// (bytecode.go:2582-2584).
+func legacyGameDistance(ctx *Context) bool {
+	return ctx.MugenVersion == [2]int{1, 0} && ctx.Consts.Lookup("legacy.gamedistancespec").Float() == 1
 }

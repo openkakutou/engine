@@ -37,7 +37,10 @@ type Opponent struct {
 	ScreenLeft, ScreenRight float64
 	WidthEdge               [2]float64
 	IkemenChar              bool
-	NumProjectiles          int
+	// Camera is the match camera, for the camera and view triggers read
+	// through a redirection.
+	Camera         Camera
+	NumProjectiles int
 	// ProjectileIDs and ProjectileTotal are the Context's own (see
 	// Context.NumProjectiles), for NumProjID and ProjectileMax read through a
 	// redirection.
@@ -107,6 +110,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.Consts = o.Consts
 	c.ScreenLeft = o.ScreenLeft
 	c.ScreenRight = o.ScreenRight
+	c.Camera = o.Camera
 	c.WidthEdge = o.WidthEdge
 	c.IkemenChar = o.IkemenChar
 	c.NumProjectiles = o.NumProjectiles

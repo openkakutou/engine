@@ -36,7 +36,7 @@ func manyChangesStates() map[int]cns.StateDef {
 }
 
 func manyChangesTick(prog FighterProgram, rt FighterRuntime) (fighterTickOutput, error) {
-	return tickFighter(fighterPrograms{prog, prog}, rt, rt.Context.FighterState, evaluator.Opponent{}, input.TickInput{}, 1, testBounds(), [2]float64{}, 1, 0)
+	return tickFighter(fighterPrograms{prog, prog}, rt, rt.Context.FighterState, evaluator.Opponent{}, input.TickInput{}, 1, testBounds(), [2]float64{}, evaluator.Camera{}, 1, 0)
 }
 
 func TestTick_ThousandChangeStatesInOneTick_RunsEachNewStateAndKeepsItsEffects(t *testing.T) {

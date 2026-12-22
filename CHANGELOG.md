@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.88.0] - 2026-12-22
+
+### Added
+- The caller can give the match its camera (`TickConfig.Camera`: position, zoom, ground level): `CameraPos`, `CameraZoom`, `ScreenPos`, `GameWidth` and `GameHeight` follow it. Without one, everything reads as before.
+- `FrontEdge`, `BackEdge`, `TopEdge` and `BottomEdge` are known triggers.
+- `Context.InterPos` is where Ikemen GO's camera sees a fighter: a tick behind when it has just been pushed.
+- `Explod.Space` says whether an explod is fixed to the screen or stands on the stage (the `space` parameter is read), and `Explod.PlacedAt` where to draw it with a camera.
+
+### Changed
+- `Explod.Facing` is the final direction for every explod: one placed from an edge of the screen no longer turns with its owner.
+
+### Fixed
+- Explods follow Ikemen GO: one attached to a fighter stays on its side when the fighter turns, and follows it as it is pushed; `ModifyExplod` sets the direction instead of flipping it each time, and moves the explod when it gives a `postype`; one placed `back` of a fighter facing left is on the right side; its speed no longer reverses with its drawing.
+- `FrontEdgeDist`, `BackEdgeDist` and their body variants are whole numbers, as in Ikemen GO.
+- `Version` names the released version again: it had stayed at 2.85.2.
+
 ## [2.87.0] - 2026-12-22
 
 ### Added
@@ -841,7 +857,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.87.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.88.0...HEAD
+[2.88.0]: https://github.com/openkakutou/engine/compare/v2.87.0...v2.88.0
 [2.87.0]: https://github.com/openkakutou/engine/compare/v2.86.0...v2.87.0
 [2.86.0]: https://github.com/openkakutou/engine/compare/v2.85.2...v2.86.0
 [2.85.2]: https://github.com/openkakutou/engine/compare/v2.85.1...v2.85.2

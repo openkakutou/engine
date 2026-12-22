@@ -48,6 +48,9 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 	out.warnings = spawnHelpers(rt, &rt.Context, 0, prog, opponent, out.warnings)
 	for i := 0; i < len(rt.Helpers); i++ {
 		h := &rt.Helpers[i]
+		// A helper new this tick is read before it runs, one held by a pause
+		// does not run: both see the tick's screen and camera.
+		h.Context.ScreenLeft, h.Context.ScreenRight, h.Context.Camera = screen[0], screen[1], cfg.Camera
 		// A helper without move time stands frozen through a pause.
 		if pausedFor(state, h.SuperMoveTime, h.PauseMoveTime) {
 			continue
@@ -68,12 +71,13 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		}
 		h.targetMove = runtimes[targetSlot(&h.FighterRuntime, p2)].Context.MoveType
 		h.Context.TargetSlot = h.targetSlot
-		res, err := tickFighter(fighterPrograms{prog, prog}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, cfg.Bounds, screen, round, *seed)
+		res, err := tickFighter(fighterPrograms{prog, prog}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, cfg.Bounds, screen, cfg.Camera, round, *seed)
 		if err != nil {
 			return out, fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 		}
 		*seed = res.Runtime.Context.RandSeed
 		h.FighterRuntime, h.Frame = res.Runtime, res.Frame
+		settleInterPos(&h.Context, res)
 		if err := applyParentVarOps(rt, h); err != nil {
 			return out, fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 		}

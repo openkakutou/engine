@@ -19,7 +19,7 @@ func init() {
 // defaults to 0, F names a common fightfx animation; postype p1, bindtime 1,
 // removetime -2 (until the animation ends), facing and vfacing 1. A MUGEN
 // 1.1 character's postype defaults to none.
-// shortcut: space, random, the interpolation, palfx,
+// shortcut: random, the interpolation, palfx,
 // afterimage, angle and the Ikemen GO extensions are not read.
 func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	e := evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1}}
@@ -164,6 +164,9 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 			e.PosType = ""
 		}
 	}
+	if raw, ok := ctrl.Parameters["space"]; ok {
+		e.Space = explodSpace(raw)
+	}
 	pairs := []struct {
 		key string
 		dst *[2]float64
@@ -189,6 +192,17 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 		}
 	}
 	return nil
+}
+
+// explodSpace is the space parameter (paramSpace, compiler.go:6771-6797):
+// "stage" or "screen" in any case; none and anything else are the unset
+// space, which Ikemen GO takes from the postype.
+func explodSpace(raw string) string {
+	space := strings.ToLower(strings.TrimSpace(raw))
+	if space == "stage" || space == "screen" {
+		return space
+	}
+	return ""
 }
 
 // applyRemoveExplod is RemoveExplod (bytecode.go:12321-12340): it removes
@@ -236,6 +250,8 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m.SetBindTime, m.SetRemoveTime, m.SetSprPriority = has("bindtime"), has("removetime"), has("sprpriority")
 	m.SetOnTop, m.SetRemoveOnGetHit, m.SetAnim = has("ontop"), has("removeongethit"), has("anim")
 	m.SetScale = has("scale")
+	m.SetSpace = unlocked && has("space")
+	m.ResetPlacement = !ctx.IkemenChar && m.SetPosType
 	m.SetTrans = m.Trans != ""
 	m.SetMovesInPause = has("supermove") || has("supermovetime") || has("pausemovetime")
 	ctx.ModifiedExplods = append(ctx.ModifiedExplods, m)

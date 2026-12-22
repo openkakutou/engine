@@ -437,7 +437,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState) (FighterRuntime, 
 	if !ok {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: state %d not found in loaded character", fighter.StateNo)
 	}
-	ctx := evaluator.Context{FighterState: fighter, Consts: p.Constants, Anims: p.animationTable(), ScreenBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}}
+	ctx := evaluator.Context{FighterState: fighter, InterPos: fighter.Position, HeldPos: fighter.Position, Consts: p.Constants, Anims: p.animationTable(), ScreenBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}}
 	ctx.IkemenChar = p.IkemenVersion[0] != 0 || p.IkemenVersion[1] != 0
 	ctx.Name, ctx.AuthorName = p.Name, p.Author
 	ctx.MugenVersion = [2]int{int(p.MugenVersion[0]), int(p.MugenVersion[1])}
@@ -525,6 +525,13 @@ type TickConfig struct {
 	// sys.xmin, sys.xmax, set from its camera), read by the edge distance
 	// triggers. Left not below Right means unset: the stage bounds stand in.
 	Screen [2]float64
+	// Camera is the match camera of this tick, for the triggers that read its
+	// height and zoom (CameraPos, CameraZoom, ScreenPos, the view edges). It
+	// is a field of its own beside Screen: the screen edges are the camera's
+	// view less the stage's margins, which only the caller can work out (the
+	// stage's bounds clamp them), where the rest is the camera's own state.
+	// The zero value gives none: see evaluator.Camera.
+	Camera evaluator.Camera
 	// Gravity is not read any more: each fighter falls by its own
 	// movement.yaccel (Ikemen GO char.go:9963-9965). Kept so callers built
 	// against earlier versions still compile.
@@ -714,7 +721,16 @@ func tickSlots(
 	for _, i := range live {
 		runPriorities[i] = runPriority(&runtimes[i].Context)
 	}
+	screen := screenEdges(cfg)
 	for _, i := range live {
+		// The screen and the camera are the same for every fighter, whichever
+		// acts first: the snapshots the first one reads of the others have them.
+		runtimes[i].Context.ScreenLeft, runtimes[i].Context.ScreenRight = screen[0], screen[1]
+		runtimes[i].Context.Camera = cfg.Camera
+		for h := range runtimes[i].Helpers {
+			helper := &runtimes[i].Helpers[h].Context
+			helper.ScreenLeft, helper.ScreenRight, helper.Camera = screen[0], screen[1], cfg.Camera
+		}
 		setRoundProgress(&runtimes[i].Context, cfg.Round)
 		runtimes[i].Context.ProjectileTotal = len(runtimes[i].Projectiles)
 		runtimes[i].Context.ProjectileIDs = activeProjectileIDs(runtimes[i].Projectiles)
@@ -723,7 +739,6 @@ func tickSlots(
 		pullPower(&state, &runtimes[i], &given[i], i)
 	}
 	shareSnapshots(&state, runtimes, live)
-	screen := screenEdges(cfg)
 	paused := state.PauseTime > 0 || state.SuperTime > 0
 	var outs [match.MaxPlayers]fighterTickOutput
 	var p2 [match.MaxPlayers]int
@@ -736,7 +751,7 @@ func tickSlots(
 		seen := snapshotOf(state.Fighters[p2[i]], &runtimes[p2[i]].Context)
 		target := targetSlot(&runtimes[i], p2[i])
 		runtimes[i].targetMove = runtimes[target].Context.MoveType
-		out, err := tickOrFreeze(&state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, inputs[i], cfg.Tick, cfg.Bounds, screen, state.Round, state.RandSeed)
+		out, err := tickOrFreeze(&state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, inputs[i], cfg.Tick, cfg.Bounds, screen, cfg.Camera, state.Round, state.RandSeed)
 		if err != nil {
 			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 		}
@@ -771,6 +786,11 @@ func tickSlots(
 		refreshSnapshot(&state, runtimes, i)
 	}
 
+	// The camera follows the fighters from where their movement ended, which
+	// the explods bound to them read as well (char.go:13004-13016, 2181-2186).
+	for _, i := range live {
+		settleInterPos(&runtimes[i].Context, outs[i])
+	}
 	// Helpers and explods see their player's P2 after every target op, all
 	// sides at the same instant.
 	var seen [match.MaxPlayers]evaluator.Opponent
@@ -801,7 +821,7 @@ func tickSlots(
 	}
 	// Then the explods: the live ones update, the new ones appear.
 	for _, i := range live {
-		tickExplods(&runtimes[i], programs[i], seen[p2[i]], screen, paused)
+		tickExplods(&runtimes[i], programs[i], seen[p2[i]], cfg.Camera.OrDefault(screen[0], screen[1]), paused)
 	}
 
 	var frames [match.MaxPlayers]air.Frame
@@ -1193,6 +1213,9 @@ type fighterTickOutput struct {
 	// flagged ignorehitpause ran, Time/AnimElapsed were held, and Tick skips
 	// its physics. A defender's shake freezes nothing (decision 039).
 	Frozen bool
+	// Start is the position the fighter's movement started from, after its
+	// controllers (Ikemen GO oldPos, set at posUpdate, char.go:10086).
+	Start match.Position
 }
 
 // specialStates are the negative states run every tick before the current
@@ -1553,6 +1576,47 @@ func countDownHitBy(ctx *evaluator.Context) {
 	}
 }
 
+// settleInterPos sets the position the camera follows (Ikemen GO's update,
+// char.go:13004-13016): after the fighter's movement and before this tick's
+// push, its position, or the position its movement started from when it was
+// pushed in the tick before (its interpolation is held then) or when its
+// position is frozen (posUpdate puts it there and update does not move it).
+// A fighter that did not act keeps what it had. The pushed flag is read and
+// cleared whether the fighter acted or not (char.go:13036-13042).
+// shortcut: a fighter bound to a target does not follow the target's
+// interpolation (char.go:10270-10296).
+func settleInterPos(ctx *evaluator.Context, out fighterTickOutput) {
+	pushed := ctx.Pushed
+	moved := ctx.PosMoved
+	ctx.Pushed, ctx.PosMoved = false, [2]bool{}
+	if out.Frozen {
+		// It does not act: its interPos is the one it held, but a controller
+		// that moved it sets that too (char.go:7760-7800).
+		ctx.InterPos = ctx.HeldPos
+		if moved[0] {
+			ctx.InterPos.X = ctx.Position.X
+		}
+		if moved[1] {
+			ctx.InterPos.Y = ctx.Position.Y
+		}
+		ctx.HeldPos = ctx.InterPos
+		return
+	}
+	start := out.Start
+	if moved[0] {
+		start.X = ctx.Position.X
+	}
+	if moved[1] {
+		start.Y = ctx.Position.Y
+	}
+	if pushed || ctx.PosFreeze {
+		ctx.InterPos = start
+	} else {
+		ctx.InterPos = ctx.Position
+	}
+	ctx.HeldPos = ctx.InterPos
+}
+
 // screenBound keeps a fighter between the screen edges unless a ScreenBound
 // controller lifted it this tick, Ikemen GO's xScreenBound
 // (char.go:10322-10336) with widthEdge 0, its default.
@@ -1560,7 +1624,11 @@ func screenBound(ctx *evaluator.Context, screen [2]float64) {
 	if !ctx.ScreenBound {
 		return
 	}
+	before := ctx.Position.X
 	ctx.Position.X = min(max(ctx.Position.X, screen[0]), screen[1])
+	if ctx.Position.X != before {
+		ctx.HeldPos.X = ctx.Position.X // setPosX with all (char.go:10347)
+	}
 }
 
 // screenEdges is cfg.Screen, or the stage bounds when the caller gives no
@@ -1581,12 +1649,14 @@ func screenEdges(cfg TickConfig) [2]float64 {
 // of this tick (position/facing/health, sourced from match.MatchState, the
 // single source of truth Tick reconciles runtime.Context against every
 // call).
-func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.FighterState, opponent evaluator.Opponent, in input.TickInput, tick int, bounds *stage.StageBoundaries, screen [2]float64, round int, seed int32) (fighterTickOutput, error) {
+func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.FighterState, opponent evaluator.Opponent, in input.TickInput, tick int, bounds *stage.StageBoundaries, screen [2]float64, camera evaluator.Camera, round int, seed int32) (fighterTickOutput, error) {
 	ctx := runtime.Context
 	ctx.ScreenLeft, ctx.ScreenRight = screen[0], screen[1]
+	ctx.Camera = camera
 	ctx.HitPauseTime = runtime.HitPause
 	ctx.PosFreeze = false // a PosFreeze controller holds for the tick it runs
-	ctx.Events = nil      // events are reported for the tick they happen in
+	ctx.PosMoved = [2]bool{}
+	ctx.Events = nil // events are reported for the tick they happen in
 	ctx.WidthEdge = [2]float64{}
 	countDownHitBy(&ctx)
 	ctx.FighterState = fighter
@@ -1778,6 +1848,8 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	}
 	// Ikemen GO actionRun moves the fighter after its states (posUpdate,
 	// char.go:12583), then lands it (char.go:12584-12590).
+	start := newCtx.Position
+	newCtx.PosMoved = [2]bool{} // what moves it from here on moves the start too
 	moved, err := physics.Step(newCtx.FighterState, bounds, gravityFor(&newCtx))
 	if err != nil {
 		return fighterTickOutput{}, fmt.Errorf("physics: %w", err)
@@ -1845,6 +1917,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		HitSide:   runs.hitSide,
 		Sounds:    sounds,
 		Warnings:  warnings,
+		Start:     start,
 	}, nil
 }
 
@@ -2363,6 +2436,7 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 		Consts:           ctx.Consts,
 		ScreenLeft:       ctx.ScreenLeft,
 		ScreenRight:      ctx.ScreenRight,
+		Camera:           ctx.Camera,
 		WidthEdge:        ctx.WidthEdge,
 		IkemenChar:       ctx.IkemenChar,
 		NumProjectiles:   ctx.NumProjectiles,

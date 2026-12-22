@@ -121,6 +121,9 @@ type Context struct {
 	// between this tick (Ikemen GO sys.xmin, sys.xmax), read by the edge
 	// distance triggers.
 	ScreenLeft, ScreenRight float64
+	// Camera is the match camera of this tick, read by the camera and view
+	// triggers; the zero value is no camera (see Camera).
+	Camera Camera
 	// GameTime is the match's tick count, for GameTime.
 	GameTime int
 	// RoundState is Ikemen GO's RoundState (0 to 4), set by the engine every
@@ -305,6 +308,26 @@ type Context struct {
 	// CSF_screenbound, CSF_movecamera_x / _y).
 	ScreenBound bool
 	MoveCamera  [2]bool
+	// InterPos is the position the camera follows (Ikemen GO interPos,
+	// char.go:13004-13016, 12832-12865), set by Tick after the fighter has
+	// moved and before the pushes of the tick: where the fighter ended its
+	// movement, or where it started it when it was pushed in the tick before
+	// or its position is frozen; a fighter that does not act (hit pause,
+	// pause) keeps it.
+	InterPos match.Position
+	// HeldPos is Ikemen GO's interPos itself as the tick leaves it: InterPos
+	// less what a push, a screen bound or a controller moved after the camera
+	// had read it; a fighter that does not act keeps it as its next InterPos.
+	HeldPos match.Position
+	// PosMoved says which axes (x, y) a PosSet, PosAdd, TargetBind or
+	// BindToTarget moved since the fighter's movement started, which also move
+	// its old position and interPos (setPosX and setPosY with all, char.go:
+	// 7760-7800). Tick clears it each tick.
+	PosMoved [2]bool
+	// Pushed is that the fighter was pushed by another in the tick before
+	// (Ikemen GO c.pushed, set at char.go:14673, read and cleared at
+	// char.go:13004-13042).
+	Pushed bool
 	// Trans and TransAlpha are how the fighter is drawn this tick: a Trans
 	// controller's type ("" for its animation's own blend) and alpha
 	// (Ikemen GO c.trans, back to default each unfrozen tick).
@@ -656,3 +679,52 @@ func (c *Context) SlotOfID(id int) (slot int, ok bool) {
 
 // SelfSlot is the slot of the fighter's player.
 func (c *Context) SelfSlot() int { return c.selfSlot() }
+
+// Camera is the match camera of a tick as Ikemen GO's sys.cam holds it (commit
+// 54d4148a), for CameraPos, CameraZoom, ScreenPos and the FrontEdge, BackEdge,
+// TopEdge and BottomEdge triggers. Its numbers are in the fighters' units, y
+// down as Ikemen GO's. The zero value, a Zoom of 0, is a caller that gives
+// none: the camera is centred halfway between the screen edges, not zoomed
+// and not raised, with the ground 220 below the top of the screen.
+// shortcut: the screen is 320 by 240, and the stage's background offset
+// (sys.cam.Offset, a BGCtrl PosSet) is 0.
+type Camera struct {
+	// Pos is sys.cam.Pos: the centre's x and the height y, already times the
+	// zoom (camera.go:229-236).
+	Pos [2]float64
+	// Zoom is sys.cam.Scale (camera.go:216).
+	Zoom float64
+	// GroundLevel is sys.cam.GroundLevel(): the screen row of the fighters'
+	// ground with the camera at 0 (camera.go:336-338).
+	GroundLevel float64
+	// YCorrection is sys.cam.aspectcorrection plus zoomanchorcorrection, which
+	// CameraPos Y adds to Pos[1] (bytecode.go:2539).
+	YCorrection float64
+}
+
+// ScreenWidth and ScreenHeight are the screen's size in the fighters' units.
+// shortcut: 320 by 240 (the 4:3 default of a 320 localcoord), as the
+// ScreenWidth and ScreenHeight triggers.
+const (
+	ScreenWidth  = 320
+	ScreenHeight = 240
+)
+
+// DefaultGroundLevel is the screen row of the ground of the camera a caller
+// did not give: the screen's top is 220 above it.
+const DefaultGroundLevel = 220
+
+// OrDefault is the camera, or when the caller gave none the default one:
+// halfway between the screen edges, not zoomed, not raised.
+func (c Camera) OrDefault(screenLeft, screenRight float64) Camera {
+	if c.Zoom > 0 {
+		return c
+	}
+	return Camera{Pos: [2]float64{(screenLeft + screenRight) / 2}, Zoom: 1, GroundLevel: DefaultGroundLevel}
+}
+
+// Left is the camera's left edge, Ikemen GO's ScreenPos[0] (camera.go:233).
+func (c Camera) Left() float64 { return c.Pos[0] - ScreenWidth/2/c.Zoom }
+
+// GameWidth is the width the camera shows: the screen's over the scale.
+func (c Camera) GameWidth() float64 { return ScreenWidth / c.Zoom }

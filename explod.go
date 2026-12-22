@@ -11,24 +11,55 @@ import (
 const explodMax = 512
 
 // Explod is a live explod (Ikemen GO Explod, char.go:1876-2330): an
-// animation of its owner's (or, Common, of the common fightfx) at a world
-// position, Time ticks old. Owner is the serial of the helper that made it,
-// 0 for the player.
+// animation of its owner's (or, Common, of the common fightfx) at a position,
+// Time ticks old. Owner is the serial of the helper that made it, 0 for the
+// player.
+//
+// Its place is Ikemen GO's three parts (char.go:2268-2272): Moved (pos), which
+// its velocity and a bind move, Anchor (offset), where its postype puts it, and
+// Rel (relativePos), the pos parameter. Position is their sum in the explod's
+// Space: the stage's (x from its centre, y up from the ground) or the screen's
+// (x from the screen's centre, y up from the ground line of the camera the
+// caller gave), whatever the camera does. An explod from a left or right edge
+// in the stage has its Rel x over the camera's zoom (char.go:2250-2258); the
+// Position of the tick is worked out with the camera the tick began with, and
+// PlacedAt gives it for the camera after the caller's step of that tick, which
+// Ikemen GO uses (system.go:2961-2977).
 type Explod struct {
 	ID, Anim, AnimTime, Time int
 	Common                   bool
 	Position                 match.Position
-	Facing                   match.Facing
+	// Facing is the way it is drawn: BaseFacing times RelFacing (trueFacing,
+	// char.go:2613-2620).
+	Facing match.Facing
+	// BaseFacing is Ikemen GO's facing: the owner's for p1, p2 and back (p2's
+	// own for p2), right for the others; the velocity moves the explod by it
+	// alone (char.go:2313). RelFacing is the facing parameter's sign
+	// (relativef).
+	BaseFacing, RelFacing match.Facing
 	// VFlip is a negative vfacing: drawn upside down.
 	VFlip       bool
 	SprPriority int
 	OnTop       bool
 	Owner       int
-	// Bound follows Bind (a FighterState position) while BindTime is not 0.
+	// BindTime is how long a p1 explod follows its owner's interPos, -1 for ever.
 	BindTime, RemoveTime int
-	Rel, Vel, Accel      [2]float64
-	PosType              string
-	RemoveOnGetHit       bool
+	// Rel is Ikemen GO's relativePos: the pos parameter, its x already times the
+	// facing of the fighter a p1, p2 or back explod was placed on.
+	Rel, Vel, Accel [2]float64
+	// Moved is the position the velocity and a bind give, Anchor the one the
+	// postype gives, both y up (Anchor y of an explod from the screen's edge
+	// is the ground line, from where Rel y counts down).
+	Moved, Anchor match.Position
+	// PosType is the postype, front and back already turned into the left or
+	// right edge they stand for (Ikemen GO setPos, char.go:2012-2042).
+	PosType string
+	// Space is the space the explod is in, "stage" or "screen" (Ikemen GO
+	// Explod.space, char.go:1996-2003): its space parameter, or by its postype
+	// the screen's for an explod placed from a screen edge and the stage's for
+	// the others.
+	Space          string
+	RemoveOnGetHit bool
 	// MovesInPause keeps it going during a pause (a SuperPause's effect, an
 	// explod with supermovetime or pausemovetime).
 	MovesInPause bool
@@ -40,18 +71,40 @@ type Explod struct {
 	Alpha [2]int
 }
 
+// PlacedAt is the explod's Position with camera as the camera: the same
+// Moved, Anchor and Rel, the zoom taken from camera.
+func (e Explod) PlacedAt(camera evaluator.Camera) match.Position {
+	e.place(camera.OrDefault(0, 0))
+	return e.Position
+}
+
+// place sets Position from Moved, Anchor and Rel (char.go:2250-2272).
+func (e *Explod) place(camera evaluator.Camera) {
+	relX := e.Rel[0]
+	if e.Space == "stage" && (e.PosType == "left" || e.PosType == "right") {
+		relX = edgeRelX(e.PosType == "right", relX, camera)
+	}
+	e.Position = match.Position{X: e.Moved.X + e.Anchor.X + relX, Y: e.Moved.Y + e.Anchor.Y - e.Rel[1]}
+	e.Facing = e.BaseFacing
+	if e.RelFacing == match.FacingLeft {
+		e.Facing = e.BaseFacing.Opposite()
+	}
+}
+
 // updateExplods is Ikemen GO's Explod.update (char.go:2135-2310) for every
 // live explod: removed past its remove time or, at -2, its animation's end,
 // or when its owner is hit with removeongethit; while bound it follows its
 // owner, then it moves by its velocity, which grows by its acceleration.
 // shortcut: friction and binding to another fighter than the owner (a
 // postype other than p1) are not modelled.
-func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool) {
+func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera evaluator.Camera) {
 	anims := prog.animationTable()
 	kept := rt.Explods[:0]
 	for _, e := range rt.Explods {
-		// A pause holds every explod but those that move in it.
+		// A pause holds every explod but those that move in it; the camera's
+		// scale reaches them all (char.go:2252-2271).
 		if paused && !e.MovesInPause {
+			e.place(camera)
 			kept = append(kept, e)
 			continue
 		}
@@ -65,14 +118,17 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool) {
 		if e.RemoveOnGetHit && owner != nil && owner.MoveType == 'H' && !owner.GetHit.Guarded {
 			continue
 		}
+		// A p1 explod with bind time follows its owner's interPos, in the
+		// stage and, by the same rule, on the screen (char.go:2181-2186).
 		if e.BindTime != 0 && owner != nil && e.PosType == "p1" {
-			e.Position = explodAt(owner.Position, owner.Facing, e.Rel)
+			e.Moved = owner.InterPos
 		} else {
-			e.Position.X += e.Vel[0] * facingSign(e.Facing)
-			e.Position.Y -= e.Vel[1]
+			e.Moved.X += e.Vel[0] * facingSign(e.BaseFacing)
+			e.Moved.Y -= e.Vel[1]
 			e.Vel[0] += e.Accel[0]
 			e.Vel[1] += e.Accel[1]
 		}
+		e.place(camera)
 		if e.BindTime > 0 {
 			e.BindTime--
 		}
@@ -109,13 +165,28 @@ func explodAt(pos match.Position, facing match.Facing, rel [2]float64) match.Pos
 	return match.Position{X: pos.X + rel[0]*facingSign(facing), Y: pos.Y - rel[1]}
 }
 
-// spawnExplods turns the Explod and RemoveExplod controllers the owner ran
-// this tick into explods (setPos, char.go:1961-2036): p1 at the owner, p2 at
-// the opponent, left and right at the screen edges, front and back at the
-// edge the owner faces or not, none at the stage position itself; facing
-// the owner's way (or the opponent's for p2), turned by facing -1.
-// shortcut: screen-space explods do not follow the camera.
-func spawnExplods(rt *FighterRuntime, serial int, opponent evaluator.Opponent, screen [2]float64) {
+// edgeRelX is the x of the pos of an explod in the stage placed from the left
+// or right screen edge: over the camera's scale, plus the screen's width for the
+// right edge (char.go:2250-2258).
+func edgeRelX(right bool, rel float64, camera evaluator.Camera) float64 {
+	if right {
+		return (rel + evaluator.ScreenWidth) / camera.Zoom
+	}
+	return rel / camera.Zoom
+}
+
+// spawnExplods turns the Explod, ModifyExplod and RemoveExplod controllers the
+// owner ran this tick into explods (setPos, char.go:1960-2043): p1 at the
+// owner, p2 at the opponent, left and right at the screen edges, front and back
+// at the edge the owner faces or not, none at the stage position itself. In
+// screen space (see Explod.Space) x counts from the screen's centre and y from
+// the camera's ground line; in stage space an explod from an edge starts from
+// the camera's left edge (char.go:1984-2003).
+// shortcut: a stage explod placed from an edge keeps the left edge it was made
+// at while the camera moves, as Ikemen GO's offset does; binding to the
+// opponent (p2) and the explod's interpolation, friction and shake are not
+// modelled.
+func spawnExplods(rt *FighterRuntime, serial int, opponent evaluator.Opponent, camera evaluator.Camera) {
 	ctx := explodOwner(rt, serial)
 	for _, r := range ctx.RemovedExplods {
 		kept := rt.Explods[:0]
@@ -130,7 +201,7 @@ func spawnExplods(rt *FighterRuntime, serial int, opponent evaluator.Opponent, s
 	for _, m := range ctx.ModifiedExplods {
 		for i := range rt.Explods {
 			if e := &rt.Explods[i]; e.Owner == serial && (m.ID < 0 || e.ID == m.ID) {
-				modifyExplod(e, m)
+				modifyExplod(e, m, ctx, opponent, camera)
 			}
 		}
 	}
@@ -143,36 +214,122 @@ func spawnExplods(rt *FighterRuntime, serial int, opponent evaluator.Opponent, s
 		// (char.go:2147-2154), so it lives removetime ticks.
 		e := Explod{Time: 1, ID: s.ID, Anim: s.Anim, Common: s.Common, Owner: serial, BindTime: s.BindTime, RemoveTime: s.RemoveTime,
 			Rel: s.Pos, Vel: s.Vel, Accel: s.Accel, PosType: s.PosType, RemoveOnGetHit: s.RemoveOnGetHit,
-			SprPriority: s.SprPriority, OnTop: s.OnTop, VFlip: s.VFacing < 0, Facing: ctx.Facing, MovesInPause: s.MovesInPause, Scale: s.Scale, Trans: s.Trans, Alpha: s.Alpha}
-		switch s.PosType {
-		case "p1":
-			e.Position = explodAt(ctx.Position, ctx.Facing, s.Pos)
-		case "p2":
-			e.Facing = opponent.Facing
-			e.Position = explodAt(opponent.Position, opponent.Facing, s.Pos)
-		case "left", "right", "front", "back":
-			right := s.PosType == "right" || (s.PosType == "front") == (ctx.Facing == match.FacingRight)
-			if s.PosType == "left" {
-				right = false
-			}
-			x := screen[0] + s.Pos[0]
-			if right {
-				x = screen[1] + s.Pos[0]
-			}
-			e.Position = match.Position{X: x, Y: -s.Pos[1]}
-		default:
-			e.Position = match.Position{X: s.Pos[0], Y: -s.Pos[1]}
-		}
+			SprPriority: s.SprPriority, OnTop: s.OnTop, VFlip: s.VFacing < 0, BaseFacing: match.FacingRight, RelFacing: match.FacingRight,
+			MovesInPause: s.MovesInPause, Scale: s.Scale, Trans: s.Trans, Alpha: s.Alpha, Space: s.Space}
 		if s.Facing < 0 {
-			e.Facing = e.Facing.Opposite()
+			e.RelFacing = match.FacingLeft
+		}
+		setPos(&e, ctx, opponent, camera)
+		// Its first update, in this very tick, binds it to its owner's interPos.
+		if e.BindTime != 0 && e.PosType == "p1" {
+			e.Moved = ctx.InterPos
+			e.place(camera)
 		}
 		rt.Explods = append(rt.Explods, e)
 	}
 	ctx.NewExplods = nil
 }
 
-// modifyExplod gives e the parameters a ModifyExplod wrote.
-func modifyExplod(e *Explod, m evaluator.ExplodModification) {
+// setPos is Ikemen GO's Explod.setPos (char.go:1960-2043) for the explod of
+// owner: it sets what the postype and space decide, and the Position.
+func setPos(e *Explod, owner *evaluator.Context, opponent evaluator.Opponent, camera evaluator.Camera) {
+	if e.Space == "" {
+		e.Space = spaceOfPosType(e.PosType)
+	}
+	switch e.PosType {
+	case "p1":
+		placeOnFighter(e, owner.FighterState, camera)
+	case "p2":
+		if opponent.Valid {
+			placeOnFighter(e, opponent.FighterState, camera)
+		}
+	case "front", "back", "left", "right":
+		if e.PosType == "back" {
+			e.BaseFacing = owner.Facing
+		}
+		right := edgeIsRight(e.PosType, owner.Facing)
+		if right && e.PosType == "back" {
+			e.Rel[0] = -e.Rel[0]
+		}
+		e.PosType = "left"
+		if right {
+			e.PosType = "right"
+		}
+		e.Anchor.X = camera.Left()
+		e.Anchor.Y = 0
+		if e.Space == "screen" {
+			e.Anchor = match.Position{X: -evaluator.ScreenWidth / 2, Y: camera.GroundLevel}
+			if right {
+				e.Anchor.X = evaluator.ScreenWidth / 2
+			}
+		}
+	default:
+		if e.Space == "screen" {
+			e.Anchor = match.Position{X: -evaluator.ScreenWidth / 2, Y: camera.GroundLevel}
+		}
+	}
+	e.place(camera)
+}
+
+// placeOnFighter is setPos's pPos (char.go:1961-1981): the explod takes the
+// fighter's facing, its pos x turns with it, and it stands where the fighter
+// does: its Moved in the stage, its Anchor on the screen.
+func placeOnFighter(e *Explod, fighter match.FighterState, camera evaluator.Camera) {
+	e.BaseFacing = fighter.Facing
+	e.Rel[0] *= facingSign(fighter.Facing)
+	if e.Space == "screen" {
+		e.Anchor = fighter.Position
+		return
+	}
+	e.Moved = fighter.Position
+}
+
+// spaceOfPosType is the space of an explod that has no space parameter: the
+// screen's for one placed from a screen edge, the stage's for the others
+// (char.go:1996-2003).
+func spaceOfPosType(posType string) string {
+	switch posType {
+	case "left", "right", "front", "back":
+		return "screen"
+	}
+	return "stage"
+}
+
+// edgeIsRight reports whether an explod of postype left, right, front or back,
+// made by a fighter facing facing, is placed from the screen's right edge:
+// front is the edge the fighter faces and back the one behind it
+// (char.go:2012-2042).
+func edgeIsRight(posType string, facing match.Facing) bool {
+	switch posType {
+	case "right":
+		return true
+	case "front":
+		return facing == match.FacingRight
+	case "back":
+		return facing == match.FacingLeft
+	}
+	return false
+}
+
+// modifyExplod gives e the parameters a ModifyExplod wrote, in Ikemen GO's
+// order (bytecode.go:7741-7782): a MUGEN character's postype first clears the
+// explod's place, velocity and bind and gives the space and facing back their
+// defaults, then the parameters are written, then a postype places the explod
+// again.
+func modifyExplod(e *Explod, m evaluator.ExplodModification, owner *evaluator.Context, opponent evaluator.Opponent, camera evaluator.Camera) {
+	if m.ResetPlacement {
+		e.Moved, e.Anchor, e.Rel, e.Vel, e.Accel = match.Position{}, match.Position{}, [2]float64{}, [2]float64{}, [2]float64{}
+		if e.BindTime == 0 {
+			e.BindTime = 1
+		}
+		e.Space = ""
+		if !m.SetFacing && e.Facing == match.FacingRight {
+			e.RelFacing = match.FacingRight
+		}
+	}
+	if m.SetSpace {
+		e.Space = m.Space
+	}
 	if m.SetPosType {
 		e.PosType = m.PosType
 	}
@@ -185,8 +342,13 @@ func modifyExplod(e *Explod, m evaluator.ExplodModification) {
 	if m.SetAccel {
 		e.Accel = m.Accel
 	}
-	if m.SetFacing && m.Facing < 0 {
-		e.Facing = e.Facing.Opposite()
+	// A MUGEN character cannot turn an explod that faces left
+	// (bytecode.go:7237-7241).
+	if m.SetFacing && (m.Relative || e.Facing == match.FacingRight) {
+		e.RelFacing = match.FacingRight
+		if m.Facing < 0 {
+			e.RelFacing = match.FacingLeft
+		}
 	}
 	if m.SetVFacing {
 		e.VFlip = m.VFacing < 0
@@ -218,6 +380,11 @@ func modifyExplod(e *Explod, m evaluator.ExplodModification) {
 	if m.SetAnim {
 		e.Anim, e.Common, e.AnimTime = m.Anim, m.Common, 0
 	}
+	if m.SetPosType {
+		setPos(e, owner, opponent, camera)
+		return
+	}
+	e.place(camera)
 }
 
 // relativeTime is a modified bindtime or removetime: from the explod's age
@@ -242,16 +409,16 @@ func explodIDs(explods []Explod, owner int) []int {
 
 // tickExplods updates the player's live explods, then makes those the player
 // and its helpers asked for this tick, and leaves each its explod ids.
-func tickExplods(rt *FighterRuntime, prog FighterProgram, opponent evaluator.Opponent, screen [2]float64, paused bool) {
+func tickExplods(rt *FighterRuntime, prog FighterProgram, opponent evaluator.Opponent, camera evaluator.Camera, paused bool) {
 	// Nothing to do allocates nothing: most ticks of most characters.
 	if len(rt.Explods) == 0 && len(rt.Context.NewExplods) == 0 && len(rt.Context.RemovedExplods) == 0 && len(rt.Context.ModifiedExplods) == 0 && len(rt.Helpers) == 0 {
 		rt.Context.ExplodIDs = nil
 		return
 	}
-	updateExplods(rt, prog, paused)
-	spawnExplods(rt, 0, opponent, screen)
+	updateExplods(rt, prog, paused, camera)
+	spawnExplods(rt, 0, opponent, camera)
 	for i := range rt.Helpers {
-		spawnExplods(rt, rt.Helpers[i].Serial, opponent, screen)
+		spawnExplods(rt, rt.Helpers[i].Serial, opponent, camera)
 	}
 	rt.Context.ExplodIDs = explodIDs(rt.Explods, 0)
 	for i := range rt.Helpers {
