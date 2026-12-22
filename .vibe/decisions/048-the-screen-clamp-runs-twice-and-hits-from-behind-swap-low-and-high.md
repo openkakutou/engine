@@ -50,7 +50,8 @@ First differing tick of each, with the corrections switched off one at a time in
 | amaterasu, felicia | 321, 332 | Hit pause of an old character (047 cause 4) and whole-number distances (047 cause 3) |
 | athena, blanka, hiryu, morrigan | 470, 549, 512, 318 | Same two, and the buffer of commands in the hit pause (047 cause 5) |
 | naruto-sennin | 187 | The fighters put back when the intro countdown reaches `ctrl.time` (047 cause 2) |
-| kfm-simul, simul-corpus | 355, 516 | Not found: still moving with every correction of 047 and 048 and of the review switched off |
+| kfm-simul | 355 | The camera's position of a fighter clamped at the screen edge (`InterPos` moved by the clamp, char.go:7773): without that line the match equals its reference |
+| simul-corpus | 478 | Three rules of 047 together: the hit pause of old characters (482 without it), the command buffer in the hit pause and the whole-number distances (equal to its reference without the three) |
 
 The three team matches that moved at tick 1 did so because of a new field of `TeamRunner` in the digest; it is now left out. Corrections 2 (the clamp and the swap of 048) move no match of `samematch` by themselves.
 
