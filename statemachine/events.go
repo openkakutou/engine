@@ -10,7 +10,7 @@ import (
 // eventControllers are reported as events with their parameters, for the
 // game to draw (backlog item 052); the full Explod and helper lifecycle is
 // item 029.
-var eventControllers = [...]string{"PalFX", "RemapPal", "MakeDust", "GameMakeAnim", "ForceFeedback", "EnvShake", "AfterImage", "AfterImageTime",
+var eventControllers = [...]string{"PalFX", "RemapPal", "MakeDust", "ForceFeedback", "EnvShake", "AfterImage", "AfterImageTime",
 	"StopSnd", "EnvColor", "BGPalFX", "AllPalFX", "VictoryQuote"}
 
 func init() {
@@ -20,6 +20,7 @@ func init() {
 			return nil
 		})
 	}
+	RegisterController("GameMakeAnim", applyGameMakeAnim)
 	registerResolved("SprPriority", applySprPriority)
 	registerResolved("Width", applyWidth)
 	RegisterController("FallEnvShake", applyFallEnvShake)
@@ -44,6 +45,24 @@ func controllerEvent(typ string, ctrl cns.Controller, ctx *evaluator.Context) ev
 		e.Params = append(e.Params, p)
 	}
 	return e
+}
+
+// applyGameMakeAnim reports the event and draws its random parameter: the
+// drawn offsets ride on the event as a "randomoffset" parameter, for the game
+// to add to pos, so it draws from no generator of its own.
+// shortcut: controllerEvent evaluates random too, so a random that itself
+// reads Random draws twice; upgrade when a character writes one.
+func applyGameMakeAnim(ctrl cns.Controller, ctx *evaluator.Context) error {
+	event := controllerEvent("GameMakeAnim", ctrl, ctx)
+	offset, err := drawRandomOffset(ctrl, ctx)
+	if err != nil {
+		return err
+	}
+	if _, ok := ctrl.Parameters["random"]; ok {
+		event.Params = append(event.Params, evaluator.EventParam{Name: "randomoffset", Values: offset[:]})
+	}
+	ctx.Events = append(ctx.Events, event)
+	return nil
 }
 
 // applySprPriority is sprPriority.Run: value (0) is the draw priority.

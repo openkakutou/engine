@@ -3,6 +3,7 @@ package evaluator
 import (
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"strconv"
 	"strings"
@@ -660,6 +661,44 @@ func isLengthConst(name string) bool {
 		return false
 	}
 	return strings.HasPrefix(name, "size.") || strings.HasPrefix(name, "velocity.") || strings.HasPrefix(name, "movement.")
+}
+
+// helperSizeKeys are the size.* parameters of Helper (bytecode.go:6126-6139),
+// the keys of sizeKeys a helper may give for itself.
+var helperSizeKeys = map[string]bool{
+	"xscale": true, "yscale": true, "ground.back": true, "ground.front": true, "air.back": true, "air.front": true,
+	"height": true, "proj.doscale": true, "head.pos": true, "mid.pos": true, "shadowoffset": true, "depth": true,
+	"weight": true, "pushfactor": true,
+}
+
+// HelperSizeNames is the Const() names Helper's size.<key> parameter sets, in
+// the order of its comma-separated values; ok is false for a key Helper does
+// not read.
+func HelperSizeNames(key string) (names []string, ok bool) {
+	if !helperSizeKeys[key] {
+		return nil, false
+	}
+	for _, k := range sizeKeys {
+		if k.key == key {
+			return k.names, true
+		}
+	}
+	return nil, false
+}
+
+// WithSize is a copy of the table with the size.* constants in values set,
+// which is what a helper made with size.* parameters reads (its size starts as
+// its root's, h.size, bytecode.go:6189-6226); the table itself is not changed.
+func (c *Constants) WithSize(values map[string]float64) *Constants {
+	if c == nil {
+		c = defaultConstants
+	}
+	own := *c
+	own.builtIn = maps.Clone(c.builtIn)
+	for name, v := range values {
+		own.set(name, v, name == "size.proj.doscale" || name == "size.weight")
+	}
+	return &own
 }
 
 // Scales are size.xscale and size.yscale, which scale the Clsn boxes: 1 and 1 for

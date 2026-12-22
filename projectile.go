@@ -70,6 +70,19 @@ type Projectile struct {
 	// throw, which scale its Clsn boxes (char.go:7923-7925); 0, from a literal,
 	// reads 1.
 	XScale, YScale float64
+	// Scale is the size the projectile is drawn at on top of its ratio: its
+	// projscale, times the thrower's size.xscale and size.yscale when the
+	// thrower has size.proj.doscale (char.go:3283-3291, 7915-7919); 0, from a
+	// literal, reads 1.
+	Scale [2]float64
+}
+
+// DrawScale is the size to draw the projectile's sprite at along x and y: its
+// ratio (LocalScl) times Scale. A consumer that drew it at LocalScl alone
+// draws at 1 what projscale makes bigger or smaller.
+func (p *Projectile) DrawScale() [2]float64 {
+	scl := p.LocalScl()
+	return [2]float64{scl * orOne(p.Scale[0]), scl * orOne(p.Scale[1])}
 }
 
 // space is what brings the projectile's place and boxes to the common space.
@@ -104,13 +117,17 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 		pos.Y -= s.Offset[1]
 		hitDef := cns.Controller{Type: "HitDef", Parameters: s.HitDef}
 		_, xscale, yscale := thrower.ClsnScale()
+		scale := s.Scale
+		if thrower.Consts.Lookup("size.proj.doscale").Int() != 0 {
+			scale = [2]float64{scale[0] * xscale, scale[1] * yscale}
+		}
 		rt.Projectiles = append(rt.Projectiles, Projectile{
 			ID: s.ID, Anim: s.Anim, Position: pos, Facing: thrower.Facing,
 			RemoveTime: s.RemoveTime, HitAnim: s.HitAnim, RemAnim: s.RemAnim, CancelAnim: s.CancelAnim,
 			Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
 			Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
 			HitDef: hitDef, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
-			Scl: thrower.Scl(), XScale: xscale, YScale: yscale,
+			Scl: thrower.Scl(), XScale: xscale, YScale: yscale, Scale: scale,
 		})
 		// A helper's throw was counted for its root's snapshot as it ran; the
 		// player's own Context takes it now, for the helpers that run next.

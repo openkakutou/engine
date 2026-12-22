@@ -26,6 +26,7 @@ var projectileKeys = map[string]bool{
 // default to -1 and projhitanim; projremovetime to -1; velmul to 1.
 // projhits and projpriority default to 1, projcancelanim to projremanim,
 // projmisstime to 0, projremove to 1.
+// projscale is the projectile's own drawing size.
 // shortcut: postype other than p1 and the bounds are not read.
 func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	// The limit is judged before anything is read or allocated, as Ikemen GO
@@ -34,7 +35,7 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if ctx.ProjectileRefused() {
 		return nil
 	}
-	s := evaluator.ProjectileSpawn{RemoveTime: -1, HitAnim: -1, VelMul: [2]float64{1, 1}, HitDef: map[string]string{}, Hits: 1, Priority: 1}
+	s := evaluator.ProjectileSpawn{RemoveTime: -1, HitAnim: -1, VelMul: [2]float64{1, 1}, Scale: [2]float64{1, 1}, HitDef: map[string]string{}, Hits: 1, Priority: 1}
 	ints := []struct {
 		key string
 		dst *int
@@ -59,7 +60,7 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	pairs := []struct {
 		key string
 		dst *[2]float64
-	}{{"velocity", &s.Velocity}, {"accel", &s.Accel}, {"velmul", &s.VelMul}, {"remvelocity", &s.RemVel}, {"offset", &s.Offset}}
+	}{{"velocity", &s.Velocity}, {"accel", &s.Accel}, {"velmul", &s.VelMul}, {"remvelocity", &s.RemVel}, {"offset", &s.Offset}, {"projscale", &s.Scale}}
 	for _, p := range pairs {
 		raw, ok := ctrl.Parameters[p.key]
 		if !ok {

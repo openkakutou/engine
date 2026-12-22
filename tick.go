@@ -1636,7 +1636,8 @@ func hitSound(raw string, ctx *evaluator.Context) (evaluator.SoundEvent, bool) {
 // guard.sparkno) as written, else the attacker's data.sparkno (data.guard.
 // sparkno); x is the target's edge facing the attacker less sparkxy's x
 // toward the target, y the attacker's height plus sparkxy's y, in world space
-// (Y up).
+// (Y up); sparkscale is sparkscale (guard.sparkscale when guarded), 1, 1 without,
+// which the consumer draws the spark at on top of the attacker's ratio.
 func hitSpark(attacker, defender *evaluator.Context, params map[string]string, guarded bool) evaluator.ControllerEvent {
 	anim := strings.TrimSpace(params["sparkno"])
 	if anim == "" {
@@ -1668,10 +1669,24 @@ func hitSpark(attacker, defender *evaluator.Context, params map[string]string, g
 	x := match.ToCommon(defender.Position.X, defScl) + match.ToCommon(edge*defFacing, defScl) - match.ToCommon(offset[0]*attFacing, attScl)
 	x = match.FromCommon(x, attScl)
 	y := attacker.Position.Y - offset[1]
+	scaleKey := "sparkscale"
+	if guarded {
+		scaleKey = "guard.sparkscale"
+	}
+	scale := [2]float64{1, 1}
+	for i, part := range evaluator.SplitList(params[scaleKey]) {
+		if i > 1 {
+			break
+		}
+		if v, err := evaluator.EvaluateMut(part, attacker); err == nil {
+			scale[i] = v.Float()
+		}
+	}
 	return evaluator.ControllerEvent{Type: "HitSpark", Params: []evaluator.EventParam{
 		{Name: "anim", Raw: anim},
 		{Name: "x", Values: []float64{x}},
 		{Name: "y", Values: []float64{y}},
+		{Name: "sparkscale", Values: scale[:]},
 	}}
 }
 

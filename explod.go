@@ -351,6 +351,11 @@ func modifyExplod(e *Explod, m evaluator.ExplodModification, owner *evaluator.Co
 	if m.SetPos {
 		e.Rel = m.Pos
 	}
+	// A zero offset leaves the place as it is, a position of -0 included.
+	if m.PosOffset != ([2]float64{}) {
+		e.Rel[0] += m.PosOffset[0]
+		e.Rel[1] += m.PosOffset[1]
+	}
 	if m.SetVel {
 		e.Vel = m.Vel
 	}

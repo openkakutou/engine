@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.93.0] - 2026-12-22
+
+### Added
+- What a consumer needs to draw a projectile, a helper and a hit spark at their size: `DrawScale` on `Projectile` and `Context`, `sparkscale` on the spark's event, `drawScale` in the web build. 101 characters of the real collection scale their projectiles, 333 their helpers.
+
+### Fixed
+- A helper made with a size of its own (`size.xscale`, `size.ground.front` and the others) hits, is hit and is pushed at that size.
+- `random` in Explod, ModifyExplod and GameMakeAnim moves the effect, by the numbers Ikemen GO draws. The event of GameMakeAnim carries the offset (`randomoffset`).
+
 ## [2.92.0] - 2026-12-22
 
 ### Changed
@@ -920,7 +929,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.92.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.93.0...HEAD
+[2.93.0]: https://github.com/openkakutou/engine/compare/v2.92.0...v2.93.0
 [2.92.0]: https://github.com/openkakutou/engine/compare/v2.91.0...v2.92.0
 [2.91.0]: https://github.com/openkakutou/engine/compare/v2.90.0...v2.91.0
 [2.90.0]: https://github.com/openkakutou/engine/compare/v2.89.0...v2.90.0

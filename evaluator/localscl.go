@@ -107,3 +107,10 @@ func (c *Context) DrawScl() float64 {
 	anim, _, _ := c.ClsnScale()
 	return anim
 }
+
+// DrawScale is DrawScl along x and y times the fighter's own size.xscale and
+// size.yscale: what a helper made with its own size.* is drawn at.
+func (c *Context) DrawScale() [2]float64 {
+	anim, xscale, yscale := c.ClsnScale()
+	return [2]float64{anim * xscale, anim * yscale}
+}

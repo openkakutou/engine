@@ -18,4 +18,8 @@ type HelperSpawn struct {
 	// PauseMoveTime and SuperMoveTime let the helper move during a Pause
 	// and a SuperPause.
 	PauseMoveTime, SuperMoveTime int
+	// Size is the size.* parameters the Helper wrote, by the name Const()
+	// reads them under ("size.xscale", "size.head.pos.y"); the helper's own
+	// constants, the root's for what it does not write.
+	Size map[string]float64
 }

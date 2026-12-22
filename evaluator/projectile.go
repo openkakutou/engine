@@ -73,6 +73,9 @@ type ProjectileSpawn struct {
 	RemoveTime                      int
 	Velocity, Accel, VelMul, RemVel [2]float64
 	Offset                          [2]float64
+	// Scale is projscale (1, 1): the projectile's own size, which a consumer
+	// draws it with on top of its localcoord ratio (char.go:3283-3291).
+	Scale [2]float64
 	// HitDef is the projectile's HitDef parameters, as written; the root package
 	// evaluates their numbers as the controller's run ends (stateRuns.add).
 	HitDef map[string]string

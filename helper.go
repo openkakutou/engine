@@ -155,6 +155,9 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 			continue
 		}
 		hrt.Context.LocalScl = spawner.LocalScl
+		if len(s.Size) > 0 {
+			hrt.Context.Consts = hrt.Context.Consts.WithSize(s.Size)
+		}
 		hrt.Context.IsHelper, hrt.Context.HelperID, hrt.Context.KeyCtrl = true, s.ID, s.KeyCtrl
 		hrt.PauseMoveTime, hrt.SuperMoveTime = s.PauseMoveTime, s.SuperMoveTime
 		hrt.Context.LifeMax = spawner.LifeMax

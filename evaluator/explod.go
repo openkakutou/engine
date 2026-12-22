@@ -52,4 +52,7 @@ type ExplodModification struct {
 	// Relative makes bindtime and removetime count from the explod's age
 	// (an Ikemen GO character).
 	Relative bool
+	// PosOffset is the random draw of the controller's random parameter, added
+	// to each modified explod's position after pos (bytecode.go:7276-7297).
+	PosOffset [2]float64
 }

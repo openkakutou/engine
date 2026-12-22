@@ -17,7 +17,8 @@ func init() {
 // running state stateno (0 by default) at pos from postype (p1 by default),
 // facing the spawner's way, or away with a negative facing.
 // pausemovetime and supermovetime let it move during a pause.
-// shortcut: ownpal, size.* and the
+// Its size.* parameters are kept for the helper's own constants.
+// shortcut: ownpal and the
 // Ikemen GO extensions (immortal, preserve, standby...) are not read.
 func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 	s := evaluator.HelperSpawn{PosType: "p1", Facing: 1, Name: strings.Trim(strings.TrimSpace(ctrl.Parameters["name"]), `"`)}
@@ -63,6 +64,9 @@ func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 			s.Pos[i] = v.Float()
 		}
 	}
+	if err := readHelperSize(ctrl, ctx, &s); err != nil {
+		return err
+	}
 	ctx.NewHelpers = append(ctx.NewHelpers, s)
 	return nil
 }
@@ -75,6 +79,35 @@ func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 func applyDestroySelf(_ cns.Controller, ctx *evaluator.Context) error {
 	if ctx.IsHelper && !ctx.Asserted.Has("nodestroyself") {
 		ctx.Destroyed = true
+	}
+	return nil
+}
+
+// readHelperSize keeps the size.* parameters of a Helper under the names of
+// the constants they replace (bytecode.go:6191-6226).
+func readHelperSize(ctrl cns.Controller, ctx *evaluator.Context, s *evaluator.HelperSpawn) error {
+	for param, raw := range ctrl.Parameters {
+		key, found := strings.CutPrefix(param, "size.")
+		if !found {
+			continue
+		}
+		names, ok := evaluator.HelperSizeNames(key)
+		if !ok {
+			continue
+		}
+		for i, part := range evaluator.SplitList(raw) {
+			if i >= len(names) || part == "" {
+				break
+			}
+			v, err := evalPart(ctrl, param, part, ctx)
+			if err != nil {
+				return err
+			}
+			if s.Size == nil {
+				s.Size = map[string]float64{}
+			}
+			s.Size[names[i]] = v.Float()
+		}
 	}
 	return nil
 }

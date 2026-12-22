@@ -318,15 +318,17 @@ type tickResponse struct {
 // and which way it faces.
 type projectileView struct {
 	// Scl is the ratio of the space X and Y are written in, DrawScl the ratio to
-	// draw it with (docs/localcoord.md). Additive.
-	Scl      float64      `json:"scl"`
-	DrawScl  float64      `json:"drawScl"`
-	ID       int          `json:"id"`
-	Anim     int          `json:"anim"`
-	AnimTime int          `json:"animTime"`
-	X        float64      `json:"x"`
-	Y        float64      `json:"y"`
-	Facing   match.Facing `json:"facing"`
+	// draw it with, DrawScale the same along x and y with the projectile's
+	// projscale in it (docs/localcoord.md). Additive.
+	Scl       float64      `json:"scl"`
+	DrawScl   float64      `json:"drawScl"`
+	DrawScale [2]float64   `json:"drawScale"`
+	ID        int          `json:"id"`
+	Anim      int          `json:"anim"`
+	AnimTime  int          `json:"animTime"`
+	X         float64      `json:"x"`
+	Y         float64      `json:"y"`
+	Facing    match.Facing `json:"facing"`
 }
 
 // helperView is a helper as the client draws it: its id and state, its
@@ -334,16 +336,18 @@ type projectileView struct {
 // and which way it faces.
 type helperView struct {
 	// Scl is the ratio of the space X and Y are written in, DrawScl the ratio to
-	// draw it with (docs/localcoord.md). Additive.
-	Scl      float64      `json:"scl"`
-	DrawScl  float64      `json:"drawScl"`
-	ID       int          `json:"id"`
-	StateNo  int          `json:"stateNo"`
-	Anim     int          `json:"anim"`
-	AnimTime int          `json:"animTime"`
-	X        float64      `json:"x"`
-	Y        float64      `json:"y"`
-	Facing   match.Facing `json:"facing"`
+	// draw it with, DrawScale the same along x and y with the helper's own
+	// size.xscale and size.yscale in it (docs/localcoord.md). Additive.
+	Scl       float64      `json:"scl"`
+	DrawScl   float64      `json:"drawScl"`
+	DrawScale [2]float64   `json:"drawScale"`
+	ID        int          `json:"id"`
+	StateNo   int          `json:"stateNo"`
+	Anim      int          `json:"anim"`
+	AnimTime  int          `json:"animTime"`
+	X         float64      `json:"x"`
+	Y         float64      `json:"y"`
+	Facing    match.Facing `json:"facing"`
 }
 
 // explodView is an explod as the client draws it: its animation (common is
@@ -380,7 +384,7 @@ func helperViews(helpers []engine.Helper) []helperView {
 	views := make([]helperView, 0, len(helpers))
 	for _, h := range helpers {
 		c := &h.Context
-		views = append(views, helperView{Scl: c.Scl(), DrawScl: c.DrawScl(), ID: c.HelperID, StateNo: c.StateNo, Anim: c.Anim, AnimTime: c.AnimElapsed, X: c.Position.X, Y: c.Position.Y, Facing: c.Facing})
+		views = append(views, helperView{Scl: c.Scl(), DrawScl: c.DrawScl(), DrawScale: c.DrawScale(), ID: c.HelperID, StateNo: c.StateNo, Anim: c.Anim, AnimTime: c.AnimElapsed, X: c.Position.X, Y: c.Position.Y, Facing: c.Facing})
 	}
 	return views
 }
@@ -390,7 +394,7 @@ func helperViews(helpers []engine.Helper) []helperView {
 func projectileViews(projectiles []engine.Projectile) []projectileView {
 	views := make([]projectileView, 0, len(projectiles))
 	for _, p := range projectiles {
-		views = append(views, projectileView{Scl: p.LocalScl(), DrawScl: p.LocalScl(), ID: p.ID, Anim: p.Anim, AnimTime: p.AnimTime, X: p.Position.X, Y: p.Position.Y, Facing: p.Facing})
+		views = append(views, projectileView{Scl: p.LocalScl(), DrawScl: p.LocalScl(), DrawScale: p.DrawScale(), ID: p.ID, Anim: p.Anim, AnimTime: p.AnimTime, X: p.Position.X, Y: p.Position.Y, Facing: p.Facing})
 	}
 	return views
 }

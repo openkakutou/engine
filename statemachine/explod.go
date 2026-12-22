@@ -19,8 +19,10 @@ func init() {
 // defaults to 0, F names a common fightfx animation; postype p1, bindtime 1,
 // removetime -2 (until the animation ends), facing and vfacing 1. A MUGEN
 // 1.1 character's postype defaults to none.
-// shortcut: random, the interpolation, palfx,
-// afterimage, angle and the Ikemen GO extensions are not read.
+// Its random parameter moves pos by a draw per part.
+// shortcut: the interpolation, palfx, afterimage, angle and the Ikemen GO
+// extensions are not read; the draws ignore ExplodMax (512), past which
+// Ikemen GO makes no explod and draws nothing.
 func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	e := evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1}}
 	if ctx.MugenVersion == [2]int{1, 1} && !ctx.IkemenChar {
@@ -32,6 +34,15 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	}
 	if err := readExplod(ctrl, ctx, &e); err != nil {
 		return err
+	}
+	offset, err := drawRandomOffset(ctrl, ctx)
+	if err != nil {
+		return err
+	}
+	if _, ok := ctrl.Parameters["random"]; ok {
+		// relativePos is a float32 (bytecode.go:6844).
+		e.Pos[0] = float64(float32(e.Pos[0]) + float32(offset[0]))
+		e.Pos[1] = float64(float32(e.Pos[1]) + float32(offset[1]))
 	}
 	e.ID = max(e.ID, 0)
 	ctx.NewExplods = append(ctx.NewExplods, e)
@@ -88,6 +99,57 @@ func transOf(ctrl cns.Controller, ctx *evaluator.Context) (string, [2]int, bool,
 		}
 	}
 	return trans, alpha, true, nil
+}
+
+// drawRandomOffset is the random parameter of Explod, ModifyExplod and
+// GameMakeAnim (bytecode.go:6843-6851): for each part, up to three, v is
+// evaluated and RandF(-v/2, v/2) drawn, even for the third, which the engine
+// has no depth to give to. It returns the first two draws.
+func drawRandomOffset(ctrl cns.Controller, ctx *evaluator.Context) ([2]float64, error) {
+	var offset [2]float64
+	raw, ok := ctrl.Parameters["random"]
+	if !ok {
+		return offset, nil
+	}
+	for i, part := range evaluator.SplitList(raw) {
+		if i > 2 || part == "" {
+			break
+		}
+		v, err := evalPart(ctrl, "random", part, ctx)
+		if err != nil {
+			return offset, err
+		}
+		half := float32(v.Float()) / 2
+		drawn := evaluator.RandomFloat(ctx, -half, half)
+		if i < 2 {
+			offset[i] = float64(drawn)
+		}
+	}
+	return offset, nil
+}
+
+// explodMatches reports whether a ModifyExplod with this id finds an explod:
+// one the fighter has, or made earlier this tick, and not removed since.
+func explodMatches(ctx *evaluator.Context, id int) bool {
+	ids := append([]int(nil), ctx.ExplodIDs...)
+	for _, r := range ctx.RemovedExplods {
+		kept := ids[:0]
+		for _, other := range ids {
+			if r.ID >= 0 && other != r.ID {
+				kept = append(kept, other)
+			}
+		}
+		ids = kept
+	}
+	for _, n := range ctx.NewExplods {
+		ids = append(ids, n.ID)
+	}
+	for _, other := range ids {
+		if id < 0 || other == id {
+			return true
+		}
+	}
+	return false
 }
 
 // readExplod reads into e the Explod parameters ctrl writes, leaving the
@@ -251,6 +313,13 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m.SetOnTop, m.SetRemoveOnGetHit, m.SetAnim = has("ontop"), has("removeongethit"), has("anim")
 	m.SetScale = has("scale")
 	m.SetSpace = unlocked && has("space")
+	if unlocked && explodMatches(ctx, m.ID) {
+		offset, err := drawRandomOffset(ctrl, ctx)
+		if err != nil {
+			return err
+		}
+		m.PosOffset = offset
+	}
 	m.ResetPlacement = !ctx.IkemenChar && m.SetPosType
 	m.SetTrans = m.Trans != ""
 	m.SetMovesInPause = has("supermove") || has("supermovetime") || has("pausemovetime")

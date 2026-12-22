@@ -2,6 +2,7 @@ package statemachine
 
 import (
 	"math"
+	"reflect"
 	"testing"
 
 	"github.com/openkakutou/character/cns"
@@ -15,7 +16,7 @@ func TestHelper_RecordsItsSpawn(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := evaluator.HelperSpawn{ID: 1005, StateNo: 1100, PosType: "p2", Pos: [2]float64{30, -40}, Facing: -1, Name: "Fireball", KeyCtrl: [3]bool{true, false, true}}
-	if len(ctx.NewHelpers) != 1 || ctx.NewHelpers[0] != want {
+	if len(ctx.NewHelpers) != 1 || !reflect.DeepEqual(ctx.NewHelpers[0], want) {
 		t.Errorf("spawns = %+v, want %+v", ctx.NewHelpers, want)
 	}
 }
@@ -26,7 +27,7 @@ func TestHelper_Defaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := evaluator.HelperSpawn{PosType: "p1", Facing: 1}
-	if len(ctx.NewHelpers) != 1 || ctx.NewHelpers[0] != want {
+	if len(ctx.NewHelpers) != 1 || !reflect.DeepEqual(ctx.NewHelpers[0], want) {
 		t.Errorf("spawns = %+v, want %+v", ctx.NewHelpers, want)
 	}
 }

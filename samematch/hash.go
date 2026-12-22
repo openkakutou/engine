@@ -49,6 +49,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.Projectile{}), field: "Scl", reason: "the ratio of its thrower's constants at the throw, which the thrower's program fixes; the place it moves is read"},
 	{typ: reflect.TypeOf(engine.Projectile{}), field: "XScale", reason: "the thrower's size.xscale at the throw, which the thrower's program fixes; what it scales, the hits, is read"},
 	{typ: reflect.TypeOf(engine.Projectile{}), field: "YScale", reason: "the thrower's size.yscale at the throw, which the thrower's program fixes; what it scales, the hits, is read"},
+	{typ: reflect.TypeOf(engine.Projectile{}), field: "Scale", reason: "its projscale, times the thrower's size.xscale and size.yscale with size.proj.doscale, which the thrower's program fixes at the throw; the game draws with it, nothing reads it"},
 	{typ: reflect.TypeOf(engine.Explod{}), field: "Scl", reason: "the ratio of its owner's constants at its making, which the owner's program fixes; the place it moves is read"},
 	{typ: reflect.TypeOf(cns.Controller{}), field: "TriggerLines", reason: "the lines of the file its Triggers were read from, never written during a match"},
 	{typ: reflect.TypeOf(engine.TickResult{}), field: "State", reason: "the runner's own State, already read"},
@@ -72,6 +73,13 @@ var skips = []skip{
 // (ControllerEvent.Param). They are hashed as sets.
 var orderless = map[reflect.Type]string{
 	reflect.TypeOf([]evaluator.EventParam(nil)): "built from a map by statemachine.controllerEvent, read by name only",
+}
+
+// consumerOnlyParams are the event parameters the engine adds for the game to
+// draw with, which no state reads: the hash leaves them out.
+var consumerOnlyParams = map[string]string{
+	"sparkscale":   "a HitSpark's sparkscale, fixed by the HitDef that landed",
+	"randomoffset": "a GameMakeAnim's draw of its random, which the seed (hashed) decides",
 }
 
 type fieldKey struct {
@@ -266,12 +274,12 @@ func (z *Hasher) slice(v reflect.Value) {
 		z.u(0xdead)
 		return
 	}
-	z.u(uint64(v.Len()))
-	if v.Len() == 0 {
-		return
-	}
 	if _, ok := orderless[v.Type()]; ok {
 		z.set(v)
+		return
+	}
+	z.u(uint64(v.Len()))
+	if v.Len() == 0 {
 		return
 	}
 	if plain(v.Type().Elem()) {
@@ -321,13 +329,17 @@ func (z *Hasher) words(p unsafe.Pointer, n int) {
 
 // set hashes the elements of v in the order of their own digests.
 func (z *Hasher) set(v reflect.Value) {
-	sums := make([]uint64, v.Len())
-	for i := range sums {
+	sums := make([]uint64, 0, v.Len())
+	for i := 0; i < v.Len(); i++ {
+		if param, ok := v.Index(i).Interface().(evaluator.EventParam); ok && consumerOnlyParams[param.Name] != "" {
+			continue
+		}
 		sub := newHasher(z.stack, z.memo)
 		sub.walk(v.Index(i))
-		sums[i] = sub.h
+		sums = append(sums, sub.h)
 	}
 	sort.Slice(sums, func(i, j int) bool { return sums[i] < sums[j] })
+	z.u(uint64(len(sums)))
 	for _, s := range sums {
 		z.u(s)
 	}

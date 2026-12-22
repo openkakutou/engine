@@ -291,6 +291,12 @@ func RandomRange(ctx *Context, lo, hi int32) int32 {
 	return lo + nextRandom(ctx)/(randomMax/(hi-lo+1)+1)
 }
 
+// RandomFloat is Ikemen GO's RandF(lo, hi) (common.go:64-66) on the match's
+// shared seed: a float32 from lo to hi, one draw, even when lo equals hi.
+func RandomFloat(ctx *Context, lo, hi float32) float32 {
+	return lo + float32(nextRandom(ctx))*(hi-lo)/float32(randomMax)
+}
+
 // nextRandom advances ctx.RandSeed one step of Ikemen GO's Random.
 func nextRandom(ctx *Context) int32 {
 	seed := ctx.RandSeed
