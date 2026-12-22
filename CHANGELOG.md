@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.85.2] - 2026-12-22
+
 ### Fixed
 - A character no longer flies away for ever after a back hop: the old-style triggers written without their comma, such as `AnimElem = 2 > 0`, are read as Ikemen GO reads them (`AnimElem = 2, > 0`); the same goes for `TimeMod`, `ProjHit`, `ProjGuarded` and `ProjContact`.
 - A helper's `Target` controllers (`TargetState`, `TargetLifeAdd`...) act on the enemy it hit, so a victim thrown by a helper no longer stays frozen, and a helper whose first state says `ctrl = 0` starts without control.
@@ -814,7 +816,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.85.1...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.85.2...HEAD
+[2.85.2]: https://github.com/openkakutou/engine/compare/v2.85.1...v2.85.2
 [2.85.1]: https://github.com/openkakutou/engine/compare/v2.85.0...v2.85.1
 [2.85.0]: https://github.com/openkakutou/engine/compare/v2.84.2...v2.85.0
 [2.84.2]: https://github.com/openkakutou/engine/compare/v2.84.1...v2.84.2
