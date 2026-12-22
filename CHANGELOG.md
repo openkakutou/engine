@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.89.0] - 2026-12-22
+
 ### Changed
 - A character is refused when it loads for the faults Ikemen GO refuses it for, with the same message: a missing or misspelt parameter in 22 kinds of controllers (state changes, variables, speed, position, life, power, control, width and others), `! =` written with a space, and a faulty trigger whose lower-numbered ones are there. In the real collection this refuses four more characters, which Ikemen GO refuses too: Etna, Tifa (Tifa-original), Eri Hasumi and Yui Kutuna.
 - Controllers and their triggers are read once, when the character loads, instead of on first use during the match.
@@ -866,7 +868,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.88.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.89.0...HEAD
+[2.89.0]: https://github.com/openkakutou/engine/compare/v2.88.0...v2.89.0
 [2.88.0]: https://github.com/openkakutou/engine/compare/v2.87.0...v2.88.0
 [2.87.0]: https://github.com/openkakutou/engine/compare/v2.86.0...v2.87.0
 [2.86.0]: https://github.com/openkakutou/engine/compare/v2.85.2...v2.86.0
