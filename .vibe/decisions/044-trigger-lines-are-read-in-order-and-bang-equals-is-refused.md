@@ -1,0 +1,23 @@
+---
+date: 2026-12-22
+status: accepted
+---
+# The trigger lines of a controller are read in file order, and `! =` is refused
+
+Item 113. Corrects decision 040's known limit ("the library does not keep the order of the lines") now that `character` v0.33.0 gives `Controller.TriggerLines`, and decision 043's wrong reading of Etna.
+
+**Context:** Etna is refused by Ikemen GO for `trigger2 = enemynear,movetype! = H` (`etna_common.cns` line 527), a trigger, not a parameter. The loader dropped a faulty `trigger2` instead of refusing, and `IkemenRefusal` did not know the rule.
+
+**Decision:**
+1. `compiledTriggers` (loader.go) replays `TriggerLines` as `stateCompileCNS` reads them (compiler.go:7350-7440 @ 54d4148a): an empty line refuses anywhere; a faulty `triggerall` or `trigger1` refuses; a faulty `trigger<N>`, N > 1, is ignored (not kept, and it does not fill its group) while a group below N has no kept line, and refuses otherwise; the groups from the first one with no kept line on are cut; a block with no kept `trigger1` is refused ("Missing trigger1"). What the controller runs is the replay's `TriggerAll` and `TriggerGroups`. `compiledTriggerGroups`, the order-less version, is gone: the loader only sees parsed controllers.
+2. A controller with a trigger line the library kept in `Triggers` but did not place in `TriggerLines` (`trigger1 time = 0`, which Ikemen GO reads as `trigger1 = 0`: the name ends at the first space) is not judged for its missing `trigger1`: the nightly plays Bowser, Mai, Ragna, Ruby, Kuroko, Natsu, Tokinomiya Kamui, Green Lantern, Zero, Bridget, Millia and Doctor Strange, which the first version of this rule refused. The library should read that line as a trigger (to report to `character`); the engine then runs it as it did.
+3. `evaluator.IkemenRefusal` (and `ParseMemo.Refusal`) refuse, in a `.cns` trigger, the forms below. Ikemen GO's tokenizer reads `!` and `=` as two tokens when something stands between them (compiler.go:507-520), so what follows `! =` is an operand of its own, where an unknown bare word is refused ("Invalid data: h"), and a flag trigger (`movetype`, `statetype`, `physics`, `teammode` and their `p2` and `prev` forms: `flagTrigger`, compiler.go:1401) takes its flag only right after `=` or `!=`.
+   - `<trigger> ! = WORD` with a word that is not a trigger name, for the flag triggers, `stateno` and `var(...)`: `movetype! = H`, `movetype ! = H`, `statetype ! = S`, `stateno ! = H`, with spaces, tabs, a redirection before, inside parentheses, after `&&`, `! = (H)`;
+   - a flag trigger followed by `= !WORD` or `!= !WORD`; `stateno = H` and `stateno = !H`;
+   - two operators ending in `=` in a row (`= =`, `==`, `>= =`, `!= =`, `! = =`: "Contiguous operator: =").
+   Played and so not refused: the same forms with a number or a known trigger on the right (`stateno ! = 100`, `statetype ! = time`), `hitdefattr ! = SCA, NA`, `movetype != H`, `movetype = Hit`, `! (movetype = H)`, `!(...)`, `= !100`. Not refused though Ikemen GO refuses: `movetype = H, A` ("Invalid data: ,"). The rule is not applied to `.zss`.
+4. Each form of 2 and 3 was run in the nightly (variants `spec3.txt` to `spec6.txt`, results `results-e.txt` to `results-h.txt`, 101 variants); every one is a row of `evaluator/ikemen_operators_test.go`, and the line orders of the item are in `loader_ikemen_refusal_test.go`. Order, from the nightly: a faulty `trigger2` before `trigger1` plays; after it is refused; `trigger2` faulty, `trigger1`, `trigger3` faulty plays; with a good `trigger2` read in between it is refused; `trigger1 = 0` (constant false) then a faulty `trigger2` is refused; `trigger1`, `trigger2 = 0`, faulty `trigger3` is refused; a faulty or good `trigger3` with no `trigger2` plays; no `trigger1` (nothing, only `trigger2`, only `triggerall`, only a faulty `trigger2`) is refused; an empty `trigger2` before `trigger1`, an empty `trigger3` after it are refused; a faulty `triggerall` before or after `trigger1` is refused.
+
+**Collection** (620 `.def` files, before and after): 4 `.def` are newly refused, and the nightly refuses each: Etna (`etna_common.cns:527: Invalid data: h`), Tifa-original (`tifa.cmd:720: Invalid data: c`, `statetype ! = C`), Eri Hasumi and Yui Kutuna (`Ericmd.cns:7242`, `Yuicmd.cns:2385: Invalid data: a`, `StateType! = A`). No other `.def` changes.
+
+**Seen, not done:** the library does not read `trigger1 time = 0` as a trigger, so for the twelve characters (15 `.def`) of point 2 the engine's `Triggers`-only controller has no group and ANDs its flat `Triggers`; that reads `0` there, which is what Ikemen GO plays. `movetype = H, A`.

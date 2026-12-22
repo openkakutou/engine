@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- A character is refused when it loads for the faults Ikemen GO refuses it for, with the same message: a missing or misspelt parameter in 22 kinds of controllers (state changes, variables, speed, position, life, power, control, width and others), `! =` written with a space, and a faulty trigger whose lower-numbered ones are there. In the real collection this refuses four more characters, which Ikemen GO refuses too: Etna, Tifa (Tifa-original), Eri Hasumi and Yui Kutuna.
+- Controllers and their triggers are read once, when the character loads, instead of on first use during the match.
+
+### Fixed
+- A blank optional parameter is ignored, as in Ikemen GO, instead of failing the tick.
+- A trigger read after a faulty one keeps its place, as in Ikemen GO.
+- Tokinomiya Kamui and Zenia Valov set the variables whose number is a calculation (character v0.33.0).
+
 ## [2.88.0] - 2026-12-22
 
 ### Added

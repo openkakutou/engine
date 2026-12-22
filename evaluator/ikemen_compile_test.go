@@ -48,7 +48,6 @@ func TestIkemenRefusal_AcceptsWhatIkemenCompiles(t *testing.T) {
 		// what the engine does not parse is no proof of a refusal
 		"HitVel Y > 0",
 		"StageVar(info.name) = \"B\"",
-		"movetype! = H",
 	} {
 		if err := IkemenRefusal(expr, false); err != nil {
 			t.Errorf("IkemenRefusal(%q) = %v, want nil", expr, err)

@@ -46,6 +46,9 @@ func (m *ParseMemo) Refusal(line string) error {
 	if err := unmatchedCloser(text); err != nil {
 		return err
 	}
+	if err := operatorRefusal(text); err != nil {
+		return err
+	}
 	if text != line {
 		m.parses++
 		e, err := parse(text, false)

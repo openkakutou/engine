@@ -102,6 +102,11 @@ func IkemenRefusal(expr string, zss bool) error {
 	if err := unmatchedCloser(text); err != nil {
 		return err
 	}
+	if !zss {
+		if err := operatorRefusal(text); err != nil {
+			return err
+		}
+	}
 	e, err := parse(text, zss)
 	return refusalOfParse(text, e, err)
 }

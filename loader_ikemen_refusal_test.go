@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/openkakutou/character"
+	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 )
 
 // stateWithTrigger is a .cns state file with one Null controller whose
@@ -120,20 +122,25 @@ func TestLoadFighterProgram_EmptyTriggerAllOrTrigger1_RefusesWithIkemenGOsMessag
 	}
 }
 
-// Ikemen GO plays a character whose trigger from group 2 on does not compile
-// when the line comes before a lower group (the error is ignored and the line
-// not kept); this engine cannot tell the line order, so it drops such a line
-// and a group the drop empties ends the groups, as Ikemen GO's loop does.
-func TestLoadFighterProgram_UncompilableTriggerOfLaterGroup_IsDroppedNotRefused(t *testing.T) {
-	cases := []struct {
+// Ikemen GO reads the lines in file order (compiler.go:7350-7440): a trigger
+// from group 2 on that does not compile is ignored, and not kept, while a lower
+// group has no line yet, and refuses the character otherwise. Each case ran in
+// the nightly (.vibe/decisions/044): a faulty trigger2 before trigger1 plays,
+// after it is refused, and so on.
+func TestLoadFighterProgram_UncompilableTriggerOfLaterGroup_FollowsTheOrderOfTheLines(t *testing.T) {
+	const bad = "Rand(1,100) < 5"
+	played := []struct {
 		name, lines string
 		want        [][]string
 	}{
-		{"group of one line", "trigger2 = Rand(1,100) < 5\ntrigger1 = 1\n", [][]string{{"1"}}},
-		{"one line of a group of two", "trigger1 = 1\ntrigger2 = Rand(1,100) < 5\ntrigger2 = Time = 1\n", [][]string{{"1"}, {"Time = 1"}}},
-		{"group emptied, a later group cut", "trigger1 = 1\ntrigger2 = Rand(1,100) < 5\ntrigger3 = Time = 2\n", [][]string{{"1"}}},
+		{"trigger2 before trigger1", "trigger2 = " + bad + "\ntrigger1 = 1\n", [][]string{{"1"}}},
+		{"trigger2 before trigger1, trigger3 after", "trigger2 = " + bad + "\ntrigger1 = 1\ntrigger3 = " + bad + "\n", [][]string{{"1"}}},
+		{"trigger3 with no trigger2", "trigger1 = 1\ntrigger3 = " + bad + "\n", [][]string{{"1"}}},
+		{"a good trigger3 with no trigger2 is not evaluated", "trigger1 = 1\ntrigger3 = Time = 2\n", [][]string{{"1"}}},
+		{"a good trigger2 before trigger1", "trigger2 = Time = 1\ntrigger1 = 1\n", [][]string{{"1"}, {"Time = 1"}}},
+		{"a faulty line then a good one of the group", "trigger2 = " + bad + "\ntrigger1 = 1\ntrigger2 = Time = 1\n", [][]string{{"1"}, {"Time = 1"}}},
 	}
-	for _, tc := range cases {
+	for _, tc := range played {
 		prog, err := loadProgramFor(t, stateOf(tc.lines))
 		if err != nil {
 			t.Errorf("%s: LoadFighterProgram refused: %v", tc.name, err)
@@ -144,11 +151,63 @@ func TestLoadFighterProgram_UncompilableTriggerOfLaterGroup_IsDroppedNotRefused(
 			t.Errorf("%s: TriggerGroups = %q, want %q", tc.name, got, tc.want)
 		}
 	}
+	// "trigger1 time = 0": Ikemen GO ends the name at the first space and reads
+	// trigger1 = 0 (the nightly plays it: Bowser, Mai, Ragna, Ruby, Kuroko, Natsu
+	// and nine more of the collection), which the library keeps as a parameter.
+	if _, err := loadProgramFor(t, stateOf("trigger1 time = 0\n")); err != nil {
+		t.Errorf("a trigger1 followed by a word: LoadFighterProgram refused: %v", err)
+	}
+	for name, lines := range map[string]string{
+		"trigger2 after trigger1":                         "trigger1 = 1\ntrigger2 = " + bad + "\n",
+		"trigger2 after a good trigger2":                  "trigger1 = 1\ntrigger2 = 1\ntrigger2 = " + bad + "\n",
+		"trigger3 after trigger2 refilled":                "trigger2 = " + bad + "\ntrigger1 = 1\ntrigger2 = 1\ntrigger3 = " + bad + "\n",
+		"after a constant false trigger1":                 "trigger1 = 0\ntrigger2 = " + bad + "\n",
+		"trigger3 after a constant false trigger2":        "trigger1 = 1\ntrigger2 = 0\ntrigger3 = " + bad + "\n",
+		"triggerall after trigger1":                       "trigger1 = 1\ntriggerall = " + bad + "\n",
+		"trigger3 after trigger1 and a lone bad trigger2": "trigger3 = " + bad + "\ntrigger1 = 1\ntrigger2 = " + bad + "\n",
+		"no trigger1 but a faulty trigger2":               "trigger2 = " + bad + "\n",
+		"no trigger1":                                     "trigger2 = 1\n",
+		"only triggerall":                                 "triggerall = 1\n",
+		"no trigger":                                      "",
+	} {
+		if _, err := loadProgramFor(t, stateOf(lines)); err == nil {
+			t.Errorf("%s: LoadFighterProgram accepted a character Ikemen GO refuses", name)
+		}
+	}
 }
 
 func TestLoadFighterProgram_EmptyTriggerOfLaterGroup_RefusesWithIkemenGOsMessage(t *testing.T) {
 	_, err := loadProgramFor(t, stateOf("trigger1 = 1\ntrigger2 =\n"))
 	if err == nil || !strings.Contains(err.Error(), "trigger2 cannot be empty") {
 		t.Errorf("error %v, want one mentioning \"trigger2 cannot be empty\"", err)
+	}
+}
+
+// What the kept groups play follows the lines Ikemen GO keeps: a faulty
+// trigger2 read before trigger1 leaves no group 2, so a trigger3 is never
+// evaluated, and a good trigger2 read after it is group 2.
+func TestLoadFighterProgram_KeptGroups_AreWhatTheControllerRuns(t *testing.T) {
+	const bad = "Rand(1,100) < 5"
+	for _, tc := range []struct {
+		name, lines string
+		runs        bool
+	}{
+		{"group 1 true", "trigger1 = 1\n", true},
+		{"group 2 true after a faulty one was ignored", "trigger2 = " + bad + "\ntrigger1 = 0\ntrigger2 = 1\n", true},
+		{"a faulty trigger2 alone leaves no group 2", "trigger2 = " + bad + "\ntrigger1 = 0\ntrigger3 = 1\n", false},
+		{"trigger3 with no trigger2 is never evaluated", "trigger1 = 0\ntrigger3 = 1\n", false},
+	} {
+		prog, err := loadProgramFor(t, "[Statedef 100]\ntype = S\n\n[State 100, x]\ntype = VarSet\nvar(0) = 1\n"+tc.lines)
+		if err != nil {
+			t.Errorf("%s: LoadFighterProgram refused: %v", tc.name, err)
+			continue
+		}
+		ctx := evaluator.Context{FighterState: match.FighterState{StateNo: 100}}
+		if _, err := prog.stepIn(&ctx, 100, false); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := ctx.Vars[0] == 1; got != tc.runs {
+			t.Errorf("%s: the controller ran = %v, want %v", tc.name, got, tc.runs)
+		}
 	}
 }

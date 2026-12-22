@@ -337,20 +337,11 @@ func LoadFighterProgramUnrefused(ch *character.Character, defPath string, search
 // two). The states are taken in number order, then the .zss blocks in file
 // order.
 //
-// A trigger read while a lower-numbered one is still missing has its error
-// ignored and is not kept (compiler.go:7350-7383), and the controllers carry
-// no line order. So a trigger that does not compile is refused only in
-// triggerall and trigger1, which no order excuses (an empty line is refused
-// wherever it is: it fails while the lines are read, compiler.go:6349). A line
-// of group 2 or later that does not compile is dropped from the program
-// returned, with the groups after a group it empties, as Ikemen GO's loop
-// stops at the first missing group.
-// shortcut: a line of group 2 or later is dropped whatever its place in the
-// file, so a character Ikemen GO refuses because that line follows the lower
-// groups is played, not refused; an empty line of a group the parser already
-// cut is not seen; the controller parameters and a state hidden by an earlier
-// file's state of the same number are not checked. Upgrade with the line order
-// in cns.Controller.
+// The lines of a block are read in file order (replayTriggerLines): a trigger
+// read while a lower-numbered one is still missing has its error ignored and
+// is not kept (compiler.go:7350-7383).
+// shortcut: the controller parameters of the types outside the table and a
+// state hidden by an earlier file's state of the same number are not checked.
 func refusedByIkemen(prog FighterProgram) (FighterProgram, error) {
 	memo := evaluator.NewParseMemo()
 	numbers := make([]int, 0, len(prog.States))
@@ -385,37 +376,79 @@ func refusedByIkemen(prog FighterProgram) (FighterProgram, error) {
 	return prog, nil
 }
 
+// unreadTriggerLines reports a trigger line the library kept in Triggers and
+// gave no place in TriggerLines: "trigger1 time = 0", which Ikemen GO reads as
+// trigger1 = 0 (it ends the name at the first space).
+func unreadTriggerLines(ctrl cns.Controller) bool {
+	return len(ctrl.Triggers) > len(ctrl.TriggerLines)
+}
+
 // compiledTriggers returns ctrl as Ikemen GO keeps it (see refusedByIkemen), or
-// the error that refuses it.
+// the error that refuses it. It reads the lines of the block one after the
+// other, in file order (cns.Controller.TriggerLines), as stateCompileCNS does
+// (compiler.go:7350-7440 @ 54d4148a):
+//   - an empty line refuses the character wherever it stands;
+//   - a triggerall or trigger1 line that does not compile refuses it;
+//   - a trigger<N> line (N > 1) that does not compile refuses it too, unless a
+//     group below N has no kept line yet: its error is then ignored, the line is
+//     dropped and does not fill its group;
+//   - a line that compiles while a lower group is missing is kept;
+//   - the groups from the first one with no kept line on are never evaluated;
+//   - a block with no kept trigger1 is refused ("Missing trigger1").
 func compiledTriggers(ctrl cns.Controller, memo *evaluator.ParseMemo) (cns.Controller, error) {
-	for _, line := range ctrl.TriggerAll {
-		if err := refusedTrigger("triggerall", line, memo); err != nil {
+	var all []string
+	var groups [][]string
+	for _, line := range ctrl.TriggerLines {
+		name := "triggerall"
+		if line.Group > 0 {
+			name = "trigger" + strconv.Itoa(line.Group)
+		}
+		err := refusedTrigger(name, line.Text, memo)
+		if strings.TrimSpace(line.Text) == "" {
 			return ctrl, err
 		}
-	}
-	var groups [][]string
-	for i, group := range ctrl.TriggerGroups {
-		name := "trigger" + strconv.Itoa(i+1)
-		var kept []string
-		for _, line := range group {
-			if strings.TrimSpace(line) == "" {
-				return ctrl, fmt.Errorf("%s cannot be empty", name)
-			}
-			err := refusedTrigger(name, line, memo)
-			if err != nil && i == 0 {
+		if line.Group == 0 {
+			if err != nil {
 				return ctrl, err
 			}
-			if err == nil {
-				kept = append(kept, line)
+			all = append(all, line.Text)
+			continue
+		}
+		if err != nil {
+			if lowerGroupMissing(groups, line.Group) {
+				continue
 			}
+			return ctrl, err
 		}
-		if len(kept) == 0 {
-			break
+		for len(groups) < line.Group {
+			groups = append(groups, nil)
 		}
-		groups = append(groups, kept)
+		groups[line.Group-1] = append(groups[line.Group-1], line.Text)
 	}
-	ctrl.TriggerGroups = groups
+	if len(groups) == 0 || len(groups[0]) == 0 {
+		if unreadTriggerLines(ctrl) {
+			// A trigger1 the library did not place may be there: no verdict.
+			return ctrl, nil
+		}
+		return ctrl, fmt.Errorf("Missing trigger1")
+	}
+	kept := 0
+	for kept < len(groups) && len(groups[kept]) > 0 {
+		kept++
+	}
+	ctrl.TriggerAll = all
+	ctrl.TriggerGroups = groups[:kept]
 	return ctrl, nil
+}
+
+// lowerGroupMissing reports a group below group with no kept line.
+func lowerGroupMissing(groups [][]string, group int) bool {
+	for i := 0; i < group-1; i++ {
+		if i >= len(groups) || len(groups[i]) == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // refusedTrigger returns why Ikemen GO's compiler rejects the line of the
