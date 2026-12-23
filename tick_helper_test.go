@@ -317,7 +317,7 @@ func TestSpawnHelpers_PostypeP2OfAnotherSpace_IsConvertedToTheSpawnersSpace(t *t
 	rt := FighterRuntime{}
 	opponent := evaluator.Opponent{Valid: true, Consts: wide, FighterState: match.FighterState{Position: match.Position{X: 100}, Facing: match.FacingRight}}
 	spawner := &evaluator.Context{NewHelpers: []evaluator.HelperSpawn{{ID: 1, StateNo: 1000, PosType: "p2", Pos: [2]float64{10, 0}, Facing: 1, P2From: opponent}}}
-	spawnHelpers(&rt, spawner, 0, prog, nil)
+	spawnHelpers(&rt, spawner, 0, prog, nil, new(int32))
 	if len(rt.Helpers) != 1 {
 		t.Fatalf("%d helpers, want 1", len(rt.Helpers))
 	}
@@ -609,5 +609,58 @@ func TestTick_AProjectileStartsWhereItsThrowerStoodAsTheControllerRan(t *testing
 	}
 	if x := views[0].Position.X; x != 35 {
 		t.Errorf("projectile x = %v, want 35 (the helper at 32, plus the offset 3)", x)
+	}
+}
+
+// helperInit (char.go:7213-7237) names the helper, then changeStateEx enters its
+// first state: the header reads IsHelper(id) as the helper's own, its root and
+// parent, the enemy, and draws Random from the match's one seed. Dark Phoenix's
+// two wings are one state whose anim is "24110 + IsHelper(24111)".
+func TestTick_AHelpersFirstStateHeaderKnowsWhoItIs(t *testing.T) {
+	cases := []struct {
+		name, anim string
+		want       int
+	}{
+		{"its own id", "100 + IsHelper(5)", 101},
+		{"another id", "100 + IsHelper(6)", 100},
+		{"its root", "ifElse(root,StateNo = 0 && root,Pos X = 0, 101, 100)", 101},
+		{"its parent", "ifElse(parent,Time >= 0 && parent,Facing = 1, 101, 100)", 101},
+		{"the enemy", "ifElse(P2BodyDist X > 500, 101, 100)", 101},
+	}
+	for _, c := range cases {
+		prog := spawnerProgram(nil)
+		s := prog.States[1000]
+		s.HeaderExprs = map[string]string{"anim": c.anim}
+		prog.States[1000] = s
+		state, progs, rts := projMatch(t, prog, 900)
+		_, all := runProj(t, state, progs, rts, 1)
+		hs := all[0].Helpers[match.SideP1]
+		if len(hs) != 1 {
+			t.Errorf("%s: %d helpers, want 1; warnings %v", c.name, len(hs), all[0].Warnings)
+			continue
+		}
+		if got := hs[0].Context.Anim; got != c.want {
+			t.Errorf("%s: anim = %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+func TestTick_AHelpersFirstStateHeaderDrawsFromTheMatchsSeed(t *testing.T) {
+	seedAfter := func(anim string) int32 {
+		prog := spawnerProgram(nil)
+		s := prog.States[1000]
+		s.HeaderExprs = map[string]string{"anim": anim}
+		prog.States[1000] = s
+		state, progs, rts := projMatch(t, prog, 900)
+		state.RandSeed = 12345
+		_, all := runProj(t, state, progs, rts, 1)
+		return all[0].State.RandSeed
+	}
+	once := evaluator.Context{RandSeed: seedAfter("100")}
+	if _, err := evaluator.EvaluateMut("random", &once); err != nil {
+		t.Fatal(err)
+	}
+	if got := seedAfter("100 + 0 * random"); got != once.RandSeed {
+		t.Errorf("seed after the tick = %d, want %d: one draw more than without random", got, once.RandSeed)
 	}
 }

@@ -573,3 +573,24 @@ func TestExplodPlace_StageExplodFromTheRightEdge_AddsTheGameWidthNotDividedByIts
 		t.Errorf("explod at x %v, want 330 (10 plus the 320 of the game width)", e.Position.X)
 	}
 }
+
+// Explod.setPos (char.go:1981-2039) leaves offset y at 0 for an explod from the
+// screen's edge: it is counted from the top of the screen of the moment, not of
+// the one it was made in. A host's first camera can have another ground: Kira
+// makes the bars of her gauge on the first tick.
+func TestTick_AScreenExplodStaysAtItsRowWhenTheGroundOfTheCameraChanges(t *testing.T) {
+	first := evaluator.Camera{Zoom: 1, GroundLevel: 0}
+	later := evaluator.Camera{Zoom: 1, GroundLevel: 190}
+	for _, postype := range []string{"left", "right", "none"} {
+		params := map[string]string{"postype": postype, "space": "screen", "pos": "8, 20", "removetime": "-1"}
+		state, progs, rts := projMatch(t, explodProgram(params), 900)
+		all := runProjCamera(t, state, progs, rts, []evaluator.Camera{first, later, later})
+		es := all[2].Explods[match.SideP1]
+		if len(es) != 1 {
+			t.Fatalf("%s: explods %+v, want one", postype, es)
+		}
+		if got := es[0].Position.Y; !approx(got, 190-20) {
+			t.Errorf("%s: y = %v, want %v: row 20 of a screen whose ground is at row 190", postype, got, 190-20)
+		}
+	}
+}

@@ -62,7 +62,7 @@ func TestSpawnHelpers_TakesItsOwnSizeParameters(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt.Context.NewHelpers = []evaluator.HelperSpawn{{PosType: "p1", Facing: 1, Size: map[string]float64{"size.xscale": 0.5}}}
-	spawnHelpers(&rt, &rt.Context, 0, prog, nil)
+	spawnHelpers(&rt, &rt.Context, 0, prog, nil, new(int32))
 	if len(rt.Helpers) != 1 {
 		t.Fatalf("%d helpers, want 1", len(rt.Helpers))
 	}

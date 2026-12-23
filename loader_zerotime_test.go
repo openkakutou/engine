@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"io/fs"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -59,4 +60,26 @@ func TestLoadFighterProgramFS_ACommandWithAWrittenZeroTimeIsMarked(t *testing.T)
 			t.Errorf("command %q has Time %d, want %d", name, times[name], w)
 		}
 	}
+}
+
+// A host may list the .cmd and refuse to open it (the game follows no symlink):
+// the character is loaded with the commands the caller read.
+func TestLoadFighterProgramFS_ACommandFileThatCannotBeOpenedKeepsTheCommandsRead(t *testing.T) {
+	fsys := unopenable{fstest.MapFS{"chars/a/a.def": {}, "chars/a/a.cmd": {Data: []byte(zeroTimeCmd)}}, "chars/a/a.cmd"}
+	ch := &character.Character{CommandFile: "a.cmd"}
+	if _, _, err := LoadFighterProgramFS(fsys, ch, "chars/a/a.def"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type unopenable struct {
+	fstest.MapFS
+	name string
+}
+
+func (u unopenable) Open(name string) (fs.File, error) {
+	if name == u.name {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+	}
+	return u.MapFS.Open(name)
 }

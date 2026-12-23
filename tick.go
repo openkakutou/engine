@@ -501,7 +501,7 @@ func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) 
 // the Statedef header of whichever format defines it. It returns a
 // descriptive error if neither does.
 func (p FighterProgram) NewRuntime(fighter match.FighterState) (FighterRuntime, error) {
-	rt, err := p.newRuntime(fighter)
+	rt, err := p.newRuntime(fighter, nil)
 	if err != nil {
 		return FighterRuntime{}, err
 	}
@@ -512,7 +512,7 @@ func (p FighterProgram) NewRuntime(fighter match.FighterState) (FighterRuntime, 
 // newRuntime is NewRuntime for any char, a helper too: it enters its first
 // state in control, which the state's header may take away (helperInit's
 // changeStateEx(st, pn, 0, 1), then the header's ctrl).
-func (p FighterProgram) newRuntime(fighter match.FighterState) (FighterRuntime, error) {
+func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*evaluator.Context)) (FighterRuntime, error) {
 	def, ok := p.stateHeader(fighter.StateNo)
 	if !ok {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: state %d not found in loaded character", fighter.StateNo)
@@ -526,6 +526,9 @@ func (p FighterProgram) newRuntime(fighter match.FighterState) (FighterRuntime, 
 		ctx.MugenVersion = [2]int{1, 0}
 	}
 	ctx.Ctrl = true
+	if prepare != nil {
+		prepare(&ctx)
+	}
 	if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
 	}

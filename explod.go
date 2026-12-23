@@ -119,6 +119,11 @@ func (e *Explod) place(camera evaluator.Camera) {
 	if e.Space == "stage" && (e.PosType == "left" || e.PosType == "right") {
 		relX = edgeRelX(e.PosType == "right", relX, camera)
 	}
+	if e.Space == "screen" && e.PosType != "p1" && e.PosType != "p2" {
+		// Counted from the top of the screen, wherever its ground is now: the
+		// offset's y stays 0 (setPos, char.go:1981-2039).
+		e.Anchor.Y = match.FromCommon(camera.GroundLevel, e.LocalScl())
+	}
 	e.Position = match.Position{X: e.Moved.X + e.Anchor.X + relX, Y: e.Moved.Y + e.Anchor.Y - e.Rel[1]}
 	e.Facing = e.BaseFacing
 	if e.RelFacing == match.FacingLeft {

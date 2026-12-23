@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.99.1] - 2026-12-23
+
+### Fixed
+- A helper enters its first state knowing who it is: the header reads its own `IsHelper(id)`, its root and parent, the enemy, the camera and the round, and draws `Random` from the match's seed. Two helpers of one state told apart by `IsHelper` were the same: Dark Phoenix had one wing of fire twice instead of two.
+- An explod on the screen from its edge (`postype` left, right or none) keeps its row when the ground of the camera changes after it was made: made on the first tick, the bars of Kira's gauge were drawn below the screen.
+- A command file the host lists and refuses to open no longer refuses the character (since 2.99.0).
+
 ## [2.99.0] - 2026-12-23
 
 ### Added
@@ -1021,7 +1028,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.99.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.99.1...HEAD
+[2.99.1]: https://github.com/openkakutou/engine/compare/v2.99.0...v2.99.1
 [2.99.0]: https://github.com/openkakutou/engine/compare/v2.98.0...v2.99.0
 [2.98.0]: https://github.com/openkakutou/engine/compare/v2.97.0...v2.98.0
 [2.97.0]: https://github.com/openkakutou/engine/compare/v2.96.0...v2.97.0

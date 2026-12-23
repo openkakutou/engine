@@ -58,7 +58,7 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 	rt := &runtimes[slot]
 	// A fresh list: the snapshot slice of the tick before belongs to it.
 	rt.Context.Helpers = helperSnapshots(nil, rt.Helpers)
-	out.warnings = spawnHelpers(rt, &rt.Context, 0, prog, out.warnings)
+	out.warnings = spawnHelpers(rt, &rt.Context, 0, prog, out.warnings, seed)
 	for i := 0; i < len(rt.Helpers); i++ {
 		h := &rt.Helpers[i]
 		// A helper new this tick is read before it runs, one held by a pause
@@ -131,7 +131,7 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		}
 		spawner := h.Context
 		h.Context.NewHelpers = nil
-		out.warnings = spawnHelpers(rt, &spawner, h.Serial, prog, out.warnings)
+		out.warnings = spawnHelpers(rt, &spawner, h.Serial, prog, out.warnings, seed)
 	}
 	kept := rt.Helpers[:0]
 	for _, h := range rt.Helpers {
@@ -156,7 +156,7 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 // warns and makes none.
 // shortcut: postype front, back, left and right are read as p1; a missing
 // state is not entered empty as Ikemen GO does.
-func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, prog FighterProgram, warnings []string) []string {
+func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, prog FighterProgram, warnings []string, seed *int32) []string {
 	for _, s := range spawner.NewHelpers {
 		if len(rt.Helpers) >= helperMax {
 			warnings = append(warnings, fmt.Sprintf("Reached limit of %d helpers. Helper creation skipped", helperMax))
@@ -187,24 +187,38 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 			life = rt.Context.Health
 		}
 		fighter := match.FighterState{Side: rt.Context.Side, Position: pos, Facing: facing, Health: life, StateNo: s.StateNo}
-		hrt, err := prog.newRuntime(fighter)
+		// All it is and all it sees is set before it enters its first state: the
+		// header reads it (changeStateEx at the end of helperInit, char.go:7237).
+		hrt, err := prog.newRuntime(fighter, func(ctx *evaluator.Context) {
+			ctx.LocalScl = spawner.LocalScl
+			if len(s.Size) > 0 {
+				ctx.Consts = ctx.Consts.WithSize(s.Size)
+			}
+			ctx.IsHelper, ctx.HelperID, ctx.KeyCtrl = true, s.ID, s.KeyCtrl
+			ctx.LifeMax = spawner.LifeMax
+			ctx.AILevel = rt.Context.AILevel
+			ctx.IkemenChar, ctx.MugenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion
+			ctx.SharesPalFX = !s.OwnPal
+			if !s.OwnClsnScale {
+				ctx.ClsnOfMaker, ctx.ClsnConsts = true, rt.Context.Consts
+			}
+			ctx.Root = snapshotOf(rt.Context.FighterState, &rt.Context)
+			ctx.Parent = snapshotOf(spawner.FighterState, spawner)
+			ctx.Helpers = rt.Context.Helpers
+			ctx.P2, ctx.P2Slot = spawner.P2, spawner.P2Slot
+			ctx.Team, ctx.Players = rt.Context.Team, rt.Context.Players
+			ctx.ScreenLeft, ctx.ScreenRight, ctx.Camera = spawner.ScreenLeft, spawner.ScreenRight, spawner.Camera
+			ctx.Round, ctx.RoundState, ctx.GameTime = spawner.Round, spawner.RoundState, spawner.GameTime
+			// shortcut: it draws after its spawner's turn, not at the Helper
+			// controller; the later draws of that turn come before it.
+			ctx.RandSeed = *seed
+		})
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("helper %d: %v", s.ID, err))
 			continue
 		}
-		hrt.Context.LocalScl = spawner.LocalScl
-		if len(s.Size) > 0 {
-			hrt.Context.Consts = hrt.Context.Consts.WithSize(s.Size)
-		}
-		hrt.Context.IsHelper, hrt.Context.HelperID, hrt.Context.KeyCtrl = true, s.ID, s.KeyCtrl
+		*seed = hrt.Context.RandSeed
 		hrt.PauseMoveTime, hrt.SuperMoveTime = s.PauseMoveTime, s.SuperMoveTime
-		hrt.Context.LifeMax = spawner.LifeMax
-		hrt.Context.AILevel = rt.Context.AILevel
-		hrt.Context.IkemenChar, hrt.Context.MugenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion
-		hrt.Context.SharesPalFX = !s.OwnPal
-		if !s.OwnClsnScale {
-			hrt.Context.ClsnOfMaker, hrt.Context.ClsnConsts = true, rt.Context.Consts
-		}
 		rt.NextHelper++
 		holder := rt.NextHelper
 		if s.OwnPal {

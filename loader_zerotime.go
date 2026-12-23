@@ -30,7 +30,9 @@ func markWrittenZeroTimes(files fileAccess, dirs []string, entry string, command
 	}
 	f, err := files.open(name)
 	if err != nil {
-		return commands, err
+		// The caller read the commands already, or chose to have none: a host may
+		// refuse to open a file it lists.
+		return commands, nil
 	}
 	defer f.Close()
 	source, err := io.ReadAll(f)
