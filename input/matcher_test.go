@@ -837,3 +837,54 @@ func TestStep_ACommandOfAnotherNameCompleted_KeepsTheProgressOfTheOthers(t *test
 		t.Error("Release not recognized on the tick x is released: a command of another name must not clear it")
 	}
 }
+
+// A command written "time = 0" has maxtime 0 in Ikemen GO: the steps done are
+// dropped on the tick they are (curtime 0 < maxtime 0 is false, input.go:2698),
+// so a command of several steps never completes by hand, which is how the
+// "CPU1".."CPU50" commands of Baiken (time = 0, F, B, F) read true only when the
+// computer's cheated command gives them. With a time of 1 the next tick still
+// completes it. Command.Time is negative for the written zero (the loader marks
+// it, character/cmd does not tell it from no time).
+func TestStep_AWrittenZeroTimeDropsTheStepsOnTheTickTheyAreDone(t *testing.T) {
+	ticks := []TickInput{{Down: true}, {Buttons: map[string]bool{"a": true}}}
+	for name, tc := range map[string]struct {
+		time int
+		want bool
+	}{"a time of 1": {1, true}, "no time written: the file's default of 15": {0, true}, "a zero written": {-1, false}} {
+		cmds := cmd.CommandFile{Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1}, Commands: []cmd.Command{{Name: "da", Input: "D, a", Time: tc.time}}}
+		s := State{}
+		seen := false
+		for i, in := range ticks {
+			var active map[string]bool
+			s, active = Step(s, i, match.FacingRight, in, cmds)
+			seen = seen || active["da"]
+		}
+		if seen != tc.want {
+			t.Errorf("%s: D then a on the next tick recognized = %v, want %v", name, seen, tc.want)
+		}
+	}
+}
+
+// The commands of a computer ignore the time of the whole command, the steps
+// keeping their own (input.go:2694-2696): F on tick 0, B on 2 and F on 3 with
+// a time of 2 leaves F, B, F recognized for the computer and dropped at tick 2
+// for a player.
+func TestStep_ACommandOfAComputerIsNotDroppedByTheTimeOfTheWholeCommand(t *testing.T) {
+	ticks := []TickInput{{Right: true}, {}, {Left: true}, {Right: true}}
+	for name, tc := range map[string]struct {
+		ai   bool
+		want bool
+	}{"a player": {false, false}, "a computer": {true, true}} {
+		cmds := cmd.CommandFile{Defaults: cmd.CommandDefaults{BufferTime: 1}, Commands: []cmd.Command{{Name: "fbf", Input: "F, B, F", Time: 2}}}
+		s := State{}
+		seen := false
+		for i, in := range ticks {
+			var active map[string]bool
+			s, active = StepWith(s, i, match.FacingRight, in, cmds, Rules{AI: tc.ai})
+			seen = seen || active["fbf"]
+		}
+		if seen != tc.want {
+			t.Errorf("%s: recognized = %v, want %v", name, seen, tc.want)
+		}
+	}
+}

@@ -17,7 +17,7 @@ import (
 // kill; TargetPowerAdd adds power; TargetVelSet / TargetVelAdd set or add to
 // its velocity, x toward its facing; TargetDrop lets it go. A target bound by
 // TargetBind also takes the attacker's velocity.
-func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterProgram, attackerSlot int) (entered bool, err error) {
+func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterProgram, attackerSlot int) (entered bool, hold *bindHold, err error) {
 	ops := attacker.TargetOps
 	attacker.TargetOps = nil
 	lifeBefore := defender.Health
@@ -28,6 +28,9 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 	// enteredDef is that state, whose header velset comes after the binder's velocity (see targetbind).
 	var enteredDef *entryHeader
 	bound := false
+	// hold is where the last bind of the batch keeps the target from the
+	// attacker (bindPos): the target goes there once the attacker has acted
+	// (updateBinding, char.go:12736-12743), not as each bind is read.
 	for _, op := range ops {
 		if !attacker.HasTarget || defender.MoveType != 'H' {
 			break
@@ -35,17 +38,29 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 		switch op.Kind {
 		case "bindtotarget":
 			bindToTarget(attacker, defender, op)
+			bound = op.Time != 0
+			if op.Time == 0 {
+				hold = nil
+				break
+			}
+			// It holds the target where it stands, in place of an earlier bind
+			// (targetBind from bindToTarget, char.go:8651-8656).
+			attScl, defScl := attacker.Scl(), defender.Scl()
+			hold = &bindHold{
+				x: match.ToCommon(defender.Position.X, defScl) - match.ToCommon(attacker.Position.X, attScl),
+				y: match.ToCommon(defender.Position.Y, defScl) - match.ToCommon(attacker.Position.Y, attScl),
+			}
 		case "targetbind":
 			// pos is in the attacker's space, the place in the target's
-			// (char.go:8608-8612, 10272-10282).
-			attScl, defScl := attacker.Scl(), defender.Scl()
-			x := match.ToCommon(attacker.Position.X, attScl) + match.ToCommon(op.X*facingSign(attacker.Facing), attScl)
-			y := match.ToCommon(attacker.Position.Y, attScl) - match.ToCommon(op.Y, attScl)
-			defender.Position.X = match.FromCommon(x, defScl)
-			defender.Position.Y = match.FromCommon(y, defScl)
-			defender.PosMoved = [2]bool{true, true}
-			bound = true
-			defender.GetHit.BindTime = max(op.Time, 1)
+			// (char.go:8608-8612, 10272-10282); the target is placed when the
+			// ops are done.
+			attScl := attacker.Scl()
+			hold = &bindHold{x: match.ToCommon(op.X*facingSign(attacker.Facing), attScl), y: -match.ToCommon(op.Y, attScl)}
+			bound = op.Time != 0
+			defender.GetHit.BindTime = max(op.Time, 0)
+			if op.Time == 0 {
+				hold = nil
+			}
 		case "targetfacing":
 			defender.Facing = attacker.Facing
 			if op.Value < 0 {
@@ -59,7 +74,7 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 			defender.PrevStateNo, defender.StateNo = defender.StateNo, op.Value
 			defender.InOpponentStates, defender.StateOwner = true, attackerSlot
 			if _, err := enterState(defender, def); err != nil {
-				return entered, err
+				return entered, nil, err
 			}
 			enteredDef = &def
 			entered = true
@@ -99,6 +114,7 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 		case "targetdrop":
 			attacker.HasTarget = false
 			defender.GetHit.BindTime = 0
+			hold, bound = nil, false
 		}
 	}
 	// A bound target takes the velocity of its binder once the binder has
@@ -115,8 +131,24 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 			defender.Velocity.Y = attacker.Velocity.Y
 		}
 	}
-	return entered, nil
+	return entered, hold, nil
 }
+
+// placeHeldTarget puts the target where the last bind of the batch holds it,
+// from the binder as it stands now: once the binder has acted and been clamped
+// to the screen (xScreenBound, char.go:12728, before updateBinding, 12736-12743).
+func placeHeldTarget(attacker, defender *evaluator.Context, hold *bindHold) {
+	if hold == nil {
+		return
+	}
+	attScl, defScl := attacker.Scl(), defender.Scl()
+	defender.Position.X = match.FromCommon(match.ToCommon(attacker.Position.X, attScl)+hold.x, defScl)
+	defender.Position.Y = match.FromCommon(match.ToCommon(attacker.Position.Y, attScl)+hold.y, defScl)
+	defender.PosMoved = [2]bool{true, true}
+}
+
+// bindHold is a target's place relative to its binder, in the common space.
+type bindHold struct{ x, y float64 }
 
 // bindToTarget is BindToTarget (char.go:8618-8650): the fighter moves to its
 // target plus pos (x toward the target's facing, from its head or middle
@@ -142,5 +174,5 @@ func bindToTarget(c, target *evaluator.Context, op evaluator.TargetOp) {
 		c.Position.Y = match.Rescale(target.Position.Y, tScl, cScl) - y
 		c.PosMoved[1] = true
 	}
-	target.GetHit.BindTime = max(op.Time, 1)
+	target.GetHit.BindTime = max(op.Time, 0)
 }

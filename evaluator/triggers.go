@@ -326,7 +326,8 @@ func evalComponent(n componentNode, ctx *Context) (Value, error) {
 	case "p2dist", "p2bodydist":
 		return evalP2Distance(n, ctx)
 	case "pos":
-		x, y = ctx.Position.X, ctx.Position.Y
+		// x is less the camera's (bytecode.go:2675-2676).
+		x, y = ctx.Position.X-ctx.CameraPosX(), ctx.Position.Y
 	case "parentdist", "rootdist":
 		// The parent's or root's distance, x toward the fighter's facing, y
 		// down (char.go parentDist/rootDist); 0 without one.
@@ -829,6 +830,13 @@ func roundEndTrigger(name string, ctx *Context) bool {
 		return won && end.Perfect
 	}
 	return won
+}
+
+// CameraPosX is the camera's x in the fighter's space, the camera the caller
+// gave or the default one (sys.cam.Pos[0] over the fighter's localscl): what
+// Pos X is read less and PosSet's x is added to.
+func (c *Context) CameraPosX() float64 {
+	return match.FromCommon(viewCamera(c).Pos[0], c.Scl())
 }
 
 // viewCamera is the camera the camera triggers read: the caller's, or the

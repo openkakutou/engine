@@ -73,6 +73,11 @@ type ProjectileSpawn struct {
 	RemoveTime                      int
 	Velocity, Accel, VelMul, RemVel [2]float64
 	Offset                          [2]float64
+	// From and FromFacing are where the thrower stood and which way it faced
+	// as the controller ran: the projectile starts there, before the thrower
+	// moves this tick (commitProjectile, char.go:7868-7875).
+	From       match.Position
+	FromFacing match.Facing
 	// Scale is projscale (1, 1): the projectile's own size, which a consumer
 	// draws it with on top of its localcoord ratio (char.go:3283-3291).
 	Scale [2]float64

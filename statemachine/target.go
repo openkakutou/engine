@@ -115,5 +115,8 @@ func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
 		}
 	}
 	ctx.TargetOps = append(ctx.TargetOps, op)
+	if op.Kind == "targetstate" {
+		ctx.NoteTargetState(op.Value)
+	}
 	return nil
 }

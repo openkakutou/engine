@@ -94,6 +94,34 @@ func TestEval_P2BodyDistX_IsTheGapBetweenSizeBoxesLikeIkemenGO(t *testing.T) {
 	}
 }
 
+// The size box a Width controller widens (sizeToBox adds widthPlayer to the
+// front and takes it off the back, char.go:10503-10522) is the one bodyDistX
+// reads (getClsnLocal(3), char.go:9244-9276): recorded in two computers of
+// Kung Fu Man at tick 915, where the opponent in state 1110 (Width value =
+// 5,0) put the gap under the 40 his attacker's HitDef asks for.
+func TestEval_P2BodyDistX_ReadsTheWidthsWidenedByWidthControllers(t *testing.T) {
+	own := duel(t, -70, match.FacingRight, -10, match.FacingLeft)
+	own.WidthPlayer = [2]float64{5, 0}
+	opponentFront := duel(t, -70, match.FacingRight, -10, match.FacingLeft)
+	opponentFront.P2.WidthPlayer = [2]float64{3, 0}
+	opponentBack := duel(t, 0, match.FacingRight, 100, match.FacingRight)
+	opponentBack.P2.WidthPlayer = [2]float64{0, 4}
+	cases := []struct {
+		name string
+		ctx  Context
+		want float64
+	}{
+		{"its own front is widened", own, 60 - 25 - 20},
+		{"the opponent's front is widened", opponentFront, 60 - 20 - 23},
+		{"the opponent's back is widened", opponentBack, 100 - 14 - 20},
+	}
+	for _, tc := range cases {
+		if got := evalFloat(t, "P2BodyDist X", tc.ctx); got != tc.want {
+			t.Errorf("%s: P2BodyDist X = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestEval_P2BodyDistX_AirborneOpponentUsesItsAirWidths(t *testing.T) {
 	ctx := duel(t, 0, match.FacingRight, 100, match.FacingRight)
 	ctx.P2.StateType = 'A'
@@ -644,6 +672,36 @@ func TestEval_Command_ReadsTheCommandsOfTheFighterRedirectedTo(t *testing.T) {
 	} {
 		if got := evalFloat(t, expr, ctx); got != want {
 			t.Errorf("%s = %v, want %v", expr, got, want)
+		}
+	}
+}
+
+// In a team match the Players table is shared with the fighters that act after
+// (refreshSnapshot writes into it): a TargetState leaves it as it is, keeps its
+// note on the context, and the target and P2 reads (when P2 is the target) see
+// the new state; P2 does not when it is another enemy.
+func TestNoteTargetState_InATeamMatchLeavesTheSharedPlayersAlone(t *testing.T) {
+	shared := make([]Opponent, 4)
+	for i := range shared {
+		shared[i] = Opponent{Valid: true, MoveType: 'H'}
+		shared[i].StateNo = 5000 + i
+	}
+	for name, tc := range map[string]struct {
+		p2Slot   int
+		wantP2   int
+		wantNote int
+	}{"the target is P2": {1, 1620, 1620}, "P2 is another enemy": {3, 5003, 1620}} {
+		c := Context{HasTarget: true, Players: shared, TargetSlot: 1, P2Slot: tc.p2Slot, P2: shared[tc.p2Slot]}
+		c.NoteTargetState(1620)
+		if &c.Players[0] != &shared[0] || shared[1].StateNo != 5001 {
+			t.Errorf("%s: the shared Players was replaced or written", name)
+		}
+		got, ok := c.target(-1)
+		if !ok || got.StateNo != tc.wantNote || got.PrevStateNo != 5001 || got.Time != 0 {
+			t.Errorf("%s: target reads state %d (previous %d), want %d (5001)", name, got.StateNo, got.PrevStateNo, tc.wantNote)
+		}
+		if c.P2.StateNo != tc.wantP2 {
+			t.Errorf("%s: P2 reads state %d, want %d", name, c.P2.StateNo, tc.wantP2)
 		}
 	}
 }

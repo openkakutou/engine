@@ -3,6 +3,9 @@ package engine
 import (
 	"testing"
 
+	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/engine/v2/input"
+
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
@@ -25,9 +28,11 @@ func runOps(t *testing.T, attacker, defender *evaluator.Context, ctrls ...cns.Co
 			t.Fatal(err)
 		}
 	}
-	if _, err := applyTargetOps(attacker, defender, FighterProgram{}, 0); err != nil {
+	_, hold, err := applyTargetOps(attacker, defender, FighterProgram{}, 0)
+	if err != nil {
 		t.Fatal(err)
 	}
+	placeHeldTarget(attacker, defender, hold)
 }
 
 // char.go:8618-8650: BindToTarget moves the fighter to its target plus pos,
@@ -112,7 +117,7 @@ func TestTargetBind_AfterATargetStateWhoseHeaderSetsTheVelocity_LeavesTheTargetI
 			t.Fatal(err)
 		}
 	}
-	if _, err := applyTargetOps(&a, &d, prog, 0); err != nil {
+	if _, _, err := applyTargetOps(&a, &d, prog, 0); err != nil {
 		t.Fatal(err)
 	}
 	if d.StateNo != 1441 || d.Velocity.X != 0 || d.Velocity.Y != 0 {
@@ -193,5 +198,112 @@ func TestTargetLifeAdd_InTheNoDamageWindow_LeavesTheLifeOfTheFighterAlive(t *tes
 		if d.Health != want {
 			t.Errorf("no damage window %v: life %d, want %d", window, d.Health, want)
 		}
+	}
+}
+
+// TargetState puts the target in the state at once (changeStateEx, char.go:
+// 6966-6994 from targetState.Run): the controllers that follow in the same tick
+// read it there. Recorded in Felicia (Special.st state 1601) against Kung Fu
+// Man, tick 515: her ChangeState to 1610, whose trigger is
+// Target(1600),StateNo = 1620, follows her TargetState 1620 in the same tick.
+func TestTargetState_TheNextControllersOfTheTickReadTheTargetInItsNewState(t *testing.T) {
+	a, _ := boundPair()
+	a.P2 = evaluator.Opponent{Valid: true, MoveType: 'H', Time: 3}
+	a.P2.StateNo = 5010
+	a.P2.GetHit.HitID = 1600
+	if _, err := statemachine.ApplyController(cns.Controller{Type: "TargetState", Parameters: map[string]string{"value": "1620"}}, &a, nil); err != nil {
+		t.Fatal(err)
+	}
+	for expr, want := range map[string]float64{"Target(1600),StateNo": 1620, "Target(1600),Time": 0, "Target(1600),PrevStateNo": 5010} {
+		got, err := evaluator.Evaluate(expr, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Float() != want {
+			t.Errorf("%s = %v, want %v", expr, got.Float(), want)
+		}
+	}
+}
+
+// TargetBind only sets where the target is held, and the target is placed once
+// the binder has acted (setBindToId, bindPos; updateBinding at the end of
+// actionRun, char.go:8604-8616, 10198-10260, 12736-12743): a BindToTarget
+// after it in the same tick moves the binder to where the target stands and
+// holds the target there instead (targetBind from bindToTarget, char.go:8651-
+// 8656). Recorded in Felicia (Special.st state 1610) against Kung Fu Man, from
+// tick 531: her TargetBind pos = 30,0 and BindToTarget pos = 5,-20 in a row
+// left both where they were, the engine moved both 25 and 20 a tick.
+func TestTargetBind_ABindToTargetAfterItHoldsTheTargetWhereItWasInsteadOfAt30(t *testing.T) {
+	a, d := boundPair()
+	runOps(t, &a, &d,
+		cns.Controller{Type: "TargetBind", Parameters: map[string]string{"pos": "30, 0"}},
+		cns.Controller{Type: "BindToTarget", Parameters: map[string]string{"pos": "5, -20", "time": "1"}},
+	)
+	if a.Position.X != 45 || a.Position.Y != 20 {
+		t.Errorf("binder at %v, want 45,20 (the target's 50, less 5 in its facing; 20 up)", a.Position)
+	}
+	if d.Position.X != 50 || d.Position.Y != 0 {
+		t.Errorf("target at %v, want 50,0: held 5 ahead and 20 below the binder, where it stood", d.Position)
+	}
+}
+
+// A TargetDrop after a TargetBind of the batch, and a TargetBind of time 0,
+// bind nothing: the drop clears the bind (targetDrop, char.go:8808-8838,
+// gethitBindClear) and a time of 0 resets it (setBindTime, char.go:10192-10196).
+func TestTargetBind_ADropAfterItAndATimeOfZeroBindNothing(t *testing.T) {
+	for name, ctrls := range map[string][]cns.Controller{
+		"a drop after the bind": {
+			{Type: "TargetBind", Parameters: map[string]string{"pos": "30, 0"}},
+			{Type: "TargetDrop"},
+		},
+		"a time of 0": {{Type: "TargetBind", Parameters: map[string]string{"pos": "30, 0", "time": "0"}}},
+	} {
+		a, d := boundPair()
+		a.Velocity.X = 4
+		runOps(t, &a, &d, ctrls...)
+		if d.Position.X != 50 || d.Velocity.X != 0 || d.GetHit.BindTime != 0 {
+			t.Errorf("%s: target at x %v with velocity %v, bound for %d; want 50, 0, 0", name, d.Position.X, d.Velocity.X, d.GetHit.BindTime)
+		}
+	}
+}
+
+// BindToTarget binds the target too, so it takes the binder's velocity
+// (bindToTarget, char.go:8644-8647; updateBinding, 10246-10257).
+func TestBindToTarget_TheTargetTakesTheBindersVelocity(t *testing.T) {
+	a, d := boundPair()
+	a.Velocity.X = 3
+	runOps(t, &a, &d, cns.Controller{Type: "BindToTarget", Parameters: map[string]string{"pos": "5, -20", "time": "1"}})
+	if d.Velocity.X != 3 {
+		t.Errorf("the target's velocity is %v, want the binder's 3", d.Velocity.X)
+	}
+}
+
+// The binder is clamped to the screen at the end of its action, before the
+// target is placed from it (xScreenBound, char.go:12728, then updateBinding,
+// 12736-12743): at the right edge (100) a binder that moved 20 from 99 holds
+// its target 10 ahead of 100, not of 119.
+func TestTick_ABoundTargetIsPlacedFromTheBinderClampedToTheScreen(t *testing.T) {
+	binder := FighterProgram{States: map[int]cns.StateDef{0: {Number: 0, Type: cns.StateTypeStanding, Ctrl: true, Controllers: []cns.Controller{
+		ctrlWith("PosAdd", "1", map[string]string{"x": "20"}),
+		ctrlWith("TargetBind", "1", map[string]string{"pos": "10, 0"}),
+	}}}, Animations: []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}}}
+	state, progs, rts := projMatch(t, binder, 150)
+	progs[1] = hurtProgramWith(ctrlWith("ScreenBound", "1", map[string]string{"value": "0"}))
+	rt2, err := progs[1].NewRuntime(state.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt2
+	rts[0].Context.Position.X, state.Fighters[0].Position.X = 99, 99
+	rts[0].Context.HasTarget, rts[0].targetSlot, rts[1].Context.MoveType = true, 1, 'H'
+	res, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, Screen: [2]float64{-100, 100}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x := res.Fighters[match.SideP1].Context.Position.X; x != 100 {
+		t.Fatalf("the binder is at %v, want 100 (clamped)", x)
+	}
+	if x := res.Fighters[match.SideP2].Context.Position.X; x != 110 {
+		t.Errorf("the target is at %v, want 110 (10 from the clamped binder)", x)
 	}
 }

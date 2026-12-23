@@ -112,12 +112,12 @@ func (p *Projectile) LocalScl() float64 {
 
 // spawnProjectiles turns the Projectile controllers the thrower (the player
 // or one of its helpers) ran this tick into the player's projectiles, at the
-// thrower's position plus offset, facing its way (postype p1,
-// commitProjectile).
+// thrower's position as the controller ran plus offset, facing its way then
+// (postype p1, commitProjectile).
 func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 	for _, s := range thrower.NewProjectiles {
-		pos := thrower.Position
-		pos.X += s.Offset[0] * facingSign(thrower.Facing)
+		pos := s.From
+		pos.X += s.Offset[0] * facingSign(s.FromFacing)
 		pos.Y -= s.Offset[1]
 		hitDef := cns.Controller{Type: "HitDef", Parameters: s.HitDef}
 		_, xscale, yscale := thrower.ClsnScale()
@@ -126,7 +126,7 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 			scale = [2]float64{scale[0] * xscale, scale[1] * yscale}
 		}
 		rt.Projectiles = append(rt.Projectiles, Projectile{
-			ID: s.ID, Anim: s.Anim, Position: pos, Facing: thrower.Facing,
+			ID: s.ID, Anim: s.Anim, Position: pos, Facing: s.FromFacing,
 			RemoveTime: s.RemoveTime, HitAnim: s.HitAnim, RemAnim: s.RemAnim, CancelAnim: s.CancelAnim,
 			Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
 			Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,

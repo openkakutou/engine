@@ -263,7 +263,11 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 		stateFiles = append(stateFiles, file)
 	}
 	stateFiles = append(stateFiles, StateFile{States: ch.StateDefs})
-	commands, commonConst := ch.Commands, ""
+	commands, err := markWrittenZeroTimes(files, dirs, ch.CommandFile, ch.Commands)
+	if err != nil {
+		return FighterProgram{}, nil, err
+	}
+	commonConst := ""
 	if common != nil {
 		commonStates, found, err := loadStateFile(files, dirs, common.states)
 		if err != nil {

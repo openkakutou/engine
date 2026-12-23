@@ -53,3 +53,27 @@ func TestTick_FighterLeavingAHitStateRunsState1AgainThatTick(t *testing.T) {
 		})
 	}
 }
+
+const reversalFrameGettingUpZss = reversalFrameZss + `
+[StateDef 5120; type: L; movetype: I; physics: N; ctrl: 0;]
+ctrlSet{value: 0}
+if time = 1 {
+	changeState{value: 0; ctrl: 1}
+}
+`
+
+// The reversal flag of system.zss is assigned with
+// `map(_iksys_reversal_gothit) := moveType = H || stateNo = const(...)`, and
+// Ikemen GO reads the value of `:=` only up to the equality level
+// (expEqne, compiler.go:5267-5270), so the `||` part is not assigned: only a
+// tick in move type H counts. A fighter that gets up from state 5120 (move
+// type I) is not given the reversal frame (recorded: two computers of Kung Fu
+// Man, tick 620, P1 rises from 5120 with control and the real program does
+// not start state 1110 that tick).
+func TestTick_FighterGettingUpFromLyingDownDoesNotRunState1Again(t *testing.T) {
+	got := runStatesWithAirJump(t, 5120, reversalFrameGettingUpZss, input.TickInput{}, input.TickInput{}, input.TickInput{})
+	want := []int{5120, 0, 200}
+	if !equalStates(got, want) {
+		t.Fatalf("states = %v, want %v", got, want)
+	}
+}

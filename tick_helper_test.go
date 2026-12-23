@@ -586,3 +586,28 @@ func TestTick_AHelperOfPostypeP2IsPlacedWhereTheEnemyStoodWhenTheControllerRan(t
 		t.Errorf("enemy ended at %v, helper at %v; want the enemy moved and the helper at 298 (300, then its own 2 toward the enemy's facing)", enemy, helper)
 	}
 }
+
+// A Projectile controller puts the projectile where its thrower stands as the
+// controller runs, then the thrower moves (commitProjectile, char.go:7868-7875,
+// helperPos at that moment; the movement comes after the states, char.go:
+// 12583). Recorded in Sagat (CVS2) against Kung Fu Man, tick 632: his
+// projectile's helper moves 4 a tick and its projectile, thrown each tick,
+// stood 4 ahead of the helper's place at the controller, so a hit that the real
+// program guarded missed by 1.64 units.
+func TestTick_AProjectileStartsWhereItsThrowerStoodAsTheControllerRan(t *testing.T) {
+	prog := spawnerProgram(nil)
+	s := prog.States[1000]
+	s.Controllers = append([]cns.Controller{ctrlWith("Projectile", "Time = 1", map[string]string{"projanim": "100", "velocity": "0, 0", "offset": "3, 0"})}, s.Controllers...)
+	prog.States[1000] = s
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 2)
+	// The helper starts at 30, moves 2 in the tick it is made (32), the
+	// controller runs on its second tick before the move to 34.
+	views := all[1].Projectiles[match.SideP1]
+	if len(views) != 1 {
+		t.Fatalf("player projectiles = %d, want 1", len(views))
+	}
+	if x := views[0].Position.X; x != 35 {
+		t.Errorf("projectile x = %v, want 35 (the helper at 32, plus the offset 3)", x)
+	}
+}

@@ -116,6 +116,7 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if hasCancelAnim {
 		s.CancelAnim = max(int(cancelAnim), -1)
 	}
+	s.From, s.FromFacing = ctx.Position, ctx.Facing
 	ctx.ThrowProjectile(s.ID)
 	ctx.NewProjectiles = append(ctx.NewProjectiles, s)
 	return nil

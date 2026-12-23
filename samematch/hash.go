@@ -17,6 +17,7 @@ import (
 	"github.com/openkakutou/engine/v2"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 )
 
@@ -73,6 +74,16 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "OverKO", reason: "the fighter has reached state 5150, which only decides when the round clock goes on to RoundState 4; what it moves, the clock, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "WidthPlayer", reason: "the push width a Width controller gave for this tick, set when a state runs and reset when the next tick begins; what it moves, the fighters pushed apart, is read"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "HeightPlayer", reason: "the push height a Height controller gave for this tick, set when a state runs and reset when the next tick begins; what it moves, the fighters pushed apart, is read"},
+	{typ: reflect.TypeOf(engine.Helper{}), field: "keys", reason: "the keys the computer's jamming gave a keyctrl helper's command list this tick, set and spent in the same tick; no match here has a computer, what they decide, the helper's commands, is read"},
+	{typ: reflect.TypeOf(engine.Helper{}), field: "jammed", reason: "whether the computer's jamming gave a keyctrl helper keys this tick, set and spent in the same tick: always false between ticks"},
+	{typ: reflect.TypeOf(match.TeamState{}), field: "PauseEndCmdBufTime", reason: "the last ticks of a Pause in which the held fighters' commands are buffered through it, set by the controller and read only while a pause runs; what it decides, the commands, is hashed"},
+	{typ: reflect.TypeOf(match.TeamState{}), field: "SuperEndCmdBufTime", reason: "the last ticks of a SuperPause in which the held fighters' commands are buffered through it, set by the controller and read only while a pause runs; what it decides, the commands, is hashed"},
+	{typ: reflect.TypeOf(match.MatchState{}), field: "PauseEndCmdBufTime", reason: "the last ticks of a Pause in which the held fighters' commands are buffered through it, set by the controller and read only while a pause runs; what it decides, the commands, is hashed"},
+	{typ: reflect.TypeOf(match.MatchState{}), field: "SuperEndCmdBufTime", reason: "the last ticks of a SuperPause in which the held fighters' commands are buffered through it, set by the controller and read only while a pause runs; what it decides, the commands, is hashed"},
+	{typ: reflect.TypeOf(evaluator.PauseRequest{}), field: "EndCmdBufTime", reason: "the endcmdbuftime of the pause a controller asked for this tick, spent in the same tick into the match state's (skipped with its reason); the commands it decides are hashed"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "P2Slot", reason: "the slot of the enemy P2 reads, set by the engine each tick from the match state (the enemy's fields are hashed); read only to tell whether a TargetState note reaches P2"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "TargetState", reason: "the state a TargetState of the tick put the target in, for the controllers after it, cleared when the fighter's next tick begins; the state the engine enters when the turn ends is hashed"},
+	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "prepared", reason: "the state change of the fighter's walk, jump, crouch or guard that the fighter acting before it reads, set by the commands' update of each tick; the change itself, its state, is hashed"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "JamAI", reason: "asks for the computer's button jamming, set by a consumer for a fighter with an AILevel, which no match here has; what it decides, the keys, is read"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "AIJam", reason: "the counters of the computer's button jamming, unused by a fighter without an AILevel; what they decide, the keys, is read"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "startHitTmp", reason: "Ikemen GO's hittmp as the tick began, set at its start and read by the hits of that tick only"},

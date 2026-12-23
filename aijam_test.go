@@ -47,3 +47,35 @@ func TestTick_JamAI_DrawsTheButtonsOfTheComputerFromTheMatchSeed(t *testing.T) {
 		t.Errorf("the jam drew %d numbers outside the fight, want 0", outside)
 	}
 }
+
+// A helper with keyctrl has a command list of its own, so it asks the
+// computer's keys again after its player (commandUpdate, char.go:13960-13969,
+// where a helper whose list is not its root's calls InputUpdate with its
+// player's controller, input.go:2786-2790): ten more draws from the match's
+// seed in the tick, from the tick after it was made (a new helper has no
+// command update yet). Recorded in Konoha against Kung Fu Man, whose helper
+// "AI" (keyctrl 1) draws ten more numbers each tick from tick 293.
+func TestTick_JamAI_AKeyctrlHelperDrawsItsOwnKeys(t *testing.T) {
+	drawsInSecondTick := func(helper map[string]string) int {
+		state, progs, rts := projMatch(t, spawnerProgram(helper), 900)
+		rts[0].Context.AILevel = 8
+		rts[0].JamAI = true
+		cfg := TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, Round: &RoundProgress{State: 2}}
+		first, err := Tick(*state, progs, rts, [2]input.TickInput{}, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Tick = 2
+		second, err := Tick(first.State, progs, first.Fighters, [2]input.TickInput{}, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return drawsOf(first.State.RandSeed, second.State.RandSeed)
+	}
+	without, with := drawsInSecondTick(nil), drawsInSecondTick(map[string]string{"keyctrl": "1"})
+	// Ten draws when every counter ran out, nine when the direction's is
+	// still running.
+	if extra := with - without; extra < 9 {
+		t.Errorf("a keyctrl helper drew %d more numbers than one without keyctrl, want at least 9", extra)
+	}
+}

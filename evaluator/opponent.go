@@ -37,6 +37,9 @@ type Opponent struct {
 	ScreenLeft, ScreenRight float64
 	WidthEdge               [2]float64
 	IkemenChar              bool
+	// WidthPlayer is the push width its Width controllers gave (Context.WidthPlayer),
+	// which widens the size box its body distance reads.
+	WidthPlayer [2]float64
 	// Camera is the match camera, for the camera and view triggers read
 	// through a redirection.
 	Camera         Camera
@@ -123,6 +126,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.ScreenRight = o.ScreenRight
 	c.Camera = o.Camera
 	c.WidthEdge = o.WidthEdge
+	c.WidthPlayer = o.WidthPlayer
 	c.IkemenChar = o.IkemenChar
 	c.NumProjectiles = o.NumProjectiles
 	c.ProjectileIDs = o.ProjectileIDs
@@ -376,7 +380,28 @@ func (c *Context) target(id int) (Opponent, bool) {
 	if !target.Valid || target.MoveType != 'H' {
 		return Opponent{}, false
 	}
+	if c.TargetState.Set {
+		target.PrevStateNo, target.StateNo, target.Time = c.TargetState.Prev, c.TargetState.No, 0
+	}
 	return target, id < 0 || target.GetHit.HitID == id
+}
+
+// NoteTargetState is the fighter's target entering state no at the moment a
+// TargetState controller runs (stateChange1, char.go:6811-6815): its state
+// number, previous state and time are what the controllers after it read this
+// tick. The engine enters the state itself when the fighter's turn ends. In a
+// team match the note stays on the context, the match's Players being shared
+// with the fighters that act after (refreshSnapshot): target() applies it, and
+// P2 takes it when the target is the enemy P2 reads.
+func (c *Context) NoteTargetState(no int) {
+	current, ok := c.target(-1)
+	if !ok {
+		return
+	}
+	c.TargetState = TargetStateNote{Set: true, No: no, Prev: current.StateNo}
+	if len(c.Players) == 0 || c.TargetSlot == c.P2Slot {
+		c.P2.PrevStateNo, c.P2.StateNo, c.P2.Time = current.StateNo, no, 0
+	}
 }
 
 // facingSign is the multiplier of a facing-relative X: 1 facing right, -1 left.
@@ -437,16 +462,22 @@ func distYTo(ctx *Context, other *Opponent) float64 {
 
 // sizeFrontBack is a fighter's size box edges, front and back as positive
 // widths: the air box in state type A, the stand box otherwise (Ikemen GO's
-// baseSizeBox, char.go:10484-10495).
+// baseSizeBox, char.go:10484-10495), widened by what its Width controllers
+// gave this tick: widthPlayer is added to the front and to the back
+// (sizeToBox, char.go:10503-10522).
 //
 // shortcut: the crouch and down boxes (crouch.sizebox, down.sizebox) are not
-// read by Constants, so C and L use the stand box, and Width controllers do
-// not widen it. Ikemen GO's defaults give all of C and L the stand box too.
-func sizeFrontBack(consts *Constants, stateType byte) (front, back float64) {
+// read by Constants, so C and L use the stand box. Ikemen GO's defaults give
+// all of C and L the stand box too.
+func sizeFrontBack(consts *Constants, stateType byte, widthPlayer [2]float64) (front, back float64) {
 	if stateType == 'A' {
-		return consts.Lookup("size.air.front").Number, consts.Lookup("size.air.back").Number
+		front = consts.Lookup("size.air.front").Number
+		back = consts.Lookup("size.air.back").Number
+	} else {
+		front = consts.Lookup("size.ground.front").Number
+		back = consts.Lookup("size.ground.back").Number
 	}
-	return consts.Lookup("size.ground.front").Number, consts.Lookup("size.ground.back").Number
+	return front + widthPlayer[0], back + widthPlayer[1]
 }
 
 // bodyDistX is Char.p2BodyDistX over bodyDistX (char.go:9244-9276, 9354-9363),
@@ -456,8 +487,8 @@ func sizeFrontBack(consts *Constants, stateType byte) (front, back float64) {
 func bodyDistX(ctx *Context) float64 {
 	dist := distX(ctx)
 	facing, oppFacing := facingSign(ctx.Facing), facingSign(ctx.P2.Facing)
-	front, _ := sizeFrontBack(ctx.Consts, ctx.StateType)
-	oppFront, oppBack := sizeFrontBack(ctx.P2.Consts, ctx.P2.StateType)
+	front, _ := sizeFrontBack(ctx.Consts, ctx.StateType, ctx.WidthPlayer)
+	oppFront, oppBack := sizeFrontBack(ctx.P2.Consts, ctx.P2.StateType, ctx.P2.WidthPlayer)
 	var oppEdge float64
 	if (dist*facing >= 0) == (facing != oppFacing) {
 		oppEdge = oppFront * oppFacing

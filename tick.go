@@ -457,6 +457,12 @@ type FighterRuntime struct {
 	targetMove byte
 	// gotHit is a hit taken in this tick's hit detection (CSF_gethit).
 	gotHit bool
+	// prepared is the state change of the walk, jump, crouch or guard the
+	// fighter's keys give it this tick (basicActions), made known to the
+	// fighter that acts before it: Ikemen GO does it for every fighter before
+	// any acts (actionPrepare, char.go:12279-12345). Nil when there is none;
+	// set by the commands' update of each tick.
+	prepared *preparedChange
 	// startHitTmp is Ikemen GO's hittmp as the tick began, which a hit taken in
 	// the tick leaves as it was unless it was 0 (then -1).
 	startHitTmp int
@@ -850,9 +856,11 @@ func tickSlots(
 		drawCheatCommand(&state, &programs[i], &runtimes[i])
 		if runtimes[i].JamAI && runtimes[i].Context.AILevel > 0 {
 			jammed[i] = jamAIInput(&state, &runtimes[i])
+			jamHelpers(&state, &runtimes[i])
 		}
 		stepCommands(&state, programs, runtimes, inputs, i, tickStart, cfg.Tick)
 	}
+	resetWidths(&state, runtimes, live)
 	shareSnapshots(&state, runtimes, live)
 	paused := state.PauseTime > 0 || state.SuperTime > 0
 	var outs [match.MaxPlayers]fighterTickOutput
@@ -863,13 +871,21 @@ func tickSlots(
 	var runOrderBuf [match.MaxPlayers]int
 	runOrder := append(runOrderBuf[:0], live...)
 	sortSlots(runOrder, &runPriorities)
+	var acted [match.MaxPlayers]bool
+	var heldTarget [match.MaxPlayers]*bindHold
+	var heldBy [match.MaxPlayers]int
 	for _, i := range runOrder {
 		p2[i] = p2Slot(&state, runtimes, i)
+		runtimes[i].Context.P2Slot = p2[i]
 		if p2[i] < 0 {
 			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: no enemy on the field", match.SideOfSlot(i))
 		}
 		pullPower(&state, &runtimes[i], &given[i], i)
 		seen := snapshotOf(state.Fighters[p2[i]], &runtimes[p2[i]].Context)
+		if prep := runtimes[p2[i]].prepared; prep != nil && !acted[p2[i]] {
+			seen.StateNo, seen.PrevStateNo, seen.Time = prep.stateNo, prep.prevStateNo, 0
+			seen.Velocity.X = prep.velocityX
+		}
 		seen.TickStart = tickStart[p2[i]]
 		target := targetSlot(&runtimes[i], p2[i])
 		runtimes[i].targetMove = runtimes[target].Context.MoveType
@@ -884,6 +900,7 @@ func tickSlots(
 		// match state.
 		state.RandSeed = out.Runtime.Context.RandSeed
 		outs[i] = out
+		acted[i] = true
 		runtimes[i] = out.Runtime
 		holdLifeOfTheAlive(&runtimes[i].Context, lifeBefore)
 		state.Fighters[i] = runtimes[i].Context.FighterState
@@ -892,7 +909,8 @@ func tickSlots(
 		// has hit someone), before the target's tick when it comes later.
 		target = targetSlot(&runtimes[i], p2[i])
 		runtimes[target].Context.FighterState = state.Fighters[target]
-		entered, err := applyTargetOps(&runtimes[i].Context, &runtimes[target].Context, programs[i], i)
+		entered, hold, err := applyTargetOps(&runtimes[i].Context, &runtimes[target].Context, programs[i], i)
+		heldTarget[i], heldBy[i] = hold, target
 		if entered {
 			runtimes[target].animStep = false
 		}
@@ -923,6 +941,12 @@ func tickSlots(
 		if cfg.Screen[0] < cfg.Screen[1] {
 			screenBound(&runtimes[i].Context, cfg.Screen)
 			state.Fighters[i].Position = runtimes[i].Context.Position
+		}
+		// The target it binds goes where the bind holds it from the binder as
+		// it now stands, clamped (char.go:12728, 12736-12743).
+		if heldTarget[i] != nil {
+			placeHeldTarget(&runtimes[i].Context, &runtimes[heldBy[i]].Context, heldTarget[i])
+			state.Fighters[heldBy[i]] = runtimes[heldBy[i]].Context.FighterState
 		}
 		refreshSnapshot(&state, runtimes, i)
 	}
@@ -1166,15 +1190,28 @@ func tickSlots(
 	return result, nil
 }
 
+// preparedChange is the state a fighter's basic action puts it in, as the
+// others read it before its turn: the number, the one before, time 0 and the
+// velocity the crouch stops (char.go:12322-12324).
+// shortcut: the air jump count (char.go:12317) is not shown: no trigger reads
+// another fighter's.
+type preparedChange struct {
+	stateNo, prevStateNo int
+	velocityX            float64
+}
+
 // stepCommands updates the commands of fighter i with this tick's input, with
 // the facing it will have after its turn toward its P2 as the tick begins, and
 // marks its runtime so that tickFighter does not step them again. A fighter
-// the pause holds keeps them as they are.
+// the pause holds has them updated too, without its turn, and in the last
+// endcmdbuftime ticks of the pause their buffer time is kept and the command
+// that completes lasts a tick longer (commandUpdate, char.go:13960-14000;
+// Command.Step, input.go:2543-2559).
+// shortcut: every command buffers through the end of a pause, whatever its
+// buffer.pauseend (default 1), as every one does in the hit pause.
 func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, inputs *[match.MaxPlayers]input.TickInput, i int, tickStart [match.MaxPlayers]match.Position, tick int) {
 	rt := &runtimes[i]
-	if pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime) {
-		return
-	}
+	held := pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime)
 	p2 := p2Slot(state, runtimes, i)
 	if p2 < 0 {
 		return
@@ -1183,8 +1220,14 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	ctx.FighterState = state.Fighters[i]
 	ctx.P2 = snapshotOf(state.Fighters[p2], &runtimes[p2].Context)
 	ctx.P2.TickStart = tickStart[p2]
-	autoTurn(&ctx)
-	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, &ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.IkemenChar}
+	if !held {
+		autoTurn(&ctx)
+	}
+	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, &ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.IkemenChar, AI: ctx.AILevel > 0}
+	if held && endsPauseBuffered(state) {
+		rules.FreezeBuffer = true
+		rules.ExtraBuffer = max(rules.ExtraBuffer, 1)
+	}
 	next, active := input.StepWith(rt.Input, tick, ctx.Facing, inputs[i], programs[i].Commands, rules)
 	if cheated := rt.Context.CheatCommand; cheated != "" && rt.Context.AILevel > 0 && !ctx.Asserted.Has("noaicheat") {
 		if first, ok := firstCommandNamed(programs[i].Commands, cheated); ok && input.Cheatable(first) {
@@ -1192,16 +1235,77 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 		}
 	}
 	rt.Input, rt.Context.ActiveCommands, rt.inputStepped = next, active, true
+	rt.prepared = nil
+	if !held && !ctx.IsHelper {
+		preview := ctx
+		preview.Warnings, preview.StateChanged = nil, false
+		basicActions(&preview, programs[i], inputs[i].Directions(ctx.Facing), next.UpPressed(), ctx.Asserted)
+		if preview.StateChanged {
+			rt.prepared = &preparedChange{stateNo: preview.StateNo, prevStateNo: preview.PrevStateNo, velocityX: preview.Velocity.X}
+		}
+	}
+}
+
+// resetWidths clears the widths and heights the Width and Height controllers
+// gave, of every player not held by a pause or its hit pause, before any of
+// them acts (actionPrepare, char.go:12279, 12351, 12401-12406): the one that
+// acts first reads the others without what they gave the tick before.
+func resetWidths(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	for _, i := range live {
+		rt := &runtimes[i]
+		if rt.HitPause > 0 || pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime) {
+			continue
+		}
+		rt.Context.WidthEdge, rt.Context.WidthPlayer, rt.Context.HeightPlayer = [2]float64{}, [2]float64{}, [2]float64{}
+	}
+}
+
+// endsPauseBuffered is whether the running pause is in its last endcmdbuftime
+// ticks: a SuperPause, else a Pause (char.go:13988-13999).
+func endsPauseBuffered(state *match.TeamState) bool {
+	if state.SuperTime > 0 {
+		return state.SuperTime <= state.SuperEndCmdBufTime
+	}
+	return state.PauseTime > 0 && state.PauseTime <= state.PauseEndCmdBufTime
 }
 
 // jamAIInput is the keys of a computer's button jamming this tick, after its
 // cheated command (input.go:2787-2790): none with AssertSpecial noaibuttonjam.
 // The draws are the match's.
 func jamAIInput(state *match.TeamState, rt *FighterRuntime) input.TickInput {
-	ctx := &rt.Context
-	if ctx.Asserted.Has("noaibuttonjam") {
+	if rt.Context.Asserted.Has("noaibuttonjam") {
 		return input.TickInput{}
 	}
+	return advanceJam(state, rt)
+}
+
+// jamHelpers asks the computer's keys again for each helper of the player with
+// keyctrl, right after the player's own (commandUpdate, char.go:13960-13969):
+// the helper has a command list of its own, and its InputUpdate calls the
+// player's AiInput.Update once more, which draws from the match's seed and
+// moves the same counters, then reads the keys (input.go:2786-2790). A helper
+// made this tick has no command update yet and keeps none.
+// shortcut: helpers are visited in the order they were made, Ikemen GO's in
+// the order of its helper slots, which a destroyed helper's slot reuse can
+// change; a helper held by inputWait or noinput is not skipped.
+func jamHelpers(state *match.TeamState, rt *FighterRuntime) {
+	for h := range rt.Helpers {
+		helper := &rt.Helpers[h]
+		helper.jammed = helper.Context.KeyCtrl[0]
+		if !helper.jammed {
+			continue
+		}
+		helper.keys = input.TickInput{}
+		if !helper.Context.Asserted.Has("noaibuttonjam") {
+			helper.keys = advanceJam(state, rt)
+		}
+	}
+}
+
+// advanceJam is AiInput.Update on the player's counters, with the draws of
+// the match, then the keys it holds.
+func advanceJam(state *match.TeamState, rt *FighterRuntime) input.TickInput {
+	ctx := &rt.Context
 	ctx.RandSeed = state.RandSeed
 	rt.AIJam.Update(float32(ctx.AILevel), ctx.RoundState == 2, func(lo, hi int32) int32 {
 		return evaluator.RandomRange(ctx, lo, hi)
@@ -2062,6 +2166,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	ctx.ScreenLeft, ctx.ScreenRight = screen[0], screen[1]
 	ctx.Camera = camera
 	ctx.HitPauseTime = runtime.HitPause
+	ctx.TargetState = evaluator.TargetStateNote{}
 	ctx.PosFreeze = false // a PosFreeze controller holds for the tick it runs
 	ctx.PosMoved = [2]bool{}
 	ctx.Events = nil // events are reported for the tick they happen in
@@ -2070,7 +2175,8 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	if ctx.PalFX.Time != 0 {
 		ctx.PalFX.Age++
 	}
-	// The widths are reset by an action outside the hit pause (char.go:12349, 12401-12406).
+	// The widths are reset by an action outside the hit pause (char.go:12349, 12401-12406):
+	// the players' before any of them acts (resetWidths), a helper's here.
 	if runtime.HitPause <= 0 {
 		ctx.WidthEdge, ctx.WidthPlayer, ctx.HeightPlayer = [2]float64{}, [2]float64{}, [2]float64{}
 	}
@@ -2110,7 +2216,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	fighter.Facing = ctx.Facing
 	newInputState, active := runtime.Input, ctx.ActiveCommands
 	if !runtime.inputStepped {
-		newInputState, active = input.StepWith(runtime.Input, tick, fighter.Facing, in, prog.Commands, input.Rules{ExtraBuffer: commandExtraTime(runtime.HitPause, &ctx), FreezeBuffer: runtime.HitPause > 0, Legacy: !ctx.IkemenChar})
+		newInputState, active = input.StepWith(runtime.Input, tick, fighter.Facing, in, prog.Commands, input.Rules{ExtraBuffer: commandExtraTime(runtime.HitPause, &ctx), FreezeBuffer: runtime.HitPause > 0, Legacy: !ctx.IkemenChar, AI: ctx.AILevel > 0})
 	}
 	runtime.inputStepped = false
 	ctx.ActiveCommands = active
@@ -2482,17 +2588,17 @@ func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context,
 	return nil
 }
 
-// stateGettingUp is common.const's StateDownedGetHit_gettingUp, the state a
-// fighter lying down rises in (system.zss:34).
-const stateGettingUp = 5120
-
 // reversalFrame is the "reversal frame handling" of Ikemen GO's data/system.zss
 // (State +1, system.zss:25-37, which runs for every player after the current
 // state, char.go:12548-12561): a fighter that has just got out of a hit state
-// (its state is at time 0, in move type I, with control, without the tick
-// before, after a tick in move type H or in state 5120) runs state -1 again,
+// (its state is at time 0, in move type I, with control, without it the tick
+// before, after a tick in move type H) runs state -1 again,
 // so that its first possible tick can start a move; a state change that makes
 // is entered and run too. Then the tick's flags are kept for the next.
+// The file assigns the flag as `moveType = H || stateNo = const(
+// StateDownedGetHit_gettingUp)`, but the value of `:=` ends at the equality
+// level (expEqne, compiler.go:5267-5270): only `moveType = H` is assigned, so
+// a fighter getting up from state 5120 has no reversal frame.
 // shortcut: a helper, a fighter in its opponent's states and a fighter held
 // by a pause are left out as the file leaves them (!isHelper, !inCustomState,
 // pauseTime = 0), the pause by the frozen tick the caller skips.
@@ -2511,7 +2617,7 @@ func reversalFrame(ctx *evaluator.Context, prog FighterProgram, progs fighterPro
 			return err
 		}
 	}
-	ctx.ReversalHit = ctx.MoveType == 'H' || ctx.StateNo == stateGettingUp
+	ctx.ReversalHit = ctx.MoveType == 'H'
 	ctx.ReversalCtrl = ctx.Ctrl
 	return nil
 }
@@ -2929,6 +3035,7 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 		ScreenRight:      ctx.ScreenRight,
 		Camera:           ctx.Camera,
 		WidthEdge:        ctx.WidthEdge,
+		WidthPlayer:      ctx.WidthPlayer,
 		IkemenChar:       ctx.IkemenChar,
 		NumProjectiles:   ctx.NumProjectiles,
 		ProjectileIDs:    ctx.ProjectileIDs,

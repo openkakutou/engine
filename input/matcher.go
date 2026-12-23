@@ -3,6 +3,7 @@ package input
 import (
 	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/engine/v2/match"
+	"math"
 )
 
 // TickInput is one simulation tick's raw device input: which of the four
@@ -146,6 +147,12 @@ type Rules struct {
 	// shortcut: its other quirk, a "/" spread to the whole step ("/x+y" read
 	// "/x+/y"), is not applied.
 	Legacy bool
+	// AI is a command of a computer-controlled fighter (Step's ai, true for
+	// c.controller < 0): its steps are dropped only by their own time, never
+	// by the time of the whole command (input.go:2694-2696).
+	// shortcut: the rule of input.go:2593-2606 (a computer's helper of a
+	// Mugen character reads only the commands with a "/") is not done.
+	AI bool
 }
 
 // StepWith is Step with the character's rules.
@@ -188,14 +195,20 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		// Ikemen GO's default (input.go:2731). The step time is taken equal to the
 		// window, as Ikemen GO defaults it (compiler.go:8739-8742), since
 		// character/cmd does not carry "steptime": backlog item 098.
-		// shortcut: "time = 0" written out reads 15 too, where Ikemen GO's makes
-		// a window of 1 tick; character/cmd does not tell it from no time.
+		// A "time = 0" written out is a negative time (the loader marks it,
+		// character/cmd does not tell it from no time) and makes a window of
+		// 0: the steps done are dropped on the tick they are, so only a
+		// command of one step completes (maxtime 0: curtime 0 < 0 is false,
+		// input.go:2698).
 		recognitionWindow := c.Time
 		if recognitionWindow == 0 {
 			recognitionWindow = cmds.Defaults.Time
 		}
 		if recognitionWindow == 0 {
 			recognitionWindow = defaultCommandTime
+		}
+		if recognitionWindow < 0 {
+			recognitionWindow = 0
 		}
 		bufferWindow := c.BufferTime
 		if bufferWindow == 0 {
@@ -210,7 +223,7 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		if p.bufferLeft > 0 && !rules.FreezeBuffer {
 			p.bufferLeft--
 		}
-		p, done = advance(p, compiled, done, tick, max(recognitionWindow, 1), &next.buf)
+		p, done = advance(p, compiled, done, tick, recognitionWindow, rules.AI, &next.buf)
 
 		if p.matchedTick == tick {
 			p.bufferLeft = max(p.bufferLeft, max(bufferWindow, 1)+rules.ExtraBuffer)
@@ -262,10 +275,16 @@ func clearSameName(attempts []attempt, progress []commandProgress, commands []cm
 // the next. A step is tried only when the one before it is completed, the
 // last steps first, so one input never completes two steps -- except the
 // steps that match together (compiledCommand.order).
-func advance(p commandProgress, c *compiledCommand, done []attempt, tick, window int, b *buffers) (commandProgress, []attempt) {
+func advance(p commandProgress, c *compiledCommand, done []attempt, tick, window int, ai bool, b *buffers) (commandProgress, []attempt) {
+	// A window of 0 gives no step time either (maxsteptime follows maxtime and
+	// a step time of 0 is no limit, input.go:2571).
+	stepWindow := window
+	if window == 0 {
+		stepWindow = math.MaxInt
+	}
 	live := done[:0]
 	for _, a := range done {
-		if tick-a.doneAt <= window {
+		if tick-a.doneAt <= stepWindow {
 			live = append(live, a)
 		}
 	}
@@ -296,7 +315,8 @@ func advance(p commandProgress, c *compiledCommand, done []attempt, tick, window
 		p.matchedTick = tick
 		return p, done[:0]
 	}
-	if len(done) > 0 && tick-p.startTick >= window {
+	// A computer's commands ignore the overall time (input.go:2694-2696).
+	if !ai && len(done) > 0 && tick-p.startTick >= window {
 		return p, done[:0]
 	}
 	return p, done

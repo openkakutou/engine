@@ -78,6 +78,9 @@ func teamStateOf(ms match.MatchState) match.TeamState {
 		PauseTime:   ms.PauseTime,
 		SuperTime:   ms.SuperTime,
 		SuperDarken: ms.SuperDarken,
+
+		PauseEndCmdBufTime: ms.PauseEndCmdBufTime,
+		SuperEndCmdBufTime: ms.SuperEndCmdBufTime,
 	}
 	ts.Fighters[match.SideP1], ts.Fighters[match.SideP2] = ms.Fighters[match.SideP1], ms.Fighters[match.SideP2]
 	return ts
@@ -93,5 +96,8 @@ func matchStateOf(ts match.TeamState) match.MatchState {
 		PauseTime:   ts.PauseTime,
 		SuperTime:   ts.SuperTime,
 		SuperDarken: ts.SuperDarken,
+
+		PauseEndCmdBufTime: ts.PauseEndCmdBufTime,
+		SuperEndCmdBufTime: ts.SuperEndCmdBufTime,
 	}
 }

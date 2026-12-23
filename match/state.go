@@ -124,6 +124,12 @@ type MatchState struct {
 	PauseTime   int  `json:"pauseTime"`
 	SuperTime   int  `json:"superTime"`
 	SuperDarken bool `json:"superDarken"`
+	// PauseEndCmdBufTime and SuperEndCmdBufTime are the last ticks of a Pause
+	// and a SuperPause in which the commands of the fighters it holds are
+	// buffered through it (the endcmdbuftime of the controller, Ikemen GO
+	// sys.pauseendcmdbuftime and sys.superendcmdbuftime).
+	PauseEndCmdBufTime int `json:"pauseEndCmdBufTime"`
+	SuperEndCmdBufTime int `json:"superEndCmdBufTime"`
 }
 
 // NewMatchState builds a MatchState for the given round and round timer

@@ -276,7 +276,7 @@ type Context struct {
 	PrevNoStandGuard bool
 	// ReversalHit and ReversalCtrl are the flags Ikemen GO's system.zss keeps
 	// from the tick before to find the tick a fighter gets out of a hit state:
-	// it was in move type H (or in state 5120, getting up) and had no control
+	// it was in move type H and had no control
 	// (map _iksys_reversal_gothit and _iksys_reversal_prevctrl, system.zss:
 	// 25-37).
 	ReversalHit, ReversalCtrl bool
@@ -487,6 +487,12 @@ type Context struct {
 	// TargetSlot, set by the engine each tick.
 	HasTarget  bool
 	TargetSlot int
+	// P2Slot is the slot of the enemy P2 reads, set by the engine each tick.
+	P2Slot int
+	// TargetState is the state a TargetState controller of this tick put the
+	// target in, which the controllers after it read (NoteTargetState); the
+	// engine clears it when the fighter's next tick begins.
+	TargetState TargetStateNote
 	// Locals is the frame of local variables ($name) the expression runs
 	// in; see LocalFrame. The zero value has none.
 	Locals LocalFrame
@@ -688,14 +694,24 @@ type VarOp struct {
 	Add    bool
 }
 
+// TargetStateNote is a state number, the one before and time 0, given to the
+// fighter's target by a TargetState of the tick.
+type TargetStateNote struct {
+	Set      bool
+	No, Prev int
+}
+
 // PauseRequest is a Pause or SuperPause that ran (bytecode.go pause.Run,
 // superPause.Run, 11160-11245): its time (30 for a SuperPause), the move
 // time the fighter keeps, and for a SuperPause the darkening, the power it
 // adds, its effect animation (100 of the common fightfx unless anim, -1 for
 // none) at pos, and whether the fighter is unhittable during it.
 type PauseRequest struct {
-	Set, Super         bool
-	Time, MoveTime     int
+	Set, Super     bool
+	Time, MoveTime int
+	// EndCmdBufTime is endcmdbuftime: the last ticks of the pause in which
+	// the commands of the fighters it holds are buffered through it.
+	EndCmdBufTime      int
 	Darken, Unhittable bool
 	PowerAdd           int
 	Anim               int

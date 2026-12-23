@@ -32,6 +32,11 @@ type Helper struct {
 	OwnPal     bool
 	RemapPal   [2]int
 	PalFXOwner int
+
+	// keys are the keys the computer's jamming gave this helper's own command
+	// list this tick (jamHelpers), when jammed says it was asked.
+	keys   input.TickInput
+	jammed bool
 }
 
 // helperTick is what a player's helpers did this tick, merged into the
@@ -83,8 +88,16 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		if h.Context.KeyCtrl[0] {
 			helperIn = in
 		}
+		if rt.JamAI && rt.Context.AILevel > 0 {
+			helperIn = h.keys
+			if !h.jammed {
+				helperIn = input.TickInput{}
+			}
+			h.jammed = false
+		}
 		h.targetMove = runtimes[targetSlot(&h.FighterRuntime, p2)].Context.MoveType
 		h.Context.TargetSlot = h.targetSlot
+		h.Context.P2Slot = p2
 		prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
 		res, err := tickFighter(fighterPrograms{prog, prog}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, cfg.Bounds, screen, cfg.Camera, round, *seed)
 		if err != nil {
@@ -99,7 +112,8 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		bindHelper(rt, h)
 		// getTarget (char.go:8561-8586) is any char's, helpers included.
 		target := targetSlot(&h.FighterRuntime, p2)
-		entered, err := applyTargetOps(&h.Context, &runtimes[target].Context, prog, slot)
+		entered, hold, err := applyTargetOps(&h.Context, &runtimes[target].Context, prog, slot)
+		placeHeldTarget(&h.Context, &runtimes[target].Context, hold)
 		if entered {
 			runtimes[target].animStep = false
 		}

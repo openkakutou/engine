@@ -26,7 +26,7 @@ func init() {
 // opponent already being hit; a value not above 0 keeps the default.
 // movetime, pausebg and endcmdbuftime of a SuperPause in a .cns are read
 // loosely (see readsLoosely).
-// shortcut: endcmdbuftime, pausebg, brightness and sound are checked for Ikemen GO's
+// shortcut: pausebg, brightness and sound are checked for Ikemen GO's
 // compile errors but their value is not evaluated or applied; upgrade when the engine models them.
 func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 	r := evaluator.PauseRequest{Set: true, Super: super, Darken: super, Unhittable: super, Anim: -1}
@@ -54,10 +54,13 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 			*p.dst = int(v)
 		}
 	}
+	// shortcut: an endcmdbuftime the engine cannot evaluate (Ln(0) and the like,
+	// which Ikemen GO reads as a number) is left out, as when it was not read.
+	if v, ok, err := evalParam(ctrl, "endcmdbuftime", ctx); err == nil && ok {
+		r.EndCmdBufTime = int(v)
+	}
 	if super {
-		for _, key := range []string{"pausebg", "endcmdbuftime"} {
-			checkUnusedLoose(ctrl, key, ctx)
-		}
+		checkUnusedLoose(ctrl, "pausebg", ctx)
 	}
 	bools := []struct {
 		key string
@@ -103,6 +106,10 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 	}
 	r.Time = max(r.Time, 0)
 	r.MoveTime = min(max(r.MoveTime, 0), r.Time)
+	// Out of 0 to the pause's time it is 0 (setPauseTime, char.go:9390-9392).
+	if r.EndCmdBufTime < 0 || r.EndCmdBufTime > r.Time {
+		r.EndCmdBufTime = 0
+	}
 	ctx.Pause = r
 	return nil
 }

@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.99.0] - 2026-12-23
+
+### Added
+- `pausebuf`: a fighter held by a Pause or a SuperPause still reads its commands, and those done in the last `endcmdbuftime` ticks start when the pause ends, as in Ikemen GO (`PauseEndCmdBufTime`, `SuperEndCmdBufTime` in the state).
+- A computer's commands ignore their time limits, and a helper with `keyctrl` reads the computer's jammed keys (`JamAI`), as in Ikemen GO.
+
+### Changed
+- A projectile starts from where its thrower stood when the controller ran, not from where it is after its move.
+- The walk, the crouch, the jump and the guard of every fighter are prepared, and the widths reset, before any of them acts: the one that acts first reads the other in its new state.
+- `TargetState` puts the target in its state at once for the controllers after it. `TargetBind` and `BindToTarget` place the target once the binder has acted and has been kept on the screen, and give it the binder's velocity; a `TargetDrop` or a time of 0 binds nothing.
+- `Pos X` is read, and `PosSet`'s x written, from the camera, as in Ikemen GO.
+- Of 32 matches recorded in the real program with random inputs, 25 are identical end to end; two computers now play Kung Fu Man's mirror and Konoha against Kung Fu Man alike over 1500 frames.
+
+### Fixed
+- A fighter that leaves state 5120 is no longer marked as reversing.
+- A command whose `time` is written 0 has no time left after its first step; it took the default time.
+- `P2BodyDist X` counts the `player` widths of the `Width` controller.
+
 ## [2.98.0] - 2026-12-23
 
 ### Added
@@ -1003,7 +1021,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.98.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.99.0...HEAD
+[2.99.0]: https://github.com/openkakutou/engine/compare/v2.98.0...v2.99.0
 [2.98.0]: https://github.com/openkakutou/engine/compare/v2.97.0...v2.98.0
 [2.97.0]: https://github.com/openkakutou/engine/compare/v2.96.0...v2.97.0
 [2.96.0]: https://github.com/openkakutou/engine/compare/v2.95.0...v2.96.0

@@ -626,3 +626,20 @@ func TestEval_GameWidthAndHeight_AreTheScreenOverTheCamerasZoom(t *testing.T) {
 		t.Errorf("MUGEN 1.1 with the legacy constant: gamewidth = %v, want 256", got)
 	}
 }
+
+// Pos X is the fighter's place less the camera's (bytecode.go:2675-2676,
+// c.pos[0] - sys.cam.Pos[0]), the camera as it stood when the fighters began to
+// act: recorded in Blanka against Kung Fu Man, tick 369, where
+// fvar(15) = ceil(enemynear,Pos X) read 113 with the other at 113.35 and the
+// camera at 0.75.
+func TestEval_PosX_IsLessTheCameraThatTheCallerGave(t *testing.T) {
+	ctx := zoomedCameraCtx()
+	if got := evalFloat(t, "Pos X", ctx); got != 30 {
+		t.Errorf("Pos X = %v, want 30 (40, less the camera's 10)", got)
+	}
+	ctx.Camera = Camera{}
+	ctx.ScreenLeft, ctx.ScreenRight = -145, 155
+	if got := evalFloat(t, "Pos X", ctx); got != 35 {
+		t.Errorf("without a camera Pos X = %v, want 35 (40, less the middle of the screen's edges, 5)", got)
+	}
+}

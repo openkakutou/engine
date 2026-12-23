@@ -136,6 +136,17 @@ func TestApplyController_PosSet_SetsWorldXAndFlipsY(t *testing.T) {
 	}
 }
 
+// bytecode.go:6377: PosSet's x is added to the camera's (sys.cam.Pos[0]), as
+// Pos X is read less it (bytecode.go:2676): a fighter set to the Pos X of the
+// other keeps its place whatever the camera. Recorded in Dark Phoenix against
+// Kung Fu Man, tick 646, which teleports to the other's Pos X less 65.
+func TestApplyController_PosSet_X_IsFromTheCameraTheCallerGave(t *testing.T) {
+	ctx := fighterCtx(match.FacingRight, match.Position{X: 1, Y: 1}, match.Velocity{})
+	ctx.Camera = evaluator.Camera{Pos: [2]float64{12.5, 0}, Zoom: 1}
+	ctx = apply(t, controller("PosSet", "x", "10", "y", "-20"), ctx)
+	wantPos(t, ctx.Position, match.Position{X: 22.5, Y: 20})
+}
+
 func TestApplyController_PosSet_OmittedAxis_IsLeftUntouched(t *testing.T) {
 	ctx := apply(t, controller("PosSet", "y", "0"), fighterCtx(match.FacingRight, match.Position{X: 7, Y: 3}, match.Velocity{}))
 	wantPos(t, ctx.Position, match.Position{X: 7, Y: 0})

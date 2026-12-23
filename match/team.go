@@ -156,6 +156,9 @@ type TeamState struct {
 	PauseTime   int   `json:"pauseTime"`
 	SuperTime   int   `json:"superTime"`
 	SuperDarken bool  `json:"superDarken"`
+	// PauseEndCmdBufTime and SuperEndCmdBufTime are MatchState's.
+	PauseEndCmdBufTime int `json:"pauseEndCmdBufTime"`
+	SuperEndCmdBufTime int `json:"superEndCmdBufTime"`
 }
 
 // IsPresent reports that slot i holds a fighter.

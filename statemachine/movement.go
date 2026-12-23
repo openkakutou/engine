@@ -175,16 +175,15 @@ func applyVelMul(c *ResolvedController, ctx *evaluator.Context) error {
 
 // applyPosSet moves the fighter to the given coordinates. Ikemen GO
 // bytecode.go posSet.Run sets x to sys.cam.Pos[0] plus the value and y to
-// the value plus the ground level; the engine has no camera and its ground
-// is Y = 0, so the value is taken as the stage coordinate (see
-// .vibe/decisions/020).
+// the value plus the ground level; the engine's ground is Y = 0 (see
+// .vibe/decisions/020), and the camera is the one the caller gave.
 func applyPosSet(c *ResolvedController, ctx *evaluator.Context) error {
 	a, err := evalAxes(c, ctx)
 	if err != nil {
 		return err
 	}
 	if a.hasX {
-		ctx.Position.X = noNegativeZero(a.x)
+		ctx.Position.X = noNegativeZero(a.x + ctx.CameraPosX())
 		ctx.PosMoved[0] = true
 	}
 	if a.hasY {
