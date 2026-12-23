@@ -90,6 +90,11 @@ type Explod struct {
 	PalFX      evaluator.PalFX
 	RemapPal   [2]int
 	PalFXOwner int
+	// PalRemaps is the explod's palette remaps when it has OwnPal: a copy of its
+	// maker's when it was made, then its remappal forced (char.go:7433-7446); a
+	// common fightfx explod has none. Without OwnPal it is empty and the explod
+	// is drawn with the PalRemaps of the fighter PalFXOwner names.
+	PalRemaps evaluator.PalRemaps
 	// LayerNo is the explod's layer, -1, 0 or 1, drawn in that order before
 	// SprPriority; Under draws it under its owner (char.go:2464, bytecode.go
 	// 6900-6923).
@@ -226,8 +231,8 @@ func edgeRelX(right bool, rel float64, camera evaluator.Camera) float64 {
 // keeps the left edge it was made at while the camera moves, as Ikemen GO's
 // offset does; binding to the opponent (p2) and the explod's interpolation,
 // friction and shake are not modelled.
-func spawnExplods(rt *FighterRuntime, serial int, ctx *evaluator.Context, holder int, opponent evaluator.Opponent, camera evaluator.Camera) {
-	made, removed, modified := 0, 0, 0
+func spawnExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, serial int, ctx *evaluator.Context, holder int, opponent evaluator.Opponent, camera evaluator.Camera) {
+	made, removed, modified, remapped := 0, 0, 0, 0
 	for _, step := range ctx.ExplodSteps {
 		switch step {
 		case evaluator.ExplodStepMake:
@@ -239,9 +244,12 @@ func spawnExplods(rt *FighterRuntime, serial int, ctx *evaluator.Context, holder
 		case evaluator.ExplodStepModify:
 			modifyExplods(rt, serial, ctx.ModifiedExplods[modified], ctx, opponent, camera)
 			modified++
+		case evaluator.ExplodStepRemap:
+			remapPalFX(rt, runtimes, holder, ctx.PalRemapOps[remapped])
+			remapped++
 		}
 	}
-	ctx.NewExplods, ctx.RemovedExplods, ctx.ModifiedExplods, ctx.ExplodSteps = nil, nil, nil, nil
+	ctx.NewExplods, ctx.RemovedExplods, ctx.ModifiedExplods, ctx.ExplodSteps, ctx.PalRemapOps = nil, nil, nil, nil, nil
 }
 
 // matchesExplod is Ikemen GO's matchId (char.go:2043-2045): an explod of the
@@ -283,6 +291,44 @@ func modifyExplods(rt *FighterRuntime, serial int, m evaluator.ExplodModificatio
 	}
 }
 
+// makerRemaps is the remaps of the PalFX the fighter with holder as PalFXOwner
+// is drawn with, which an explod or helper with ownpal starts from a copy of.
+func makerRemaps(rt *FighterRuntime, holder int) evaluator.PalRemaps {
+	remaps := palRemapsOf(rt, holder)
+	if remaps == nil {
+		return nil
+	}
+	return *remaps
+}
+
+// palRemapsOf is the remaps of the PalFX the fighter with that serial holds: the
+// player's (0) or one of its helpers'; nil for a helper that is gone.
+func palRemapsOf(rt *FighterRuntime, holder int) *evaluator.PalRemaps {
+	if holder == 0 {
+		return &rt.Context.PalRemaps
+	}
+	h := findHelper(rt.Helpers, holder)
+	if h == nil {
+		return nil
+	}
+	return &h.Context.PalRemaps
+}
+
+// remapPalFX applies a RemapPal that ran (remapPal.Run, bytecode.go:12060-12085)
+// to the PalFX it is for: the one of the fighter that ran it, the player's or the
+// helper it shares (getPalfx, char.go:9484-9500), or the one of the player a
+// redirectid named.
+func remapPalFX(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, holder int, op evaluator.PalRemapOp) {
+	remaps := palRemapsOf(rt, holder)
+	if op.Target >= 0 {
+		remaps = &runtimes[op.Target].Context.PalRemaps
+	}
+	if remaps == nil {
+		return
+	}
+	*remaps = remaps.AfterRemapPal(op.Source, op.Dest)
+}
+
 // makeExplod appends the explod an Explod controller of the owner asked for,
 // unless the player has ExplodMax of them.
 func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn, ctx *evaluator.Context, opponent evaluator.Opponent, camera evaluator.Camera) {
@@ -298,6 +344,9 @@ func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn,
 	e.Scale, e.Trans, e.Alpha, e.Space, e.Scl = s.Scale, s.Trans, s.Alpha, s.Space, ctx.Scl()
 	e.OwnPal, e.PalFX, e.RemapPal, e.PalFXOwner, e.LayerNo, e.Under = s.OwnPal, s.PalFX, s.RemapPal, holder, s.LayerNo, s.Under
 	e.fresh = true
+	if s.OwnPal && !s.Common {
+		e.PalRemaps = makerRemaps(rt, holder).AfterForce(s.RemapPal)
+	}
 	if s.Facing < 0 {
 		e.RelFacing = match.FacingLeft
 	}
@@ -512,21 +561,21 @@ func explodIDs(explods []Explod, owner int) []int {
 
 // tickExplods updates the player's live explods, then makes those the player
 // and its helpers asked for this tick, and leaves each its explod ids.
-func tickExplods(rt *FighterRuntime, prog FighterProgram, opponent evaluator.Opponent, camera evaluator.Camera, paused bool) {
+func tickExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, prog FighterProgram, opponent evaluator.Opponent, camera evaluator.Camera, paused bool) {
 	// Nothing to do allocates nothing: most ticks of most characters.
-	if len(rt.Explods) == 0 && len(rt.Context.NewExplods) == 0 && len(rt.Context.RemovedExplods) == 0 && len(rt.Context.ModifiedExplods) == 0 && len(rt.Helpers) == 0 && len(rt.departed) == 0 {
+	if len(rt.Explods) == 0 && len(rt.Context.NewExplods) == 0 && len(rt.Context.RemovedExplods) == 0 && len(rt.Context.ModifiedExplods) == 0 && len(rt.Context.PalRemapOps) == 0 && len(rt.Helpers) == 0 && len(rt.departed) == 0 {
 		rt.Context.ExplodIDs = nil
 		return
 	}
 	updateExplods(rt, prog, paused, camera)
-	spawnExplods(rt, 0, &rt.Context, 0, opponent, camera)
+	spawnExplods(rt, runtimes, 0, &rt.Context, 0, opponent, camera)
 	for i := range rt.Helpers {
 		h := &rt.Helpers[i]
-		spawnExplods(rt, h.Serial, &h.Context, h.PalFXOwner, opponent, camera)
+		spawnExplods(rt, runtimes, h.Serial, &h.Context, h.PalFXOwner, opponent, camera)
 	}
 	for i := range rt.departed {
 		h := &rt.departed[i]
-		spawnExplods(rt, h.Serial, &h.Context, h.PalFXOwner, opponent, camera)
+		spawnExplods(rt, runtimes, h.Serial, &h.Context, h.PalFXOwner, opponent, camera)
 	}
 	rt.departed = nil
 	rt.Context.ExplodIDs = explodIDs(rt.Explods, 0)

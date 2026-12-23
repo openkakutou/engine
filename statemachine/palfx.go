@@ -1,6 +1,8 @@
 package statemachine
 
 import (
+	"fmt"
+
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 )
@@ -25,6 +27,51 @@ func applyPalFX(ctrl cns.Controller, ctx *evaluator.Context) error {
 	}
 	ctx.PalFX = pf
 	return nil
+}
+
+// applyRemapPal is the RemapPal controller (remapPal.Run, bytecode.go:12052-12085):
+// it reports the event and records the remap for the engine to keep on the
+// palfx of the fighter it is for, itself (the one it shares for a helper
+// without ownpal) or the player redirectid names. source and dest are read as
+// the controller does: a second number not written is 0, and a dest not written
+// is -1, which resets the source to itself.
+// shortcut: the id of a helper is not a redirectid (helper ids are not
+// modelled, evaluator.slotOfID): it names nobody, with a warning.
+func applyRemapPal(ctrl cns.Controller, ctx *evaluator.Context) error {
+	// The remap is read from the event's values: evaluating the parameters a
+	// second time would draw a random palette twice.
+	event := eventOf("RemapPal", ctrl, ctx, []string{"redirectid", "source", "dest"})
+	ctx.Events = append(ctx.Events, event)
+	for _, p := range event.Params {
+		if p.Name != "redirectid" && len(p.Values) == 0 {
+			return nil // a palette that does not evaluate remaps nothing
+		}
+	}
+	op := evaluator.PalRemapOp{Target: -1, Source: palettePair(event.Param("source")), Dest: palettePair(event.Param("dest"))}
+	if _, redirected := ctrl.Parameters["redirectid"]; redirected {
+		values := event.Param("redirectid").Values
+		if len(values) == 0 {
+			return fmt.Errorf("RemapPal redirectid %q does not evaluate", ctrl.Parameters["redirectid"])
+		}
+		slot, found := ctx.SlotOfID(int(values[0]))
+		if !found {
+			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid RedirectID for RemapPal: %d", int(values[0])))
+			return nil
+		}
+		op.Target = slot
+	}
+	ctx.QueuePalRemap(op)
+	return nil
+}
+
+// palettePair is the palette (group, item) a parameter of RemapPal names:
+// {-1, 0} when it is not written (bytecode.go:12066-12067).
+func palettePair(p evaluator.EventParam) [2]int {
+	pair := [2]int{-1, 0}
+	for i, v := range p.Values[:min(len(p.Values), len(pair))] {
+		pair[i] = int(v)
+	}
+	return pair
 }
 
 // defaultInvertBlend is the invertblend a PalFX of the fighter starts with:

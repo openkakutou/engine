@@ -69,8 +69,8 @@ type ExplodModification struct {
 	PosOffset [2]float64
 }
 
-// ExplodStep is which of a fighter's three explod queues the next controller
-// that ran belongs to, so the engine can replay them in the order they ran.
+// ExplodStep is which of a fighter's queues (three of explods, one of palette
+// remaps) the next controller that ran belongs to, so the engine can replay them in the order they ran.
 type ExplodStep uint8
 
 const (
@@ -80,6 +80,8 @@ const (
 	ExplodStepRemove
 	// ExplodStepModify is the next of ModifiedExplods.
 	ExplodStepModify
+	// ExplodStepRemap is the next of PalRemapOps.
+	ExplodStepRemap
 )
 
 // QueueExplod records an Explod that ran. The fighter's ExplodIDs take it at

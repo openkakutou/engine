@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.98.0] - 2026-12-23
+
+### Added
+- The palette remaps in force, as state: `Context.PalRemaps` (and `Explod.PalRemaps` for an explod with `ownpal`) is what Ikemen GO keeps in the fighter's PalFX, in palette numbers and in the order asked: `RemapPal` (with `redirectid`, `source -1`, `dest -1`, both, an invalid number), a helper with `ownpal` and an explod with `ownpal` starting from their maker's, a new round keeping them (`TeamRunner.NextRound`; `resetRound` of the WASM module). New: `evaluator.PalRemap`, `PalRemaps` (`AfterRemapPal`, `AfterForce`), `MaxPalRemaps`, `PalRemapOp`, `ExplodStepRemap`; the WASM `palFX` objects carry `remaps`. The `RemapPal` event is still reported. What depends on the sheet is the host's: see docs/palremap.md.
+
+### Fixed
+- Two parameters of an event controller (`EnvColor`, `EnvShake`, `AfterImage`...) that both read `Random` draw in the same order in every run: the order followed a Go map, so two players of a netplay match could part ways.
+
 ## [2.97.0] - 2026-12-23
 
 ### Added
@@ -995,7 +1003,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.97.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.98.0...HEAD
+[2.98.0]: https://github.com/openkakutou/engine/compare/v2.97.0...v2.98.0
 [2.97.0]: https://github.com/openkakutou/engine/compare/v2.96.0...v2.97.0
 [2.96.0]: https://github.com/openkakutou/engine/compare/v2.95.0...v2.96.0
 [2.95.0]: https://github.com/openkakutou/engine/compare/v2.94.0...v2.95.0

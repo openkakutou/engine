@@ -244,6 +244,14 @@ type Context struct {
 	// engine's Helper.PalFXOwner names.
 	PalFX       PalFX
 	SharesPalFX bool
+	// PalRemaps is the palette remaps in force on that PalFX, as the RemapPal
+	// controllers of the fighter (and of the helpers sharing it) asked for them,
+	// in palette numbers (docs/palremap.md). It is what Ikemen GO keeps in
+	// PalFX.remap; empty for a SharesPalFX fighter, which is drawn with the
+	// PalRemaps of the one PalFXOwner names. PalRemapOps are the RemapPal
+	// controllers that ran this tick, applied by the engine with the explods.
+	PalRemaps   PalRemaps
+	PalRemapOps []PalRemapOp
 	// WidthEdge is the front and back width the Width controller gives the
 	// fighter against the screen edges this tick (Ikemen GO widthEdge, reset
 	// each tick, char.go:12401-12406).

@@ -193,7 +193,17 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 		}
 		rt.NextHelper++
 		holder := rt.NextHelper
-		if !s.OwnPal {
+		if s.OwnPal {
+			// A copy of its maker's table, its remappal forced (helperInit,
+			// char.go:7221-7227).
+			maker := makerRemaps(rt, palFXHolder(rt, serial))
+			for _, op := range spawner.PalRemapOps[:min(s.RemapsBefore, len(spawner.PalRemapOps))] {
+				if op.Target < 0 {
+					maker = maker.AfterRemapPal(op.Source, op.Dest)
+				}
+			}
+			hrt.Context.PalRemaps = maker.AfterForce(s.RemapPal)
+		} else {
 			holder = palFXHolder(rt, serial)
 		}
 		rt.Helpers = append(rt.Helpers, Helper{FighterRuntime: hrt, Serial: rt.NextHelper, Parent: serial,

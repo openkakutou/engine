@@ -37,6 +37,9 @@ type HelperSpawn struct {
 	// is remappal, {-1, 0} when not written (bytecode.go:6172).
 	OwnPal   bool
 	RemapPal [2]int
+	// RemapsBefore is how many of the spawner's PalRemapOps this tick ran before
+	// the Helper controller: the remaps a helper with ownpal starts from.
+	RemapsBefore int
 	// OwnClsnScale is ownclsnscale: the helper's Clsn boxes are scaled by its
 	// own size.xscale and size.yscale, where the others take its player's
 	// (bytecode.go:6275-6276, char.go:8070-8082).

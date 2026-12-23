@@ -964,7 +964,7 @@ func tickSlots(
 	}
 	// Then the explods: the live ones update, the new ones appear.
 	for _, i := range live {
-		tickExplods(&runtimes[i], programs[i], seen[p2[i]], cfg.Camera.OrDefault(screen[0], screen[1]), paused)
+		tickExplods(&runtimes[i], runtimes, programs[i], seen[p2[i]], cfg.Camera.OrDefault(screen[0], screen[1]), paused)
 	}
 
 	var frames [match.MaxPlayers]air.Frame

@@ -357,10 +357,29 @@ type palFXView struct {
 	CycleTime   [4]int  `json:"cycleTime"`
 	InvertAll   bool    `json:"invertAll"`
 	InvertBlend int     `json:"invertBlend"`
+	// Remaps are the palette remaps in force on the PalFX, oldest first, in
+	// palette numbers (docs/palremap.md). Additive.
+	Remaps []palRemapView `json:"remaps"`
 }
 
-func palFXViewOf(p evaluator.PalFX) palFXView {
-	return palFXView{Active: p.Active(), Time: p.Time, Age: p.Age, Color: p.Color, Hue: p.Hue, Add: p.Add, Mul: p.Mul,
+// palRemapView is one palette remap: the palette Source (group, item) is
+// drawn with Dest; a Source group of -1 is every palette of Dest's colour
+// count.
+type palRemapView struct {
+	Source [2]int `json:"source"`
+	Dest   [2]int `json:"dest"`
+}
+
+func remapViewsOf(remaps evaluator.PalRemaps) []palRemapView {
+	views := make([]palRemapView, 0, len(remaps))
+	for _, r := range remaps {
+		views = append(views, palRemapView{Source: r.Source, Dest: r.Dest})
+	}
+	return views
+}
+
+func palFXViewOf(p evaluator.PalFX, remaps evaluator.PalRemaps) palFXView {
+	return palFXView{Remaps: remapViewsOf(remaps), Active: p.Active(), Time: p.Time, Age: p.Age, Color: p.Color, Hue: p.Hue, Add: p.Add, Mul: p.Mul,
 		SinAdd: p.SinAdd, SinMul: p.SinMul, SinColor: p.SinColor, SinHue: p.SinHue, CycleTime: p.CycleTime,
 		InvertAll: p.InvertAll, InvertBlend: p.InvertBlend}
 }
@@ -426,7 +445,7 @@ func explodViews(explods []engine.Explod) []explodView {
 	views := make([]explodView, 0, len(explods))
 	for _, e := range explods {
 		views = append(views, explodView{Scl: e.LocalScl(), DrawScl: e.LocalScl(), ID: e.ID, Anim: e.Anim, Common: e.Common, AnimTime: e.AnimTime, X: e.Position.X, Y: e.Position.Y, Facing: e.Facing, VFlip: e.VFlip, SprPriority: e.SprPriority, OnTop: e.OnTop,
-			LayerNo: e.LayerNo, Under: e.Under, OwnPal: e.OwnPal, RemapPal: e.RemapPal, PalFXOwner: e.PalFXOwner, PalFX: palFXViewOf(e.PalFX)})
+			LayerNo: e.LayerNo, Under: e.Under, OwnPal: e.OwnPal, RemapPal: e.RemapPal, PalFXOwner: e.PalFXOwner, PalFX: palFXViewOf(e.PalFX, e.PalRemaps)})
 	}
 	return views
 }
@@ -437,7 +456,7 @@ func helperViews(helpers []engine.Helper) []helperView {
 	for _, h := range helpers {
 		c := &h.Context
 		views = append(views, helperView{Scl: c.Scl(), DrawScl: c.DrawScl(), DrawScale: c.DrawScale(), ID: c.HelperID, StateNo: c.StateNo, Anim: c.Anim, AnimTime: c.AnimElapsed, X: c.Position.X, Y: c.Position.Y, Facing: c.Facing,
-			Serial: h.Serial, OwnPal: h.OwnPal, RemapPal: h.RemapPal, PalFXOwner: h.PalFXOwner, PalFX: palFXViewOf(c.PalFX)})
+			Serial: h.Serial, OwnPal: h.OwnPal, RemapPal: h.RemapPal, PalFXOwner: h.PalFXOwner, PalFX: palFXViewOf(c.PalFX, c.PalRemaps)})
 	}
 	return views
 }
@@ -553,8 +572,8 @@ func tickJS(args []js.Value) (any, error) {
 			match.SideP2: explodViews(result.Explods[match.SideP2]),
 		},
 		PalFX: [2]palFXView{
-			match.SideP1: palFXViewOf(result.Fighters[match.SideP1].Context.PalFX),
-			match.SideP2: palFXViewOf(result.Fighters[match.SideP2].Context.PalFX),
+			match.SideP1: palFXViewOf(result.Fighters[match.SideP1].Context.PalFX, result.Fighters[match.SideP1].Context.PalRemaps),
+			match.SideP2: palFXViewOf(result.Fighters[match.SideP2].Context.PalFX, result.Fighters[match.SideP2].Context.PalRemaps),
 		},
 		Unsupported: [2][]string{
 			match.SideP1: normalizeUnsupported(result.Unsupported[match.SideP1]),
@@ -653,6 +672,11 @@ func resetRoundJS(args []js.Value) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("side %v: %w", match.SideP2, err)
 	}
+
+	// The palfx is cleared but not made anew in a new round, so the remaps stay
+	// (char.go:4056-4062).
+	p1Runtime.Context.PalRemaps = sess.runtimes[match.SideP1].Context.PalRemaps
+	p2Runtime.Context.PalRemaps = sess.runtimes[match.SideP2].Context.PalRemaps
 
 	sess.state = *state
 	sess.runtimes = [2]engine.FighterRuntime{match.SideP1: p1Runtime, match.SideP2: p2Runtime}

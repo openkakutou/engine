@@ -1,6 +1,8 @@
 package statemachine
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/openkakutou/character/cns"
@@ -10,7 +12,7 @@ import (
 // eventControllers are reported as events with their parameters, for the
 // game to draw (backlog item 052); the full Explod and helper lifecycle is
 // item 029.
-var eventControllers = [...]string{"RemapPal", "MakeDust", "ForceFeedback", "EnvShake", "AfterImage", "AfterImageTime",
+var eventControllers = [...]string{"MakeDust", "ForceFeedback", "EnvShake", "AfterImage", "AfterImageTime",
 	"StopSnd", "EnvColor", "BGPalFX", "AllPalFX", "VictoryQuote"}
 
 func init() {
@@ -20,6 +22,7 @@ func init() {
 			return nil
 		})
 	}
+	RegisterController("RemapPal", applyRemapPal)
 	RegisterController("GameMakeAnim", applyGameMakeAnim)
 	registerResolved("SprPriority", applySprPriority)
 	registerResolved("Width", applyWidth)
@@ -28,12 +31,22 @@ func init() {
 	RegisterController("ScreenBound", applyScreenBound)
 }
 
-// controllerEvent records ctrl's parameters: each comma-separated part is
-// evaluated; one that does not evaluate (an F-prefixed animation, a word)
-// leaves only the text.
+// controllerEvent records ctrl's parameters, in the order of their names so
+// that two that read Random draw in the same order in every run.
 func controllerEvent(typ string, ctrl cns.Controller, ctx *evaluator.Context) evaluator.ControllerEvent {
+	return eventOf(typ, ctrl, ctx, slices.Sorted(maps.Keys(ctrl.Parameters)))
+}
+
+// eventOf records the named parameters of ctrl, in that order: each
+// comma-separated part is evaluated; one that does not evaluate (an F-prefixed
+// animation, a word) leaves only the text.
+func eventOf(typ string, ctrl cns.Controller, ctx *evaluator.Context, names []string) evaluator.ControllerEvent {
 	e := evaluator.ControllerEvent{Type: typ}
-	for name, raw := range ctrl.Parameters {
+	for _, name := range names {
+		raw, written := ctrl.Parameters[name]
+		if !written {
+			continue
+		}
 		p := evaluator.EventParam{Name: name, Raw: strings.TrimSpace(raw)}
 		for _, part := range evaluator.SplitList(raw) {
 			v, err := evaluator.EvaluateMut(strings.TrimSpace(part), ctx)

@@ -91,6 +91,7 @@ func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if err := readHelperSize(ctrl, ctx, &s); err != nil {
 		return err
 	}
+	s.RemapsBefore = len(ctx.PalRemapOps)
 	ctx.NewHelpers = append(ctx.NewHelpers, s)
 	return nil
 }

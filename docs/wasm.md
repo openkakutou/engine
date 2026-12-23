@@ -115,7 +115,7 @@ Draw order and colours, as Ikemen GO keeps them. Sort what is drawn by
 fighter unless its SprPriority controller says otherwise) and then by
 `sprPriority` (a projectile's is `projsprpriority`, 3 by default); an explod
 with `under` is drawn under its owner. An explod with `ownPal` has a palette of
-its own: apply its `palFX` and its `remapPal` (`[-1, 0]`, or a negative group
+its own: apply its `palFX`, its `palFX.remaps` (the remaps in force, docs/palremap.md) and its `remapPal` (`[-1, 0]`, or a negative group
 or item, remaps nothing). An explod without it is drawn with the PalFX of the
 fighter `palFXOwner` names: 0 is the player's own, in the response's `palFX`
 (one object a side), else the `serial` of the helper in `helpers` whose `palFX`

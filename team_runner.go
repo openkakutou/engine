@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
@@ -163,6 +164,12 @@ func (r *TeamRunner) NextRound() error {
 		health[slot] = r.Match.State.Fighters[slot].Health
 	}
 	last := r.Match.State
+	// The fighters that stay keep their palette remaps: the palfx is cleared
+	// but not made anew after round 1 (char.go:4056-4062).
+	var remaps [match.MaxPlayers]evaluator.PalRemaps
+	for slot := range remaps {
+		remaps[slot] = r.Match.Runtimes[slot].Context.PalRemaps
+	}
 	var entering [2]bool
 	changeover := false
 	for side := range r.sides {
@@ -185,6 +192,9 @@ func (r *TeamRunner) NextRound() error {
 		}
 		rt := &r.Match.Runtimes[slot]
 		fighter := &r.Match.State.Fighters[slot]
+		if !entering[match.SideOfSlot(slot)] {
+			rt.Context.PalRemaps = remaps[slot]
+		}
 		fighter.Power = power[slot]
 		if entering[match.SideOfSlot(slot)] {
 			fighter.Power = min(power[slot], rt.Context.PowerMax())
