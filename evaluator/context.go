@@ -452,6 +452,32 @@ type Context struct {
 	// movehitpersist). MoveContact reads it, MoveHit and MoveGuarded too as
 	// ContactGuarded says; MoveReversed reads MoveReversedTime.
 	MoveContactTime int
+	// CounterHit is true when this fighter's last hit caught its target
+	// attacking (Ikemen GO counterHit, char.go:12075-12077); MoveCountered
+	// reads it with MoveContactTime. Entering a state clears it with the
+	// contact counter.
+	CounterHit bool
+	// FirstAttack is true for the fighter whose hit was the round's first
+	// (sys.firstAttack, char.go:12939-12945), set by the tick after the hit.
+	FirstAttack bool
+	// HitOverridden is true from the tick a HitOverride caught a hit until
+	// the fighter's update of the next tick (hoverIdx >= 0, char.go:11566,
+	// 12985).
+	HitOverridden bool
+	// HoverSlot is the HitOverride slot that caught a hit this tick, plus one
+	// (hoverIdx, char.go:11566): it stays until the fighter's update, and a later
+	// hit of the tick that no slot catches still goes to it. 0 for none.
+	HoverSlot int
+	// ComboCount is the hits the opposing side's fighters have taken in
+	// their running combo, set before each tick's actions
+	// (sys.comboCount[teamside], char.go:5664-5669).
+	// shortcut: Ikemen GO counts each hit's numhits as the lifebar's combo
+	// counter adds them; the engine reads the hits taken (GetHit.HitCount).
+	ComboCount int
+	// ReceivedDamage is the damage the fighter has taken since it was last
+	// idle (receivedDmg, char.go:8954, 12647-12679).
+	// shortcut: only a HitDef's damage counts, not LifeAdd's.
+	ReceivedDamage int
 	// HitDefAttr is the attr of the fighter's current HitDef, parsed by
 	// ParseAttr; HitDefAttr reads it while the move type is A.
 	HitDefAttr int32

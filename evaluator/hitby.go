@@ -49,14 +49,17 @@ func slotAccepts(s HitBySlot, attr int32) bool {
 }
 
 // OverrideMatches reports whether a HitOverride of attr catches a hit of
-// hitAttr on a fighter of state type stateType (S, C, A, else none), as
-// char.go:11540-11556 checks it: a shared attack class, and the fighter's
-// state type among the override's.
-func OverrideMatches(attr, hitAttr int32, stateType byte) bool {
+// hitAttr, as char.go:11540-11549 checks it: a shared attack class, and the S, C
+// or A of the override shared with the attacker's state type, or with the
+// projectile HitDef's own for a projectile (not the defender's).
+func OverrideMatches(attr, hitAttr int32, attackerStateType byte, projectile bool) bool {
 	if attr&hitAttr&^attrStateTypes == 0 {
 		return false
 	}
-	switch stateType {
+	if projectile {
+		return attr&hitAttr&attrStateTypes != 0
+	}
+	switch attackerStateType {
 	case 'S':
 		return attr&attrS != 0
 	case 'C':

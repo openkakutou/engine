@@ -471,6 +471,8 @@ type FighterRuntime struct {
 	// startHitTmp is Ikemen GO's hittmp as the tick began, which a hit taken in
 	// the tick leaves as it was unless it was 0 (then -1).
 	startHitTmp int
+	// startMoveType is the move type as the tick began, which a counter hit reads.
+	startMoveType byte
 	// inputStepped is set when the tick's commands were updated before anyone
 	// acted (stepCommands), for tickFighter to take as they are.
 	inputStepped bool
@@ -837,6 +839,7 @@ func tickSlots(
 		// The screen and the camera are the same for every fighter, whichever
 		// acts first: the snapshots the first one reads of the others have them.
 		runtimes[i].startHitTmp = hitTmp(&runtimes[i].Context)
+		runtimes[i].startMoveType = runtimes[i].Context.MoveType
 		runtimes[i].Context.ScreenLeft, runtimes[i].Context.ScreenRight = screen[0], screen[1]
 		runtimes[i].Context.Camera = cfg.Camera
 		for h := range runtimes[i].Helpers {
@@ -994,6 +997,7 @@ func tickSlots(
 			state.RandSeed = fastRecoverFromLyingDown(&runtimes[i], state.RandSeed)
 		}
 	}
+	updateActionFlags(runtimes, live, runOrder)
 	// Then the explods: the live ones update, the new ones appear.
 	for _, i := range live {
 		tickExplods(&runtimes[i], runtimes, programs[i], seen[p2[i]], cfg.Camera.OrDefault(screen[0], screen[1]), paused)
@@ -1889,7 +1893,7 @@ func landHit(state *match.TeamState, touching [match.MaxPlayers]uint8, programs 
 	if !affectsSide(rt.HitDef, rt.HitDefSide, state.Fighters[defender].Side) {
 		return nil
 	}
-	hit, guarded, params := strike(state, runtimes, attacker, defender, rt.HitDef, &rt.Context, cfg, hitSounds)
+	hit, guarded, params := strike(state, runtimes, attacker, defender, rt.HitDef, &rt.Context, false, cfg, hitSounds)
 	if hit.Hit {
 		rt.HitDefHits = spendHitDef(rt.HitDef, rt.HitDefHits, bit)
 	}
@@ -2069,8 +2073,22 @@ func damageMultiplier(attacker, defender *evaluator.Context) float64 {
 	return attack / defence
 }
 
+// countDownHitOverride counts each HitOverride slot down a tick when the fighter
+// acts outside its hit pause, before its states run (actionPrepare,
+// char.go:12375-12381): a slot of time 1 written by a controller stays through
+// that tick's hit detection and is gone when the fighter next acts (-1 is for
+// ever).
+func countDownHitOverride(ctx *evaluator.Context) {
+	for i := range ctx.HitOverrides {
+		if ctx.HitOverrides[i].Time > 0 {
+			ctx.HitOverrides[i].Time--
+		}
+	}
+}
+
 // countDownHitBy counts each active HitBy slot down a tick, clearing it at 0
-// (Ikemen GO char.go:12365-12371, before the fighter's states run).
+// (Ikemen GO char.go:12365-12371, before the fighter's states run, outside the
+// hit pause).
 func countDownHitBy(ctx *evaluator.Context) {
 	for i := range ctx.HitBy {
 		if ctx.HitBy[i].Time <= 0 {
@@ -2187,8 +2205,9 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// the players' before any of them acts (resetWidths), a helper's here.
 	if runtime.HitPause <= 0 {
 		ctx.WidthEdge, ctx.WidthPlayer, ctx.HeightPlayer = [2]float64{}, [2]float64{}, [2]float64{}
+		countDownHitOverride(&ctx)
+		countDownHitBy(&ctx)
 	}
-	countDownHitBy(&ctx)
 	ctx.FighterState = fighter
 	ctx.P2 = opponent
 	// A target that left its hit states is dropped before the fighter acts
@@ -2451,12 +2470,6 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// tick (TargetBind's time, 1 by default).
 	if newCtx.GetHit.BindTime > 0 {
 		newCtx.GetHit.BindTime--
-	}
-	// HitOverride slots last their time (-1 for ever).
-	for i := range newCtx.HitOverrides {
-		if newCtx.HitOverrides[i].Time > 0 {
-			newCtx.HitOverrides[i].Time--
-		}
 	}
 	// The shake counts down while the fighter is hit and stops out of a hit
 	// state; the get-hit time counts down from the tick the shake ends on,
@@ -2843,6 +2856,7 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	}
 	if !persist {
 		ctx.MoveContactTime, ctx.MoveReversedTime = 0, 0
+		ctx.CounterHit = false
 	}
 	// and the hit count unless hitcountpersist (bytecode.go:5452-5455).
 	if persist, err = headerBool(ctx, def, "hitcountpersist", def.HitCountPersist); err != nil {
@@ -3226,9 +3240,22 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 			attackerCtx.HitCount++
 		}
 	}
+	// The side's combo count grows at the hit (addComboHits, char.go:12080-12085).
+	if !guarded {
+		for i := 0; i < match.MaxPlayers; i++ {
+			if state.IsPresent(i) && match.SideOfSlot(i) == match.SideOfSlot(by.slot) {
+				runtimes[i].Context.ComboCount++
+			}
+		}
+	}
 
 	facingAtHit := attackerCtx.Facing
 	ctx := &runtimes[defenderSlot].Context
+	// A hit that lands on a fighter in the middle of its own attack is a
+	// counter hit (char.go:12075-12077); a guarded one leaves the flag as it was.
+	if by.projectile == nil && !guarded {
+		attackerCtx.CounterHit = runtimes[defenderSlot].startMoveType == 'A'
+	}
 	// The defender's hits taken in the combo, counted while it stays hit,
 	// and the damage of this one (ghv.hitcount, ghv.damage).
 	hitCount := 1
@@ -3254,7 +3281,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		// A HitOverride forcing the guard still catches the hit: keepstate
 		// leaves the fighter as it is (char.go:13134), a stateno replaces the
 		// guard state (char.go:13205-13212).
-		override, caught := catchingOverride(ctx, params)
+		override, caught := catchOverride(ctx, params, attackerCtx, by.projectile != nil)
 		if caught && override.KeepState {
 			return nil
 		}
@@ -3265,7 +3292,8 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		if caught && override.StateNo >= 0 {
 			leaveCustomState(ctx)
 			runtimes[defenderSlot].animStep = false
-			return defender.selfState(&runtimes[defenderSlot], override.StateNo)
+			enterOverrideState(ctx, defender, override.StateNo, target)
+			return nil
 		}
 		if target != 0 {
 			leaveCustomState(ctx)
@@ -3293,15 +3321,6 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		pendStateChange(programs[by.slot], attackerCtx, params.P1StateNo)
 	}
 
-	target := 0
-	switch ctx.StateType {
-	case 'S':
-		target = 5000
-	case 'C':
-		target = 5010
-	case 'A':
-		target = 5020
-	}
 	ctx.GetHit = getHitFor(params, ctx, !attackerCtx.IkemenChar, by.knockbackFacing(), by.scl(), ctx.Scl())
 	swapHitTypesFromBehind(&ctx.GetHit, facingWhenHit, by.knockbackFacing())
 	// shortcut: the KO is decided by the hit that sets the get-hit variables,
@@ -3315,7 +3334,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	// else it goes on to the get-hit change, and its stateno, when not
 	// negative, replaces the state (char.go:13205-13212); p2stateno is ignored
 	// (char.go:11540-11600).
-	override, caught := catchingOverride(ctx, params)
+	override, caught := catchOverride(ctx, params, attackerCtx, by.projectile != nil)
 	if caught && override.KeepState {
 		return nil
 	}
@@ -3333,7 +3352,9 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	if overrideState >= 0 {
 		leaveCustomState(ctx)
 		runtimes[defenderSlot].animStep = false
-		return defender.selfState(&runtimes[defenderSlot], overrideState)
+		forceStance(params, ctx)
+		enterOverrideState(ctx, defender, overrideState, getHitState(ctx, ctx.StateType))
+		return nil
 	}
 	// p2stateno sends the defender into the attacker's state of that number
 	// instead of its get-hit state, a change made at the hit too
@@ -3344,8 +3365,12 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		// (char.go:6814-6852).
 		ctx.FollowStateOwner()
 		pendState(ctx, params.P2StateNo)
+		// The get-hit change of its stance came first (char.go:13147-13162).
+		ctx.PrevStateNo = customStatePrev(ctx)
 		return nil
 	}
+	forceStance(params, ctx)
+	target := getHitState(ctx, ctx.StateType)
 	if target != 0 {
 		// A character without the get-hit state enters it empty, warned
 		// (char.go:6880-6887).
@@ -3366,13 +3391,34 @@ func leaveCustomState(ctx *evaluator.Context) {
 
 // catchingOverride is the first HitOverride slot catching a hit of params on
 // the defender, whether the hit is guarded or not (char.go:11526-11568).
-func catchingOverride(defender *evaluator.Context, params combat.HitDefParams) (evaluator.HitOverride, bool) {
-	for _, o := range defender.HitOverrides {
-		if o.Time != 0 && evaluator.OverrideMatches(o.Attr, params.Attr, defender.StateType) {
-			return o, true
+func catchingOverride(defender *evaluator.Context, params combat.HitDefParams, attacker *evaluator.Context, projectile bool) (evaluator.HitOverride, int, bool) {
+	for i, o := range defender.HitOverrides {
+		if o.Time != 0 && evaluator.OverrideMatches(o.Attr, params.Attr, attacker.StateType, projectile) {
+			return o, i + 1, true
 		}
 	}
-	return evaluator.HitOverride{}, false
+	return evaluator.HitOverride{}, 0, false
+}
+
+// heldOverride is the slot an earlier hit of this tick was caught by, which a
+// later hit goes to as well: hoverIdx stays until the update (char.go:11566, 12985).
+func heldOverride(defender *evaluator.Context) (evaluator.HitOverride, bool) {
+	if defender.HoverSlot == 0 {
+		return evaluator.HitOverride{}, false
+	}
+	return defender.HitOverrides[defender.HoverSlot-1], true
+}
+
+// catchOverride is the HitOverride a hit meets: the slot that catches it, else
+// the one an earlier hit of the tick was caught by. It is remembered for the tick.
+func catchOverride(defender *evaluator.Context, params combat.HitDefParams, attacker *evaluator.Context, projectile bool) (evaluator.HitOverride, bool) {
+	override, slot, caught := catchingOverride(defender, params, attacker, projectile)
+	if caught {
+		defender.HoverSlot = slot
+		defender.HitOverridden = true
+		return override, true
+	}
+	return heldOverride(defender)
 }
 
 // pendStateChange is p1stateno's change of the striker's state (Ikemen GO
@@ -3758,4 +3804,117 @@ func currentFrame(anim air.Animation, animTime int) air.Frame {
 	}
 	elem, _ := evaluator.ElementAt(anim, animTime)
 	return anim.Frames[elem]
+}
+
+// updateActionFlags is what a fighter's update leaves for the next tick's
+// actions to read, in run order (charUpdate, system.go:2935; update,
+// char.go:12875-12985): a fighter in a get-hit move type that was not guarded
+// gives the opposing side the round's first attack, unless a side already has it
+// from an earlier tick (char.go:12938-12946, system.go:2721-2723); the
+// HitOverride that caught a hit is forgotten (hoverIdx = -1, char.go:12985); a
+// fighter that is not hit has taken no damage (char.go:12668-12680); and the
+// combo count of a side is the hits the opposing side has taken in a row (the
+// lifebar's count, fightscreen.go:6188-6190).
+func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live, runOrder []int) {
+	var firstAttackTaken bool
+	var sideHasIt [2]bool
+	for _, i := range live {
+		if runtimes[i].Context.FirstAttack {
+			firstAttackTaken = true
+			sideHasIt[match.SideOfSlot(i)] = true
+		}
+	}
+	for _, i := range runOrder {
+		defender := &runtimes[i].Context
+		defender.HitOverridden, defender.HoverSlot = false, 0
+		if defender.MoveType != 'H' || defender.GetHit.Guarded {
+			defender.ReceivedDamage = 0
+		}
+		if defender.MoveType != 'H' {
+			continue
+		}
+		if firstAttackTaken || defender.GetHit.Guarded {
+			continue
+		}
+		striker := defender.GetHit.StrikerSlot
+		if striker < 0 || striker >= match.MaxPlayers {
+			continue
+		}
+		strikerSide := match.SideOfSlot(striker)
+		if strikerSide == match.SideOfSlot(i) || sideHasIt[strikerSide] {
+			continue
+		}
+		runtimes[striker].Context.FirstAttack = true
+		sideHasIt[strikerSide] = true
+	}
+	// A side whose opponents are all out of a hit state has no combo (the
+	// lifebar resets it, fightscreen.go:2628-2631).
+	var hit [2]bool
+	for _, i := range live {
+		ctx := &runtimes[i].Context
+		if ctx.MoveType == 'H' && !ctx.GetHit.Guarded {
+			hit[match.SideOfSlot(i)] = true
+		}
+	}
+	for _, i := range live {
+		if !hit[1-match.SideOfSlot(i)] {
+			runtimes[i].Context.ComboCount = 0
+		}
+	}
+}
+
+// forceStance is forcestand and forcecrouch: they change the defender's state
+// type on the way to the get-hit state (char.go:13180-13184).
+func forceStance(params combat.HitDefParams, ctx *evaluator.Context) {
+	if params.ForceStand && ctx.StateType == 'C' {
+		ctx.StateType = 'S'
+	} else if params.ForceCrouch && ctx.StateType == 'S' {
+		ctx.StateType = 'C'
+	}
+}
+
+// getHitState is the get-hit state a hit takes a fighter of that state type to:
+// 5000, 5010 or 5020; a crouching fighter the hit knocks out stands (and so
+// enters 5000) unless noko (char.go:13186-13195). 0 for any other type.
+func getHitState(ctx *evaluator.Context, stateType byte) int {
+	switch stateType {
+	case 'S':
+		return 5000
+	case 'C':
+		if ctx.PendingHitDamage >= ctx.Health && !ctx.Asserted.Has("noko") {
+			return 5000
+		}
+		return 5010
+	case 'A':
+		return 5020
+	}
+	return 0
+}
+
+// customStatePrev is the previous state a fighter hit into a custom state reads
+// (char.go:13147-13162): the get-hit state of its stance.
+func customStatePrev(ctx *evaluator.Context) int {
+	switch {
+	case ctx.StateType == 'L' && ctx.Position.Y == 0:
+		return 5080
+	case ctx.GetHit.GroundType == 3 && ctx.StateType != 'A', ctx.GetHit.AirType == 3 && ctx.StateType == 'A':
+		return 5070
+	case ctx.StateType == 'S':
+		return 5000
+	case ctx.StateType == 'C':
+		return 5010
+	}
+	return 5020
+}
+
+// enterOverrideState is the HitOverride's stateChange1 over the get-hit change
+// (char.go:13205-13211): the number changes at the hit and the state is entered
+// when the fighter next acts, one the character lacks entered empty
+// (char.go:6880-6887); the get-hit state is its previous state.
+func enterOverrideState(ctx *evaluator.Context, prog FighterProgram, number, getHit int) {
+	warnIfMissing(ctx, prog, number)
+	pendState(ctx, number)
+	if getHit != 0 {
+		ctx.PrevStateNo = getHit
+	}
 }

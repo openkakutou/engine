@@ -42,6 +42,8 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | common1.cns.zss | d801465c831877ce8c8833a30ab500307501599a88b9abbf662b95d25f6341d0 | Ikemen-GO @ 54d4148a data/common1.cns.zss | MIT (LICENCE-ikemen-go.txt) |
 | tag.zss | 4fd31fe4e5bdb3a6a2d3b4d3dd5b7173abd5ef58f1bfc2fc4704098358039104 | Ikemen-GO @ 54d4148a data/tag.zss | MIT (LICENCE-ikemen-go.txt) |
 | system.zss | 50c1264c0cf5f4e0fb86860b5fef9c3e60c614de0004e7cdc701557d294d56a5 | Ikemen-GO @ 54d4148a data/system.zss | MIT (LICENCE-ikemen-go.txt) |
+| action.zss | 5b47c678f5824806998bc0d48cd9a0fc64adcd4dda9a5dea26c3cb4349fdc60e | Ikemen-GO @ 54d4148a data/action.zss | MIT (LICENCE-ikemen-go.txt) |
+| functions.zss | e7c1df0f5352bf95aeee5ce885a57e45a0558326e2f6d0013d6f3f8075f3dc27 | Ikemen-GO @ 54d4148a data/functions.zss | MIT (LICENCE-ikemen-go.txt) |
 | LICENCE-ikemen-go-screenpack.txt | 231698bd8541d1a4503cec171bdc88c1dbbd92c146840730d5e840a1adb095f5 | Ikemen-GO-Screenpack @ c3d5059a LICENCE.txt | as stated in the file |
 | LICENCE-ikemen-go.txt | 0779202d0207f16bb50a76f04da4d5458c78d69e48a423f75536154006a1f558 | Ikemen-GO @ 54d4148a LICENCE.txt | MIT |
 | chars/kfm640/double.py | 7ed94159b12e9665a44ba506da4b30584943138e84249f76d3dd4ad335acf7a7 | written for this repository (item 116): makes the derived files above from chars/kfm | this repository |

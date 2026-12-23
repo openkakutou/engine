@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.101.0] - 2026-12-23
+
+### Added
+- `LoadActionFighterProgramFS` and `LoadActionFighterProgram`: a host that shows the lifebar's action messages loads Ikemen GO's `data/functions.zss` and `data/action.zss` with its fighters; each `lifebarAction` they run (First attack, Counter hit, Just defended, Danger, Combo...) is reported as a `LifebarAction` event with its side (`side`, 1 or 2) and parameters. A character's own `lifebarAction` is reported the same way. The other loaders load neither file.
+- The triggers `FirstAttack`, `MoveCountered`, `HitOverridden`, `ComboCount` and `ReceivedDamage`; `ConsecutiveWins`, `Dizzy` and `GuardBreak` read 0 or false.
+- `HitDefParams.ForceStand` and `ForceCrouch`.
+
+### Fixed
+- A HitOverride compares its S, C and A with the attacker's state type (a projectile HitDef's own), not with the defender's; one that names a state the character lacks enters it empty; a later hit of the tick does not undo it.
+- A crouching fighter a hit knocks out enters 5000; a hit into a custom state gives the previous state of its stance (5000, 5010, 5020, 5070 or 5080); the HitBy and NotHitBy times wait through a hit pause.
+- A HitOverride of time 1 written this tick catches the hit of this tick: its slots count down when the fighter next acts, not at the end of its own turn (Blanka at tick 791 of the random inputs). The state it sends the fighter to is entered when the fighter next acts and reads the get-hit state as its previous state (Demitri at tick 1000). Kung Fu Man's blocks last one tick longer.
+- A HitDef with `forcestand` (by default when `ground.velocity` has a y component) makes a crouching defender stand before the get-hit state is chosen: it enters 5000, not 5010 (Sasuke at tick 818).
+- `lifebarAction` is no longer an unsupported controller: the partner change message of `tag.zss` is reported as an event (the samematch digest of the Tag match changes).
+
 ## [2.100.0] - 2026-12-23
 
 ### Added
@@ -1033,7 +1047,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.100.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.101.0...HEAD
+[2.101.0]: https://github.com/openkakutou/engine/compare/v2.100.0...v2.101.0
 [2.100.0]: https://github.com/openkakutou/engine/compare/v2.99.1...v2.100.0
 [2.99.1]: https://github.com/openkakutou/engine/compare/v2.99.0...v2.99.1
 [2.99.0]: https://github.com/openkakutou/engine/compare/v2.98.0...v2.99.0

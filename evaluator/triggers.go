@@ -238,6 +238,27 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 			return intValue(0), true, nil
 		}
 		return intValue(float64(ctx.MoveContactTime)), true, nil
+	case "firstattack":
+		return boolValue(ctx.FirstAttack), true, nil
+	case "movecountered":
+		// char.go:5974-5979: |mctime| while the last hit was a counter hit.
+		if !ctx.CounterHit {
+			return intValue(0), true, nil
+		}
+		return intValue(float64(ctx.MoveContactTime)), true, nil
+	case "hitoverridden":
+		return boolValue(ctx.HitOverridden), true, nil
+	case "combocount":
+		return intValue(float64(ctx.ComboCount)), true, nil
+	case "receiveddamage":
+		return intValue(float64(ctx.ReceivedDamage)), true, nil
+	case "consecutivewins":
+		// shortcut: the engine plays one match, with no win streak behind it.
+		return intValue(0), true, nil
+	case "dizzy", "guardbreak":
+		// shortcut: the engine has no dizzy or guard break state (SCF_dizzy and
+		// SCF_guardbreak are set by the dizzy and guard points it lacks).
+		return boolValue(false), true, nil
 	case "movereversed":
 		// char.go:5993-5999: ticks since its move was reversed.
 		return intValue(float64(ctx.MoveReversedTime)), true, nil

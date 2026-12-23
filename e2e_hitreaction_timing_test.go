@@ -666,3 +666,281 @@ func TestHit_FighterInACustomStateGoesBackToItsOwnStatesWhenAProjectileHitsIt(t 
 		t.Errorf("var(1) %d var(2) %d, want 1 and 0 (its own state ran, not the owner's)", d.Vars[1], d.Vars[2])
 	}
 }
+
+// A HitOverride of time 1 written by the defender's controller catches the hit
+// of the tick it is written in: Ikemen GO counts the slots down at the start of
+// the fighter's next action (actionPrepare, char.go:12375-12381), after the
+// tick's hit detection, where the engine counted them down at the end of the
+// fighter's own turn, before it. Blanka's HitOverride (Time = 1, in her State
+// -2) caught Kung Fu Man's kick at tick 791 of the random inputs.
+func TestHit_HitOverrideOfTimeOneWrittenThisTickCatchesTheHitOfThisTick(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		d[777] = cns.StateDef{Number: 777, Type: cns.StateTypeStanding}
+		def := d[0]
+		def.Controllers = append([]cns.Controller{{Type: "HitOverride", Triggers: []string{"1"}, Parameters: map[string]string{"attr": "SCA, AA", "stateno": "777", "time": "1"}}}, def.Controllers...)
+		d[0] = def
+	})
+	s.step()
+	if no := s.ctx(match.SideP2).StateNo; no != 777 {
+		t.Errorf("defender state %d after the hit, want 777 (the HitOverride written this tick)", no)
+	}
+}
+
+// A slot left by an earlier tick with a time of 1 is counted down to 0 and
+// cleared when the fighter acts, before the hit detection (char.go:12375-12381):
+// it catches nothing, where one of time 2 still does.
+func TestHit_HitOverrideLeftByAnEarlierTickCatchesOnlyIfItHasTimeLeft(t *testing.T) {
+	for _, tc := range []struct {
+		time   int
+		wantNo int
+	}{{1, 5000}, {2, 777}} {
+		s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+			d[777] = cns.StateDef{Number: 777, Type: cns.StateTypeStanding}
+		})
+		parsed, err := evaluator.ParseAttr("SCA, AA", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.runtimes[match.SideP2].Context.HitOverrides[0] = evaluator.HitOverride{Attr: parsed, StateNo: 777, Time: tc.time}
+		s.step()
+		if no := s.ctx(match.SideP2).StateNo; no != tc.wantNo {
+			t.Errorf("slot of time %d: defender state %d, want %d", tc.time, no, tc.wantNo)
+		}
+	}
+}
+
+// The state a HitOverride sends the fighter to is changed at the hit
+// (stateChange1, char.go:13208-13211) and entered, its header run and its
+// animation started, when the fighter next acts (stateChange2): at the tick of
+// the hit it holds the number and still shows the animation it had (Blanka's
+// state 4000 at tick 791 of the random inputs, animation 20 until the next).
+func TestHit_HitOverrideStateIsEnteredAtTheFightersNextAction(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		d[777] = cns.StateDef{Number: 777, Type: cns.StateTypeStanding}
+	})
+	parsed, err := evaluator.ParseAttr("SCA, AA", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.runtimes[match.SideP2].Context.HitOverrides[0] = evaluator.HitOverride{Attr: parsed, StateNo: 777, Time: -1}
+	before := s.ctx(match.SideP2).Anim
+	s.step()
+	d := s.ctx(match.SideP2)
+	if d.StateNo != 777 || d.Anim != before || !d.StateEntryPending {
+		t.Errorf("after the hit: state %d anim %d (was %d) entry pending %v, want 777, the same anim, entry pending", d.StateNo, d.Anim, before, d.StateEntryPending)
+	}
+}
+
+// The get-hit change is made before the HitOverride's (char.go:13134-13197 then
+// 13205-13211): the state the override sends the fighter to reads the get-hit
+// state, 5000 for a standing fighter, as its previous state. Demitri's state
+// 4120 (LifeAdd of ifelse(prevstateno = 5020, ...)) gave 10 life where Ikemen
+// GO gave 2 at tick 1000 of the random inputs.
+func TestHit_HitOverrideStateReadsTheGetHitStateAsItsPreviousState(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		d[777] = cns.StateDef{Number: 777, Type: cns.StateTypeStanding}
+	})
+	parsed, err := evaluator.ParseAttr("SCA, AA", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.runtimes[match.SideP2].Context.HitOverrides[0] = evaluator.HitOverride{Attr: parsed, StateNo: 777, Time: -1}
+	s.step()
+	d := s.ctx(match.SideP2)
+	if d.StateNo != 777 || d.PrevStateNo != 5000 {
+		t.Errorf("state %d previous %d, want 777 coming from 5000", d.StateNo, d.PrevStateNo)
+	}
+}
+
+// A hit with forcestand (by default when ground.velocity has a y component)
+// makes a crouching defender a standing one before the get-hit change, so it
+// enters 5000 where it would enter 5010 (char.go:13180-13184, 972): the hit of
+// Sasuke on Kung Fu Man in state 11 at tick 818 of the random inputs.
+func TestHit_ForceStandSendsACrouchingDefenderToTheStandingGetHitState(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		param  string
+		wantNo int
+	}{{"by a y velocity", "", 5000}, {"written 0", "0", 5010}} {
+		s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+			setHitDefParam(a, "ground.velocity", "-2, -3")
+			if tc.param != "" {
+				setHitDefParam(a, "forcestand", tc.param)
+			}
+			d[5010] = cns.StateDef{Number: 5010, Type: cns.StateTypeCrouching}
+		})
+		defender := &s.runtimes[match.SideP2].Context
+		defender.StateType = 'C'
+		s.step()
+		if no := s.ctx(match.SideP2).StateNo; no != tc.wantNo {
+			t.Errorf("%s: defender state %d, want %d", tc.name, no, tc.wantNo)
+		}
+	}
+}
+
+// scenarioWithOverride is newHitScenario whose defender holds a HitOverride
+// slot (attr, stateno, keepstate) for ever, with the states tweak adds.
+func scenarioWithOverride(t *testing.T, attr string, override evaluator.HitOverride, tweak func(a, d map[int]cns.StateDef)) *hitScenario {
+	t.Helper()
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		d[777] = cns.StateDef{Number: 777, Type: cns.StateTypeStanding}
+		if tweak != nil {
+			tweak(a, d)
+		}
+	})
+	parsed, err := evaluator.ParseAttr(attr, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	override.Attr, override.Time = parsed, -1
+	s.runtimes[match.SideP2].Context.HitOverrides[0] = override
+	return s
+}
+
+// forcestand and forcecrouch act only on the way to 5000, 5010 or 5020
+// (char.go:13134, 13180-13184): not on a fighter whose HitOverride keeps its state.
+func TestHit_ForceStandLeavesAFighterWhoseHitOverrideKeepsItsState(t *testing.T) {
+	s := scenarioWithOverride(t, "SCA, AA", evaluator.HitOverride{StateNo: -1, KeepState: true}, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "ground.velocity", "-2, -3")
+	})
+	s.runtimes[match.SideP2].Context.StateType = 'C'
+	s.step()
+	if got := s.ctx(match.SideP2).StateType; got != 'C' {
+		t.Errorf("state type %c, want C kept", got)
+	}
+}
+
+// The S, C and A of a HitOverride are compared with the attacker's state type
+// (char.go:11545-11549), here S against a crouching defender.
+func TestHit_HitOverrideStateTypeIsTheAttackersNotTheDefenders(t *testing.T) {
+	s := scenarioWithOverride(t, "S, AA", evaluator.HitOverride{StateNo: 777}, nil)
+	s.runtimes[match.SideP2].Context.StateType = 'C'
+	s.step()
+	if no := s.ctx(match.SideP2).StateNo; no != 777 {
+		t.Errorf("defender state %d, want 777 (override S matches the standing attacker)", no)
+	}
+	s = scenarioWithOverride(t, "C, AA", evaluator.HitOverride{StateNo: 777}, nil)
+	s.step()
+	if no := s.ctx(match.SideP2).StateNo; no != 5000 {
+		t.Errorf("defender state %d, want 5000 (override C does not match the standing attacker)", no)
+	}
+}
+
+// receivedDmg takes each life loss once, a kept state included (char.go:8954).
+func TestHit_ReceivedDamageCountsAHitTheOverrideKeepsOnce(t *testing.T) {
+	s := scenarioWithOverride(t, "SCA, AA", evaluator.HitOverride{StateNo: -1, KeepState: true}, nil)
+	s.step()
+	if got := s.ctx(match.SideP2).ReceivedDamage; got != 23 {
+		t.Errorf("ReceivedDamage %d, want 23", got)
+	}
+}
+
+// A crouching fighter the hit knocks out goes to 5000 unless noko (char.go:13188-13195).
+func TestHit_CrouchingFighterKnockedOutEntersTheStandingGetHitState(t *testing.T) {
+	for _, tc := range []struct {
+		noko   bool
+		wantNo int
+	}{{false, 5000}, {true, 5010}} {
+		s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+			if tc.noko {
+				d[0] = standing(0, ctrlWith("AssertSpecial", "1", map[string]string{"flag": "noko"}))
+			}
+		})
+		d := &s.runtimes[match.SideP2].Context
+		d.StateType, d.Health = 'C', 10
+		s.in[match.SideP2] = input.TickInput{Down: true}
+		s.state.Fighters[match.SideP2].Health = 10
+		s.step()
+		if no := s.ctx(match.SideP2).StateNo; no != tc.wantNo {
+			t.Errorf("noko %v: state %d, want %d", tc.noko, no, tc.wantNo)
+		}
+	}
+}
+
+// A state the character lacks is entered empty (stateChange1, char.go:6880-6887).
+func TestHit_HitOverrideToAStateTheCharacterLacksStillChangesTheState(t *testing.T) {
+	s := scenarioWithOverride(t, "SCA, AA", evaluator.HitOverride{StateNo: 778}, nil)
+	s.step()
+	if no := s.ctx(match.SideP2).StateNo; no != 778 {
+		t.Errorf("state %d, want 778", no)
+	}
+}
+
+// A hit into a custom state reads the get-hit state of its stance as the
+// previous state (char.go:13147-13162).
+func TestHit_P2StateNoHitReadsTheGetHitStateAsPreviousState(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "p2stateno", "200")
+	})
+	s.step()
+	d := s.ctx(match.SideP2)
+	if d.StateNo != 200 || d.PrevStateNo != 5000 {
+		t.Errorf("state %d previous %d, want 200 from 5000", d.StateNo, d.PrevStateNo)
+	}
+}
+
+// The combo count of the attacker's side is counted at the hit and read the
+// tick after (addComboHits, char.go:12084; fightscreen.go:6185-6190).
+func TestHit_ComboCountIsReadTheTickAfterTheHit(t *testing.T) {
+	s := newHitScenario(t, nil)
+	s.step()
+	if got := s.ctx(match.SideP1).ComboCount; got != 1 {
+		t.Errorf("ComboCount %d, want 1 right after the hit", got)
+	}
+}
+
+// The counter hit reads the defender's move type as the tick began
+// (an attacking fighter whose state changed to an idle one in its turn is countered).
+func TestHit_CounterHitReadsTheDefendersMoveTypeAtTheStartOfTheTick(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		d[778] = cns.StateDef{Number: 778, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeIdle}
+		def := d[0]
+		def.Controllers = append([]cns.Controller{{Type: "ChangeState", Triggers: []string{"1"}, Parameters: map[string]string{"value": "778"}}}, def.Controllers...)
+		d[0] = def
+	})
+	s.runtimes[match.SideP2].Context.MoveType = 'A'
+	s.step()
+	if !s.ctx(match.SideP1).CounterHit {
+		t.Error("CounterHit false, want true (P2 was attacking as the tick began)")
+	}
+}
+
+// The HitBy timers count down only outside the hit pause, as the HitOverride
+// ones do (char.go:12349-12372).
+func TestHit_HitByTimerHoldsThroughTheHitPause(t *testing.T) {
+	s := newHitScenario(t, nil)
+	s.runtimes[match.SideP2].HitPause = 3
+	s.runtimes[match.SideP2].Context.HitBy[0] = evaluator.HitBySlot{Attr: 1, Time: 5}
+	s.step()
+	if got := s.ctx(match.SideP2).HitBy[0].Time; got != 5 {
+		t.Errorf("HitBy time %d, want 5 held", got)
+	}
+}
+
+// A later hit of the tick that no slot catches still goes to the slot an
+// earlier one was caught by: hoverIdx stays until the update (char.go:11566,
+// 12985), the get-hit change comes first and the override's state over it.
+func TestHit_LaterUncaughtHitOfTheTickKeepsTheEarlierOverride(t *testing.T) {
+	s := scenarioWithOverride(t, "SCA, NA", evaluator.HitOverride{StateNo: 777}, nil)
+	s.step()
+	if no := s.ctx(match.SideP2).StateNo; no != 777 {
+		t.Fatalf("first hit: state %d, want 777", no)
+	}
+	attr, err := evaluator.ParseAttr("S, NT", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := combat.HitDefParams{Attr: attr}
+	team := teamStateOf(s.state)
+	var programs [match.MaxPlayers]FighterProgram
+	var runtimes [match.MaxPlayers]FighterRuntime
+	copy(programs[:], s.programs[:])
+	copy(runtimes[:], s.runtimes[:])
+	by := striker{slot: 0, rt: &runtimes[0]}
+	if err := applyHitReaction(&team, &programs, &runtimes, by, 1, second, combat.HitResult{Hit: true}, false); err != nil {
+		t.Fatal(err)
+	}
+	if no := runtimes[1].Context.StateNo; no != 777 {
+		t.Errorf("after the second hit: state %d, want 777 kept", no)
+	}
+}

@@ -266,6 +266,11 @@ type HitDefParams struct {
 	// GroundFall and AirFall are fall and air.fall; air.fall follows fall when
 	// absent (Ikemen GO finalizeParams).
 	GroundFall, AirFall bool
+	// ForceStand and ForceCrouch are forcestand and forcecrouch: the defender's
+	// state type is made standing or crouching before the get-hit change.
+	// forcestand defaults to whether ground.velocity has a y component,
+	// forcecrouch to false (char.go:972-973).
+	ForceStand, ForceCrouch bool
 	// FallYVelocity, FallRecover and FallRecoverTime are fall.yvelocity,
 	// fall.recover and fall.recovertime.
 	FallYVelocity float64
@@ -458,6 +463,8 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.GroundVelocityX = velocityX(params["ground.velocity"])
 	p.AirVelocityX = velocityX(params["air.velocity"])
 	p.GroundFall = parseIntOr(params["fall"], 0) != 0
+	p.ForceStand = parseIntOr(params["forcestand"], boolInt(p.GroundVelocityY != 0)) != 0
+	p.ForceCrouch = parseIntOr(params["forcecrouch"], 0) != 0
 	p.GuardFlag = guardFlag(params["guardflag"])
 	rawHitFlag, hasHitFlag := params["hitflag"]
 	p.HitFlag = hitFlag(rawHitFlag, hasHitFlag)

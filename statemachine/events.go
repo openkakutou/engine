@@ -1,12 +1,14 @@
 package statemachine
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 )
 
 // eventControllers are reported as events with their parameters, for the
@@ -23,6 +25,7 @@ func init() {
 		})
 	}
 	RegisterController("RemapPal", applyRemapPal)
+	RegisterController("LifebarAction", applyLifebarAction)
 	RegisterController("GameMakeAnim", applyGameMakeAnim)
 	registerResolved("SprPriority", applySprPriority)
 	registerResolved("Width", applyWidth)
@@ -196,5 +199,40 @@ func applyScreenBound(ctrl cns.Controller, ctx *evaluator.Context) error {
 			ctx.MoveCamera[i] = m.Bool()
 		}
 	}
+	return nil
+}
+
+// applyLifebarAction is lifebarAction.Run (bytecode.go:12994-13070): a message
+// for the lifebar, reported with its parameters as written (spr, anim, snd, text,
+// time, timemul, top, refreshtype...; refreshtype is 2 when not written, the
+// message's time the lifebar's own when not written) and a "side" parameter, the
+// side of the player it is for, 1 or 2 as the TeamSide trigger numbers it. That
+// player is the one redirectid names, a player id (getRedirectedChar,
+// bytecode.go:5416-5432: an id nobody has warns and reports nothing).
+// shortcut: the id of a helper is not a redirectid (helper ids are not
+// modelled, evaluator.slotOfID): it names nobody.
+func applyLifebarAction(ctrl cns.Controller, ctx *evaluator.Context) error {
+	side := ctx.Side
+	if raw, redirected := ctrl.Parameters["redirectid"]; redirected {
+		id, err := evaluator.EvaluateMut(strings.TrimSpace(raw), ctx)
+		if err != nil {
+			return fmt.Errorf("LifebarAction redirectid %q does not evaluate: %w", raw, err)
+		}
+		slot, found := ctx.SlotOfID(int(id.Float()))
+		if !found {
+			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid RedirectID for LifebarAction: %d", int(id.Float())))
+			return nil
+		}
+		side = match.SideOfSlot(slot)
+	}
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(ctrl.Parameters)) {
+		if name != "redirectid" {
+			names = append(names, name)
+		}
+	}
+	event := eventOf("LifebarAction", ctrl, ctx, names)
+	event.Params = append(event.Params, evaluator.EventParam{Name: "side", Values: []float64{float64(side) + 1}})
+	ctx.Events = append(ctx.Events, event)
 	return nil
 }

@@ -295,7 +295,7 @@ func hitWithHelpers(state *match.TeamState, programs *[match.MaxPlayers]FighterP
 		if !evaluator.HittableBy(defender.HitBy, h.Context.HitDefAttr) {
 			continue
 		}
-		hit, guarded, params := strike(state, runtimes, attacker, defenderSlot, h.HitDef, &h.Context, cfg, hitSounds)
+		hit, guarded, params := strike(state, runtimes, attacker, defenderSlot, h.HitDef, &h.Context, false, cfg, hitSounds)
 		if !hit.Hit {
 			continue
 		}

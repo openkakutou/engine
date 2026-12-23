@@ -280,7 +280,7 @@ func hitWithProjectiles(state *match.TeamState, programs *[match.MaxPlayers]Figh
 		}
 		from := rt.Context
 		from.Position, from.Facing, from.LocalScl = p.Position, p.Facing, p.LocalScl()
-		hit, guarded, params := strike(state, runtimes, attacker, defenderSlot, p.HitDef, &from, cfg, hitSounds)
+		hit, guarded, params := strike(state, runtimes, attacker, defenderSlot, p.HitDef, &from, true, cfg, hitSounds)
 		if !hit.Hit {
 			continue
 		}
@@ -310,7 +310,7 @@ func projectileHitPause(params combat.HitDefParams, guarded bool, mugenVersion [
 // fighter or its projectile) on the defender: guard or hit, damage, combo,
 // spark and sound. It reports the hit, whether it was guarded and the parsed
 // HitDef.
-func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, hitDef cns.Controller, from *evaluator.Context, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) (combat.HitResult, bool, combat.HitDefParams) {
+func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, hitDef cns.Controller, from *evaluator.Context, projectile bool, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) (combat.HitResult, bool, combat.HitDefParams) {
 	rt := &runtimes[attacker]
 	defender := &runtimes[defenderSlot].Context
 	params := combat.ParseHitDefAt(hitDef.Parameters, originLs(from))
@@ -341,7 +341,7 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 	damage.Guarded = guards(from, defender, params, guardDamage)
 	// A HitOverride catching the attack makes the guard a plain hit unless it
 	// forces the guard (char.go:11526-11589).
-	if override, caught := catchingOverride(defender, params); damage.Guarded && caught && !override.ForceGuard {
+	if override, _, caught := catchingOverride(defender, params, from, projectile); damage.Guarded && caught && !override.ForceGuard {
 		damage.Guarded = false
 	}
 	// What is left of the life once the earlier hits of this tick are taken.
@@ -356,6 +356,8 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 		hit.HealthAfter, hit.Damage = life, lifeBefore-life
 	}
 	defender.PendingHitDamage += lifeBefore - life
+	// Each life loss is received once, whatever the hit then does (char.go:8954).
+	defender.ReceivedDamage += lifeBefore - life
 	// The default power follows the HitDef's damage as written, not the one
 	// the defence scales (char.go:1013-1044 reads hd.hitdamage).
 	writtenDamage, _ := combat.Damages(combat.DamageParams{Damage: hitDef.Parameters["damage"]})

@@ -105,14 +105,18 @@ func LoadTagFighterProgram(ch *character.Character, defPath string, searchDirs .
 // states file, loaded last, and data/common.const; commands says whether
 // data/common.cmd is appended to the character's commands too.
 type commonData struct {
-	states   string
+	states   []string
 	commands bool
 }
 
 // The common data of a Tag fighter and of a Turns fighter.
 var (
-	tagCommon   = &commonData{states: "tag.zss", commands: true}
-	turnsCommon = &commonData{states: "system.zss"}
+	tagCommon   = &commonData{states: []string{"tag.zss"}, commands: true}
+	turnsCommon = &commonData{states: []string{"system.zss"}}
+	// actionCommon is data/functions.zss then data/action.zss, in the order of
+	// defaultConfig.ini's Common.States: the functions that find each message's
+	// condition, and the Statedef -4 that reports the message.
+	actionCommon = &commonData{states: []string{"functions.zss", "action.zss"}, commands: true}
 )
 
 const (
@@ -143,6 +147,30 @@ func LoadTurnsFighterProgramFS(fsys fs.FS, ch *character.Character, defName stri
 func LoadTurnsFighterProgram(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
 	return refused(assembleFighterProgram(osAccess{}, ch, dirs, turnsCommon))
+}
+
+// LoadActionFighterProgramFS is LoadFighterProgramFS for a host that shows the
+// lifebar's action messages ("First attack", "Counter hit"...): the program
+// also holds Ikemen GO's data/functions.zss and data/action.zss, searched in the
+// same folders (searchDirs: data/) and loaded last, and the constants of
+// data/common.const (Msg*, State*). The Statedef -4 of action.zss reports each
+// message as a "LifebarAction" event (see evaluator.ControllerEvent). A
+// file that is not found is named in missing and nothing is reported for it;
+// the other loaders load neither file, so a match whose host does not ask for
+// the messages is not changed.
+func LoadActionFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
+	dirs := []string{path.Dir(slashed(defName))}
+	for _, dir := range searchDirs {
+		dirs = append(dirs, slashed(dir))
+	}
+	return refused(assembleFighterProgram(fsAccess{fsys}, ch, dirs, actionCommon))
+}
+
+// LoadActionFighterProgram is LoadActionFighterProgramFS over the disk, as
+// LoadFighterProgram is LoadFighterProgramFS.
+func LoadActionFighterProgram(ch *character.Character, defPath string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
+	dirs := append([]string{filepath.Dir(defPath)}, searchDirs...)
+	return refused(assembleFighterProgram(osAccess{}, ch, dirs, actionCommon))
 }
 
 // LoadFighterProgram is LoadFighterProgramFS over the disk: defPath and
@@ -269,14 +297,16 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 	}
 	commonConst := ""
 	if common != nil {
-		commonStates, found, err := loadStateFile(files, dirs, common.states)
-		if err != nil {
-			return FighterProgram{}, nil, err
-		}
-		if found {
-			stateFiles = append(stateFiles, commonStates)
-		} else {
-			missing = append(missing, common.states)
+		for _, name := range common.states {
+			commonStates, found, err := loadStateFile(files, dirs, name)
+			if err != nil {
+				return FighterProgram{}, nil, err
+			}
+			if found {
+				stateFiles = append(stateFiles, commonStates)
+			} else {
+				missing = append(missing, name)
+			}
 		}
 		if common.commands {
 			var commonFound bool

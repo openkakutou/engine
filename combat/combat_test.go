@@ -632,3 +632,25 @@ func TestParseHitDef_ReadsKill(t *testing.T) {
 		t.Error("kill = 0 read as true")
 	}
 }
+
+// Ikemen GO finalizeParams: forcestand defaults to whether ground.velocity has
+// a y component, forcecrouch to 0 (char.go:972-973); either is the value
+// written.
+func TestParseHitDef_ForceStandDefaultsToAGroundVelocityInY(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		params                map[string]string
+		wantStand, wantCrouch bool
+	}{
+		{"no y velocity", map[string]string{"ground.velocity": "-2"}, false, false},
+		{"a y velocity", map[string]string{"ground.velocity": "-2, -3"}, true, false},
+		{"written 0 over a y velocity", map[string]string{"ground.velocity": "-2, -3", "forcestand": "0"}, false, false},
+		{"written 1", map[string]string{"forcestand": "1"}, true, false},
+		{"forcecrouch written", map[string]string{"forcecrouch": "1"}, false, true},
+	} {
+		got := ParseHitDef(tc.params)
+		if got.ForceStand != tc.wantStand || got.ForceCrouch != tc.wantCrouch {
+			t.Errorf("%s: ForceStand %v ForceCrouch %v, want %v %v", tc.name, got.ForceStand, got.ForceCrouch, tc.wantStand, tc.wantCrouch)
+		}
+	}
+}
