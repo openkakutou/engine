@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.95.0] - 2026-12-23
+
+### Added
+- What a consumer needs to draw effects in their colours and order: on `Explod`, `OwnPal`, `PalFX`, `RemapPal`, `PalFXOwner`, `LayerNo` and `Under`; on `Projectile`, `SprPriority` and `LayerNo`; on `Helper`, `OwnPal`, `RemapPal` and `PalFXOwner`; on `Context`, `PalFX` (a fighter's own PalFX, `evaluator.PalFX`, with `Active()` and an `Age`) and `LayerNo`. In the web build, `layerNo`, `under`, `ownPal`, `remapPal`, `palFXOwner` and `palFX` on explods, `serial`, `ownPal`, `remapPal`, `palFXOwner` and `palFX` on helpers, `sprPriority` and `layerNo` on projectiles, and `palFX` for each player.
+- `Context.QueueExplod`, `QueueExplodRemoval`, `QueueExplodModification` and `HasExplod`, which `Explod`, `RemoveExplod` and `ModifyExplod` write through.
+
+### Changed
+- `Explod`, `ModifyExplod` and `RemoveExplod` take effect in the order they run, across the states of a tick, and `NumExplod` counts what the fighter has at that point of the tick, as in Ikemen GO: Saiki's gauge, removed, made again and scaled in one tick, keeps its scale, and Amaterasu's `ModifyExplod` with `NumExplod(6915) > 0` reaches the explod made just before it.
+- An explod made by a helper in the tick it destroys itself stays, unless `DestroySelf` has `removeexplods`, as in Ikemen GO.
+- The SuperPause's effect has no id, so `NumExplod`, `RemoveExplod` and `ModifyExplod` leave it alone; it is on layer 1 with its own palette. `ModifyExplod` changes `anim` only for an Ikemen GO character and cannot unflip an upside-down explod of a MUGEN one; its relative `removetime` and `bindtime` count from 0 on an explod made in the same tick. A common fightfx explod has no remap.
+- An explod with `ontop` has a `SprPriority` of 0 and a `PalFX` controller of a helper without `ownpal` is ignored, as in Ikemen GO.
+
 ## [2.94.0] - 2026-12-23
 
 ### Changed
@@ -942,7 +954,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.94.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.95.0...HEAD
+[2.95.0]: https://github.com/openkakutou/engine/compare/v2.94.0...v2.95.0
 [2.94.0]: https://github.com/openkakutou/engine/compare/v2.93.0...v2.94.0
 [2.93.0]: https://github.com/openkakutou/engine/compare/v2.92.0...v2.93.0
 [2.92.0]: https://github.com/openkakutou/engine/compare/v2.91.0...v2.92.0

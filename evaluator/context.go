@@ -192,11 +192,14 @@ type Context struct {
 	NewHelpers []HelperSpawn
 	Destroyed  bool
 	// NewExplods, RemovedExplods and ModifiedExplods are the Explod,
-	// RemoveExplod and ModifyExplod controllers that ran this tick; ExplodIDs are the ids of the fighter's
-	// live explods, for NumExplod.
+	// RemoveExplod and ModifyExplod controllers that ran this tick, and
+	// ExplodSteps the order they ran in; ExplodIDs are the ids of the
+	// fighter's explods as of this point of the tick, for NumExplod. Write them
+	// with QueueExplod, QueueExplodRemoval and QueueExplodModification.
 	NewExplods      []ExplodSpawn
 	RemovedExplods  []ExplodRemoval
 	ModifiedExplods []ExplodModification
+	ExplodSteps     []ExplodStep
 	ExplodIDs       []int
 	// NewProjectiles are the Projectile controllers the fighter's states ran
 	// this tick, which the engine turns into projectiles.
@@ -213,8 +216,16 @@ type Context struct {
 	// Events are the visual and feedback controllers the fighter's states ran
 	// this tick, cleared by the engine at the start of each tick.
 	Events []ControllerEvent
-	// SprPriority is the fighter's draw priority (SprPriority controller).
-	SprPriority int
+	// SprPriority is the fighter's draw priority and LayerNo its layer, as the
+	// SprPriority controller wrote them (bytecode.go:10303-10323); the explods
+	// and projectiles it makes start from the layer.
+	SprPriority, LayerNo int
+	// PalFX is the fighter's own colour effect, as its PalFX controller set it;
+	// a helper that shares its maker's (SharesPalFX, a Helper without ownpal)
+	// ignores the controller, and is drawn with the PalFX of the fighter the
+	// engine's Helper.PalFXOwner names.
+	PalFX       PalFX
+	SharesPalFX bool
 	// WidthEdge is the front and back width the Width controller gives the
 	// fighter against the screen edges this tick (Ikemen GO widthEdge, reset
 	// each tick, char.go:12401-12406).

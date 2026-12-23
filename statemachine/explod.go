@@ -20,11 +20,14 @@ func init() {
 // removetime -2 (until the animation ends), facing and vfacing 1. A MUGEN
 // 1.1 character's postype defaults to none.
 // Its random parameter moves pos by a draw per part.
-// shortcut: the interpolation, palfx, afterimage, angle and the Ikemen GO
+// Its layerno starts as the fighter's own and its palfx parameters, ownpal and
+// remappal are kept for the game to draw with (readExplodColours).
+// shortcut: the interpolation, afterimage, angle and the Ikemen GO
 // extensions are not read; the draws ignore ExplodMax (512), past which
 // Ikemen GO makes no explod and draws nothing.
 func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
-	e := evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1}}
+	e := evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1},
+		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, LayerNo: ctx.LayerNo}
 	if ctx.MugenVersion == [2]int{1, 1} && !ctx.IkemenChar {
 		e.PosType = ""
 	}
@@ -33,6 +36,9 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return nil
 	}
 	if err := readExplod(ctrl, ctx, &e); err != nil {
+		return err
+	}
+	if err := readExplodColours(ctrl, ctx, &e); err != nil {
 		return err
 	}
 	offset, err := drawRandomOffset(ctrl, ctx)
@@ -45,8 +51,39 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		e.Pos[1] = float64(float32(e.Pos[1]) + float32(offset[1]))
 	}
 	e.ID = max(e.ID, 0)
-	ctx.NewExplods = append(ctx.NewExplods, e)
+	ctx.QueueExplod(e)
 	return nil
+}
+
+// readExplodColours reads into e what an Explod says of its colours: ownpal
+// (which an animation of a prefix other than s turns on whatever it says, as
+// anim is read after it, compiler_functions.go:1018, 1040; bytecode.go:6806-6820),
+// remappal and the palfx parameters.
+// shortcut: a ModifyExplod's remappal and palfx parameters (bytecode.go:7733-7735)
+// and the interpolation of an explod's PalFX are not applied.
+func readExplodColours(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.ExplodSpawn) error {
+	own, ok, err := evalOptional(ctrl, "ownpal", ctx)
+	if err != nil {
+		return err
+	}
+	if ok {
+		e.OwnPal = own != 0
+	}
+	if e.Common {
+		e.OwnPal = true
+	}
+	remap, err := palFXList(ctrl, ctx, "remappal", 1)
+	if err != nil {
+		return err
+	}
+	// A common fightfx explod has no remap (char.go:7441-7442).
+	if len(remap) > 0 && !e.Common {
+		e.RemapPal = [2]int{remap[0], 0}
+	}
+	if len(remap) > 1 && !e.Common {
+		e.RemapPal[1] = remap[1]
+	}
+	return readPalFX(ctrl, ctx, "palfx.", &e.PalFX)
 }
 
 // usesGoFx reports an Explod whose anim names the GO fightfx, "GO 5", the
@@ -128,30 +165,6 @@ func drawRandomOffset(ctrl cns.Controller, ctx *evaluator.Context) ([2]float64, 
 	return offset, nil
 }
 
-// explodMatches reports whether a ModifyExplod with this id finds an explod:
-// one the fighter has, or made earlier this tick, and not removed since.
-func explodMatches(ctx *evaluator.Context, id int) bool {
-	ids := append([]int(nil), ctx.ExplodIDs...)
-	for _, r := range ctx.RemovedExplods {
-		kept := ids[:0]
-		for _, other := range ids {
-			if r.ID >= 0 && other != r.ID {
-				kept = append(kept, other)
-			}
-		}
-		ids = kept
-	}
-	for _, n := range ctx.NewExplods {
-		ids = append(ids, n.ID)
-	}
-	for _, other := range ids {
-		if id < 0 || other == id {
-			return true
-		}
-	}
-	return false
-}
-
 // readExplod reads into e the Explod parameters ctrl writes, leaving the
 // others as they are.
 func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.ExplodSpawn) error {
@@ -220,6 +233,9 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 			*p.dst = v != 0
 		}
 	}
+	if err := readExplodLayer(ctrl, ctx, e); err != nil {
+		return err
+	}
 	if raw, ok := ctrl.Parameters["postype"]; ok {
 		e.PosType = strings.ToLower(strings.TrimSpace(raw))
 		if e.PosType == "none" {
@@ -256,6 +272,34 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 	return nil
 }
 
+// readExplodLayer reads ontop, under and layerno in the order Ikemen GO
+// compiles them (compiler_functions.go:979-991): ontop is layer 1 with a
+// sprpriority of 0, not ontop is layer 0, and a written layerno then decides
+// the layer, -1, 0 or 1 (bytecode.go:6900-6923).
+func readExplodLayer(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.ExplodSpawn) error {
+	if _, ok := ctrl.Parameters["ontop"]; ok {
+		e.LayerNo = 0
+		if e.OnTop {
+			e.LayerNo, e.SprPriority = 1, 0
+		}
+	}
+	under, ok, err := evalOptional(ctrl, "under", ctx)
+	if err != nil {
+		return err
+	}
+	if ok {
+		e.Under = under != 0
+	}
+	layer, ok, err := evalOptional(ctrl, "layerno", ctx)
+	if err != nil {
+		return err
+	}
+	if ok {
+		e.LayerNo = min(max(int(layer), -1), 1)
+	}
+	return nil
+}
+
 // explodSpace is the space parameter (paramSpace, compiler.go:6771-6797):
 // "stage" or "screen" in any case; none and anything else are the unset
 // space, which Ikemen GO takes from the postype.
@@ -279,7 +323,7 @@ func applyRemoveExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if ok {
 		id = int(v)
 	}
-	ctx.RemovedExplods = append(ctx.RemovedExplods, evaluator.ExplodRemoval{ID: id})
+	ctx.QueueExplodRemoval(evaluator.ExplodRemoval{ID: id})
 	return nil
 }
 
@@ -310,10 +354,13 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m.SetFacing = unlocked && has("facing")
 	m.SetVFacing = unlocked && has("vfacing")
 	m.SetBindTime, m.SetRemoveTime, m.SetSprPriority = has("bindtime"), has("removetime"), has("sprpriority")
-	m.SetOnTop, m.SetRemoveOnGetHit, m.SetAnim = has("ontop"), has("removeongethit"), has("anim")
+	m.SetOnTop, m.SetRemoveOnGetHit = has("ontop"), has("removeongethit")
+	// A MUGEN character could not modify the anim (bytecode.go:7498-7502).
+	m.SetAnim = ctx.IkemenChar && has("anim")
 	m.SetScale = has("scale")
+	m.SetLayerNo, m.SetUnder = has("layerno"), has("under")
 	m.SetSpace = unlocked && has("space")
-	if unlocked && explodMatches(ctx, m.ID) {
+	if unlocked && ctx.HasExplod(m.ID) {
 		offset, err := drawRandomOffset(ctrl, ctx)
 		if err != nil {
 			return err
@@ -323,7 +370,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m.ResetPlacement = !ctx.IkemenChar && m.SetPosType
 	m.SetTrans = m.Trans != ""
 	m.SetMovesInPause = has("supermove") || has("supermovetime") || has("pausemovetime")
-	ctx.ModifiedExplods = append(ctx.ModifiedExplods, m)
+	ctx.QueueExplodModification(m)
 	return nil
 }
 

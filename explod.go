@@ -80,6 +80,25 @@ type Explod struct {
 	// alpha.
 	Trans string
 	Alpha [2]int
+	// OwnPal tells the explod has a palette of its own, with PalFX as its colour
+	// effect (Age counts the ticks it has run) and RemapPal as its palette remap
+	// ({-1, 0}, or any negative number, for none); the game draws it with them.
+	// Without OwnPal it follows the PalFX of the fighter PalFXOwner names: 0 for
+	// the player, else the Serial of the helper whose Context.PalFX it is, the
+	// one that made the explod or the one it shares (char.go:1893, 7221-7230).
+	OwnPal     bool
+	PalFX      evaluator.PalFX
+	RemapPal   [2]int
+	PalFXOwner int
+	// LayerNo is the explod's layer, -1, 0 or 1, drawn in that order before
+	// SprPriority; Under draws it under its owner (char.go:2464, bytecode.go
+	// 6900-6923).
+	LayerNo int
+	Under   bool
+	// fresh is set on an explod made in the tick being played, which Ikemen GO
+	// has not updated yet: its time is 0 for a ModifyExplod's relative times, not
+	// the 1 the engine counts it from. updateExplods clears it.
+	fresh bool
 }
 
 // PlacedAt is the explod's Position with camera as the camera: the same
@@ -112,6 +131,7 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 	anims := prog.animationTable()
 	kept := rt.Explods[:0]
 	for _, e := range rt.Explods {
+		e.fresh = false
 		// A pause holds every explod but those that move in it; the camera's
 		// scale reaches them all (char.go:2252-2271).
 		if paused && !e.MovesInPause {
@@ -148,6 +168,8 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		}
 		e.Time++
 		e.AnimTime++
+		// Its PalFX steps with its time (char.go:2304-2306).
+		e.PalFX.Age++
 		kept = append(kept, e)
 	}
 	rt.Explods = kept
@@ -190,58 +212,102 @@ func edgeRelX(right bool, rel float64, camera evaluator.Camera) float64 {
 }
 
 // spawnExplods turns the Explod, ModifyExplod and RemoveExplod controllers the
-// owner ran this tick into explods (setPos, char.go:1960-2043): p1 at the
-// owner, p2 at the opponent, left and right at the screen edges, front and back
-// at the edge the owner faces or not, none at the stage position itself. In
-// screen space (see Explod.Space) x counts from the screen's centre and y from
-// the camera's ground line; in stage space an explod from an edge starts from
-// the camera's left edge (char.go:1984-2003).
-// shortcut: a stage explod placed from an edge keeps the left edge it was made
-// at while the camera moves, as Ikemen GO's offset does; binding to the
-// opponent (p2) and the explod's interpolation, friction and shake are not
-// modelled.
-func spawnExplods(rt *FighterRuntime, serial int, opponent evaluator.Opponent, camera evaluator.Camera) {
-	ctx := explodOwner(rt, serial)
-	for _, r := range ctx.RemovedExplods {
-		kept := rt.Explods[:0]
-		for _, e := range rt.Explods {
-			if e.Owner != serial || (r.ID >= 0 && e.ID != r.ID) {
-				kept = append(kept, e)
-			}
+// owner ran this tick into explods, in the order they ran, as Ikemen GO runs
+// each at once (explod.Run, char.go:7309-7324; removeExplod, char.go:7468-7490;
+// modifyExplod.Run, bytecode.go:7158-7560): a removed explod made again and
+// modified in one tick is the new one, modified. Placement (setPos,
+// char.go:1960-2043): p1 at the owner, p2 at the opponent, left and right at
+// the screen edges, front and back at the edge the owner faces or not, none at
+// the stage position itself. In screen space (see Explod.Space) x counts from
+// the screen's centre and y from the camera's ground line; in stage space an
+// explod from an edge starts from the camera's left edge (char.go:1984-2003).
+// shortcut: an explod is placed from where its owner is when the tick ends,
+// not where it was when the controller ran; a stage explod placed from an edge
+// keeps the left edge it was made at while the camera moves, as Ikemen GO's
+// offset does; binding to the opponent (p2) and the explod's interpolation,
+// friction and shake are not modelled.
+func spawnExplods(rt *FighterRuntime, serial int, ctx *evaluator.Context, holder int, opponent evaluator.Opponent, camera evaluator.Camera) {
+	made, removed, modified := 0, 0, 0
+	for _, step := range ctx.ExplodSteps {
+		switch step {
+		case evaluator.ExplodStepMake:
+			makeExplod(rt, serial, holder, ctx.NewExplods[made], ctx, opponent, camera)
+			made++
+		case evaluator.ExplodStepRemove:
+			removeExplods(rt, serial, ctx.RemovedExplods[removed])
+			removed++
+		case evaluator.ExplodStepModify:
+			modifyExplods(rt, serial, ctx.ModifiedExplods[modified], ctx, opponent, camera)
+			modified++
 		}
-		rt.Explods = kept
 	}
-	ctx.RemovedExplods = nil
-	for _, m := range ctx.ModifiedExplods {
-		for i := range rt.Explods {
-			if e := &rt.Explods[i]; e.Owner == serial && (m.ID < 0 || e.ID == m.ID) {
-				modifyExplod(e, m, ctx, opponent, camera)
-			}
+	ctx.NewExplods, ctx.RemovedExplods, ctx.ModifiedExplods, ctx.ExplodSteps = nil, nil, nil, nil
+}
+
+// matchesExplod is Ikemen GO's matchId (char.go:2043-2045): an explod of the
+// owner with an id of 0 or more, that id or any for a negative one. The
+// SuperPause's effect keeps the id -1 and is no one's to count, remove or
+// modify.
+func matchesExplod(e Explod, owner, id int) bool {
+	return e.ID >= 0 && e.Owner == owner && (id < 0 || e.ID == id)
+}
+
+// newExplod is an explod as Ikemen GO's initFromChar leaves it (char.go:1885-1930):
+// no id, its own tick of age already counted, an identity PalFX and no remap.
+// What the controller that makes it asks for is set after.
+func newExplod(owner int) Explod {
+	return Explod{Time: 1, ID: -1, Owner: owner, Scale: [2]float64{1, 1}, BaseFacing: match.FacingRight, RelFacing: match.FacingRight,
+		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}}
+}
+
+// removeExplods drops the owner's explods with the removal's id, every one for
+// -1.
+func removeExplods(rt *FighterRuntime, serial int, r evaluator.ExplodRemoval) {
+	kept := rt.Explods[:0]
+	for _, e := range rt.Explods {
+		if !matchesExplod(e, serial, r.ID) {
+			kept = append(kept, e)
 		}
 	}
-	ctx.ModifiedExplods = nil
-	for _, s := range ctx.NewExplods {
-		if len(rt.Explods) >= explodMax {
-			break
+	rt.Explods = kept
+}
+
+// modifyExplods gives the owner's explods the modification's id (every one for
+// a negative id) its parameters.
+func modifyExplods(rt *FighterRuntime, serial int, m evaluator.ExplodModification, owner *evaluator.Context, opponent evaluator.Opponent, camera evaluator.Camera) {
+	for i := range rt.Explods {
+		e := &rt.Explods[i]
+		if matchesExplod(*e, serial, m.ID) {
+			modifyExplod(e, m, owner, opponent, camera)
 		}
-		// Time 1: Ikemen GO updates an explod in the tick it is made
-		// (char.go:2147-2154), so it lives removetime ticks.
-		e := Explod{Time: 1, ID: s.ID, Anim: s.Anim, Common: s.Common, Owner: serial, BindTime: s.BindTime, RemoveTime: s.RemoveTime,
-			Rel: s.Pos, Vel: s.Vel, Accel: s.Accel, PosType: s.PosType, RemoveOnGetHit: s.RemoveOnGetHit,
-			SprPriority: s.SprPriority, OnTop: s.OnTop, VFlip: s.VFacing < 0, BaseFacing: match.FacingRight, RelFacing: match.FacingRight,
-			MovesInPause: s.MovesInPause, Scale: s.Scale, Trans: s.Trans, Alpha: s.Alpha, Space: s.Space, Scl: ctx.Scl()}
-		if s.Facing < 0 {
-			e.RelFacing = match.FacingLeft
-		}
-		setPos(&e, ctx, opponent, camera)
-		// Its first update, in this very tick, binds it to its owner's interPos.
-		if e.BindTime != 0 && e.PosType == "p1" {
-			e.Moved = ctx.InterPos
-			e.place(camera)
-		}
-		rt.Explods = append(rt.Explods, e)
 	}
-	ctx.NewExplods = nil
+}
+
+// makeExplod appends the explod an Explod controller of the owner asked for,
+// unless the player has ExplodMax of them.
+func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn, ctx *evaluator.Context, opponent evaluator.Opponent, camera evaluator.Camera) {
+	if len(rt.Explods) >= explodMax {
+		return
+	}
+	// Time 1: Ikemen GO updates an explod in the tick it is made
+	// (char.go:2147-2154), so it lives removetime ticks.
+	e := newExplod(serial)
+	e.ID, e.Anim, e.Common, e.BindTime, e.RemoveTime = s.ID, s.Anim, s.Common, s.BindTime, s.RemoveTime
+	e.Rel, e.Vel, e.Accel, e.PosType, e.RemoveOnGetHit = s.Pos, s.Vel, s.Accel, s.PosType, s.RemoveOnGetHit
+	e.SprPriority, e.OnTop, e.VFlip, e.MovesInPause = s.SprPriority, s.OnTop, s.VFacing < 0, s.MovesInPause
+	e.Scale, e.Trans, e.Alpha, e.Space, e.Scl = s.Scale, s.Trans, s.Alpha, s.Space, ctx.Scl()
+	e.OwnPal, e.PalFX, e.RemapPal, e.PalFXOwner, e.LayerNo, e.Under = s.OwnPal, s.PalFX, s.RemapPal, holder, s.LayerNo, s.Under
+	e.fresh = true
+	if s.Facing < 0 {
+		e.RelFacing = match.FacingLeft
+	}
+	setPos(&e, ctx, opponent, camera)
+	// Its first update, in this very tick, binds it to its owner's interPos.
+	if e.BindTime != 0 && e.PosType == "p1" {
+		e.Moved = ctx.InterPos
+		e.place(camera)
+	}
+	rt.Explods = append(rt.Explods, e)
 }
 
 // setPos is Ikemen GO's Explod.setPos (char.go:1960-2043) for the explod of
@@ -370,7 +436,9 @@ func modifyExplod(e *Explod, m evaluator.ExplodModification, owner *evaluator.Co
 			e.RelFacing = match.FacingLeft
 		}
 	}
-	if m.SetVFacing {
+	// An upside-down explod cannot be turned back by a MUGEN character
+	// (bytecode.go:7251-7256).
+	if m.SetVFacing && (m.Relative || !e.VFlip) {
 		e.VFlip = m.VFacing < 0
 	}
 	if m.SetBindTime {
@@ -382,8 +450,20 @@ func modifyExplod(e *Explod, m evaluator.ExplodModification, owner *evaluator.Co
 	if m.SetSprPriority {
 		e.SprPriority = m.SprPriority
 	}
-	if m.SetOnTop {
-		e.OnTop = m.OnTop
+	// ontop puts the explod on layer 1 over every priority; not ontop only
+	// takes back what ontop did (bytecode.go:7428-7440).
+	if m.SetOnTop && m.OnTop {
+		e.OnTop, e.LayerNo, e.SprPriority = true, 1, 0
+	}
+	if m.SetOnTop && !m.OnTop && e.OnTop {
+		e.OnTop, e.LayerNo = false, 0
+	}
+	// under only ever turns on (bytecode.go:7441-7448).
+	if m.SetUnder && m.Under {
+		e.Under = true
+	}
+	if m.SetLayerNo {
+		e.LayerNo = m.LayerNo
 	}
 	if m.SetRemoveOnGetHit {
 		e.RemoveOnGetHit = m.RemoveOnGetHit
@@ -410,6 +490,9 @@ func modifyExplod(e *Explod, m evaluator.ExplodModification, owner *evaluator.Co
 // relativeTime is a modified bindtime or removetime: from the explod's age
 // for an Ikemen GO character's positive one.
 func relativeTime(e *Explod, t int, relative bool) int {
+	if relative && t > 0 && e.fresh {
+		return e.Time - 1 + t
+	}
 	if relative && t > 0 {
 		return e.Time + t
 	}
@@ -420,7 +503,7 @@ func relativeTime(e *Explod, t int, relative bool) int {
 func explodIDs(explods []Explod, owner int) []int {
 	var ids []int
 	for _, e := range explods {
-		if e.Owner == owner {
+		if e.Owner == owner && e.ID >= 0 {
 			ids = append(ids, e.ID)
 		}
 	}
@@ -431,15 +514,21 @@ func explodIDs(explods []Explod, owner int) []int {
 // and its helpers asked for this tick, and leaves each its explod ids.
 func tickExplods(rt *FighterRuntime, prog FighterProgram, opponent evaluator.Opponent, camera evaluator.Camera, paused bool) {
 	// Nothing to do allocates nothing: most ticks of most characters.
-	if len(rt.Explods) == 0 && len(rt.Context.NewExplods) == 0 && len(rt.Context.RemovedExplods) == 0 && len(rt.Context.ModifiedExplods) == 0 && len(rt.Helpers) == 0 {
+	if len(rt.Explods) == 0 && len(rt.Context.NewExplods) == 0 && len(rt.Context.RemovedExplods) == 0 && len(rt.Context.ModifiedExplods) == 0 && len(rt.Helpers) == 0 && len(rt.departed) == 0 {
 		rt.Context.ExplodIDs = nil
 		return
 	}
 	updateExplods(rt, prog, paused, camera)
-	spawnExplods(rt, 0, opponent, camera)
+	spawnExplods(rt, 0, &rt.Context, 0, opponent, camera)
 	for i := range rt.Helpers {
-		spawnExplods(rt, rt.Helpers[i].Serial, opponent, camera)
+		h := &rt.Helpers[i]
+		spawnExplods(rt, h.Serial, &h.Context, h.PalFXOwner, opponent, camera)
 	}
+	for i := range rt.departed {
+		h := &rt.departed[i]
+		spawnExplods(rt, h.Serial, &h.Context, h.PalFXOwner, opponent, camera)
+	}
+	rt.departed = nil
 	rt.Context.ExplodIDs = explodIDs(rt.Explods, 0)
 	for i := range rt.Helpers {
 		rt.Helpers[i].Context.ExplodIDs = explodIDs(rt.Explods, rt.Helpers[i].Serial)

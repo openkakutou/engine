@@ -76,6 +76,10 @@ type ProjectileSpawn struct {
 	// Scale is projscale (1, 1): the projectile's own size, which a consumer
 	// draws it with on top of its localcoord ratio (char.go:3283-3291).
 	Scale [2]float64
+	// SprPriority is projsprpriority (3) and LayerNo projlayerno clamped to
+	// -1..1, the thrower's layer when not written (char.go:2739-2745,
+	// bytecode.go:8875-8884).
+	SprPriority, LayerNo int
 	// HitDef is the projectile's HitDef parameters, as written; the root package
 	// evaluates their numbers as the controller's run ends (stateRuns.add).
 	HitDef map[string]string

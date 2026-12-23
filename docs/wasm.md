@@ -110,6 +110,24 @@ animation is the common fightfx's, an `F` anim, else the player's), `x`, `y`
 `sprPriority` and `onTop` (drawn over everything). The `Explod` event is no
 longer reported.
 
+Draw order and colours, as Ikemen GO keeps them. Sort what is drawn by
+`layerNo` (-1, 0, 1: an explod's, a projectile's `projlayerno`, 0 for a
+fighter unless its SprPriority controller says otherwise) and then by
+`sprPriority` (a projectile's is `projsprpriority`, 3 by default); an explod
+with `under` is drawn under its owner. An explod with `ownPal` has a palette of
+its own: apply its `palFX` and its `remapPal` (`[-1, 0]`, or a negative group
+or item, remaps nothing). An explod without it is drawn with the PalFX of the
+fighter `palFXOwner` names: 0 is the player's own, in the response's `palFX`
+(one object a side), else the `serial` of the helper in `helpers` whose `palFX`
+it is. A helper does the same: with `ownPal` its `palFX` is its own, without it
+it is drawn with that of `palFXOwner`. A `palFX` is `active` while it shows;
+`add`, `mul`, `color`, `hue`, `invertAll` and `invertBlend` are its parameters
+(`mul` 256 and `color` 1 leave the colours alone), `sinAdd`, `sinMul`,
+`sinColor` and `sinHue` swing them by a sine of the `cycleTime` of the same
+index, at its `age` in ticks. The PalFX events of a helper are still reported
+in its player's `events`; they do not tell which fighter they are for, `palFX`
+does.
+
 ### Example
 
 ```js

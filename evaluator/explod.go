@@ -30,6 +30,16 @@ type ExplodSpawn struct {
 	// MovesInPause is a supermove, supermovetime or pausemovetime: the explod
 	// goes on during a pause.
 	MovesInPause bool
+	// OwnPal is the ownpal parameter, or an animation with a prefix other than
+	// s (bytecode.go:6806-6820); PalFX is the explod's palfx parameters and
+	// RemapPal its remappal, {-1, 0} when not written (char.go:1925).
+	OwnPal   bool
+	PalFX    PalFX
+	RemapPal [2]int
+	// LayerNo is -1, 0 or 1 (the fighter's own layer when not written, its
+	// SprPriority controller's); Under is the under parameter.
+	LayerNo int
+	Under   bool
 }
 
 // ExplodRemoval is a RemoveExplod that ran: the fighter's explods with that
@@ -49,10 +59,70 @@ type ExplodModification struct {
 	// character's postype, which clears the explod's place, velocity and space
 	// before the modification (bytecode.go:7741-7782).
 	SetSpace, ResetPlacement bool
+	// SetLayerNo and SetUnder tell that layerno and under were written.
+	SetLayerNo, SetUnder bool
 	// Relative makes bindtime and removetime count from the explod's age
 	// (an Ikemen GO character).
 	Relative bool
 	// PosOffset is the random draw of the controller's random parameter, added
 	// to each modified explod's position after pos (bytecode.go:7276-7297).
 	PosOffset [2]float64
+}
+
+// ExplodStep is which of a fighter's three explod queues the next controller
+// that ran belongs to, so the engine can replay them in the order they ran.
+type ExplodStep uint8
+
+const (
+	// ExplodStepMake is the next of NewExplods.
+	ExplodStepMake ExplodStep = iota
+	// ExplodStepRemove is the next of RemovedExplods.
+	ExplodStepRemove
+	// ExplodStepModify is the next of ModifiedExplods.
+	ExplodStepModify
+)
+
+// QueueExplod records an Explod that ran. The fighter's ExplodIDs take it at
+// once, as Ikemen GO's explod.Run appends it to the list NumExplod counts
+// (char.go:7310-7324, 6015-6024).
+// shortcut: past ExplodMax the engine makes none, while ExplodIDs counts it
+// until the tick ends; upgrade when a character fills the 512.
+func (c *Context) QueueExplod(s ExplodSpawn) {
+	c.NewExplods = append(c.NewExplods, s)
+	c.ExplodSteps = append(c.ExplodSteps, ExplodStepMake)
+	// Full slice expression: a copy of the Context from the tick before shares
+	// the array, and must not see this id.
+	c.ExplodIDs = append(c.ExplodIDs[:len(c.ExplodIDs):len(c.ExplodIDs)], s.ID)
+}
+
+// QueueExplodRemoval records a RemoveExplod that ran; the fighter's ExplodIDs
+// lose those ids at once (removeExplod prunes right away, char.go:7468-7490).
+func (c *Context) QueueExplodRemoval(r ExplodRemoval) {
+	c.RemovedExplods = append(c.RemovedExplods, r)
+	c.ExplodSteps = append(c.ExplodSteps, ExplodStepRemove)
+	var kept []int
+	for _, id := range c.ExplodIDs {
+		if r.ID >= 0 && id != r.ID {
+			kept = append(kept, id)
+		}
+	}
+	c.ExplodIDs = kept
+}
+
+// QueueExplodModification records a ModifyExplod that ran.
+func (c *Context) QueueExplodModification(m ExplodModification) {
+	c.ModifiedExplods = append(c.ModifiedExplods, m)
+	c.ExplodSteps = append(c.ExplodSteps, ExplodStepModify)
+}
+
+// HasExplod reports whether the fighter has an explod with that id (any
+// explod for a negative one): the ones it had, plus those made this tick,
+// less those removed.
+func (c *Context) HasExplod(id int) bool {
+	for _, other := range c.ExplodIDs {
+		if id < 0 || other == id {
+			return true
+		}
+	}
+	return false
 }

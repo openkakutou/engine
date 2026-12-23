@@ -294,6 +294,9 @@ type tickResponse struct {
 	// Explods is each player's live explods after the tick, each side always
 	// a JSON array. Additive.
 	Explods [2][]explodView `json:"explods"`
+	// PalFX is each player's own colour effect (what its PalFX controller
+	// set), which its explods with palFXOwner 0 follow. Additive.
+	PalFX [2]palFXView `json:"palFX"`
 	// Unsupported is each fighter's controller types that fired this tick
 	// without an engine implementation, lower-cased and deduplicated,
 	// indexed by match.Side. Each side is always a JSON array (`[]` when
@@ -329,6 +332,37 @@ type projectileView struct {
 	X         float64      `json:"x"`
 	Y         float64      `json:"y"`
 	Facing    match.Facing `json:"facing"`
+	// SprPriority and LayerNo are projsprpriority (3) and projlayerno (-1, 0,
+	// 1): the order to draw it in, the layer first. Additive.
+	SprPriority int `json:"sprPriority"`
+	LayerNo     int `json:"layerNo"`
+}
+
+// palFXView is a colour effect (engine PalFX) as the client applies it:
+// active while it shows, its parameters as a PalFX controller wrote them.
+// Active is false for a PalFX that is over or was never set, which leaves the
+// colours alone; Age counts the ticks it has run, for the sin parameters.
+type palFXView struct {
+	Active      bool    `json:"active"`
+	Time        int     `json:"time"`
+	Age         int     `json:"age"`
+	Color       float64 `json:"color"`
+	Hue         float64 `json:"hue"`
+	Add         [3]int  `json:"add"`
+	Mul         [3]int  `json:"mul"`
+	SinAdd      [3]int  `json:"sinAdd"`
+	SinMul      [3]int  `json:"sinMul"`
+	SinColor    int     `json:"sinColor"`
+	SinHue      int     `json:"sinHue"`
+	CycleTime   [4]int  `json:"cycleTime"`
+	InvertAll   bool    `json:"invertAll"`
+	InvertBlend int     `json:"invertBlend"`
+}
+
+func palFXViewOf(p evaluator.PalFX) palFXView {
+	return palFXView{Active: p.Active(), Time: p.Time, Age: p.Age, Color: p.Color, Hue: p.Hue, Add: p.Add, Mul: p.Mul,
+		SinAdd: p.SinAdd, SinMul: p.SinMul, SinColor: p.SinColor, SinHue: p.SinHue, CycleTime: p.CycleTime,
+		InvertAll: p.InvertAll, InvertBlend: p.InvertBlend}
 }
 
 // helperView is a helper as the client draws it: its id and state, its
@@ -348,6 +382,14 @@ type helperView struct {
 	X         float64      `json:"x"`
 	Y         float64      `json:"y"`
 	Facing    match.Facing `json:"facing"`
+	// Serial names the helper for the palFXOwner of the fighters drawn with its
+	// PalFX; OwnPal, RemapPal, PalFXOwner and PalFX are the helper's colours
+	// (docs/wasm.md). Additive.
+	Serial     int       `json:"serial"`
+	OwnPal     bool      `json:"ownPal"`
+	RemapPal   [2]int    `json:"remapPal"`
+	PalFXOwner int       `json:"palFXOwner"`
+	PalFX      palFXView `json:"palFX"`
 }
 
 // explodView is an explod as the client draws it: its animation (common is
@@ -368,13 +410,23 @@ type explodView struct {
 	VFlip       bool         `json:"vflip"`
 	SprPriority int          `json:"sprPriority"`
 	OnTop       bool         `json:"onTop"`
+	// LayerNo (-1, 0, 1) is drawn before SprPriority and Under draws it under
+	// its owner; OwnPal, RemapPal, PalFX and PalFXOwner are its colours
+	// (docs/wasm.md). Additive.
+	LayerNo    int       `json:"layerNo"`
+	Under      bool      `json:"under"`
+	OwnPal     bool      `json:"ownPal"`
+	RemapPal   [2]int    `json:"remapPal"`
+	PalFXOwner int       `json:"palFXOwner"`
+	PalFX      palFXView `json:"palFX"`
 }
 
 // explodViews is explods as the response reports them, `[]` when none.
 func explodViews(explods []engine.Explod) []explodView {
 	views := make([]explodView, 0, len(explods))
 	for _, e := range explods {
-		views = append(views, explodView{Scl: e.LocalScl(), DrawScl: e.LocalScl(), ID: e.ID, Anim: e.Anim, Common: e.Common, AnimTime: e.AnimTime, X: e.Position.X, Y: e.Position.Y, Facing: e.Facing, VFlip: e.VFlip, SprPriority: e.SprPriority, OnTop: e.OnTop})
+		views = append(views, explodView{Scl: e.LocalScl(), DrawScl: e.LocalScl(), ID: e.ID, Anim: e.Anim, Common: e.Common, AnimTime: e.AnimTime, X: e.Position.X, Y: e.Position.Y, Facing: e.Facing, VFlip: e.VFlip, SprPriority: e.SprPriority, OnTop: e.OnTop,
+			LayerNo: e.LayerNo, Under: e.Under, OwnPal: e.OwnPal, RemapPal: e.RemapPal, PalFXOwner: e.PalFXOwner, PalFX: palFXViewOf(e.PalFX)})
 	}
 	return views
 }
@@ -384,7 +436,8 @@ func helperViews(helpers []engine.Helper) []helperView {
 	views := make([]helperView, 0, len(helpers))
 	for _, h := range helpers {
 		c := &h.Context
-		views = append(views, helperView{Scl: c.Scl(), DrawScl: c.DrawScl(), DrawScale: c.DrawScale(), ID: c.HelperID, StateNo: c.StateNo, Anim: c.Anim, AnimTime: c.AnimElapsed, X: c.Position.X, Y: c.Position.Y, Facing: c.Facing})
+		views = append(views, helperView{Scl: c.Scl(), DrawScl: c.DrawScl(), DrawScale: c.DrawScale(), ID: c.HelperID, StateNo: c.StateNo, Anim: c.Anim, AnimTime: c.AnimElapsed, X: c.Position.X, Y: c.Position.Y, Facing: c.Facing,
+			Serial: h.Serial, OwnPal: h.OwnPal, RemapPal: h.RemapPal, PalFXOwner: h.PalFXOwner, PalFX: palFXViewOf(c.PalFX)})
 	}
 	return views
 }
@@ -394,7 +447,7 @@ func helperViews(helpers []engine.Helper) []helperView {
 func projectileViews(projectiles []engine.Projectile) []projectileView {
 	views := make([]projectileView, 0, len(projectiles))
 	for _, p := range projectiles {
-		views = append(views, projectileView{Scl: p.LocalScl(), DrawScl: p.LocalScl(), DrawScale: p.DrawScale(), ID: p.ID, Anim: p.Anim, AnimTime: p.AnimTime, X: p.Position.X, Y: p.Position.Y, Facing: p.Facing})
+		views = append(views, projectileView{Scl: p.LocalScl(), DrawScl: p.LocalScl(), DrawScale: p.DrawScale(), ID: p.ID, Anim: p.Anim, AnimTime: p.AnimTime, X: p.Position.X, Y: p.Position.Y, Facing: p.Facing, SprPriority: p.SprPriority, LayerNo: p.LayerNo})
 	}
 	return views
 }
@@ -498,6 +551,10 @@ func tickJS(args []js.Value) (any, error) {
 		Explods: [2][]explodView{
 			match.SideP1: explodViews(result.Explods[match.SideP1]),
 			match.SideP2: explodViews(result.Explods[match.SideP2]),
+		},
+		PalFX: [2]palFXView{
+			match.SideP1: palFXViewOf(result.Fighters[match.SideP1].Context.PalFX),
+			match.SideP2: palFXViewOf(result.Fighters[match.SideP2].Context.PalFX),
 		},
 		Unsupported: [2][]string{
 			match.SideP1: normalizeUnsupported(result.Unsupported[match.SideP1]),

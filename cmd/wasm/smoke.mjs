@@ -139,6 +139,7 @@ assert(Array.isArray(idleTick.data?.sounds?.[1]) && idleTick.data.sounds[1].leng
 assert(Array.isArray(idleTick.data?.unsupported?.[0]) && idleTick.data.unsupported[0].length === 0, `idle tick: P1 unsupported is an empty array, not null (got: ${JSON.stringify(idleTick.data?.unsupported?.[0])})`);
 assert(Array.isArray(idleTick.data?.unsupported?.[1]) && idleTick.data.unsupported[1].length === 0, `idle tick: P2 unsupported is an empty array, not null (got: ${JSON.stringify(idleTick.data?.unsupported?.[1])})`);
 assert(Array.isArray(idleTick.data?.explods?.[0]) && idleTick.data.explods[0].length === 0, `idle tick: P1 explods is an empty array, not null (got: ${JSON.stringify(idleTick.data?.explods?.[0])})`);
+assert(idleTick.data?.palFX?.length === 2 && idleTick.data.palFX[0].active === false && idleTick.data.palFX[0].add.length === 3, `idle tick: each side reports its own PalFX, none active (got: ${JSON.stringify(idleTick.data?.palFX)})`);
 assert(Array.isArray(idleTick.data?.helpers?.[0]) && idleTick.data.helpers[0].length === 0, `idle tick: P1 helpers is an empty array, not null (got: ${JSON.stringify(idleTick.data?.helpers?.[0])})`);
 assert(Array.isArray(idleTick.data?.projectiles?.[0]) && idleTick.data.projectiles[0].length === 0, `idle tick: P1 projectiles is an empty array, not null (got: ${JSON.stringify(idleTick.data?.projectiles?.[0])})`);
 

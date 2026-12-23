@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Effects changed in the tick they are made, and their colours
@@ -12,5 +12,8 @@ Found next to the real program (game#147, captures of 2026-12-22):
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] Explod, ModifyExplod and RemoveExplod take effect in the order they run; Saiki's bar is empty at no power
-- [ ] The values above are on what the consumer reads, with Ikemen GO's defaults
+- [x] Explod, ModifyExplod and RemoveExplod take effect in the order they run; Saiki's bar is empty at no power
+- [x] The values above are on what the consumer reads, with Ikemen GO's defaults
+
+## Result (2026-12-23)
+v2.95.0, decision 053. The 628 matches of the collection: no new error, 27 play differently. Aino stays identical to the real program over 1311 frames. Ten reference matches replaced, causes in the decision. Saiki's gauge is checked by a test that runs its three controllers in one tick, not yet on the screen (game#149). What is left is item 122.

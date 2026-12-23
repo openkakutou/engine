@@ -151,6 +151,6 @@ func applyExplodBindTime(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return err
 	}
 	m.BindTime = int(t)
-	ctx.ModifiedExplods = append(ctx.ModifiedExplods, m)
+	ctx.QueueExplodModification(m)
 	return nil
 }

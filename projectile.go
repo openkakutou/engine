@@ -75,6 +75,10 @@ type Projectile struct {
 	// thrower has size.proj.doscale (char.go:3283-3291, 7915-7919); 0, from a
 	// literal, reads 1.
 	Scale [2]float64
+	// SprPriority is projsprpriority, 3 by default, and LayerNo projlayerno
+	// (-1, 0 or 1), the thrower's layer by default: the order the game draws it
+	// in (char.go:2739-2745, 3328).
+	SprPriority, LayerNo int
 }
 
 // DrawScale is the size to draw the projectile's sprite at along x and y: its
@@ -127,7 +131,7 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 			Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
 			Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
 			HitDef: hitDef, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
-			Scl: thrower.Scl(), XScale: xscale, YScale: yscale, Scale: scale,
+			Scl: thrower.Scl(), XScale: xscale, YScale: yscale, Scale: scale, SprPriority: s.SprPriority, LayerNo: s.LayerNo,
 		})
 		// A helper's throw was counted for its root's snapshot as it ran; the
 		// player's own Context takes it now, for the helpers that run next.

@@ -26,7 +26,8 @@ var projectileKeys = map[string]bool{
 // default to -1 and projhitanim; projremovetime to -1; velmul to 1.
 // projhits and projpriority default to 1, projcancelanim to projremanim,
 // projmisstime to 0, projremove to 1.
-// projscale is the projectile's own drawing size.
+// projscale is the projectile's own drawing size; projsprpriority (3) and
+// projlayerno (the fighter's own layer) are the order it is drawn in.
 // shortcut: postype other than p1 and the bounds are not read.
 func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	// The limit is judged before anything is read or allocated, as Ikemen GO
@@ -35,12 +36,12 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if ctx.ProjectileRefused() {
 		return nil
 	}
-	s := evaluator.ProjectileSpawn{RemoveTime: -1, HitAnim: -1, VelMul: [2]float64{1, 1}, Scale: [2]float64{1, 1}, HitDef: map[string]string{}, Hits: 1, Priority: 1}
+	s := evaluator.ProjectileSpawn{RemoveTime: -1, HitAnim: -1, VelMul: [2]float64{1, 1}, Scale: [2]float64{1, 1}, HitDef: map[string]string{}, Hits: 1, Priority: 1, SprPriority: 3, LayerNo: ctx.LayerNo}
 	ints := []struct {
 		key string
 		dst *int
 	}{{"projid", &s.ID}, {"projanim", &s.Anim}, {"projhitanim", &s.HitAnim}, {"projremovetime", &s.RemoveTime},
-		{"projhits", &s.Hits}, {"projpriority", &s.Priority}, {"projmisstime", &s.MissTime}}
+		{"projhits", &s.Hits}, {"projpriority", &s.Priority}, {"projmisstime", &s.MissTime}, {"projsprpriority", &s.SprPriority}}
 	for _, p := range ints {
 		v, ok, err := evalOptional(ctrl, p.key, ctx)
 		if err != nil {
@@ -49,6 +50,13 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 		if ok {
 			*p.dst = int(v)
 		}
+	}
+	layer, hasLayer, err := evalOptional(ctrl, "projlayerno", ctx)
+	if err != nil {
+		return err
+	}
+	if hasLayer {
+		s.LayerNo = min(max(int(layer), -1), 1)
 	}
 	remAnim, hasRemAnim, err := evalOptional(ctrl, "projremanim", ctx)
 	if err != nil {

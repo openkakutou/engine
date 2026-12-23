@@ -15,7 +15,7 @@ func TestHelper_RecordsItsSpawn(t *testing.T) {
 	if _, err := ApplyController(ctrl, &ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := evaluator.HelperSpawn{ID: 1005, StateNo: 1100, PosType: "p2", Pos: [2]float64{30, -40}, Facing: -1, Name: "Fireball", KeyCtrl: [3]bool{true, false, true}}
+	want := evaluator.HelperSpawn{ID: 1005, StateNo: 1100, PosType: "p2", Pos: [2]float64{30, -40}, Facing: -1, Name: "Fireball", KeyCtrl: [3]bool{true, false, true}, RemapPal: [2]int{-1, 0}}
 	if len(ctx.NewHelpers) != 1 || !reflect.DeepEqual(ctx.NewHelpers[0], want) {
 		t.Errorf("spawns = %+v, want %+v", ctx.NewHelpers, want)
 	}
@@ -26,7 +26,7 @@ func TestHelper_Defaults(t *testing.T) {
 	if _, err := ApplyController(cns.Controller{Type: "Helper"}, &ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := evaluator.HelperSpawn{PosType: "p1", Facing: 1}
+	want := evaluator.HelperSpawn{PosType: "p1", Facing: 1, RemapPal: [2]int{-1, 0}}
 	if len(ctx.NewHelpers) != 1 || !reflect.DeepEqual(ctx.NewHelpers[0], want) {
 		t.Errorf("spawns = %+v, want %+v", ctx.NewHelpers, want)
 	}
@@ -72,7 +72,10 @@ func TestExplod_RecordsItsSpawn(t *testing.T) {
 	if _, err := ApplyController(ctrl, &ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := evaluator.ExplodSpawn{ID: 0, Anim: 5002, Common: true, PosType: "back", Pos: [2]float64{10, -20}, Vel: [2]float64{1.5, 0}, Facing: -1, VFacing: -1, BindTime: -1, RemoveTime: 30, SprPriority: 4, OnTop: true, RemoveOnGetHit: true, Scale: [2]float64{2, 1}}
+	want := evaluator.ExplodSpawn{ID: 0, Anim: 5002, Common: true, PosType: "back", Pos: [2]float64{10, -20}, Vel: [2]float64{1.5, 0}, Facing: -1, VFacing: -1, BindTime: -1, RemoveTime: 30, SprPriority: 0, OnTop: true, RemoveOnGetHit: true, Scale: [2]float64{2, 1},
+		// An F anim has its own palette (bytecode.go:6806-6812) and ontop is layer 1
+		// with sprpriority 0, whatever sprpriority said before it (bytecode.go:6911-6915).
+		OwnPal: true, PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, LayerNo: 1}
 	if len(ctx.NewExplods) != 1 || ctx.NewExplods[0] != want {
 		t.Errorf("spawns = %+v, want %+v", ctx.NewExplods, want)
 	}

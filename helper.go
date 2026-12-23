@@ -24,6 +24,14 @@ type Helper struct {
 	Serial, Parent int
 	// Frame is the helper's animation frame this tick, its hit boxes.
 	Frame air.Frame
+	// OwnPal is the helper's ownpal: with it, its Context.PalFX is its own and
+	// RemapPal (-1, 0 for none) its palette remap; without it the helper is
+	// drawn with, and its PalFX controllers leave, the PalFX of the fighter
+	// PalFXOwner names: 0 for the player, else the Serial of the helper that
+	// has it (helperInit, char.go:7221-7230).
+	OwnPal     bool
+	RemapPal   [2]int
+	PalFXOwner int
 }
 
 // helperTick is what a player's helpers did this tick, merged into the
@@ -104,6 +112,10 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 	for _, h := range rt.Helpers {
 		if !h.Context.Destroyed {
 			kept = append(kept, h)
+			continue
+		}
+		if len(h.Context.ExplodSteps) > 0 {
+			rt.departed = append(rt.departed, h)
 		}
 	}
 	rt.Helpers = kept
@@ -163,14 +175,30 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 		hrt.Context.LifeMax = spawner.LifeMax
 		hrt.Context.AILevel = rt.Context.AILevel
 		hrt.Context.IkemenChar, hrt.Context.MugenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion
+		hrt.Context.SharesPalFX = !s.OwnPal
 		rt.NextHelper++
-		rt.Helpers = append(rt.Helpers, Helper{FighterRuntime: hrt, Serial: rt.NextHelper, Parent: serial})
+		holder := rt.NextHelper
+		if !s.OwnPal {
+			holder = palFXHolder(rt, serial)
+		}
+		rt.Helpers = append(rt.Helpers, Helper{FighterRuntime: hrt, Serial: rt.NextHelper, Parent: serial,
+			OwnPal: s.OwnPal, RemapPal: s.RemapPal, PalFXOwner: holder})
 		// The new helper counts at once for NumHelper and helper(id)
 		// (char.go:6162-6177 reads sys.chars, which newHelper appended to).
 		rt.Context.Helpers = append(rt.Context.Helpers, snapshotOf(hrt.Context.FighterState, &hrt.Context))
 	}
 	spawner.NewHelpers = nil
 	return warnings
+}
+
+// palFXHolder is the serial of the fighter whose PalFX the fighter with that
+// serial is drawn with: its own with ownpal, else its maker's holder, and the
+// player's (0) at the top (getPalfx, char.go:9484-9500).
+func palFXHolder(rt *FighterRuntime, serial int) int {
+	if h := findHelper(rt.Helpers, serial); h != nil {
+		return h.PalFXOwner
+	}
+	return 0
 }
 
 func findHelper(helpers []Helper, serial int) *Helper {

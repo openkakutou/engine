@@ -10,7 +10,7 @@ import (
 // eventControllers are reported as events with their parameters, for the
 // game to draw (backlog item 052); the full Explod and helper lifecycle is
 // item 029.
-var eventControllers = [...]string{"PalFX", "RemapPal", "MakeDust", "ForceFeedback", "EnvShake", "AfterImage", "AfterImageTime",
+var eventControllers = [...]string{"RemapPal", "MakeDust", "ForceFeedback", "EnvShake", "AfterImage", "AfterImageTime",
 	"StopSnd", "EnvColor", "BGPalFX", "AllPalFX", "VictoryQuote"}
 
 func init() {
@@ -65,13 +65,20 @@ func applyGameMakeAnim(ctrl cns.Controller, ctx *evaluator.Context) error {
 	return nil
 }
 
-// applySprPriority is sprPriority.Run: value (0) is the draw priority.
+// applySprPriority is sprPriority.Run: value (0) is the draw priority, layerno
+// (0) the layer.
 func applySprPriority(c *ResolvedController, ctx *evaluator.Context) error {
 	v, _, err := c.evalParam(sprPriorityValue, ctx)
 	if err != nil {
 		return err
 	}
 	ctx.SprPriority = int(v)
+	// layerno is 0 when not written, whatever the layer was (bytecode.go:10309-10321).
+	layer, _, err := c.evalParam(sprPriorityLayerNo, ctx)
+	if err != nil {
+		return err
+	}
+	ctx.LayerNo = int(layer)
 	return nil
 }
 

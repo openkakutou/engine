@@ -433,6 +433,11 @@ type FighterRuntime struct {
 	// without one) as the tick begins, which keeps the target only while it is
 	// in a hit state.
 	targetSlot int
+	// departed are the helpers destroyed this tick that still have explods
+	// to make or change: their Explod controllers ran before DestroySelf, and
+	// Ikemen GO keeps what they made (destroySelf, char.go:7125-7138). tickExplods
+	// spends them.
+	departed   []Helper
 	targetMove byte
 	// gotHit is a hit taken in this tick's hit detection (CSF_gethit).
 	gotHit bool
@@ -1872,6 +1877,11 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	ctx.PosFreeze = false // a PosFreeze controller holds for the tick it runs
 	ctx.PosMoved = [2]bool{}
 	ctx.Events = nil // events are reported for the tick they happen in
+	// Its PalFX ages with the tick; a PalFX controller of this tick sets it afresh
+	// (PalFX.step in actionFinish, char.go:12758-12760).
+	if ctx.PalFX.Time != 0 {
+		ctx.PalFX.Age++
+	}
 	ctx.WidthEdge = [2]float64{}
 	countDownHitBy(&ctx)
 	ctx.FighterState = fighter

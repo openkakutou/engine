@@ -22,4 +22,9 @@ type HelperSpawn struct {
 	// reads them under ("size.xscale", "size.head.pos.y"); the helper's own
 	// constants, the root's for what it does not write.
 	Size map[string]float64
+	// OwnPal is ownpal: the helper has a PalFX of its own, where the others
+	// share their maker's (bytecode.go:6189-6190, char.go:7221-7230). RemapPal
+	// is remappal, {-1, 0} when not written (bytecode.go:6172).
+	OwnPal   bool
+	RemapPal [2]int
 }

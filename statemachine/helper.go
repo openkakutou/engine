@@ -18,10 +18,10 @@ func init() {
 // facing the spawner's way, or away with a negative facing.
 // pausemovetime and supermovetime let it move during a pause.
 // Its size.* parameters are kept for the helper's own constants.
-// shortcut: ownpal and the
-// Ikemen GO extensions (immortal, preserve, standby...) are not read.
+// ownpal (false) and remappal ({-1, 0}) are kept for the game to draw with.
+// shortcut: the Ikemen GO extensions (immortal, preserve, standby...) are not read.
 func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
-	s := evaluator.HelperSpawn{PosType: "p1", Facing: 1, Name: strings.Trim(strings.TrimSpace(ctrl.Parameters["name"]), `"`)}
+	s := evaluator.HelperSpawn{PosType: "p1", Facing: 1, RemapPal: [2]int{-1, 0}, Name: strings.Trim(strings.TrimSpace(ctrl.Parameters["name"]), `"`)}
 	ints := []struct {
 		key string
 		dst *int
@@ -64,6 +64,23 @@ func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 			s.Pos[i] = v.Float()
 		}
 	}
+	own, hasOwn, err := evalOptional(ctrl, "ownpal", ctx)
+	if err != nil {
+		return err
+	}
+	if hasOwn {
+		s.OwnPal = own != 0
+	}
+	remap, err := palFXList(ctrl, ctx, "remappal", 1)
+	if err != nil {
+		return err
+	}
+	if len(remap) > 0 {
+		s.RemapPal = [2]int{remap[0], 0}
+	}
+	if len(remap) > 1 {
+		s.RemapPal[1] = remap[1]
+	}
 	if err := readHelperSize(ctrl, ctx, &s); err != nil {
 		return err
 	}
@@ -75,10 +92,20 @@ func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 // at the end of the tick and, like ChangeState, ends its state's run
 // (ApplyController reports it); a player ignores it, as does a helper under
 // AssertSpecial nodestroyself.
-// shortcut: recursive, removeexplods and removetexts are not read.
-func applyDestroySelf(_ cns.Controller, ctx *evaluator.Context) error {
-	if ctx.IsHelper && !ctx.Asserted.Has("nodestroyself") {
-		ctx.Destroyed = true
+// removeexplods (false) removes the helper's explods, those it made earlier in the
+// tick included (char.go:7132-7134).
+// shortcut: recursive and removetexts are not read.
+func applyDestroySelf(ctrl cns.Controller, ctx *evaluator.Context) error {
+	if !ctx.IsHelper || ctx.Asserted.Has("nodestroyself") {
+		return nil
+	}
+	ctx.Destroyed = true
+	remove, ok, err := evalOptional(ctrl, "removeexplods", ctx)
+	if err != nil {
+		return err
+	}
+	if ok && remove != 0 {
+		ctx.QueueExplodRemoval(evaluator.ExplodRemoval{ID: -1})
 	}
 	return nil
 }

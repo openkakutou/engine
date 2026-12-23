@@ -111,8 +111,12 @@ func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	c := &rt.Context
 	c.Power = min(max(c.Power+r.PowerAdd, 0), c.PowerMax())
 	if r.Anim >= 0 && len(rt.Explods) < explodMax {
-		effect := Explod{Time: 1, Anim: r.Anim, Common: r.AnimCommon, BaseFacing: c.Facing, RelFacing: match.FacingRight, Scale: [2]float64{1, 1},
-			Moved: c.Position, Rel: [2]float64{r.Pos[0] * facingSign(c.Facing), r.Pos[1]}, RemoveTime: -2, OnTop: true, MovesInPause: true, PosType: "p1", Space: "stage"}
+		// bytecode.go:11226-11240: layer 1, its own palette, no id.
+		effect := newExplod(0)
+		effect.Anim, effect.Common, effect.BaseFacing = r.Anim, r.AnimCommon, c.Facing
+		effect.Moved, effect.Rel = c.Position, [2]float64{r.Pos[0] * facingSign(c.Facing), r.Pos[1]}
+		effect.RemoveTime, effect.OnTop, effect.MovesInPause, effect.PosType, effect.Space = -2, true, true, "p1", "stage"
+		effect.OwnPal, effect.LayerNo = true, 1
 		effect.place(evaluator.Camera{})
 		rt.Explods = append(rt.Explods, effect)
 	}
