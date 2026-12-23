@@ -545,9 +545,13 @@ func (p *parser) parseAnimElem() (node, error) {
 	if !p.oldSecondComparison() {
 		return animElemNode{elem: elem, op: "=", value: numberNode{}}, nil
 	}
-	op := "="
+	op, written := "=", false
 	if p.peekIsOp("=", "!=", "<", ">", "<=", ">=") {
-		op = p.next().text
+		op, written = p.next().text, true
+	}
+	if !written && p.nothingToCompare() {
+		// A comma and nothing to compare with: 0 (compiler.go:1115-1134).
+		return animElemNode{elem: elem, op: "=", value: numberNode{}}, nil
 	}
 	if (op == "=" || op == "!=") && (p.peekIsOp("[") || p.peek().kind == tokLParen) {
 		return p.parseAnimElemInterval(elem, op == "!=")
@@ -557,6 +561,16 @@ func (p *parser) parseAnimElem() (node, error) {
 		return nil, err
 	}
 	return animElemNode{elem: elem, op: op, value: value}, nil
+}
+
+// nothingToCompare reports whether the old-style comparison ends at its comma:
+// the expression, its parenthesis, its argument or its operand is over.
+func (p *parser) nothingToCompare() bool {
+	switch p.peek().kind {
+	case tokEOF, tokRParen, tokComma:
+		return true
+	}
+	return p.peekIsOp("&&", "||", "^^")
 }
 
 // oldTimeTrigger recognizes TimeMod and the ProjHit<id>, ProjGuarded<id>

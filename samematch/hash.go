@@ -60,7 +60,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.TeamTickResult{}), field: "State", reason: "the team match's own State, already read"},
 	{typ: reflect.TypeOf(engine.RoundRunner{}), field: "EndsMatch", reason: "a function the caller sets, not state"},
 	{typ: reflect.TypeOf(engine.RoundRunner{}), field: "starts", reason: "the fighters' round-start states the caller gave, kept to send them back when the intros are skipped, never written during a match"},
-	{typ: commandProgressType, field: "extra", reason: "the ticks a command completed in a WinMUGEN fighter's hit pause stays recognized beyond its buffer time, decided on the tick it completes; what it changes, the commands the fighter reads (Context.ActiveCommands), is read"},
+	{typ: commandProgressType, field: "bufferLeft", reason: "the ticks a command completed stays recognized, counted down each tick but those of the hit pause; what it changes, the commands the fighter reads (Context.ActiveCommands), is read"},
 	{typ: reflect.TypeOf(round.Clock{}), field: "shutter", reason: "the intro skip's shutter, started by a button during the intros; what it changes, the clock and the fighters' states, is read"},
 	{typ: reflect.TypeOf(round.Clock{}), field: "skipCall", reason: "the intro skip's signal, set and used within one tick; what it changes is read"},
 	{typ: reflect.TypeOf(engine.TeamRunner{}), field: "starts", reason: "the members' round-start states the caller gave, kept to send them back as the intros end or are skipped, never written during a match"},

@@ -654,6 +654,101 @@ func TestStepWith_ACommandCompletedWithExtraTimeStaysActiveOneTickLonger(t *test
 	}
 }
 
+// A command completed during the hit pause keeps its whole buffer until the
+// pause is over: CommandList.Step does not take a tick off the buffer while the
+// player is frozen (input.go:2557-2559, hpbuf at char.go:13981), and adds the
+// extra time to the buffer it sets (input.go:2707). The recorded match of Kira:
+// "z" pressed on the second to last tick of a 6-tick pause is still recognized
+// on the tick the pause ends, where "holdfwd" (a held key, buffer 1) too.
+func TestStepWith_AFrozenTickDoesNotUseUpTheBufferOfACommand(t *testing.T) {
+	cmds := cmd.CommandFile{
+		Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1},
+		Commands: []cmd.Command{{Name: "z", Input: "z", Time: 1}},
+	}
+	frozen := Rules{ExtraBuffer: 2, FreezeBuffer: true}
+	free := Rules{}
+	steps := []struct {
+		in    TickInput
+		rules Rules
+		want  bool
+	}{
+		{btn("z"), frozen, true},
+		{TickInput{}, frozen, true},
+		{TickInput{}, frozen, true},
+		{TickInput{}, free, true},  // buffer 3 -> 2
+		{TickInput{}, free, true},  // 2 -> 1
+		{TickInput{}, free, false}, // 1 -> 0
+	}
+	var s State
+	for tick, st := range steps {
+		var active map[string]bool
+		s, active = StepWith(s, tick, match.FacingRight, st.in, cmds, st.rules)
+		if active["z"] != st.want {
+			t.Errorf("tick %d: z active = %v, want %v", tick, active["z"], st.want)
+		}
+	}
+}
+
+// A command with no time of its own, in a file with no [Defaults] time, is
+// recognized within 15 ticks, the default of Ikemen GO's command list
+// (input.go:2731, compiler.go:8728-8734): the recorded match of Aino has
+// "~D, DB, B, c" with neither, which Ikemen GO recognizes.
+func TestStepWith_ACommandWithNoTimeAtAllIsRecognizedWithinFifteenTicks(t *testing.T) {
+	cmds := cmd.CommandFile{Commands: []cmd.Command{{Name: "ab", Input: "a, b"}}}
+	var s State
+	s, _ = StepWith(s, 0, match.FacingRight, btn("a"), cmds, Rules{})
+	for tick := 1; tick < 8; tick++ {
+		s, _ = StepWith(s, tick, match.FacingRight, TickInput{}, cmds, Rules{})
+	}
+	_, active := StepWith(s, 8, match.FacingRight, btn("b"), cmds, Rules{})
+	if !active["ab"] {
+		t.Errorf("a then b 8 ticks later: ab not recognized, want it within the 15 ticks")
+	}
+	s = State{}
+	s, _ = StepWith(s, 0, match.FacingRight, btn("a"), cmds, Rules{})
+	for tick := 1; tick < 16; tick++ {
+		s, _ = StepWith(s, tick, match.FacingRight, TickInput{}, cmds, Rules{})
+	}
+	_, active = StepWith(s, 16, match.FacingRight, btn("b"), cmds, Rules{})
+	if active["ab"] {
+		t.Errorf("a then b 16 ticks later: ab recognized, want the window of 15 to be over")
+	}
+}
+
+// A "+" part that writes two keys without a "+" ("/$BD") is an error that a
+// character without an ikemenversion ignores, and only its first key is read
+// (input.go:2154-2178, 2266-2342, compiler.go:8752-8757): the recorded match of
+// Aino has "holdbd" and "holdbu" (/$BD, /$BU) active while back alone is held.
+func TestStepWith_APartWithTwoKeysReadsItsFirstKey(t *testing.T) {
+	cases := []struct {
+		name    string
+		command string
+		in      TickInput
+	}{
+		{"back-down read as back", "/$BD", TickInput{Left: true}},
+		{"back-up read as back", "/$BU", TickInput{Left: true}},
+		{"two buttons read as the first", "xy", btn("x")},
+		{"down-back is still one diagonal", "/DB", TickInput{Left: true, Down: true}},
+	}
+	for _, c := range cases {
+		cmds := cmd.CommandFile{
+			Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1},
+			Commands: []cmd.Command{{Name: "c", Input: c.command, Time: 1}},
+		}
+		_, active := StepWith(State{}, 0, match.FacingRight, c.in, cmds, Rules{})
+		if !active["c"] {
+			t.Errorf("%s: %q not active", c.name, c.command)
+		}
+	}
+	cmds := cmd.CommandFile{
+		Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1},
+		Commands: []cmd.Command{{Name: "c", Input: "/DB", Time: 1}},
+	}
+	if _, active := StepWith(State{}, 0, match.FacingRight, TickInput{Left: true}, cmds, Rules{}); active["c"] {
+		t.Errorf("/DB active with back alone: the diagonal must still need both keys")
+	}
+}
+
 // A command made only of held keys is buffered for one tick, whatever the
 // file's buffer time, for a character without an ikemenversion: the recorded
 // match of C18 (buffer.time 3 in its [Defaults]) has "holdback" and the hold

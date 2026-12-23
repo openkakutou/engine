@@ -81,3 +81,23 @@ func TestTick_ASuperPauseRaisesTheDefenceOfAnOpponentBeingHit(t *testing.T) {
 		t.Errorf("defence of an opponent not being hit = %v, want 1", got)
 	}
 }
+
+// char.go:12664-12681: a fighter whose move type is not H has its fall count
+// and fall flag cleared and its down recover time put back to the character's
+// data.liedown.time. Kung Fu Man getting up (5120, move type I, still of
+// state type L) therefore reads 60 again, and a key pressed in it still draws
+// the fast recovery's random number, which Aino 2's recorded match shows.
+func TestStepFall_AFighterOutOfAHitStateGetsItsLieDownTimeBack(t *testing.T) {
+	ctx := evaluator.Context{Consts: evaluator.DefaultConstantsAt(320, 240)}
+	ctx.MoveType, ctx.StateNo = 'I', 5120
+	ctx.GetHit.DownRecoverTime = 0
+	stepFall(&ctx)
+	if got := ctx.GetHit.DownRecoverTime; got != 60 {
+		t.Errorf("down recover time out of a hit state = %d, want data.liedown.time 60", got)
+	}
+	ctx.MoveType, ctx.GetHit.DownRecoverTime = 'H', 7
+	stepFall(&ctx)
+	if got := ctx.GetHit.DownRecoverTime; got != 7 {
+		t.Errorf("down recover time in a hit state = %d, want it kept at 7", got)
+	}
+}

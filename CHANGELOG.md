@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.94.0] - 2026-12-23
+
+### Changed
+- A command whose file gives it no time can be made over 15 ticks, as in Ikemen GO, instead of one: some special moves were almost impossible.
+
+### Fixed
+- A character that speeds its animations up (`ChangeAnim` with `elem`) no longer misses what it does on a given element of them: hits, sounds, effects, projectiles. 247 of 470 characters of the real collection do this; Ranko threw none of her projectiles.
+- A move asked for during the freeze of a hit comes out when the freeze ends.
+- The random numbers go on where they were after a SuperPause, and a fighter that gets up can still shorten it.
+- Speeds are rounded as Ikemen GO rounds them (32 bits).
+- A part of a command that writes several keys without a `+` is read as its first key.
+- A comma with nothing after it in an old `AnimElem = 3,` is accepted: it stopped the match of Zangief (CVS2).
+
 ## [2.93.0] - 2026-12-22
 
 ### Added
@@ -929,7 +942,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.93.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.94.0...HEAD
+[2.94.0]: https://github.com/openkakutou/engine/compare/v2.93.0...v2.94.0
 [2.93.0]: https://github.com/openkakutou/engine/compare/v2.92.0...v2.93.0
 [2.92.0]: https://github.com/openkakutou/engine/compare/v2.91.0...v2.92.0
 [2.91.0]: https://github.com/openkakutou/engine/compare/v2.90.0...v2.91.0

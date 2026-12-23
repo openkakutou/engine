@@ -216,3 +216,28 @@ func evalAnimElem(n animElemNode, ctx *Context) (Value, error) {
 	v, _, err := evalComparisonOrLogical(n.op, intValue(float64(t)), right)
 	return v, err
 }
+
+// SetAnimElem moves the animation the fighter shows, just restarted, to
+// element elem (1-based), elemTime ticks into it, as Ikemen GO's setAnimElem
+// (char.go) does the moment a ChangeAnim with "elem" or "elemtime" runs: an
+// element below 1 or past the last becomes the first with time 0, and a time
+// that is negative or not shorter than the element's own becomes 0. An
+// animation the character does not have is left at its start. A frame held
+// for ever adds nothing to the start of a later element.
+func (c *Context) SetAnimElem(elem, elemTime int) {
+	frames := c.ShownAnims()[c.Anim].Frames
+	if len(frames) == 0 {
+		return
+	}
+	if elem < 1 || elem > len(frames) {
+		elem, elemTime = 1, 0
+	}
+	if frame := frames[elem-1]; elemTime < 0 || (frame.Time > 0 && elemTime >= frame.Time) {
+		elemTime = 0
+	}
+	start := 0
+	for _, frame := range frames[:elem-1] {
+		start += max(frame.Time, 0)
+	}
+	c.AnimElapsed = start + elemTime
+}

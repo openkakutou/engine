@@ -203,7 +203,7 @@ func TestTick_LandedHit_FreezesTheAttackerForTheKfmPauseTime_HoldingTimeAnimTime
 	}
 	// The velocity 3 left the stand friction once (0.85, char.go:10121-10127)
 	// before the freeze.
-	if want := attackerX + 3*float64(float32(0.85)); s.state.Fighter(match.SideP1).Position.X != want {
+	if want := attackerX + float64(float32(3)*float32(0.85)); s.state.Fighter(match.SideP1).Position.X != want {
 		t.Errorf("tick 10: attacker X = %v, want %v (physics runs again)", s.state.Fighter(match.SideP1).Position.X, want)
 	}
 	if got := s.ctx(match.SideP2).Vars[1]; got != defenderCounter+9 {
@@ -556,8 +556,10 @@ func TestTick_AHitDefThatFiresWithoutLanding_FreezesNobodyAndChangesNoState(t *t
 	if got := s.runtimes[match.SideP1].HitPause; got != 0 {
 		t.Errorf("attacker HitPause = %d, want 0 (nothing landed)", got)
 	}
-	if got := s.ctx(match.SideP2).GetHit; got != (evaluator.GetHit{}) {
-		t.Errorf("defender GetHit = %+v, want the zero value", got)
+	// Nothing is recorded but the idle reset of the down recover time to the
+	// character's data.liedown.time, 60 (char.go:12681).
+	if got := s.ctx(match.SideP2).GetHit; got != (evaluator.GetHit{DownRecoverTime: 60}) {
+		t.Errorf("defender GetHit = %+v, want only the down recover time 60", got)
 	}
 	if a, d := s.ctx(match.SideP1).StateNo, s.ctx(match.SideP2).StateNo; a != 200 || d != 0 {
 		t.Errorf("StateNo attacker/defender = %d/%d, want 200/0 (unchanged)", a, d)
@@ -594,9 +596,9 @@ func TestTick_InputKeepsBeingReadWhileFrozen_AndTheComboSurvivesTheFreeze(t *tes
 	}
 	s.in[match.SideP1] = input.TickInput{}
 	s.step() // tick 3: frozen, released
-	s.step() // tick 4: frozen, the 1-tick buffer has lapsed
-	if s.ctx(match.SideP1).ActiveCommands["atk"] {
-		t.Errorf("tick 4 (frozen): command atk still active after the button was released")
+	s.step() // tick 4: frozen, the buffer is not used up in the pause (input.go:2557-2559)
+	if !s.ctx(match.SideP1).ActiveCommands["atk"] {
+		t.Errorf("tick 4 (frozen): command atk lapsed in the pause, want it kept until the pause is over")
 	}
 	if got := s.runtimes[match.SideP1].Combo.Count; got != 1 {
 		t.Errorf("combo count after frozen ticks = %d, want 1 (freeze must not reset it)", got)

@@ -220,6 +220,7 @@ func parseStep(tok string) step {
 		if body == "" {
 			continue
 		}
+		body = firstKey(body)
 		s.greater = s.greater || pre.greater
 		// A "/" in any part holds the whole step, as Ikemen GO propagates it
 		// (input.go:2480-2503).
@@ -238,6 +239,27 @@ func parseStep(tok string) step {
 		s.buttons = append(s.buttons, stepButton{name: strings.ToLower(body), tilde: pre.tilde, charge: pre.charge})
 	}
 	return s
+}
+
+// firstKey is the one key a "+" part is read as: a part that writes several
+// keys without a "+" ("BD", "xy") is an error that a character without an
+// ikemenversion ignores, and only the first key is parsed (input.go:2154-2178,
+// 2266-2342, compiler.go:8752-8757). A direction with its second letter
+// ("DB") is one key. shortcut: a part that does not start with a key the
+// engine reads is kept whole.
+func firstKey(body string) string {
+	if _, ok := directionCodes[body]; ok {
+		return body
+	}
+	if len(body) > 1 {
+		if _, ok := directionCodes[body[:2]]; ok {
+			return body[:2]
+		}
+	}
+	if strings.IndexByte("UDBF"+buttonLetters, body[0]) < 0 {
+		return body
+	}
+	return body[:1]
 }
 
 // expandRepeats rewrites each direction step identical to the one before it

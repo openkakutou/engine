@@ -47,3 +47,31 @@ func TestTick_SuperPauseFreezesTheOthers(t *testing.T) {
 		t.Error("the opponent never moved again after the pause")
 	}
 }
+
+// A fighter the pause leaves moving draws from the match's seed, and the
+// frozen one that acts after it must not put its own old seed back: Ikemen GO
+// has one generator (common.go Random), so the draws of C18's Super (state
+// 3000, two Random per tick) stay in the sequence the lying Kung Fu Man's
+// fast recovery later draws from. 16807 is the generator's multiplier: from a
+// seed of 1 the successive draws leave 16807, 16807^2 mod 2147483647 = 282475249,
+// 1622650073.
+func TestTick_AFighterThePauseLeavesMoving_KeepsItsDrawsInTheSeedWhenTheFrozenOneActsAfterIt(t *testing.T) {
+	random := cns.Controller{Type: "VarSet", Triggers: []string{"1"}, Parameters: map[string]string{"v": "5", "value": "Random"}}
+	pauser := counterProgram(ctrlWith("SuperPause", "Time = 0", map[string]string{"time": "10", "movetime": "3"}), random)
+	state, progs, rts := projMatch(t, pauser, 900)
+	progs[1] = counterProgram()
+	rt2, err := progs[1].NewRuntime(state.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt2
+	state.RandSeed = 1
+	_, all := runProj(t, state, progs, rts, 3)
+	// Tick 1 draws once, the SuperPause starts on tick 2 and its mover draws
+	// again on ticks 2 and 3 while the opponent stands frozen.
+	for i, want := range []int32{16807, 282475249, 1622650073} {
+		if got := all[i].State.RandSeed; got != want {
+			t.Errorf("seed after tick %d = %d, want %d", i+1, got, want)
+		}
+	}
+}

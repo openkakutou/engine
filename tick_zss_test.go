@@ -69,7 +69,7 @@ func TestTick_ZssCurrentState_RunsItsBlock(t *testing.T) {
 	}
 	// velSet 3, the move, then physics S's stand friction 0.85
 	// (char.go:10121-10127).
-	if got, want := result.State.Fighters[match.SideP1].Velocity.X, 3*float64(float32(0.85)); got != want {
+	if got, want := result.State.Fighters[match.SideP1].Velocity.X, float64(float32(3)*float32(0.85)); got != want {
 		t.Errorf("Velocity.X = %v, want %v", got, want)
 	}
 	if rt.Context.Time != 1 {

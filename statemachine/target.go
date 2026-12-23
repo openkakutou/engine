@@ -18,11 +18,7 @@ func init() {
 // opponent in a custom state (bytecode.go changeAnim2): it shows its
 // opponent's animation.
 func applyChangeAnim2(ctrl cns.Controller, ctx *evaluator.Context) error {
-	if err := applyChangeAnim(ctrl, ctx); err != nil {
-		return err
-	}
-	ctx.AnimFromOpponent = ctx.InOpponentStates
-	return nil
+	return changeAnim(ctrl, ctx, ctx.InOpponentStates)
 }
 
 // Binding points of BindToTarget (Ikemen GO HMF).

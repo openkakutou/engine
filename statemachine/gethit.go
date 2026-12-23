@@ -5,6 +5,7 @@ import (
 
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 )
 
 // The get-hit and fall controllers common1's hit, fall, lie-down and get-up
@@ -93,10 +94,10 @@ func applyHitVelSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return err
 	}
 	if hasX && x != 0 {
-		ctx.Velocity.X = ctx.GetHit.Xvel
+		ctx.Velocity.X = match.Float32(ctx.GetHit.Xvel)
 	}
 	if hasY && y != 0 {
-		ctx.Velocity.Y = worldY(ctx.GetHit.Yvel)
+		ctx.Velocity.Y = match.Float32(worldY(ctx.GetHit.Yvel))
 	}
 	return nil
 }
@@ -137,9 +138,9 @@ func applyHitFallVel(_ cns.Controller, ctx *evaluator.Context) error {
 		return nil
 	}
 	if ctx.GetHit.HasFallXvel {
-		ctx.Velocity.X = worldX(ctx.GetHit.FallXvel, ctx.Facing)
+		ctx.Velocity.X = match.Float32(worldX(ctx.GetHit.FallXvel, ctx.Facing))
 	}
-	ctx.Velocity.Y = worldY(ctx.GetHit.FallYvel)
+	ctx.Velocity.Y = match.Float32(worldY(ctx.GetHit.FallYvel))
 	return nil
 }
 

@@ -28,6 +28,8 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 	if pausedFor(state, runtime.SuperMoveTime, runtime.PauseMoveTime) {
 		runtime.Context.FighterState = fighter
 		runtime.Context.Events = nil
+		// A frozen fighter draws nothing, and hands on the match's seed as it is.
+		runtime.Context.RandSeed = seed
 		// The guard flag is computed again from the keys, a guard state
 		// forcing it only while the fighter acts (char.go:12535-12543,
 		// 12895-12897).

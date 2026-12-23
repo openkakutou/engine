@@ -59,13 +59,6 @@ type Context struct {
 	// AnimElapsed is the number of simulation ticks elapsed since Anim
 	// started playing.
 	AnimElapsed int
-	// AnimElem and AnimElemTime are a ChangeAnim controller's pending request
-	// to start the new animation at element AnimElem (1-based, 0 meaning no
-	// request) AnimElemTime ticks into it. The statemachine cannot resolve it
-	// -- it has no animation data -- so the root package's Tick converts it
-	// into AnimElapsed and clears it the same tick. Not persistent fighter
-	// state.
-	AnimElem, AnimElemTime int
 	// Anims is the character's own animations by number, read by
 	// SelfAnimExist, and by AnimElem, AnimElemTime, AnimElemNo and AnimExist
 	// unless AnimFromOpponent (ShownAnims). Like Consts it is set once per

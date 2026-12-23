@@ -383,10 +383,25 @@ func TestCorpus_RegressionGuardAndChangeReport(t *testing.T) {
 	logTop("most frequent strings that no longer match on a script", func(ch *change) bool { return len(ch.lost) > 0 })
 
 	for _, in := range inputs {
-		if plainDistinct(in) {
+		if plainDistinct(in) && !writesSeveralKeys(in) {
 			t.Errorf("%q has no \"~\", \">\" or repeated step yet its match result changed: %+v", in, changes[in])
 		}
 	}
+}
+
+// writesSeveralKeys reports a command string with a "+" part of several keys
+// ("/$BD", "D DF"), of which only the first is read (firstKey): what it matched
+// before is not what the old matcher, which read the whole part as one name, did.
+func writesSeveralKeys(in string) bool {
+	for _, tok := range strings.Split(in, ",") {
+		for _, part := range strings.Split(tok, "+") {
+			_, body := parsePrefix(strings.TrimSpace(part))
+			if body != "" && firstKey(body) != body {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // plainDistinct reports a command string with no "~", ">", charge, nor any

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
@@ -94,6 +95,23 @@ func TestApplyController_VelAdd_FacingLeft_AddsForwardXAndFlipsY(t *testing.T) {
 	wantVel(t, ctx.Velocity, match.Velocity{X: 1, Y: 3})
 }
 
+// Every velocity is a float32 in Ikemen GO and each operation on it rounds its
+// result to one (char.go vel [3]float32; bytecode.go velSet.Run, velAdd.Run).
+// The float32 chain -1.6, +0.4 four times is -1.6, -1.2, -0.8000001, -0.40000007,
+// -5.9604645e-08 (computed on float32 values), where the same sums on float64
+// reach exactly 0: C18's Kung Fu Man bounce (state 5101) leaves for 5110 one tick
+// later in Ikemen GO because `Vel Y > 0` is still false at -5.96e-08.
+func TestApplyController_VelAdd_RoundsEachSumToAFloat32(t *testing.T) {
+	ctx := apply(t, controller("VelSet", "y", "-1.6"), fighterCtx(match.FacingRight, match.Position{}, match.Velocity{}))
+	for i := 0; i < 4; i++ {
+		ctx = apply(t, controller("VelAdd", "y", "0.4"), ctx)
+	}
+	// Y is up-positive here: Ikemen GO's -5.9604645e-08 is 5.9604645e-08.
+	if got, want := ctx.Velocity.Y, 5.9604644775390625e-08; got != want {
+		t.Errorf("vel y after VelSet -1.6 and four VelAdd 0.4 = %v, want %v", got, want)
+	}
+}
+
 func TestApplyController_VelAdd_FacingRight_AddsToCurrentVelocity(t *testing.T) {
 	ctx := apply(t, controller("VelAdd", "x", "1.5"), fighterCtx(match.FacingRight, match.Position{}, match.Velocity{X: 2, Y: 1}))
 	wantVel(t, ctx.Velocity, match.Velocity{X: 3.5, Y: 1})
@@ -162,13 +180,10 @@ func TestApplyController_Turn_FlipsFacingBothWays_KeepingWorldVelocity(t *testin
 }
 
 func TestApplyController_ChangeAnim_SetsAnimAndRestartsAnimTime(t *testing.T) {
-	ctx := evaluator.Context{Anim: 0, AnimElapsed: 7, AnimElem: 2}
+	ctx := evaluator.Context{Anim: 0, AnimElapsed: 7}
 	ctx = apply(t, controller("ChangeAnim", "value", "200"), ctx)
 	if ctx.Anim != 200 || ctx.AnimElapsed != 0 {
 		t.Errorf("Anim, AnimTime = %d, %d, want 200, 0", ctx.Anim, ctx.AnimElapsed)
-	}
-	if ctx.AnimElem != 0 {
-		t.Errorf("AnimElem = %d, want 0 (a stale element request must not survive a plain ChangeAnim)", ctx.AnimElem)
 	}
 }
 
@@ -183,18 +198,31 @@ func TestApplyController_ChangeAnim_NegativeAnimBecomesZero_ButMinusTwoIsKept(t 
 	}
 }
 
-func TestApplyController_ChangeAnim_ElemAndElemTime_AreRecordedAsARequest(t *testing.T) {
-	ctx := apply(t, controller("ChangeAnim", "value", "200", "elem", "3", "elemtime", "1"), evaluator.Context{})
-	if ctx.AnimElem != 3 || ctx.AnimElemTime != 1 {
-		t.Errorf("AnimElem, AnimElemTime = %d, %d, want 3, 1", ctx.AnimElem, ctx.AnimElemTime)
+// threeElements is animation 200, its elements starting at 0, 4 and 9.
+var threeElements = map[int]air.Animation{200: {Number: 200, Frames: []air.Frame{{Time: 4}, {Time: 5}, {Time: 6}}}}
+
+func TestApplyController_ChangeAnim_ElemAndElemTime_MoveTheAnimationAtOnce(t *testing.T) {
+	ctx := apply(t, controller("ChangeAnim", "value", "200", "elem", "3", "elemtime", "1"), evaluator.Context{Anims: threeElements})
+	if ctx.AnimElapsed != 10 {
+		t.Errorf("AnimElapsed = %d, want 10 (element 3 starts at 9)", ctx.AnimElapsed)
+	}
+}
+
+// ChangeAnim2 looks the element up in the animations of the state's owner.
+func TestApplyController_ChangeAnim2_ElemIsLookedUpInTheOpponentsAnimation(t *testing.T) {
+	own := map[int]air.Animation{200: {Number: 200, Frames: []air.Frame{{Time: 1}, {Time: 1}, {Time: 1}}}}
+	ctx := evaluator.Context{Anims: own, OpponentAnims: threeElements, InOpponentStates: true}
+	ctx = apply(t, controller("ChangeAnim2", "value", "200", "elem", "3"), ctx)
+	if ctx.AnimElapsed != 9 {
+		t.Errorf("AnimElapsed = %d, want 9, the opponent's element 3", ctx.AnimElapsed)
 	}
 }
 
 func TestApplyController_ChangeAnim_ElemTimeWithoutElem_FallsBackToFirstElementAtTimeZero(t *testing.T) {
 	// Ikemen char.go setAnimElem: an elem below 1 becomes 1 and drops elemtime.
-	ctx := apply(t, controller("ChangeAnim", "value", "200", "elemtime", "2"), evaluator.Context{})
-	if ctx.AnimElem != 1 || ctx.AnimElemTime != 0 {
-		t.Errorf("AnimElem, AnimElemTime = %d, %d, want 1, 0", ctx.AnimElem, ctx.AnimElemTime)
+	ctx := apply(t, controller("ChangeAnim", "value", "200", "elemtime", "2"), evaluator.Context{Anims: threeElements})
+	if ctx.AnimElapsed != 0 {
+		t.Errorf("AnimElapsed = %d, want 0", ctx.AnimElapsed)
 	}
 }
 

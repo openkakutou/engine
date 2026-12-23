@@ -11,7 +11,7 @@ The same random inputs are played in the real program and in the engine and comp
 - seed 33, frame 863: two attacking fighters at distance 32, which Ikemen GO pushes 7.5 apart each;
 - Sagat (CVS2) against Kung Fu Man, frame 632: Kung Fu Man guards a projectile in Ikemen GO, the engine's does not reach him (1.6 units);
 - not seen in a recording: an attacking helper acts before an idle player in Ikemen GO, after every player here.
-- other characters against Kung Fu Man, first difference after decision 049 (about 1,310 frames each): Akane 831, C18 803, Aino 629, Aino 2 628 (the draws of random numbers have drifted: the `random` of Explod, ModifyExplod and GameMakeAnim is not read), Kira 602, Dark Phoenix 335; recordings in ~/.cache/kakutou-fidelity/engine-seeds/p117-full, scripts in p117;
+- other characters against Kung Fu Man, first difference after decision 051 (about 1,310 frames each; Aino is identical end to end): Aino 2 1078, Kira 948, C18 903, Akane 831 (from tick 780: a helper kept here that Ikemen GO has removed), Dark Phoenix 335 (a hit one tick late); recordings in ~/.cache/kakutou-fidelity/engine-seeds/p117-full, scripts in p117;
 - in a team match whose intros are skipped, Ikemen GO waits for another button before the round call (its fight starts at tick 211, the engine's at 180 in the recorded match).
 Kung Fu Man in ZSS has not been played this way.
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).

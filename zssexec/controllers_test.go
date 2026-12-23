@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -54,11 +55,11 @@ func TestStep_ParameterNamesAreCaseInsensitive(t *testing.T) {
 	}
 }
 
-func TestStep_ChangeAnimWithElem_RecordsTheRequest(t *testing.T) {
-	result := stepBody(t, evaluator.Context{Anim: 1, AnimElapsed: 9}, "ChangeAnim{value: 200; elem: 2; elemtime: 1}")
+func TestStep_ChangeAnimWithElem_MovesTheAnimation(t *testing.T) {
+	result := stepBody(t, evaluator.Context{Anim: 1, AnimElapsed: 9, Anims: map[int]air.Animation{200: {Number: 200, Frames: []air.Frame{{Time: 4}, {Time: 5}}}}}, "ChangeAnim{value: 200; elem: 2; elemtime: 1}")
 	c := result.Context
-	if c.Anim != 200 || c.AnimElapsed != 0 || c.AnimElem != 2 || c.AnimElemTime != 1 {
-		t.Errorf("Anim, AnimTime, AnimElem, AnimElemTime = %d, %d, %d, %d, want 200, 0, 2, 1", c.Anim, c.AnimElapsed, c.AnimElem, c.AnimElemTime)
+	if c.Anim != 200 || c.AnimElapsed != 5 {
+		t.Errorf("Anim, AnimElapsed = %d, %d, want 200, 5", c.Anim, c.AnimElapsed)
 	}
 }
 
@@ -154,10 +155,10 @@ func TestStep_LifeAddHealingPastMax_ClampsAtMax(t *testing.T) {
 }
 
 func TestStep_MixedCaseMultiLetterKey_IsRecognized(t *testing.T) {
-	result := stepBody(t, evaluator.Context{}, "ChangeAnim{Value: 200; Elem: 2; ElemTime: 1}")
+	result := stepBody(t, evaluator.Context{Anims: map[int]air.Animation{200: {Number: 200, Frames: []air.Frame{{Time: 4}, {Time: 5}}}}}, "ChangeAnim{Value: 200; Elem: 2; ElemTime: 1}")
 	c := result.Context
-	if c.Anim != 200 || c.AnimElem != 2 || c.AnimElemTime != 1 {
-		t.Errorf("Anim, AnimElem, AnimElemTime = %d, %d, %d, want 200, 2, 1", c.Anim, c.AnimElem, c.AnimElemTime)
+	if c.Anim != 200 || c.AnimElapsed != 5 {
+		t.Errorf("Anim, AnimElapsed = %d, %d, want 200, 5", c.Anim, c.AnimElapsed)
 	}
 }
 

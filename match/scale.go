@@ -29,3 +29,9 @@ func Rescale(v, from, to float64) float64 {
 	}
 	return float64(float32(v) * (float32(from) / float32(to)))
 }
+
+// Float32 is x rounded to a float32, what Ikemen GO's float32 velocities hold
+// after each operation on them.
+func Float32(x float64) float64 {
+	return float64(float32(x))
+}

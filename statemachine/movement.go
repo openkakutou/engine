@@ -132,10 +132,10 @@ func applyVelSet(c *ResolvedController, ctx *evaluator.Context) error {
 		return err
 	}
 	if a.hasX {
-		ctx.Velocity.X = worldX(a.x, ctx.Facing)
+		ctx.Velocity.X = match.Float32(worldX(a.x, ctx.Facing))
 	}
 	if a.hasY {
-		ctx.Velocity.Y = worldY(a.y)
+		ctx.Velocity.Y = match.Float32(worldY(a.y))
 	}
 	return nil
 }
@@ -148,10 +148,10 @@ func applyVelAdd(c *ResolvedController, ctx *evaluator.Context) error {
 		return err
 	}
 	if a.hasX {
-		ctx.Velocity.X += worldX(a.x, ctx.Facing)
+		ctx.Velocity.X = match.Float32(ctx.Velocity.X + worldX(a.x, ctx.Facing))
 	}
 	if a.hasY {
-		ctx.Velocity.Y -= a.y
+		ctx.Velocity.Y = match.Float32(ctx.Velocity.Y - a.y)
 	}
 	return nil
 }
@@ -165,10 +165,10 @@ func applyVelMul(c *ResolvedController, ctx *evaluator.Context) error {
 		return err
 	}
 	if a.hasX {
-		ctx.Velocity.X = noNegativeZero(ctx.Velocity.X * a.x)
+		ctx.Velocity.X = noNegativeZero(match.Float32(ctx.Velocity.X * a.x))
 	}
 	if a.hasY {
-		ctx.Velocity.Y = noNegativeZero(ctx.Velocity.Y * a.y)
+		ctx.Velocity.Y = noNegativeZero(match.Float32(ctx.Velocity.Y * a.y))
 	}
 	return nil
 }
@@ -212,13 +212,18 @@ func applyPosAdd(c *ResolvedController, ctx *evaluator.Context) error {
 	return nil
 }
 
-// applyChangeAnim switches to animation "value" and restarts it. Ikemen GO
-// bytecode.go changeAnim.Run calls char.go changeAnim (a negative number
-// other than -2 becomes 0) and then, when "elem" or "elemtime" was given,
-// setAnimElem, whose invalid element (below 1) becomes 1 with time 0. The
-// element is only recorded here as a request on the Context: resolving it
-// needs the animation's frames, which the root package's Tick has.
+// applyChangeAnim switches to animation "value" of the fighter's own and
+// restarts it (see changeAnim).
 func applyChangeAnim(ctrl cns.Controller, ctx *evaluator.Context) error {
+	return changeAnim(ctrl, ctx, false)
+}
+
+// changeAnim switches to animation "value", the opponent's with fromOpponent,
+// and restarts it. Ikemen GO bytecode.go changeAnim.Run calls char.go
+// changeAnim (a negative number other than -2 becomes 0) and then, when "elem"
+// or "elemtime" was given, setAnimElem: the triggers read after it in the tick
+// see the element it moved to.
+func changeAnim(ctrl cns.Controller, ctx *evaluator.Context, fromOpponent bool) error {
 	value, err := evalRequired(ctrl, "value", ctx)
 	if err != nil {
 		return err
@@ -237,14 +242,10 @@ func applyChangeAnim(ctrl cns.Controller, ctx *evaluator.Context) error {
 		anim = 0
 	}
 	ctx.Anim = anim
-	ctx.AnimFromOpponent = false // its own animation (ChangeAnim2 sets it back)
+	ctx.AnimFromOpponent = fromOpponent
 	ctx.AnimElapsed = 0
-	ctx.AnimElem, ctx.AnimElemTime = 0, 0
 	if hasElem || hasElemTime {
-		ctx.AnimElem, ctx.AnimElemTime = int(elem), int(elemTime)
-		if ctx.AnimElem < 1 {
-			ctx.AnimElem, ctx.AnimElemTime = 1, 0
-		}
+		ctx.SetAnimElem(int(elem), int(elemTime))
 	}
 	return nil
 }
@@ -401,7 +402,7 @@ func MaxHealth(ctx *evaluator.Context) int {
 // Ikemen GO bytecode.go gravity.Run calls char.go gravity: vel[1] += yaccel
 // (Y down there, so the engine subtracts, as physics.Step does).
 func applyGravity(_ *ResolvedController, ctx *evaluator.Context) error {
-	ctx.Velocity.Y -= ctx.YAccel
+	ctx.Velocity.Y = match.Float32(ctx.Velocity.Y - ctx.YAccel)
 	return nil
 }
 

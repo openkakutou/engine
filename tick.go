@@ -1907,7 +1907,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		autoTurn(&ctx)
 	}
 	fighter.Facing = ctx.Facing
-	newInputState, active := input.StepWith(runtime.Input, tick, fighter.Facing, in, prog.Commands, input.Rules{ExtraBuffer: commandExtraTime(runtime.HitPause, &ctx), Legacy: !ctx.IkemenChar})
+	newInputState, active := input.StepWith(runtime.Input, tick, fighter.Facing, in, prog.Commands, input.Rules{ExtraBuffer: commandExtraTime(runtime.HitPause, &ctx), FreezeBuffer: runtime.HitPause > 0, Legacy: !ctx.IkemenChar})
 	ctx.ActiveCommands = active
 
 	// The frame active as this tick begins; a state entered this tick
@@ -1997,7 +1997,6 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	}
 	runs := stateRuns{sounds: sounds, warnings: warnings, unsupported: unsupported, skippedCalls: skippedCalls}
 	newCtx := result.Context
-	resolveAnimElem(&newCtx, findAnimation(progs.anims(&newCtx), newCtx.Anim))
 	runs.add(&result.stepEffects, &newCtx, frozen)
 	// A ChangeState made by the current state enters the new state and runs
 	// it in this same tick (Ikemen GO changeStateEx, char.go:6966-6994).
@@ -2255,7 +2254,6 @@ func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context,
 		if err != nil {
 			return err
 		}
-		resolveAnimElem(ctx, findAnimation(progs.anims(ctx), ctx.Anim))
 		r.add(&effects, ctx, frozen)
 		if loops == maxStateLoop && ctx.StateChanged {
 			ctx.StateNo, ctx.PrevStateNo, ctx.Time, ctx.Persistent = stateNo, prevStateNo, time, persistent
@@ -2474,32 +2472,6 @@ func appendMissing(dst, src []string) []string {
 	return dst
 }
 
-// resolveAnimElem converts ctx's pending ChangeAnim element request into an
-// AnimElapsed within anim and clears the request. Ikemen GO char.go
-// setAnimElem: an element past the animation's last becomes 1 with time 0,
-// and an element time that is negative or not shorter than the element's own
-// duration becomes 0. An animation without frames (unknown to the character)
-// leaves AnimElapsed at the 0 ChangeAnim set. A frame with no positive duration
-// (held indefinitely) adds nothing to the start of a later element.
-func resolveAnimElem(ctx *evaluator.Context, anim air.Animation) {
-	elem, elemTime := ctx.AnimElem, ctx.AnimElemTime
-	ctx.AnimElem, ctx.AnimElemTime = 0, 0
-	if elem == 0 || len(anim.Frames) == 0 {
-		return
-	}
-	if elem > len(anim.Frames) {
-		elem, elemTime = 1, 0
-	}
-	if frame := anim.Frames[elem-1]; elemTime < 0 || (frame.Time > 0 && elemTime >= frame.Time) {
-		elemTime = 0
-	}
-	start := 0
-	for _, frame := range anim.Frames[:elem-1] {
-		start += max(frame.Time, 0)
-	}
-	ctx.AnimElapsed = start + elemTime
-}
-
 // enterState applies the bookkeeping of entering the state def to ctx,
 // whose StateNo is already the new state's, in Ikemen GO's order:
 // stateChange1 restarts Time and the persistent counters, StateBytecode.init
@@ -2607,7 +2579,6 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	if hasAnim && animNo != -1 {
 		ctx.Anim = animNo
 		ctx.AnimElapsed = 0
-		ctx.AnimElem, ctx.AnimElemTime = 0, 0
 		animRestarted = true
 	}
 
@@ -2758,13 +2729,14 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 // bounce (5100) or the lie down from a trip (5070) counts a fall unless
 // asserted nofallcount, and raises the fall defence by fall.defence_up unless
 // asserted nofalldefenceup (char.go:12949-12957); out of a hit state the count
-// and the fall and SuperPause defence multipliers are reset
-// (char.go:12671-12673).
+// and the fall and SuperPause defence multipliers are reset, and the down
+// recover time is back to data.liedown.time (char.go:12671-12681).
 func stepFall(ctx *evaluator.Context) {
 	switch {
 	case ctx.MoveType != 'H':
 		ctx.GetHit.Fall = false
 		ctx.GetHit.FallCount = 0
+		ctx.GetHit.DownRecoverTime = ctx.Consts.Lookup("data.liedown.time").Int()
 		ctx.FallDefenceMul, ctx.SuperDefenceMul = 1, 1
 	case ctx.GetHit.Fall:
 		ctx.GetHit.FallTime++
@@ -2822,15 +2794,19 @@ func (s striker) scl() float64 {
 }
 
 // commandExtraTime is the ticks a command completed this tick stays
-// recognized beyond its buffer time: 1 in the hit pause of a character that is
-// neither an Ikemen GO one nor of Mugen 1.x (CommandList.Step's winbuf,
-// char.go:13977-13986). shortcut: every command buffers in the hit pause
-// (buffer.hitpause, default true), none reads its own.
+// recognized beyond its buffer time in the hit pause: 1 for the pause itself
+// (hpbuf) and 1 more for a character that is neither an Ikemen GO one nor of
+// Mugen 1.x (CommandList.Step's extratime and winbuf, char.go:13977-13986).
+// shortcut: every command buffers in the hit pause (buffer.hitpause, default
+// true) and input.pauseonhitpause is read as its default 1, none reads its own.
 func commandExtraTime(hitPause int, c *evaluator.Context) int {
-	if hitPause <= 0 || c.IkemenChar || c.MugenVersion[0] == 1 {
+	if hitPause <= 0 {
 		return 0
 	}
-	return 1
+	if c.IkemenChar || c.MugenVersion[0] == 1 {
+		return 1
+	}
+	return 2
 }
 
 // attackerHitPause is how long a player freezes on its hit: Ikemen GO sets
@@ -3309,13 +3285,13 @@ func physicsLetter(t cns.PhysicsType) byte {
 func applyFriction(ctx *evaluator.Context) {
 	switch ctx.Physics {
 	case 'S':
-		ctx.Velocity.X *= ctx.Consts.Lookup("movement.stand.friction").Number
+		ctx.Velocity.X = match.Float32(ctx.Velocity.X * ctx.Consts.Lookup("movement.stand.friction").Number)
 		// 1 in the common space, 1 / localscl in the fighter's (char.go:10124).
 		if math.Abs(ctx.Velocity.X) < match.FromCommon(1, ctx.Scl()) {
 			ctx.Velocity.X = 0
 		}
 	case 'C':
-		ctx.Velocity.X *= ctx.Consts.Lookup("movement.crouch.friction").Number
+		ctx.Velocity.X = match.Float32(ctx.Velocity.X * ctx.Consts.Lookup("movement.crouch.friction").Number)
 	}
 }
 

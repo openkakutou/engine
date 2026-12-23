@@ -58,9 +58,9 @@ type commandProgress struct {
 	// left to report -- State never needs to distinguish the two, since
 	// both read as "not currently active").
 	matchedTick int
-	// extra is the ticks added to the buffer window, decided on the tick the
-	// sequence completed.
-	extra int
+	// bufferLeft is the ticks the command stays recognized, from the tick it
+	// completed (Command.curbuftime, input.go:2557-2559, 2707).
+	bufferLeft int
 }
 
 // attempt is one completed step of one command, still waiting for the step
@@ -124,14 +124,21 @@ func Step(state State, tick int, facing match.Facing, in TickInput, cmds cmd.Com
 	return StepWith(state, tick, facing, in, cmds, Rules{})
 }
 
+// defaultCommandTime is the recognition window of a command that names none,
+// in a file that names none either (input.go:2731).
+const defaultCommandTime = 15
+
 // Rules are what the character and its state change in the matching of its
 // commands.
 type Rules struct {
 	// ExtraBuffer is how many ticks longer a command that completes on this
 	// tick stays recognized than its buffer time: the extratime of Ikemen GO's
-	// CommandList.Step (char.go:13977-13986, input.go:2707), 1 for a character
-	// of a Mugen before 1.0 that is in its hit pause.
+	// CommandList.Step (char.go:13977-13986, input.go:2707), 1 in the hit pause
+	// and 1 more for a character of a Mugen before 1.0.
 	ExtraBuffer int
+	// FreezeBuffer is set on a tick in the hit pause: the buffer of a command
+	// completed earlier is not reduced (hpbuf, input.go:2557-2559).
+	FreezeBuffer bool
 	// Legacy is a character without an ikemenversion: a command made only of
 	// held keys ("/$B") is buffered for one tick whatever its buffer time says
 	// (Command.ApplyBackwardCompatibility, input.go:2469-2525, called at
@@ -177,14 +184,18 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 			p = state.progress[i]
 		}
 
-		// shortcut: a [Command] with no time and a file with no [Defaults] read
-		// time 0 here, where Ikemen GO defaults it to 15 (input.go:2726); the
-		// window is then 1 tick. The step time is taken equal to the window, as
-		// Ikemen GO defaults it (compiler.go:8739-8742), since character/cmd does
-		// not carry "steptime". Both: backlog item 098.
+		// A [Command] with no time in a file with no [Defaults] time reads 15,
+		// Ikemen GO's default (input.go:2731). The step time is taken equal to the
+		// window, as Ikemen GO defaults it (compiler.go:8739-8742), since
+		// character/cmd does not carry "steptime": backlog item 098.
+		// shortcut: "time = 0" written out reads 15 too, where Ikemen GO's makes
+		// a window of 1 tick; character/cmd does not tell it from no time.
 		recognitionWindow := c.Time
 		if recognitionWindow == 0 {
 			recognitionWindow = cmds.Defaults.Time
+		}
+		if recognitionWindow == 0 {
+			recognitionWindow = defaultCommandTime
 		}
 		bufferWindow := c.BufferTime
 		if bufferWindow == 0 {
@@ -196,10 +207,13 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 
 		// A copy: the previous State's attempts stay untouched.
 		done := append(scratch[:0], running[first:cursor]...)
+		if p.bufferLeft > 0 && !rules.FreezeBuffer {
+			p.bufferLeft--
+		}
 		p, done = advance(p, compiled, done, tick, max(recognitionWindow, 1), &next.buf)
 
 		if p.matchedTick == tick {
-			p.extra = rules.ExtraBuffer
+			p.bufferLeft = max(p.bufferLeft, max(bufferWindow, 1)+rules.ExtraBuffer)
 		}
 		next.progress[i] = p
 		for _, a := range done {
@@ -207,10 +221,10 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 			next.attempts = append(next.attempts, a)
 		}
 		// Active while the buffer time left is above 0: it is set on the
-		// completing tick and one is taken off before each later match
-		// (input.go:2557-2559, 2707, 3070); buffer.time is at least 1
-		// (compiler.go:8745-8746).
-		if p.matchedTick >= 0 && tick-p.matchedTick < max(bufferWindow, 1)+p.extra {
+		// completing tick and one is taken off before each later match, except
+		// in the hit pause (input.go:2557-2559, 2707, 3070); buffer.time is at
+		// least 1 (compiler.go:8745-8746).
+		if p.bufferLeft > 0 {
 			active[c.Name] = true
 		}
 	}

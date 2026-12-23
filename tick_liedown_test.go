@@ -9,7 +9,7 @@ import (
 )
 
 const lieDownZss = `
-[StateDef 5110; type: L; physics: N; ctrl: 0;]
+[StateDef 5110; type: L; movetype: H; physics: N; ctrl: 0;]
 null{}
 
 [StateDef 5120; type: S; physics: N; ctrl: 0;]

@@ -49,7 +49,7 @@ func StepIn(f match.FighterState, bounds *stage.StageBoundaries, gravity, scl fl
 	out.Position.X += out.Velocity.X
 	out.Position.Y += out.Velocity.Y
 	out.Position.X = clamp(out.Position.X, match.FromCommon(float64(bounds.Left), scl), match.FromCommon(float64(bounds.Right), scl))
-	out.Velocity.Y -= gravity
+	out.Velocity.Y = match.Float32(out.Velocity.Y - gravity)
 
 	return out, nil
 }

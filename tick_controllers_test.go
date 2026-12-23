@@ -247,8 +247,23 @@ func TestTick_ChangeAnim_ChangesAnimAndRestartsItObservably(t *testing.T) {
 	if got.Anim != 300 || got.AnimElapsed != 1 {
 		t.Errorf("Anim, AnimTime = %d, %d, want 300, 1", got.Anim, got.AnimElapsed)
 	}
-	if got.AnimElem != 0 {
-		t.Errorf("AnimElem = %d, want 0: the request is resolved within the tick", got.AnimElem)
+}
+
+// A character that speeds its animations up in state -2 (elem = AnimElemNo(0)
+// + 1, 247 of the 470 of the collection) still triggers on the elements its
+// current state waits for: the states run after -2 read the new element.
+func TestTick_ChangeAnimElemInStateMinusTwo_IsReadByTheCurrentStateOfTheTick(t *testing.T) {
+	jump := ctrl("ChangeAnim", "value", "300", "elem", "2")
+	jump.Triggers = []string{"1"}
+	act := ctrl("VarSet", "v", "1", "value", "7")
+	act.Triggers = []string{"AnimElem = 2"}
+	prog := FighterProgram{
+		States:     map[int]cns.StateDef{-2: {Number: -2, Controllers: []cns.Controller{jump}}, 0: {Controllers: []cns.Controller{act}}},
+		Animations: changeAnimProgram().Animations,
+	}
+	got := tickWithP1Program(t, prog, match.FighterState{Health: 1000}, 0).Fighters[match.SideP1].Context
+	if got.Vars[1] != 7 {
+		t.Errorf("var(1) = %v, want 7: AnimElem = 2 holds on the tick state -2 jumped to it", got.Vars[1])
 	}
 }
 
@@ -426,8 +441,8 @@ func TestTick_ChangeAnimThenChangeState_StateEntryWins(t *testing.T) {
 	prog := changeAnimProgram()
 	prog.States = states
 	got := tickWithP1Program(t, prog, match.FighterState{Health: 1000}, 0).Fighters[match.SideP1].Context
-	if got.StateNo != 200 || got.Anim != 210 || got.AnimElapsed != 1 || got.AnimElem != 0 {
-		t.Errorf("StateNo, Anim, AnimTime, AnimElem = %d, %d, %d, %d, want 200, 210, 1, 0 (the new state ran in the change tick, then the animation stepped)", got.StateNo, got.Anim, got.AnimElapsed, got.AnimElem)
+	if got.StateNo != 200 || got.Anim != 210 || got.AnimElapsed != 1 {
+		t.Errorf("StateNo, Anim, AnimTime = %d, %d, %d, want 200, 210, 1 (the new state ran in the change tick, then the animation stepped)", got.StateNo, got.Anim, got.AnimElapsed)
 	}
 }
 

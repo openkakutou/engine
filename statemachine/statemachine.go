@@ -518,7 +518,6 @@ func turnToward(ctx *evaluator.Context, dist float64) {
 	}
 	if turnAnim >= 0 && ctx.Anim != turnAnim && len(ctx.Anims[turnAnim].Frames) > 0 {
 		ctx.Anim, ctx.AnimElapsed = turnAnim, 0
-		ctx.AnimElem, ctx.AnimElemTime = 0, 0
 	}
 	ctx.Facing = ctx.Facing.Opposite()
 }
@@ -564,7 +563,6 @@ func applyChangeState(c *ResolvedController, ctx *evaluator.Context, exists func
 			ctx.Anim = 0
 		}
 		ctx.AnimElapsed = 0
-		ctx.AnimElem, ctx.AnimElemTime = 0, 0
 	}
 	ctrlValue, hasCtrl, err := c.evalParam(changeStateCtrl, ctx)
 	if err != nil {
