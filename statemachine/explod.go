@@ -50,6 +50,16 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		e.Pos[0] = float64(float32(e.Pos[0]) + float32(offset[0]))
 		e.Pos[1] = float64(float32(e.Pos[1]) + float32(offset[1]))
 	}
+	// An explod of an animation the common fightfx lacks is invalid, after its
+	// random draws (commitExplod, char.go:7385-7394).
+	if e.Common && ctx.CommonAnims != nil && !ctx.CommonAnims[e.Anim] {
+		return nil
+	}
+	// The same for the character's own animations (a context with no table at
+	// all stands for animations the engine does not know).
+	if _, own := ctx.Anims[e.Anim]; !e.Common && len(ctx.Anims) > 0 && !own {
+		return nil
+	}
 	e.ID = max(e.ID, 0)
 	ctx.QueueExplod(e)
 	return nil

@@ -25,7 +25,7 @@ func runOps(t *testing.T, attacker, defender *evaluator.Context, ctrls ...cns.Co
 			t.Fatal(err)
 		}
 	}
-	if err := applyTargetOps(attacker, defender, FighterProgram{}, 0); err != nil {
+	if _, err := applyTargetOps(attacker, defender, FighterProgram{}, 0); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -80,6 +80,46 @@ func TestTargetBind_PutsTheTargetBeforeTheFighter(t *testing.T) {
 	}
 }
 
+// updateBinding (char.go:10246-10257): a target that is bound takes its
+// binder's velocity each tick, x as the binder moves in the world (the facings
+// multiply out) and y as it is.
+func TestTargetBind_GivesTheTargetTheVelocityOfTheFighter(t *testing.T) {
+	a, d := boundPair()
+	a.Velocity = match.Velocity{X: 2, Y: 11.12}
+	d.Velocity = match.Velocity{X: -5, Y: 3}
+	runOps(t, &a, &d, cns.Controller{Type: "TargetBind", Parameters: map[string]string{"pos": "30, -20"}})
+	if d.Velocity.X != 2 || d.Velocity.Y != 11.12 {
+		t.Errorf("target velocity = %v, want 2, 11.12 (the fighter's)", d.Velocity)
+	}
+}
+
+// The target's own state entry comes after the binder's copy in Ikemen GO (its
+// stateChange2 at the target's turn): a header velset the new state writes
+// wins, an axis it leaves alone keeps the copy. Kira's throw sends its target
+// into state 1441, velset = 0,0, in the tick it binds it: the target stays
+// still in it that tick.
+func TestTargetBind_AfterATargetStateWhoseHeaderSetsTheVelocity_LeavesTheTargetItsVelocity(t *testing.T) {
+	a, d := boundPair()
+	a.Velocity = match.Velocity{X: 2, Y: 11.12}
+	prog := FighterProgram{States: map[int]cns.StateDef{
+		1441: {Number: 1441, Type: cns.StateTypeAir, MoveType: "H", Written: map[string]string{"velset": "0,0"}},
+	}}
+	for _, c := range []cns.Controller{
+		{Type: "TargetState", Parameters: map[string]string{"value": "1441"}},
+		{Type: "TargetBind", Parameters: map[string]string{"pos": "30, -20"}},
+	} {
+		if _, err := statemachine.ApplyController(c, &a, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := applyTargetOps(&a, &d, prog, 0); err != nil {
+		t.Fatal(err)
+	}
+	if d.StateNo != 1441 || d.Velocity.X != 0 || d.Velocity.Y != 0 {
+		t.Errorf("target in state %d with velocity %v, want 1441 and 0, 0 (the header's velset)", d.StateNo, d.Velocity)
+	}
+}
+
 func wide640(t *testing.T) *evaluator.Constants {
 	t.Helper()
 	c, err := evaluator.ParseConstantFilesAt(640, 480)
@@ -123,5 +163,18 @@ func TestBindToTarget_TargetOf640_IsReadInTheFightersSpace(t *testing.T) {
 	runOps(t, &a, &d, cns.Controller{Type: "BindToTarget", Parameters: map[string]string{"pos": "20, 0", "time": "5"}})
 	if a.Position.X != 30 {
 		t.Errorf("fighter at %v, want 30", a.Position.X)
+	}
+}
+
+// The copy comes after the binder's whole action: a TargetVelSet that follows
+// the TargetBind does not win (char.go:12736-12743).
+func TestTargetBind_VelocityCopyComesAfterALaterTargetVelSet(t *testing.T) {
+	a, d := boundPair()
+	a.Velocity = match.Velocity{X: 2, Y: 11.12}
+	runOps(t, &a, &d,
+		cns.Controller{Type: "TargetBind", Parameters: map[string]string{"pos": "30, -20"}},
+		cns.Controller{Type: "TargetVelSet", Parameters: map[string]string{"x": "9", "y": "-9"}})
+	if d.Velocity.X != 2 || d.Velocity.Y != 11.12 {
+		t.Errorf("target velocity = %v, want 2, 11.12 (the binder's)", d.Velocity)
 	}
 }

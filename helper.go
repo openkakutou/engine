@@ -53,7 +53,7 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 	rt := &runtimes[slot]
 	// A fresh list: the snapshot slice of the tick before belongs to it.
 	rt.Context.Helpers = helperSnapshots(nil, rt.Helpers)
-	out.warnings = spawnHelpers(rt, &rt.Context, 0, prog, opponent, out.warnings)
+	out.warnings = spawnHelpers(rt, &rt.Context, 0, prog, out.warnings)
 	for i := 0; i < len(rt.Helpers); i++ {
 		h := &rt.Helpers[i]
 		// A helper new this tick is read before it runs, one held by a pause
@@ -65,12 +65,18 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		}
 		h.Context.Root = snapshotOf(rt.Context.FighterState, &rt.Context)
 		h.Context.Parent = h.Context.Root
+		if h.Parent != 0 {
+			h.Context.Parent = evaluator.Opponent{}
+		}
 		if parent := findHelper(rt.Helpers, h.Parent); parent != nil {
 			h.Context.Parent = snapshotOf(parent.Context.FighterState, &parent.Context)
 		}
 		h.Context.Helpers = rt.Context.Helpers
 		h.Context.Team, h.Context.Players = rt.Context.Team, rt.Context.Players
 		h.Context.RoundState, h.Context.RoundEnd = rt.Context.RoundState, rt.Context.RoundEnd
+		h.Context.CheatCommand = rt.Context.CheatCommand
+		h.Context.RoundTimer, h.Context.RoundTimerMax = rt.Context.RoundTimer, rt.Context.RoundTimerMax
+		h.Context.PauseTime, h.Context.SuperTime = rt.Context.PauseTime, rt.Context.SuperTime
 		// A helper with keyctrl reads the player's input, so its commands are
 		// the player's (char.go:5672); the others read none.
 		var helperIn input.TickInput
@@ -92,7 +98,11 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		bindHelper(rt, h)
 		// getTarget (char.go:8561-8586) is any char's, helpers included.
 		target := targetSlot(&h.FighterRuntime, p2)
-		if err := applyTargetOps(&h.Context, &runtimes[target].Context, prog, slot); err != nil {
+		entered, err := applyTargetOps(&h.Context, &runtimes[target].Context, prog, slot)
+		if entered {
+			runtimes[target].animStep = false
+		}
+		if err != nil {
 			return out, fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 		}
 		state.Fighters[target] = runtimes[target].Context.FighterState
@@ -106,7 +116,7 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		}
 		spawner := h.Context
 		h.Context.NewHelpers = nil
-		out.warnings = spawnHelpers(rt, &spawner, h.Serial, prog, opponent, out.warnings)
+		out.warnings = spawnHelpers(rt, &spawner, h.Serial, prog, out.warnings)
 	}
 	kept := rt.Helpers[:0]
 	for _, h := range rt.Helpers {
@@ -131,7 +141,7 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 // warns and makes none.
 // shortcut: postype front, back, left and right are read as p1; a missing
 // state is not entered empty as Ikemen GO does.
-func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, prog FighterProgram, opponent evaluator.Opponent, warnings []string) []string {
+func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, prog FighterProgram, warnings []string) []string {
 	for _, s := range spawner.NewHelpers {
 		if len(rt.Helpers) >= helperMax {
 			warnings = append(warnings, fmt.Sprintf("Reached limit of %d helpers. Helper creation skipped", helperMax))
@@ -143,11 +153,12 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 		}
 		// The helper is written in the spawner's current space (char.go:7197-7198); a
 		// p2 origin is in the opponent's (char.go:7262).
-		origin, facing := spawner.Position, spawner.Facing
-		if s.PosType == "p2" && opponent.Valid {
-			origin, facing = opponent.Position, opponent.Facing
-			origin.X = match.Rescale(origin.X, opponent.Scl(), spawner.Scl())
-			origin.Y = match.Rescale(origin.Y, opponent.Scl(), spawner.Scl())
+		origin, facing := s.From, s.FromFacing
+		if s.PosType == "p2" && s.P2From.Valid {
+			p2 := &s.P2From
+			origin, facing = p2.Position, p2.Facing
+			origin.X = match.Rescale(origin.X, p2.Scl(), spawner.Scl())
+			origin.Y = match.Rescale(origin.Y, p2.Scl(), spawner.Scl())
 		}
 		pos := match.Position{X: origin.X + s.Pos[0]*facingSign(facing), Y: origin.Y - s.Pos[1]}
 		if s.Facing < 0 {
@@ -176,6 +187,9 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 		hrt.Context.AILevel = rt.Context.AILevel
 		hrt.Context.IkemenChar, hrt.Context.MugenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion
 		hrt.Context.SharesPalFX = !s.OwnPal
+		if !s.OwnClsnScale {
+			hrt.Context.ClsnOfMaker, hrt.Context.ClsnConsts = true, rt.Context.Consts
+		}
 		rt.NextHelper++
 		holder := rt.NextHelper
 		if !s.OwnPal {
@@ -220,9 +234,10 @@ func helperSnapshots(dst []evaluator.Opponent, helpers []Helper) []evaluator.Opp
 }
 
 // hitWithHelpers lands the attacker's helpers' HitDefs whose hit boxes touch
-// the defender's hurt boxes, each like the player's own, the first one only
-// (a defender is hit once a tick). The helper, not the player, is the
-// striker (char.go:12194-12209).
+// the defender's hurt boxes, each like the player's own, every helper that
+// touches it in the tick (hitDetectionPlayer runs for each char,
+// char.go:14122). The helper, not the player, is the striker
+// (char.go:12194-12209).
 func hitWithHelpers(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, defClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
 	rt := &runtimes[attacker]
 	defender := &runtimes[defenderSlot].Context
@@ -246,7 +261,10 @@ func hitWithHelpers(state *match.TeamState, programs *[match.MaxPlayers]FighterP
 			continue
 		}
 		h.HitDefHits = spendHitDef(h.HitDef, h.HitDefHits, bit)
-		return applyHitReaction(state, programs, runtimes, striker{slot: attacker, rt: &h.FighterRuntime}, defenderSlot, params, hit, guarded)
+		err := applyHitReaction(state, programs, runtimes, striker{slot: attacker, rt: &h.FighterRuntime}, defenderSlot, params, hit, guarded)
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -260,7 +278,13 @@ func applyParentVarOps(rt *FighterRuntime, h *Helper) error {
 		return nil
 	}
 	parent := &rt.Context
-	if p := findHelper(rt.Helpers, h.Parent); p != nil {
+	if h.Parent != 0 {
+		p := findHelper(rt.Helpers, h.Parent)
+		if p == nil {
+			// The parent helper is gone: parent is nothing (char.go:5188-5199)
+			// and the write does nothing (char.go:8288-8298).
+			return nil
+		}
 		parent = &p.Context
 	}
 	for _, op := range ops {

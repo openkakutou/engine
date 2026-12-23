@@ -177,11 +177,23 @@ type Context struct {
 	// TagOps are the TagIn and TagOut controllers that ran this tick, whose
 	// effects on the match the engine applies after the fighter's turn.
 	TagOps []TagOp
+	// CommonAnims are the animation numbers of the common fightfx file the
+	// game draws F animations from. An Explod of an F animation outside it is
+	// invalid and not made (commitExplod, char.go:7385-7394); nil means the
+	// engine does not know the file, and every F animation is made.
+	CommonAnims map[int]bool
 	// IsHelper is set on a helper, HelperID its helper id.
 	IsHelper bool
 	HelperID int
 	// KeyCtrl is a helper's keyctrl (see HelperSpawn).
 	KeyCtrl [3]bool
+	// ClsnOfMaker is set on a helper whose Clsn boxes are scaled by the
+	// size.xscale and size.yscale of ClsnConsts, its player's constants (the
+	// character whose animations it shows), where its own Consts carry the
+	// size.* its Helper wrote. A player and a helper with ownclsnscale scale
+	// their boxes with Consts.
+	ClsnOfMaker bool
+	ClsnConsts  *Constants
 	// Parent and Root are a helper's parent and root as the engine saw them
 	// before the helper acted (zero on a player); Helpers are the player's
 	// helpers, for helper(id) and NumHelper, on the player and its helpers.
@@ -278,6 +290,11 @@ type Context struct {
 	// held/triggered this tick, checked by the Command trigger. A nil map
 	// reads every command as not active.
 	ActiveCommands map[string]bool
+	// CheatCommand is the name of the command the computer is given this
+	// tick, "" for none (Ikemen GO's cpucmd, drawn by the engine for a fighter
+	// whose AILevel is above 0): it reads as a command made for a helper or a
+	// command of several steps or keys.
+	CheatCommand string
 	// Sounds is the list of SoundEvents a PlaySnd controller recorded
 	// during the current statemachine.Step call, in trigger order. Unlike
 	// Vars/Power, this is not persistent fighter state: it is a per-tick

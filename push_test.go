@@ -178,7 +178,7 @@ func TestPushFighters_SamePosition_TieBreakOnMoveType(t *testing.T) {
 // pushProgram is a standing fighter whose animation 0 has pushBody's Clsn2.
 func pushProgram(ctrls ...cns.Controller) FighterProgram {
 	return NewFighterProgram(map[int]cns.StateDef{0: standing(0, ctrls...)},
-		[]air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1, Clsn2: pushBody.Clsn2}}}}, cmd.CommandFile{})
+		[]air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1, Clsn2: pushBody.Clsn2}}}, {Number: 101, Frames: []air.Frame{{Time: -1}}}}, cmd.CommandFile{})
 }
 
 func pushTick(t *testing.T, progs [2]FighterProgram, x1, x2 float64, ticks int) TickResult {

@@ -416,9 +416,12 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 	// checkEquality skips any token before the "=" (compiler.go:951-966).
 	if strings.EqualFold(name, "command") {
 		start := p.pos
-		atEquality := p.peekIsOp("=", "!=") || (p.skipToOldEquality() && p.peekIsOp("=", "!="))
+		atEquality := p.peekOldEquality() || p.peekIsOp("!=") || p.skipToOldEquality()
 		if atEquality && p.pos+1 < len(p.toks) && p.toks[p.pos+1].kind == tokString {
 			op := p.next().text
+			if op != "!=" {
+				op = "=" // any other operator ending in "=" (compiler.go:951-971)
+			}
 			text := p.next().text
 			return binaryNode{op: op, left: identifierNode{name: "command"}, right: stringNode{value: text}}, nil
 		}
@@ -521,7 +524,22 @@ func (p *parser) oldSecondComparison() bool {
 		p.next()
 		return true
 	}
-	return p.peekIsOp("=", "!=", "<", ">", "<=", ">=")
+	return p.peekIsOp("=", "!=", "<", ">", "<=", ">=", "[")
+}
+
+// secondOperator takes the operator of an old-style trigger's second
+// comparison, "=" and not written when there is none. In a CNS expression what
+// stands between it and the number is skipped (compareValues,
+// compiler.go:1043-1055): "< = 80" is < 80, ">=, 1" is >= 1.
+func (p *parser) secondOperator() (op string, written bool) {
+	if !p.peekIsOp("=", "!=", "<", ">", "<=", ">=") {
+		return "=", false
+	}
+	op = p.next().text
+	for !p.shortCircuit && (p.peek().kind == tokComma || p.peekIsOp("=", "!=", "<", ">", "<=", ">=")) {
+		p.next()
+	}
+	return op, true
 }
 
 // parseAnimElem parses what follows the AnimElem trigger: "= n" and an
@@ -545,10 +563,7 @@ func (p *parser) parseAnimElem() (node, error) {
 	if !p.oldSecondComparison() {
 		return animElemNode{elem: elem, op: "=", value: numberNode{}}, nil
 	}
-	op, written := "=", false
-	if p.peekIsOp("=", "!=", "<", ">", "<=", ">=") {
-		op, written = p.next().text, true
-	}
+	op, written := p.secondOperator()
 	if !written && p.nothingToCompare() {
 		// A comma and nothing to compare with: 0 (compiler.go:1115-1134).
 		return animElemNode{elem: elem, op: "=", value: numberNode{}}, nil
@@ -639,8 +654,13 @@ func (p *parser) parseOldTime(kind string, id int) (node, error) {
 	if !p.oldSecondComparison() {
 		return node, nil
 	}
-	if p.peekIsOp("=", "!=", "<", ">", "<=", ">=") {
-		node.op = p.next().text
+	node.op, _ = p.secondOperator()
+	if kind == "timemod" && (node.op == "=" || node.op == "!=") && (p.peekIsOp("[") || p.peek().kind == tokLParen) {
+		rest := binaryNode{op: "%", left: identifierNode{name: "time"}, right: numberNode{value: float64(n)}}
+		interval, ok, err := p.parseInterval(rest, node.op == "!=")
+		if ok || err != nil {
+			return interval, err
+		}
 	}
 	value, err := p.parseAdditive()
 	if err != nil {

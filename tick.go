@@ -78,6 +78,13 @@ type FighterProgram struct {
 	// writes it; a program built by hand that leaves it zero follows the rules
 	// of Mugen 1.0, and a request may give it as mugenVersion.
 	MugenVersion [2]uint16 `json:"mugenVersion,omitempty"`
+	// CommonAnims are the animation numbers of the common fightfx file the game
+	// draws F animations from. An Explod of an F animation outside them is not
+	// made, as in Ikemen GO where such an explod is invalid (commitExplod,
+	// char.go:7385-7394), and NumExplod does not count it. Nil, the default,
+	// stands for a file the engine does not know: every F animation is made.
+	// Not part of the JSON request shape.
+	CommonAnims map[int]bool `json:"-"`
 
 	// script is the compiled .zss of the character, set by WithScripts; the
 	// zero value defines no state. Unexported like animIndex: a program
@@ -441,6 +448,15 @@ type FighterRuntime struct {
 	targetMove byte
 	// gotHit is a hit taken in this tick's hit detection (CSF_gethit).
 	gotHit bool
+	// startHitTmp is Ikemen GO's hittmp as the tick began, which a hit taken in
+	// the tick leaves as it was unless it was 0 (then -1).
+	startHitTmp int
+	// inputStepped is set when the tick's commands were updated before anyone
+	// acted (stepCommands), for tickFighter to take as they are.
+	inputStepped bool
+	// animStep is set when the fighter acted this tick: its animation steps
+	// when the tick ends, once everyone has acted (stepAnimations).
+	animStep bool
 }
 
 // NewFighterRuntime builds a fresh FighterRuntime for a fighter entering
@@ -489,6 +505,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState) (FighterRuntime, 
 	ctx := evaluator.Context{FighterState: fighter, InterPos: fighter.Position, HeldPos: fighter.Position, Consts: p.Constants, Anims: p.animationTable(), ScreenBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}}
 	ctx.IkemenChar = p.IkemenVersion[0] != 0 || p.IkemenVersion[1] != 0
 	ctx.Name, ctx.AuthorName = p.Name, p.Author
+	ctx.CommonAnims = p.CommonAnims
 	ctx.MugenVersion = [2]int{int(p.MugenVersion[0]), int(p.MugenVersion[1])}
 	if p.MugenVersion == [2]uint16{} {
 		ctx.MugenVersion = [2]int{1, 0}
@@ -793,6 +810,7 @@ func tickSlots(
 	for _, i := range live {
 		// The screen and the camera are the same for every fighter, whichever
 		// acts first: the snapshots the first one reads of the others have them.
+		runtimes[i].startHitTmp = hitTmp(&runtimes[i].Context)
 		runtimes[i].Context.ScreenLeft, runtimes[i].Context.ScreenRight = screen[0], screen[1]
 		runtimes[i].Context.Camera = cfg.Camera
 		for h := range runtimes[i].Helpers {
@@ -805,6 +823,12 @@ func tickSlots(
 		runtimes[i].Context.NumProjectiles = len(runtimes[i].Context.ProjectileIDs)
 		setTeamPlace(&state, &runtimes[i], i)
 		pullPower(&state, &runtimes[i], &given[i], i)
+	}
+	// Every command is updated before anyone acts (char.go:13924-14003, 14066-
+	// 14072): a fighter that acts first reads its enemy's commands of this tick.
+	for _, i := range live {
+		drawCheatCommand(&state, &programs[i], &runtimes[i])
+		stepCommands(&state, programs, runtimes, inputs, i, tickStart, cfg.Tick)
 	}
 	shareSnapshots(&state, runtimes, live)
 	paused := state.PauseTime > 0 || state.SuperTime > 0
@@ -842,7 +866,11 @@ func tickSlots(
 		// has hit someone), before the target's tick when it comes later.
 		target = targetSlot(&runtimes[i], p2[i])
 		runtimes[target].Context.FighterState = state.Fighters[target]
-		if err := applyTargetOps(&runtimes[i].Context, &runtimes[target].Context, programs[i], i); err != nil {
+		entered, err := applyTargetOps(&runtimes[i].Context, &runtimes[target].Context, programs[i], i)
+		if entered {
+			runtimes[target].animStep = false
+		}
+		if err != nil {
 			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 		}
 		state.Fighters[target] = runtimes[target].Context.FighterState
@@ -1065,6 +1093,12 @@ func tickSlots(
 			tickProjectiles(&runtimes[i])
 		}
 	}
+	for _, i := range live {
+		stepAnimations(&runtimes[i])
+		// The snapshots of its helpers the player reads next tick are of the
+		// helpers as the step left them.
+		runtimes[i].Context.Helpers = helperSnapshots(nil, runtimes[i].Helpers)
+	}
 
 	// What the hit phase did on the runtime contexts (get-hit or custom
 	// state, p1facing/p2facing, the entered state's facep2 and velset, a
@@ -1104,6 +1138,71 @@ func tickSlots(
 	}
 	result.State = state
 	return result, nil
+}
+
+// stepCommands updates the commands of fighter i with this tick's input, with
+// the facing it will have after its turn toward its P2 as the tick begins, and
+// marks its runtime so that tickFighter does not step them again. A fighter
+// the pause holds keeps them as they are.
+func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, inputs *[match.MaxPlayers]input.TickInput, i int, tickStart [match.MaxPlayers]match.Position, tick int) {
+	rt := &runtimes[i]
+	if pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime) {
+		return
+	}
+	p2 := p2Slot(state, runtimes, i)
+	if p2 < 0 {
+		return
+	}
+	ctx := rt.Context
+	ctx.FighterState = state.Fighters[i]
+	ctx.P2 = snapshotOf(state.Fighters[p2], &runtimes[p2].Context)
+	ctx.P2.TickStart = tickStart[p2]
+	autoTurn(&ctx)
+	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, &ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.IkemenChar}
+	next, active := input.StepWith(rt.Input, tick, ctx.Facing, inputs[i], programs[i].Commands, rules)
+	if cheated := rt.Context.CheatCommand; cheated != "" && rt.Context.AILevel > 0 && !ctx.Asserted.Has("noaicheat") {
+		if first, ok := firstCommandNamed(programs[i].Commands, cheated); ok && input.Cheatable(first) {
+			active[cheated] = true
+		}
+	}
+	rt.Input, rt.Context.ActiveCommands, rt.inputStepped = next, active, true
+}
+
+// firstCommandNamed is the first command of the file with that name, the one
+// whose steps decide whether a cheated command reads true (char.go:5693).
+func firstCommandNamed(f cmd.CommandFile, name string) (cmd.Command, bool) {
+	for _, c := range f.Commands {
+		if c.Name == name {
+			return c, true
+		}
+	}
+	return cmd.Command{}, false
+}
+
+// drawCheatCommand draws the command the computer is given as the tick begins
+// (commandUpdate, char.go:13935-13944), for a fighter with an AILevel: while
+// the round is fought, RandF32(0, aiLevel/2 + 32) above 32, then the index of
+// one of its command names, by Rand(0, count - 1); else none. Both draws come
+// from the match's seed, player by player, before anyone acts. A human
+// (AILevel 0) draws nothing. shortcut: a fighter held by an inputWait or
+// noinput keeps the command it had in Ikemen GO; here it is drawn anyway.
+func drawCheatCommand(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime) {
+	ctx := &rt.Context
+	if ctx.AILevel <= 0 {
+		return
+	}
+	ctx.CheatCommand = ""
+	if ctx.RoundState != 2 {
+		return
+	}
+	ctx.RandSeed = state.RandSeed
+	level := float32(ctx.AILevel)
+	if evaluator.RandomFloat32(ctx, 0, level/2+32) > 32 {
+		if names := input.DistinctNames(prog.Commands); len(names) > 0 {
+			ctx.CheatCommand = names[evaluator.RandomRange(ctx, 0, int32(len(names)-1))]
+		}
+	}
+	state.RandSeed = ctx.RandSeed
 }
 
 // powerGiven is what a fighter was last given as its power: the side it
@@ -1293,7 +1392,23 @@ func ranRuntime(runtime FighterRuntime, ctx evaluator.Context, in input.State, u
 	runtime.Context, runtime.Input = ctx, in
 	runtime.Unsupported, runtime.SkippedCalls = unsupported, skippedCalls
 	runtime.HitPause = 0
+	runtime.animStep = true
 	return runtime
+}
+
+// stepAnimations steps the animation of a fighter, and of its helpers, that
+// acted in the tick. Ikemen GO does it in Char.tick (char.go:13050-13061), once
+// every fighter has acted and the hits are resolved: a fighter that acts after
+// another, or a helper, reads the other's animation as the other's controllers
+// did.
+func stepAnimations(rt *FighterRuntime) {
+	if rt.animStep {
+		rt.Context.AnimElapsed++
+		rt.animStep = false
+	}
+	for i := range rt.Helpers {
+		stepAnimations(&rt.Helpers[i].FighterRuntime)
+	}
 }
 
 // fighterPrograms are the programs a fighter's tick reads: its own, and its
@@ -1917,8 +2032,19 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		autoTurn(&ctx)
 	}
 	fighter.Facing = ctx.Facing
-	newInputState, active := input.StepWith(runtime.Input, tick, fighter.Facing, in, prog.Commands, input.Rules{ExtraBuffer: commandExtraTime(runtime.HitPause, &ctx), FreezeBuffer: runtime.HitPause > 0, Legacy: !ctx.IkemenChar})
+	newInputState, active := runtime.Input, ctx.ActiveCommands
+	if !runtime.inputStepped {
+		newInputState, active = input.StepWith(runtime.Input, tick, fighter.Facing, in, prog.Commands, input.Rules{ExtraBuffer: commandExtraTime(runtime.HitPause, &ctx), FreezeBuffer: runtime.HitPause > 0, Legacy: !ctx.IkemenChar})
+	}
+	runtime.inputStepped = false
 	ctx.ActiveCommands = active
+	// A helper with keyctrl is given the computer's command, whatever it is
+	// (char.go:5693-5703).
+	if ctx.IsHelper && ctx.KeyCtrl[0] && ctx.AILevel > 0 && ctx.CheatCommand != "" && !ctx.Asserted.Has("noaicheat") {
+		if _, ok := firstCommandNamed(prog.Commands, ctx.CheatCommand); ok {
+			active[ctx.CheatCommand] = true
+		}
+	}
 
 	// The frame active as this tick begins; a state entered this tick
 	// replaces it below with its first frame (decision 033).
@@ -2113,7 +2239,6 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// Time grows once, at the end of the tick, after the new state's run
 	// (char.go:12592).
 	newCtx.Time++
-	newCtx.AnimElapsed++
 	// After every unfrozen action, a state change included, the contact
 	// counter grows (char.go:12594-12596); a state entered without
 	// movehitpersist has just reset it to 0.
@@ -2644,6 +2769,17 @@ func cnsWrote(def entryHeader, field string, fallback bool) bool {
 	return ok
 }
 
+// headerWritesVelSet reports whether the header writes the index-th part of its
+// velset (name for a .zss header), without evaluating it.
+func headerWritesVelSet(def entryHeader, name string, index int) bool {
+	if def.script {
+		_, ok := def.HeaderExprs[name]
+		return ok
+	}
+	parts := evaluator.SplitList(def.Written["velset"])
+	return index < len(parts) && parts[index] != ""
+}
+
 // headerVelSet is one component of the header's velset: a .zss header's
 // expression under name, or the index-th comma-separated part of a .cns
 // header's written "velset = x, y" (Ikemen GO compiler.go, commit 54d4148a),
@@ -2719,6 +2855,7 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 		HelperID:         ctx.HelperID,
 		Helpers:          ctx.Helpers,
 		HitPauseTime:     ctx.HitPauseTime,
+		ActiveCommands:   ctx.ActiveCommands,
 		AnimElapsed:      ctx.AnimElapsed,
 		Anims:            ctx.Anims,
 		OpponentAnims:    ctx.OpponentAnims,
@@ -2898,7 +3035,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	}
 	defer func() {
 		ctx.GetHit.HitCount = hitCount
-		ctx.GetHit.Damage = hit.HealthBefore - hit.HealthAfter
+		ctx.GetHit.Damage = ctx.PendingHitDamage
 		ctx.GetHit.Attr = params.Attr
 		ctx.GetHit.TeamSide = int(by.hitSide()) + 2
 	}()
@@ -2920,6 +3057,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		ctx.MoveType = 'H'
 		if caught && override.StateNo >= 0 {
 			leaveCustomState(ctx)
+			runtimes[defenderSlot].animStep = false
 			return defender.selfState(&runtimes[defenderSlot], override.StateNo)
 		}
 		if target != 0 {
@@ -2959,6 +3097,11 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	}
 	ctx.GetHit = getHitFor(params, ctx, !attackerCtx.IkemenChar, by.knockbackFacing(), by.scl(), ctx.Scl())
 	swapHitTypesFromBehind(&ctx.GetHit, facingWhenHit, by.knockbackFacing())
+	// shortcut: the KO is decided by the hit that sets the get-hit variables,
+	// not by an earlier hit of the tick.
+	if ctx.PendingHitDamage >= ctx.Health {
+		knockOut(ctx, &ctx.GetHit, params.FallAnimType)
+	}
 	holdsPauseMoveTime(state, &runtimes[defenderSlot])
 	// A HitOverride catching the hit keeps the fighter as it is with keepstate
 	// (no get-hit change, hit pause and move type kept: char.go:11562, 13134),
@@ -2979,6 +3122,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	ctx.MoveType = 'H'
 	if overrideState >= 0 {
 		leaveCustomState(ctx)
+		runtimes[defenderSlot].animStep = false
 		return defender.selfState(&runtimes[defenderSlot], overrideState)
 	}
 	// p2stateno sends the defender into the attacker's state of that number
@@ -3105,9 +3249,7 @@ func guardReaction(ctx *evaluator.Context, defender FighterProgram, params comba
 		if ctx.StateType == 'A' {
 			target = 5020
 		}
-		if !ctx.Asserted.Has("nokofall") {
-			g.Fall, g.AnimType = true, params.FallAnimType
-		}
+		knockOut(ctx, &g, params.FallAnimType)
 		warnIfMissing(ctx, defender, target)
 	}
 	ctx.GetHit = g
@@ -3204,6 +3346,46 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 	}
 	g.HitTime = getHitTime(params, defender.StateType, g.Yvel, mugenAttacker)
 	return g
+}
+
+// knockOut makes the get-hit variables g of a hit that takes the defender's
+// whole life those of a KO (char.go:12012-12055): it falls, with the HitDef's
+// fall.animtype, unless it asserts nokofall; and unless it asserts
+// nokovelocity, or is a helper, its knock-back gets the KO velocities of its
+// constants: in the air x moves further out when it is not 0, on the ground
+// first times ko.xmul when the fighter is not thrown up, then the same;
+// y moves up by ko.add and is brought down to ko.ymin when above it, y being
+// negative upward; a lying fighter's
+// velocity stays. Velocities are float32.
+func knockOut(ctx *evaluator.Context, g *evaluator.GetHit, fallAnimType int) {
+	if !ctx.Asserted.Has("nokofall") {
+		g.Fall, g.AnimType = true, fallAnimType
+	}
+	if ctx.IsHelper || ctx.Asserted.Has("nokovelocity") || ctx.StateType == 'L' {
+		return
+	}
+	stance := "ground"
+	if ctx.StateType == 'A' {
+		stance = "air"
+	}
+	addX := float32(ctx.Consts.Lookup("velocity." + stance + ".gethit.ko.add.x").Float())
+	addY := float32(ctx.Consts.Lookup("velocity." + stance + ".gethit.ko.add.y").Float())
+	minY := float32(ctx.Consts.Lookup("velocity." + stance + ".gethit.ko.ymin").Float())
+	xvel, yvel := float32(g.Xvel), float32(g.Yvel)
+	if stance == "ground" && yvel == 0 {
+		xvel *= float32(ctx.Consts.Lookup("velocity.ground.gethit.ko.xmul").Float())
+	}
+	switch {
+	case xvel > 0:
+		xvel += addX * -1
+	case xvel < 0:
+		xvel += addX
+	}
+	if yvel <= 0 {
+		yvel += addY
+		yvel = min(yvel, minY)
+	}
+	g.Xvel, g.Yvel = float64(xvel), float64(yvel)
 }
 
 // swapHitTypesFromBehind turns a low hit type into a high one and the other way

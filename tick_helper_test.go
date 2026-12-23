@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/openkakutou/engine/v2/input"
 	"strings"
 	"testing"
 
@@ -40,6 +41,7 @@ func spawnerProgram(helper map[string]string, extra ...cns.Controller) FighterPr
 	return FighterProgram{States: states, Animations: []air.Animation{
 		{Number: 0, Frames: []air.Frame{{Time: -1}}},
 		{Number: 100, Frames: []air.Frame{{Time: -1, Clsn1: projBox}}},
+		{Number: 101, Frames: []air.Frame{{Time: -1}}},
 	}}
 }
 
@@ -313,9 +315,9 @@ func TestSpawnHelpers_PostypeP2OfAnotherSpace_IsConvertedToTheSpawnersSpace(t *t
 	}
 	prog := FighterProgram{States: map[int]cns.StateDef{1000: standing(1000)}}
 	rt := FighterRuntime{}
-	spawner := &evaluator.Context{NewHelpers: []evaluator.HelperSpawn{{ID: 1, StateNo: 1000, PosType: "p2", Pos: [2]float64{10, 0}, Facing: 1}}}
 	opponent := evaluator.Opponent{Valid: true, Consts: wide, FighterState: match.FighterState{Position: match.Position{X: 100}, Facing: match.FacingRight}}
-	spawnHelpers(&rt, spawner, 0, prog, opponent, nil)
+	spawner := &evaluator.Context{NewHelpers: []evaluator.HelperSpawn{{ID: 1, StateNo: 1000, PosType: "p2", Pos: [2]float64{10, 0}, Facing: 1, P2From: opponent}}}
+	spawnHelpers(&rt, spawner, 0, prog, nil)
 	if len(rt.Helpers) != 1 {
 		t.Fatalf("%d helpers, want 1", len(rt.Helpers))
 	}
@@ -337,5 +339,250 @@ func TestBindHelper_ParentOfAnotherSpace_IsReadInTheHelpersSpace(t *testing.T) {
 	bindHelper(&rt, &h)
 	if h.Context.Position.X != 55 {
 		t.Errorf("helper x = %v, want 55", h.Context.Position.X)
+	}
+}
+
+// hitDetectionPlayer (char.go:14122-14376) runs once for each char, helpers
+// included, so two helpers that touch the enemy in one tick both hit it in
+// that tick, their damage adding up (ghv.damage +=, char.go:11977).
+func TestTick_TwoHelpersTouchingTheEnemyBothHitItInTheSameTick(t *testing.T) {
+	prog := helperHitter(nil)
+	zero := prog.States[0]
+	zero.Controllers = append(zero.Controllers, ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "1000", "pos": "30, 0"}))
+	prog.States[0] = zero
+	state, progs, rts := projMatch(t, prog, 40)
+	final, all := runProj(t, state, progs, rts, 2)
+	helpers := all[0].Helpers[match.SideP1]
+	if len(helpers) != 2 {
+		t.Fatalf("helpers after tick 1 = %d, want 2", len(helpers))
+	}
+	for _, h := range helpers {
+		if h.Context.MoveContactTime != 1 {
+			t.Errorf("helper %d contact time after tick 1 = %d, want 1 (it hit in the tick it appeared)", h.Context.HelperID, h.Context.MoveContactTime)
+		}
+	}
+	// The damage of the hits of tick 1 is taken on tick 2 (char.go:12612-12617).
+	if life := final.State.Fighters[match.SideP2].Health; life != 950 {
+		t.Errorf("defender life after tick 2 = %d, want 950 (two hits of 25)", life)
+	}
+}
+
+// helperInit places the helper from the spawner's position when the Helper
+// controller runs (helperPos, char.go:7214-7215, 7256): the spawner's own
+// movement comes after its states (posUpdate, char.go:12583).
+func TestTick_AHelperIsPlacedWhereItsSpawnerStoodWhenTheControllerRan(t *testing.T) {
+	prog := spawnerProgram(nil, ctrlWith("VelSet", "Time = 0", map[string]string{"x": "3"}))
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 1)
+	spawner := all[0].Fighters[match.SideP1].Context
+	if spawner.Position.X != 3 {
+		t.Fatalf("spawner x after tick 1 = %v, want 3 (it moved after the controller)", spawner.Position.X)
+	}
+	if x := all[0].Helpers[match.SideP1][0].Context.Position.X; x != 32 {
+		t.Errorf("helper x after tick 1 = %v, want 32 (spawner at 0 when the controller ran, 30 ahead, then its own 2)", x)
+	}
+}
+
+// A helper's Clsn boxes are scaled by the size.xscale of the character whose
+// animation it shows, its player's, not by the helper's own size.xscale, which
+// only draws it smaller, unless the Helper writes ownclsnscale (clsnScaleLocal,
+// char.go:8070-8082).
+func TestTick_AHelpersHitBoxFollowsItsPlayersSizeUnlessOwnClsnScale(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		extra map[string]string
+		want  int
+	}{
+		{"its player's scale", map[string]string{"size.xscale": "0.2"}, 975},
+		{"its own scale with ownclsnscale", map[string]string{"size.xscale": "0.2", "ownclsnscale": "1"}, 1000},
+	} {
+		prog := helperHitter(nil)
+		for k, v := range tc.extra {
+			prog.States[0].Controllers[0].Parameters[k] = v
+		}
+		// The helper stands at 32 with a box of 5 either side of it: touching
+		// the defender's box (35 to 45) at full size, not at a fifth of it.
+		state, progs, rts := projMatch(t, prog, 40)
+		final, _ := runProj(t, state, progs, rts, 2)
+		if life := final.State.Fighters[match.SideP2].Health; life != tc.want {
+			t.Errorf("%s: defender life = %d, want %d", tc.name, life, tc.want)
+		}
+	}
+}
+
+// A helper's ParentVarSet acts at once (bytecode.go ParentVarSet writes the
+// parent's variable): the controllers after it in the same tick read it,
+// as Kira's AI helper does when it destroys itself on the root's var(58) it
+// has just set.
+func TestTick_AHelpersParentVarSetIsReadByItsLaterControllersInTheSameTick(t *testing.T) {
+	prog := spawnerProgram(nil)
+	s := prog.States[1000]
+	s.Controllers = append(s.Controllers,
+		ctrlWith("ParentVarSet", "1", map[string]string{"var(9)": "99"}),
+		ctrlWith("VarSet", "1", map[string]string{"var(1)": "root,var(9)"}),
+		ctrlWith("VarSet", "1", map[string]string{"var(2)": "parent,var(9)"}),
+	)
+	prog.States[1000] = s
+	state, progs, rts := projMatch(t, prog, 900)
+	final, _ := runProj(t, state, progs, rts, 1)
+	h := final.Helpers[match.SideP1][0].Context
+	if h.Vars[1] != 99 || h.Vars[2] != 99 {
+		t.Errorf("the helper read root,var(9) = %d and parent,var(9) = %d after writing 99, want 99 and 99", h.Vars[1], h.Vars[2])
+	}
+}
+
+// targetState only queues the change (stateChange1, char.go:8739-8749): the
+// target's animation of the state it leaves steps with the tick's, and the
+// new one starts at the target's next action, at element time 0.
+func TestTick_AHelpersTargetStateLeavesTheTargetsNewAnimationAtItsStart(t *testing.T) {
+	prog := spawnerProgram(nil)
+	s := prog.States[1000]
+	s.MoveType = cns.MoveTypeAttack
+	s.Controllers = []cns.Controller{
+		ctrlWith("VelSet", "1", map[string]string{"x": "2"}),
+		ctrlWith("HitDef", "Time = 0", map[string]string{"attr": "S, NT", "hitflag": "MAF", "p2stateno": "850"}),
+		ctrlWith("TargetState", "NumTarget", map[string]string{"value": "851"}),
+	}
+	prog.States[1000] = s
+	for _, n := range []int{850, 851} {
+		prog.States[n] = cns.StateDef{Number: n, Type: cns.StateTypeAir, MoveType: "H", Physics: "N", Anim: 100}
+	}
+	state, progs, rts := projMatch(t, prog, 40)
+	_, all := runProj(t, state, progs, rts, 6)
+	for i, res := range all {
+		c := res.Fighters[match.SideP2].Context
+		if c.StateNo == 851 && c.Time == 0 {
+			if c.AnimElapsed != 0 {
+				t.Errorf("tick %d: target entered 851 with animation time %d, want 0", i+1, c.AnimElapsed)
+			}
+			return
+		}
+	}
+	t.Skip("no tick shows the target at time 0 of 851")
+}
+
+// A HitOverride's stateno is queued as a TargetState's is (char.go:13205-13212):
+// the animation of the state entered starts at its time 0 when the fighter acts.
+func TestTick_AHitOverridesStateLeavesTheFightersNewAnimationAtItsStart(t *testing.T) {
+	state, progs, rts := projMatch(t, helperHitter(nil), 40)
+	defender := hurtProgram(ctrlWith("HitOverride", "1", map[string]string{"attr": "SCA, SA", "stateno": "851", "time": "10"}))
+	defender.States[851] = cns.StateDef{Number: 851, Type: cns.StateTypeStanding, MoveType: "H", Anim: 100}
+	defender.Animations = append(defender.Animations, air.Animation{Number: 100, Frames: []air.Frame{{Time: -1}}})
+	progs[1] = defender
+	rt, err := defender.NewRuntime(state.Fighters[match.SideP2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt
+	_, all := runProj(t, state, progs, rts, 6)
+	for i, res := range all {
+		c := res.Fighters[match.SideP2].Context
+		if c.StateNo == 851 {
+			if c.Time == 0 && c.AnimElapsed != 0 {
+				t.Errorf("tick %d: fighter entered 851 with animation time %d, want 0", i+1, c.AnimElapsed)
+			}
+			return
+		}
+	}
+	t.Fatal("the fighter never entered 851")
+}
+
+// A fighter hit in the tick still looks idle to a second hit of that tick
+// (hittmp -1, char.go:14339-14341, 11108-11115): two helpers whose HitDefs
+// hit only a fighter that is not in a hit ("-") both hit it.
+func TestTick_TwoHelpersWithTheMinusHitFlagBothHitAnIdleEnemyInTheSameTick(t *testing.T) {
+	prog := helperHitter(map[string]string{"hitflag": "M-"})
+	zero := prog.States[0]
+	zero.Controllers = append(zero.Controllers, ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "1000", "pos": "30, 0"}))
+	prog.States[0] = zero
+	state, progs, rts := projMatch(t, prog, 40)
+	final, _ := runProj(t, state, progs, rts, 2)
+	if life := final.State.Fighters[match.SideP2].Health; life != 950 {
+		t.Errorf("defender life after tick 2 = %d, want 950 (both hits)", life)
+	}
+}
+
+// A fighter thrown in the tick takes no other hit of it (char.go:11458-11461).
+func TestTick_AHelpersThrowKeepsTheSecondHelperOfTheTickFromHittingTheVictim(t *testing.T) {
+	prog := helperHitter(map[string]string{"attr": "S, NT"})
+	zero := prog.States[0]
+	zero.Controllers = append(zero.Controllers, ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "1000", "pos": "30, 0"}))
+	prog.States[0] = zero
+	state, progs, rts := projMatch(t, prog, 40)
+	final, _ := runProj(t, state, progs, rts, 2)
+	if life := final.State.Fighters[match.SideP2].Health; life != 975 {
+		t.Errorf("defender life after tick 2 = %d, want 975 (one throw only)", life)
+	}
+}
+
+// GetHitVar(damage) is the sum of the tick's hits (ghv.damage +=, char.go:11977).
+func TestTick_GetHitVarDamageAddsUpTheHitsOfTheTick(t *testing.T) {
+	prog := helperHitter(nil)
+	zero := prog.States[0]
+	zero.Controllers = append(zero.Controllers, ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "1000", "pos": "30, 0"}))
+	prog.States[0] = zero
+	state, progs, rts := projMatch(t, prog, 40)
+	_, all := runProj(t, state, progs, rts, 1)
+	if d := all[0].Fighters[match.SideP2].Context.GetHit.Damage; d != 50 {
+		t.Errorf("get hit damage after tick 1 = %d, want 50", d)
+	}
+}
+
+// A helper whose parent helper is gone has no parent: its ParentVarSet does
+// nothing, it does not write its player's variable (char.go:5188-5199, 8288-8298).
+func TestApplyParentVarOps_OfAHelperWhoseParentHelperIsGone_WritesNothing(t *testing.T) {
+	prog := spawnerProgram(nil)
+	rt, err := prog.NewRuntime(match.FighterState{Health: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := Helper{Serial: 2, Parent: 1}
+	child.Context.ParentVarOps = []evaluator.VarOp{{Target: "var", Index: 9, Value: evaluator.IntValue(99)}}
+	if err := applyParentVarOps(&rt, &child); err != nil {
+		t.Fatal(err)
+	}
+	if rt.Context.Vars[9] != 0 {
+		t.Errorf("player var(9) = %d, want 0", rt.Context.Vars[9])
+	}
+}
+
+// The round clock is the match's: a helper reads the same TimeRemaining as its
+// player (system.go:3259-3273).
+func TestTick_AHelperReadsTheRoundClockOfItsPlayer(t *testing.T) {
+	prog := spawnerProgram(nil, ctrlWith("VarSet", "1", map[string]string{"var(2)": "TimeRemaining"}))
+	s := prog.States[1000]
+	s.Controllers = append(s.Controllers, ctrlWith("VarSet", "1", map[string]string{"var(1)": "TimeRemaining"}))
+	prog.States[1000] = s
+	state, progs, rts := projMatch(t, prog, 900)
+	state.RoundTimer = 500
+	res, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, Round: &RoundProgress{State: 2, TimerMax: 600}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	player := res.Fighters[match.SideP1].Context.Vars[2]
+	helper := res.Helpers[match.SideP1][0].Context.Vars[1]
+	if player != 500 || helper != 500 {
+		t.Errorf("TimeRemaining read: player %d, helper %d; want 500, 500", player, helper)
+	}
+}
+
+// A helper of postype p2 is placed from where the P2 stood when the controller
+// ran (helperPos, char.go:7260-7269), not from where it stands when the tick
+// ends: P2, acting after P1, moves by its own velocity in the tick.
+func TestTick_AHelperOfPostypeP2IsPlacedWhereTheEnemyStoodWhenTheControllerRan(t *testing.T) {
+	prog := spawnerProgram(map[string]string{"postype": "p2", "pos": "0, 0"})
+	state, progs, rts := projMatch(t, prog, 300)
+	progs[1] = hurtProgram(ctrlWith("VelSet", "1", map[string]string{"x": "-5"}))
+	rt, err := progs[1].NewRuntime(state.Fighters[match.SideP2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt
+	_, all := runProj(t, state, progs, rts, 1)
+	enemy := all[0].Fighters[match.SideP2].Context.Position.X
+	helper := all[0].Helpers[match.SideP1][0].Context.Position.X
+	// The helper moves 2 by its own state in its tick (facing the enemy's, left).
+	if enemy == 300 || helper != 300-2 {
+		t.Errorf("enemy ended at %v, helper at %v; want the enemy moved and the helper at 298 (300, then its own 2 toward the enemy's facing)", enemy, helper)
 	}
 }

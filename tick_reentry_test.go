@@ -27,7 +27,8 @@ func reentryProgram(states map[int]cns.StateDef) FighterProgram {
 }
 
 // stepP1 runs tickFighter n times on fighter P1, threading its runtime and
-// its updated fighter state as Tick does.
+// its updated fighter state, and stepping its animation when the tick ends, as
+// Tick does.
 func stepP1(t *testing.T, prog FighterProgram, rt FighterRuntime, n int) FighterRuntime {
 	t.Helper()
 	for i := 0; i < n; i++ {
@@ -36,6 +37,7 @@ func stepP1(t *testing.T, prog FighterProgram, rt FighterRuntime, n int) Fighter
 			t.Fatalf("tickFighter: %v", err)
 		}
 		rt = out.Runtime
+		stepAnimations(&rt)
 	}
 	return rt
 }

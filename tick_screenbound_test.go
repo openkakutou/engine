@@ -173,7 +173,7 @@ func TestTick_AHelperBoundToItsParentAtTheScreenEdgeFollowsTheClampedParent(t *t
 	edge := m.state.Fighters[match.SideP1].Position.X + 1
 	parent := &m.runtimes[match.SideP1]
 	spawner := &evaluator.Context{NewHelpers: []evaluator.HelperSpawn{{ID: 1, StateNo: 0, PosType: "p1", Facing: 1}}}
-	spawnHelpers(parent, spawner, 0, prog, evaluator.Opponent{}, nil)
+	spawnHelpers(parent, spawner, 0, prog, nil)
 	if len(parent.Helpers) != 1 {
 		t.Fatalf("%d helpers, want 1", len(parent.Helpers))
 	}

@@ -90,6 +90,7 @@ func loadProgram(def, referenceDir string, load programLoader) (engine.FighterPr
 	if len(missing) != 0 {
 		return prog, fmt.Errorf("%s: state files not found: %v", def, missing)
 	}
+	prog.CommonAnims = commonAnims()
 	return prog, nil
 }
 

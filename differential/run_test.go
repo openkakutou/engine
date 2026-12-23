@@ -2,6 +2,7 @@ package differential
 
 import (
 	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/engine/v2"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 	"os"
@@ -381,6 +382,24 @@ func TestFighterOf_AnimElemIsTheElementOfTheTickBefore(t *testing.T) {
 		ctx := evaluator.Context{Anim: 1, AnimElapsed: elapsed, Anims: map[int]air.Animation{1: anim}}
 		if got := FighterOf(ctx).AnimElem; got != w {
 			t.Errorf("AnimElapsed %d: AnimElem = %d, want %d", elapsed, got, w)
+		}
+	}
+}
+
+// The real program the traces are recorded on has Ikemen GO's stock fightfx.air,
+// whose actions are the only F animations an Explod can make (commitExplod,
+// char.go:7385-7394): 60 is a hit dust of it, 701 is not there.
+func TestLoadProgram_KnowsTheAnimationsOfIkemenGOsStockFightFx(t *testing.T) {
+	prog, err := loadProgram("chars/kfm/kfm.def", referenceDir, engine.LoadFighterProgram)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		anim int
+		want bool
+	}{{60, true}, {100, true}, {130, true}, {701, false}, {13, false}} {
+		if got := prog.CommonAnims[tc.anim]; got != tc.want {
+			t.Errorf("F%d made = %v, want %v", tc.anim, got, tc.want)
 		}
 	}
 }

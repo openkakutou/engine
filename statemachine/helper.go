@@ -21,7 +21,7 @@ func init() {
 // ownpal (false) and remappal ({-1, 0}) are kept for the game to draw with.
 // shortcut: the Ikemen GO extensions (immortal, preserve, standby...) are not read.
 func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
-	s := evaluator.HelperSpawn{PosType: "p1", Facing: 1, RemapPal: [2]int{-1, 0}, Name: strings.Trim(strings.TrimSpace(ctrl.Parameters["name"]), `"`)}
+	s := evaluator.HelperSpawn{PosType: "p1", Facing: 1, RemapPal: [2]int{-1, 0}, Name: strings.Trim(strings.TrimSpace(ctrl.Parameters["name"]), `"`), From: ctx.Position, FromFacing: ctx.Facing, P2From: ctx.P2}
 	ints := []struct {
 		key string
 		dst *int
@@ -70,6 +70,13 @@ func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 	}
 	if hasOwn {
 		s.OwnPal = own != 0
+	}
+	ownScale, hasOwnScale, err := evalOptional(ctrl, "ownclsnscale", ctx)
+	if err != nil {
+		return err
+	}
+	if hasOwnScale {
+		s.OwnClsnScale = ownScale != 0
 	}
 	remap, err := palFXList(ctrl, ctx, "remappal", 1)
 	if err != nil {

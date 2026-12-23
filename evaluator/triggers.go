@@ -10,7 +10,7 @@ import (
 
 // axisTriggers are the triggers written with an axis letter ("Pos Y").
 var axisTriggers = map[string]bool{"pos": true, "vel": true, "p2dist": true, "p2bodydist": true, "camerapos": true,
-	"parentdist": true, "rootdist": true, "screenpos": true}
+	"parentdist": true, "rootdist": true, "screenpos": true, "hitvel": true}
 
 // firstPlayerID is player 1's ID, Ikemen GO's default HelperMax.
 const firstPlayerID = 56
@@ -297,6 +297,12 @@ func RandomFloat(ctx *Context, lo, hi float32) float32 {
 	return lo + float32(nextRandom(ctx))*(hi-lo)/float32(randomMax)
 }
 
+// RandomFloat32 is Ikemen GO's RandF32(lo, hi) (common.go:47-49) on the match's
+// shared seed, one draw: not RandomFloat's formula.
+func RandomFloat32(ctx *Context, lo, hi float32) float32 {
+	return lo + float32(nextRandom(ctx))/(float32(randomMax)/(hi-lo+1.0)+1.0)
+}
+
 // nextRandom advances ctx.RandSeed one step of Ikemen GO's Random.
 func nextRandom(ctx *Context) int32 {
 	seed := ctx.RandSeed
@@ -334,6 +340,10 @@ func evalComponent(n componentNode, ctx *Context) (Value, error) {
 		}
 	case "screenpos":
 		x, y = screenPos(ctx)
+	case "hitvel":
+		// ghv.xvel times the facing, ghv.yvel (bytecode.go:2619-2623).
+		// shortcut: not rescaled to the localcoord of the state's owner.
+		x, y = ctx.GetHit.Xvel*facingSign(ctx.Facing), -ctx.GetHit.Yvel
 	case "camerapos":
 		// sys.cam.Pos (bytecode.go:2536-2539), y with the aspect and zoom
 		// anchor corrections; y goes through the flip below, so it is given

@@ -313,6 +313,8 @@ type HitDefParams struct {
 	// the caller fills in. An absent second value is half the first.
 	GetPower, GivePower       [2]int
 	HasGetPower, HasGivePower bool
+	// Kill is kill (true by default): a hit with kill 0 leaves one life.
+	Kill bool
 	// GuardKill is guard.kill (true by default).
 	GuardKill bool
 	// HitID is the HitDef's id, the one NumTarget(id) filters on.
@@ -430,6 +432,7 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	}
 	p.GetPower, p.HasGetPower = powerPair(params["getpower"])
 	p.GivePower, p.HasGivePower = powerPair(params["givepower"])
+	p.Kill = parseIntOr(params["kill"], 1) != 0
 	p.GuardKill = parseIntOr(params["guard.kill"], 1) != 0
 	p.AirFall = parseIntOr(params["air.fall"], boolInt(p.GroundFall)) != 0
 	return p

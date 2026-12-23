@@ -113,3 +113,31 @@ func TestReadTrace_NamesTheLineOfAnError(t *testing.T) {
 		t.Errorf("error = %v, want one naming line 3", err)
 	}
 }
+
+// Ikemen GO dumps once per turn of its main loop, and the KO slow motion runs
+// several turns for one tick (round.slow_time, system.go:2985-2994): the tick
+// then appears again with the same value of gameTime. Only the first dump of a
+// tick is the tick's, the state the engine reports for it; a later one has
+// already run the next action.
+func TestParseStdout_KeepsTheFirstDumpOfATickTheSlowMotionRepeats(t *testing.T) {
+	src := `IKEMEN_DUMP:{"t":5,"rs":2,"p":[]}
+IKEMEN_DUMP:{"t":6,"rs":3,"p":[{"st":2}]}
+IKEMEN_DUMP:{"t":6,"rs":3,"p":[{"st":3}]}
+IKEMEN_DUMP:{"t":6,"rs":3,"p":[{"st":3}]}
+IKEMEN_DUMP:{"t":7,"rs":3,"p":[{"st":3}]}
+`
+	frames, err := ParseStdout(strings.NewReader(src))
+	if err != nil {
+		t.Fatalf("ParseStdout: %v", err)
+	}
+	var ticks []int
+	for _, f := range frames {
+		ticks = append(ticks, f.Tick)
+	}
+	if len(ticks) != 3 || ticks[0] != 5 || ticks[1] != 6 || ticks[2] != 7 {
+		t.Fatalf("ticks = %v, want [5 6 7]", ticks)
+	}
+	if st := frames[1].P[0].StateNo; st != 2 {
+		t.Errorf("tick 6 kept the dump with state %d, want the first, 2", st)
+	}
+}

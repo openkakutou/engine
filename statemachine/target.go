@@ -89,6 +89,9 @@ func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
 		key string
 		dst *int
 	}{{"value", &op.Value}, {"time", &op.Time}}
+	if op.Kind == "targetbind" || op.Kind == "bindtotarget" {
+		ints = ints[1:] // neither has a value: one written is not read (compiler_functions.go:2979-3004)
+	}
 	for _, p := range ints {
 		v, ok, err := evalOptional(ctrl, p.key, ctx)
 		if err != nil {

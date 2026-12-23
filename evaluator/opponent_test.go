@@ -609,3 +609,41 @@ func TestEval_P2BodyDistX_IsCutToAWholeNumberUnlessMugen1(t *testing.T) {
 		t.Errorf("P2BodyDist X, Mugen 1.0 = %v, want 20.5", got)
 	}
 }
+
+// RoundState and the round's clock are the match's own, not a fighter's: they
+// read the same through any redirection (sys.roundState, system.go:1908;
+// Kira's helper reads root,RoundState = 2 to see the fight begun).
+func TestEval_RoundStateAndTheRoundClock_ReadTheSameThroughARedirection(t *testing.T) {
+	ctx := duel(t, 0, match.FacingRight, 10, match.FacingLeft)
+	ctx.RoundState = 2
+	ctx.RoundTimer, ctx.RoundTimerMax = 300, 600
+	for expr, want := range map[string]float64{
+		"p2,RoundState":               2,
+		"enemy,RoundState":            2,
+		"p2,TimeRemaining":            300,
+		"p2,TimeElapsed":              300,
+		"enemy(0),RoundState = 2":     1,
+		"ifelse(p2,RoundState=2,5,6)": 5,
+	} {
+		if got := evalFloat(t, expr, ctx); got != want {
+			t.Errorf("%s = %v, want %v", expr, got, want)
+		}
+	}
+}
+
+// A command reads through a redirection too: Kira's keyctrl helper waits for
+// root,command = "down" (a player's own list is read, char.go:5671-5682).
+func TestEval_Command_ReadsTheCommandsOfTheFighterRedirectedTo(t *testing.T) {
+	ctx := duel(t, 0, match.FacingRight, 10, match.FacingLeft)
+	ctx.P2.ActiveCommands = map[string]bool{"down": true}
+	for expr, want := range map[string]float64{
+		`p2,command = "down"`:    1,
+		`p2,command = "up"`:      0,
+		`enemy,command = "down"`: 1,
+		`command = "down"`:       0, // the fighter's own list is empty
+	} {
+		if got := evalFloat(t, expr, ctx); got != want {
+			t.Errorf("%s = %v, want %v", expr, got, want)
+		}
+	}
+}

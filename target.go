@@ -15,13 +15,20 @@ import (
 // attacker's state value (a custom state); TargetLifeAdd adds value to its
 // life, scaled by its defence unless absolute, never killing it without
 // kill; TargetPowerAdd adds power; TargetVelSet / TargetVelAdd set or add to
-// its velocity, x toward its facing; TargetDrop lets it go.
-func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterProgram, attackerSlot int) error {
+// its velocity, x toward its facing; TargetDrop lets it go. A target bound by
+// TargetBind also takes the attacker's velocity.
+func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterProgram, attackerSlot int) (entered bool, err error) {
 	ops := attacker.TargetOps
 	attacker.TargetOps = nil
+	// entered reports a state the batch sent the target into: the engine enters
+	// it at once where Ikemen GO queues it for the target's next action, so
+	// the caller keeps the target's animation from stepping this tick.
+	// enteredDef is that state, whose header velset comes after the binder's velocity (see targetbind).
+	var enteredDef *entryHeader
+	bound := false
 	for _, op := range ops {
 		if !attacker.HasTarget || defender.MoveType != 'H' {
-			return nil
+			break
 		}
 		switch op.Kind {
 		case "bindtotarget":
@@ -35,6 +42,7 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 			defender.Position.X = match.FromCommon(x, defScl)
 			defender.Position.Y = match.FromCommon(y, defScl)
 			defender.PosMoved = [2]bool{true, true}
+			bound = true
 			defender.GetHit.BindTime = max(op.Time, 1)
 		case "targetfacing":
 			defender.Facing = attacker.Facing
@@ -49,8 +57,10 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 			defender.PrevStateNo, defender.StateNo = defender.StateNo, op.Value
 			defender.InOpponentStates, defender.StateOwner = true, attackerSlot
 			if _, err := enterState(defender, def); err != nil {
-				return err
+				return entered, err
 			}
+			enteredDef = &def
+			entered = true
 		case "targetlifeadd":
 			add := float64(op.Value)
 			if !op.Absolute {
@@ -89,7 +99,21 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 			defender.GetHit.BindTime = 0
 		}
 	}
-	return nil
+	// A bound target takes the velocity of its binder once the binder has
+	// acted (updateBinding, char.go:10246-10257, at the end of actionRun,
+	// 12736-12743), over a TargetVelSet of the tick: the facings multiply out in
+	// the world. The state it was sent into in this batch is entered at its own
+	// turn, after the copy, so the axes that state's header writes keep their
+	// value.
+	if bound {
+		if enteredDef == nil || !headerWritesVelSet(*enteredDef, "velset.x", 0) {
+			defender.Velocity.X = attacker.Velocity.X
+		}
+		if enteredDef == nil || !headerWritesVelSet(*enteredDef, "velset.y", 1) {
+			defender.Velocity.Y = attacker.Velocity.Y
+		}
+	}
+	return entered, nil
 }
 
 // bindToTarget is BindToTarget (char.go:8618-8650): the fighter moves to its

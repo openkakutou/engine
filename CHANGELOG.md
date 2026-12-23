@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.96.0] - 2026-12-23
+
+### Added
+- `FighterProgram.CommonAnims` and `Context.CommonAnims`: the animation numbers of the common fightfx the game draws `F` animations from. An `Explod` of an `F` animation outside them is not made, as in Ikemen GO (nil, the default, makes every one). `Opponent.ActiveCommands`, `HelperSpawn.From`, `FromFacing` and `OwnClsnScale`, `Context.ClsnOfMaker` and `ClsnConsts`.
+
+### Changed
+- A helper is made where its player stood when its `Helper` controller ran, not where the player is when its tick ends: a helper made by a player that is moving (a jump, a dash) was a step off.
+- Every helper whose hit boxes touch the enemy in a tick hits it in that tick, their damage adding up, not one a tick.
+- A helper's hit boxes are scaled by its player's `size.xscale` and `size.yscale`, as in Ikemen GO, unless its `Helper` writes `ownclsnscale`; its own `size.*` only draws it. A helper with `size.xscale = .3` reached too short.
+- An animation steps when the tick ends, once every fighter has acted: the enemy and the helpers that act after a fighter read its animation element as the fighter did.
+- A fighter whose hit takes its whole life falls, with its HitDef's `fall.animtype`, and its knock-back gets the KO velocities of its constants (`velocity.*.gethit.ko.*`), unless it asserts `nokofall` or `nokovelocity`.
+- `command = "name"` read through a redirection (`root,command`, `p2,command`) reads the commands of that fighter: it read false, so a keyctrl helper never saw its player's keys (Kira, Akane).
+- A helper's `ParentVarSet` and `ParentVarAdd` take effect at once for the helper's own reads of `parent` and `root`.
+- `RoundState` and the round clock read the same through a redirection: `root,RoundState = 2` in a helper read 0.
+- A target bound by `TargetBind` takes the velocity of its binder once the binder has acted, unless the state it was sent into in that tick writes `velset`.
+- A state a `TargetState` or a HitOverride sends a fighter into starts its animation at time 0 at the fighter's next action; a guard that takes the whole life gets the KO velocities as a hit does; a second hit of a tick sees the fighter as it was when the tick began (`hitflag` `-` and `F`) and a fighter thrown in the tick takes no other hit; `GetHitVar(damage)` adds up the tick's hits.
+- A helper whose parent helper is gone has no parent: its `ParentVarSet` writes nothing. Helpers read the round clock; a helper of postype `p2` is placed from where the enemy stood when its controller ran.
+- A HitDef's `kill = 0` leaves one life (`combat.HitDefParams.Kill`). An `Explod` of an animation the character lacks is not made.
+- A computer player (`AILevel` above 0) is given a command as in Ikemen GO: the engine draws it each tick of the fight from the match's random numbers, and it reads true (`command = "x"`, `!=`, through a redirection, in `.zss`) for one tick when it has several steps or keys, or for the fighter's keyctrl helpers, unless `noaicheat`. `Context.CheatCommand`, `input.Cheatable`, `input.DistinctNames`. A human is unchanged.
+- Every command is updated before any fighter acts, so `p2,command` is of the same tick; a player reads its helpers as the tick's animation step left them.
+
+### Fixed
+- A trace recorded from Ikemen GO keeps the first dump of a tick that the KO slow motion repeats (`differential.ParseStdout`).
+- Conditions of real characters that were refused, and stopped the match when they ran, are read as Ikemen GO reads them: `TimeMod = 12,[3,5]`, `AnimElem = 2 [0,66]`, `AnimElem = 1, < = 80`, `AnimElem = 5>=,1`, `AnimElem = 7,=>0`, `HitVel X` and `Y`, `command >= "x"`, `GetHitVar(recovertime)`; a `TargetBind`'s `value`, which it does not have, is not read; `SuperPause`'s `anim = F 30` is the common animation 30.
+
 ## [2.95.0] - 2026-12-23
 
 ### Added
@@ -954,7 +979,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.95.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.96.0...HEAD
+[2.96.0]: https://github.com/openkakutou/engine/compare/v2.95.0...v2.96.0
 [2.95.0]: https://github.com/openkakutou/engine/compare/v2.94.0...v2.95.0
 [2.94.0]: https://github.com/openkakutou/engine/compare/v2.93.0...v2.94.0
 [2.93.0]: https://github.com/openkakutou/engine/compare/v2.92.0...v2.93.0

@@ -1,5 +1,7 @@
 package evaluator
 
+import "github.com/openkakutou/engine/v2/match"
+
 // HelperSpawn is a Helper controller that ran: what the engine needs to
 // create the helper (Ikemen GO helper.Run, bytecode.go:6161-6300; newHelper
 // and helperInit, char.go:7156-7247). Pos is in the content's units (x
@@ -11,6 +13,14 @@ type HelperSpawn struct {
 	Pos     [2]float64
 	// Facing is -1 to face away from the spawner, else 1.
 	Facing int
+	// From and FromFacing are where the spawner stood and which way it faced
+	// when the controller ran: the helper is placed from them, not from where
+	// the spawner is when its tick ends (helperPos, char.go:7214-7215, 7256).
+	From       match.Position
+	FromFacing match.Facing
+	// P2From is where the spawner's P2 stood when the controller ran (the
+	// Opponent it read), for postype p2 (helperPos, char.go:7260-7269).
+	P2From Opponent
 	Name   string
 	// KeyCtrl is keyctrl: [0] reads the player's commands and runs state
 	// -1, [1] runs -2, [2] runs -3 (char.go:12506-12527).
@@ -27,4 +37,8 @@ type HelperSpawn struct {
 	// is remappal, {-1, 0} when not written (bytecode.go:6172).
 	OwnPal   bool
 	RemapPal [2]int
+	// OwnClsnScale is ownclsnscale: the helper's Clsn boxes are scaled by its
+	// own size.xscale and size.yscale, where the others take its player's
+	// (bytecode.go:6275-6276, char.go:8070-8082).
+	OwnClsnScale bool
 }

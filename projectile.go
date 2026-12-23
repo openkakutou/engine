@@ -317,7 +317,20 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 	params.Attr, _ = evaluator.ParseAttr(hitDef.Parameters["attr"], true)
 	// hitflag decides whether the defender's stance and hit state can be hit
 	// at all (char.go:11100-11118).
-	if !combat.HitFlagAllows(params.HitFlag, defender.StateType, hitTmp(defender)) {
+	// A fighter already hit this tick looks like one at rest to the next hit (its
+	// hittmp is -1, char.go:14339-14341), and a throw's victim takes no other
+	// hit (char.go:11458-11461).
+	tmp := hitTmp(defender)
+	if runtimes[defenderSlot].gotHit {
+		tmp = runtimes[defenderSlot].startHitTmp
+		if tmp == 0 {
+			tmp = -1
+		}
+		if evaluator.IsThrow(defender.GetHit.Attr) {
+			return combat.HitResult{}, false, params
+		}
+	}
+	if !combat.HitFlagAllows(params.HitFlag, defender.StateType, tmp) {
 		return combat.HitResult{}, false, params
 	}
 	// The match state holds the defender's life: an earlier strike of this
@@ -336,6 +349,11 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 	life, newCombo, hit := combat.ApplyHit(lifeBefore, damage, rt.Combo, cfg.Tick, cfg.ComboWindow)
 	if damage.Guarded {
 		life = lifeBefore - guardChip(guardDamage, lifeBefore, params)
+	}
+	// Without kill the hit leaves one life (computeDamage, char.go:8907-8915).
+	if !damage.Guarded && !params.Kill && life <= 0 && lifeBefore > 0 {
+		life = 1
+		hit.HealthAfter, hit.Damage = life, lifeBefore-life
 	}
 	defender.PendingHitDamage += lifeBefore - life
 	// The default power follows the HitDef's damage as written, not the one

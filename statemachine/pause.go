@@ -78,6 +78,11 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 		if len(raw) > 1 && (raw[0] == 'S' || raw[0] == 's') {
 			r.AnimCommon, raw = false, raw[1:]
 		}
+		// "F 30": the prefix of the common animations may stand apart from the
+		// number (getDataPrefix, compiler.go:6425-6460).
+		if len(raw) > 1 && (raw[0] == 'F' || raw[0] == 'f') {
+			raw = raw[1:]
+		}
 		v, err := evalPart(ctrl, "anim", raw, ctx)
 		if err != nil {
 			return err

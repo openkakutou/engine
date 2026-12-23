@@ -734,8 +734,29 @@ func applyParentVarAssign(name string, add bool) ResolvedHandler {
 			return err
 		}
 		ctx.ParentVarOps = append(ctx.ParentVarOps, op)
+		// The write is at once for the helper's own reads too (Ikemen GO writes
+		// the parent's variable as the controller runs): the snapshots of its
+		// parent, and of its root when that is the parent, take it.
+		if !ctx.Parent.Valid {
+			return nil
+		}
+		writeToSnapshot(&ctx.Parent, op)
+		if !ctx.Parent.IsHelper {
+			writeToSnapshot(&ctx.Root, op)
+		}
 		return nil
 	}
+}
+
+// writeToSnapshot writes op to the variables a snapshot of a fighter carries.
+// The write the engine makes to the fighter itself reports an index out of
+// range; here there is nothing to report.
+func writeToSnapshot(o *evaluator.Opponent, op evaluator.VarOp) {
+	vars := evaluator.Context{Vars: o.Vars, FVars: o.FVars, SysVars: o.SysVars}
+	if err := ApplyVarOp(&vars, op); err != nil {
+		return
+	}
+	o.Vars, o.FVars, o.SysVars = vars.Vars, vars.FVars, vars.SysVars
 }
 
 // evalVarAssign evaluates a VarSet-family controller's variable, index and

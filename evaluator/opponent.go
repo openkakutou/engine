@@ -57,6 +57,9 @@ type Opponent struct {
 	AnimFromOpponent                 bool
 	// Helpers are its player's helpers, for a redirected NumHelper.
 	Helpers []Opponent
+	// ActiveCommands are the commands it reads true this tick (Context.ActiveCommands),
+	// for command = "name" read through a redirection.
+	ActiveCommands map[string]bool
 	// IsHelper and HelperID tell a helper (parent, root and helper(id)
 	// redirections read them).
 	IsHelper bool
@@ -130,6 +133,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.HelperID = o.HelperID
 	c.Helpers = o.Helpers
 	c.HitPauseTime = o.HitPauseTime
+	c.ActiveCommands = o.ActiveCommands
 	c.AnimElapsed = o.AnimElapsed
 	c.Anims = o.Anims
 	c.OpponentAnims = o.OpponentAnims
@@ -217,6 +221,7 @@ func evalRedirect(n redirectNode, ctx *Context) (Value, error) {
 	scratch := &redirectScratch[redirectDepth]
 	target.fillContext(scratch)
 	scratch.Round, scratch.GameTime, scratch.Players = ctx.Round, ctx.GameTime, ctx.Players
+	scratch.RoundState, scratch.RoundTimer, scratch.RoundTimerMax = ctx.RoundState, ctx.RoundTimer, ctx.RoundTimerMax
 	scratch.ReaderScl = ctx.readerScl()
 	// The fighter's own side (its root, parent or helpers) faces the same
 	// opponent in a one-on-one match.
@@ -246,10 +251,12 @@ var (
 
 // redirectedTo is the Context an expression redirected to target reads:
 // target as the fighter it is, the match's own state, which reads the same
-// from every fighter, and the players, for the redirections it makes in turn.
+// from every fighter (the round, the game time, the round state and clock),
+// and the players, for the redirections it makes in turn.
 func redirectedTo(target Opponent, ctx *Context) Context {
 	redirected := target.context()
 	redirected.Round, redirected.GameTime, redirected.Players = ctx.Round, ctx.GameTime, ctx.Players
+	redirected.RoundState, redirected.RoundTimer, redirected.RoundTimerMax = ctx.RoundState, ctx.RoundTimer, ctx.RoundTimerMax
 	redirected.ReaderScl = ctx.readerScl()
 	return redirected
 }

@@ -44,7 +44,11 @@ const dumpPrefix = "IKEMEN_DUMP:"
 
 // ParseStdout reads the frames out of Ikemen GO's standard output: the lines
 // starting with "IKEMEN_DUMP:", everything else is ignored. The dump may
-// hold keys Frame does not (the first spike printed the round time).
+// hold keys Frame does not (the first spike printed the round time). A tick
+// dumped again right after itself keeps its first dump: Ikemen GO dumps once
+// per turn of its main loop and the KO slow motion runs several turns for one
+// tick (round.slow_time, system.go:2985-2994), the later ones having already
+// run the next action.
 func ParseStdout(r io.Reader) ([]Frame, error) {
 	var frames []Frame
 	scanner := bufio.NewScanner(r)
@@ -57,6 +61,10 @@ func ParseStdout(r io.Reader) ([]Frame, error) {
 		var frame Frame
 		if err := json.Unmarshal([]byte(payload), &frame); err != nil {
 			return nil, fmt.Errorf("stdout line %d: %w", lineNo, err)
+		}
+		repeated := len(frames) > 0 && frames[len(frames)-1].Tick == frame.Tick
+		if repeated {
+			continue
 		}
 		frames = append(frames, frame)
 	}

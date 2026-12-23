@@ -530,7 +530,7 @@ func evalGetHitVar(n callNode, ctx *Context) (Value, error) {
 		return intValue(float64(g.FallEnvShake.Ampl)), nil
 	case "fall.envshake.phase":
 		return floatValue(g.FallEnvShake.Phase), nil
-	case "down.recovertime":
+	case "recovertime", "down.recovertime":
 		return intValue(float64(g.DownRecoverTime)), nil
 	case "hitid", "chainid":
 		return intValue(float64(g.HitID)), nil
