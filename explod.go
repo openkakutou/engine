@@ -153,7 +153,7 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		if e.RemoveTime >= 0 && e.Time >= e.RemoveTime {
 			continue
 		}
-		if e.RemoveTime <= -2 && !e.Common && animationEnded(anims[e.Anim], e.AnimTime) {
+		if e.RemoveTime <= -2 && explodAnimEnded(e, anims, prog.CommonAnimLengths) {
 			continue
 		}
 		if e.RemoveOnGetHit && owner != nil && owner.MoveType == 'H' && !owner.GetHit.Guarded {
@@ -183,6 +183,16 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		kept = append(kept, e)
 	}
 	rt.Explods = kept
+}
+
+// explodAnimEnded reports the explod's animation played through once: its
+// owner's, or the common fightfx's, by the length the host gave.
+func explodAnimEnded(e Explod, anims map[int]air.Animation, commonLengths map[int]int) bool {
+	if !e.Common {
+		return animationEnded(anims[e.Anim], e.AnimTime)
+	}
+	length := commonLengths[e.Anim]
+	return length > 0 && e.AnimTime >= length
 }
 
 // animationEnded reports an animation played through once (Ikemen GO's

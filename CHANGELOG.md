@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.100.0] - 2026-12-23
+
+### Added
+- `FighterProgram.CommonAnimLengths`: the ticks each animation of the common fightfx lasts, given by the host. An explod of the common fightfx with a remove time of -2 now goes when its animation ends, as in Ikemen GO; it stayed for the whole round (the dust of a recovery in the air). Without the lengths nothing changes.
+
 ## [2.99.1] - 2026-12-23
 
 ### Fixed
@@ -1028,7 +1033,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.99.1...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.100.0...HEAD
+[2.100.0]: https://github.com/openkakutou/engine/compare/v2.99.1...v2.100.0
 [2.99.1]: https://github.com/openkakutou/engine/compare/v2.99.0...v2.99.1
 [2.99.0]: https://github.com/openkakutou/engine/compare/v2.98.0...v2.99.0
 [2.98.0]: https://github.com/openkakutou/engine/compare/v2.97.0...v2.98.0

@@ -89,6 +89,11 @@ type FighterProgram struct {
 	// stands for a file the engine does not know: every F animation is made.
 	// Not part of the JSON request shape.
 	CommonAnims map[int]bool `json:"-"`
+	// CommonAnimLengths are the ticks each of them lasts, played once, 0 for one
+	// that holds a frame forever: an explod of the common fightfx with a remove
+	// time of -2 goes when its animation ends (char.go:2151). Without it (nil) such
+	// an explod stays until something else removes it.
+	CommonAnimLengths map[int]int `json:"-"`
 
 	// script is the compiled .zss of the character, set by WithScripts; the
 	// zero value defines no state. Unexported like animIndex: a program

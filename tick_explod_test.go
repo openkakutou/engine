@@ -594,3 +594,28 @@ func TestTick_AScreenExplodStaysAtItsRowWhenTheGroundOfTheCameraChanges(t *testi
 		}
 	}
 }
+
+// Explod.update (char.go:2151) removes an explod of remove time -2 when its
+// animation loops, one of the common fightfx too; the host, which has that file,
+// gives the lengths.
+func TestTick_ACommonExplodGoesWhenItsAnimationEnds(t *testing.T) {
+	alive := func(lengths map[int]int, tick int) int {
+		prog := explodProgram(map[string]string{"anim": "F60", "removetime": "-2"})
+		prog.CommonAnimLengths = lengths
+		state, progs, rts := projMatch(t, prog, 900)
+		_, all := runProj(t, state, progs, rts, 12)
+		return len(all[tick-1].Explods[match.SideP1])
+	}
+	if got := alive(map[int]int{60: 6}, 4); got != 1 {
+		t.Errorf("an animation of 6 ticks: %d explods on tick 4, want 1", got)
+	}
+	if got := alive(map[int]int{60: 6}, 12); got != 0 {
+		t.Errorf("an animation of 6 ticks: %d explods on tick 12, want none", got)
+	}
+	if got := alive(map[int]int{60: 0}, 12); got != 1 {
+		t.Errorf("an animation that holds its last frame: %d explods on tick 12, want 1", got)
+	}
+	if got := alive(nil, 12); got != 1 {
+		t.Errorf("lengths not given: %d explods on tick 12, want 1", got)
+	}
+}
