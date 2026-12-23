@@ -4,6 +4,12 @@ package round
 // (Ikemen GO FightScreenRound, fs.go:3298-3312, commit 54d4148a).
 type Timings struct {
 	StartWaitTime, CtrlTime, OverWaitTime, OverWinTime, OverTime int
+	// OverHitTime is over.hittime: the ticks after the decision during which
+	// the fighters can still be hurt, and from which the alive ones cannot be
+	// any more until over.waittime (roundNoDamage, system.go:1887-1889). 0
+	// stands for the code's default, 10 (fightscreen.go:3307; a value under 1
+	// is 1, 3433-3436).
+	OverHitTime int
 	// CallTime is callfight.time: once the intro has counted down to
 	// ctrl.time, the round state holds this many ticks while the round call
 	// plays and before the fight call starts (FightScreenRound.act returns
@@ -75,6 +81,20 @@ func (c *Clock) State() int {
 		return 4
 	}
 	return 3
+}
+
+// defaultOverHitTime is over.hittime when the fight.def does not give one.
+const defaultOverHitTime = 10
+
+// NoDamage reports that the fighters still alive cannot lose life: the round
+// is decided, over.hittime ticks have passed and over.waittime has not
+// (roundNoDamage, system.go:1887-1889, read by lifeSet, char.go:8960-8962).
+func (c *Clock) NoDamage() bool {
+	hitTime := c.t.OverHitTime
+	if hitTime == 0 {
+		hitTime = defaultOverHitTime
+	}
+	return c.intro < 0 && c.intro <= -hitTime && c.intro >= -c.t.OverWaitTime
 }
 
 // Intro is Ikemen GO's sys.intro: the ticks left before the fight starts,

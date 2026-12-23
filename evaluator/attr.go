@@ -36,6 +36,9 @@ func IsHyper(attr int32) bool   { return attr&(attrHA|attrHT|attrHP) != 0 }
 func IsSpecial(attr int32) bool { return attr&(attrSA|attrST|attrSP) != 0 }
 func IsThrow(attr int32) bool   { return attr&attrAT != 0 }
 
+// IsAirAttack reports an attr whose state type is A, Ikemen GO's hd.attr&ST_A.
+func IsAirAttack(attr int32) bool { return attr&attrA != 0 }
+
 // attackClasses are the second and later words of an attr: Ikemen GO's
 // compiler.go:769-828 (attrMask) and 880-895 (trgAttr). A slice searched with
 // strings.EqualFold, not a map of lower-cased words, so that reading a HitDef's

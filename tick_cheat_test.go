@@ -127,3 +127,32 @@ func TestTick_AComputersSingleKeyCommandIsCheatedForItsKeyctrlHelperNotForIt(t *
 		t.Errorf("single-key cheated command: player reads %d, helper %d; want 0 and 1", p, h)
 	}
 }
+
+// Ikemen GO draws the cheated command among every command list name of the
+// character, those of data/common.cmd (appended to its .cmd text, a config's
+// Common.Cmd, compiler.go:8621-8634) after its own, a name already there
+// counted once. Seed 117415 gives index 2 of 5, 0 of 2 (Aino 2 against
+// Kung Fu Man, tick 208 of a two computers match: FF_a, not QCF_b).
+func TestDrawCheatCommand_CountsTheCommonCommandNamesAfterTheCharacters(t *testing.T) {
+	rt, st, prog := cheatFixture(8, 2, cheatSeed, "n0", "n1")
+	prog.CommonCommandNames = []string{"n1", "n2", "n3", "n4"}
+	drawCheatCommand(st, &prog, rt)
+	if rt.Context.CheatCommand != "n2" {
+		t.Errorf("cheated %q with 2 own names and 3 more of common.cmd, want n2 (index 2 of 5)", rt.Context.CheatCommand)
+	}
+}
+
+// A one-on-one fighter keeps its own commands but knows the names of
+// data/common.cmd, which Ikemen GO appends for every character.
+func TestLoadFighterProgram_KnowsTheCommonCommandNames(t *testing.T) {
+	prog := loadReferenceProgram(t, kfmCnsDef)
+	names := prog.CommonCommandNames
+	if len(names) != 18 || names[0] != "recovery" || names[1] != "TagShiftBack" || names[17] != "menu" {
+		t.Errorf("common command names = %v, want the 18 of common.cmd from recovery to menu", names)
+	}
+	for _, c := range prog.Commands.Commands {
+		if c.Name == "TagShiftFwd" {
+			t.Error("a one-on-one fighter's own commands got common.cmd's")
+		}
+	}
+}

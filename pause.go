@@ -36,12 +36,14 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 		runtime.Context.Guarding = canGuardNow(&runtime.Context, in.Directions(fighter.Facing))
 		takeHitPower(&runtime.Context)
 		runtime.Unsupported, runtime.SkippedCalls = runtime.Unsupported[:0], runtime.SkippedCalls[:0]
+		markOverKO(&runtime.Context)
 		frame := currentFrame(findAnimation(progs.anims(&runtime.Context), runtime.Context.Anim), runtime.Context.AnimElapsed)
 		return fighterTickOutput{Runtime: runtime, Frame: frame, Frozen: true}, nil
 	}
 	out, err := tickFighter(progs, runtime, fighter, opponent, in, tick, bounds, screen, camera, round, seed)
 	takeHitDamage(&out.Runtime.Context)
 	takeHitPower(&out.Runtime.Context)
+	markOverKO(&out.Runtime.Context)
 	endPauseMoveTime(state, &out.Runtime)
 	switch {
 	case state.SuperTime > 0 && out.Runtime.SuperMoveTime > 0:

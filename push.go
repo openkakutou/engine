@@ -24,7 +24,8 @@ const cornerEpsilon = 0.0001
 // clamps to (Ikemen GO xScreenBound).
 //
 // shortcut: no Z axis, no AssertSpecial sizepushonly (item 050), no
-// Width/Height controllers and no crouch/down sizebox constants: a
+// crouch/down sizebox constants (the Width and Height controllers' player
+// widths are read): a
 // crouching or lying fighter uses the ground box, as Ikemen GO does by
 // default (char.go:4456-4459). See .vibe/decisions/031.
 func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.StageBoundaries, screen [2]float64) {
@@ -189,16 +190,23 @@ func sizeBox(ctx *evaluator.Context) (left, right, bottom, top float64) { // in 
 	if ctx.StateType == 'A' {
 		back, front = "size.air.back", "size.air.front"
 	}
-	l := -ctx.Consts.Lookup(back).Float()
-	r := ctx.Consts.Lookup(front).Float()
+	// The Width and Height controllers add to the box in front and behind, above
+	// and below, and a box turned inside out is put right again (sizeToBox,
+	// char.go:10503-10522).
+	l := -ctx.Consts.Lookup(back).Float() - ctx.WidthPlayer[1]
+	r := ctx.Consts.Lookup(front).Float() + ctx.WidthPlayer[0]
+	if l > r {
+		l, r = r, l
+	}
 	if ctx.Facing == match.FacingLeft {
 		l, r = -r, -l
 	}
-	height := ctx.Consts.Lookup("size.height").Float()
+	height := ctx.Consts.Lookup("size.height").Float() + ctx.HeightPlayer[0]
+	lowered := -ctx.HeightPlayer[1]
 	// The place is in localscl, the box in the character's own base (char.go:8099).
 	scl, base := ctx.Scl(), float64(ctx.Consts.RawLocalScl())
 	x, y := match.ToCommon(ctx.Position.X, scl), match.ToCommon(ctx.Position.Y, scl)
-	return ordered(x+match.ToCommon(l, base), x+match.ToCommon(r, base), y, y+match.ToCommon(height, base))
+	return ordered(x+match.ToCommon(l, base), x+match.ToCommon(r, base), y+match.ToCommon(lowered, base), y+match.ToCommon(height, base))
 }
 
 // clsn2Touch reports whether any Clsn2 box of p1 overlaps one of p2's, by

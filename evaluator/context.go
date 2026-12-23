@@ -123,6 +123,12 @@ type Context struct {
 	// tick; RoundEnd is the decided round, for Win, Lose and DrawGame.
 	RoundState int
 	RoundEnd   RoundEnd
+	// RoundNoDamage is set while the round's decision is old enough that the
+	// fighters still alive cannot lose life (Ikemen GO roundNoDamage).
+	RoundNoDamage bool
+	// OverKO is Ikemen GO's SCF_over_ko: the fighter has reached state 5150,
+	// which RoundState 4 waits for in a fighter with no life.
+	OverKO bool
 	// RoundTimer is the ticks left on the round's timer and RoundTimerMax its
 	// full length, 0 for an untimed round: the clock TimeRemaining and
 	// TimeElapsed read. PauseTime and SuperTime are the match's pauses, read
@@ -242,6 +248,11 @@ type Context struct {
 	// fighter against the screen edges this tick (Ikemen GO widthEdge, reset
 	// each tick, char.go:12401-12406).
 	WidthEdge [2]float64
+	// WidthPlayer and HeightPlayer are the widths the Width controller (player,
+	// value) and the Height controller give the fighter's push box this tick
+	// (Ikemen GO widthPlayer and heightPlayer, reset each tick, char.go:
+	// 12401-12406): its front and back, its top and bottom.
+	WidthPlayer, HeightPlayer [2]float64
 	// Guarding is Ikemen GO's SCF_guard: the fighter can guard this tick
 	// (char.go:12535-12543), computed by the engine after its states run.
 	Guarding bool
@@ -345,7 +356,15 @@ type Context struct {
 	// ScreenBound controller changes them for that tick (Ikemen GO
 	// CSF_screenbound, CSF_movecamera_x / _y).
 	ScreenBound bool
-	MoveCamera  [2]bool
+	// CornerVelOff and CornerVelMul are the corner push the fighter's last hit
+	// or guarded hit left it, Ikemen GO's mhv.cornerpush_veloff (signed, along
+	// the world x axis) and mhv.cornerpush_velmul (negative: the friction of
+	// the fighter hit); each tick it moves the fighter by CornerDist, then
+	// CornerVelOff is multiplied by CornerMul. Tick sets CornerDist and
+	// CornerMul before the fighter acts (char.go:9982-10147).
+	CornerVelOff, CornerVelMul float64
+	CornerDist, CornerMul      float64
+	MoveCamera                 [2]bool
 	// InterPos is the position the camera follows (Ikemen GO interPos,
 	// char.go:13004-13016, 12832-12865), set by Tick after the fighter has
 	// moved and before the pushes of the tick: where the fighter ended its
@@ -552,6 +571,12 @@ type GetHit struct {
 	// (TargetBind), for GetHitVar(isbound).
 	BindTime int
 	HitID    int
+	// StrikerSlot and StrikerSerial name the char that landed the hit, the
+	// player of that slot (StrikerSerial 0) or the helper of that serial, and
+	// ByProjectile that a projectile did (ghv.playerid and ghv.projid): only a
+	// fighter hit by a char itself makes it push back.
+	StrikerSlot, StrikerSerial int
+	ByProjectile               bool
 	// TeamSide is Ikemen GO's ghv.teamside plus 2 (the HitDef's teamside the
 	// hit carried, -1 for neutral, 0 or 1; GetHitVarSet sets it), so that its
 	// zero value reads ghv's default of -2: GetHitVar(teamside) reads it less 1

@@ -138,7 +138,7 @@ func (r *RoundRunner) stepClock() error {
 // roundProgressOf is the round's progress a tick gives its fighters: the
 // clock's RoundState, the result so far, and whether it ends the match.
 func roundProgressOf(clock *round.Clock, decided round.RoundResult, perfect bool, endsMatch func(round.RoundResult) bool) RoundProgress {
-	progress := RoundProgress{State: clock.State(), Result: decided, Perfect: perfect}
+	progress := RoundProgress{State: clock.State(), Result: decided, Perfect: perfect, NoDamage: clock.NoDamage()}
 	if endsMatch != nil {
 		progress.MatchOver = decided.Outcome != round.OutcomeNone && endsMatch(decided)
 	}

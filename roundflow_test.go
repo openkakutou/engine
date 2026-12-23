@@ -132,3 +132,37 @@ func TestIntroAsserted_ByAHelper_HoldsTheRound(t *testing.T) {
 		t.Error("intro asserted by a helper does not hold the round")
 	}
 }
+
+// system.go:3446-3460: RoundState 4 waits for a player that is not over_ko
+// (SCF_over_ko, set once it has reached state 5150, char.go:12807-12809), in
+// control, idle and standing. A knocked out fighter still falling or lying down
+// in a hit state is waited for (Dark Phoenix against Kung Fu Man: RoundState 4
+// at tick 909, not 902).
+func TestSettled_KnockedOutFighter_IsSettledOnceItHasReachedTheKOState(t *testing.T) {
+	var rt FighterRuntime
+	rt.Context.StateNo, rt.Context.MoveType, rt.Context.StateType = 5110, 'H', 'L'
+	if Settled(&rt) {
+		t.Fatal("a fighter with no life, still in 5110, is settled")
+	}
+	rt.Context.StateNo = 5150
+	markOverKO(&rt.Context)
+	rt.Context.StateNo = 5160 // over_ko stays set once reached
+	if !Settled(&rt) {
+		t.Error("a fighter that has reached 5150 is not settled")
+	}
+}
+
+func TestMarkOverKO_AFighterWithLifeBeforeTheRoundEndsIsNoMoreOverKO(t *testing.T) {
+	var ctx evaluator.Context
+	ctx.OverKO = true
+	ctx.Health, ctx.RoundState = 1000, 2
+	markOverKO(&ctx)
+	if ctx.OverKO {
+		t.Error("an alive fighter in the fight is still over_ko")
+	}
+	ctx.OverKO, ctx.RoundState = true, 3
+	markOverKO(&ctx)
+	if !ctx.OverKO {
+		t.Error("the flag was cleared after the round ended (char.go:12804)")
+	}
+}

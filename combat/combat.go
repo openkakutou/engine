@@ -329,6 +329,58 @@ type HitDefParams struct {
 	// Attr is the HitDef's attr as the evaluator encodes it, set by the
 	// engine (ParseHitDef leaves it 0), for HitOverride.
 	Attr int32
+	// CornerPushVelOff and CornerPushVelMul are the ground, air, down, guard
+	// and airguard .cornerpush.veloff and .velmul as written, with
+	// HasCornerPushVelOff and HasCornerPushVelMul telling which are written:
+	// CornerPush gives the defaults of the others.
+	CornerPushVelOff, CornerPushVelMul       [5]float64
+	HasCornerPushVelOff, HasCornerPushVelMul [5]bool
+}
+
+// CornerPush is the five corner push distances and multipliers of the HitDef
+// (ground, air, down, guard, airguard), their absent values filled as Ikemen GO
+// does when it finishes the HitDef (char.go:977-1021). A MUGEN character
+// (legacy) takes 1.3 times guard.velocity as the ground distance, 0 for an
+// attack in the air (airAttr), and 0.7 as the multiplier; an Ikemen GO one the
+// ground velocity and -1, the friction of the fighter hit. The other groups
+// take the ground's. The numbers are float32.
+func (p HitDefParams) CornerPush(legacy, airAttr bool) (off, mul [5]float64) {
+	off, mul = p.CornerPushVelOff, p.CornerPushVelMul
+	if !p.HasCornerPushVelOff[0] {
+		switch {
+		case !legacy:
+			off[0] = float64(float32(p.GroundVelocityX))
+		case airAttr:
+			off[0] = 0
+		default:
+			off[0] = float64(float32(p.GuardVelocityX) * float32(1.3))
+		}
+	}
+	if !p.HasCornerPushVelMul[0] {
+		mul[0] = -1
+		if legacy {
+			mul[0] = 0.7
+		}
+	}
+	for i := 1; i < len(off); i++ {
+		if !p.HasCornerPushVelOff[i] {
+			off[i] = off[0]
+		}
+		if !p.HasCornerPushVelMul[i] {
+			mul[i] = mul[0]
+		}
+	}
+	return off, mul
+}
+
+// cornerPushKeys are the parameters of the corner push groups, in the order of
+// HitDefParams.CornerPushVelOff: the distance, then the multiplier.
+var cornerPushKeys = [5][2]string{
+	{"ground.cornerpush.veloff", "ground.cornerpush.velmul"},
+	{"air.cornerpush.veloff", "air.cornerpush.velmul"},
+	{"down.cornerpush.veloff", "down.cornerpush.velmul"},
+	{"guard.cornerpush.veloff", "guard.cornerpush.velmul"},
+	{"airguard.cornerpush.veloff", "airguard.cornerpush.velmul"},
 }
 
 // ParseHitDef reads a HitDef controller's raw, lower-cased parameter map
@@ -435,6 +487,10 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.Kill = parseIntOr(params["kill"], 1) != 0
 	p.GuardKill = parseIntOr(params["guard.kill"], 1) != 0
 	p.AirFall = parseIntOr(params["air.fall"], boolInt(p.GroundFall)) != 0
+	for i, keys := range cornerPushKeys {
+		p.CornerPushVelOff[i], p.HasCornerPushVelOff[i] = parseFloatWritten(params[keys[0]])
+		p.CornerPushVelMul[i], p.HasCornerPushVelMul[i] = parseFloatWritten(params[keys[1]])
+	}
 	return p
 }
 
@@ -587,6 +643,16 @@ func parseFloatOr(s string, def float64) float64 {
 		return def
 	}
 	return v
+}
+
+// parseFloatWritten reads a number, written false when it is absent or not one.
+func parseFloatWritten(s string) (v float64, written bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	return v, err == nil
 }
 
 func boolInt(b bool) int {

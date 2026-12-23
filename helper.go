@@ -48,7 +48,7 @@ type helperTick struct {
 // leaves the player's Helpers snapshots for NumHelper and helper(id).
 // shortcut: helpers cannot be hit, pushed or screen-bound; a keyctrl
 // helper matches the player's commands with its own buffer, from its spawn.
-func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot, p2 int, prog FighterProgram, opponent evaluator.Opponent, in input.TickInput, cfg TickConfig, screen [2]float64, round int, seed *int32) (helperTick, error) {
+func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, slot, p2 int, prog FighterProgram, opponent evaluator.Opponent, in input.TickInput, cfg TickConfig, screen [2]float64, round int, seed *int32) (helperTick, error) {
 	var out helperTick
 	rt := &runtimes[slot]
 	// A fresh list: the snapshot slice of the tick before belongs to it.
@@ -85,6 +85,7 @@ func tickHelpers(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		}
 		h.targetMove = runtimes[targetSlot(&h.FighterRuntime, p2)].Context.MoveType
 		h.Context.TargetSlot = h.targetSlot
+		prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
 		res, err := tickFighter(fighterPrograms{prog, prog}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, cfg.Bounds, screen, cfg.Camera, round, *seed)
 		if err != nil {
 			return out, fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
@@ -261,7 +262,7 @@ func hitWithHelpers(state *match.TeamState, programs *[match.MaxPlayers]FighterP
 			continue
 		}
 		h.HitDefHits = spendHitDef(h.HitDef, h.HitDefHits, bit)
-		err := applyHitReaction(state, programs, runtimes, striker{slot: attacker, rt: &h.FighterRuntime}, defenderSlot, params, hit, guarded)
+		err := applyHitReaction(state, programs, runtimes, striker{slot: attacker, rt: &h.FighterRuntime, serial: h.Serial}, defenderSlot, params, hit, guarded)
 		if err != nil {
 			return err
 		}

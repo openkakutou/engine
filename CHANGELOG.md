@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.97.0] - 2026-12-23
+
+### Added
+- The attacker's corner push, as in Ikemen GO: a char whose hit (or guarded hit) lands on a fighter that stands at the screen's edge is pushed back by the HitDef's `ground`, `air`, `down`, `guard` or `airguard` `.cornerpush.veloff` of the fighter's stance, times `.cornerpush.velmul` each tick (a negative multiplier, the default of an Ikemen GO character, is the friction of the fighter hit). The defaults of the five distances and multipliers follow the character's version (`legacy.cornerpushdefaults`). New: `combat.HitDefParams.CornerPush`, `CornerPushVelOff`, `CornerPushVelMul`, `HasCornerPushVelOff`, `HasCornerPushVelMul`; `Context.CornerVelOff`, `CornerVelMul`, `CornerDist`, `CornerMul`; `GetHit.StrikerSlot`, `StrikerSerial`, `ByProjectile`; `physics.StepPushed`; `evaluator.IsAirAttack`.
+- The `Width` controller's `player` and `value`, and the `Height` controller, change the size box two fighters are pushed apart by, for the tick (`Context.WidthPlayer`, `HeightPlayer`).
+- `round.Timings.OverHitTime` (`over.hittime`, 0 reads the default 10), `round.Clock.NoDamage` and `RoundProgress.NoDamage`, `Context.RoundNoDamage`; `Context.OverKO`.
+
+- Ikemen GO's button jamming for a computer player: `input.AIJam` and `FighterRuntime.JamAI`. A fighter with an `AILevel` and `JamAI` is given the keys of `AiInput.Update` in place of its input, drawn from the match's seed right after its cheated command and before the next fighter's (the real program's order), outside the fight none. `differential.Match.AI` sets the level of a recorded computer.
+
+### Changed
+- A fighter still alive loses no life from `over.hittime` ticks after the round is decided until `over.waittime` (Ikemen GO's `roundNoDamage`): a hit still shakes it.
+- Power does not change once the round is decided (RoundState 3 and 4): a KO'd fighter hit again no longer gains the power of the hit.
+- RoundState 4 waits for a fighter without life to reach state 5150 (`over_ko`), not only for its life to be 0; a round that ends with a fighter still falling lasts longer.
+- The corner push follows the facing the attacker has when it hits (`p1facing` turns it afterwards); a hit or guard caught by any HitOverride gives none; `NoCornerPush` is read from the tick the push is applied in. `Width`, `Height` and the screen-edge width are reset only by an action outside the hit pause. `TargetLifeAdd` and the other target operations also respect the no-damage window.
+- Two fighters whose `Width` or `Height` of the tick widens their size boxes are pushed apart (Kung Fu Man's 1200, Akane's tick 1028).
+
 ## [2.96.0] - 2026-12-23
 
 ### Added
@@ -979,7 +995,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.96.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.97.0...HEAD
+[2.97.0]: https://github.com/openkakutou/engine/compare/v2.96.0...v2.97.0
 [2.96.0]: https://github.com/openkakutou/engine/compare/v2.95.0...v2.96.0
 [2.95.0]: https://github.com/openkakutou/engine/compare/v2.94.0...v2.95.0
 [2.94.0]: https://github.com/openkakutou/engine/compare/v2.93.0...v2.94.0

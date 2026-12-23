@@ -39,6 +39,10 @@ type FighterProgram struct {
 	States     map[int]cns.StateDef `json:"states"`
 	Animations []air.Animation      `json:"animations"`
 	Commands   cmd.CommandFile      `json:"commands"`
+	// CommonCommandNames are the names of data/common.cmd, which Ikemen GO
+	// appends to every character's command list: the computer's cheated command
+	// is drawn among them too. A Tag fighter has them in Commands already.
+	CommonCommandNames []string `json:"commonCommandNames,omitempty"`
 
 	// animIndex is Animations precomputed into a map keyed by Number, built
 	// once by NewFighterProgram -- see .vibe/decisions/013. It stays nil on a FighterProgram built via a raw struct literal
@@ -440,6 +444,11 @@ type FighterRuntime struct {
 	// without one) as the tick begins, which keeps the target only while it is
 	// in a hit state.
 	targetSlot int
+	// JamAI asks Tick to give a fighter with an AILevel the keys of Ikemen GO's
+	// button jamming (input.AIJam) in place of its input, drawing them from the
+	// match's seed in the real program's order; AIJam holds its counters.
+	JamAI bool
+	AIJam input.AIJam
 	// departed are the helpers destroyed this tick that still have explods
 	// to make or change: their Explod controllers ran before DestroySelf, and
 	// Ikemen GO keeps what they made (destroySelf, char.go:7125-7138). tickExplods
@@ -632,6 +641,9 @@ type RoundProgress struct {
 	// TimerMax is the round's timer at its start, in ticks, for the
 	// TimeElapsed and TimeRemaining triggers; 0 reads as an untimed round.
 	TimerMax int
+	// NoDamage is set while the fighters still alive cannot lose life
+	// (roundNoDamage, system.go:1887-1889), the clock's NoDamage.
+	NoDamage bool
 }
 
 // Tick advances a full simulation tick for both fighters -- the one
@@ -826,8 +838,19 @@ func tickSlots(
 	}
 	// Every command is updated before anyone acts (char.go:13924-14003, 14066-
 	// 14072): a fighter that acts first reads its enemy's commands of this tick.
+	var jammed [match.MaxPlayers]input.TickInput
+	for _, i := range live {
+		if runtimes[i].JamAI && runtimes[i].Context.AILevel > 0 {
+			jammed = *inputs
+			inputs = &jammed
+			break
+		}
+	}
 	for _, i := range live {
 		drawCheatCommand(&state, &programs[i], &runtimes[i])
+		if runtimes[i].JamAI && runtimes[i].Context.AILevel > 0 {
+			jammed[i] = jamAIInput(&state, &runtimes[i])
+		}
 		stepCommands(&state, programs, runtimes, inputs, i, tickStart, cfg.Tick)
 	}
 	shareSnapshots(&state, runtimes, live)
@@ -850,6 +873,8 @@ func tickSlots(
 		seen.TickStart = tickStart[p2[i]]
 		target := targetSlot(&runtimes[i], p2[i])
 		runtimes[i].targetMove = runtimes[target].Context.MoveType
+		prepareCornerPush(&runtimes[i].Context, runtimes, live, i, 0, state.SuperTime > 0, screen)
+		lifeBefore := state.Fighters[i].Health
 		out, err := tickOrFreeze(&state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, inputs[i], cfg.Tick, cfg.Bounds, screen, cfg.Camera, state.Round, state.RandSeed)
 		if err != nil {
 			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
@@ -860,6 +885,7 @@ func tickSlots(
 		state.RandSeed = out.Runtime.Context.RandSeed
 		outs[i] = out
 		runtimes[i] = out.Runtime
+		holdLifeOfTheAlive(&runtimes[i].Context, lifeBefore)
 		state.Fighters[i] = runtimes[i].Context.FighterState
 		settlePower(&state, runtimes, &given, live)
 		// The fighter's Target* controllers act on its target (its P2 until it
@@ -918,7 +944,7 @@ func tickSlots(
 	var helpers [match.MaxPlayers]helperTick
 	for _, i := range live {
 		var err error
-		helpers[i], err = tickHelpers(&state, runtimes, i, p2[i], programs[i], seen[p2[i]], inputs[i], cfg, screen, state.Round, &state.RandSeed)
+		helpers[i], err = tickHelpers(&state, runtimes, live, i, p2[i], programs[i], seen[p2[i]], inputs[i], cfg, screen, state.Round, &state.RandSeed)
 		if err != nil {
 			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 		}
@@ -1168,6 +1194,22 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	rt.Input, rt.Context.ActiveCommands, rt.inputStepped = next, active, true
 }
 
+// jamAIInput is the keys of a computer's button jamming this tick, after its
+// cheated command (input.go:2787-2790): none with AssertSpecial noaibuttonjam.
+// The draws are the match's.
+func jamAIInput(state *match.TeamState, rt *FighterRuntime) input.TickInput {
+	ctx := &rt.Context
+	if ctx.Asserted.Has("noaibuttonjam") {
+		return input.TickInput{}
+	}
+	ctx.RandSeed = state.RandSeed
+	rt.AIJam.Update(float32(ctx.AILevel), ctx.RoundState == 2, func(lo, hi int32) int32 {
+		return evaluator.RandomRange(ctx, lo, hi)
+	})
+	state.RandSeed = ctx.RandSeed
+	return rt.AIJam.Input()
+}
+
 // firstCommandNamed is the first command of the file with that name, the one
 // whose steps decide whether a cheated command reads true (char.go:5693).
 func firstCommandNamed(f cmd.CommandFile, name string) (cmd.Command, bool) {
@@ -1198,11 +1240,23 @@ func drawCheatCommand(state *match.TeamState, prog *FighterProgram, rt *FighterR
 	ctx.RandSeed = state.RandSeed
 	level := float32(ctx.AILevel)
 	if evaluator.RandomFloat32(ctx, 0, level/2+32) > 32 {
-		if names := input.DistinctNames(prog.Commands); len(names) > 0 {
+		if names := cheatNames(prog); len(names) > 0 {
 			ctx.CheatCommand = names[evaluator.RandomRange(ctx, 0, int32(len(names)-1))]
 		}
 	}
 	state.RandSeed = ctx.RandSeed
+}
+
+// cheatNames are the names the cheated command is drawn among: the commands
+// of the character, then those of data/common.cmd it does not have.
+func cheatNames(prog *FighterProgram) []string {
+	names := input.DistinctNames(prog.Commands)
+	for _, name := range prog.CommonCommandNames {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // powerGiven is what a fighter was last given as its power: the side it
@@ -1235,6 +1289,20 @@ func pullPower(state *match.TeamState, rt *FighterRuntime, given *powerGiven, sl
 	*given = powerGiven{side: side, power: rt.Context.Power}
 }
 
+// holdLifeOfTheAlive gives back the life a fighter that was alive had when its
+// action began while the round forbids damage: lifeSet does nothing for an
+// alive fighter then (char.go:8960-8962). A fighter without life keeps what
+// happened to it.
+func holdLifeOfTheAlive(ctx *evaluator.Context, lifeBefore int) {
+	if ctx.RoundNoDamage && lifeBefore > 0 {
+		ctx.Health = lifeBefore
+	}
+}
+
+// roundEndedState is the RoundState from which the round is over (Ikemen GO's
+// sys.intro below 0): the fighters' power no longer changes.
+const roundEndedState = 3
+
 // settlePower folds what the fighters did to their power since they were
 // given it into the pools: each side's members' changes are added to its
 // TeamPower, clamped once on its owner's powerMax (powerAdd, setPower,
@@ -1253,6 +1321,11 @@ func settlePower(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 	var changed [2]bool
 	for _, i := range live {
 		ctx := &runtimes[i].Context
+		if ctx.RoundState >= roundEndedState && ctx.Side == given[i].side && ctx.Power != given[i].power {
+			// setPower does nothing once the round has ended (char.go:9019-9024).
+			ctx.Power = given[i].power
+			state.Fighters[i].Power = given[i].power
+		}
 		if !pooled(state, ctx.Side) {
 			continue
 		}
@@ -1997,7 +2070,10 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	if ctx.PalFX.Time != 0 {
 		ctx.PalFX.Age++
 	}
-	ctx.WidthEdge = [2]float64{}
+	// The widths are reset by an action outside the hit pause (char.go:12349, 12401-12406).
+	if runtime.HitPause <= 0 {
+		ctx.WidthEdge, ctx.WidthPlayer, ctx.HeightPlayer = [2]float64{}, [2]float64{}, [2]float64{}
+	}
 	countDownHitBy(&ctx)
 	ctx.FighterState = fighter
 	ctx.P2 = opponent
@@ -2209,14 +2285,21 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// char.go:12583), then lands it (char.go:12584-12590).
 	start := newCtx.Position
 	newCtx.PosMoved = [2]bool{} // what moves it from here on moves the start too
-	moved, err := physics.StepIn(newCtx.FighterState, bounds, gravityFor(&newCtx), newCtx.Scl())
+	// NoCornerPush is read as the tick's states left it: it removes the distance,
+	// not the friction (char.go:10039).
+	if newCtx.Asserted.Has("nocornerpush") {
+		newCtx.CornerDist = 0
+	}
+	moved, err := physics.StepPushed(newCtx.FighterState, bounds, gravityFor(&newCtx), newCtx.Scl(), newCtx.CornerDist)
 	if err != nil {
 		return fighterTickOutput{}, fmt.Errorf("physics: %w", err)
 	}
 	if newCtx.PosFreeze {
-		// CSF_posfreeze keeps the position; the velocity still changes
-		// (char.go:10102-10105, then the physics types).
+		// CSF_posfreeze keeps the position, the corner push still moving it;
+		// the velocity still changes (char.go:10102-10105, then the physics
+		// types).
 		moved.Position = newCtx.Position
+		moved.Position.X += newCtx.CornerDist
 	}
 	if newCtx.GetHit.BindTime > 0 {
 		// A fighter bound by its opponent's TargetBind is not moved by its
@@ -2226,6 +2309,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	}
 	newCtx.FighterState = moved
 	applyFriction(&newCtx)
+	fadeCornerPush(&newCtx)
 	if err := land(&newCtx, prog, &runs); err != nil {
 		return fighterTickOutput{}, err
 	}
@@ -2919,6 +3003,8 @@ type striker struct {
 	rt   *FighterRuntime
 	// projectile is the projectile that hit, nil for a HitDef.
 	projectile *Projectile
+	// serial is the helper's, 0 for the player.
+	serial int
 }
 
 // originLs is the ratio the defaults of a HitDef's lengths are divided by:
@@ -3026,6 +3112,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		}
 	}
 
+	facingAtHit := attackerCtx.Facing
 	ctx := &runtimes[defenderSlot].Context
 	// The defender's hits taken in the combo, counted while it stays hit,
 	// and the damage of this one (ghv.hitcount, ghv.damage).
@@ -3038,6 +3125,8 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		ctx.GetHit.Damage = ctx.PendingHitDamage
 		ctx.GetHit.Attr = params.Attr
 		ctx.GetHit.TeamSide = int(by.hitSide()) + 2
+		ctx.GetHit.StrikerSlot, ctx.GetHit.StrikerSerial = by.slot, by.serial
+		ctx.GetHit.ByProjectile = by.projectile != nil
 	}()
 	defender := programs[defenderSlot]
 	if guarded {
@@ -3053,6 +3142,9 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		override, caught := catchingOverride(ctx, params)
 		if caught && override.KeepState {
 			return nil
+		}
+		if by.projectile == nil && !caught {
+			setCornerPush(attackerCtx, ctx, params, true, facingAtHit)
 		}
 		ctx.MoveType = 'H'
 		if caught && override.StateNo >= 0 {
@@ -3115,6 +3207,9 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	overrideState := -1
 	if caught {
 		overrideState = override.StateNo
+	}
+	if by.projectile == nil && !caught {
+		setCornerPush(attackerCtx, ctx, params, false, facingAtHit)
 	}
 	runtimes[defenderSlot].gotHit = true
 	// Ikemen GO makes the defender's move type H before entering the get-hit

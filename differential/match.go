@@ -93,6 +93,12 @@ type Match struct {
 	LeftBound  int     `json:"leftbound"`
 	RightBound int     `json:"rightbound"`
 	Timings    Timings `json:"timings"`
+	// AI is the level (1 to 8) of each one-on-one fighter driven by the real
+	// program's computer (record.sh passes -p<n>.ai), 0 for a scripted one. The
+	// engine plays it with Ikemen GO's button jamming and its cheated command,
+	// both drawn from the match's seed (FighterRuntime.JamAI); the script's
+	// keys for it are not read.
+	AI [2]int `json:"ai"`
 
 	// Script is read from inputs.txt, not from match.json.
 	Script [][MaxPlayers]input.TickInput `json:"-"`

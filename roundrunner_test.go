@@ -96,6 +96,9 @@ func TestRoundRunner_RoundOverStopsTheRunner(t *testing.T) {
 		if r.Clock.State() == 2 && !koDone && tick > 150 {
 			r.State.Fighters[match.SideP2].Health = 0
 			r.Runtimes[1].Context.Health = 0
+			// Set to 0 by hand, the fighter never reaches state 5150: it is
+			// over_ko as if it had (system.go:3455).
+			r.Runtimes[1].Context.OverKO = true
 			koDone = true
 		}
 		if err := r.Step([2]input.TickInput{}, cfg); err != nil {

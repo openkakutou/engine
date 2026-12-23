@@ -395,3 +395,46 @@ func TestPushFighters_TwoSpaces_SplitTheOverlapInTheCommonSpace(t *testing.T) {
 	p1, p2 := runPush(a, pushCtx(60, 0, match.FacingLeft, 'S'), testBounds())
 	wantXs(t, p1, p2, 78, 71)
 }
+
+// A Width controller's player width (player, and value, which sets both) widens
+// the size box in front by its first number and behind by its second
+// (sizeToBox, char.go:10503-10522; Kung Fu Man's 1200 gives value = 20,0): two
+// fighters 34 apart, whose boxes of 16 only touch, are pushed apart once the
+// one facing the other has 4 more in front. Aino 2 against Kung Fu Man.
+func TestPushFighters_PlayerWidthInFront_WidensTheSizeBox(t *testing.T) {
+	p2 := pushCtx(34, 0, match.FacingLeft, 'S')
+	p1, x2 := runPush(pushCtx(0, 0, match.FacingRight, 'S'), p2, testBounds())
+	wantXs(t, p1, x2, 0, 34)
+
+	p2.WidthPlayer = [2]float64{4, 0}
+	p1, x2 = runPush(pushCtx(0, 0, match.FacingRight, 'S'), p2, testBounds())
+	wantXs(t, p1, x2, -1, 35)
+}
+
+// The second number widens behind: a fighter that faces away from the other.
+func TestPushFighters_PlayerWidthBehind_WidensTheSizeBoxBehind(t *testing.T) {
+	p2 := pushCtx(34, 0, match.FacingRight, 'S')
+	p2.Side = match.SideP2 // an enemy that faces the same way
+	p2.WidthPlayer = [2]float64{0, 4}
+	p1, x2 := runPush(pushCtx(0, 0, match.FacingRight, 'S'), p2, testBounds())
+	wantXs(t, p1, x2, -1, 35)
+}
+
+// Height's first number raises the top of the size box, its second lowers the
+// bottom (char.go:10509-10510): a fighter 61 higher is out of reach of a box 60
+// tall, not of one 20 taller.
+func TestPushFighters_PlayerHeight_RaisesTheTopOfTheSizeBox(t *testing.T) {
+	tall := air.Frame{Clsn2: []air.ClsnBox{{Left: -20, Top: -200, Right: 20, Bottom: 0}}}
+	push := func(p1 evaluator.Context) (float64, float64) {
+		p2 := pushCtx(20, 61, match.FacingLeft, 'S')
+		pushFighters(&p1, &p2, [2]air.Frame{tall, tall}, testBounds(), [2]float64{})
+		return p1.Position.X, p2.Position.X
+	}
+	x1, x2 := push(pushCtx(0, 0, match.FacingRight, 'S'))
+	wantXs(t, x1, x2, 0, 20)
+
+	taller := pushCtx(0, 0, match.FacingRight, 'S')
+	taller.HeightPlayer = [2]float64{20, 0}
+	x1, x2 = push(taller)
+	wantXs(t, x1, x2, -6, 26)
+}

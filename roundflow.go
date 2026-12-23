@@ -15,10 +15,10 @@ const roundStartState = 5900
 // fight) without one.
 func setRoundProgress(ctx *evaluator.Context, p *RoundProgress) {
 	if p == nil {
-		ctx.RoundState, ctx.RoundEnd, ctx.RoundTimerMax = 2, evaluator.RoundEnd{}, 0
+		ctx.RoundState, ctx.RoundEnd, ctx.RoundTimerMax, ctx.RoundNoDamage = 2, evaluator.RoundEnd{}, 0, false
 		return
 	}
-	ctx.RoundState, ctx.RoundTimerMax = p.State, p.TimerMax
+	ctx.RoundState, ctx.RoundTimerMax, ctx.RoundNoDamage = p.State, p.TimerMax, p.NoDamage
 	ctx.RoundEnd = evaluator.RoundEnd{MatchOver: p.MatchOver}
 	switch p.Result.Outcome {
 	case round.OutcomeKO:
@@ -194,13 +194,29 @@ func poseFighter(program FighterProgram, rt *FighterRuntime, fs *match.FighterSt
 }
 
 // Settled reports a fighter at rest for RoundState 4 (system.go:3446-3460):
-// knocked out, or in control, idle and standing.
+// over_ko, which a knocked out fighter is once it has reached state 5150, or in
+// control, idle and standing.
 func Settled(rt *FighterRuntime) bool {
 	c := &rt.Context
-	if c.Health <= 0 {
+	if c.OverKO {
 		return true
 	}
 	return c.Ctrl && c.MoveType == 'I' && c.StateType == 'S'
+}
+
+// koState is the state a knocked out fighter ends in (SCF_over_ko).
+const koState = 5150
+
+// markOverKO sets and clears the over_ko flag as a fighter's update ends: set
+// on reaching state 5150, cleared while the fighter has life and the round has
+// not ended (char.go:12803-12809).
+func markOverKO(ctx *evaluator.Context) {
+	if ctx.Health > 0 && ctx.RoundState < roundEndedState {
+		ctx.OverKO = false
+	}
+	if ctx.StateNo == koState {
+		ctx.OverKO = true
+	}
 }
 
 // IntroAsserted reports a fighter, or one of its helpers, asserting intro

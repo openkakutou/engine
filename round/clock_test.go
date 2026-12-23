@@ -256,3 +256,41 @@ func TestClock_WithCtrlTime1TheIntroEndsAndTheFightStartsOnTheSameTick(t *testin
 		t.Errorf("both events come on tick %d, want 7 (start.waittime 5 + ctrl.time 1 + 1)", n)
 	}
 }
+
+// system.go:1887-1889: once the round is decided the fighters alive cannot lose
+// life from over.hittime ticks after the decision (10 when the fight.def gives
+// none) to over.waittime: sys.intro from -10 to -45.
+func TestClock_NoDamage_FromOverHitTimeToOverWaitTime(t *testing.T) {
+	c := NewClock(plainTimings)
+	stepUntil(c, false, false, EventFightStart, 100)
+	if c.NoDamage() {
+		t.Fatal("the fight itself is no time without damage")
+	}
+	var window []int
+	for i := 1; i <= 60; i++ {
+		c.Step(false, true, true)
+		if c.NoDamage() {
+			window = append(window, -c.Intro())
+		}
+	}
+	if len(window) != 36 || window[0] != 10 || window[len(window)-1] != 45 {
+		t.Errorf("no damage while sys.intro is %v, want -10 to -45", window)
+	}
+}
+
+func TestClock_NoDamage_FollowsAWrittenOverHitTime(t *testing.T) {
+	timings := plainTimings
+	timings.OverHitTime = 20
+	c := NewClock(timings)
+	stepUntil(c, false, false, EventFightStart, 100)
+	for range 19 {
+		c.Step(false, true, true)
+	}
+	if c.NoDamage() {
+		t.Error("at sys.intro -19 the fighters can still be hurt with over.hittime 20")
+	}
+	c.Step(false, true, true)
+	if !c.NoDamage() {
+		t.Error("at sys.intro -20 the fighters can no longer be hurt with over.hittime 20")
+	}
+}

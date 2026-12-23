@@ -178,3 +178,20 @@ func TestTargetBind_VelocityCopyComesAfterALaterTargetVelSet(t *testing.T) {
 		t.Errorf("target velocity = %v, want 2, 11.12 (the binder's)", d.Velocity)
 	}
 }
+
+// lifeSet does nothing for a fighter alive in the round's no damage window,
+// TargetLifeAdd included (char.go:8660-8662, 8961-8964).
+func TestTargetLifeAdd_InTheNoDamageWindow_LeavesTheLifeOfTheFighterAlive(t *testing.T) {
+	for _, window := range []bool{false, true} {
+		a, d := boundPair()
+		d.Health, d.RoundNoDamage = 1000, window
+		runOps(t, &a, &d, cns.Controller{Type: "TargetLifeAdd", Parameters: map[string]string{"value": "-50"}})
+		want := 950
+		if window {
+			want = 1000
+		}
+		if d.Health != want {
+			t.Errorf("no damage window %v: life %d, want %d", window, d.Health, want)
+		}
+	}
+}

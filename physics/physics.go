@@ -38,6 +38,13 @@ func Step(f match.FighterState, bounds *stage.StageBoundaries, gravity float64) 
 // the fighter is clamped to them over scl (char.go:10343), its velocity and
 // gravity being its own. A scl of 1 is Step.
 func StepIn(f match.FighterState, bounds *stage.StageBoundaries, gravity, scl float64) (match.FighterState, error) {
+	return StepPushed(f, bounds, gravity, scl, 0)
+}
+
+// StepPushed is StepIn for a fighter that its last hit also pushes along x by
+// push this tick, after its velocity (corner push, char.go:10107-10112); a push
+// of 0 is StepIn.
+func StepPushed(f match.FighterState, bounds *stage.StageBoundaries, gravity, scl, push float64) (match.FighterState, error) {
 	if bounds == nil {
 		return match.FighterState{}, fmt.Errorf("physics: Step requires stage boundary data, got nil")
 	}
@@ -47,6 +54,7 @@ func StepIn(f match.FighterState, bounds *stage.StageBoundaries, gravity, scl fl
 
 	out := f
 	out.Position.X += out.Velocity.X
+	out.Position.X += push
 	out.Position.Y += out.Velocity.Y
 	out.Position.X = clamp(out.Position.X, match.FromCommon(float64(bounds.Left), scl), match.FromCommon(float64(bounds.Right), scl))
 	out.Velocity.Y = match.Float32(out.Velocity.Y - gravity)

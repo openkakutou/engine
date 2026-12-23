@@ -23,6 +23,7 @@ func init() {
 	RegisterController("GameMakeAnim", applyGameMakeAnim)
 	registerResolved("SprPriority", applySprPriority)
 	registerResolved("Width", applyWidth)
+	registerResolved("Height", applyHeight)
 	RegisterController("FallEnvShake", applyFallEnvShake)
 	RegisterController("ScreenBound", applyScreenBound)
 }
@@ -82,35 +83,65 @@ func applySprPriority(c *ResolvedController, ctx *evaluator.Context) error {
 	return nil
 }
 
-// applyWidth is width.Run's edge: the front and back widths against the
-// screen edges, for this tick. The edge parameter sets them, and so does
-// value, which the compiler keeps only when neither edge nor player is
-// written (compiler_functions.go:2618-2652, bytecode.go:10281-10289).
-// shortcut: only the push box is not applied, the player width (player, and
-// the player half of value); redirectid is not read, so the controller acts
-// on its own fighter, where redirscale (the ratio of the two base local
-// scales) is 1. Upgrade with the push and with redirectid.
+// applyWidth is width.Run's edge and player widths: the front and back widths
+// against the screen edges (edge) and of the push box (player), for this tick.
+// value sets both, and the compiler keeps it only when neither edge nor player
+// is written (compiler_functions.go:2618-2652, bytecode.go:10256-10293).
+// shortcut: redirectid is not read, so the controller acts on its own fighter,
+// where redirscale (the ratio of the two base local scales) is 1. Upgrade with
+// redirectid.
 func applyWidth(c *ResolvedController, ctx *evaluator.Context) error {
 	// The compiler reads value only when neither edge nor player is written
-	// (the table's ReadUnless), so one of the two is present or none.
-	p := c.param(widthEdge)
-	if !p.present {
-		p = c.param(widthValue)
+	// (the table's ReadUnless).
+	edge := c.param(widthEdge)
+	player := c.param(widthPlayer)
+	value := c.param(widthValue)
+	if value.present {
+		edge, player = value, value
 	}
-	if !p.present {
-		return nil
-	}
-	// width.Run: the second value is 0 when only one is given.
-	var edge [2]float64
-	for i := range p.parts {
-		v, err := c.evalPart(p, i, ctx)
+	if edge.present {
+		widths, err := widthPair(c, edge, ctx)
 		if err != nil {
 			return err
 		}
-		edge[i] = v.Float()
+		ctx.WidthEdge = widths
 	}
-	ctx.WidthEdge = edge
+	if player.present {
+		widths, err := widthPair(c, player, ctx)
+		if err != nil {
+			return err
+		}
+		ctx.WidthPlayer = widths
+	}
 	return nil
+}
+
+// applyHeight is height.Run: value is the top and bottom of the push box for
+// this tick (bytecode.go:15735-15757); the same shortcut for redirectid.
+func applyHeight(c *ResolvedController, ctx *evaluator.Context) error {
+	p := c.param(heightValue)
+	if !p.present {
+		return nil
+	}
+	heights, err := widthPair(c, p, ctx)
+	if err != nil {
+		return err
+	}
+	ctx.HeightPlayer = heights
+	return nil
+}
+
+// widthPair is one or two floats, the second 0 when only one is given.
+func widthPair(c *ResolvedController, p *resolvedParam, ctx *evaluator.Context) ([2]float64, error) {
+	var pair [2]float64
+	for i := range p.parts {
+		v, err := c.evalPart(p, i, ctx)
+		if err != nil {
+			return pair, err
+		}
+		pair[i] = v.Float()
+	}
+	return pair, nil
 }
 
 // applyFallEnvShake is fallEnvShake.Run (bytecode.go): the HitDef's

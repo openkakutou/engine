@@ -366,7 +366,7 @@ func TestE2E_TeamRunnerSimul_KOWinReadsWinPerfectOnlyWhenTheWholeTeamIsAtFullLif
 			if r.Decided != want {
 				t.Fatalf("decided = %+v, want %+v", r.Decided, want)
 			}
-			r.stepUntil(t, 100, func() bool { return r.Match.Runtimes[0].Context.StateNo == 180 && r.Match.Runtimes[0].Context.Time > 0 })
+			r.stepUntil(t, 400, func() bool { return r.Match.Runtimes[0].Context.StateNo == 180 && r.Match.Runtimes[0].Context.Time > 0 })
 			for _, slot := range []int{0, 2} {
 				ctx := r.Match.Runtimes[slot].Context
 				if got := [4]int{ctx.Vars[0], ctx.Vars[1], ctx.Vars[2], ctx.Vars[3]}; got != [4]int{1, 1, c.wantPerfect, 0} {

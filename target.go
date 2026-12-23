@@ -20,6 +20,8 @@ import (
 func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterProgram, attackerSlot int) (entered bool, err error) {
 	ops := attacker.TargetOps
 	attacker.TargetOps = nil
+	lifeBefore := defender.Health
+	defer func() { holdLifeOfTheAlive(defender, lifeBefore) }()
 	// entered reports a state the batch sent the target into: the engine enters
 	// it at once where Ikemen GO queues it for the target's next action, so
 	// the caller keeps the target's animation from stepping this tick.

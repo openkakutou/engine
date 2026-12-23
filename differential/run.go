@@ -43,6 +43,12 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 	}
 	// A one-round match ends with the round's decision.
 	runner.EndsMatch = func(round.RoundResult) bool { return true }
+	for i, level := range m.AI {
+		if level > 0 {
+			runner.Runtimes[i].Context.AILevel = float64(level)
+			runner.Runtimes[i].JamAI = true
+		}
+	}
 	bounds := stage.StageBoundaries{Left: m.LeftBound, Right: m.RightBound}
 
 	var camera xCamera

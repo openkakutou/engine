@@ -190,3 +190,31 @@ func TestApplyController_WidthValueSetsTheEdgeWidth(t *testing.T) {
 		}
 	}
 }
+
+// width.Run (bytecode.go:10256-10293): player and value set the push width,
+// edge and value the screen edge width; value sets both, and a Height's value
+// sets the push height (bytecode.go:15735-15757).
+func TestApplyController_WidthPlayerAndHeightSetThePushBox(t *testing.T) {
+	cases := []struct {
+		name                           string
+		typ                            string
+		params                         map[string]string
+		wantPlayer, wantEdge, wantHigh [2]float64
+	}{
+		{"player only", "Width", map[string]string{"player": "7, 3"}, [2]float64{7, 3}, [2]float64{}, [2]float64{}},
+		{"edge only", "Width", map[string]string{"edge": "5, 6"}, [2]float64{}, [2]float64{5, 6}, [2]float64{}},
+		{"value both", "Width", map[string]string{"value": "20"}, [2]float64{20, 0}, [2]float64{20, 0}, [2]float64{}},
+		{"edge and player", "Width", map[string]string{"edge": "1, 2", "player": "3, 4"}, [2]float64{3, 4}, [2]float64{1, 2}, [2]float64{}},
+		{"height", "Height", map[string]string{"value": "30, 10"}, [2]float64{}, [2]float64{}, [2]float64{30, 10}},
+	}
+	for _, tc := range cases {
+		var ctx evaluator.Context
+		if err := applyCtrl(t, &ctx, tc.typ, tc.params); err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if ctx.WidthPlayer != tc.wantPlayer || ctx.WidthEdge != tc.wantEdge || ctx.HeightPlayer != tc.wantHigh {
+			t.Errorf("%s: WidthPlayer %v, WidthEdge %v, HeightPlayer %v, want %v, %v, %v", tc.name, ctx.WidthPlayer, ctx.WidthEdge, ctx.HeightPlayer, tc.wantPlayer, tc.wantEdge, tc.wantHigh)
+		}
+	}
+}

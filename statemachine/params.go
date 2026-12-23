@@ -103,6 +103,8 @@ const (
 	widthPlayer = 2
 	widthValue  = 3
 
+	heightValue = 1
+
 	sprPriorityLayerNo = 1
 	sprPriorityValue   = 2
 )
@@ -191,6 +193,10 @@ var controllerSpecs = map[string]ControllerSpec{
 		{Name: "edge", Mode: ReadValue, Args: 2},
 		{Name: "player", Mode: ReadValue, Args: 2},
 		{Name: "value", Mode: ReadValue, Args: 2, Required: true, ReadUnless: []string{"edge", "player"}},
+	}},
+	"height": {Params: []ParamSpec{
+		redirectIDParam,
+		{Name: "value", Mode: ReadValue, Args: 2, Required: true},
 	}},
 	"sprpriority": {Params: optionalParams("layerno", "value")},
 }
