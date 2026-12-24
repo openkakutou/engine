@@ -34,6 +34,11 @@ type Timings struct {
 	// over.forcewintime (900), which the round clock reads as well.
 	OverHitTime      int `json:"overHitTime"`
 	OverForceWinTime int `json:"overForceWinTime"`
+	// SlowTime, SlowFadeTime and SlowSpeed are slow.time (60), slow.fadetime (45) and
+	// slow.speed (0.25), the KO slow motion the round clock counts frames in.
+	SlowTime     int     `json:"slowTime"`
+	SlowFadeTime int     `json:"slowFadeTime"`
+	SlowSpeed    float64 `json:"slowSpeed"`
 }
 
 // round is the timings with Ikemen GO's defaults for the zero values.
@@ -42,6 +47,10 @@ func (t Timings) round() round.Timings {
 		StartWaitTime: t.StartWaitTime, CtrlTime: t.CtrlTime,
 		OverWaitTime: t.OverWaitTime, OverWinTime: t.OverWinTime, OverTime: t.OverTime, CallTime: t.CallTime,
 		OverHitTime: t.OverHitTime, OverForceWinTime: t.OverForceWinTime,
+	}
+	out.Slow = round.Slow{Time: t.SlowTime, FadeTime: t.SlowFadeTime, Speed: t.SlowSpeed}
+	if out.Slow.Time == 0 {
+		out.Slow = round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}
 	}
 	defaults := round.DefaultTimings
 	if out.StartWaitTime == 0 {

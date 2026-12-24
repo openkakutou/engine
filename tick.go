@@ -3040,8 +3040,11 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	if !hasAnim && cnsWrote(def, "anim", def.Anim != 0) {
 		animNo, hasAnim = def.Anim, true
 	}
-	if hasAnim && animNo != -1 && ctx.AnimDefined(animNo, ctx.AnimFromOpponent) {
+	// The state's anim is the fighter's own animation, even after a ChangeAnim2 took the
+	// opponent's (bytecode.go:5490, changeAnimEx's animPlayerNo, char.go:5031).
+	if hasAnim && animNo != -1 && ctx.AnimDefined(animNo, false) {
 		ctx.Anim = animNo
+		ctx.AnimFromOpponent = false
 		ctx.AnimElapsed = 0
 		animRestarted = true
 	}

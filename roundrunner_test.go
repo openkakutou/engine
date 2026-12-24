@@ -531,3 +531,94 @@ func TestRoundRunner_AForcedDialogueStartingOnAKOHoldsTheDecisionUntilItEnds(t *
 		t.Errorf("decided %+v when the dialogue ended, want P1's KO", r.Decided)
 	}
 }
+
+// ticksFromKOToInputWait plays a Kung Fu Man mirror, knocks P2 out once the fight has run
+// 150 ticks and gives the ticks from the tick that decides the round to the first one whose
+// inputs wait (Clock.InputWait, char.go:9526-9539).
+func ticksFromKOToInputWait(t *testing.T, timings round.Timings) (frames []int, wait int) {
+	t.Helper()
+	r := kfmRunner(t, timings)
+	cfg := TickConfig{Bounds: testBounds()}
+	decidedAt := 0
+	for tick := 1; tick <= 900; tick++ {
+		if r.Clock.State() == 2 && decidedAt == 0 && tick > 150 {
+			r.State.Fighters[match.SideP2].Health = 0
+			r.Runtimes[1].Context.Health = 0
+		}
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+		if decidedAt == 0 && r.Decided.Outcome != round.OutcomeNone {
+			decidedAt = tick
+		}
+		if decidedAt != 0 {
+			frames = append(frames, r.Frames)
+			if wait == 0 && r.Clock.InputWait() {
+				wait = tick - decidedAt
+			}
+		}
+	}
+	return frames, wait
+}
+
+// During the KO's slow motion the round's clock runs on every frame, several to a tick, so
+// over.waittime (45) is gone in about 12 ticks: the real program, with the nightly's fight.def
+// (slow.time 60, fadetime 45, speed 0.25) and a KO at tick 405, was waiting for the inputs from
+// tick 417 (ps/shots-ikdef.stdout: 45 frames since the KO), where without a slow motion the
+// clock takes 45 ticks. The first slowed ticks are 4 frames each.
+func TestRoundRunner_TheClockCountsFramesDuringTheKOSlowMotion(t *testing.T) {
+	base := round.Timings{StartWaitTime: 5, CtrlTime: 5, OverWaitTime: 45, OverWinTime: 200, OverTime: 400}
+	_, plain := ticksFromKOToInputWait(t, base)
+	if plain < 44 {
+		t.Fatalf("without a slow motion the inputs wait %d ticks after the KO, want about 45", plain)
+	}
+	base.Slow = round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}
+	frames, slowed := ticksFromKOToInputWait(t, base)
+	if slowed != 12 {
+		t.Errorf("with the nightly's slow motion the inputs wait %d ticks after the KO, want 12", slowed)
+	}
+	if len(frames) < 3 || frames[0] != 1 || frames[1] != 4 || frames[2] != 4 {
+		t.Errorf("frames of the ticks from the KO: %v, want 1 then 4, 4", frames[:min(len(frames), 6)])
+	}
+}
+
+// The winner takes no new command once the round is decided and the clock has waited
+// over.waittime frames (game's film of Kung Fu Man, KO at 405: x pressed at 430 and 445 does
+// nothing in the real program). With the slow motion that is 25 and 40 ticks after the KO; a
+// clock that counts ticks lets the winner punch.
+func TestRoundRunner_TheWinnerTakesNoPressAfterTheKOSlowMotionWait(t *testing.T) {
+	for _, slowed := range []bool{true, false} {
+		timings := round.Timings{StartWaitTime: 5, CtrlTime: 5, OverWaitTime: 45, OverWinTime: 200, OverTime: 400}
+		if slowed {
+			timings.Slow = round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}
+		}
+		r := kfmRunner(t, timings)
+		cfg := TickConfig{Bounds: testBounds()}
+		decidedAt, punched := 0, false
+		for tick := 1; tick <= 900 && !(decidedAt > 0 && tick > decidedAt+50); tick++ {
+			if r.Clock.State() == 2 && decidedAt == 0 && tick > 150 {
+				r.State.Fighters[match.SideP2].Health = 0
+				r.Runtimes[1].Context.Health = 0
+			}
+			in := [2]input.TickInput{}
+			if decidedAt > 0 && (tick == decidedAt+25 || tick == decidedAt+40) {
+				in[0].Buttons = map[string]bool{"x": true}
+			}
+			if err := r.Step(in, cfg); err != nil {
+				t.Fatal(err)
+			}
+			if decidedAt == 0 && r.Decided.Outcome != round.OutcomeNone {
+				decidedAt = tick
+			}
+			if decidedAt > 0 && (tick == decidedAt+25 || tick == decidedAt+26 || tick == decidedAt+40 || tick == decidedAt+41) && r.Runtimes[0].Context.StateNo == 200 {
+				punched = true
+			}
+		}
+		if slowed && punched {
+			t.Error("with the slow motion the winner punched after the KO: its press was not ignored")
+		}
+		if !slowed && !punched {
+			t.Error("without it the winner never punched: the test proves nothing")
+		}
+	}
+}

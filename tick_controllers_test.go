@@ -641,3 +641,15 @@ func TestEnterState_AnAnimTheCharacterLacksKeepsTheCurrentOne(t *testing.T) {
 		t.Errorf("ChangeAnim 0 (defined): anim %d elapsed %d, want 0 and 0", ctx.Anim, ctx.AnimElapsed)
 	}
 }
+
+// A state's anim after a ChangeAnim2 is the fighter's own animation (bytecode.go:5490).
+func TestEnterState_TheStatesAnimIsTheFightersOwnAfterAChangeAnim2(t *testing.T) {
+	ctx := evaluator.Context{Anims: map[int]air.Animation{0: {}, 210: {}}, OpponentAnims: map[int]air.Animation{300: {}}}
+	ctx.Anim, ctx.AnimFromOpponent = 300, true
+	if _, err := enterState(&ctx, entryHeader{StateDef: cns.StateDef{Anim: 210}}); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Anim != 210 || ctx.AnimFromOpponent {
+		t.Errorf("anim %d from the opponent %v, want 210 and false", ctx.Anim, ctx.AnimFromOpponent)
+	}
+}

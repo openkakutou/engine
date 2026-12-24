@@ -41,6 +41,13 @@ type RoundRunner struct {
 	starts [2]match.FighterState
 	// dialogue is the character dialogue of round 1's start.
 	dialogue dialogueRun
+	// Frames is the number of frames the last Step takes: 1, and with the KO slow motion
+	// (Timings.Slow) the frames of its tick, which the host draws; 0 before the first Step.
+	Frames int
+	// pacer is the frame loop of the slow motion; extra the frames of the last tick the
+	// clock has not yet counted.
+	pacer round.Pacer
+	extra int
 	// roundTimer and timings are the round's, for the rounds after it.
 	roundTimer int
 	timings    round.Timings
@@ -103,6 +110,8 @@ func (r *RoundRunner) NextRound() error {
 	}
 	r.State, r.Runtimes = *state, runtimes
 	r.Clock, r.Decided, r.Over, r.perfect, r.Last, r.tick = round.NewClock(r.timings), round.RoundResult{}, false, false, TickResult{}, 0
+	r.pacer.Stop()
+	r.extra, r.Frames = 0, 0
 	return nil
 }
 
@@ -120,9 +129,17 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	r.tick++
 	wasPlaying := r.dialogue.d.Active()
 	r.dialogue.hold(r.Clock)
-	if err := r.stepClock(); err != nil {
-		return err
+	// The clock runs on every frame (stepRoundState in action), the fighters on the first
+	// of a tick: the frames of the last tick after its first are counted before this one.
+	for range 1 + r.extra {
+		if err := r.stepClock(); err != nil {
+			return err
+		}
+		if r.Over {
+			break
+		}
 	}
+	r.extra = 0
 	if r.Clock.InputWait() {
 		in = [2]input.TickInput{}
 	}
@@ -163,6 +180,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 			r.Last.Round = decided
 		}
 	}
+	r.Frames, r.extra = r.pacer.Frames(r.timings.Slow, latched && koOutcome(r.Decided.Outcome))
 	return nil
 }
 
@@ -242,4 +260,9 @@ func (r *RoundRunner) latch(result round.RoundResult) {
 	r.Decided = result
 	teams := teamStateOf(r.State)
 	r.perfect = winnerPerfect(result, &teams, r.Runtimes[:])
+}
+
+// koOutcome is a round decided by a KO, the only one the slow motion follows (system.go:3253).
+func koOutcome(o round.Outcome) bool {
+	return o == round.OutcomeKO || o == round.OutcomeDoubleKO
 }

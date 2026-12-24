@@ -21,6 +21,10 @@ type Timings struct {
 	// default 60 at 3312, "Hardcoded in Mugen").
 	// shortcut: the fight call itself is not played.
 	CallTime int
+	// Slow is the KO slow motion ([Round] slow.time, slow.fadetime, slow.speed). The zero value
+	// is none: every tick is one frame. With it a runner steps the round's clock once for each
+	// frame of the slow motion, as Ikemen GO does (Pacer).
+	Slow Slow
 	// Dialogue is the motif's [Dialogue Info]; nil is the nightly's own
 	// (DefaultDialogueInfo).
 	Dialogue *DialogueInfo

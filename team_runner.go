@@ -56,6 +56,10 @@ type TeamRunner struct {
 	dialogue   dialogueRun
 	perfect    bool
 	tick       int
+	// Frames is the number of frames the last Step takes (see RoundRunner.Frames).
+	Frames int
+	pacer  round.Pacer
+	extra  int
 }
 
 // NewTeamRunner starts round 1 of a team match: each member at its starting
@@ -272,6 +276,8 @@ func (r *TeamRunner) start(roundNo int, seed int32) error {
 		}
 	}
 	r.Match, r.Clock, r.Decided, r.perfect, r.Over, r.Last, r.tick = m, round.NewClock(r.timings), round.RoundResult{}, false, false, TeamTickResult{}, 0
+	r.pacer.Stop()
+	r.extra, r.Frames = 0, 0
 	return nil
 }
 
@@ -284,9 +290,15 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	r.tick++
 	wasPlaying := r.dialogue.d.Active()
 	r.dialogue.hold(r.Clock)
-	if err := r.stepClock(); err != nil {
-		return err
+	for range 1 + r.extra {
+		if err := r.stepClock(); err != nil {
+			return err
+		}
+		if r.Over {
+			break
+		}
 	}
+	r.extra = 0
 	if r.Clock.InputWait() {
 		in = [match.MaxPlayers]input.TickInput{}
 	}
@@ -339,6 +351,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 			r.Last.Round = decided
 		}
 	}
+	r.Frames, r.extra = r.pacer.Frames(r.timings.Slow, latched && koOutcome(r.Decided.Outcome))
 	return nil
 }
 

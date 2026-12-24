@@ -345,3 +345,41 @@ func TestTeamRunner_TheStepAfterAKOCountsOnTheRoundTimerAndInFightAfterStepFollo
 		t.Errorf("round timer %d after %d steps in the fight, want %d (one step more for the KO)", r.Match.State.RoundTimer, fightSteps, want)
 	}
 }
+
+// The team runner counts the KO slow motion's frames as RoundRunner does: the first ticks
+// after the KO are 4 frames and the round ends sooner, in ticks, than without the slow motion.
+func TestTeamRunner_TheClockCountsFramesDuringTheKOSlowMotion(t *testing.T) {
+	ticksToOver := func(slow round.Slow) (frames []int, ticks int) {
+		r := simulRunner(t, 600)
+		r.timings.Slow = slow
+		r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
+		for _, slot := range []int{1, 3} {
+			r.Match.State.Fighters[slot].Health = 0
+			r.Match.Runtimes[slot].Context.Health = 0
+		}
+		for !r.Over {
+			if ticks++; ticks > 600 {
+				t.Fatal("the round never ended")
+			}
+			if err := r.Step([match.MaxPlayers]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+				t.Fatal(err)
+			}
+			frames = append(frames, r.Frames)
+		}
+		return frames, ticks
+	}
+	_, plain := ticksToOver(round.Slow{})
+	frames, slowed := ticksToOver(round.Slow{Time: 60, FadeTime: 45, Speed: 0.25})
+	if slowed >= plain {
+		t.Errorf("the round took %d ticks with the slow motion, %d without: the clock did not count frames", slowed, plain)
+	}
+	four := 0
+	for _, n := range frames {
+		if n == 4 {
+			four++
+		}
+	}
+	if four < 4 {
+		t.Errorf("frames per tick %v: want slowed ticks of 4 frames", frames[:min(len(frames), 12)])
+	}
+}
