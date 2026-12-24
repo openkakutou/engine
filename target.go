@@ -97,6 +97,10 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 			// defence unless absolute, 1 at least when it is a loss, no more than the life, one
 			// life left without kill, rounded (computeDamage, char.go:8889-8917, called with an
 			// attack multiplier of 1 from targetLifeAdd, char.go:8660).
+			if op.Value == 0 {
+				// computeDamage returns 0 at once for a damage of 0 (char.go:8892).
+				continue
+			}
 			damage := -float64(op.Value)
 			if !op.Absolute {
 				if def := defender.FinalDefence(); def != 0 {

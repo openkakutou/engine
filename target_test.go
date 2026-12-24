@@ -435,6 +435,17 @@ func TestTargetLifeAdd_WithoutKillOnATargetWithNoLife(t *testing.T) {
 	}
 }
 
+// A TargetLifeAdd of 0 does nothing: computeDamage returns 0 at once (char.go:8892), so a dead target
+// is not healed to 1 by the MUGEN-owner rule.
+func TestTargetLifeAdd_OfZeroLeavesADeadTarget(t *testing.T) {
+	a, d := boundPair()
+	d.Health, d.LifeMax, d.RedLife = 0, 1000, 0
+	runOps(t, &a, &d, cns.Controller{Type: "TargetLifeAdd", Parameters: map[string]string{"value": "0", "absolute": "1", "kill": "0"}})
+	if d.Health != 0 {
+		t.Errorf("life %d, want 0", d.Health)
+	}
+}
+
 // TargetDrop keeps the targets of the hit id excludeid and, with keepone, picks one of them at random --
 // a draw even when only one is left -- where every other drops (targetDrop, char.go:8820-8858): Fire
 // Ken's state 1530 drops "all but 1530" and keeps its victim held.
