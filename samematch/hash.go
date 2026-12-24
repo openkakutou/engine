@@ -110,6 +110,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "maker", reason: "the engine's helper maker of the fighter (item 117): its fields are set again for each turn and hold nothing between ticks"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "HoverSlot", reason: "the slot that caught a hit this tick, set and cleared inside one tick (the hit phase to the next update); what it decides, the state the fighter enters, is hashed"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "startMoveType", reason: "the fighter's move type as the tick began, set at its start and read by the hits of that tick only"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "RanHitDefs", reason: "the HitDefs the state run just made, their numbers evaluated where each ran (item 065), taken into the tick's HitDef at the end of the run and nil between ticks"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "RedLife", reason: "the red life (item 094), the life until a hit takes less of it; the red life bar draws it and tag.zss's regeneration reads it, and what a character does with it, its life, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "NoRedLife", reason: "the red life being off, copied from the tick's configuration every tick (item 094); what it decides, the red life, is skipped above"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "PendingRedLife", reason: "the red life the hits of a tick take, spent with the damage in the same tick (item 094), as PendingHitDamage; the red life it moves is skipped above"},
