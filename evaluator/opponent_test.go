@@ -763,3 +763,20 @@ func TestEval_HelperRedirectionFromAHelperReadsThePlayerAsItsRoot(t *testing.T) 
 		t.Errorf("helper(191), parentdist x from a helper = %v, want -290 (the player at 500)", got)
 	}
 }
+
+// A helper's parent read through helper(id) is the player with all it holds: its variables, life max
+// and get-hit variables, not only its place (bytecode.go:3386).
+func TestEval_HelperRedirectionReadsTheLiveParentsVariables(t *testing.T) {
+	var ctx Context
+	ctx.Vars[5], ctx.FVars[2], ctx.LifeMax = 7, 1.5, 1200
+	ctx.GetHit.HitCount = 3
+	helper := Opponent{Valid: true, IsHelper: true, HelperID: 191, ParentIsOwner: true}
+	ctx.Helpers = []Opponent{helper}
+	for expr, want := range map[string]float64{
+		"helper(191), parent, var(5)": 7, "helper(191), parent, fvar(2)": 1.5, "helper(191), parent, lifemax": 1200, "helper(191), parent, gethitvar(hitcount)": 3,
+	} {
+		if got := evalFloat(t, expr, ctx); got != want {
+			t.Errorf("%s = %v, want %v", expr, got, want)
+		}
+	}
+}

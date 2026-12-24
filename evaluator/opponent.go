@@ -598,12 +598,20 @@ func (c *Context) helperWithLiveParent(h Opponent) Opponent {
 	return h
 }
 
-// liveOpponent is the fighter as another reads its position and constants: what a distance
-// to it needs.
+// liveOpponent is the fighter as another reads it through a redirection: every field
+// fillContext carries, as it stands now (the reverse of fillContext).
 func (c *Context) liveOpponent() Opponent {
 	return Opponent{
 		Valid: true, FighterState: c.FighterState, Time: c.Time, Anim: c.Anim, PrevStateNo: c.PrevStateNo,
-		Ctrl: c.Ctrl, StateType: c.StateType, MoveType: c.MoveType, Consts: c.Consts, LocalScl: c.LocalScl,
-		IsHelper: c.IsHelper, HelperID: c.HelperID,
+		Ctrl: c.Ctrl, Standby: c.Standby, Destroyed: c.Destroyed, StateType: c.StateType, MoveType: c.MoveType,
+		GetHit: c.GetHit, MoveContactTime: c.MoveContactTime, HitDefAttr: c.HitDefAttr,
+		ScreenLeft: c.ScreenLeft, ScreenRight: c.ScreenRight, WidthEdge: c.WidthEdge, IkemenChar: c.IkemenChar,
+		WidthPlayer: c.WidthPlayer, Camera: c.Camera, NumProjectiles: c.NumProjectiles,
+		ProjectileIDs: c.ProjectileIDs, ProjectileTotal: c.ProjectileTotal, Name: c.Name, AuthorName: c.AuthorName,
+		HitPauseTime: c.HitPauseTime, AnimElapsed: c.AnimElapsed, PalNo: c.PalNo, Anims: c.Anims, OpponentAnims: c.OpponentAnims,
+		AnimFromOpponent: c.AnimFromOpponent, Helpers: c.Helpers, ActiveCommands: c.ActiveCommands,
+		IsHelper: c.IsHelper, HelperID: c.HelperID, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
+		InGuardDist: c.InGuardDist, ReversalAttr: c.ReversalAttr, Vars: c.Vars, FVars: c.FVars, SysVars: c.SysVars,
+		Consts: c.Consts, Team: c.Team, LifeMax: c.LifeMax,
 	}
 }
