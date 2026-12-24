@@ -540,6 +540,10 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	if prepare != nil {
 		prepare(&ctx)
 	}
+	// A fighter that was never hit has the get-hit gravity of a fresh HitDef (char.go:1214-1216,
+	// 3903): a state reading GetHitVar(yaccel) before any hit, like a get-hit state a
+	// custom state sent it to, falls by it.
+	ctx.GetHit.Yaccel = combat.DefaultYAccel(originLs(&ctx))
 	if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
 	}

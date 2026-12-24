@@ -667,3 +667,17 @@ func TestChangeAnim_ToAMissingAnimStillMovesTheElementOfTheCurrentOne(t *testing
 		t.Errorf("anim %d elapsed %d, want 40 at element 2 (5 ticks in)", ctx.Anim, ctx.AnimElapsed)
 	}
 }
+
+// GetHitVar(yaccel) of a fighter that was never hit is 0.35 (GetHitVar.reset, char.go:1214-1216,
+// 3903): Kenshiro's state 5040 adds it to Vel Y each tick, and the real program has it fall at
+// 0.35 a tick from the first (scan of round 13, p08).
+func TestNewRuntime_AFighterNeverHitHasTheDefaultYAccel(t *testing.T) {
+	prog := FighterProgram{States: map[int]cns.StateDef{0: {Number: 0}}}
+	rt, err := prog.NewRuntime(match.FighterState{Health: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rt.Context.GetHit.Yaccel; got != 0.35 {
+		t.Errorf("GetHit.Yaccel = %v, want 0.35", got)
+	}
+}

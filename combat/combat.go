@@ -795,6 +795,11 @@ func atScale(v, scl float64) float64 {
 	return float64(float32(v) / float32(scl))
 }
 
+// DefaultYAccel is yaccel as a get-hit variable starts, before any hit, and as a HitDef
+// not giving it has it (GetHitVar.reset, char.go:1214-1216), in the units of a character
+// whose origin scale is originLs.
+func DefaultYAccel(originLs float64) float64 { return atScale(defaultYAccel, originLs) }
+
 // redLifePair reads redlife's "hit[, guard]": the value on hit, then the one on guard,
 // each written when it is a number.
 func redLifePair(raw string) (pair [2]int, written [2]bool) {
