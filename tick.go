@@ -3444,6 +3444,17 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		}
 	}
 
+	if none && caught && !override.KeepState && override.StateNo >= 0 {
+		// The state of a HitOverride is entered whether or not the hit is a hit
+		// (char.go:13218-13223).
+		leaveCustomState(ctx)
+		runtimes[defenderSlot].animStep = false
+		// No get-hit change runs, so the control stays until the state's header.
+		ctrl := ctx.Ctrl
+		enterOverrideState(ctx, defender, override.StateNo, 0)
+		ctx.Ctrl = ctrl
+		return nil
+	}
 	if none {
 		return enterNoneHit(programs, runtimes, by, defenderSlot, params, caught)
 	}

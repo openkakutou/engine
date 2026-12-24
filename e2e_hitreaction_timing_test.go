@@ -1176,3 +1176,27 @@ func TestHit_ForceGuardDoesNotGuardAHitOfTypeNone(t *testing.T) {
 		t.Errorf("guard count %d contact guarded %v defender guarded %v, want no guard", a.GuardCount, a.ContactGuarded, s.ctx(match.SideP2).GetHit.Guarded)
 	}
 }
+
+// A HitOverride catching a hit of type none still changes the defender's state
+// ("this doesn't actually require getting hit", char.go:13218-13223), and
+// leaves its control alone, as no get-hit change runs (recorded against the real
+// program: the control stays for the tick of the hit).
+func TestHit_HitOverrideStateNoReplacesTheStateOnAHitOfTypeNone(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "ground.type", "None")
+		d[777] = cns.StateDef{Number: 777, Type: cns.StateTypeStanding}
+	})
+	parsed, err := evaluator.ParseAttr("SCA, AA", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.runtimes[match.SideP2].Context.HitOverrides[0] = evaluator.HitOverride{StateNo: 777, Attr: parsed, Time: -1}
+	ctrl := s.ctx(match.SideP2).Ctrl
+	for i := 0; i < 3 && s.ctx(match.SideP2).StateNo != 777; i++ {
+		s.step()
+	}
+	d := s.ctx(match.SideP2)
+	if d.StateNo != 777 || d.Ctrl != ctrl || d.Health != 1000 {
+		t.Errorf("defender state %d ctrl %v life %d, want 777, %v, 1000", d.StateNo, d.Ctrl, d.Health, ctrl)
+	}
+}
