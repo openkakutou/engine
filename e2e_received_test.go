@@ -111,3 +111,31 @@ func TestHit_HitCountsAddNumHitsAndGuardCountsGuards(t *testing.T) {
 		t.Errorf("guard: HitCount %d GuardCount %d, want 0 and 3", a.HitCount, a.GuardCount)
 	}
 }
+
+// The lifebar counts the hits received by the fighters that are alive, or that
+// are dead but not yet in state 5150 (over_ko); once the beaten fighter is there
+// the combo of the side falls back to 0 (fightscreen.go:5590-5601, 2628-2631).
+func TestUpdateActionFlags_TheComboEndsWhenTheKnockedOutFighterReachesOverKO(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		health int
+		overKO bool
+		want   int
+	}{
+		{"alive", 100, false, 3},
+		{"dead, not over_ko yet", 0, false, 3},
+		{"dead, over_ko", 0, true, 0},
+	} {
+		var runtimes [match.MaxPlayers]FighterRuntime
+		attacker := &runtimes[match.SideP1].Context
+		defender := &runtimes[match.SideP2].Context
+		attacker.ComboCount = 3
+		defender.MoveType, defender.ReceivedHits, defender.ReceivedDamage = 'H', 3, 30
+		defender.Health, defender.OverKO = tc.health, tc.overKO
+		live := []int{int(match.SideP1), int(match.SideP2)}
+		updateActionFlags(&runtimes, live, live)
+		if attacker.ComboCount != tc.want {
+			t.Errorf("%s: ComboCount %d, want %d", tc.name, attacker.ComboCount, tc.want)
+		}
+	}
+}

@@ -4044,7 +4044,9 @@ func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live, runOrde
 	var hit [2]bool
 	for _, i := range live {
 		ctx := &runtimes[i].Context
-		if ctx.MoveType == 'H' && !ctx.GetHit.Guarded {
+		// Only the fighters alive, or dead but not yet in state 5150, count
+		// (fightscreen.go:5590).
+		if ctx.MoveType == 'H' && !ctx.GetHit.Guarded && (ctx.Health > 0 || !ctx.OverKO) {
 			hit[match.SideOfSlot(i)] = true
 		}
 	}
