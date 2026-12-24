@@ -348,7 +348,8 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 	// The match state holds the defender's life: an earlier strike of this
 	// tick may have lowered it, so the guard is judged on that one value.
 	defender.Health = state.Fighters[defenderSlot].Health
-	damage := combat.DamageParams{Damage: hitDef.Parameters["damage"], Multiplier: damageMultiplier(from, defender)}
+	multiplier := damageMultiplier(from, defender)
+	damage := combat.DamageParams{Damage: hitDef.Parameters["damage"], Multiplier: multiplier, ZeroMultiplier: multiplier == 0}
 	_, guardDamage := combat.Damages(damage)
 	damage.Guarded = guards(from, defender, params, guardDamage)
 	// The hit result is negative when its type is none for the defender's stance
@@ -403,7 +404,7 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 		hit.HealthAfter, hit.Damage = life, lifeBefore-life
 	}
 	defender.PendingHitDamage += lifeBefore - life
-	noteRedLife(defender, from, &params, hitDef.Parameters, damage, lifeBefore)
+	noteRedLife(defender, from, &params, hitDef.Parameters, redLifeMultiplier(from, defender), damage.Guarded, lifeBefore)
 	// Each life loss is received once, whatever the hit then does (char.go:8954).
 	defender.ReceivedDamage += lifeBefore - life
 	// The default power follows the HitDef's damage as written, not the one
@@ -608,7 +609,7 @@ func withProjContact(contacts []evaluator.ProjContact, id int) ([]evaluator.Proj
 // the written damage times lifetoredlifemul of the attacker (the super one for a
 // hyper, char.go:1020-1040), scaled by the attacker's attack and the defender's
 // defence like damage, a loss under 1 counting 1 and no more than the life left.
-func noteRedLife(defender, attacker *evaluator.Context, params *combat.HitDefParams, written map[string]string, damage combat.DamageParams, lifeBefore int) {
+func noteRedLife(defender, attacker *evaluator.Context, params *combat.HitDefParams, written map[string]string, multiplier float64, guarded bool, lifeBefore int) {
 	if defender.NoRedLife || defender.Asserted.Has("noredlifedamage") {
 		return
 	}
@@ -625,13 +626,11 @@ func noteRedLife(defender, attacker *evaluator.Context, params *combat.HitDefPar
 		}
 	}
 	chosen := red[0]
-	if damage.Guarded {
+	if guarded {
 		chosen = red[1]
 	}
-	scaled := float64(chosen)
-	if chosen != 0 && damage.Multiplier != 0 {
-		scaled *= damage.Multiplier
-	}
+	// computeDamage (char.go:8889-8917): nothing for a multiplier of 0.
+	scaled := float64(chosen) * multiplier
 	if scaled > 0 && scaled < 1 {
 		scaled = 1
 	}

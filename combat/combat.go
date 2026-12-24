@@ -51,6 +51,10 @@ type DamageParams struct {
 	// Multiplier is the attacker's attack over the defender's final defence
 	// (Ikemen GO atkmul / finalDefense, char.go:8897); 0 reads as 1.
 	Multiplier float64
+	// ZeroMultiplier is a multiplier of exactly 0 (an attack of 0): the hit takes no
+	// damage, where a Multiplier of 0 not marked so reads as 1 (computeDamage returns 0 for
+	// an atkmul of 0, char.go:8892).
+	ZeroMultiplier bool
 }
 
 // ComboState tracks one fighter's (the defender's) combo progress across
@@ -172,6 +176,9 @@ func findLandedHit(events []hitdetect.HitEvent, attacker match.Side) (match.Side
 // Damages is the hit and guard damage of hitDef, each scaled by its
 // Multiplier (computeDamage, char.go:8889-8917).
 func Damages(hitDef DamageParams) (hit, guard int) {
+	if hitDef.ZeroMultiplier {
+		return 0, 0
+	}
 	hit, guard = parseDamage(hitDef)
 	return scaledDamage(hit, hitDef.Multiplier), scaledDamage(guard, hitDef.Multiplier)
 }

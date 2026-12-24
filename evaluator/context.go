@@ -445,10 +445,14 @@ type Context struct {
 	RootVarOps []VarOp
 	// AttackMul is an AttackMulSet's damage multiplier, while HasAttackMul
 	// (Ikemen GO attackMul[0], 1 otherwise).
-	AttackMul      float64
-	HasAttackMul   bool
-	PushPriority   int
-	PushAffectTeam int
+	AttackMul    float64
+	HasAttackMul bool
+	// AttackMulRedLife is the one AttackMulSet gives the red life a hit takes, while
+	// HasAttackMulRedLife (attackMul[1]).
+	AttackMulRedLife    float64
+	HasAttackMulRedLife bool
+	PushPriority        int
+	PushAffectTeam      int
 	// LifeMax is the fighter's life max in this match (system.go:4342-4398:
 	// its [Data] life scaled by the team options), set by the engine each
 	// tick; 0 reads its [Data] life constant.

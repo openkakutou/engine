@@ -2142,6 +2142,20 @@ func hitDefReady(rt *FighterRuntime) bool {
 	return rt.HitDef.Type != "" && rt.HitDefHits != allSlots && rt.Context.MoveType != 'I'
 }
 
+// redLifeMultiplier is damageMultiplier for the red life: AttackMulSet's redlife, not its
+// damage (attackMul[1], bytecode.go:11828-11831), over the defender's final defence.
+func redLifeMultiplier(attacker, defender *evaluator.Context) float64 {
+	attack := attacker.Consts.Lookup("data.attack").Number / 100
+	if attacker.HasAttackMulRedLife {
+		attack *= attacker.AttackMulRedLife
+	}
+	defence := defender.FinalDefence()
+	if defence == 0 {
+		return attack
+	}
+	return attack / defence
+}
+
 // damageMultiplier is the attacker's attack over the defender's final
 // defence, Ikemen GO's atkmul / finalDefense (char.go:8897, 12997-13001):
 // [Data] attack and defence over 100, the defence times its DefenceMulSet

@@ -68,13 +68,21 @@ func applyPowerSet(c *ResolvedController, ctx *evaluator.Context) error {
 // damage the fighter deals.
 // shortcut: the red life, dizzy and guard points multipliers are not read.
 func applyAttackMulSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	for _, key := range [...]string{"value", "damage"} {
+	// value sets the damage and the red life, damage and redlife each their own
+	// (bytecode.go:11822-11833).
+	for _, key := range [...]string{"value", "damage", "redlife"} {
 		v, ok, err := evalOptional(ctrl, key, ctx)
 		if err != nil {
 			return err
 		}
-		if ok {
+		if !ok {
+			continue
+		}
+		if key != "redlife" {
 			ctx.AttackMul, ctx.HasAttackMul = v, true
+		}
+		if key != "damage" {
+			ctx.AttackMulRedLife, ctx.HasAttackMulRedLife = v, true
 		}
 	}
 	return nil

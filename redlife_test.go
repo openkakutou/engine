@@ -32,7 +32,7 @@ func TestNoteRedLife_DefaultsAndWrittenValues(t *testing.T) {
 			var attacker, defender evaluator.Context
 			params := combat.ParseHitDef(c.params)
 			params.Attr, _ = evaluator.ParseAttr(c.attr, true)
-			noteRedLife(&defender, &attacker, &params, c.params, combat.DamageParams{Guarded: c.guarded}, 1000)
+			noteRedLife(&defender, &attacker, &params, c.params, 1, c.guarded, 1000)
 			if defender.PendingRedLife != c.want {
 				t.Errorf("pending red life %d, want %d", defender.PendingRedLife, c.want)
 			}
@@ -46,17 +46,17 @@ func TestNoteRedLife_ScaledBoundedAndRefused(t *testing.T) {
 	written := map[string]string{"damage": "40"}
 	params := combat.ParseHitDef(written)
 	var attacker, defender evaluator.Context
-	noteRedLife(&defender, &attacker, &params, written, combat.DamageParams{Multiplier: 2}, 1000)
+	noteRedLife(&defender, &attacker, &params, written, 2, false, 1000)
 	if defender.PendingRedLife != 60 {
 		t.Errorf("scaled by 2: %d, want 60", defender.PendingRedLife)
 	}
 	defender = evaluator.Context{}
-	noteRedLife(&defender, &attacker, &params, written, combat.DamageParams{}, 10)
+	noteRedLife(&defender, &attacker, &params, written, 1, false, 10)
 	if defender.PendingRedLife != 10 {
 		t.Errorf("bounded by the life left: %d, want 10", defender.PendingRedLife)
 	}
 	defender = evaluator.Context{NoRedLife: true}
-	noteRedLife(&defender, &attacker, &params, written, combat.DamageParams{}, 1000)
+	noteRedLife(&defender, &attacker, &params, written, 1, false, 1000)
 	if defender.PendingRedLife != 0 {
 		t.Errorf("red life off: %d, want 0", defender.PendingRedLife)
 	}
@@ -120,5 +120,35 @@ func TestRedLifeControllersAndTrigger(t *testing.T) {
 	ctx.NoRedLife = true
 	if got := read(); got != 600 {
 		t.Errorf("red life off: %v, want the life 600", got)
+	}
+}
+
+// AttackMulSet value = 0 takes no damage and no red life: a multiplier of 0 is not "unset"
+// (computeDamage returns 0, char.go:8892). Its damage = x moves the damage only, redlife = x
+// the red life only (bytecode.go:11822-11833).
+func TestAttackMulSet_ZeroTakesNothingAndDamageLeavesTheRedLifeAlone(t *testing.T) {
+	cases := []struct {
+		name               string
+		params             map[string]string
+		wantDamage, wantRL int
+	}{
+		{"value 0", map[string]string{"value": "0"}, 0, 0},
+		{"damage 0 only", map[string]string{"damage": "0"}, 0, 30},
+		{"redlife 0 only", map[string]string{"redlife": "0"}, 40, 0},
+		{"value 2", map[string]string{"value": "2"}, 80, 60},
+	}
+	for _, c := range cases {
+		var attacker, defender evaluator.Context
+		if _, err := statemachine.ApplyController(cns.Controller{Type: "AttackMulSet", Parameters: c.params}, &attacker, nil); err != nil {
+			t.Fatal(err)
+		}
+		written := map[string]string{"damage": "40"}
+		params := combat.ParseHitDef(written)
+		multiplier := damageMultiplier(&attacker, &defender)
+		hit, _ := combat.Damages(combat.DamageParams{Damage: "40", Multiplier: multiplier, ZeroMultiplier: multiplier == 0})
+		noteRedLife(&defender, &attacker, &params, written, redLifeMultiplier(&attacker, &defender), false, 1000)
+		if hit != c.wantDamage || defender.PendingRedLife != c.wantRL {
+			t.Errorf("%s: damage %d red life %d, want %d and %d", c.name, hit, defender.PendingRedLife, c.wantDamage, c.wantRL)
+		}
 	}
 }
