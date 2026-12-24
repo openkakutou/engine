@@ -241,9 +241,12 @@ func (r *corpusReport) add(cf cmd.CommandFile) {
 		if window == 0 {
 			window = cf.Defaults.Time
 		}
-		if window < 1 {
+		if window == 0 {
 			// No Time and no [Defaults]: character/cmd leaves 0 where Ikemen GO
-			// defaults to 15 (input.go:2726); nothing to compare on.
+			// defaults to 15 (input.go:2726), the matcher's default as well.
+			window = defaultCommandTime
+		}
+		if window < 1 {
 			r.noWindow++
 			continue
 		}

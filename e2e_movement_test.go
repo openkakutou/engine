@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -70,5 +71,40 @@ func TestE2E_WalkThenJump_GoesThroughCommon1StatesAndRegainsControl(t *testing.T
 				t.Errorf("airborne %v, ctrl %v, Y %v, want airborne in state 50 then control on the ground", airborne, ctx.Ctrl, m.state.Fighters[match.SideP1].Position.Y)
 			}
 		})
+	}
+}
+
+// A .cmd file with no [Defaults] and commands that set no time still gives a
+// two-step command its window: Ikemen GO starts every command list from time 15
+// and buffer time 1 (input.go:2726-2737). Kung Fu Man's forward double tap (state
+// 100, the run) with the file's defaults and the command's own time taken away.
+func TestE2E_ACommandWithNoTimeAtAllStillDoublesTap(t *testing.T) {
+	prog := loadReferenceProgram(t, kfmCnsDef)
+	prog.Commands.Defaults = cmd.CommandDefaults{}
+	commands := slices.Clone(prog.Commands.Commands)
+	for i := range commands {
+		commands[i].Time, commands[i].BufferTime = 0, 0
+	}
+	prog.Commands.Commands = commands
+	m := newE2EMatch(t, prog)
+	for range 220 {
+		if err := m.step(input.TickInput{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A tap, 6 ticks of nothing, another tap: inside 15 ticks, outside the 1 tick
+	// of a window read as 0.
+	script := []input.TickInput{{Right: true}, {}, {}, {}, {}, {}, {Right: true}, {Right: true}, {Right: true}}
+	ran := false
+	for _, in := range script {
+		if err := m.step(in); err != nil {
+			t.Fatal(err)
+		}
+		if m.runtimes[match.SideP1].Context.StateNo == 100 {
+			ran = true
+		}
+	}
+	if !ran {
+		t.Error("the fighter never entered the run (state 100)")
 	}
 }
