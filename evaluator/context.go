@@ -158,12 +158,12 @@ type Context struct {
 	// ReversalAttr is the fighter's armed ReversalDef's reversal.attr (0 for
 	// none) and Reversal its parameters, as written; MoveReversedTime counts
 	// the ticks since its own move was reversed (MoveReversed).
-	ReversalAttr     int32
-	Reversal         map[string]string
+	ReversalAttr int32
+	Reversal     map[string]string
 	// ReversalSpent is a ReversalDef that has reversed an attack: it can not again, but its
 	// attr stays (hitonce is -1, reversal_attr is not cleared, char.go:14290-14310), so
 	// the fighter keeps its target and its push priority until the state changes.
-	ReversalSpent bool
+	ReversalSpent    bool
 	MoveReversedTime int
 	// Pause is the Pause or SuperPause controller that ran this tick, for the
 	// engine to start.
