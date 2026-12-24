@@ -100,6 +100,11 @@ type Explod struct {
 	// 6900-6923).
 	LayerNo int
 	Under   bool
+	// aged is set on an explod whose Time already counts this tick's update: one
+	// made in the tick (it is counted from 1) or one updateExplods stepped. Ikemen GO
+	// modifies, then updates, so a ModifyExplod's relative times read the time before
+	// that update (char.go:7158-7560, 2147-2154).
+	aged bool
 }
 
 // PlacedAt is the explod's Position with camera as the camera: the same
@@ -137,6 +142,7 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 	anims := prog.animationTable()
 	kept := rt.Explods[:0]
 	for _, e := range rt.Explods {
+		e.aged = false
 		// A pause holds every explod but those that move in it; the camera's
 		// scale reaches them all (char.go:2252-2271).
 		if paused && !e.MovesInPause {
@@ -176,6 +182,7 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		}
 		e.Time++
 		e.AnimTime++
+		e.aged = true
 		// Its PalFX steps with its time (char.go:2304-2306).
 		e.PalFX.Age++
 		kept = append(kept, e)
@@ -276,7 +283,7 @@ func matchesExplod(e Explod, owner, id int) bool {
 // no id, its own tick of age already counted, an identity PalFX and no remap.
 // What the controller that makes it asks for is set after.
 func newExplod(owner int) Explod {
-	return Explod{ID: -1, Owner: owner, Scale: [2]float64{1, 1}, BaseFacing: match.FacingRight, RelFacing: match.FacingRight,
+	return Explod{Time: 1, ID: -1, Owner: owner, Scale: [2]float64{1, 1}, BaseFacing: match.FacingRight, RelFacing: match.FacingRight,
 		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}}
 }
 
@@ -347,13 +354,15 @@ func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn,
 	if len(rt.Explods) >= explodMax {
 		return
 	}
-	// The update that ends the tick (system.go:2923, 2977) steps it from time 0.
+	// Time 1: Ikemen GO updates an explod in the tick it is made
+	// (char.go:2147-2154), so it lives removetime ticks.
 	e := newExplod(serial)
 	e.ID, e.Anim, e.Common, e.BindTime, e.RemoveTime = s.ID, s.Anim, s.Common, s.BindTime, s.RemoveTime
 	e.Rel, e.Vel, e.Accel, e.PosType, e.RemoveOnGetHit = s.Pos, s.Vel, s.Accel, s.PosType, s.RemoveOnGetHit
 	e.SprPriority, e.OnTop, e.VFlip, e.MovesInPause = s.SprPriority, s.OnTop, s.VFacing < 0, s.MovesInPause
 	e.Scale, e.Trans, e.Alpha, e.Space, e.Scl = s.Scale, s.Trans, s.Alpha, s.Space, ctx.Scl()
 	e.OwnPal, e.PalFX, e.RemapPal, e.PalFXOwner, e.LayerNo, e.Under = s.OwnPal, s.PalFX, s.RemapPal, holder, s.LayerNo, s.Under
+	e.aged = true
 	if s.OwnPal && !s.Common {
 		e.PalRemaps = makerRemaps(rt, holder).AfterForce(s.RemapPal)
 	}
@@ -361,6 +370,11 @@ func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn,
 		e.RelFacing = match.FacingLeft
 	}
 	setPos(&e, s.Owner, ctx.Scl(), s.P2, camera)
+	// Its first update, in this very tick, binds it to its owner's interPos.
+	if e.BindTime != 0 && e.PosType == "p1" {
+		e.Moved = ctx.InterPos
+		e.place(camera)
+	}
 	rt.Explods = append(rt.Explods, e)
 }
 
@@ -545,6 +559,9 @@ func modifyExplod(e *Explod, m evaluator.ExplodModification, owner *evaluator.Co
 // for an Ikemen GO character's positive one.
 func relativeTime(e *Explod, t int, relative bool) int {
 	if relative && t > 0 {
+		if e.aged {
+			return e.Time - 1 + t
+		}
 		return e.Time + t
 	}
 	return t
@@ -563,12 +580,21 @@ func explodIDs(explods []Explod, owner int) []int {
 
 // tickExplods updates the player's live explods, then makes those the player
 // and its helpers asked for this tick, and leaves each its explod ids.
+//
+// The update comes first although Ikemen GO updates after the action
+// (system.go:2923, 2977): an explod is drawn from what it was before that update
+// (the sprite is chosen before the animation steps, char.go:2263 and 2329, and
+// the new position is only applied later, 2316), so the engine's explod at the end
+// of tick t is the picture of tick t. Recorded on pictures: a Kung Fu Man explod
+// with a velocity of 10 and one-tick frames, 5 ticks, Ikemen GO against the game
+// with this order: identical; with the update after the action: one tick ahead.
 func tickExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, prog FighterProgram, camera evaluator.Camera, paused bool) {
 	// Nothing to do allocates nothing: most ticks of most characters.
 	if len(rt.Explods) == 0 && len(rt.Context.NewExplods) == 0 && len(rt.Context.RemovedExplods) == 0 && len(rt.Context.ModifiedExplods) == 0 && len(rt.Context.PalRemapOps) == 0 && len(rt.Helpers) == 0 && len(rt.departed) == 0 {
 		rt.Context.ExplodIDs = nil
 		return
 	}
+	updateExplods(rt, prog, paused, camera)
 	spawnExplods(rt, runtimes, 0, &rt.Context, 0, camera)
 	for i := range rt.Helpers {
 		h := &rt.Helpers[i]
@@ -579,9 +605,6 @@ func tickExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime,
 		spawnExplods(rt, runtimes, h.Serial, &h.Context, h.PalFXOwner, camera)
 	}
 	rt.departed = nil
-	// The update runs after the action, so the tick's Explod and ModifyExplod
-	// are read by it (system.go:2923, 2977).
-	updateExplods(rt, prog, paused, camera)
 	rt.Context.ExplodIDs = explodIDs(rt.Explods, 0)
 	for i := range rt.Helpers {
 		rt.Helpers[i].Context.ExplodIDs = explodIDs(rt.Explods, rt.Helpers[i].Serial)

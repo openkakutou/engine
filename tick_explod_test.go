@@ -73,8 +73,8 @@ func TestTick_AnExplodMovesByItsVelocity(t *testing.T) {
 	state, progs, rts := projMatch(t, explodProgram(map[string]string{"anim": "101", "removetime": "-1", "vel": "2, -1", "accel": "1, 0", "bindtime": "0"}), 900)
 	_, all := runProj(t, state, progs, rts, 3)
 	e := all[2].Explods[match.SideP1][0]
-	if e.Position.X != 2+3+4 || e.Position.Y != 3 {
-		t.Errorf("explod at %v,%v, want 9,3 (x: 2, 3 then 4; y up 1 a tick, the making tick included: char.go:2299-2313)", e.Position.X, e.Position.Y)
+	if e.Position.X != 2+3 || e.Position.Y != 2 {
+		t.Errorf("explod at %v,%v, want 5,2 (x: 2 then 3; y up 1 a tick)", e.Position.X, e.Position.Y)
 	}
 }
 
@@ -370,7 +370,7 @@ func TestTick_AnExplodsBaseFacingMovesItAndItsFacingParameterOnlyTurnsIt(t *test
 	prog := explodProgram(map[string]string{"facing": "-1", "vel": "5, 0", "anim": "101", "bindtime": "0", "removetime": "-1"})
 	state, progs, rts := projMatch(t, prog, -900) // P2 on the left: P1 faces left
 	all := runProjWith(t, state, progs, rts, []evaluator.Camera{{}, {}}, nil)
-	e := all[0].Explods[match.SideP1][0]
+	e := all[1].Explods[match.SideP1][0]
 	if e.Facing != match.FacingRight || e.Position.X != -5 {
 		t.Errorf("owner left, facing -1: drawn %v at %v, want right at -5 (moved the owner's way)", e.Facing, e.Position.X)
 	}
@@ -424,8 +424,8 @@ func TestTick_ModifyExplodWithAPostypePlacesTheExplodAgain(t *testing.T) {
 	state, progs, rts := projMatch(t, prog, 900)
 	_, all := runProj(t, state, progs, rts, 2)
 	e := all[1].Explods[match.SideP1][0]
-	if e.Position.X != 895 || e.Vel != [2]float64{} || e.BindTime != 0 || e.Facing != match.FacingLeft {
-		t.Errorf("explod = x %v vel %v bindtime %d facing %v, want 895, no velocity, 0 (the update of the tick took one), left", e.Position.X, e.Vel, e.BindTime, e.Facing)
+	if e.Position.X != 895 || e.Vel != [2]float64{} || e.BindTime != 1 || e.Facing != match.FacingLeft {
+		t.Errorf("explod = x %v vel %v bindtime %d facing %v, want 895, no velocity, 1, left", e.Position.X, e.Vel, e.BindTime, e.Facing)
 	}
 }
 
