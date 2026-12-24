@@ -38,8 +38,8 @@ type Timings struct {
 	// the round clock counts frames in. Absent is the nightly's (60, 45, 0.25);
 	// {"time": 0} is none.
 	Slow *SlowTimings `json:"slow"`
-	// FadeOutTime is fadeout.time, the round's fade out (30 when absent, the nightly's).
-	FadeOutTime int `json:"fadeOutTime"`
+	// FadeOutTime is fadeout.time, the round's fade out (30 when absent, the nightly's; 0 is none).
+	FadeOutTime *int `json:"fadeOutTime"`
 }
 
 // SlowTimings is a fight.def's KO slow motion; a value left out is Ikemen GO's default
@@ -73,9 +73,9 @@ func (t Timings) round() round.Timings {
 		OverHitTime: t.OverHitTime, OverForceWinTime: t.OverForceWinTime,
 	}
 	out.Slow = t.Slow.round()
-	out.FadeOut = t.FadeOutTime
-	if out.FadeOut == 0 {
-		out.FadeOut = 30
+	out.FadeOut = 30
+	if t.FadeOutTime != nil {
+		out.FadeOut = *t.FadeOutTime
 	}
 	defaults := round.DefaultTimings
 	if out.StartWaitTime == 0 {

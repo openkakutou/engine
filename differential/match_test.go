@@ -238,3 +238,16 @@ func TestTimings_SlowIsTheNightlysUnlessWrittenAndZeroMeansNone(t *testing.T) {
 		}
 	}
 }
+
+// A match.json without fadeOutTime has the nightly's 30; {"fadeOutTime": 0} is no fade out.
+func TestTimings_FadeOutIsTheNightlysUnlessWrittenAndZeroMeansNone(t *testing.T) {
+	for json_, want := range map[string]int{`{}`: 30, `{"fadeOutTime": 0}`: 0, `{"fadeOutTime": 12}`: 12} {
+		var tm Timings
+		if err := json.Unmarshal([]byte(json_), &tm); err != nil {
+			t.Fatal(err)
+		}
+		if got := tm.round().FadeOut; got != want {
+			t.Errorf("%s: fade out %d, want %d", json_, got, want)
+		}
+	}
+}
