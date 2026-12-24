@@ -48,6 +48,13 @@ func slotAccepts(s HitBySlot, attr int32) bool {
 	return sca && atk
 }
 
+// LieDownInvulnerability is the slot a fighter gets while it lies down after a second fall
+// of a short lie-down time: every attack class and no state type, so nothing is accepted
+// (char.go:12965-12969, which lasts 180 ticks where Mugen's is for ever).
+func LieDownInvulnerability() HitBySlot {
+	return HitBySlot{Attr: ^attrStateTypes, Time: 180}
+}
+
 // OverrideMatches reports whether a HitOverride of attr catches a hit of
 // hitAttr, as char.go:11540-11549 checks it: a shared attack class, and the S, C
 // or A of the override shared with the attacker's state type, or with the

@@ -3255,6 +3255,16 @@ func stepFall(ctx *evaluator.Context) {
 	if !ctx.Asserted.Has("nofallcount") {
 		ctx.GetHit.FallCount++
 	}
+	// From the second fall the bounce halves the time to lie down, and a short one makes
+	// the fighter invulnerable while it lies (char.go:12955-12967).
+	if ctx.GetHit.FallCount > 1 && ctx.StateNo == 5100 {
+		if ctx.GetHit.DownRecoverTime > 0 {
+			ctx.GetHit.DownRecoverTime /= 2
+		}
+		if ctx.GetHit.DownRecoverTime <= 10 {
+			ctx.HitBy[0] = evaluator.LieDownInvulnerability()
+		}
+	}
 }
 
 // fallDefenceStep is Ikemen GO's fall.defence_mul, (fall.defence_up + 100)

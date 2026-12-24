@@ -101,3 +101,27 @@ func TestStepFall_AFighterOutOfAHitStateGetsItsLieDownTimeBack(t *testing.T) {
 		t.Errorf("down recover time in a hit state = %d, want it kept at 7", got)
 	}
 }
+
+// The bounce of a second fall halves the time to lie down, and a lie-down of 10 ticks or less
+// makes the fighter invulnerable (char.go:12955-12967): scan of round 14, p02 and p13, where the
+// real program gets up one tick before the engine.
+func TestStepFall_TheSecondBounceHalvesTheLieDownTime(t *testing.T) {
+	ctx := evaluator.Context{MoveType: 'H'}
+	ctx.StateNo, ctx.Time = 5100, 1
+	ctx.GetHit.Fall, ctx.GetHit.FallCount, ctx.GetHit.DownRecoverTime = true, 0, 60
+	stepFall(&ctx)
+	if ctx.GetHit.DownRecoverTime != 60 {
+		t.Errorf("first fall: lie-down time %d, want 60", ctx.GetHit.DownRecoverTime)
+	}
+	ctx.Time = 1
+	stepFall(&ctx)
+	if ctx.GetHit.DownRecoverTime != 30 || ctx.HitBy[0].Time != 0 {
+		t.Errorf("second fall: time %d slot %+v, want 30 and no invulnerability", ctx.GetHit.DownRecoverTime, ctx.HitBy[0])
+	}
+	ctx.GetHit.DownRecoverTime = 21
+	ctx.Time = 1
+	stepFall(&ctx)
+	if ctx.GetHit.DownRecoverTime != 10 || ctx.HitBy[0].Time != 180 || evaluator.HittableBy(ctx.HitBy, 1) {
+		t.Errorf("third fall: time %d slot %+v, want 10 and an invulnerable slot", ctx.GetHit.DownRecoverTime, ctx.HitBy[0])
+	}
+}
