@@ -538,11 +538,11 @@ func TestEval_CameraPosAndZoom_ReadTheCameraTheCallerGave(t *testing.T) {
 
 // char.go:6355-6365: ScreenPos is the fighter's place from the camera's left
 // (Pos[0] less half the width over the scale: 10 - 128 = -118) and top
-// (Pos[1] less the ground level, over the scale: (-30 - 210) / 1.25 = -192),
-// y down: -50 + 192.
+// (Pos[1] over the scale: -30 / 1.25 = -24: a camera at rest reads 0 on the ground,
+// as the real program's first tick does, scan 3 p07), y down: -50 + 24.
 func TestEval_ScreenPos_FollowsTheCameraHeightAndZoom(t *testing.T) {
 	ctx := zoomedCameraCtx()
-	for expr, want := range map[string]float64{"screenpos x": 158, "screenpos y": 142} {
+	for expr, want := range map[string]float64{"screenpos x": 158, "screenpos y": -26} {
 		if got := evalFloat(t, expr, ctx); got != want {
 			t.Errorf("%s = %v, want %v", expr, got, want)
 		}
