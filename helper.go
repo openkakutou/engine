@@ -327,8 +327,7 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 // char.go:7200). Past helperMax, or into a state the character lacks, it warns and
 // makes none. Its header draws Random from spawner's seed, which the draws leave
 // advanced.
-// shortcut: postype front, back, left and right are read as p1; a missing
-// state is not entered empty as Ikemen GO does.
+// shortcut: a missing state is not entered empty as Ikemen GO does.
 func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context, serial int, prog FighterProgram, s evaluator.HelperSpawn) {
 	if len(rt.Helpers)+len(b.helpers) >= helperMax {
 		b.warnings = append(b.warnings, fmt.Sprintf("Reached limit of %d helpers. Helper creation skipped", helperMax))
@@ -348,6 +347,21 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 		origin.Y = match.Rescale(origin.Y, p2.Scl(), spawner.Scl())
 	}
 	pos := match.Position{X: origin.X + s.Pos[0]*facingSign(facing), Y: origin.Y - s.Pos[1]}
+	switch s.PosType {
+	case "front", "back":
+		// The edge the spawner faces, or the one behind it, then pos x by its facing.
+		edge := s.ScreenLeft
+		if (facing == match.FacingRight) == (s.PosType == "front") {
+			edge = s.ScreenRight
+		}
+		pos = match.Position{X: edge + s.Pos[0]*facingSign(facing), Y: -s.Pos[1]}
+	case "left":
+		pos = match.Position{X: s.ScreenLeft + s.Pos[0], Y: -s.Pos[1]}
+		facing = match.FacingRight
+	case "right":
+		pos = match.Position{X: s.ScreenRight + s.Pos[0], Y: -s.Pos[1]}
+		facing = match.FacingRight
+	}
 	if s.Facing < 0 {
 		facing = 1 - facing
 	}

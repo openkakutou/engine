@@ -948,3 +948,34 @@ func TestTick_APlayerActingAfterItsHelperReadsTheHelperAsItNowStands(t *testing.
 		t.Errorf("tick 2: the player read helper(5),var(0) = %d, want 7 (the helper, acting before it, had set it)", got)
 	}
 }
+
+// A helper of postype front, back, left or right is placed from the screen's
+// edge, not from its spawner (helperPos, char.go:7255-7300): back and front by
+// the spawner's facing, pos x turned by it, y being pos y; left and right at the
+// left or right edge plus pos, facing right unless facing is negative.
+// Recorded in Blanka (SFA), whose truck is a helper "postype = back, pos = -62, -70"
+// that Ikemen GO puts 62 behind the screen's left edge.
+func TestTick_AHelperOfPostypeBackFrontLeftRightIsPlacedFromTheScreenEdge(t *testing.T) {
+	camera := []evaluator.Camera{{Pos: [2]float64{50}, Zoom: 1, GroundLevel: evaluator.DefaultGroundLevel}}
+	left, right := camera[0].Left(), camera[0].Left()+evaluator.ScreenWidth
+	for _, tc := range []struct {
+		postype string
+		pos     string
+		x       float64
+		facing  match.Facing
+	}{
+		{"back", "-62, -70", left - 62, match.FacingRight},
+		{"front", "-10, -70", right - 10, match.FacingRight},
+		{"left", "30, -70", left + 30, match.FacingRight},
+		{"right", "-30, -70", right - 30, match.FacingRight},
+	} {
+		prog := spawnerProgram(map[string]string{"postype": tc.postype, "pos": tc.pos})
+		// The helper then moves 2 forward in its own state, in the tick it is made.
+		state, progs, rts := projMatch(t, prog, 900)
+		all := runProjWith(t, state, progs, rts, camera, nil)
+		h := all[0].Helpers[match.SideP1][0].Context
+		if h.Position.X != tc.x+2 || h.Position.Y != 70 || h.Facing != tc.facing {
+			t.Errorf("%s: helper at %v,%v facing %v, want %v,70 facing %v", tc.postype, h.Position.X, h.Position.Y, h.Facing, tc.x+2, tc.facing)
+		}
+	}
+}

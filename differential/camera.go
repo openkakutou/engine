@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/openkakutou/engine/v2"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -39,6 +40,12 @@ type xCamera struct {
 // sys.xmax, system.go:2871-2876).
 func (c *xCamera) screen() [2]float64 {
 	return [2]float64{c.x - cameraHalfWidth + screenMargin, c.x + cameraHalfWidth - screenMargin}
+}
+
+// view is the camera the fighters' camera triggers read (ScreenPos, CameraPos):
+// where it looks, without zoom, the ground at its usual height.
+func (c *xCamera) view() evaluator.Camera {
+	return evaluator.Camera{Pos: [2]float64{c.x}, Zoom: 1, GroundLevel: evaluator.DefaultGroundLevel}
 }
 
 // follow moves the camera toward the fighters of runtimes the camera follows

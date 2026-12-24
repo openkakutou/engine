@@ -898,6 +898,13 @@ func viewEdge(ctx *Context, right bool) float64 {
 	return left
 }
 
+// ViewEdges are the screen's left and right edges in the fighter's own units,
+// where a helper of postype left, right, front or back is placed (leftEdge and
+// rightEdge, char.go:5948, 5790).
+func (c *Context) ViewEdges() (left, right float64) {
+	return viewEdge(c, false), viewEdge(c, true)
+}
+
 // viewTop is the view's top edge, Ikemen GO's ScreenPos[1]: the camera's
 // height less the ground level over the scale (camera.go:233-234), y down.
 func viewTop(ctx *Context) float64 {

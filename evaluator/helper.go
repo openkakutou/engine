@@ -21,7 +21,10 @@ type HelperSpawn struct {
 	// P2From is where the spawner's P2 stood when the controller ran (the
 	// Opponent it read), for postype p2 (helperPos, char.go:7260-7269).
 	P2From Opponent
-	Name   string
+	// ScreenLeft and ScreenRight are the screen's edges as the controller ran, which
+	// postype left, right, front and back count from.
+	ScreenLeft, ScreenRight float64
+	Name                    string
 	// KeyCtrl is keyctrl: [0] reads the player's commands and runs state
 	// -1, [1] runs -2, [2] runs -3 (char.go:12506-12527).
 	KeyCtrl [3]bool
