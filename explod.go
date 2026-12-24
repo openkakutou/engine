@@ -105,6 +105,9 @@ type Explod struct {
 	// modifies, then updates, so a ModifyExplod's relative times read the time before
 	// that update (char.go:7158-7560, 2147-2154).
 	aged bool
+	// movedBefore is Moved as the tick's update found it, which a ModifyExplod of
+	// the tick with bindtime 0 gives back (the update does not bind then).
+	movedBefore match.Position
 }
 
 // PlacedAt is the explod's Position with camera as the camera: the same
@@ -143,6 +146,7 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 	kept := rt.Explods[:0]
 	for _, e := range rt.Explods {
 		e.aged = false
+		e.movedBefore = e.Moved
 		// A pause holds every explod but those that move in it; the camera's
 		// scale reaches them all (char.go:2252-2271).
 		if paused && !e.MovesInPause {
@@ -511,6 +515,12 @@ func modifyExplod(e *Explod, m evaluator.ExplodModification, owner *evaluator.Co
 	}
 	if m.SetBindTime {
 		e.BindTime = relativeTime(e, m.BindTime, m.Relative)
+		// Ikemen GO modifies before it updates: with no bind time left the update
+		// does not bind it this tick (char.go:2181-2186).
+		if e.BindTime == 0 && e.aged && e.PosType == "p1" {
+			e.Moved = e.movedBefore
+			e.place(camera)
+		}
 	}
 	if m.SetRemoveTime {
 		e.RemoveTime = relativeTime(e, m.RemoveTime, m.Relative)
@@ -588,6 +598,10 @@ func explodIDs(explods []Explod, owner int) []int {
 // of tick t is the picture of tick t. Recorded on pictures: a Kung Fu Man explod
 // with a velocity of 10 and one-tick frames, 5 ticks, Ikemen GO against the game
 // with this order: identical; with the update after the action: one tick ahead.
+// That holds for the movement and the animation only: the removal and the bind
+// are made inside the same update, after the controllers, and the picture shows
+// them, which removeEndedExplods and the bindtime of modifyExplod give back
+// (shots of a removetime lowered by ModifyExplod, a removetime 0 and a bindtime 0).
 func tickExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, prog FighterProgram, camera evaluator.Camera, paused bool) {
 	// Nothing to do allocates nothing: most ticks of most characters.
 	if len(rt.Explods) == 0 && len(rt.Context.NewExplods) == 0 && len(rt.Context.RemovedExplods) == 0 && len(rt.Context.ModifiedExplods) == 0 && len(rt.Context.PalRemapOps) == 0 && len(rt.Helpers) == 0 && len(rt.departed) == 0 {
@@ -605,8 +619,26 @@ func tickExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime,
 		spawnExplods(rt, runtimes, h.Serial, &h.Context, h.PalFXOwner, camera)
 	}
 	rt.departed = nil
+	removeEndedExplods(rt)
 	rt.Context.ExplodIDs = explodIDs(rt.Explods, 0)
 	for i := range rt.Helpers {
 		rt.Helpers[i].Context.ExplodIDs = explodIDs(rt.Explods, rt.Helpers[i].Serial)
 	}
+}
+
+// removeEndedExplods drops the explods the tick's controllers left past their
+// remove time: Ikemen GO's update removes an explod whose time (before its own
+// step) has reached it (char.go:2150-2154), after the Explod and ModifyExplod of
+// the tick, so a ModifyExplod below the time, or removetime 0 on a new explod,
+// takes it away in the tick, never drawn. An explod that did not step (a pause)
+// is left to its next update.
+func removeEndedExplods(rt *FighterRuntime) {
+	kept := rt.Explods[:0]
+	for _, e := range rt.Explods {
+		if e.aged && e.RemoveTime >= 0 && e.Time-1 >= e.RemoveTime {
+			continue
+		}
+		kept = append(kept, e)
+	}
+	rt.Explods = kept
 }

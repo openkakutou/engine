@@ -136,3 +136,44 @@ func TestTick_ARelativeRemoveTimeOfAnOlderExplodReadsItsTimeBeforeTheTicksUpdate
 		t.Errorf("explod alive after tick 4: %v, after tick 5: %v, want true then false", alive(4), alive(5))
 	}
 }
+
+// Removal and binding act inside the update of the tick, after the controllers
+// (char.go:2150-2154, 2181-2186), and the picture shows them (recorded: Kung Fu
+// Man, ModifyExplod removetime below the time, an explod made with removetime 0,
+// ModifyExplod bindtime 0 -- Ikemen GO's shots of the tick show the explod gone,
+// never drawn, and stopped where the tick before left it).
+func TestTick_AnExplodMadeWithRemoveTimeZeroIsNeverThere(t *testing.T) {
+	prog := orderProgram(nil, ctrlWith("Explod", "Time = 0", map[string]string{"anim": "101", "removetime": "0", "id": "2", "bindtime": "0"}))
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 2)
+	for i, r := range all {
+		if es := r.Explods[match.SideP1]; len(es) != 0 {
+			t.Errorf("tick %d: explods = %+v, want none", i+1, es)
+		}
+	}
+}
+
+func TestTick_ModifyExplodRemoveTimeBelowItsTimeRemovesItInThatTick(t *testing.T) {
+	prog := orderProgram(nil,
+		lastingExplod("Time = 0", "1"),
+		ctrlWith("ModifyExplod", "Time = 2", map[string]string{"id": "1", "removetime": "1"}))
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 4)
+	if n := len(all[1].Explods[match.SideP1]); n != 1 {
+		t.Errorf("tick 2: %d explods, want 1", n)
+	}
+	if n := len(all[2].Explods[match.SideP1]); n != 0 {
+		t.Errorf("tick 3 (the modification's): %d explods, want 0", n)
+	}
+}
+
+func TestTick_ModifyExplodBindTimeZeroStopsTheBindInThatTick(t *testing.T) {
+	bound := ctrlWith("Explod", "Time = 0", map[string]string{"pos": "20, 0", "anim": "101", "bindtime": "-1", "removetime": "-1", "id": "3"})
+	stop := ctrlWith("ModifyExplod", "Time = 1", map[string]string{"id": "3", "bindtime": "0"})
+	res := pushedPair(t, -4, 3, bound, stop)
+	x1 := res[0].Explods[match.SideP1][0].Position.X
+	x2 := res[1].Explods[match.SideP1][0].Position.X
+	if x1 != x2 {
+		t.Errorf("explod x %v then %v, want it stopped by the ModifyExplod of the second tick", x1, x2)
+	}
+}
