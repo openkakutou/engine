@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.105.0] - 2026-12-24
+
 ### Added
 
 - The Dialogue controller holds the round, as Ikemen GO's fight screen dialogue does: before the first fight call, or at any moment with `force`, until its lines are played, skipped (a) or cancelled (b, c, x, y, z, start). `RoundRunner.Dialogue()` gives the lines to draw and `DialogueHidesBars()` whether the lifebars are hidden. The recorded Kung Fu Man (.zss) mirror goes from 207 to its 1015 frames identical, the Simul one from 207 to 822.
@@ -1100,7 +1102,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.104.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.105.0...HEAD
+[2.105.0]: https://github.com/openkakutou/engine/compare/v2.104.0...v2.105.0
 [2.104.0]: https://github.com/openkakutou/engine/compare/v2.103.0...v2.104.0
 [2.103.0]: https://github.com/openkakutou/engine/compare/v2.102.1...v2.103.0
 [2.102.1]: https://github.com/openkakutou/engine/compare/v2.102.0...v2.102.1
