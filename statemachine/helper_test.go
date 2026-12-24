@@ -76,7 +76,7 @@ func TestExplod_RecordsItsSpawn(t *testing.T) {
 		// An F anim has its own palette (bytecode.go:6806-6812) and ontop is layer 1
 		// with sprpriority 0, whatever sprpriority said before it (bytecode.go:6911-6915).
 		OwnPal: true, PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, LayerNo: 1}
-	if len(ctx.NewExplods) != 1 || ctx.NewExplods[0] != want {
+	if len(ctx.NewExplods) != 1 || !reflect.DeepEqual(ctx.NewExplods[0], want) {
 		t.Errorf("spawns = %+v, want %+v", ctx.NewExplods, want)
 	}
 }

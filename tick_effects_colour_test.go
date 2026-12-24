@@ -28,7 +28,8 @@ func TestTick_AnExplodWithNoColourParametersHasIkemenGOsDefaults(t *testing.T) {
 	if e.OwnPal || e.Under || e.LayerNo != 0 || e.RemapPal != [2]int{-1, 0} {
 		t.Errorf("OwnPal %v, Under %v, LayerNo %d, RemapPal %v; want false, false, 0, [-1 0]", e.OwnPal, e.Under, e.LayerNo, e.RemapPal)
 	}
-	want := evaluator.PalFX{Color: 1, Mul: [3]int{256, 256, 256}}
+	// Age 1: the update that ends the making tick steps it (char.go:2304-2306).
+	want := evaluator.PalFX{Color: 1, Mul: [3]int{256, 256, 256}, Age: 1}
 	if e.PalFX != want || e.PalFX.Active() {
 		t.Errorf("PalFX = %+v, want %+v, not active (time 0)", e.PalFX, want)
 	}
@@ -50,7 +51,7 @@ func TestTick_AnExplodKeepsItsOwnPalAndPalFXParameters(t *testing.T) {
 	want := evaluator.PalFX{
 		Time: 20, Color: 0.0390625, Hue: 0.5, Add: [3]int{1, 2, 3}, Mul: [3]int{128, 129, 130},
 		SinAdd: [3]int{-4, -5, -6}, SinMul: [3]int{7, 8, 9}, SinColor: 100, SinHue: -50,
-		CycleTime: [4]int{30, 12, 40, 60}, InvertAll: true, InvertBlend: 2,
+		CycleTime: [4]int{30, 12, 40, 60}, InvertAll: true, InvertBlend: 2, Age: 1,
 	}
 	if !e.OwnPal || e.RemapPal != [2]int{1, 2} || e.PalFX != want {
 		t.Errorf("OwnPal %v, RemapPal %v, PalFX %+v; want true, [1 2], %+v", e.OwnPal, e.RemapPal, e.PalFX, want)

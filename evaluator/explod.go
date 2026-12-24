@@ -11,6 +11,8 @@ type ExplodSpawn struct {
 	// Owner is the owner as the controller ran, which the explod is placed from
 	// (explod.Run places it at once, char.go:7309-7324).
 	Owner match.FighterState
+	// P2 is the opponent as the controller ran, which a postype p2 binds to.
+	P2 Opponent
 	// Common is an F anim, the common fightfx's.
 	Common bool
 	// PosType is postype as written, lower-cased ("p1" when not given, ""
@@ -95,6 +97,7 @@ const (
 // shortcut: past ExplodMax the engine makes none, while ExplodIDs counts it
 // until the tick ends; upgrade when a character fills the 512.
 func (c *Context) QueueExplod(s ExplodSpawn) {
+	s.Owner, s.P2 = c.FighterState, c.P2
 	c.NewExplods = append(c.NewExplods, s)
 	c.ExplodSteps = append(c.ExplodSteps, ExplodStepMake)
 	// Full slice expression: a copy of the Context from the tick before shares
@@ -118,6 +121,7 @@ func (c *Context) QueueExplodRemoval(r ExplodRemoval) {
 
 // QueueExplodModification records a ModifyExplod that ran.
 func (c *Context) QueueExplodModification(m ExplodModification) {
+	m.Owner, m.P2 = c.FighterState, c.P2
 	c.ModifiedExplods = append(c.ModifiedExplods, m)
 	c.ExplodSteps = append(c.ExplodSteps, ExplodStepModify)
 }

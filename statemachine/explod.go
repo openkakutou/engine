@@ -26,7 +26,7 @@ func init() {
 // extensions are not read; the draws ignore ExplodMax (512), past which
 // Ikemen GO makes no explod and draws nothing.
 func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
-	e := evaluator.ExplodSpawn{Owner: ctx.FighterState, PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1},
+	e := evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1},
 		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, LayerNo: ctx.LayerNo}
 	if ctx.MugenVersion == [2]int{1, 1} && !ctx.IkemenChar {
 		e.PosType = ""
