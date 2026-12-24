@@ -1,5 +1,11 @@
 package evaluator
 
+import (
+	"strings"
+
+	"github.com/openkakutou/character/air"
+)
+
 // ShadowModifiers are what ModifyShadow or ModifyReflection changed in how a
 // fighter's shadow or reflection is drawn this tick (Ikemen GO's shadowColor,
 // shadowIntensity, ..., char.go:12443-12466, drawn at 13630-13745). They go back to
@@ -44,11 +50,65 @@ type ShadowModifiers struct {
 	AnimPlayerNo, SpritePlayerNo int
 }
 
-// ShadowAlpha is the alpha the fighter's shadow is drawn at: 255 less the
-// destination alpha of its Trans controller this tick, 255 when there is none
-// (ss.shadowAlpha = 255 - c.alpha[1], char.go:13667). The blend of the animation's
-// own frame is not part of it.
-func (c *Context) ShadowAlpha() int { return 255 - c.TransAlpha[1] }
+// ShadowAlpha is the alpha the fighter's shadow is drawn at. With no Trans controller
+// this tick (Trans empty) it is 255 less the destination alpha of the blend of the
+// animation frame being shown, 255 for a frame with none (the shadow list takes it from
+// the animation, anim.go:1726-1730); with one, 255 less the destination alpha of that
+// Trans (ss.shadowAlpha = 255 - c.alpha[1], char.go:13667).
+func (c *Context) ShadowAlpha() int {
+	if c.Trans != "" {
+		return 255 - c.TransAlpha[1]
+	}
+	anim, ok := currentAnimation(c)
+	if !ok || len(anim.Frames) == 0 {
+		return 255
+	}
+	cur, _ := ElementAt(anim, c.AnimElapsed)
+	return 255 - FrameDstAlpha(anim.Frames[min(max(cur, 0), len(anim.Frames)-1)].Blend)
+}
+
+// FrameDstAlpha is the destination alpha of an animation frame's blend token as
+// Ikemen GO reads it (anim.go:100-170): A1 is 128, A and S and SA 255, AS<s>D<d> the
+// d written (0 when there is none), SS and SAS 255 unless a d is written, 0 for a
+// frame with no blend.
+func FrameDstAlpha(b air.BlendMode) int {
+	a := strings.ToLower(string(b))
+	if i := strings.IndexAny(a, "as"); i > 0 {
+		a = a[i:]
+	}
+	withDefault := func(prefix int, def int) int {
+		i := strings.Index(a[prefix:], "d")
+		if i < 0 {
+			return def
+		}
+		n := 0
+		for _, ch := range a[prefix+i+1:] {
+			if ch < '0' || ch > '9' {
+				break
+			}
+			n = n*10 + int(ch-'0')
+			if n > 0x3fff {
+				n &= 0x3fff
+			}
+		}
+		return min(n, 255)
+	}
+	switch {
+	case a == "a1":
+		return 128
+	case strings.HasPrefix(a, "sas"):
+		return withDefault(3, 255)
+	case strings.HasPrefix(a, "sa"):
+		return 255
+	case strings.HasPrefix(a, "as"):
+		return withDefault(2, 0)
+	case strings.HasPrefix(a, "ss"):
+		return withDefault(2, 255)
+	case strings.HasPrefix(a, "a"), strings.HasPrefix(a, "s"):
+		return 255
+	}
+	return 0
+}
 
 // HitShakeOffset is the shake of a fighter being hit: while its hit shake time lasts, on
 // every other tick of its state, it is drawn one unit toward the way it does not face

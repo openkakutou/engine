@@ -79,6 +79,19 @@ type Projectile struct {
 	// (-1, 0 or 1), the thrower's layer by default: the order the game draws it
 	// in (char.go:2739-2745, 3328).
 	SprPriority, LayerNo int
+	// Shadow is projshadow, black meaning none, and Reflection projreflection: below 0
+	// (the default) a reflection when it has a shadow, 0 never, above 0 always
+	// (char.go:3352-3385). The shadow's alpha is the stage's: none comes with it.
+	Shadow     [3]int
+	Reflection int
+}
+
+// HasShadow is whether the projectile casts a shadow: its projshadow is not black.
+func (p *Projectile) HasShadow() bool { return p.Shadow != [3]int{} }
+
+// HasReflection is whether the projectile has a reflection (char.go:3371).
+func (p *Projectile) HasReflection() bool {
+	return p.Reflection > 0 || (p.Reflection < 0 && p.HasShadow())
 }
 
 // DrawScale is the size to draw the projectile's sprite at along x and y: its
@@ -129,7 +142,7 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 			Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
 			Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
 			HitDef: hitDef, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
-			Scl: thrower.Scl(), XScale: xscale, YScale: yscale, Scale: scale, SprPriority: s.SprPriority, LayerNo: s.LayerNo,
+			Scl: thrower.Scl(), XScale: xscale, YScale: yscale, Scale: scale, SprPriority: s.SprPriority, LayerNo: s.LayerNo, Shadow: s.Shadow, Reflection: s.Reflection,
 		})
 		// A helper's throw was counted for its root's snapshot as it ran; the
 		// player's own Context takes it now, for the helpers that run next.

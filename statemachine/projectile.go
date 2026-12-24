@@ -37,7 +37,7 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if ctx.ProjectileRefused() {
 		return nil
 	}
-	s := evaluator.ProjectileSpawn{RemoveTime: -1, HitAnim: -1, VelMul: [2]float64{1, 1}, Scale: [2]float64{1, 1}, HitDef: map[string]string{}, Hits: 1, Priority: 1, SprPriority: 3, LayerNo: ctx.LayerNo}
+	s := evaluator.ProjectileSpawn{RemoveTime: -1, HitAnim: -1, VelMul: [2]float64{1, 1}, Scale: [2]float64{1, 1}, HitDef: map[string]string{}, Hits: 1, Priority: 1, SprPriority: 3, LayerNo: ctx.LayerNo, Reflection: -1}
 	ints := []struct {
 		key string
 		dst *int
@@ -51,6 +51,23 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 		if ok {
 			*p.dst = int(v)
 		}
+	}
+	if raw, ok := ctrl.Parameters["projshadow"]; ok {
+		for i, part := range evaluator.SplitList(raw) {
+			if i > 2 || part == "" {
+				break
+			}
+			v, err := evalPart(ctrl, "projshadow", part, ctx)
+			if err != nil {
+				return err
+			}
+			s.Shadow[i] = v.Int()
+		}
+	}
+	if v, ok, err := evalOptional(ctrl, "projreflection", ctx); err != nil {
+		return err
+	} else if ok {
+		s.Reflection = int(v)
 	}
 	layer, hasLayer, err := evalOptional(ctrl, "projlayerno", ctx)
 	if err != nil {

@@ -80,6 +80,11 @@ type Explod struct {
 	// alpha.
 	Trans string
 	Alpha [2]int
+	// Shadow is the shadow's color (r, g, b), black meaning none, and Reflection whether
+	// it has a reflection: below 0 when it has a shadow, 0 never, above 0 always
+	// (char.go:2496-2535). Its shadow is drawn at ShadowAlpha.
+	Shadow     [3]int
+	Reflection int
 	// OwnPal tells the explod has a palette of its own, with PalFX as its colour
 	// effect (Age counts the ticks it has run) and RemapPal as its palette remap
 	// ({-1, 0}, or any negative number, for none); the game draws it with them.
@@ -287,7 +292,7 @@ func matchesExplod(e Explod, owner, id int) bool {
 // no id, its own tick of age already counted, an identity PalFX and no remap.
 // What the controller that makes it asks for is set after.
 func newExplod(owner int) Explod {
-	return Explod{Time: 1, ID: -1, Owner: owner, Scale: [2]float64{1, 1}, BaseFacing: match.FacingRight, RelFacing: match.FacingRight,
+	return Explod{Time: 1, ID: -1, Reflection: -1, Owner: owner, Scale: [2]float64{1, 1}, BaseFacing: match.FacingRight, RelFacing: match.FacingRight,
 		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}}
 }
 
@@ -369,6 +374,7 @@ func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn,
 	e := newExplod(serial)
 	e.ID, e.Anim, e.Common, e.BindTime, e.RemoveTime = s.ID, s.Anim, s.Common, s.BindTime, s.RemoveTime
 	e.Rel, e.Vel, e.Accel, e.PosType, e.RemoveOnGetHit = s.Pos, s.Vel, s.Accel, s.PosType, s.RemoveOnGetHit
+	e.Shadow, e.Reflection = s.Shadow, s.Reflection
 	e.SprPriority, e.OnTop, e.VFlip, e.MovesInPause = s.SprPriority, s.OnTop, s.VFacing < 0, s.MovesInPause
 	e.Scale, e.Trans, e.Alpha, e.Space, e.Scl = s.Scale, s.Trans, s.Alpha, s.Space, ctx.Scl()
 	e.OwnPal, e.PalFX, e.RemapPal, e.PalFXOwner, e.LayerNo, e.Under = s.OwnPal, s.PalFX, s.RemapPal, holder, s.LayerNo, s.Under
@@ -478,6 +484,12 @@ func edgeIsRight(posType string, facing match.Facing) bool {
 func modifyExplod(e *Explod, m evaluator.ExplodModification, palFXOps []evaluator.PalFXOp, owner *evaluator.Context, camera evaluator.Camera) {
 	// Only an explod with a palette of its own takes a new remap or palfx parameters;
 	// the remap comes before any parameter (bytecode.go:7710-7717, 7733-7735).
+	for i := 0; i < m.ShadowSet; i++ {
+		e.Shadow[i] = m.Shadow[i]
+	}
+	if m.SetReflection {
+		e.Reflection = m.Reflection
+	}
 	if e.OwnPal && m.SetRemapPal {
 		e.PalRemaps = e.PalRemaps.AfterRemapPal([2]int{1, 1}, m.RemapPal)
 	}
@@ -668,4 +680,30 @@ func removeEndedExplods(rt *FighterRuntime) {
 		kept = append(kept, e)
 	}
 	rt.Explods = kept
+}
+
+// HasShadow is whether the explod casts a shadow: its shadow color is not black
+// (char.go:2497-2500).
+func (e Explod) HasShadow() bool { return e.Shadow != [3]int{} }
+
+// HasReflection is whether the explod has a reflection: one below 0 follows the
+// shadow, one above 0 is always there (char.go:2519).
+func (e Explod) HasReflection() bool {
+	return e.Reflection > 0 || (e.Reflection < 0 && e.HasShadow())
+}
+
+// ShadowAlpha is the alpha its shadow is drawn at when its Trans is set: 255 less the
+// destination alpha of it, 256 when that is more than 255 (char.go:2501-2504). With
+// no Trans (fromFrame true) the shadow list takes it from the blend of the frame the
+// explod shows, 255 less evaluator.FrameDstAlpha of it (anim.go:1726-1730), which only
+// the host knows: it holds the explod's animation.
+func (e Explod) ShadowAlpha() (alpha int, fromFrame bool) {
+	if e.Trans == "" {
+		return 0, true
+	}
+	alpha = 255 - e.Alpha[1]
+	if alpha < 0 {
+		return 256, false
+	}
+	return alpha, false
 }

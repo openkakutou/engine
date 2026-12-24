@@ -90,6 +90,10 @@ type ProjectileSpawn struct {
 	// -1..1, the thrower's layer when not written (char.go:2739-2745,
 	// bytecode.go:8875-8884).
 	SprPriority, LayerNo int
+	// Shadow is projshadow (r, g, b), 0 0 0 for none, and Reflection projreflection: -1
+	// follows the shadow, 0 none, above 0 a reflection (char.go:3352-3385, 2757).
+	Shadow     [3]int
+	Reflection int
 	// HitDef is the projectile's HitDef parameters, as written; the root package
 	// evaluates their numbers as the controller's run ends (stateRuns.add).
 	HitDef map[string]string

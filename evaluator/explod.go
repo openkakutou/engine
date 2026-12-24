@@ -26,8 +26,17 @@ type ExplodSpawn struct {
 	Scale [2]float64
 	// Trans is the trans type, lower-cased ("" for the animation's own
 	// blend); Alpha its source and destination weights (0-255).
-	Trans           string
-	Alpha           [2]int
+	Trans string
+	Alpha [2]int
+	// Shadow is the explod's shadow color (r, g, b, the Explod's `shadow`), 0 0 0 for
+	// none, and Reflection its `reflection`: -1 follows the shadow, 0 none, above 0 a
+	// reflection (char.go:2496-2535, 1920). ShadowSet is how many of the three Shadow
+	// values a ModifyExplod wrote, SetReflection that it wrote reflection
+	// (bytecode.go:7449-7470).
+	Shadow          [3]int
+	Reflection      int
+	ShadowSet       int
+	SetReflection   bool
 	Facing, VFacing int
 	BindTime        int
 	RemoveTime      int

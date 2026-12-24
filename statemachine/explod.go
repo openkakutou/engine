@@ -27,7 +27,7 @@ func init() {
 // Ikemen GO makes no explod and draws nothing.
 func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	e := evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1},
-		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, LayerNo: ctx.LayerNo}
+		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, LayerNo: ctx.LayerNo, Reflection: -1}
 	if ctx.MugenVersion == [2]int{1, 1} && !ctx.IkemenChar {
 		e.PosType = ""
 	}
@@ -190,6 +190,23 @@ func drawRandomOffset(ctrl cns.Controller, ctx *evaluator.Context) ([2]float64, 
 func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.ExplodSpawn) error {
 	if err := readTrans(ctrl, ctx, e); err != nil {
 		return err
+	}
+	if raw, ok := ctrl.Parameters["shadow"]; ok {
+		for i, part := range evaluator.SplitList(raw) {
+			if i > 2 || part == "" {
+				break
+			}
+			v, err := evalPart(ctrl, "shadow", part, ctx)
+			if err != nil {
+				return err
+			}
+			e.Shadow[i] = v.Int()
+		}
+	}
+	if v, ok, err := evalOptional(ctrl, "reflection", ctx); err != nil {
+		return err
+	} else if ok {
+		e.Reflection = int(v)
 	}
 	if raw, ok := ctrl.Parameters["anim"]; ok {
 		raw = strings.TrimSpace(raw)
@@ -396,6 +413,10 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m.SetAnim = ctx.IkemenChar && has("anim")
 	m.SetScale = has("scale")
 	m.SetRemapPal = has("remappal")
+	m.SetReflection = has("reflection")
+	if raw, ok := ctrl.Parameters["shadow"]; ok {
+		m.ShadowSet = min(len(evaluator.SplitList(raw)), 3)
+	}
 	m.SetLayerNo, m.SetUnder = has("layerno"), has("under")
 	m.SetSpace = unlocked && has("space")
 	if unlocked && ctx.HasExplod(m.ID) {
