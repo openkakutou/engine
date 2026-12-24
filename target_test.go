@@ -324,9 +324,9 @@ func TestTargetLifeAdd_WithoutKill_CountsTheLifeTakenInReceivedDamage(t *testing
 // took, unless redlife = 0; TargetRedLifeAdd moves only the red life (char.go:8652-8727).
 func TestTargetLifeAdd_TakesTheRedLifeUnlessRedLifeIsZero(t *testing.T) {
 	cases := []struct {
-		name       string
-		ctrl       cns.Controller
-		wantLife   int
+		name        string
+		ctrl        cns.Controller
+		wantLife    int
 		wantRedLife int
 	}{
 		{"by default", cns.Controller{Type: "TargetLifeAdd", Parameters: map[string]string{"value": "-40", "absolute": "1"}}, 960, 970},

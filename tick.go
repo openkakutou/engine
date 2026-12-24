@@ -627,7 +627,7 @@ type TickConfig struct {
 	// (char.go:9182-9184): the red life is then the life. The zero value keeps it on,
 	// as Ikemen GO does by default.
 	NoRedLife bool
-	Bounds *stage.StageBoundaries
+	Bounds    *stage.StageBoundaries
 	// Screen is the left and right screen edges of this tick (Ikemen GO
 	// sys.xmin, sys.xmax, set from its camera), read by the edge distance
 	// triggers. Left not below Right means unset: the stage bounds stand in.
