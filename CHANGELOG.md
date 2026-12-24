@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.107.0] - 2026-12-24
+
 ### Added
 
 - Red life (`docs/red-life.md`): the share of a hit and of a guarded hit, RedLifeAdd, RedLifeSet, TargetRedLifeAdd, the part TargetLifeAdd takes, the `redlife` trigger, and `Context.RedLife` for a lifebar.
@@ -1146,7 +1148,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.106.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.107.0...HEAD
+[2.107.0]: https://github.com/openkakutou/engine/compare/v2.106.0...v2.107.0
 [2.106.0]: https://github.com/openkakutou/engine/compare/v2.105.0...v2.106.0
 [2.105.0]: https://github.com/openkakutou/engine/compare/v2.104.0...v2.105.0
 [2.104.0]: https://github.com/openkakutou/engine/compare/v2.103.0...v2.104.0
