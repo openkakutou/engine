@@ -77,7 +77,7 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 			if err := runner.NextRound(); err != nil {
 				return nil, fmt.Errorf("tick %d: %w", tick, err)
 			}
-			camera = xCamera{}
+			camera = camera.nextRound()
 		}
 		inputs := [2]input.TickInput{m.Script[tick-1][0], m.Script[tick-1][1]}
 		err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds, Screen: camera.screen(), Camera: camera.view(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {

@@ -879,11 +879,9 @@ func screenPos(ctx *Context) (x, y float64) {
 		return ctx.Position.X - ctx.ScreenLeft, ctx.Position.Y - DefaultGroundLevel
 	}
 	cam := ctx.Camera
-	// The camera's own height over the scale: a camera at rest shows the fighter on the
-	// ground at 0 (Rolento's `PosSet y = -ceil(ScreenPos Y)` on the first tick of a round
-	// puts him on the ground in the real program, scan 3 p07). char.go:6361-6365 measures
-	// from the zoom's result position, which is the ground row for a camera at rest.
-	top := match.FromCommon(cam.Pos[1]/cam.Zoom, ctx.Scl())
+	// char.go:6361-6365: (resultPos[1] less the ground level) over the scale. The ground
+	// level is 0 before the match's first camera step (differential/camera.go).
+	top := match.FromCommon((cam.Pos[1]-cam.GroundLevel)/cam.Zoom, ctx.Scl())
 	return ctx.Position.X - match.FromCommon(cam.Left(), ctx.Scl()), ctx.Position.Y + top
 }
 

@@ -538,11 +538,12 @@ func TestEval_CameraPosAndZoom_ReadTheCameraTheCallerGave(t *testing.T) {
 
 // char.go:6355-6365: ScreenPos is the fighter's place from the camera's left
 // (Pos[0] less half the width over the scale: 10 - 128 = -118) and top
-// (Pos[1] over the scale: -30 / 1.25 = -24: a camera at rest reads 0 on the ground,
-// as the real program's first tick does, scan 3 p07), y down: -50 + 24.
+// (Pos[1] less the ground level, over the scale: (-30 - 210) / 1.25 = -192),
+// y down: -50 + 192. A ground level of 0, before the match's first camera step, reads
+// the fighter's own height (scan 3 p07).
 func TestEval_ScreenPos_FollowsTheCameraHeightAndZoom(t *testing.T) {
 	ctx := zoomedCameraCtx()
-	for expr, want := range map[string]float64{"screenpos x": 158, "screenpos y": -26} {
+	for expr, want := range map[string]float64{"screenpos x": 158, "screenpos y": 142} {
 		if got := evalFloat(t, expr, ctx); got != want {
 			t.Errorf("%s = %v, want %v", expr, got, want)
 		}
@@ -641,5 +642,13 @@ func TestEval_PosX_IsLessTheCameraThatTheCallerGave(t *testing.T) {
 	ctx.ScreenLeft, ctx.ScreenRight = -145, 155
 	if got := evalFloat(t, "Pos X", ctx); got != 35 {
 		t.Errorf("without a camera Pos X = %v, want 35 (40, less the middle of the screen's edges, 5)", got)
+	}
+}
+
+func TestEval_ScreenPos_BeforeTheFirstCameraStepIsTheFightersOwnHeight(t *testing.T) {
+	ctx := zoomedCameraCtx()
+	ctx.Camera = Camera{Zoom: 1}
+	if got := evalFloat(t, "screenpos y", ctx); got != -50 {
+		t.Errorf("screenpos y = %v, want -50", got)
 	}
 }

@@ -33,7 +33,15 @@ const (
 type xCamera struct {
 	x, leftest, rightest float64
 	stepped              bool
+	// groundSet is true once the match's first camera step has run: Camera.Update sets
+	// zoff then (camera.go:279-280) and no reset clears it, so the ground level is 0 only
+	// before that step, in round 1.
+	groundSet bool
 }
+
+// nextRound is the camera of the next round: where it looks starts again, the ground
+// level stays set.
+func (c xCamera) nextRound() xCamera { return xCamera{groundSet: c.groundSet} }
 
 // screen is the left and right edges the fighters stay between with the
 // camera where it is: its view less the stage's margins (sys.xmin and
@@ -45,7 +53,11 @@ func (c *xCamera) screen() [2]float64 {
 // view is the camera the fighters' camera triggers read (ScreenPos, CameraPos):
 // where it looks, without zoom, the ground at its usual height.
 func (c *xCamera) view() evaluator.Camera {
-	return evaluator.Camera{Pos: [2]float64{c.x}, Zoom: 1, GroundLevel: evaluator.DefaultGroundLevel}
+	ground := 0.0
+	if c.groundSet {
+		ground = evaluator.DefaultGroundLevel
+	}
+	return evaluator.Camera{Pos: [2]float64{c.x}, Zoom: 1, GroundLevel: ground}
 }
 
 // follow moves the camera toward the fighters of runtimes the camera follows
@@ -76,6 +88,7 @@ func (c *xCamera) follow(targets [match.MaxPlayers]engine.CameraTarget) {
 		newLeft, newRight = easeEdges(oldLeft, oldRight, targetLeft, targetRight, leftVel, rightVel)
 	}
 	c.stepped = true
+	c.groundSet = true
 	// Ikemen GO lowers the precision of x to prevent errors (system.go:2957-2960).
 	c.x = math.Ceil((newLeft+newRight)/2*4-0.5) / 4
 }
