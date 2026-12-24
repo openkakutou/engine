@@ -97,8 +97,8 @@ func TestPoseFighter_EntersThePoseOfAShakingFighterButNotOfOneInHitPause(t *test
 // enters it with the fighter's own player number (selfState, char.go:7061-7069).
 func TestPoseFighter_AFighterInItsOpponentsStatesEntersItsOwnPose(t *testing.T) {
 	states := map[int]cns.StateDef{
-		0:   {Number: 0, Type: cns.StateTypeStanding, Ctrl: true},
-	// A pose state has an anim of the fighter's own, which moves the animation back (char.go:5490).
+		0: {Number: 0, Type: cns.StateTypeStanding, Ctrl: true},
+		// A pose state has an anim of the fighter's own, which moves the animation back (char.go:5490).
 		180: {Number: 180, Type: cns.StateTypeStanding, Anim: 180},
 	}
 	fs := match.FighterState{Side: match.SideP1, Health: 1000}
