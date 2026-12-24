@@ -32,7 +32,7 @@ func runTeamEngine(m Match, referenceDir string) ([]Frame, error) {
 	for tick := 1; tick <= len(m.Script) && !runner.Over; tick++ {
 		var inputs [match.MaxPlayers]input.TickInput
 		copy(inputs[:], m.Script[tick-1][:])
-		if err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds, Screen: camera.screen(), Camera: camera.view(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
+		if err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds, HomeSide: 1, Screen: camera.screen(), Camera: camera.view(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
 			camera.follow(targets)
 			return camera.screen()
 		}}); err != nil {

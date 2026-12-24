@@ -133,6 +133,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	// A helper new this tick is read before it runs, one held by a pause
 	// does not run: both see the tick's screen and camera.
 	h.Context.ScreenLeft, h.Context.ScreenRight, h.Context.Camera = screen[0], screen[1], cfg.Camera
+	h.Context.HomeSide = cfg.HomeSide
 	// A helper without move time stands frozen through a pause.
 	if pausedFor(state, h.SuperMoveTime, h.PauseMoveTime) {
 		return nil

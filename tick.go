@@ -648,6 +648,8 @@ type TickConfig struct {
 	// stage's bounds clamp them), where the rest is the camera's own state.
 	// The zero value gives none: see evaluator.Camera.
 	Camera evaluator.Camera
+	// HomeSide is sys.home: 0 by default, 1 for a match started from the command line.
+	HomeSide int
 	// FollowCamera, when set, is called once the fighters have moved and
 	// pushed each other, and returns the screen edges to clamp them with. Ikemen
 	// GO moves its camera there and clamps with the new edges (system.go:
@@ -884,9 +886,11 @@ func tickSlots(
 		runtimes[i].startMoveType = runtimes[i].Context.MoveType
 		runtimes[i].Context.ScreenLeft, runtimes[i].Context.ScreenRight = screen[0], screen[1]
 		runtimes[i].Context.Camera = cfg.Camera
+		runtimes[i].Context.HomeSide = cfg.HomeSide
 		for h := range runtimes[i].Helpers {
 			helper := &runtimes[i].Helpers[h].Context
 			helper.ScreenLeft, helper.ScreenRight, helper.Camera = screen[0], screen[1], cfg.Camera
+			helper.HomeSide = cfg.HomeSide
 		}
 		setRoundProgress(&runtimes[i].Context, cfg.Round)
 		runtimes[i].Context.ProjectileTotal = len(runtimes[i].Projectiles)

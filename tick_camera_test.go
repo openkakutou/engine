@@ -235,3 +235,40 @@ func TestTick_InterPos_OfAHeldFighterIsWhereAPushPutItInTheNextTick(t *testing.T
 		t.Errorf("tick 2 InterPos x = %v, want -6 (where the push of tick 1 put it)", last.InterPos.X)
 	}
 }
+
+// IsHomeTeam is teamside == sys.home (bytecode.go:3428-3429). sys.home is 0 by default and 1 in a match
+// started from the command line (-p1 -p2): main.f_commandLine calls main.f_default, whose
+// setHomeTeam(2) (main.lua:2145, 1027) sets it. Haohmaru (CVS)'s `[State -2, 3]` sets its AI flag var(59)
+// on `IsHomeTeam && RoundState = 0 && Pos X > 0` (scan 1 p09, scan 2 p06).
+func TestTick_IsHomeTeam_FollowsTheConfiguredHomeSide(t *testing.T) {
+	read := map[int]cns.StateDef{0: standing(0, fvarSet("0", "IsHomeTeam"))}
+	for _, c := range []struct {
+		home           int
+		wantP1, wantP2 float64
+	}{{0, 1, 0}, {1, 0, 1}} {
+		p1 := match.FighterState{Side: match.SideP1, Facing: match.FacingRight, Health: 1000}
+		p2 := match.FighterState{Side: match.SideP2, Facing: match.FacingLeft, Position: match.Position{X: 60}, Health: 1000}
+		rt1, err := NewFighterRuntime(p1, read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt2, err := NewFighterRuntime(p2, read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, err := match.NewMatchState(1, 1000, p1, p2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := Tick(*st, [2]FighterProgram{{States: read}, {States: read}}, [2]FighterRuntime{rt1, rt2}, [2]input.TickInput{},
+			TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, HomeSide: c.home})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got1 := float64(res.Fighters[match.SideP1].Context.FVars[0])
+		got2 := float64(res.Fighters[match.SideP2].Context.FVars[0])
+		if got1 != c.wantP1 || got2 != c.wantP2 {
+			t.Errorf("home side %d: IsHomeTeam P1 %v P2 %v, want %v and %v", c.home, got1, got2, c.wantP1, c.wantP2)
+		}
+	}
+}
