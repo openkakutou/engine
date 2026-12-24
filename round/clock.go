@@ -21,6 +21,11 @@ type Timings struct {
 	// default 60 at 3312, "Hardcoded in Mugen").
 	// shortcut: the fight call itself is not played.
 	CallTime int
+	// FadeOut is the length of the round's fade out in ticks (fadeout.time, 30 in the
+	// nightly's fight.def; 0 for none). The round lasts over.time or the fade if longer
+	// (overTime, fightscreen.go:3558-3560), and the fade starts that long before it ends:
+	// when intro reaches -over.waittime - 2 - overTime + fadeOut (system.go:3385-3438).
+	FadeOut int
 	// Slow is the KO slow motion ([Round] slow.time, slow.fadetime, slow.speed). The zero value
 	// is none: every tick is one frame. With it a runner steps the round's clock once for each
 	// frame of the slow motion, as Ikemen GO does (Pacer).
@@ -69,6 +74,12 @@ type Clock struct {
 	skipCall bool
 	// leftFight is whether the last Step took the clock out of the fight.
 	leftFight bool
+	// fadeAge counts the frames since the fade out started, -1 before it; poseAge the steps since
+	// the poses were sent; skipped is the poses skipped by a button; the three inputs are read
+	// by the next Step (SetPoseSkip).
+	fadeAge, poseAge                int
+	skipped                         bool
+	anyButton, noSkip, roundNotOver bool
 	// dialogue is set while a character dialogue plays: it holds the round once the
 	// intro has reached ctrl.time (fightscreen.go:3615).
 	dialogue bool
@@ -93,7 +104,7 @@ func NewClock(t Timings) *Clock {
 	if forceWinTime == 0 {
 		forceWinTime = defaultForceWinTime
 	}
-	return &Clock{t: t, intro: t.StartWaitTime + t.CtrlTime + 1, call: t.CallTime, winPose: t.OverWinTime, settleWait: forceWinTime}
+	return &Clock{t: t, intro: t.StartWaitTime + t.CtrlTime + 1, call: t.CallTime, winPose: t.OverWinTime, settleWait: forceWinTime, fadeAge: -1}
 }
 
 // State is Ikemen GO's RoundState (system.go:1908-1923): 0 before the
@@ -172,6 +183,10 @@ const (
 // knocked out): RoundState 4 waits for it (system.go:3441-3466), for
 // forceWinTime at most.
 func (c *Clock) Step(intro, decided, settled bool) Event {
+	// The fade steps on every frame, before the clock (FightScreenRound.act, fightscreen.go:3573-3578).
+	if c.fadeAge >= 0 {
+		c.fadeAge++
+	}
 	c.leftFight = false
 	c.inputsFree = c.posed
 	if c.shutter > 1 && c.intro >= 0 && c.intro <= c.t.CtrlTime {
@@ -214,6 +229,7 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 	}
 	c.leftFight = c.intro == 0
 	c.intro--
+	c.fadeAndSkip()
 	if c.intro == -c.t.OverWaitTime-1 && !settled && c.settleWait > 0 {
 		c.intro = -c.t.OverWaitTime
 	}
@@ -227,9 +243,17 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 			return EventPoses
 		}
 	}
+	if c.posed {
+		c.poseAge++
+	}
+	// With the round not to be over, the clock turns back one tick at the fade's start
+	// (system.go:3544-3547).
+	if c.roundNotOver && !c.skipped && c.t.FadeOut > 0 && c.intro == c.fadeStart() {
+		c.intro++
+	}
 	// shortcut: a round whose over.time is shorter than over.wintime ends at its
 	// poses, where Ikemen GO ends it before them; none of the lifebars does.
-	if c.posed && c.intro < -(c.t.OverWaitTime+c.t.OverTime) {
+	if c.posed && c.intro < -(c.t.OverWaitTime+c.overTime()) {
 		return EventRoundOver
 	}
 	return EventNone
@@ -294,4 +318,39 @@ func (c *Clock) SkipIntros(intro, anyButton bool) bool {
 	c.skipCall = false
 	c.intro = c.t.CtrlTime
 	return true
+}
+
+// overTime is how long the round lasts after RoundState 4 begins: over.time, or the fade out when it is
+// longer (fightscreen.go:3558-3560).
+func (c *Clock) overTime() int { return max(c.t.OverTime, c.t.FadeOut) }
+
+// fadeStart is the intro the fade out starts at (system.go:3385-3387).
+func (c *Clock) fadeStart() int {
+	return -c.t.OverWaitTime - 2 - c.overTime() + c.t.FadeOut
+}
+
+// SetPoseSkip gives the next Steps what the poses' skip reads: a button pressed (anyButton), the
+// roundnotskip flag asserted by a fighter and the roundnotover one. A button after the poses began skips the
+// rest of them, bringing the clock to the fade out's start at once (system.go:3412-3425).
+func (c *Clock) SetPoseSkip(anyButton, roundNotSkip, roundNotOver bool) {
+	c.anyButton, c.noSkip, c.roundNotOver = anyButton, roundNotSkip, roundNotOver
+}
+
+// FadeFrames is the number of frames since the fade out started, 0 on the frame it starts, or -1 when it has not.
+func (c *Clock) FadeFrames() int { return c.fadeAge }
+
+// fadeAndSkip is the part of stepRoundState after sys.intro counted down that skips the poses and starts the
+// fade out; with the fade 0 the round just ends (the end-of-round hold of the runners stands).
+func (c *Clock) fadeAndSkip() {
+	if c.t.FadeOut <= 0 {
+		return
+	}
+	// The poses count as begun when their counter is below 0: two steps after the one that sent them.
+	if !c.skipped && c.posed && c.poseAge >= 2 && c.anyButton && !c.noSkip {
+		c.intro = min(c.intro, c.fadeStart())
+		c.skipped = true
+	}
+	if c.fadeAge < 0 && c.intro == c.fadeStart() && (!c.roundNotOver || c.skipped) {
+		c.fadeAge = 0
+	}
 }

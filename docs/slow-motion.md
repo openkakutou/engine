@@ -25,3 +25,21 @@ this model: they go, with `settleRound`'s `m.slowLeft = ...`. The game reads `Fr
 draws that many frames for the tick, gives `Timings.Slow` from the fight.def's `[Round]` (`slow.time`,
 `slow.fadetime`, `slow.speed`, and `AssertSpecial nokoslow` not read: shortcut), and no longer feeds the
 clock itself. The two models must not live side by side: the engine's clock already counts the frames.
+
+## The fade out of the round
+
+Ikemen GO starts the round's fade out before the round ends, not at its end (system.go:3385-3438). With
+`rs4t = -over.waittime`, the fade's length (`fadeout.time`) and `overTime = max(over.time, fade)` (the round
+lasts that long after RoundState 4 begins, fightscreen.go:3558-3560), the fade starts when
+`sys.intro == rs4t - 2 - overTime + fade`, 29 ticks before the round is over for a fade of 30.
+
+| What | Where |
+|---|---|
+| The fade's length | `round.Timings.FadeOut` (ticks; 0 is none, as before). `differential` takes `fadeOutTime` in match.json, 30 when absent |
+| Where the fade is | `RoundRunner.FadeFrames` and `TeamRunner.FadeFrames` after each `Step`: the frames since the fade started (0 on the frame it starts, counted with the slow motion's extra frames), -1 before it and before the first step |
+| roundnotover | a fighter asserting it holds the clock one tick back at the fade's start until it is let go (system.go:3544-3547); the fade does not start meanwhile |
+| Skipping the poses | a button pressed after the win poses began (two steps after they were sent) brings the clock down to the fade's start at once, unless a fighter asserts `roundnotskip`; the fade then starts even with `roundnotover` (system.go:3412-3425) |
+
+The game draws the fade from `FadeFrames` and the fade's length, and no longer counts the end of the round on its
+own. A host that gives no `FadeOut` has the clock it had: the round ends over.time ticks into RoundState 4, and
+roundnotover holds it at its end.

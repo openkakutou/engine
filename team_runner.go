@@ -59,8 +59,10 @@ type TeamRunner struct {
 	tick       int
 	// Frames is the number of frames the last Step takes (see RoundRunner.Frames).
 	Frames int
-	pacer  round.Pacer
-	extra  int
+	// FadeFrames is the number of frames since the round's fade out started, -1 before it (see RoundRunner).
+	FadeFrames int
+	pacer      round.Pacer
+	extra      int
 }
 
 // NewTeamRunner starts round 1 of a team match: each member at its starting
@@ -77,7 +79,7 @@ func NewTeamRunner(sides [2]TeamSetup, options match.TeamOptions, roundTimer int
 			return nil, fmt.Errorf("engine: NewTeamRunner: side %v: %w", match.Side(side), err)
 		}
 	}
-	r := &TeamRunner{sides: sides, options: options, roundTimer: roundTimer, timings: timings}
+	r := &TeamRunner{FadeFrames: -1, sides: sides, options: options, roundTimer: roundTimer, timings: timings}
 	if err := r.start(1, seed); err != nil {
 		return nil, err
 	}
@@ -282,7 +284,7 @@ func (r *TeamRunner) start(roundNo int, seed int32) error {
 	}
 	r.Match, r.Clock, r.Decided, r.perfect, r.Over, r.Last, r.tick = m, round.NewClock(r.timings), round.RoundResult{}, false, false, TeamTickResult{}, 0
 	r.pacer.Stop()
-	r.extra, r.Frames = 0, 0
+	r.extra, r.Frames, r.FadeFrames = 0, 0, -1
 	return nil
 }
 
@@ -295,6 +297,16 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	r.tick++
 	wasPlaying := r.dialogue.d.Active()
 	r.dialogue.hold(r.Clock)
+	pressed := false
+	forbidden, notOver := false, false
+	for slot := range match.MaxPlayers {
+		if r.Match.State.IsPresent(slot) {
+			pressed = pressed || anyButtonOf(in[slot])
+			forbidden = forbidden || IntroSkipForbidden(&r.Match.Runtimes[slot])
+			notOver = notOver || globalAsserted(&r.Match.Runtimes[slot], "roundnotover")
+		}
+	}
+	r.Clock.SetPoseSkip(pressed, forbidden, notOver)
 	for range 1 + r.extra {
 		if err := r.stepClock(); err != nil {
 			return err
@@ -304,6 +316,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		}
 	}
 	r.extra = 0
+	r.FadeFrames = r.Clock.FadeFrames()
 	if r.Clock.InputWait() {
 		in = [match.MaxPlayers]input.TickInput{}
 	}

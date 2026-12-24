@@ -44,6 +44,9 @@ type RoundRunner struct {
 	// Frames is the number of frames the last Step takes: 1, and with the KO slow motion
 	// (Timings.Slow) the frames of its tick, which the host draws; 0 before the first Step.
 	Frames int
+	// FadeFrames is the number of frames since the round's fade out started, as the last Step left it: 0 on the
+	// frame it starts, -1 before it (Timings.FadeOut; the host draws the fade from it).
+	FadeFrames int
 	// pacer is the frame loop of the slow motion; extra the frames of the last tick the
 	// clock has not yet counted.
 	pacer round.Pacer
@@ -72,7 +75,7 @@ func NewRoundRunner(programs [2]FighterProgram, starts [2]match.FighterState, ro
 		return nil, err
 	}
 	state.RandSeed = seed
-	r := &RoundRunner{Programs: programs, State: *state, Clock: round.NewClock(timings), starts: starts, roundTimer: roundTimer, timings: timings}
+	r := &RoundRunner{Programs: programs, State: *state, FadeFrames: -1, Clock: round.NewClock(timings), starts: starts, roundTimer: roundTimer, timings: timings}
 	for i := range r.Runtimes {
 		r.Runtimes[i], err = programs[i].NewRoundRuntime(starts[i])
 		if err != nil {
@@ -111,7 +114,7 @@ func (r *RoundRunner) NextRound() error {
 	r.State, r.Runtimes = *state, runtimes
 	r.Clock, r.Decided, r.Over, r.perfect, r.Last, r.tick = round.NewClock(r.timings), round.RoundResult{}, false, false, TickResult{}, 0
 	r.pacer.Stop()
-	r.extra, r.Frames = 0, 0
+	r.extra, r.Frames, r.FadeFrames = 0, 0, -1
 	return nil
 }
 
@@ -131,6 +134,8 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	r.dialogue.hold(r.Clock)
 	// The clock runs on every frame (stepRoundState in action), the fighters on the first
 	// of a tick: the frames of the last tick after its first are counted before this one.
+	r.Clock.SetPoseSkip(anyButton(in), IntroSkipForbidden(&r.Runtimes[0]) || IntroSkipForbidden(&r.Runtimes[1]),
+		globalAsserted(&r.Runtimes[0], "roundnotover") || globalAsserted(&r.Runtimes[1], "roundnotover"))
 	for range 1 + r.extra {
 		if err := r.stepClock(); err != nil {
 			return err
@@ -140,6 +145,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 		}
 	}
 	r.extra = 0
+	r.FadeFrames = r.Clock.FadeFrames()
 	if r.Clock.InputWait() {
 		in = [2]input.TickInput{}
 	}

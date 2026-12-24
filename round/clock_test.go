@@ -347,3 +347,105 @@ func TestClock_TakesControlOnceWhateverTheDialogueHolds(t *testing.T) {
 		t.Error("a held tick takes the control again")
 	}
 }
+
+// fadeTimings: over.waittime 10, over.wintime 5, over.time 100, a fade out of 30 ticks.
+var fadeTimings = Timings{StartWaitTime: 2, CtrlTime: 3, OverWaitTime: 10, OverWinTime: 5, OverTime: 100, FadeOut: 30}
+
+// toDecided steps a clock to the fight and decides it, returning the clock.
+func toDecided(t *testing.T, tm Timings) *Clock {
+	t.Helper()
+	c := NewClock(tm)
+	for i := 0; i < 200 && c.State() != 2; i++ {
+		c.Step(false, false, true)
+	}
+	if c.State() != 2 {
+		t.Fatal("the fight never started")
+	}
+	return c
+}
+
+// The fade out starts when intro == -over.waittime - 2 - overTime + fadeOut, overTime being the larger of
+// over.time and the fade (system.go:3385-3438, fightscreen.go:3558-3560): 10 + 2 + 100 - 30 = 82
+// ticks after the decision, the round over 29 ticks later; FadeFrames counts the frames since it started.
+func TestClock_TheFadeOutStartsBeforeTheRoundEnds(t *testing.T) {
+	c := toDecided(t, fadeTimings)
+	if c.FadeFrames() != -1 {
+		t.Fatalf("FadeFrames before the decision = %d, want -1", c.FadeFrames())
+	}
+	started, over := 0, 0
+	for step := 1; step <= 300 && over == 0; step++ {
+		ev := c.Step(false, true, true)
+		if started == 0 && c.FadeFrames() == 0 {
+			started = step
+			if c.Intro() != -82 {
+				t.Errorf("the fade starts at intro %d, want -82", c.Intro())
+			}
+		}
+		if ev == EventRoundOver {
+			over = step
+		}
+	}
+	if started == 0 || over == 0 {
+		t.Fatalf("fade started at %d, round over at %d", started, over)
+	}
+	if got := c.FadeFrames(); got != over-started {
+		t.Errorf("FadeFrames at the end = %d, want %d", got, over-started)
+	}
+	if over-started != 29 {
+		t.Errorf("the round ends %d ticks after the fade starts, want 29", over-started)
+	}
+}
+
+// roundnotover holds the clock at the fade's start until it is let go (system.go:3441-3446, 3544-3547).
+func TestClock_RoundNotOverHoldsTheFadeOut(t *testing.T) {
+	c := toDecided(t, fadeTimings)
+	c.SetPoseSkip(false, false, true)
+	for step := 1; step <= 300; step++ {
+		if ev := c.Step(false, true, true); ev == EventRoundOver {
+			t.Fatal("the round ended while roundnotover was asserted")
+		}
+	}
+	if c.FadeFrames() != -1 || c.Intro() != -81 {
+		t.Errorf("held: FadeFrames %d intro %d, want -1 and -81 (held a tick back from the fade start -82)", c.FadeFrames(), c.Intro())
+	}
+	c.SetPoseSkip(false, false, false)
+	for step := 1; step <= 100; step++ {
+		if c.Step(false, true, true) == EventRoundOver {
+			return
+		}
+	}
+	t.Error("the round never ended once roundnotover was let go")
+}
+
+// A button pressed after the win poses began skips the rest of them: the clock jumps to the fade's start
+// at once, and roundnotskip forbids it (system.go:3412-3425).
+func TestClock_AButtonAfterThePosesSkipsToTheFadeOut(t *testing.T) {
+	for _, notSkip := range []bool{false, true} {
+		c := toDecided(t, fadeTimings)
+		c.SetPoseSkip(true, notSkip, false)
+		poses, skippedAt := 0, 0
+		for step := 1; step <= 60; step++ {
+			if c.Step(false, true, true) == EventPoses {
+				poses = step
+			}
+			if poses > 0 && skippedAt == 0 && c.Intro() <= -82 {
+				skippedAt = step
+			}
+		}
+		if poses == 0 {
+			t.Fatal("no poses")
+		}
+		if notSkip {
+			if skippedAt == 0 && c.FadeFrames() >= 0 && c.Intro() > -82 {
+				continue
+			}
+			if skippedAt != 0 && skippedAt <= poses+3 {
+				t.Errorf("roundnotskip: the clock still jumped (step %d, poses at %d)", skippedAt, poses)
+			}
+			continue
+		}
+		if skippedAt == 0 || skippedAt > poses+3 {
+			t.Errorf("a button after the poses: the clock reached the fade at step %d, poses at %d, want within 3 steps", skippedAt, poses)
+		}
+	}
+}

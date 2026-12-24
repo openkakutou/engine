@@ -647,3 +647,40 @@ func TestRoundRunner_AKOHeldByADialogueStillGetsItsSlowMotion(t *testing.T) {
 		t.Error("the KO held by the dialogue never had its slow motion")
 	}
 }
+
+// A round with a fade out of 30 ticks: the runners tell, each tick, the frames since it started, -1
+// before; it starts 29 ticks before the round is over (system.go:3385-3438).
+func TestRoundRunner_FadeFramesCountsTheFadeOutOfTheRound(t *testing.T) {
+	timings := round.Timings{StartWaitTime: 5, CtrlTime: 5, OverWaitTime: 10, OverWinTime: 5, OverTime: 100, FadeOut: 30}
+	r := kfmRunner(t, timings)
+	cfg := TickConfig{Bounds: testBounds()}
+	var first, last int
+	started := false
+	ko := false
+	for tick := 1; tick <= 600 && !r.Over; tick++ {
+		if r.Clock.State() == 2 && !ko && tick > 100 {
+			r.State.Fighters[match.SideP2].Health, r.Runtimes[1].Context.Health = 0, 0
+			ko = true
+		}
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+		if !started && r.FadeFrames == 0 {
+			started = true
+			first = tick
+		}
+		if !started && r.FadeFrames != -1 {
+			t.Fatalf("tick %d: FadeFrames %d before the fade started, want -1", tick, r.FadeFrames)
+		}
+		last = tick
+	}
+	if !started {
+		t.Fatal("the fade out never started")
+	}
+	if last-first != 29 {
+		t.Errorf("the round ended %d ticks after the fade began, want 29", last-first)
+	}
+	if r.FadeFrames != 29 {
+		t.Errorf("FadeFrames at the end %d, want 29", r.FadeFrames)
+	}
+}
