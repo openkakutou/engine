@@ -10,16 +10,6 @@ import (
 	"github.com/openkakutou/stage"
 )
 
-// teamScreenEdge is the distance of the screen edges (Ikemen GO's sys.xmin and
-// sys.xmax) from the stage centre: half the 320 localcoord width of stage0
-// less its [Bound] screenleft and screenright, 15. Tag's states leave and
-// enter by the edge distances (tag.zss:127, 192).
-//
-// shortcut: the camera is not modelled, the screen stays centred. Ikemen GO's
-// camera follows the fighters (cameraPosX reached -43 in the Tag match), so a
-// tag out or in drifts by the camera's offset; upgrade with the camera.
-const teamScreenEdge = 145
-
 // teamSize is the members of a side in a team match: P1 and P3, P2 and P4.
 const teamSize = 2
 
@@ -37,11 +27,15 @@ func runTeamEngine(m Match, referenceDir string) ([]Frame, error) {
 	runner.EndsMatch = func(round.RoundResult) bool { return true }
 	bounds := stage.StageBoundaries{Left: m.LeftBound, Right: m.RightBound}
 
+	var camera xCamera
 	frames := make([]Frame, 0, len(m.Script))
 	for tick := 1; tick <= len(m.Script) && !runner.Over; tick++ {
 		var inputs [match.MaxPlayers]input.TickInput
 		copy(inputs[:], m.Script[tick-1][:])
-		if err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds, Screen: [2]float64{-teamScreenEdge, teamScreenEdge}}); err != nil {
+		if err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds, Screen: camera.screen(), Camera: camera.view(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
+			camera.follow(targets)
+			return camera.screen()
+		}}); err != nil {
 			return nil, fmt.Errorf("tick %d: %w", tick, err)
 		}
 		frames = append(frames, teamSnapshot(tick, runner))

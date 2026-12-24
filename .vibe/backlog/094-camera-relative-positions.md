@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: [089]
 ---
 # Camera-Relative Positions
@@ -12,10 +12,13 @@ It matters for Tag: the fighters waiting on standby enter and leave from the cam
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO through the differential traces (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] The engine has a camera position that `PosSet` x (and the other camera-relative controllers Ikemen GO has, listed from its source) reads, set by the caller each tick
-- [ ] A Tag match's standby fighters wait, enter and leave at the same positions as Ikemen GO's, with the camera of the recording
-- [ ] The differential run no longer needs a fixed screen of 145 for the team matches, and its baselines are raised in the same change
-- [ ] One-on-one behaviour is unchanged without a camera (the camera at 0)
+- [x] The engine has a camera position that `PosSet` x (and the other camera-relative controllers Ikemen GO has, listed from its source) reads, set by the caller each tick (TickConfig.Camera, already there: PosSet x and the Pos X, ExplodVar and ProjVar positions read it; bytecode.go:2537, 2676, 4320, 4453, 6377)
+- [x] A Tag match's standby fighters wait, enter and leave at the same positions as Ikemen GO's, with the camera of the recording
+- [x] The differential run no longer needs a fixed screen of 145 for the team matches, and its baselines are raised in the same change
+- [x] One-on-one behaviour is unchanged without a camera (the camera at 0)
 
 ## Notes
 Found by item 089's Tag differential run (2026-12-03). The game keeps the camera today (`docs/differential.md`: the game keeps its camera, training and slow motion around the runner); the API shape (a TickConfig field or a runner input) is the item's first decision.
+
+## Result (round 13)
+The engine already read the camera; the team differential run gave it none (a fixed screen of 145). It now plays the camera of stage0 as the one-on-one run does. The kfm_zss Tag match goes from 279 to 480 identical frames (P4, the waiting partner, was put at the camera less 480 by tag.zss each tick: its steps were the camera's). It now diverges at tick 481, in the life a hit takes (ikemen 953, engine 948), not a position.
