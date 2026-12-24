@@ -268,6 +268,8 @@ func init() {
 	registerResolved("VarAdd", applyVarAdd)
 	registerResolved("ParentVarSet", applyParentVarAssign("ParentVarSet", false))
 	registerResolved("ParentVarAdd", applyParentVarAssign("ParentVarAdd", true))
+	registerResolved("RootVarSet", applyRootVarAssign("RootVarSet", false))
+	registerResolved("RootVarAdd", applyRootVarAssign("RootVarAdd", true))
 	registerResolved("VarRangeSet", applyVarRangeSet)
 	registerResolved(ControllerTypePowerAdd, applyPowerAdd)
 	RegisterController(ControllerTypePlaySnd, applyPlaySnd)
@@ -748,6 +750,29 @@ func applyParentVarAssign(name string, add bool) ResolvedHandler {
 	}
 }
 
+// applyRootVarAssign is RootVarSet and RootVarAdd: VarSet's forms written to the
+// root, the player. A player is its own root; a helper's write is made by the
+// engine on the player (RootVarOps) and is at once in the snapshots it reads.
+func applyRootVarAssign(name string, add bool) ResolvedHandler {
+	return func(c *ResolvedController, ctx *evaluator.Context) error {
+		op, ok, err := evalVarAssign(c, ctx, name, add)
+		if err != nil || !ok {
+			return err
+		}
+		if !ctx.IsHelper {
+			if err := ApplyVarOp(ctx, op); err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			return nil
+		}
+		ctx.RootVarOps = append(ctx.RootVarOps, op)
+		if ctx.Root.Valid {
+			writeToSnapshot(&ctx.Root, op)
+		}
+		return nil
+	}
+}
+
 // writeToSnapshot writes op to the variables a snapshot of a fighter carries.
 // The write the engine makes to the fighter itself reports an index out of
 // range; here there is nothing to report.
@@ -765,10 +790,11 @@ func evalVarAssign(c *ResolvedController, ctx *evaluator.Context, name string, a
 	assign := c.assign
 	switch assign.kind {
 	case assignValueOnly:
-		// A value with no variable: Ikemen GO warns and the controller does
-		// nothing in a CNS file (varSetOlderSub, compiler_functions.go)
-		// (Hulk: "value = var(31) = 0").
-		return evaluator.VarOp{}, false, nil
+		// A value with no variable number: Ikemen GO warns and makes the
+		// controller without an index or a value, which sets var(0) to 0 (adds 0)
+		// when it runs (varSetOlderSub, compiler_functions.go:2671-2739, Run
+		// bytecode.go:10335-10364, cnsVarSet; Hulk: "value = var(31) = 0").
+		return evaluator.VarOp{Target: "var", Index: 0, Value: evaluator.IntValue(0), Add: add}, true, nil
 	case assignMissingValue:
 		return evaluator.VarOp{}, false, fmt.Errorf(`%s is missing its required "value" parameter`, name)
 	case assignNothing, assignUnreadable:

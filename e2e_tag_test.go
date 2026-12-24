@@ -62,7 +62,11 @@ func newTagE2EOf(t *testing.T, defPath string) *tagE2E {
 		{Team: tag, Members: []TeamMember{member(-70, match.FacingRight), member(-110, match.FacingRight)}},
 		{Team: tag, Members: []TeamMember{member(70, match.FacingLeft), member(110, match.FacingLeft)}},
 	}
-	r, err := NewTeamRunner(sides, match.DefaultTeamOptions(), tagTestRoundTimerFrames, round.DefaultTimings, 1)
+	// The tests are about the tag, not about the round-start dialogue kfm_zss plays
+	// (item 097): the motif's is off.
+	timings := round.DefaultTimings
+	timings.Dialogue = &round.DialogueInfo{Disabled: true}
+	r, err := NewTeamRunner(sides, match.DefaultTeamOptions(), tagTestRoundTimerFrames, timings, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

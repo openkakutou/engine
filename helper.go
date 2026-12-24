@@ -180,6 +180,9 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.Context.SpawnHelper, h.Context.HelperMaker = nil, nil
 	givePowerToRoot(state, rt, slot, h.Context.Power)
 	settleInterPos(&h.Context, res)
+	if err := applyRootVarOps(rt, h); err != nil {
+		return err
+	}
 	if err := applyParentVarOps(rt, h); err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
@@ -469,6 +472,19 @@ func hitWithHelpers(state *match.TeamState, programs *[match.MaxPlayers]FighterP
 		h.HitDefHits = spendHitDef(h.HitDef, h.HitDefHits, bit)
 		err := applyHitReaction(state, programs, runtimes, striker{slot: attacker, rt: &h.FighterRuntime, serial: h.Serial}, defenderSlot, params, hit, guarded)
 		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyRootVarOps writes the helper's RootVarSet and RootVarAdd of the tick to its
+// player.
+func applyRootVarOps(rt *FighterRuntime, h *Helper) error {
+	ops := h.Context.RootVarOps
+	h.Context.RootVarOps = nil
+	for _, op := range ops {
+		if err := statemachine.ApplyVarOp(&rt.Context, op); err != nil {
 			return err
 		}
 	}

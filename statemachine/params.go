@@ -153,6 +153,8 @@ var controllerSpecs = map[string]ControllerSpec{
 	"varadd":       varAssignSpec,
 	"parentvarset": varAssignSpec,
 	"parentvaradd": varAssignSpec,
+	"rootvarset":   varAssignSpec,
+	"rootvaradd":   varAssignSpec,
 	"varrandom": {Params: []ParamSpec{
 		redirectIDParam,
 		{Name: "v", Mode: ReadValue, Args: 1, Required: true},
@@ -241,8 +243,10 @@ type assignKind int
 
 const (
 	assignVariable assignKind = iota
-	// assignValueOnly is a "value" with no variable: a .cns warns and the
-	// controller does nothing (varSetOlderSub, "Hulk: value = var(31) = 0").
+	// assignValueOnly is a "value" with no variable number (v, fv, sysv, sysfv), with
+	// or without a var(N) key beside it: a .cns warns, and the controller made with no
+	// index and no value sets var(0) to 0, or adds 0 (varSetOlderSub, cnsVarSet;
+	// "Hulk: value = var(31) = 0").
 	assignValueOnly
 	// assignMissingValue is "v" and its kind without "value".
 	assignMissingValue
@@ -363,12 +367,17 @@ func resolvePart(raw string, parse parseFunc) resolvedPart {
 func resolveAssign(ctrl cns.Controller, parse parseFunc) resolvedAssign {
 	form, ok := oldVarSetForm(ctrl)
 	oldForm := ok
+	if !ok && hasAnyKey(ctrl, "value") && !hasAnyKey(ctrl, "v", "fv", "sysv", "sysfv") {
+		// A value without v, fv, sysv or sysfv is read by varSetOlderSub as a value
+		// with no variable number, whatever var(N) keys sit beside it: the
+		// controller is made, with no index, and sets var(0) to 0 when it runs
+		// (recorded in the real program).
+		return resolvedAssign{kind: assignValueOnly}
+	}
 	if !ok {
 		form, ok = newVarSetForm(ctrl)
 	}
 	switch {
-	case !ok && hasAnyKey(ctrl, "value") && !hasAnyKey(ctrl, "v", "fv", "sysv", "sysfv"):
-		return resolvedAssign{kind: assignValueOnly}
 	case !ok && hasAnyKey(ctrl, "v", "fv", "sysv", "sysfv"):
 		return resolvedAssign{kind: assignMissingValue}
 	case !ok && looksLikeVarKey(ctrl):

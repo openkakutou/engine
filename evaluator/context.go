@@ -430,6 +430,9 @@ type Context struct {
 	// ParentVarOps are the ParentVarSet and ParentVarAdd writes a helper
 	// made this tick, for the engine to apply to its parent.
 	ParentVarOps []VarOp
+	// RootVarOps are the RootVarSet and RootVarAdd writes a helper made this tick, for
+	// the engine to apply to the player.
+	RootVarOps []VarOp
 	// AttackMul is an AttackMulSet's damage multiplier, while HasAttackMul
 	// (Ikemen GO attackMul[0], 1 otherwise).
 	AttackMul      float64

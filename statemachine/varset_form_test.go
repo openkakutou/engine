@@ -258,3 +258,44 @@ func TestApplyController_VarSetValueWithoutVariableDoesNothing(t *testing.T) {
 		t.Errorf("vars = %v, want untouched", ctx.Vars)
 	}
 }
+
+// A "value" beside a var(N) key, with no v, fv, sysv or sysfv, is a value with no
+// variable number to Ikemen GO (varSetOlderSub): the controller sets no var(N) and,
+// made with no index, sets var(0) to 0 (cnsVarSet). Recorded in the real program:
+// var(0) 11, "value = 5, var(26) = 3" left var(26) at 0 and var(0) at 0, while
+// "var(27) = 7" alone and "value = 9, v = 28" alone set theirs.
+func TestApplyController_VarSetValueBesideAVarKeySetsOnlyVarZeroToZero(t *testing.T) {
+	var start evaluator.Context
+	start.Vars[0] = 11
+	ctx, err := applyVarSetParams(t, start, map[string]string{"value": "5", "var(26)": "3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Vars[26] != 0 || ctx.Vars[0] != 0 {
+		t.Errorf("var(26) %d var(0) %d, want 0 and 0", ctx.Vars[26], ctx.Vars[0])
+	}
+	add := cns.Controller{Type: "VarAdd", Parameters: map[string]string{"value": "5", "var(26)": "3"}}
+	start.Vars[0] = 11
+	if _, err := ApplyController(add, &start, func(int) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if start.Vars[26] != 0 || start.Vars[0] != 11 {
+		t.Errorf("VarAdd: var(26) %d var(0) %d, want 0 and 11 (0 added)", start.Vars[26], start.Vars[0])
+	}
+}
+
+// RootVarSet and RootVarAdd write the root's variables: a player is its own root.
+func TestApplyController_RootVarSetAndAddWriteThePlayersOwnVariable(t *testing.T) {
+	var ctx evaluator.Context
+	for _, c := range []cns.Controller{
+		{Type: "RootVarSet", Parameters: map[string]string{"var(4)": "6"}},
+		{Type: "RootVarAdd", Parameters: map[string]string{"var(4)": "3"}},
+	} {
+		if _, err := ApplyController(c, &ctx, func(int) bool { return true }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ctx.Vars[4] != 9 {
+		t.Errorf("var(4) = %d, want 9", ctx.Vars[4])
+	}
+}

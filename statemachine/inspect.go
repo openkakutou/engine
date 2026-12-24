@@ -74,7 +74,7 @@ func readsParameter(ctrlType, key string) bool {
 		return true
 	}
 	switch strings.ToLower(ctrlType) {
-	case "varset", "varadd", "parentvarset", "parentvaradd":
+	case "varset", "varadd", "parentvarset", "parentvaradd", "rootvarset", "rootvaradd":
 		_, _, ok := parseVarSetKey(key)
 		return ok
 	case "mapset", "mapadd":
