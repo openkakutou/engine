@@ -48,6 +48,10 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 	takeHitPower(&out.Runtime.Context)
 	markOverKO(&out.Runtime.Context)
 	endPauseMoveTime(state, &out.Runtime)
+	// A Pause or SuperPause the fighter asked for sets its move time at once, which this same
+	// cancel takes back while it is in a hit state and no pause runs: the pause that
+	// starts next tick holds it (char.go:9394, 12945-12948).
+	cancelRequestedMoveTime(state, &out.Runtime)
 	switch {
 	case state.SuperTime > 0 && out.Runtime.SuperMoveTime > 0:
 		out.Runtime.SuperMoveTime--
@@ -55,6 +59,14 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 		out.Runtime.PauseMoveTime--
 	}
 	return out, err
+}
+
+// cancelRequestedMoveTime takes back the move time of the Pause or SuperPause an acting fighter in
+// move type H has asked for when no pause runs (char.go:9394, 12945-12948).
+func cancelRequestedMoveTime(state *match.TeamState, rt *FighterRuntime) {
+	if rt.Context.Pause.Set && rt.Context.MoveType == 'H' && state.SuperTime <= 0 && state.PauseTime <= 0 {
+		rt.Context.Pause.MoveTime = 0
+	}
 }
 
 // endPauseMoveTime cancels the move times of an acting fighter in move type H

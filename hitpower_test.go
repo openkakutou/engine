@@ -5,6 +5,7 @@ import (
 
 	"github.com/openkakutou/engine/v2/combat"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 )
 
 // The default power of a hit is the damage times a constant of the attacker,
@@ -123,5 +124,31 @@ func TestTakeHitDamage_ClearsTheDamageGetHitVarReads(t *testing.T) {
 	}
 	if ctx.GetHit.Damage != 0 {
 		t.Errorf("GetHitVar(damage) = %d after the damage was taken, want 0", ctx.GetHit.Damage)
+	}
+}
+
+// A fighter in a hit state that asks for a Pause loses its move time at once, as no pause runs yet
+// (Char.update cancels it, char.go:12945-12948): the pause of the next tick holds it. Flash's
+// time-stop, scan of round 14, p03.
+func TestCancelRequestedMoveTime_AFighterInAHitStateIsHeldByItsOwnPause(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		moveType  byte
+		pauseTime int
+		want      int
+	}{
+		{"hit state, no pause running", 'H', 0, 0},
+		{"hit state, a pause running", 'H', 1, 1},
+		{"attacking", 'A', 0, 1},
+	} {
+		rt := FighterRuntime{}
+		rt.Context.MoveType = c.moveType
+		rt.Context.Pause = evaluator.PauseRequest{Set: true, Time: 1, MoveTime: 1}
+		state := &match.TeamState{}
+		state.PauseTime = c.pauseTime
+		cancelRequestedMoveTime(state, &rt)
+		if rt.Context.Pause.MoveTime != c.want {
+			t.Errorf("%s: move time %d, want %d", c.name, rt.Context.Pause.MoveTime, c.want)
+		}
 	}
 }
