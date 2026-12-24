@@ -118,6 +118,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 		return fmt.Errorf("engine: the round is over")
 	}
 	r.tick++
+	wasPlaying := r.dialogue.d.Active()
 	r.dialogue.hold(r.Clock)
 	if err := r.stepClock(); err != nil {
 		return err
@@ -133,10 +134,10 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	}
 	r.Last = res
 	r.State, r.Runtimes = res.State, res.Fighters
+	latched := false
 	if res.Round.Outcome != round.OutcomeNone && r.Decided.Outcome == round.OutcomeNone {
-		r.Decided = res.Round
-		teams := teamStateOf(r.State)
-		r.perfect = winnerPerfect(res.Round, &teams, r.Runtimes[:])
+		r.latch(res.Round)
+		latched = true
 	}
 	intro := IntroAsserted(&r.Runtimes[0]) || IntroAsserted(&r.Runtimes[1])
 	skippable := intro && !IntroSkipForbidden(&r.Runtimes[0]) && !IntroSkipForbidden(&r.Runtimes[1])
@@ -148,6 +149,20 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	// The dialogue's tick comes after the round's action, the intro skip included
 	// (runIntroSkip in action, system.go:2954; uiAction after it).
 	r.dialogue.after(r.Clock, r.timings, r.State.Round, in[:], []*FighterRuntime{&r.Runtimes[0], &r.Runtimes[1]}, []bool{true, true}, &r.State.RandSeed)
+	playing := r.dialogue.d.Active()
+	switch {
+	case playing && !wasPlaying && latched:
+		// The round is decided at the start of the next tick, which a dialogue that
+		// has begun holds (system.go:3335, 3385; fightscreen.go:3615): nothing is
+		// decided until it is over, on the state of that moment.
+		r.Decided, r.perfect, r.Last.Round = round.RoundResult{}, false, round.RoundResult{}
+	case wasPlaying && !playing && r.Decided.Outcome == round.OutcomeNone && r.Clock.State() == 2:
+		ms := r.State
+		if decided := withoutTimeout(round.CheckOutcome(&ms), r.roundTimer <= 0); decided.Outcome != round.OutcomeNone {
+			r.latch(decided)
+			r.Last.Round = decided
+		}
+	}
 	return nil
 }
 
@@ -220,4 +235,11 @@ func roundTickConfig(cfg TickConfig, tick int, progress *RoundProgress) TickConf
 		cfg.ComboWindow = DefaultComboWindow
 	}
 	return cfg
+}
+
+// latch records the round's decision and whether its winners were perfect.
+func (r *RoundRunner) latch(result round.RoundResult) {
+	r.Decided = result
+	teams := teamStateOf(r.State)
+	r.perfect = winnerPerfect(result, &teams, r.Runtimes[:])
 }

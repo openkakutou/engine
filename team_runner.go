@@ -282,6 +282,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		return fmt.Errorf("engine: the round is over")
 	}
 	r.tick++
+	wasPlaying := r.dialogue.d.Active()
 	r.dialogue.hold(r.Clock)
 	if err := r.stepClock(); err != nil {
 		return err
@@ -298,9 +299,10 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		return err
 	}
 	r.Last = res
+	latched := false
 	if res.Round.Outcome != round.OutcomeNone && r.Decided.Outcome == round.OutcomeNone {
-		r.Decided = res.Round
-		r.perfect = winnerPerfect(res.Round, &r.Match.State, r.Match.Runtimes[:])
+		r.latch(res.Round)
+		latched = true
 	}
 	intro, forbidden, pressed := false, false, false
 	for slot := range match.MaxPlayers {
@@ -325,6 +327,18 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		present = append(present, r.Match.State.IsPresent(slot))
 	}
 	r.dialogue.after(r.Clock, r.timings, r.Match.State.Round, in[:], dialogueRuntimes, present, &r.Match.State.RandSeed)
+	playing := r.dialogue.d.Active()
+	switch {
+	case playing && !wasPlaying && latched:
+		// Nothing is decided until a dialogue that has begun is over (see RoundRunner.Step).
+		r.Decided, r.perfect, r.Last.Round = round.RoundResult{}, false, round.RoundResult{}
+	case wasPlaying && !playing && r.Decided.Outcome == round.OutcomeNone && r.Clock.State() == 2:
+		state := r.Match.State
+		if decided := withoutTimeout(round.CheckTeamOutcome(&state), r.roundTimer <= 0); decided.Outcome != round.OutcomeNone {
+			r.latch(decided)
+			r.Last.Round = decided
+		}
+	}
 	return nil
 }
 
@@ -462,4 +476,10 @@ func (r *TeamRunner) eachActive(do func(slot int) error) error {
 		}
 	}
 	return nil
+}
+
+// latch records the round's decision and whether its winners were perfect.
+func (r *TeamRunner) latch(result round.RoundResult) {
+	r.Decided = result
+	r.perfect = winnerPerfect(result, &r.Match.State, r.Match.Runtimes[:])
 }

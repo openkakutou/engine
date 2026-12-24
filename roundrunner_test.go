@@ -494,3 +494,40 @@ func TestRoundRunner_HidebarsFromAnyPlayersDialogueHidesTheBarsUntilItIsOver(t *
 		t.Error("a disabled dialogue hides the bars")
 	}
 }
+
+// A forced dialogue that starts on the tick that knocks a fighter out holds the
+// decision: Ikemen GO decides at the start of the next tick, in stepRoundState,
+// which does nothing while the dialogue is active (system.go:3335, 3385;
+// fightscreen.go:3615). Nothing is decided until it ends, on the state of that
+// moment.
+func TestRoundRunner_AForcedDialogueStartingOnAKOHoldsTheDecisionUntilItEnds(t *testing.T) {
+	info := round.DialogueInfo{StartTime: 2, EndTime: 2, SwitchTime: 3, SkipTime: 1000, TextDelay: [2]int{1, 1}}
+	timings := round.DefaultTimings
+	timings.Dialogue = &info
+	r := kfmRunner(t, timings)
+	cfg := TickConfig{Bounds: testBounds()}
+	fightStart(t, r, nil)
+	r.State.Fighters[1].Health, r.Runtimes[1].Context.Health = 0, 0
+	r.Runtimes[0].Context.Dialogue = []string{"<p1>ab"}
+	r.Runtimes[0].Context.DialogueForce = true
+	if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if r.Dialogue() == nil {
+		t.Fatal("the forced dialogue did not start")
+	}
+	if r.Decided.Outcome != round.OutcomeNone || r.Last.Round.Outcome != round.OutcomeNone {
+		t.Fatalf("the round was decided (%v) on the tick the dialogue started, want nothing until it ends", r.Decided)
+	}
+	for r.Dialogue() != nil {
+		if r.Decided.Outcome != round.OutcomeNone {
+			t.Fatal("decided while the dialogue plays")
+		}
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r.Decided.Outcome != round.OutcomeKO || r.Decided.Winner != match.SideP1 {
+		t.Errorf("decided %+v when the dialogue ended, want P1's KO", r.Decided)
+	}
+}
