@@ -97,8 +97,9 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 			lost := defender.Health - life
 			defender.Health = life
 			// TargetLifeAdd takes the red life too, by default.lifetoredlifemul of
-			// the life it took, unless redlife = 0 (char.go:8660-8671).
-			if !op.NoRedLife && lost > 0 && !defender.NoRedLife && !defender.Asserted.Has("noredlifedamage") {
+			// the life it took, unless redlife = 0, and a heal raises it the same way;
+			// noredlifedamage is not read here (char.go:8660-8671).
+			if !op.NoRedLife && lost != 0 {
 				mul := attacker.Consts.Lookup("default.lifetoredlifemul").Number
 				if evaluator.IsHyper(defender.GetHit.Attr) {
 					mul = attacker.Consts.Lookup("super.lifetoredlifemul").Number
@@ -114,8 +115,9 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 			// life (char.go:8719-8727).
 			add := float64(op.Value)
 			if !op.Absolute {
-				if def := defender.Consts.Lookup("data.defence").Number; def > 0 {
-					add /= def / 100
+				// computeDamage divides by the final defence (char.go:8897).
+				if def := defender.FinalDefence(); def > 0 {
+					add /= def
 				}
 			}
 			if add > 0 && add < 1 {

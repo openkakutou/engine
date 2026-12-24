@@ -348,3 +348,22 @@ func TestTargetLifeAdd_TakesTheRedLifeUnlessRedLifeIsZero(t *testing.T) {
 		t.Errorf("TargetRedLifeAdd -25 on 900: %d, want 875", d.RedLife)
 	}
 }
+
+// TargetLifeAdd that heals raises the red life too, noredlifedamage or not; TargetRedLifeAdd divides
+// by the final defence, DefenceMulSet's included (char.go:8660-8671, 8719-8727, 8897).
+func TestTargetLifeAdd_AHealRaisesTheRedLifeAndTargetRedLifeAddUsesTheFinalDefence(t *testing.T) {
+	a, d := boundPair()
+	d.Health, d.LifeMax, d.RedLife = 500, 1000, 600
+	_ = d.Asserted.Set("noredlifedamage", true)
+	runOps(t, &a, &d, cns.Controller{Type: "TargetLifeAdd", Parameters: map[string]string{"value": "100", "absolute": "1"}})
+	if d.Health != 600 || d.RedLife != 675 {
+		t.Errorf("heal: life %d red life %d, want 600 and 675 (0.75 of the 100 healed, noredlifedamage ignored)", d.Health, d.RedLife)
+	}
+	a, d = boundPair()
+	d.Health, d.LifeMax, d.RedLife = 500, 1000, 600
+	d.CustomDefence = 2
+	runOps(t, &a, &d, cns.Controller{Type: "TargetRedLifeAdd", Parameters: map[string]string{"value": "100"}})
+	if d.RedLife != 650 {
+		t.Errorf("TargetRedLifeAdd 100 against a defence of 2: red life %d, want 650", d.RedLife)
+	}
+}
