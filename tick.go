@@ -3579,6 +3579,8 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	// negative, replaces the state (char.go:13205-13212); p2stateno is ignored
 	// (char.go:11540-11600).
 	if caught && override.KeepState {
+		// CSF_gethit is set by any hit that lands, keepstate or not (char.go:11958).
+		runtimes[defenderSlot].gotHitTick = true
 		return nil
 	}
 	overrideState := -1

@@ -729,3 +729,17 @@ func TestTick_AnExplodModifiedToAMissingAnimationGoesInTheSameTick(t *testing.T)
 		t.Errorf("%d explods, want 0", n)
 	}
 }
+
+// A hit a HitOverride keepstate catches still sets CSF_gethit (char.go:11958, after the keepstate
+// branches), so the removeongethit explod of the fighter goes with it.
+func TestTick_RemoveOnGetHitGoesWithAHitAKeepStateOverrideCaught(t *testing.T) {
+	s := scenarioWithOverride(t, "SCA, AA", evaluator.HitOverride{StateNo: -1, KeepState: true}, func(a, d map[int]cns.StateDef) {
+		def := d[0]
+		def.Controllers = append(slices.Clone(def.Controllers), ctrlWith("Explod", "Time = 0", map[string]string{"anim": "0", "removetime": "-1", "removeongethit": "1"}))
+		d[0] = def
+	})
+	s.step()
+	if n := len(s.runtimes[match.SideP2].Explods); n != 0 {
+		t.Errorf("%d explods, want 0", n)
+	}
+}
