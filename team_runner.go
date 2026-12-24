@@ -354,6 +354,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		if decided := withoutTimeout(round.CheckTeamOutcome(&state), r.roundTimer <= 0); decided.Outcome != round.OutcomeNone {
 			r.latch(decided)
 			r.Last.Round = decided
+			latched = true
 		}
 	}
 	r.Frames, r.extra = r.pacer.Frames(r.timings.Slow, latched && koOutcome(r.Decided.Outcome), r.anyAsserted("nokoslow"))

@@ -178,6 +178,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 		if decided := withoutTimeout(round.CheckOutcome(&ms), r.roundTimer <= 0); decided.Outcome != round.OutcomeNone {
 			r.latch(decided)
 			r.Last.Round = decided
+			latched = true
 		}
 	}
 	r.Frames, r.extra = r.pacer.Frames(r.timings.Slow, latched && koOutcome(r.Decided.Outcome), globalAsserted(&r.Runtimes[0], "nokoslow") || globalAsserted(&r.Runtimes[1], "nokoslow"))

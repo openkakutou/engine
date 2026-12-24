@@ -622,3 +622,28 @@ func TestRoundRunner_TheWinnerTakesNoPressAfterTheKOSlowMotionWait(t *testing.T)
 		}
 	}
 }
+
+// A KO held by a dialogue gets its slow motion when the dialogue ends and the round is
+// decided (item 097).
+func TestRoundRunner_AKOHeldByADialogueStillGetsItsSlowMotion(t *testing.T) {
+	info := round.DialogueInfo{StartTime: 2, EndTime: 2, SwitchTime: 3, SkipTime: 1000, TextDelay: [2]int{1, 1}}
+	timings := round.DefaultTimings
+	timings.Dialogue = &info
+	timings.Slow = round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}
+	r := kfmRunner(t, timings)
+	cfg := TickConfig{Bounds: testBounds()}
+	fightStart(t, r, nil)
+	r.State.Fighters[1].Health, r.Runtimes[1].Context.Health = 0, 0
+	r.Runtimes[0].Context.Dialogue = []string{"<p1>ab"}
+	r.Runtimes[0].Context.DialogueForce = true
+	slowed := false
+	for tick := 0; tick < 400 && !slowed && !r.Over; tick++ {
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+		slowed = r.Frames > 1
+	}
+	if !slowed {
+		t.Error("the KO held by the dialogue never had its slow motion")
+	}
+}
