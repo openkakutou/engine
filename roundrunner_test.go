@@ -15,7 +15,13 @@ import (
 
 func kfmRunner(t *testing.T, timings round.Timings) *RoundRunner {
 	t.Helper()
-	prog := loadReferenceProgram(t, kfmCnsDef)
+	return kfmRunnerOf(t, kfmCnsDef, timings)
+}
+
+// kfmRunnerOf is kfmRunner for the character of the given .def.
+func kfmRunnerOf(t *testing.T, def string, timings round.Timings) *RoundRunner {
+	t.Helper()
+	prog := loadReferenceProgram(t, def)
 	starts := [2]match.FighterState{
 		{Side: match.SideP1, Position: match.Position{X: -70}, Facing: match.FacingRight, Health: 1000},
 		{Side: match.SideP2, Position: match.Position{X: 70}, Facing: match.FacingLeft, Health: 1000},
@@ -329,5 +335,67 @@ func TestRoundRunner_ADialogueHoldsTheFirstRoundsIntro(t *testing.T) {
 		if err := c.Step(hold, cfg); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A caller may hand Step the same map every tick, changing it between them (the
+// game does): a key pressed this tick is one that was not down the tick before,
+// whatever the caller did to its map since.
+func TestRoundRunner_TheDialogueSeesAKeyPressedOnAMapTheCallerReuses(t *testing.T) {
+	info := round.DialogueInfo{StartTime: 5, EndTime: 3, SwitchTime: 1000, SkipTime: 1000, TextDelay: [2]int{2, 2}}
+	timings := round.DefaultTimings
+	timings.Dialogue = &info
+	r := kfmRunner(t, timings)
+	r.Runtimes[0].Context.Dialogue = []string{"<p1>abc"}
+	cfg := TickConfig{Bounds: testBounds()}
+	shared := map[string]bool{}
+	step := func(x bool) {
+		t.Helper()
+		shared["x"] = x
+		if err := r.Step([2]input.TickInput{{}, {Buttons: shared}}, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for tick := 0; r.Dialogue() == nil; tick++ {
+		if tick > 900 {
+			t.Fatal("the dialogue never started")
+		}
+		step(false)
+	}
+	step(false)
+	step(true) // pressed now, on the map the runner was given at the tick before
+	if r.Dialogue() != nil {
+		t.Error("the dialogue goes on after a cancel key pressed on a reused map")
+	}
+}
+
+// The dialogue is played after the intro skip of the same tick (runIntroSkip is
+// in action, system.go:2954, and uiAction follows): a skipped intro puts the clock
+// at ctrl.time, where the dialogue starts, even when there is no round call to
+// hold the clock there (callfight.time 0), and the same tick.
+func TestRoundRunner_ADialogueStartsOnTheTickAnIntroSkipReachesCtrlTime(t *testing.T) {
+	timings := round.DefaultTimings
+	timings.CallTime = 0
+	r := kfmRunnerOf(t, kfmZssDef, timings)
+	cfg := TickConfig{Bounds: testBounds()}
+	skipTick, startTick := 0, 0
+	for tick := 1; tick <= 400 && startTick == 0; tick++ {
+		in := [2]input.TickInput{}
+		if tick == 40 {
+			in[0] = input.TickInput{Buttons: map[string]bool{"a": true}}
+		}
+		before := r.Runtimes[0].Context.StateNo
+		if err := r.Step(in, cfg); err != nil {
+			t.Fatal(err)
+		}
+		if before == 191 && r.Runtimes[0].Context.StateNo == 0 {
+			skipTick = tick
+		}
+		if r.Dialogue() != nil {
+			startTick = tick
+		}
+	}
+	if skipTick == 0 || startTick != skipTick {
+		t.Errorf("the intro was skipped on tick %d and the dialogue started on tick %d, want the same", skipTick, startTick)
 	}
 }

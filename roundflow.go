@@ -264,8 +264,9 @@ func (p FighterProgram) selfState(rt *FighterRuntime, number int) error {
 type dialogueRun struct {
 	d    *round.Dialogue
 	done bool
-	// held is the buttons each player held at the tick before: the dialogue
-	// reads a key pressed this tick, not held.
+	// held is the keys each player held at the tick before: the dialogue reads a key
+	// pressed this tick, not held. A copy of the values: a caller may reuse one map
+	// for every tick (the game does).
 	held [match.MaxPlayers]map[string]bool
 }
 
@@ -298,7 +299,14 @@ func (r *dialogueRun) hold(clock *round.Clock) { clock.HoldForDialogue(r.d.Activ
 func (r *dialogueRun) after(clock *round.Clock, timings round.Timings, roundNo int, in []input.TickInput, runtimes []*FighterRuntime, present []bool, seed *int32) {
 	defer func() {
 		for slot, tick := range in {
-			r.held[slot] = tick.Buttons
+			if r.held[slot] == nil {
+				r.held[slot] = map[string]bool{}
+			}
+			for _, keys := range [][]string{dialogueCancelKeys, {dialogueSkipKey}} {
+				for _, key := range keys {
+					r.held[slot][key] = tick.Buttons[key]
+				}
+			}
 		}
 	}()
 	if r.d.Active() {

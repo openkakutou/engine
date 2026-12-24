@@ -302,13 +302,6 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		r.Decided = res.Round
 		r.perfect = winnerPerfect(res.Round, &r.Match.State, r.Match.Runtimes[:])
 	}
-	var dialogueRuntimes []*FighterRuntime
-	var present []bool
-	for slot := range match.MaxPlayers {
-		dialogueRuntimes = append(dialogueRuntimes, &r.Match.Runtimes[slot])
-		present = append(present, r.Match.State.IsPresent(slot))
-	}
-	r.dialogue.after(r.Clock, r.timings, r.Match.State.Round, in[:], dialogueRuntimes, present, &r.Match.State.RandSeed)
 	intro, forbidden, pressed := false, false, false
 	for slot := range match.MaxPlayers {
 		if !r.Match.State.IsPresent(slot) {
@@ -319,8 +312,19 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		pressed = pressed || anyButtonOf(in[slot])
 	}
 	if r.Clock.SkipIntros(intro && !forbidden, pressed) {
-		return r.skipIntros()
+		if err := r.skipIntros(); err != nil {
+			return err
+		}
 	}
+	// The dialogue's tick comes after the round's action, the intro skip included
+	// (runIntroSkip in action, system.go:2954; uiAction after it).
+	var dialogueRuntimes []*FighterRuntime
+	var present []bool
+	for slot := range match.MaxPlayers {
+		dialogueRuntimes = append(dialogueRuntimes, &r.Match.Runtimes[slot])
+		present = append(present, r.Match.State.IsPresent(slot))
+	}
+	r.dialogue.after(r.Clock, r.timings, r.Match.State.Round, in[:], dialogueRuntimes, present, &r.Match.State.RandSeed)
 	return nil
 }
 

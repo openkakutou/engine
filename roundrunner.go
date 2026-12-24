@@ -138,12 +138,16 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 		teams := teamStateOf(r.State)
 		r.perfect = winnerPerfect(res.Round, &teams, r.Runtimes[:])
 	}
-	r.dialogue.after(r.Clock, r.timings, r.State.Round, in[:], []*FighterRuntime{&r.Runtimes[0], &r.Runtimes[1]}, []bool{true, true}, &r.State.RandSeed)
 	intro := IntroAsserted(&r.Runtimes[0]) || IntroAsserted(&r.Runtimes[1])
 	skippable := intro && !IntroSkipForbidden(&r.Runtimes[0]) && !IntroSkipForbidden(&r.Runtimes[1])
 	if r.Clock.SkipIntros(skippable, anyButton(in)) {
-		return SkipIntros(r.Programs, &r.State, &r.Runtimes, r.starts)
+		if err := SkipIntros(r.Programs, &r.State, &r.Runtimes, r.starts); err != nil {
+			return err
+		}
 	}
+	// The dialogue's tick comes after the round's action, the intro skip included
+	// (runIntroSkip in action, system.go:2954; uiAction after it).
+	r.dialogue.after(r.Clock, r.timings, r.State.Round, in[:], []*FighterRuntime{&r.Runtimes[0], &r.Runtimes[1]}, []bool{true, true}, &r.State.RandSeed)
 	return nil
 }
 
