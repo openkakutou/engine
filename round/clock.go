@@ -345,8 +345,8 @@ func (c *Clock) fadeAndSkip() {
 	if c.t.FadeOut <= 0 {
 		return
 	}
-	// The poses count as begun when their counter is below 0: two steps after the one that sent them.
-	if !c.skipped && c.posed && c.poseAge >= 2 && c.anyButton && !c.noSkip {
+	// The skip test reads the poses' counter at the start of the step: below 0 from the second step after the one that sent them (system.go:3411).
+	if !c.skipped && c.posed && c.poseAge >= 1 && c.anyButton && !c.noSkip {
 		c.intro = min(c.intro, c.fadeStart())
 		c.skipped = true
 	}
