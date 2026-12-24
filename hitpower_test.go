@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/openkakutou/character/cns"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/combat"
@@ -149,6 +150,28 @@ func TestCancelRequestedMoveTime_AFighterInAHitStateIsHeldByItsOwnPause(t *testi
 		cancelRequestedMoveTime(state, &rt)
 		if rt.Context.Pause.MoveTime != c.want {
 			t.Errorf("%s: move time %d, want %d", c.name, rt.Context.Pause.MoveTime, c.want)
+		}
+	}
+}
+
+// Through Tick: a fighter in a hit state that asks for a Pause with a move time is held by it from the
+// next tick, one in an attack keeps its move time (Char.update, char.go:9394, 12945-12948).
+func TestTick_APauseAskedFromAHitStateHoldsItsOwnFighter(t *testing.T) {
+	for _, c := range []struct {
+		moveType byte
+		want     int
+	}{{'H', 0}, {'A', 1}} {
+		prog := FighterProgram{States: map[int]cns.StateDef{0: {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveType(string(rune(c.moveType))), Ctrl: true, Controllers: []cns.Controller{
+			ctrlWith("Pause", "Time = 0", map[string]string{"time": "1", "movetime": "1"}),
+		}}}}
+		state, progs, rts := projMatch(t, prog, 900)
+		rts[0].Context.MoveType = c.moveType
+		res, _ := runProj(t, state, progs, rts, 1)
+		if got := res.Fighters[match.SideP1].PauseMoveTime; got != c.want {
+			t.Errorf("move type %c: PauseMoveTime %d, want %d", c.moveType, got, c.want)
+		}
+		if res.State.PauseTime != 1 {
+			t.Errorf("move type %c: PauseTime %d, want 1", c.moveType, res.State.PauseTime)
 		}
 	}
 }
