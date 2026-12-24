@@ -2332,7 +2332,8 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	ctx.P2 = opponent
 	// A target that left its hit states is dropped before the fighter acts
 	// (Ikemen GO char.go:12490, 10387-10404).
-	if runtime.targetMove != 'H' {
+	// A ReversalDef (spent or not) keeps its targets (dropTargets, char.go:10387-10388).
+	if runtime.targetMove != 'H' && ctx.ReversalAttr == 0 {
 		ctx.HasTarget = false
 	}
 	ctx.Round = round
@@ -2999,7 +3000,7 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	}
 	if !persist {
 		ctx.HitDefAttr = 0
-		ctx.ReversalAttr, ctx.Reversal = 0, nil
+		ctx.ReversalAttr, ctx.Reversal, ctx.ReversalSpent = 0, nil, false
 		ctx.HitDefGuardDist = defaultGuardDist(ctx)
 	}
 

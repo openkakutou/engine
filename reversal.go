@@ -21,7 +21,7 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	rt := &runtimes[reverser]
 	att := &runtimes[attacker]
 	rev := &rt.Context
-	if rev.ReversalAttr == 0 || !hitDefReady(att) || att.HitDefHits&(1<<reverser) != 0 || !evaluator.ReversalMatches(rev.ReversalAttr, att.Context.HitDefAttr) {
+	if rev.ReversalAttr == 0 || rev.ReversalSpent || !hitDefReady(att) || att.HitDefHits&(1<<reverser) != 0 || !evaluator.ReversalMatches(rev.ReversalAttr, att.Context.HitDefAttr) {
 		return nil
 	}
 	if !hitdetect.BoxesOverlapIn(rev.Position, rev.Facing, frames[reverser].Clsn1, spaceOf(rev), att.Context.Position, att.Context.Facing, frames[attacker].Clsn1, spaceOf(&att.Context)) {
@@ -29,7 +29,7 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	}
 	hitDef := resolveHitDef(cns.Controller{Type: "ReversalDef", Parameters: rev.Reversal}, rev)
 	params := combat.ParseHitDefAt(hitDef.Parameters, originLs(rev))
-	rev.ReversalAttr, rev.Reversal = 0, nil
+	rev.ReversalSpent = true
 	// The reverser gets the HitDef's getpower on its hit (char.go:14275); the
 	// reversed attacker gets nothing (no hitgivepower is read there).
 	params.Attr, _ = evaluator.ParseAttr(hitDef.Parameters["attr"], true)
