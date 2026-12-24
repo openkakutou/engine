@@ -328,6 +328,17 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	return nil
 }
 
+// DialogueHidesBars reports the lifebars hidden by a Dialogue controller's hidebars.
+func (r *TeamRunner) DialogueHidesBars() bool {
+	var runtimes []*FighterRuntime
+	var present []bool
+	for slot := range match.MaxPlayers {
+		runtimes = append(runtimes, &r.Match.Runtimes[slot])
+		present = append(present, r.Match.State.IsPresent(slot))
+	}
+	return r.dialogue.hidesBars(r.timings, runtimes, present)
+}
+
 // Dialogue is the character dialogue playing, nil when none.
 func (r *TeamRunner) Dialogue() *round.Dialogue { return r.dialogue.d }
 

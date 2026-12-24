@@ -18,7 +18,7 @@ func ticksOf(d *Dialogue) int {
 // to the next (none), 9 sets the end count, 10 and 11 count it down.
 func TestDialogue_ALineLastsItsTypingThenSwitchTimeThenEndTime(t *testing.T) {
 	info := DialogueInfo{StartTime: 3, EndTime: 2, SwitchTime: 4, SkipTime: 1000, TextDelay: [2]int{2, 2}}
-	if got := ticksOf(NewDialogue(info, []string{"<p1>ab"}, false, nil)); got != 11 {
+	if got := ticksOf(NewDialogue(info, []string{"<p1>ab"}, nil)); got != 11 {
 		t.Errorf("active for %d ticks, want 11", got)
 	}
 }
@@ -29,7 +29,7 @@ func TestDialogue_ALineLastsItsTypingThenSwitchTimeThenEndTime(t *testing.T) {
 // at 7, and 8 finishes (end 1).
 func TestDialogue_AWaitTagHoldsTheTyping(t *testing.T) {
 	info := DialogueInfo{StartTime: 1, EndTime: 1, SwitchTime: 2, SkipTime: 1000, TextDelay: [2]int{2, 1}}
-	if got := ticksOf(NewDialogue(info, []string{"<p2>a<wait=3>b"}, false, nil)); got != 8 {
+	if got := ticksOf(NewDialogue(info, []string{"<p2>a<wait=3>b"}, nil)); got != 8 {
 		t.Errorf("active for %d ticks, want 8", got)
 	}
 }
@@ -38,7 +38,7 @@ func TestDialogue_AWaitTagHoldsTheTyping(t *testing.T) {
 // whole and then goes on to the next one.
 func TestDialogue_CancelEndsItAndSkipTypesTheLineAndThenSwitches(t *testing.T) {
 	info := DialogueInfo{StartTime: 1, EndTime: 1, SwitchTime: 1000, SkipTime: 2, TextDelay: [2]int{50, 50}}
-	d := NewDialogue(info, []string{"<p1>a long line of text", "<p2>b"}, false, nil)
+	d := NewDialogue(info, []string{"<p1>a long line of text", "<p2>b"}, nil)
 	d.Step(false, true) // before skip time: no effect, types the first character
 	if d.lines[0].typed != 1 {
 		t.Fatalf("typed %d at tick 1, want 1", d.lines[0].typed)

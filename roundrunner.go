@@ -152,8 +152,14 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 }
 
 // Dialogue is the character dialogue playing, nil when none: the game draws its
-// portraits and text, and hides the lifebars when HideBars.
+// portraits and text.
 func (r *RoundRunner) Dialogue() *round.Dialogue { return r.dialogue.d }
+
+// DialogueHidesBars reports the lifebars hidden by a Dialogue controller's hidebars,
+// from the tick the controller ran until the dialogue is over.
+func (r *RoundRunner) DialogueHidesBars() bool {
+	return r.dialogue.hidesBars(r.timings, []*FighterRuntime{&r.Runtimes[0], &r.Runtimes[1]}, []bool{true, true})
+}
 
 // InFightAfterStep reports whether the coming Step leaves the clock in the
 // fight (RoundState 2), the state its inputs and an AI's choices are judged on:
@@ -199,6 +205,7 @@ func roundProgressOf(clock *round.Clock, decided round.RoundResult, perfect bool
 	// reached 0 in the tick that decided the round (whatever the outcome it was
 	// given): Ikemen GO decides in the step the timer reaches 0 (system.go:3377-3391).
 	progress.CountsTime = clock.LeftFight() && !timerRanOut
+	progress.DialogueHeld = clock.DialogueHeld()
 	if endsMatch != nil {
 		progress.MatchOver = decided.Outcome != round.OutcomeNone && endsMatch(decided)
 	}

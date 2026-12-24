@@ -184,7 +184,10 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 			c.intro = c.t.CtrlTime + 1
 		}
 		return EventNone
-	case c.intro > 0 && c.dialogue:
+	case c.dialogue:
+		// A dialogue holds everything stepRoundState does, the fight and the end of the
+		// round included, once the intro has reached ctrl.time (a forced one plays
+		// there too, fightscreen.go:3615).
 		return EventNone
 	case c.intro > 0 && c.call > 0:
 		c.call--
@@ -233,6 +236,9 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 // round's act returns false while motif.di.active, fightscreen.go:3615, so
 // stepRoundState does nothing, system.go:3333-3336).
 func (c *Clock) HoldForDialogue(on bool) { c.dialogue = on }
+
+// DialogueHeld reports a dialogue holding the round.
+func (c *Clock) DialogueHeld() bool { return c.dialogue }
 
 // AtCtrlTime reports the intro just at ctrl.time, where a round 1 dialogue starts
 // (motif.go:3333-3340).

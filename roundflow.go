@@ -319,12 +319,23 @@ func (r *dialogueRun) after(clock *round.Clock, timings round.Timings, roundNo i
 		}
 		return
 	}
-	if r.done || roundNo != 1 || !clock.AtCtrlTime() {
+	// A forcing player starts it whenever it is, with its own lines and no draw
+	// (dialogueForce, motif.go:3271-3276, 3337-3339, 4357-4372); otherwise round 1's
+	// intro at ctrl.time starts it, with the lines of a player drawn among those who
+	// have some.
+	var forcing *FighterRuntime
+	for i, rt := range runtimes {
+		if present[i] && rt.Context.DialogueForce {
+			forcing = rt
+			break
+		}
+	}
+	if r.done || (forcing == nil && (roundNo != 1 || !clock.AtCtrlTime())) {
 		return
 	}
 	var valid []*FighterRuntime
 	for i, rt := range runtimes {
-		if present[i] && len(rt.Context.Dialogue) > 0 {
+		if present[i] && len(rt.Context.Dialogue) > 0 && (forcing == nil || rt == forcing) {
 			valid = append(valid, rt)
 		}
 	}
@@ -336,8 +347,27 @@ func (r *dialogueRun) after(clock *round.Clock, timings round.Timings, roundNo i
 	if info.Disabled {
 		return
 	}
-	draw := evaluator.Context{RandSeed: *seed}
-	chosen := valid[evaluator.RandomRange(&draw, 0, int32(len(valid)-1))]
-	*seed = draw.RandSeed
-	r.d = round.NewDialogue(info, chosen.Context.Dialogue, chosen.Context.DialogueHideBars, nil)
+	chosen := valid[0]
+	if forcing == nil {
+		draw := evaluator.Context{RandSeed: *seed}
+		chosen = valid[evaluator.RandomRange(&draw, 0, int32(len(valid)-1))]
+		*seed = draw.RandSeed
+	}
+	r.d = round.NewDialogue(info, chosen.Context.Dialogue, nil)
+}
+
+// hidesBars reports the lifebars hidden by a Dialogue controller's hidebars: one flag
+// for the match, set by whichever player's controller wrote it and kept until the
+// dialogue is cleared, and only when the motif's dialogue is enabled
+// (sys.dialogueHideBars, bytecode.go:12814, motif.go:4432).
+func (r *dialogueRun) hidesBars(timings round.Timings, runtimes []*FighterRuntime, present []bool) bool {
+	if timings.DialogueOrDefault().Disabled {
+		return false
+	}
+	for i, rt := range runtimes {
+		if present[i] && rt.Context.DialogueHideBars {
+			return true
+		}
+	}
+	return false
 }

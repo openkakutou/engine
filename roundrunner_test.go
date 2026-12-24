@@ -305,7 +305,7 @@ func TestRoundRunner_ADialogueHoldsTheFirstRoundsIntro(t *testing.T) {
 	// from the last, one for the end count to be set and 3 to count down:
 	// round.Dialogue's own length, counted by hand in its test.
 	want := 0
-	for d := round.NewDialogue(info, []string{"<p1>abc"}, false, nil); d.Active(); want++ {
+	for d := round.NewDialogue(info, []string{"<p1>abc"}, nil); d.Active(); want++ {
 		d.Step(false, false)
 	}
 	if held-base != want {
@@ -397,5 +397,100 @@ func TestRoundRunner_ADialogueStartsOnTheTickAnIntroSkipReachesCtrlTime(t *testi
 	}
 	if skipTick == 0 || startTick != skipTick {
 		t.Errorf("the intro was skipped on tick %d and the dialogue started on tick %d, want the same", skipTick, startTick)
+	}
+}
+
+// A forcing player's Dialogue (force = 1) plays its own lines, whichever round and
+// moment, with no draw among the players who have lines (dialogueForce,
+// motif.go:3271-3276, 3337-3339, 4357-4372), and holds the round clock, the timer
+// included, while it plays (fightscreen.go:3615, system.go:3333-3336).
+func TestRoundRunner_AForcedDialoguePlaysTheForcersLinesInTheFightAndHoldsTheTimer(t *testing.T) {
+	info := round.DialogueInfo{StartTime: 2, EndTime: 2, SwitchTime: 3, SkipTime: 1000, TextDelay: [2]int{1, 1}}
+	timings := round.DefaultTimings
+	timings.Dialogue = &info
+	r := kfmRunner(t, timings)
+	cfg := TickConfig{Bounds: testBounds()}
+	fightStart(t, r, nil)
+	for i := 0; i < 3; i++ {
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// P2 has a long line, P1 forces a short one.
+	r.Runtimes[1].Context.Dialogue = []string{"<p2>a line that is much longer than the forcing one"}
+	r.Runtimes[0].Context.Dialogue = []string{"<p1>ab"}
+	r.Runtimes[0].Context.DialogueForce = true
+	seed := r.State.RandSeed
+	want := 0
+	for d := round.NewDialogue(info, []string{"<p1>ab"}, nil); d.Active(); want++ {
+		d.Step(false, false)
+	}
+	if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if r.Dialogue() == nil {
+		t.Fatal("the forced dialogue did not start in the fight")
+	}
+	timer := r.State.RoundTimer
+	active := 0
+	for r.Dialogue() != nil {
+		active++
+		if active > 500 {
+			t.Fatal("the dialogue never ends")
+		}
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+		if r.Dialogue() != nil && r.State.RoundTimer != timer {
+			t.Fatalf("the round timer went from %d to %d while the dialogue held the round", timer, r.State.RoundTimer)
+		}
+	}
+	if active != want {
+		t.Errorf("the forcer's line played %d ticks after it started, want %d (its own, not the long line of the other)", active, want)
+	}
+	if r.State.RandSeed != seed {
+		t.Errorf("the seed moved from %d to %d: a forced dialogue draws no player", seed, r.State.RandSeed)
+	}
+}
+
+// hidebars is one flag for the match, set by any player's controller, and the
+// lifebars stay hidden until the dialogue has been cleared (bytecode.go:12814,
+// motif.go:4432); a motif whose dialogue is disabled hides nothing.
+func TestRoundRunner_HidebarsFromAnyPlayersDialogueHidesTheBarsUntilItIsOver(t *testing.T) {
+	info := round.DialogueInfo{StartTime: 2, EndTime: 2, SwitchTime: 3, SkipTime: 1000, TextDelay: [2]int{1, 1}}
+	timings := round.DefaultTimings
+	timings.Dialogue = &info
+	r := kfmRunner(t, timings)
+	r.Runtimes[0].Context.Dialogue = []string{"<p1>ab"}
+	r.Runtimes[1].Context.DialogueHideBars = true // the other player's controller wrote it
+	if !r.DialogueHidesBars() {
+		t.Error("the bars are shown with a hidebars written by the other player")
+	}
+	cfg := TickConfig{Bounds: testBounds()}
+	for tick := 0; r.Dialogue() == nil; tick++ {
+		if tick > 900 {
+			t.Fatal("the dialogue never started")
+		}
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for r.Dialogue() != nil {
+		if !r.DialogueHidesBars() {
+			t.Fatal("the bars show while the dialogue plays")
+		}
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r.DialogueHidesBars() {
+		t.Error("the bars are still hidden after the dialogue was cleared")
+	}
+	off := round.DefaultTimings
+	off.Dialogue = &round.DialogueInfo{Disabled: true}
+	q := kfmRunner(t, off)
+	q.Runtimes[1].Context.DialogueHideBars = true
+	if q.DialogueHidesBars() {
+		t.Error("a disabled dialogue hides the bars")
 	}
 }

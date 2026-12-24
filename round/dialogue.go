@@ -54,8 +54,6 @@ type Dialogue struct {
 	wait      int
 	switchCnt int
 	endCnt    int
-	// HideBars is the controller's hidebars, which hides the lifebars while it plays.
-	HideBars bool
 }
 
 var (
@@ -68,8 +66,8 @@ var (
 // included). resolveName gives the name a <name=...> or <displayname=...> tag stands
 // for (its redirection, like "self" or "enemy"); "" when there is none, as Ikemen
 // GO takes an unresolved one (preprocessNames, motif.go:4331-4354).
-func NewDialogue(info DialogueInfo, lines []string, hideBars bool, resolveName func(kind, redirection string) string) *Dialogue {
-	d := &Dialogue{info: info, active: true, HideBars: hideBars}
+func NewDialogue(info DialogueInfo, lines []string, resolveName func(kind, redirection string) string) *Dialogue {
+	d := &Dialogue{info: info, active: true}
 	for _, line := range lines {
 		if resolveName != nil {
 			line = nameTagPattern.ReplaceAllStringFunc(line, func(tag string) string {

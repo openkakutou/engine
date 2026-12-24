@@ -671,6 +671,10 @@ type RoundProgress struct {
 	// a KO: it still counts on the round timer (system.go:3377), though it
 	// decides nothing more.
 	CountsTime bool
+	// DialogueHeld is set while a character dialogue holds the round: nothing of the
+	// round clock moves, so neither the timer nor the decision (stepRoundState does
+	// not run, system.go:3333-3336).
+	DialogueHeld bool
 }
 
 // Tick advances a full simulation tick for both fighters -- the one
@@ -1257,8 +1261,9 @@ func tickSlots(
 	}
 
 	// Only the fight (RoundState 2) counts the time and decides the round.
-	result.Fighting = cfg.Round == nil || cfg.Round.State == 2
-	counts := result.Fighting || cfg.Round.CountsTime
+	held := cfg.Round != nil && cfg.Round.DialogueHeld
+	result.Fighting = (cfg.Round == nil || cfg.Round.State == 2) && !held
+	counts := result.Fighting || (cfg.Round != nil && cfg.Round.CountsTime && !held)
 	result.FightTime = counts && !paused
 	result.Untimed = state.RoundTimer <= 0 || !counts || paused
 	if !result.Untimed {
