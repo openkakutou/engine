@@ -53,9 +53,11 @@ func StepPushed(f match.FighterState, bounds *stage.StageBoundaries, gravity, sc
 	}
 
 	out := f
-	out.Position.X += out.Velocity.X
-	out.Position.X += push
-	out.Position.Y += out.Velocity.Y
+	// Ikemen GO's positions are float32: each addition rounds (char.go posUpdate,
+	// 10086-10112), which the camera's quarter-pixel rounding of x reads at a tie.
+	out.Position.X = match.Float32(out.Position.X + match.Float32(out.Velocity.X))
+	out.Position.X = match.Float32(out.Position.X + push)
+	out.Position.Y = match.Float32(out.Position.Y + match.Float32(out.Velocity.Y))
 	out.Position.X = clamp(out.Position.X, match.FromCommon(float64(bounds.Left), scl), match.FromCommon(float64(bounds.Right), scl))
 	out.Velocity.Y = match.Float32(out.Velocity.Y - gravity)
 

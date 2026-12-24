@@ -35,3 +35,9 @@ func Rescale(v, from, to float64) float64 {
 func Float32(x float64) float64 {
 	return float64(float32(x))
 }
+
+// Float32 is the position with each coordinate rounded to a float32: Ikemen GO's
+// positions are float32, and each store rounds.
+func (p Position) Float32() Position {
+	return Position{X: Float32(p.X), Y: Float32(p.Y)}
+}

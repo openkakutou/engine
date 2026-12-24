@@ -65,10 +65,10 @@ func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.
 	old1, old2 := p1.Position.X, p2.Position.X
 	move1, move2 := overlapX*f1, overlapX*f2
 	if p1.PushPriority >= p2.PushPriority {
-		p2.Position.X -= dir * match.FromCommon(move2, scl2)
+		p2.Position.X = match.Float32(p2.Position.X - dir*match.FromCommon(move2, scl2))
 	}
 	if p1.PushPriority <= p2.PushPriority {
-		p1.Position.X += dir * match.FromCommon(move1, scl1)
+		p1.Position.X = match.Float32(p1.Position.X + dir*match.FromCommon(move1, scl1))
 	}
 	left1, right1 := pushLimits(p1, bounds, screen)
 	left2, right2 := pushLimits(p2, bounds, screen)
@@ -246,7 +246,7 @@ func axisOverlap(min1, max1, min2, max2 float64) float64 {
 }
 
 func clampX(x, left, right float64) float64 {
-	return math.Max(left, math.Min(right, x))
+	return match.Float32(math.Max(left, math.Min(right, x)))
 }
 
 // runPriority is the priority Ikemen GO gives a player when it orders the

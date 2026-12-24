@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- A fighter's position adds its velocity in float32, as Ikemen GO does: the camera's quarter-pixel rounding of x no longer differs by 0.25 for a tick at a tie (Baiken at frame 640, the film of Kira). Every samematch digest changes.
+- A Helper controller makes its helper at once: the helper counts for NumHelper from then on and its header draws Random before the controllers that follow. A helper in an attack move type acts with the attacking players, before the idle ones. A `StateTypeSet` with `value` and no `statetype` sets the state type. A hit's `p1facing` and `p2facing` turn the fighter at the end of its next action, not at the hit. A helper's header `poweradd` and its power controllers give the player the power. Players and helpers act in one run order (attacking chars, idle players, idle helpers). `ProjHitTime`, `ProjGuardedTime` and `ProjContactTime` with an id of 0 or less read the last contact of any projectile; a projectile's hit makes its target a target of its owner. A ReversalDef's facings are asked for the next action. `MatchState.HelpersMade` and `TeamState.HelpersMade` count the helpers made, which orders them; the power a helper changes joins the team's pool at once; a char that acts after a helper reads it as it now stands; `ProjHitTime` and its siblings read the player's last contact only.
+
 ## [2.102.1] - 2026-12-24
 
 ### Fixed

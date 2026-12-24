@@ -183,8 +183,8 @@ func updateProjectiles(rt *FighterRuntime, prog FighterProgram, screen [2]float6
 				continue
 			}
 		}
-		p.Position.X += p.Velocity[0] * facingSign(p.Facing)
-		p.Position.Y -= p.Velocity[1]
+		p.Position.X = match.Float32(p.Position.X + p.Velocity[0]*facingSign(p.Facing))
+		p.Position.Y = match.Float32(p.Position.Y - p.Velocity[1])
 		for i := range p.Velocity {
 			p.Velocity[i] = (p.Velocity[i] + p.Accel[i]) * p.VelMul[i]
 		}

@@ -439,6 +439,8 @@ type FighterRuntime struct {
 	// Helpers are the player's helpers; NextHelper numbers them.
 	Helpers    []Helper
 	NextHelper int
+	// maker makes the helpers of the player's turns and its helpers' (one for its life).
+	maker *helperMaker
 	// Explods are the player's and its helpers' live explods.
 	Explods []Explod
 	// PauseMoveTime and SuperMoveTime are the ticks the fighter still moves
@@ -500,7 +502,7 @@ func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) 
 		return FighterRuntime{}, fmt.Errorf("engine: NewFighterRuntime: %w", err)
 	}
 	ctx.Ctrl = true
-	return FighterRuntime{Context: ctx}, nil
+	return FighterRuntime{Context: ctx, maker: &helperMaker{}}, nil
 }
 
 // NewRuntime is NewFighterRuntime for a fighter whose first state may be
@@ -539,7 +541,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
 	}
-	return FighterRuntime{Context: ctx}, nil
+	return FighterRuntime{Context: ctx, maker: &helperMaker{}}, nil
 }
 
 // animationTable is the animations by number the evaluator reads
@@ -898,11 +900,16 @@ func tickSlots(
 	var acted [match.MaxPlayers]bool
 	var heldTarget [match.MaxPlayers]*bindHold
 	var heldBy [match.MaxPlayers]int
-	for _, i := range runOrder {
+	var helpers [match.MaxPlayers]helperTick
+	// A copy-on-write of what the helpers change: the runtimes handed in stay as they were.
+	for _, i := range live {
+		runtimes[i].Helpers = slices.Clone(runtimes[i].Helpers)
+	}
+	playerTurn := func(i int) error {
 		p2[i] = p2Slot(&state, runtimes, i)
 		runtimes[i].Context.P2Slot = p2[i]
 		if p2[i] < 0 {
-			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: no enemy on the field", match.SideOfSlot(i))
+			return fmt.Errorf("engine: Tick: side %v: no enemy on the field", match.SideOfSlot(i))
 		}
 		pullPower(&state, &runtimes[i], &given[i], i)
 		seen := snapshotOf(state.Fighters[p2[i]], &runtimes[p2[i]].Context)
@@ -915,9 +922,13 @@ func tickSlots(
 		runtimes[i].targetMove = runtimes[target].Context.MoveType
 		prepareCornerPush(&runtimes[i].Context, runtimes, live, i, 0, state.SuperTime > 0, screen)
 		lifeBefore := state.Fighters[i].Health
+		if runtimes[i].maker == nil {
+			runtimes[i].maker = &helperMaker{}
+		}
+		runtimes[i].maker.forTurn(&runtimes[i], i, programs[i], 0, state.HelpersMade, &runtimes[i].Context)
 		out, err := tickOrFreeze(&state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, inputs[i], cfg.Tick, cfg.Bounds, screen, cfg.Camera, state.Round, state.RandSeed)
 		if err != nil {
-			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
+			return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 		}
 		// Every fighter draws Random from one sequence, P1 first, as Ikemen
 		// GO's single seed is advanced in player order; the seed rides in
@@ -926,6 +937,7 @@ func tickSlots(
 		outs[i] = out
 		acted[i] = true
 		runtimes[i] = out.Runtime
+		runtimes[i].Context.SpawnHelper, runtimes[i].Context.HelperMaker = nil, nil
 		holdLifeOfTheAlive(&runtimes[i].Context, lifeBefore)
 		state.Fighters[i] = runtimes[i].Context.FighterState
 		settlePower(&state, runtimes, &given, live)
@@ -939,7 +951,7 @@ func tickSlots(
 			runtimes[target].animStep = false
 		}
 		if err != nil {
-			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
+			return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 		}
 		state.Fighters[target] = runtimes[target].Context.FighterState
 		settlePower(&state, runtimes, &given, live)
@@ -973,34 +985,56 @@ func tickSlots(
 			state.Fighters[heldBy[i]] = runtimes[heldBy[i]].Context.FighterState
 		}
 		refreshSnapshot(&state, runtimes, i)
+		return nil
 	}
-	// Helpers and explods see their player's P2 after every target op, all
-	// sides at the same instant.
+	// Players and helpers act in one run order, as Ikemen GO's charList does
+	// (updateRunOrder, char.go:14012-14063, 14076-14090): the runfirst ones, the
+	// attacking players and helpers, the idle players, the other players, the idle
+	// helpers, the other helpers, the runlast ones, each group by creation; a
+	// helper made in the tick acts after all of them, in the order it was made.
+	// The runtimes handed in stay as they were: the projectiles and explods change
+	// in fresh slices (nil stays nil, so a tick without any allocates nothing).
+	for _, i := range live {
+		runtimes[i].Projectiles = slices.Clone(runtimes[i].Projectiles)
+		runtimes[i].Explods = slices.Clone(runtimes[i].Explods)
+		// A fresh list: the snapshot slice of the tick before belongs to it.
+		runtimes[i].Context.Helpers = helperSnapshots(nil, runtimes[i].Helpers)
+	}
+	var actorsBuf [24]actor
+	actors := runOrderOf(actorsBuf[:0], runtimes, live, &runPriorities)
+	for n := 0; n < len(actors); n++ {
+		a := actors[n]
+		rt := &runtimes[a.slot]
+		if a.serial == 0 {
+			if err := playerTurn(a.slot); err != nil {
+				return slotsTick{}, err
+			}
+		} else {
+			// A helper reads the power of its player's team as it stands.
+			pullPower(&state, rt, &given[a.slot], a.slot)
+			if err := tickHelper(&state, runtimes, live, a.slot, a.serial, programs[a.slot], inputs[a.slot], cfg, screen, state.Round, &state.RandSeed, &helpers[a.slot]); err != nil {
+				return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(a.slot), err)
+			}
+			// What the helper did to its player's power joins the pool before anyone
+			// pulls it again.
+			settlePower(&state, runtimes, &given, live)
+		}
+		// What the turn made joins the player's helpers, and acts after the others.
+		state.HelpersMade = max(state.HelpersMade, rt.maker.born)
+		before := len(rt.Helpers)
+		helpers[a.slot].warnings = append(helpers[a.slot].warnings, rt.maker.take(rt)...)
+		for _, h := range rt.Helpers[before:] {
+			actors = append(actors, actor{slot: a.slot, serial: h.Serial})
+		}
+	}
+	for _, i := range live {
+		finishHelpers(&runtimes[i])
+	}
+	// Explods see their player's P2 after every target op, all sides at the same
+	// instant.
 	var seen [match.MaxPlayers]evaluator.Opponent
 	for _, i := range live {
 		seen[i] = snapshotOf(state.Fighters[i], &runtimes[i].Context)
-	}
-	// The runtimes handed in stay as they were: the helpers and projectiles
-	// change in fresh slices (nil stays nil, so a tick without any allocates
-	// nothing).
-	for _, i := range live {
-		runtimes[i].Helpers = slices.Clone(runtimes[i].Helpers)
-		runtimes[i].Projectiles = slices.Clone(runtimes[i].Projectiles)
-		runtimes[i].Explods = slices.Clone(runtimes[i].Explods)
-	}
-	// Helpers act after all the players, P1's first (charList creation order).
-	var helpers [match.MaxPlayers]helperTick
-	for _, i := range live {
-		var err error
-		helpers[i], err = tickHelpers(&state, runtimes, live, i, p2[i], programs[i], seen[p2[i]], inputs[i], cfg, screen, state.Round, &state.RandSeed)
-		if err != nil {
-			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
-		}
-		// What its helpers threw counts at once (spawnProjectile,
-		// char.go:7848) for the helpers of the players that act after.
-		seen[i].NumProjectiles = runtimes[i].Context.NumProjectiles
-		seen[i].ProjectileIDs = runtimes[i].Context.ProjectileIDs
-		seen[i].ProjectileTotal = runtimes[i].Context.ProjectileTotal
 	}
 	// Once every player and helper has acted, each fighter's update runs, in
 	// run order, before hit detection (charUpdate, system.go:2935; update,
@@ -2166,7 +2200,7 @@ func screenBound(ctx *evaluator.Context, screen [2]float64) {
 	}
 	before := ctx.Position.X
 	scl := ctx.Scl()
-	ctx.Position.X = min(max(ctx.Position.X, match.FromCommon(screen[0], scl)), match.FromCommon(screen[1], scl))
+	ctx.Position.X = match.Float32(min(max(ctx.Position.X, match.FromCommon(screen[0], scl)), match.FromCommon(screen[1], scl)))
 	if ctx.Position.X != before {
 		ctx.HeldPos.X = ctx.Position.X // setPosX with all (char.go:10347)
 		ctx.InterPos.X = ctx.Position.X
@@ -2442,12 +2476,20 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	if err != nil {
 		return fighterTickOutput{}, fmt.Errorf("physics: %w", err)
 	}
+	// The facing a hit asked for is taken after the movement (char.go:12591-12592).
+	if newCtx.PendingFacing != 0 {
+		moved.Facing = match.FacingRight
+		if newCtx.PendingFacing < 0 {
+			moved.Facing = match.FacingLeft
+		}
+		newCtx.PendingFacing = 0
+	}
 	if newCtx.PosFreeze {
 		// CSF_posfreeze keeps the position, the corner push still moving it;
 		// the velocity still changes (char.go:10102-10105, then the physics
 		// types).
 		moved.Position = newCtx.Position
-		moved.Position.X += newCtx.CornerDist
+		moved.Position.X = match.Float32(moved.Position.X + newCtx.CornerDist)
 	}
 	if newCtx.GetHit.BindTime > 0 {
 		// A fighter bound by its opponent's TargetBind is not moved by its
@@ -3222,6 +3264,13 @@ func (s striker) knockbackFacing() match.Facing {
 	if s.projectile != nil {
 		return s.projectile.Facing
 	}
+	// A turn the fighter asked for in this tick counts (c.p1facing, char.go:12171).
+	switch s.rt.Context.PendingFacing {
+	case 1:
+		return match.FacingRight
+	case -1:
+		return match.FacingLeft
+	}
 	return s.rt.Context.Facing
 }
 
@@ -3264,6 +3313,15 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	// The HitOverride a hit meets, caught (a slot, or one an earlier hit of the
 	// tick met) or not, guarded or not.
 	override, caught := catchOverride(ctx, params, attackerCtx, by.projectile != nil)
+	// The one hit becomes a target of the owner, a projectile's hit as well
+	// (c.addTarget(getter.id), char.go:12159), unless a HitOverride caught it.
+	if by.projectile != nil && !caught {
+		attackerCtx.HasTarget = true
+		by.rt.targetSlot = defenderSlot
+	}
+	// Every hit that sets the get-hit variables forgets the turn an earlier one
+	// asked, a guard and a caught hit too (getter.p1facing = 0, char.go:12168).
+	ctx.PendingFacing = 0
 	// The hit adds its numhits to the defender's received hits and to the
 	// side's combo count (addComboHits, char.go:12080-12085), unless a
 	// HitOverride caught it or its type is none for the defender's stance.
@@ -3329,19 +3387,28 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	}
 
 	facingWhenHit := ctx.Facing
-	// p1facing and p2facing turn the fighters (char.go:12194-12209): 1
-	// faces the defender to the attacker, -1 turns.
-	switch params.P2Facing {
-	case 1:
-		ctx.Facing = by.knockbackFacing().Opposite()
-	case -1:
-		ctx.Facing = by.knockbackFacing()
-	}
-	if params.P1Facing < 0 && by.projectile == nil {
-		attackerCtx.Facing = attackerCtx.Facing.Opposite()
-	}
-	if params.P1StateNo >= 0 {
-		pendStateChange(programs[by.slot], attackerCtx, params.P1StateNo)
+	// p1facing and p2facing turn the fighters at the end of their next action
+	// (setFacing(p1facing) after posUpdate, char.go:12591-12592), from the
+	// attacker's facing as its own p1facing -1 flips it (byf, char.go:11644-11656,
+	// 12194-12209); a hit a HitOverride caught turns nobody and gives no p1stateno
+	// (char.go:12187-12190).
+	if !caught {
+		byf := attackerCtx.Facing
+		if by.projectile != nil {
+			byf = by.projectile.Facing
+		} else if params.P1Facing < 0 {
+			byf = byf.Opposite()
+			attackerCtx.PendingFacing = pendingFacing(attackerCtx.Facing, byf)
+		}
+		switch params.P2Facing {
+		case 1:
+			ctx.PendingFacing = pendingFacing(ctx.Facing, byf.Opposite())
+		case -1:
+			ctx.PendingFacing = pendingFacing(ctx.Facing, byf)
+		}
+		if params.P1StateNo >= 0 {
+			pendStateChange(programs[by.slot], attackerCtx, params.P1StateNo)
+		}
 	}
 
 	ctx.GetHit = getHitFor(params, ctx, !attackerCtx.IkemenChar, by.knockbackFacing(), by.scl(), ctx.Scl())
@@ -3905,6 +3972,15 @@ func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live, runOrde
 			runtimes[i].Context.ComboCount = 0
 		}
 	}
+}
+
+// pendingFacing is the facing a fighter turns to at the end of its next action
+// (Ikemen GO's p1facing): 1 right, -1 left, 0 when it already looks that way.
+func pendingFacing(now, to match.Facing) int {
+	if now == to {
+		return 0
+	}
+	return int(facingSign(to))
 }
 
 // forceStance is forcestand and forcecrouch: they change the defender's state

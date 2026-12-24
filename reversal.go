@@ -49,14 +49,15 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	if snd, ok := hitSound(hitDef.Parameters["hitsound"], rev); ok {
 		hitSounds[reverser] = append(hitSounds[reverser], snd)
 	}
+	// The turns are asked for the end of the next action (setFacing(p1facing),
+	// char.go:12591-12592); a ReversalDef's hit result is -1, so its own p1facing
+	// flips nothing (char.go:11650-11656) and p2facing reads the reverser's facing.
+	att.Context.PendingFacing = 0
 	switch params.P2Facing {
 	case 1:
-		att.Context.Facing = rev.Facing.Opposite()
+		att.Context.PendingFacing = pendingFacing(att.Context.Facing, rev.Facing.Opposite())
 	case -1:
-		att.Context.Facing = rev.Facing
-	}
-	if params.P1Facing < 0 {
-		rev.Facing = rev.Facing.Opposite()
+		att.Context.PendingFacing = pendingFacing(att.Context.Facing, rev.Facing)
 	}
 	if params.P1StateNo >= 0 {
 		// stateChange1: the number changes now, the state is entered at the

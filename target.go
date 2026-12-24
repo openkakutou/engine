@@ -146,8 +146,8 @@ func placeHeldTarget(attacker, defender *evaluator.Context, hold *bindHold) {
 		return
 	}
 	attScl, defScl := attacker.Scl(), defender.Scl()
-	defender.Position.X = match.FromCommon(match.ToCommon(attacker.Position.X, attScl)+hold.x, defScl)
-	defender.Position.Y = match.FromCommon(match.ToCommon(attacker.Position.Y, attScl)+hold.y, defScl)
+	defender.Position.X = match.Float32(match.FromCommon(match.ToCommon(attacker.Position.X, attScl)+hold.x, defScl))
+	defender.Position.Y = match.Float32(match.FromCommon(match.ToCommon(attacker.Position.Y, attScl)+hold.y, defScl))
 	defender.PosMoved = [2]bool{true, true}
 }
 
@@ -171,11 +171,11 @@ func bindToTarget(c, target *evaluator.Context, op evaluator.TargetOp) {
 		y += match.Rescale(target.Consts.Lookup("size.mid.pos.y").Number, tScl, cScl)
 	}
 	if op.HasX {
-		c.Position.X = match.Rescale(target.Position.X, tScl, cScl) + x*facingSign(target.Facing)
+		c.Position.X = match.Float32(match.Rescale(target.Position.X, tScl, cScl) + x*facingSign(target.Facing))
 		c.PosMoved[0] = true
 	}
 	if op.HasY {
-		c.Position.Y = match.Rescale(target.Position.Y, tScl, cScl) - y
+		c.Position.Y = match.Float32(match.Rescale(target.Position.Y, tScl, cScl) - y)
 		c.PosMoved[1] = true
 	}
 	target.GetHit.BindTime = max(op.Time, 0)

@@ -183,11 +183,11 @@ func applyPosSet(c *ResolvedController, ctx *evaluator.Context) error {
 		return err
 	}
 	if a.hasX {
-		ctx.Position.X = noNegativeZero(a.x + ctx.CameraPosX())
+		ctx.Position.X = match.Float32(noNegativeZero(a.x + ctx.CameraPosX()))
 		ctx.PosMoved[0] = true
 	}
 	if a.hasY {
-		ctx.Position.Y = worldY(a.y)
+		ctx.Position.Y = match.Float32(worldY(a.y))
 		ctx.PosMoved[1] = true
 	}
 	return nil
@@ -201,11 +201,11 @@ func applyPosAdd(c *ResolvedController, ctx *evaluator.Context) error {
 		return err
 	}
 	if a.hasX {
-		ctx.Position.X += worldX(a.x, ctx.Facing)
+		ctx.Position.X = match.Float32(ctx.Position.X + worldX(a.x, ctx.Facing))
 		ctx.PosMoved[0] = true
 	}
 	if a.hasY {
-		ctx.Position.Y -= a.y
+		ctx.Position.Y = match.Float32(ctx.Position.Y - a.y)
 		ctx.PosMoved[1] = true
 	}
 	return nil
@@ -268,7 +268,12 @@ func applyCtrlSet(c *ResolvedController, ctx *evaluator.Context) error {
 // Context.Physics, which decides whether Tick applies gravity (see
 // .vibe/decisions/020).
 func applyStateTypeSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	if raw, ok := ctrl.Parameters["statetype"]; ok {
+	// value stands for statetype when that is not given (compiler_functions.go:3651-3662).
+	raw, ok := ctrl.Parameters["statetype"]
+	if !ok {
+		raw, ok = ctrl.Parameters["value"]
+	}
+	if ok {
 		letter, err := typeLetter(ctrl, "statetype", raw, "SCALU")
 		if err != nil {
 			return err

@@ -213,7 +213,15 @@ type Context struct {
 	// NewHelpers are the Helper controllers that ran this tick, which the
 	// engine turns into helpers; Destroyed is set by DestroySelf on a helper.
 	NewHelpers []HelperSpawn
-	Destroyed  bool
+	// SpawnHelper, when the engine sets it for a fighter's turn, makes the helper of
+	// a Helper controller at once, as Ikemen GO's newHelper does (char.go:7156-7247):
+	// it counts for NumHelper from then on and its header draws Random before
+	// the controllers that follow. Without it the controller only notes the spawn
+	// in NewHelpers.
+	SpawnHelper func(spawner *Context, s HelperSpawn)
+	// HelperMaker is what SpawnHelper needs to make it, the engine's.
+	HelperMaker any
+	Destroyed   bool
 	// NewExplods, RemovedExplods and ModifiedExplods are the Explod,
 	// RemoveExplod and ModifyExplod controllers that ran this tick, and
 	// ExplodSteps the order they ran in; ExplodIDs are the ids of the
@@ -469,6 +477,10 @@ type Context struct {
 	// the fighter's update of the next tick (hoverIdx >= 0, char.go:11566,
 	// 12985).
 	HitOverridden bool
+	// PendingFacing is the facing a hit's p1facing or p2facing turns the fighter to
+	// at the end of its next action (Ikemen GO p1facing, char.go:12198-12205,
+	// 12591): 1 right, -1 left, 0 none.
+	PendingFacing int
 	// HoverSlot is the HitOverride slot that caught a hit this tick, plus one
 	// (hoverIdx, char.go:11566): it stays until the fighter's update, and a later
 	// hit of the tick that no slot catches still goes to it. 0 for none.

@@ -92,6 +92,10 @@ func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return err
 	}
 	s.RemapsBefore = len(ctx.PalRemapOps)
+	if ctx.SpawnHelper != nil {
+		ctx.SpawnHelper(ctx, s)
+		return nil
+	}
 	ctx.NewHelpers = append(ctx.NewHelpers, s)
 	return nil
 }

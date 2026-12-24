@@ -1043,3 +1043,51 @@ func TestHit_TripGoesToTheTripStateAndAHitOnALyingFighterToTheLyingHitState(t *t
 		}
 	}
 }
+
+// The facings a hit asks for are worked out from the attacker's facing after its
+// own p1facing = -1 flipped it (byf, char.go:11644-11656), and the defender takes
+// them at the end of its next action: p1facing -1 with p2facing 1 turns the attacker
+// away and the defender to the way the attacker now looks, away from it.
+func TestHit_P2FacingReadsTheAttackersFacingAfterItsOwnP1Facing(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "p1facing", "-1")
+		setHitDefParam(a, "p2facing", "1")
+	})
+	s.step()
+	if p := s.ctx(match.SideP1).PendingFacing; p != -1 {
+		t.Errorf("the attacker's pending facing = %d, want -1 (left)", p)
+	}
+	if p := s.ctx(match.SideP2).PendingFacing; p != 1 {
+		t.Errorf("the defender's pending facing = %d, want 1 (right, the opposite of the flipped attacker)", p)
+	}
+}
+
+// A hit a HitOverride caught turns nobody and gives no p1stateno (char.go:12187-12190,
+// before 12194-12209); every hit that sets the get-hit variables, a guard included,
+// first forgets the turn an earlier one asked (getter.p1facing = 0, char.go:12168).
+func TestHit_CaughtHitTurnsNobodyAndAnyHitForgetsAnOlderTurn(t *testing.T) {
+	s := scenarioWithOverride(t, "SCA, AA", evaluator.HitOverride{StateNo: -1, KeepState: true}, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "p2facing", "1")
+		setHitDefParam(a, "p1facing", "-1")
+		setHitDefParam(a, "p1stateno", "200")
+	})
+	s.runtimes[match.SideP2].Context.PendingFacing = 1
+	s.step()
+	if p := s.ctx(match.SideP2).PendingFacing; p != 0 {
+		t.Errorf("the defender's pending facing after a caught hit = %d, want 0 (cleared, none given)", p)
+	}
+	if p := s.ctx(match.SideP1).PendingFacing; p != 0 {
+		t.Errorf("the attacker's pending facing after a caught hit = %d, want 0", p)
+	}
+	g := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "guardflag", "MA")
+		d[150] = cns.StateDef{Number: 150, Type: cns.StateTypeStanding}
+	})
+	guard := &g.runtimes[match.SideP2].Context
+	guard.StateNo, guard.Guarding, guard.PendingFacing = 150, true, 1
+	g.state.Fighters[match.SideP2].StateNo = 150
+	g.step()
+	if p := g.ctx(match.SideP2).PendingFacing; p != 0 {
+		t.Errorf("the defender's pending facing after a guard = %d, want 0", p)
+	}
+}

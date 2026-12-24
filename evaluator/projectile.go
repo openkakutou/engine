@@ -105,24 +105,25 @@ type ProjContact struct {
 // "cancel"), -1 when it never did (Ikemen GO projHitTime and siblings,
 // char.go:6306-6330); the tick after the contact reads 0.
 func projTime(ctx *Context, kind string, id int) int {
-	last := 0
+	lastTick, lastKind, lastID := 0, "", 0
 	for _, c := range ctx.ProjContacts {
-		if c.ID != id {
-			continue
-		}
-		switch kind {
-		case "hit":
-			last = c.HitTick
-		case "guarded":
-			last = c.Guard
-		case "cancel":
-			last = c.Cancel
-		default:
-			last = max(c.HitTick, c.Guard)
+		events := [3]struct {
+			kind string
+			tick int
+		}{{"hit", c.HitTick}, {"guarded", c.Guard}, {"cancel", c.Cancel}}
+		for _, e := range events {
+			if e.tick > lastTick {
+				lastTick, lastKind, lastID = e.tick, e.kind, c.ID
+			}
 		}
 	}
-	if last == 0 {
+	// The player keeps one last contact: an id above 0 must be that projectile's,
+	// and any id the kind of that contact (projTimeTrigger, char.go:6293-6304).
+	if lastTick == 0 || id > 0 && id != lastID {
 		return -1
 	}
-	return ctx.GameTime - last - 1
+	if lastKind != kind && !(kind == "contact" && lastKind != "cancel") {
+		return -1
+	}
+	return ctx.GameTime - lastTick - 1
 }

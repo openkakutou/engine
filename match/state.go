@@ -125,6 +125,10 @@ type MatchState struct {
 	PauseTime   int  `json:"pauseTime"`
 	SuperTime   int  `json:"superTime"`
 	SuperDarken bool `json:"superDarken"`
+	// HelpersMade counts the helpers the round has made, whoever made them: the
+	// order of their creation, which is their char id in Ikemen GO (char.go:7187,
+	// 14057) and orders the chars of one priority in a tick.
+	HelpersMade int `json:"helpersMade"`
 	// PauseEndCmdBufTime and SuperEndCmdBufTime are the last ticks of a Pause
 	// and a SuperPause in which the commands of the fighters it holds are
 	// buffered through it (the endcmdbuftime of the controller, Ikemen GO

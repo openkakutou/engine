@@ -133,3 +133,22 @@ func TestStepIn_FighterOf640_IsClampedToTheStageOverItsLocalScl(t *testing.T) {
 		t.Errorf("left: %v, %v, want -200", left.Position.X, err)
 	}
 }
+
+// Ikemen GO's positions are float32 and each walking step rounds: the recorded
+// Kung Fu Man of the film of Kira walks back at 2.55 from x 70 and is at
+// 92.95002746582031 after nine steps (cam.x of that film, ticks 370-378, hangs on
+// it), where float64 sums stay at 92.95.
+func TestStep_PositionsAccumulateInFloat32(t *testing.T) {
+	f := match.FighterState{Position: match.Position{X: 70}, Velocity: match.Velocity{X: 2.55}}
+	bounds := &stage.StageBoundaries{Left: -1000, Right: 1000}
+	for range 9 {
+		var err error
+		f, err = Step(f, bounds, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if f.Position.X != 92.95002746582031 {
+		t.Errorf("x after nine steps = %v, want 92.95002746582031", f.Position.X)
+	}
+}

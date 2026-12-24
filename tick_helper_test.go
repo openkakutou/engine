@@ -251,10 +251,11 @@ func TestTick_AHelpersHitCountsForTheHelper(t *testing.T) {
 	}
 }
 
-// char.go:12194-12198: p1facing -1 turns the helper that hit, not the player.
+// char.go:12194-12198: p1facing -1 turns the helper that hit, not the player, at
+// the end of the helper's next action (char.go:12591-12592).
 func TestTick_AHelpersP1FacingTurnsTheHelper(t *testing.T) {
 	state, progs, rts := projMatch(t, helperHitter(map[string]string{"p1facing": "-1"}), 40)
-	final, _ := runProj(t, state, progs, rts, 1)
+	final, _ := runProj(t, state, progs, rts, 2)
 	h := final.Helpers[match.SideP1][0].Context
 	p := final.Fighters[match.SideP1].Context
 	if h.Facing != match.FacingLeft || p.Facing != match.FacingRight {
@@ -662,5 +663,288 @@ func TestTick_AHelpersFirstStateHeaderDrawsFromTheMatchsSeed(t *testing.T) {
 	}
 	if got := seedAfter("100 + 0 * random"); got != once.RandSeed {
 		t.Errorf("seed after the tick = %d, want %d: one draw more than without random", got, once.RandSeed)
+	}
+}
+
+// A helper counts for NumHelper from the Helper controller that made it
+// (newHelper appends it to sys.chars, char.go:6162-6177, 7156-7172): a later
+// Helper controller of the same tick that wants no helper 5 makes none. Sagat's
+// gauge (id 8200, "triggerall = !NumHelper(8200)", then `ifelse(NumHelper(8100)...`)
+// is not made at the first tick by Ikemen GO and was by the engine.
+func TestTick_AHelperMadeEarlierInTheTickCountsForNumHelper(t *testing.T) {
+	second := ctrlWith("Helper", "Time = 0 && NumHelper(5) = 0", map[string]string{"id": "6", "stateno": "1000", "pos": "30, 0"})
+	state, progs, rts := projMatch(t, spawnerProgram(nil, second), 900)
+	_, all := runProj(t, state, progs, rts, 1)
+	hs := all[0].Helpers[match.SideP1]
+	if len(hs) != 1 || hs[0].Context.HelperID != 5 {
+		t.Errorf("helpers after tick 1 = %d (first id %d), want only helper 5", len(hs), hs[0].Context.HelperID)
+	}
+}
+
+// Ikemen GO runs players and helpers in one order: attacking chars first, helpers
+// among them, then the idle players, then the idle helpers (updateRunOrder,
+// char.go:14012-14063). An attacking helper draws its Random before the idle
+// players do (Sagat's helper 6000 at tick 439 of the recording with the probe).
+func TestTick_AnAttackingHelperActsBeforeTheIdlePlayers(t *testing.T) {
+	drawInto := func(v string) cns.Controller {
+		return ctrlWith("VarSet", "1", map[string]string{v: "random"})
+	}
+	p1 := FighterProgram{States: map[int]cns.StateDef{
+		0: {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeIdle, Ctrl: true, Controllers: []cns.Controller{
+			ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000"}),
+			drawInto("var(2)"),
+		}},
+		1000: {Number: 1000, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Anim: 100, Controllers: []cns.Controller{drawInto("var(1)")}},
+	}, Animations: []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}, {Number: 100, Frames: []air.Frame{{Time: -1}}}}}
+	p2 := FighterProgram{States: map[int]cns.StateDef{
+		0: {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeIdle, Ctrl: true, Controllers: []cns.Controller{drawInto("var(3)")}},
+	}, Animations: []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}}}
+	f1 := match.FighterState{Side: match.SideP1, Position: match.Position{X: 0}, Facing: match.FacingRight, Health: 1000}
+	f2 := match.FighterState{Side: match.SideP2, Position: match.Position{X: 200}, Facing: match.FacingLeft, Health: 1000}
+	r1, err := p1.NewRuntime(f1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2, err := p2.NewRuntime(f2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := match.NewMatchState(1, 0, f1, f2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.RandSeed = 1234
+	_, all := runProj(t, state, [2]FighterProgram{p1, p2}, [2]FighterRuntime{r1, r2}, 2)
+	// Ikemen GO's Random: seed = (seed - w*127773)*16807 - w*2836, w = seed/127773;
+	// random is that seed over IMax/1000 + 1. Tick 1 draws three (the player,
+	// its new helper, the other player); tick 2 draws the helper, then the
+	// players in turn: the fourth to sixth values of the sequence from 1234.
+	want := [3]int{}
+	seed := int64(1234)
+	for k := 1; k <= 6; k++ {
+		w := seed / 127773
+		seed = (seed-w*127773)*16807 - w*2836
+		if seed <= 0 {
+			seed += 2147483647
+		}
+		if k >= 4 {
+			want[k-4] = int(seed / (2147483647/1000 + 1))
+		}
+	}
+	got := all[1]
+	helperVar := got.Helpers[match.SideP1][0].Context.Vars[1]
+	if helperVar != want[0] || got.Fighters[match.SideP1].Context.Vars[2] != want[1] || got.Fighters[match.SideP2].Context.Vars[3] != want[2] {
+		t.Errorf("tick 2 draws: helper %d, P1 %d, P2 %d, want %v (the helper first)", helperVar, got.Fighters[match.SideP1].Context.Vars[2], got.Fighters[match.SideP2].Context.Vars[3], want)
+	}
+}
+
+// A helper's power is its root's (powerOwner, char.go:5814-5827): a helper's
+// state header with poweradd gives the player the power, and the helper's own
+// PowerAdd too. Ranko's state 1040 makes helper 1112, whose header has poweradd = 50
+// (+50 from state 1040's own: 100 at the real program, 50 in the engine).
+func TestTick_AHelpersPoweraddGoesToItsRoot(t *testing.T) {
+	prog := spawnerProgram(nil)
+	s := prog.States[1000]
+	s.PowerAdd = 50
+	s.Written = map[string]string{"poweradd": "50"}
+	prog.States[1000] = s
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 1)
+	if got := all[0].Fighters[match.SideP1].Context.Power; got != 50 {
+		t.Errorf("the player's power after its helper's header = %d, want 50", got)
+	}
+	if got := all[0].State.Fighters[match.SideP1].Power; got != 50 {
+		t.Errorf("the player's power in the match state = %d, want 50", got)
+	}
+}
+
+// A helper made by a helper starts from the power its maker has now, its own
+// PowerAdd included (the maker's power is the player's, powerOwner,
+// char.go:5814-5827): PowerAdd 500, then a helper whose header has poweradd -300,
+// leave the player 200.
+func TestTick_AHelperMadeByAHelperStartsFromItsMakersPower(t *testing.T) {
+	prog := spawnerProgram(nil)
+	one := prog.States[1000]
+	one.Controllers = append(one.Controllers,
+		ctrlWith("PowerAdd", "Time = 1", map[string]string{"value": "500"}),
+		ctrlWith("Helper", "Time = 1", map[string]string{"id": "6", "stateno": "1002", "pos": "0, 0"}))
+	prog.States[1000] = one
+	two := cns.StateDef{Number: 1002, Type: cns.StateTypeStanding, Anim: 100, PowerAdd: -300, Written: map[string]string{"poweradd": "-300"}}
+	prog.States[1002] = two
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 2)
+	if got := all[1].Fighters[match.SideP1].Context.Power; got != 200 {
+		t.Errorf("the player's power = %d, want 200", got)
+	}
+}
+
+// With PowerShare the PowerAdd of a helper's turn joins the team's power once:
+// givePowerToRoot and the settling of the team's power both added it.
+func TestTickTeams_PowerShare_AHelpersHeaderPowerAddCountsOnce(t *testing.T) {
+	spawner := spawnerProgram(nil)
+	s := spawner.States[1000]
+	s.Controllers = append(s.Controllers, ctrlWith("PowerAdd", "Time = 1", map[string]string{"value": "50"}))
+	spawner.States[1000] = s
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {spawner, at(-300, match.FacingRight)},
+		1: {FighterProgram{States: idleStates()}, at(300, match.FacingLeft)},
+		2: {bodyProgram(), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	var res TeamTickResult
+	for tick := 1; tick <= 2; tick++ {
+		res = tickTeams(t, m, tick, &[match.MaxPlayers]input.TickInput{})
+	}
+	for _, slot := range []int{0, 2} {
+		if got := res.State.Fighters[slot].Power; got != 50 {
+			t.Errorf("slot %d power = %d, want 50, once", slot, got)
+		}
+	}
+}
+
+// One run order for every char, the helpers of different players among them
+// (char.go:14012-14090): the idle helper P2 made at the tick before acts before the
+// helper P1 makes at this tick, which goes to the end; helpers by player did the
+// reverse.
+func TestTick_AHelperMadeInTheTickActsAfterTheOlderHelpersOfEveryPlayer(t *testing.T) {
+	draw := cns.StateDef{Number: 1000, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeIdle, Anim: 100, Controllers: []cns.Controller{
+		ctrlWith("VarSet", "1", map[string]string{"var(1)": "random"}),
+	}}
+	anims := []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}, {Number: 100, Frames: []air.Frame{{Time: -1}}}}
+	p1 := FighterProgram{States: map[int]cns.StateDef{
+		0:    {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeIdle, Ctrl: true, Controllers: []cns.Controller{ctrlWith("Helper", "Time = 1", map[string]string{"id": "5", "stateno": "1000"})}},
+		1000: draw,
+	}, Animations: anims}
+	p2 := FighterProgram{States: map[int]cns.StateDef{
+		0:    {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeIdle, Ctrl: true, Controllers: []cns.Controller{ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "1000"})}},
+		1000: draw,
+	}, Animations: anims}
+	f1 := match.FighterState{Side: match.SideP1, Position: match.Position{X: 0}, Facing: match.FacingRight, Health: 1000}
+	f2 := match.FighterState{Side: match.SideP2, Position: match.Position{X: 200}, Facing: match.FacingLeft, Health: 1000}
+	r1, err := p1.NewRuntime(f1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2, err := p2.NewRuntime(f2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := match.NewMatchState(1, 0, f1, f2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.RandSeed = 1234
+	_, all := runProj(t, state, [2]FighterProgram{p1, p2}, [2]FighterRuntime{r1, r2}, 2)
+	// Tick 1: P2's helper draws the first value; tick 2: its own helper draws the
+	// second, P1's new helper the third.
+	var want [3]int
+	seed := int64(1234)
+	for k := 0; k < 3; k++ {
+		w := seed / 127773
+		seed = (seed-w*127773)*16807 - w*2836
+		if seed <= 0 {
+			seed += 2147483647
+		}
+		want[k] = int(seed / (2147483647/1000 + 1))
+	}
+	older := all[1].Helpers[match.SideP2][0].Context.Vars[1]
+	newer := all[1].Helpers[match.SideP1][0].Context.Vars[1]
+	if older != want[1] || newer != want[2] {
+		t.Errorf("tick 2 draws: P2's older helper %d, P1's new helper %d, want %d and %d", older, newer, want[1], want[2])
+	}
+}
+
+// A helper that acts before its own player (an attacking helper, the player idle)
+// still changes the team's power: the pool settles after the helper's turn, or the
+// player's own pull of the pool wipes the change (powerOwner, char.go:5814-5827).
+func TestTickTeams_PowerShare_AHelperActingBeforeItsPlayerStillChangesTheTeamPower(t *testing.T) {
+	spawner := spawnerProgram(nil)
+	s := spawner.States[1000]
+	s.MoveType = cns.MoveTypeAttack
+	s.Controllers = append(s.Controllers, ctrlWith("PowerAdd", "Time = 2", map[string]string{"value": "100"}))
+	spawner.States[1000] = s
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {spawner, at(-300, match.FacingRight)},
+		1: {FighterProgram{States: idleStates()}, at(300, match.FacingLeft)},
+		2: {bodyProgram(), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	var res TeamTickResult
+	for tick := 1; tick <= 4; tick++ {
+		res = tickTeams(t, m, tick, &[match.MaxPlayers]input.TickInput{})
+	}
+	for _, slot := range []int{0, 2} {
+		if got := res.State.Fighters[slot].Power; got != 100 {
+			t.Errorf("slot %d power = %d, want 100", slot, got)
+		}
+	}
+}
+
+// The helpers of one priority act in the order they were made, whoever made them
+// (the char ids Ikemen GO gives in creation order, char.go:7187, 14057): P2, acting
+// first as an attacker, makes its helper before P1 makes its own, and the next tick
+// P2's helper acts first, though P1 has the lower slot.
+func TestTick_HelpersMadeInOneTickActInTheOrderTheyWereMade(t *testing.T) {
+	draw := cns.StateDef{Number: 1000, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeIdle, Anim: 100, Controllers: []cns.Controller{
+		ctrlWith("VarSet", "1", map[string]string{"var(1)": "random"}),
+	}}
+	anims := []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}, {Number: 100, Frames: []air.Frame{{Time: -1}}}}
+	maker := func(moveType cns.MoveType) FighterProgram {
+		return FighterProgram{States: map[int]cns.StateDef{
+			0:    {Number: 0, Type: cns.StateTypeStanding, MoveType: moveType, Ctrl: true, Controllers: []cns.Controller{ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000"})}},
+			1000: draw,
+		}, Animations: anims}
+	}
+	p1, p2 := maker(cns.MoveTypeIdle), maker(cns.MoveTypeAttack)
+	f1 := match.FighterState{Side: match.SideP1, Position: match.Position{X: 0}, Facing: match.FacingRight, Health: 1000}
+	f2 := match.FighterState{Side: match.SideP2, Position: match.Position{X: 200}, Facing: match.FacingLeft, Health: 1000}
+	r1, err := p1.NewRuntime(f1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2, err := p2.NewRuntime(f2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := match.NewMatchState(1, 0, f1, f2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.RandSeed = 1234
+	_, all := runProj(t, state, [2]FighterProgram{p1, p2}, [2]FighterRuntime{r1, r2}, 2)
+	var want [4]int
+	seed := int64(1234)
+	for k := 0; k < 4; k++ {
+		w := seed / 127773
+		seed = (seed-w*127773)*16807 - w*2836
+		if seed <= 0 {
+			seed += 2147483647
+		}
+		want[k] = int(seed / (2147483647/1000 + 1))
+	}
+	first := all[1].Helpers[match.SideP2][0].Context.Vars[1]
+	second := all[1].Helpers[match.SideP1][0].Context.Vars[1]
+	if first != want[2] || second != want[3] {
+		t.Errorf("tick 2 draws: P2's helper %d, P1's helper %d, want %d and %d", first, second, want[2], want[3])
+	}
+}
+
+// A player that acts after its helper reads the helper as it now stands
+// (helper(id) is the live char, char.go:6162-6177), not as the tick began.
+func TestTick_APlayerActingAfterItsHelperReadsTheHelperAsItNowStands(t *testing.T) {
+	anims := []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}, {Number: 100, Frames: []air.Frame{{Time: -1}}}}
+	p1 := FighterProgram{States: map[int]cns.StateDef{
+		0: {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeIdle, Ctrl: true, Controllers: []cns.Controller{
+			ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000"}),
+			ctrlWith("VarSet", "1", map[string]string{"var(2)": "helper(5),var(0)"}),
+		}},
+		1000: {Number: 1000, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Anim: 100, Controllers: []cns.Controller{
+			ctrlWith("VarSet", "Time = 1", map[string]string{"var(0)": "7"}),
+		}},
+	}, Animations: anims}
+	state, progs, rts := projMatch(t, p1, 900)
+	_, all := runProj(t, state, progs, rts, 2)
+	if got := all[1].Fighters[match.SideP1].Context.Vars[2]; got != 7 {
+		t.Errorf("tick 2: the player read helper(5),var(0) = %d, want 7 (the helper, acting before it, had set it)", got)
 	}
 }

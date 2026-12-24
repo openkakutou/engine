@@ -7,8 +7,10 @@ import (
 )
 
 // p2facing = -1 turns the defender to face the attacker's way
-// (char.go:12194-12206): the turn is in the match state the tick returns,
-// so the next tick starts from it. A synthetic pair: the real kfm only
+// (char.go:12194-12206) at the end of its next action (setFacing(p1facing),
+// char.go:12591-12592), not at the hit: the match state of the hit's tick
+// still has it facing as before (the real program's Ranko against herself,
+// tick 875), the next tick's has the turn. A synthetic pair: the real kfm only
 // uses p2facing = 1, which the defender's own autoturn hides.
 func TestTick_P2FacingTurnReachesTheMatchState(t *testing.T) {
 	hit := ctrl("HitDef", "damage", "30", "attr", "S, NA", "p2facing", "-1")
@@ -25,7 +27,11 @@ func TestTick_P2FacingTurnReachesTheMatchState(t *testing.T) {
 	if !result.Fighters[match.SideP2].Context.GetHit.Active {
 		t.Fatal("P2 was not hit")
 	}
-	if got := result.State.Fighters[match.SideP2].Facing; got != match.FacingRight {
-		t.Errorf("P2 facing in the match state = %v, want right (p2facing = -1)", got)
+	if got := result.State.Fighters[match.SideP2].Facing; got != match.FacingLeft {
+		t.Errorf("P2 facing in the match state of the hit's tick = %v, want left still", got)
+	}
+	next := tickPairFor(t, [2]FighterProgram{attacker, hurtProgram()}, fighters, 0, 2)
+	if got := next.State.Fighters[match.SideP2].Facing; got != match.FacingRight {
+		t.Errorf("P2 facing in the match state of the next tick = %v, want right (p2facing = -1)", got)
 	}
 }

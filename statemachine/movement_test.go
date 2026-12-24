@@ -608,3 +608,25 @@ func TestApplyController_PlayerPush_NoParameterOrBadAffectTeam_ReturnsDescriptiv
 		t.Errorf("error = %v, want it to name affectteam", err)
 	}
 }
+
+// Ikemen GO's positions are float32: 70 plus 0.1 is the float32 nearest 70.1,
+// 70.0999984741211, not the float64 sum.
+func TestApplyController_PosAdd_RoundsThePositionToFloat32(t *testing.T) {
+	ctx := apply(t, controller("PosAdd", "x", "0.1"), fighterCtx(match.FacingRight, match.Position{X: 70}, match.Velocity{}))
+	if ctx.Position.X != 70.0999984741211 {
+		t.Errorf("x = %v, want 70.0999984741211", ctx.Position.X)
+	}
+}
+
+// A StateTypeSet that gives `value` and no `statetype` sets the state type
+// (compiler_functions.go:3651-3662): Ranko's state 1020 does, at AnimElem = 4.
+func TestApplyController_StateTypeSet_ValueStandsForStateType(t *testing.T) {
+	ctx := apply(t, controller("StateTypeSet", "value", "A"), fighterCtx(match.FacingRight, match.Position{}, match.Velocity{}))
+	if ctx.StateType != 'A' {
+		t.Errorf("state type %c, want A", ctx.StateType)
+	}
+	both := apply(t, controller("StateTypeSet", "statetype", "C", "value", "A"), fighterCtx(match.FacingRight, match.Position{}, match.Velocity{}))
+	if both.StateType != 'C' {
+		t.Errorf("with both given, state type %c, want C (statetype wins)", both.StateType)
+	}
+}

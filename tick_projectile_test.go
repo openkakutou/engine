@@ -251,3 +251,22 @@ func TestProjectile_Thrown_ScalesItsBoxesByTheThrowersSizeScales(t *testing.T) {
 		t.Errorf("a thrower without constants: scales %v by %v, want 1 by 1", space.XScale, space.YScale)
 	}
 }
+
+// A projectile's hit makes the one it hit a target of its owner (c.addTarget(getter.id),
+// char.go:12159, which does not ask whether the hit is a projectile's): Sagat's
+// hit-spark helper waits for `numtarget` after a Tiger Shot (tick 450 of the
+// recording, numTarget 1 in the real program).
+func TestTick_AProjectilesHitMakesTheDefenderATargetOfItsOwner(t *testing.T) {
+	state, progs, rts := projMatch(t, casterProgram(nil), 40)
+	_, all := runProj(t, state, progs, rts, 40)
+	hit := false
+	for _, r := range all {
+		if r.Fighters[match.SideP2].Context.GetHit.Active {
+			hit = r.Fighters[match.SideP1].Context.HasTarget
+			break
+		}
+	}
+	if !hit {
+		t.Error("the owner has no target on the tick its projectile hit")
+	}
+}
