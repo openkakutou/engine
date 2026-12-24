@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.106.0] - 2026-12-24
+
+### Added
+
+- What a host needs to draw every shadow and reflection, described in `docs/shadows.md`: ModifyShadow and ModifyReflection, the shadow and reflection of explods and projectiles, the opacity of a shadow under a blended frame, the shake of a fighter that is hit.
+- `CameraTarget.Left` and `Right`: the edges the camera follows, a character's `Width` edges included. A host that keeps its own camera reads them.
+
+### Changed
+
+- Every HitDef that runs evaluates all its parameters, in the order of Ikemen GO's compiler, so that a Random in one of them draws as many times and in the same order (Sagat (CVS2) goes from 1304 to his 1520 recorded frames identical, Ranko against herself with seed 34 to 1318).
+- A fighter's `Width` edges keep its body inside the screen.
+- `NumHelper` and `helper(id)` no longer count a helper that destroyed itself earlier in the tick.
+- ModifyExplod evaluates its `palfx.*` once for each explod it reaches that has a palette of its own.
+- A forced dialogue that starts on the tick of a KO or of a time over holds the decision until it ends, and one that starts with the winner's pose takes control away once.
+
+### Fixed
+
+- An expression nested a million times stopped the process; past 1000 levels it is an error.
+
 ## [2.105.0] - 2026-12-24
 
 ### Added
@@ -1102,7 +1121,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.105.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.106.0...HEAD
+[2.106.0]: https://github.com/openkakutou/engine/compare/v2.105.0...v2.106.0
 [2.105.0]: https://github.com/openkakutou/engine/compare/v2.104.0...v2.105.0
 [2.104.0]: https://github.com/openkakutou/engine/compare/v2.103.0...v2.104.0
 [2.103.0]: https://github.com/openkakutou/engine/compare/v2.102.1...v2.103.0
