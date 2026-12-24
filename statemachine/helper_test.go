@@ -15,7 +15,7 @@ func TestHelper_RecordsItsSpawn(t *testing.T) {
 	if _, err := ApplyController(ctrl, &ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := evaluator.HelperSpawn{ID: 1005, StateNo: 1100, PosType: "p2", Pos: [2]float64{30, -40}, Facing: -1, Name: "Fireball", KeyCtrl: [3]bool{true, false, true}, RemapPal: [2]int{-1, 0}}
+	want := evaluator.HelperSpawn{ID: 1005, StateNo: 1100, PosType: "p2", Pos: [2]float64{30, -40}, Facing: -1, Name: "Fireball", KeyCtrl: [3]bool{true, false, true}, RemapPal: [2]int{-1, 0}, ScreenLeft: -160, ScreenRight: 160}
 	if len(ctx.NewHelpers) != 1 || !reflect.DeepEqual(ctx.NewHelpers[0], want) {
 		t.Errorf("spawns = %+v, want %+v", ctx.NewHelpers, want)
 	}
@@ -26,7 +26,9 @@ func TestHelper_Defaults(t *testing.T) {
 	if _, err := ApplyController(cns.Controller{Type: "Helper"}, &ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := evaluator.HelperSpawn{PosType: "p1", Facing: 1, RemapPal: [2]int{-1, 0}}
+	// The screen's edges are the default camera's, where a postype left, right, front
+	// or back counts from.
+	want := evaluator.HelperSpawn{PosType: "p1", Facing: 1, RemapPal: [2]int{-1, 0}, ScreenLeft: -160, ScreenRight: 160}
 	if len(ctx.NewHelpers) != 1 || !reflect.DeepEqual(ctx.NewHelpers[0], want) {
 		t.Errorf("spawns = %+v, want %+v", ctx.NewHelpers, want)
 	}
