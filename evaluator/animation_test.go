@@ -402,3 +402,17 @@ func TestElementAt_AZeroTimeElementAtTheLoopStartShowsOneTickAtEachWrap(t *testi
 		}
 	}
 }
+
+// A -1 before the last element restarts the sums of the animation's total and loop time, itself
+// counted (anim.go:448-460): the 3, -1, 2, 2 animation has a total time of 3, not 7.
+func TestAnimTimes_AMiddleHeldElementRestartsTheSums(t *testing.T) {
+	anim := air.Animation{Frames: []air.Frame{{Time: 3}, {Time: -1}, {Time: 2}, {Time: 2}}}
+	if total, loop := animTimes(anim); total != 3 || loop != 3 {
+		t.Errorf("total %d loop %d, want 3 and 3", total, loop)
+	}
+	ctx := &Context{Anims: map[int]air.Animation{5: anim}}
+	ctx.Anim, ctx.AnimElapsed = 5, 2
+	if got := animTime(ctx); got != -1 {
+		t.Errorf("AnimTime after 2 ticks = %d, want -1", got)
+	}
+}

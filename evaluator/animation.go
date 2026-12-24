@@ -56,17 +56,32 @@ func ElementAt(anim air.Animation, animTime int) (elem, elapsed int) {
 	}
 }
 
-// totalTime is Ikemen GO's Animation.totaltime (anim.go:443-462): the sum of
-// the elements' durations, and -1 for an animation ending in a held (-1)
-// element, which never wraps. anim must have at least one frame.
-func totalTime(anim air.Animation) int {
+// animTimes are Ikemen GO's Animation.totaltime and looptime (anim.go:443-462): the sum of
+// the elements' durations, -1 for an animation ending in a held (-1) element, which never
+// wraps. A -1 before the last restarts both sums, itself counted. anim must have at least
+// one frame.
+func animTimes(anim air.Animation) (total, loop int) {
 	if anim.Frames[len(anim.Frames)-1].Time == -1 {
-		return -1
+		return -1, 0
 	}
-	total := 0
-	for _, f := range anim.Frames {
+	before := 0
+	for i, f := range anim.Frames {
+		if f.Time == -1 {
+			total = 0
+			loop = -before
+		}
 		total += f.Time
+		if i < anim.LoopStart {
+			before += f.Time
+		} else {
+			loop += f.Time
+		}
 	}
+	return total, loop
+}
+
+func totalTime(anim air.Animation) int {
+	total, _ := animTimes(anim)
 	return total
 }
 
@@ -75,15 +90,9 @@ func totalTime(anim air.Animation) int {
 // is held for that tick, then restarts from total-looptime+1. An animation
 // ending in a -1 element never wraps (totaltime -1, anim.go:445).
 func curTime(anim air.Animation, animTime int) int {
-	total := totalTime(anim)
+	total, loop := animTimes(anim)
 	if total == -1 {
 		return animTime
-	}
-	loop := 0
-	for i, f := range anim.Frames {
-		if i >= anim.LoopStart {
-			loop += f.Time
-		}
 	}
 	if animTime <= total || loop <= 0 {
 		return animTime
