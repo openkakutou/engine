@@ -351,8 +351,9 @@ func (c *Clock) fadeAndSkip() {
 	if c.t.FadeOut <= 0 {
 		return
 	}
-	// The skip test reads the poses' counter at the start of the step: below 0 from the second step after the one that sent them (system.go:3411).
-	if !c.skipped && c.posed && c.poseAge >= 1 && c.anyButton && !c.noSkip {
+	// The recording of p117/dphoenix has the round end only when the skip comes three steps after the poses'
+	// step (poseAge 2 here); the source read (system.go:3411-3423) says two, and the recording is the net.
+	if !c.skipped && c.posed && c.poseAge >= 2 && c.anyButton && !c.noSkip {
 		c.intro = min(c.intro, c.fadeStart())
 		c.skipped = true
 	}

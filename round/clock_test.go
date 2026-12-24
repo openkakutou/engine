@@ -444,10 +444,10 @@ func TestClock_AButtonAfterThePosesSkipsToTheFadeOut(t *testing.T) {
 			}
 			continue
 		}
-		// The step after the poses takes winposetime to -1, the next one sees it below 0 at its start
-		// (system.go:3411-3423): the clock reaches the fade two steps after the poses.
-		if skippedAt != poses+2 {
-			t.Errorf("a button after the poses: the clock reached the fade at step %d, poses at %d, want %d", skippedAt, poses, poses+2)
+		// The recording of p117/dphoenix ends its round only if the clock reaches the fade three steps after
+		// the poses (the source read, system.go:3411-3423, says two: not matched by the real program).
+		if skippedAt != poses+3 {
+			t.Errorf("a button after the poses: the clock reached the fade at step %d, poses at %d, want %d", skippedAt, poses, poses+3)
 		}
 	}
 }
