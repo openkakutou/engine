@@ -1113,6 +1113,10 @@ func TestHit_TypeNoneTakesNothingButStillContactsAndMovesThroughP2StateNo(t *tes
 	if a.MoveContactTime == 0 {
 		t.Error("the attacker's MoveContact is 0, want the hit counted as contact")
 	}
+	// Only the variables set by default are written (char.go:11621-11641).
+	if d.GetHit.HitCount != 0 || d.GetHit.Damage != 0 || d.GetHit.Attr != 0 {
+		t.Errorf("get-hit hit count %d damage %d attr %d, want 0, 0, 0", d.GetHit.HitCount, d.GetHit.Damage, d.GetHit.Attr)
+	}
 	g := newHitScenario(t, func(a, d map[int]cns.StateDef) {
 		setHitDefParam(a, "ground.type", "None")
 		setHitDefParam(a, "p2stateno", "200")
@@ -1120,5 +1124,55 @@ func TestHit_TypeNoneTakesNothingButStillContactsAndMovesThroughP2StateNo(t *tes
 	g.step()
 	if d := g.ctx(match.SideP2); d.StateNo != 200 || !d.InOpponentStates || d.Health != 1000 {
 		t.Errorf("defender state %d in the attacker's states %v life %d, want 200, true, 1000", d.StateNo, d.InOpponentStates, d.Health)
+	}
+}
+
+// A guarded hit of type none has hit result -2 (char.go:11506-11516): no guard
+// damage, power, guard state, MoveContact or guard count (11660, 14261, 14353);
+// the attacker still takes its guard pause (14359-14361), and the get-hit variables are those set by default only
+// (11621-11641), not the hit count, attr or damage.
+func TestHit_GuardedTypeNoneIsAHitResultOfMinusTwo(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "guardflag", "MA")
+		setHitDefParam(a, "ground.type", "None")
+		setHitDefParam(a, "guard.pausetime", "7, 7")
+		d[150] = cns.StateDef{Number: 150, Type: cns.StateTypeStanding}
+	})
+	defender := &s.runtimes[match.SideP2].Context
+	defender.StateNo, defender.Ctrl = 150, false
+	s.state.Fighters[match.SideP2].StateNo = 150
+	s.in[match.SideP2] = input.TickInput{Right: true}
+	s.step()
+	s.step()
+	d, a := s.ctx(match.SideP2), s.ctx(match.SideP1)
+	if d.Health != 1000 || d.StateNo != 150 || d.MoveType == 'H' || d.GetHit.Guarded {
+		t.Errorf("defender life %d state %d move type %c guarded %v, want 1000, 150, not hit, not guarded", d.Health, d.StateNo, d.MoveType, d.GetHit.Guarded)
+	}
+	if a.Power != 0 || d.Power != 0 || a.GuardCount != 0 || a.HitCount != 0 || a.MoveContactTime != 0 {
+		t.Errorf("attacker power %d guard count %d hit count %d contact %d, defender power %d; want all 0", a.Power, a.GuardCount, a.HitCount, a.MoveContactTime, d.Power)
+	}
+	if d.GetHit.HitCount != 0 || d.GetHit.Damage != 0 || d.GetHit.Attr != 0 {
+		t.Errorf("get-hit hit count %d damage %d attr %d, want the default variables only", d.GetHit.HitCount, d.GetHit.Damage, d.GetHit.Attr)
+	}
+}
+
+// A HitOverride's forceguard acts only on a positive hit result (char.go:11583-11589):
+// a hit of type none it catches is not turned into a guard.
+func TestHit_ForceGuardDoesNotGuardAHitOfTypeNone(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "guardflag", "MA")
+		setHitDefParam(a, "ground.type", "None")
+		d[777] = cns.StateDef{Number: 777, Type: cns.StateTypeStanding}
+	})
+	parsed, err := evaluator.ParseAttr("SCA, AA", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.runtimes[match.SideP2].Context.HitOverrides[0] = evaluator.HitOverride{StateNo: 777, ForceGuard: true, Attr: parsed, Time: -1}
+	s.step()
+	s.step()
+	a := s.ctx(match.SideP1)
+	if a.GuardCount != 0 || a.ContactGuarded || s.ctx(match.SideP2).GetHit.Guarded {
+		t.Errorf("guard count %d contact guarded %v defender guarded %v, want no guard", a.GuardCount, a.ContactGuarded, s.ctx(match.SideP2).GetHit.Guarded)
 	}
 }

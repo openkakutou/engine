@@ -80,6 +80,10 @@ type HitResult struct {
 	HealthBefore int
 	HealthAfter  int
 	ComboCount   int
+	// TypeNone is set for a hit whose type is none for the defender's stance: its
+	// hit result is negative (-1, or -2 when it was guarded), so it takes no life,
+	// power or combo, and a guarded one no guard either (char.go:11507-11516).
+	TypeNone bool
 }
 
 // ApplyHits applies every hit event in events attributed to attacker to

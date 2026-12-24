@@ -1047,7 +1047,7 @@ func tickSlots(
 	updateActionFlags(runtimes, live, runOrder)
 	// Then the explods: the live ones update, the new ones appear.
 	for _, i := range live {
-		tickExplods(&runtimes[i], runtimes, programs[i], seen[p2[i]], cfg.Camera.OrDefault(screen[0], screen[1]), paused)
+		tickExplods(&runtimes[i], runtimes, programs[i], cfg.Camera.OrDefault(screen[0], screen[1]), paused)
 	}
 
 	var frames [match.MaxPlayers]air.Frame
@@ -3305,13 +3305,20 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		// The contact counter starts at 1 on the tick of the hit (Ikemen GO
 		// char.go:14270-14271, 13125-13126), and the defender becomes a
 		// target.
-		attackerCtx.MoveContactTime = 1
-		attackerCtx.ContactGuarded = guarded
+		// A guarded hit of type none (result -2) gives no contact and no guard count
+		// (char.go:14261, 14353).
+		guardedNone := guarded && hit.TypeNone
+		if !guardedNone {
+			attackerCtx.MoveContactTime = 1
+			attackerCtx.ContactGuarded = guarded
+		}
 		attackerCtx.HasTarget = true
 		by.rt.targetSlot = defenderSlot
 		// A hit adds its numhits to the attacker's hit count, a guard to its guard
 		// count, a hit also 1 to the unique count (char.go:13125-13130, 14353).
-		if guarded {
+		if guardedNone {
+			// nothing more
+		} else if guarded {
 			attackerCtx.GuardCount += params.NumHits
 		} else {
 			attackerCtx.HitCount += params.NumHits
@@ -3355,14 +3362,27 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		hitCount = ctx.GetHit.HitCount + 1
 	}
 	defer func() {
-		ctx.GetHit.HitCount = hitCount
-		ctx.GetHit.Damage = ctx.PendingHitDamage
-		ctx.GetHit.Attr = params.Attr
 		ctx.GetHit.TeamSide = int(by.hitSide()) + 2
 		ctx.GetHit.StrikerSlot, ctx.GetHit.StrikerSerial = by.slot, by.serial
 		ctx.GetHit.ByProjectile = by.projectile != nil
+		if hit.TypeNone {
+			// A hit of type none writes only the variables set by default
+			// (char.go:11621-11641): no hit count, attr or damage.
+			return
+		}
+		ctx.GetHit.HitCount = hitCount
+		ctx.GetHit.Damage = ctx.PendingHitDamage
+		ctx.GetHit.Attr = params.Attr
 	}()
 	defender := programs[defenderSlot]
+	if guarded && hit.TypeNone {
+		// Guarded, type none (result -2): the attacker's guard pause and the target
+		// stay (char.go:14359-14361, 12159), the guard itself does not.
+		if by.projectile == nil {
+			by.rt.HitPause = attackerHitPause(attackerCtx, params.GuardPauseTime[0])
+		}
+		return nil
+	}
 	if guarded {
 		if by.projectile == nil {
 			by.rt.HitPause = attackerHitPause(attackerCtx, params.GuardPauseTime[0])

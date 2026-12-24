@@ -339,31 +339,47 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 	damage := combat.DamageParams{Damage: hitDef.Parameters["damage"], Multiplier: damageMultiplier(from, defender)}
 	_, guardDamage := combat.Damages(damage)
 	damage.Guarded = guards(from, defender, params, guardDamage)
-	// A HitOverride catching the attack makes the hit miss with missonoverride,
-	// else puts the defender in the air with forceair when the hit was not
-	// guarded, and makes the result a plain hit, or a guard with forceguard,
-	// whatever it was (char.go:11526-11589).
+	// The hit result is negative when its type is none for the defender's stance
+	// (char.go:11507-11516): -1 for a hit, -2 for a guarded one.
+	typeNone := hitTypeNone(params, defender.StateType)
+	// A HitOverride catching the attack makes the hit miss with missonoverride; with
+	// forceair it puts the defender in the air when the hit was not guarded and
+	// turns the sign of a result by the air and ground types; with forceguard it
+	// makes a positive result a guard, a plain hit without it (char.go:11526-11589).
 	if override, _, caught := catchingOverride(defender, params, from, projectile); caught {
 		if params.MissOnOverride {
 			return combat.HitResult{}, false, params
 		}
-		if override.ForceAir && !damage.Guarded {
-			defender.StateType = 'A'
+		if override.ForceAir {
+			if !typeNone && params.AirType == 0 {
+				typeNone = true
+			} else if typeNone && params.GroundType == 0 && params.AirType != 0 {
+				typeNone = false
+			}
+			if !damage.Guarded {
+				defender.StateType = 'A'
+			}
 		}
-		damage.Guarded = override.ForceGuard
+		if !typeNone {
+			damage.Guarded = override.ForceGuard
+		}
 	}
 	// What is left of the life once the earlier hits of this tick are taken.
 	lifeBefore := max(state.Fighters[defenderSlot].Health-defender.PendingHitDamage, 0)
-	// A hit of type none for the defender's stance takes no life, gives no power and
-	// counts for no combo (its hit result is -1: the damage, power and combo of
-	// char.go:11660-12060 are for a positive one), and still shows its spark and
-	// plays its sound (char.go:12099-12130).
-	if !damage.Guarded && hitTypeNone(params, defender.StateType) {
-		rt.Context.Events = append(rt.Context.Events, hitSpark(from, defender, hitDef.Parameters, false))
-		if snd, ok := hitSound(hitDef.Parameters["hitsound"], from); ok {
+	// A hit of type none takes no life, gives no power, counts for no combo and,
+	// guarded, no guard damage either (the damage, power and combos of
+	// char.go:11660-12060 are for a positive result); it shows its spark, or its
+	// guard spark when guarded, and plays its sound (char.go:12099-12130).
+	if typeNone {
+		rt.Context.Events = append(rt.Context.Events, hitSpark(from, defender, hitDef.Parameters, damage.Guarded))
+		key := "hitsound"
+		if damage.Guarded {
+			key = "guardsound"
+		}
+		if snd, ok := hitSound(hitDef.Parameters[key], from); ok {
 			hitSounds[attacker] = append(hitSounds[attacker], snd)
 		}
-		return combat.HitResult{Hit: true, HealthAfter: lifeBefore}, false, params
+		return combat.HitResult{Hit: true, HealthAfter: lifeBefore, TypeNone: true}, damage.Guarded, params
 	}
 	life, newCombo, hit := combat.ApplyHit(lifeBefore, damage, rt.Combo, cfg.Tick, cfg.ComboWindow)
 	if damage.Guarded {
