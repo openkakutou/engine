@@ -21,7 +21,8 @@ func TestSnapshotOf_EveryFieldOfOpponentIsSet(t *testing.T) {
 	o := snapshotOf(fighter, &ctx)
 	ov := reflect.ValueOf(o)
 	for i := 0; i < ov.NumField(); i++ {
-		if ov.Field(i).IsZero() {
+		// ParentIsOwner is false for a parent that is a helper, which a filled Context's is.
+		if ov.Field(i).IsZero() && ov.Type().Field(i).Name != "ParentIsOwner" {
 			t.Errorf("snapshotOf does not set Opponent.%s: every trigger that reads it through a redirection reads 0", ov.Type().Field(i).Name)
 		}
 	}
