@@ -706,3 +706,19 @@ func TestNoteTargetState_InATeamMatchLeavesTheSharedPlayersAlone(t *testing.T) {
 		}
 	}
 }
+
+// A helper read through helper(id) carries its parent: Capcom's flying shield is read as
+// Helper(191), ParentDist X from its player's state, 280 away from a player at -70 when the
+// shield stands at 210 facing it (char.go parentDist; scan of round 14, p10).
+func TestEval_HelperRedirectionReadsTheHelpersParent(t *testing.T) {
+	var ctx Context
+	parent := Opponent{Valid: true}
+	parent.Position.X = -70
+	helper := Opponent{Valid: true, IsHelper: true, HelperID: 191, ParentSnap: &parent}
+	helper.Position.X = 210
+	helper.Facing = match.FacingLeft
+	ctx.Helpers = []Opponent{helper}
+	if got := evalFloat(t, "helper(191), parentdist x", ctx); got != 280 {
+		t.Errorf("helper(191), parentdist x = %v, want 280", got)
+	}
+}

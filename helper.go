@@ -437,7 +437,15 @@ func findHelper(helpers []Helper, serial int) *Helper {
 // storage.
 func helperSnapshots(dst []evaluator.Opponent, helpers []Helper) []evaluator.Opponent {
 	for i := range helpers {
-		dst = append(dst, snapshotOf(helpers[i].Context.FighterState, &helpers[i].Context))
+		o := snapshotOf(helpers[i].Context.FighterState, &helpers[i].Context)
+		// Its parent and root as it saw them: Helper(id), ParentDist X reads them.
+		if parent := helpers[i].Context.Parent; parent.Valid {
+			o.ParentSnap = &parent
+		}
+		if root := helpers[i].Context.Root; root.Valid {
+			o.RootSnap = &root
+		}
+		dst = append(dst, o)
 	}
 	return dst
 }

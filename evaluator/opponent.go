@@ -66,6 +66,9 @@ type Opponent struct {
 	// ActiveCommands are the commands it reads true this tick (Context.ActiveCommands),
 	// for command = "name" read through a redirection.
 	ActiveCommands map[string]bool
+	// ParentSnap and RootSnap are its parent and root as it saw them, for a helper
+	// read through a redirection (Helper(id), ParentDist X); nil for a player.
+	ParentSnap, RootSnap *Opponent
 	// IsHelper and HelperID tell a helper (parent, root and helper(id)
 	// redirections read them).
 	IsHelper bool
@@ -140,6 +143,17 @@ func (o *Opponent) fillContext(c *Context) {
 	c.IsHelper = o.IsHelper
 	c.HelperID = o.HelperID
 	c.Helpers = o.Helpers
+	// A scratch Context is refilled: what an earlier redirection left stays no longer.
+	if o.ParentSnap != nil {
+		c.Parent = *o.ParentSnap
+	} else if c.Parent.Valid {
+		c.Parent = Opponent{}
+	}
+	if o.RootSnap != nil {
+		c.Root = *o.RootSnap
+	} else if c.Root.Valid {
+		c.Root = Opponent{}
+	}
 	c.HitPauseTime = o.HitPauseTime
 	c.ActiveCommands = o.ActiveCommands
 	c.AnimElapsed = o.AnimElapsed
