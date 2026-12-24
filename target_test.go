@@ -434,3 +434,63 @@ func TestTargetLifeAdd_WithoutKillOnATargetWithNoLife(t *testing.T) {
 		}
 	}
 }
+
+// TargetDrop keeps the targets of the hit id excludeid and, with keepone, picks one of them at random --
+// a draw even when only one is left -- where every other drops (targetDrop, char.go:8820-8858): Fire
+// Ken's state 1530 drops "all but 1530" and keeps its victim held.
+func TestTick_TargetDropKeepsTheTargetOfTheExcludedHitIDAndDrawsOnce(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		params    map[string]string
+		hitID     int
+		keeps     bool
+		wantDrawn bool
+	}{
+		{"its hit id, keepone", map[string]string{"excludeid": "1530", "keepone": "1"}, 1530, true, true},
+		{"its hit id, keepone defaults to 1", map[string]string{"excludeid": "1530"}, 1530, true, true},
+		{"its hit id, no keepone", map[string]string{"excludeid": "1530", "keepone": "0"}, 1530, true, false},
+		{"another hit id", map[string]string{"excludeid": "1530", "keepone": "1"}, 7, false, false},
+		{"no excludeid drops all", map[string]string{"keepone": "1"}, 1530, false, false},
+	} {
+		prog := FighterProgram{States: map[int]cns.StateDef{0: {Number: 0, Type: cns.StateTypeStanding, Ctrl: true, Controllers: []cns.Controller{ctrlWith("TargetDrop", "Time = 0", c.params)}}}}
+		state, progs, rts := projMatch(t, prog, 20)
+		state.RandSeed = 4242
+		rts[0].Context.HasTarget, rts[0].targetSlot, rts[1].Context.MoveType = true, 1, 'H'
+		rts[1].Context.GetHit.HitID = c.hitID
+		res, _ := runProj(t, state, progs, rts, 1)
+		if got := res.Fighters[match.SideP1].Context.HasTarget; got != c.keeps {
+			t.Errorf("%s: HasTarget %v, want %v", c.name, got, c.keeps)
+		}
+		if drawn := res.State.RandSeed != 4242; drawn != c.wantDrawn {
+			t.Errorf("%s: random drawn %v, want %v", c.name, drawn, c.wantDrawn)
+		}
+	}
+}
+
+// Target controllers act on the targets with their id and index: a hit id that is not the target's, or
+// an index past the first, leaves it alone (getTarget, char.go:8561-8586).
+func TestTick_TargetControllersChooseTheirTargetByIDAndIndex(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		params map[string]string
+		want   bool
+	}{
+		{"no id", map[string]string{"value": "500"}, true},
+		{"its id", map[string]string{"value": "500", "id": "7"}, true},
+		{"another id", map[string]string{"value": "500", "id": "8"}, false},
+		{"index 0", map[string]string{"value": "500", "index": "0"}, true},
+		{"index 1", map[string]string{"value": "500", "index": "1"}, false},
+	} {
+		states := map[int]cns.StateDef{
+			0:   {Number: 0, Type: cns.StateTypeStanding, Ctrl: true, Controllers: []cns.Controller{ctrlWith("TargetState", "Time = 0", c.params)}},
+			500: {Number: 500, Type: cns.StateTypeStanding},
+		}
+		state, progs, rts := projMatch(t, FighterProgram{States: states}, 20)
+		rts[0].Context.HasTarget, rts[0].targetSlot, rts[1].Context.MoveType = true, 1, 'H'
+		rts[1].Context.GetHit.HitID = 7
+		res, _ := runProj(t, state, progs, rts, 1)
+		if got := res.Fighters[match.SideP2].Context.StateNo == 500; got != c.want {
+			t.Errorf("%s: target sent %v, want %v", c.name, got, c.want)
+		}
+	}
+}

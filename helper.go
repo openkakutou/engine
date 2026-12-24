@@ -190,7 +190,9 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	// getTarget (char.go:8561-8586) is any char's, helpers included.
 	target := targetSlot(&h.FighterRuntime, p2)
 	runtimes[target].Context.HitPauseTime = runtimes[target].HitPause
+	h.Context.RandSeed = state.RandSeed
 	entered, hold, err := applyTargetOps(&h.Context, &runtimes[target].Context, prog, slot)
+	state.RandSeed = h.Context.RandSeed
 	placeHeldTarget(&h.Context, &runtimes[target].Context, hold)
 	if entered {
 		runtimes[target].animStep = false

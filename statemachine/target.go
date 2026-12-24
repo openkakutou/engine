@@ -46,10 +46,27 @@ func bindPoint(raw string) int {
 // value, TargetLifeAdd's value, kill (1) and absolute (0), TargetPowerAdd's
 // value, TargetVelSet / TargetVelAdd's x and y; BindToTarget's pos (x, y and
 // the target's Foot, Mid or Head) and time (1).
-// shortcut: the id and index parameters are not read: the target is the
-// opponent while it is one.
+// id and index choose the target among the fighter's, excludeid and keepone are TargetDrop's
+// (getTarget, targetDrop, char.go:8561-8586, 8790-8858).
 func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
-	op := evaluator.TargetOp{Kind: strings.ToLower(ctrl.Type), Time: 1, Kill: true}
+	op := evaluator.TargetOp{Kind: strings.ToLower(ctrl.Type), Time: 1, Kill: true, ID: -1, Index: -1, ExcludeID: -1, KeepOne: true}
+	for _, p := range []struct {
+		key string
+		dst *int
+	}{{"id", &op.ID}, {"index", &op.Index}, {"excludeid", &op.ExcludeID}} {
+		v, ok, err := evalOptional(ctrl, p.key, ctx)
+		if err != nil {
+			return err
+		}
+		if ok {
+			*p.dst = int(v)
+		}
+	}
+	if v, ok, err := evalOptional(ctrl, "keepone", ctx); err != nil {
+		return err
+	} else if ok {
+		op.KeepOne = v != 0
+	}
 	if raw, ok := ctrl.Parameters["pos"]; ok {
 		for i, part := range evaluator.SplitList(raw) {
 			if i == 2 {

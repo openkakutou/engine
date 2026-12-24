@@ -752,6 +752,13 @@ type TargetOp struct {
 	Kill, Absolute bool
 	// NoRedLife is a TargetLifeAdd with redlife = 0: it leaves the red life alone.
 	NoRedLife bool
+	// ID and Index choose the target among the fighter's (getTarget, char.go:8561-8586): the
+	// ones its hit had that HitDef id, then the one at that index; -1 is any.
+	ID, Index int
+	// ExcludeID and KeepOne are TargetDrop's: it keeps the targets with that hit id (-1 drops
+	// them all) and, with KeepOne, one of those at random (char.go:8790-8858).
+	ExcludeID int
+	KeepOne   bool
 }
 
 // HitOverride is a HitOverride slot: a hit of its attr sends the fighter to

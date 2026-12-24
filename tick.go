@@ -974,7 +974,9 @@ func tickSlots(
 		target = targetSlot(&runtimes[i], p2[i])
 		runtimes[target].Context.FighterState = state.Fighters[target]
 		runtimes[target].Context.HitPauseTime = runtimes[target].HitPause
+		runtimes[i].Context.RandSeed = state.RandSeed
 		entered, hold, err := applyTargetOps(&runtimes[i].Context, &runtimes[target].Context, programs[i], i)
+		state.RandSeed = runtimes[i].Context.RandSeed
 		heldTarget[i], heldBy[i] = hold, target
 		if entered {
 			runtimes[target].animStep = false

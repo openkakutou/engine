@@ -36,6 +36,11 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 		if !attacker.HasTarget || (defender.MoveType != 'H' && !attacker.TargetHeld) {
 			break
 		}
+		// getTarget(id, index): the single target is chosen when it has that hit id and
+		// is the first of those; TargetDrop looks at all of them (char.go:8561-8586, 10775).
+		if op.Kind != "targetdrop" && op.Kind != "hitadd" && ((op.ID >= 0 && defender.GetHit.HitID != op.ID) || op.Index > 0) {
+			continue
+		}
 		switch op.Kind {
 		case "bindtotarget":
 			bindToTarget(attacker, defender, op)
@@ -173,9 +178,18 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 		case "hitadd":
 			defender.GetHit.HitCount += op.Value
 		case "targetdrop":
-			attacker.HasTarget = false
-			defender.GetHit.BindTime = 0
-			hold, bound = nil, false
+			// The targets with the hit id excludeid stay (all go when it is below 0) and with
+			// keepone one of them is picked at random, a draw even for one target
+			// (targetDrop, char.go:8820-8858).
+			stays := op.ExcludeID >= 0 && defender.GetHit.HitID == op.ExcludeID
+			if stays && op.KeepOne {
+				evaluator.RandomRange(attacker, 0, 0)
+			}
+			if !stays {
+				attacker.HasTarget = false
+				defender.GetHit.BindTime = 0
+				hold, bound = nil, false
+			}
 		}
 	}
 	// A bound target takes the velocity of its binder once the binder has
