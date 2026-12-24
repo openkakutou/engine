@@ -1,0 +1,6 @@
+# Differential script for the kfm_zss mirror with the intro skipped (engine item 097): a is pressed at tick 41,
+# the shutter closes, and the round-start dialogue then plays after the skip, in the same tick (nothing
+# cancels it: P1 and P2 press nothing else).
+40 - -
+3 a -
+757 - -
