@@ -33,7 +33,7 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 	// attacker (bindPos): the target goes there once the attacker has acted
 	// (updateBinding, char.go:12736-12743), not as each bind is read.
 	for _, op := range ops {
-		if !attacker.HasTarget || defender.MoveType != 'H' {
+		if !attacker.HasTarget || (defender.MoveType != 'H' && !attacker.TargetHeld) {
 			break
 		}
 		switch op.Kind {
