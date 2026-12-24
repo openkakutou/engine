@@ -232,12 +232,16 @@ type stateStep struct {
 type stepEffects struct {
 	// HasHitDef reports whether a HitDef controller applied; HitDef is the
 	// last one that ran, the same shape for both formats.
-	HasHitDef    bool
-	HitDef       cns.Controller
-	Sounds       []evaluator.SoundEvent
-	Unsupported  []string
-	SkippedCalls []string // .zss only
-	Warnings     []string
+	HasHitDef bool
+	HitDef    cns.Controller
+	// EarlierHitDefs are the HitDefs that ran before it in the same run: Ikemen GO
+	// evaluates the numbers of each, so a Random in one draws though a later HitDef
+	// replaces it (bytecode.go:8631-8650).
+	EarlierHitDefs []cns.Controller
+	Sounds         []evaluator.SoundEvent
+	Unsupported    []string
+	SkippedCalls   []string // .zss only
+	Warnings       []string
 }
 
 // step runs the controllers of state number against a copy of ctx; stepIn
@@ -283,6 +287,9 @@ func (p FighterProgram) stepStates(ctx *evaluator.Context, number int, frozen bo
 	for _, i := range r.Applied {
 		// The last HitDef that ran wins (bytecode.go:8631-8650).
 		if strings.EqualFold(controllers[i].Type, statemachine.ControllerTypeHitDef) {
+			if out.HasHitDef {
+				out.EarlierHitDefs = append(out.EarlierHitDefs, out.HitDef)
+			}
 			out.HitDef = controllers[i]
 			out.HasHitDef = true
 		}
@@ -354,8 +361,12 @@ func (p FighterProgram) stepAppended(ctx *evaluator.Context, number int, frozen 
 		out.Sounds = append(first.Sounds, out.Sounds...)
 		out.Warnings = append(first.Warnings, out.Warnings...)
 		out.Unsupported = appendMissing(first.Unsupported, out.Unsupported)
-		if !out.HasHitDef {
-			out.HasHitDef, out.HitDef = first.HasHitDef, first.HitDef
+		switch {
+		case !out.HasHitDef:
+			out.HasHitDef, out.HitDef, out.EarlierHitDefs = first.HasHitDef, first.HitDef, first.EarlierHitDefs
+		case first.HasHitDef:
+			earlier := append(slices.Clone(first.EarlierHitDefs), first.HitDef)
+			out.EarlierHitDefs = append(earlier, out.EarlierHitDefs...)
 		}
 	}
 	ctx.StateChanged = ctx.StateChanged || changedBefore
@@ -2612,6 +2623,9 @@ func (r *stateRuns) add(step *stepEffects, ctx *evaluator.Context, frozen bool) 
 	if !step.HasHitDef {
 		return
 	}
+	for _, earlier := range step.EarlierHitDefs {
+		resolveHitDef(earlier, ctx)
+	}
 	// Its number parameters are evaluated now, as the HitDef runs (item 065);
 	// the last HitDef run in the tick wins.
 	r.hasHitDef, r.hitDef = true, resolveHitDef(step.HitDef, ctx)
@@ -3121,6 +3135,7 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 		PrevStateNo:      ctx.PrevStateNo,
 		Ctrl:             ctx.Ctrl,
 		Standby:          ctx.Standby,
+		Destroyed:        ctx.Destroyed,
 		StateType:        ctx.StateType,
 		MoveType:         ctx.MoveType,
 		GetHit:           ctx.GetHit,

@@ -27,7 +27,10 @@ type Opponent struct {
 	Time, Anim, PrevStateNo int
 	Ctrl                    bool
 	// Standby is its waiting out of the fight (Tag).
-	Standby             bool
+	Standby bool
+	// Destroyed is a helper that ran DestroySelf this tick: Ikemen GO skips it in
+	// numhelper and in helper(id) from then on (char.go:6168-6173, 5236-5239).
+	Destroyed           bool
 	StateType, MoveType byte
 	GetHit              GetHit
 	MoveContactTime     int
@@ -356,7 +359,7 @@ func redirectTarget(n redirectNode, ctx *Context) (target Opponent, found bool, 
 		// helper(id) is the first of the fighter's helpers with that id, helper
 		// the first of them (char.go:5383-5410).
 		for _, h := range ctx.Helpers {
-			if n.arg == nil || h.HelperID == index {
+			if !h.Destroyed && (n.arg == nil || h.HelperID == index) {
 				return h, true, nil
 			}
 		}

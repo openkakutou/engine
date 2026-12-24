@@ -272,7 +272,7 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		return boolValue(ctx.GetHit.FallRecover && ctx.GetHit.FallTime >= ctx.GetHit.FallRecoverTime), true, nil
 	case "numhelper":
 		// bytecode.go:2657-2660 counts the player's helpers.
-		return intValue(float64(len(ctx.Helpers))), true, nil
+		return intValue(float64(liveHelpers(ctx.Helpers, 0))), true, nil
 	case "numexplod":
 		// The fighter's own explods (char.go:7326-7350 getMultipleExplods).
 		return intValue(float64(len(ctx.ExplodIDs))), true, nil
@@ -433,13 +433,7 @@ func evalFighterCall(n callNode, ctx *Context) (v Value, ok bool, err error) {
 			}
 			id = v.Int()
 		}
-		count := 0
-		for _, h := range ctx.Helpers {
-			if id <= 0 || h.HelperID == id {
-				count++
-			}
-		}
-		return intValue(float64(count)), true, nil
+		return intValue(float64(liveHelpers(ctx.Helpers, id))), true, nil
 	case "playeridexist", "playernoexist", "playerindexexist":
 		return evalPlayerExists(n, ctx)
 	case "stagevar":
@@ -917,4 +911,17 @@ func viewTop(ctx *Context) float64 {
 // (bytecode.go:2582-2584).
 func legacyGameDistance(ctx *Context) bool {
 	return ctx.MugenVersion == [2]int{1, 0} && ctx.Consts.Lookup("legacy.gamedistancespec").Float() == 1
+}
+
+// liveHelpers counts the helpers with that id (all for an id of 0 or less) that have
+// not destroyed themselves this tick: Ikemen GO skips them at once (numHelper,
+// char.go:6162-6177).
+func liveHelpers(helpers []Opponent, id int) int {
+	count := 0
+	for _, h := range helpers {
+		if !h.Destroyed && (id <= 0 || h.HelperID == id) {
+			count++
+		}
+	}
+	return count
 }

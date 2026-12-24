@@ -979,3 +979,62 @@ func TestTick_AHelperOfPostypeBackFrontLeftRightIsPlacedFromTheScreenEdge(t *tes
 		}
 	}
 }
+
+// Ikemen GO evaluates the numbers of every HitDef that runs (bytecode.go:8631-8650),
+// the last one replacing the others: two HitDefs of one tick that both write
+// `sparkno = s1+(random%8)` draw twice. Recorded in Sagat (CVS2), state 240, whose
+// elements 3 and 4 start two HitDefs on one tick: the real program drew one more
+// Random there than the engine did, and its next draws were all different from tick 1239.
+func TestTick_EveryHitDefThatRunsDrawsItsRandom(t *testing.T) {
+	hit := func() cns.Controller {
+		return ctrlWith("HitDef", "Time = 0", map[string]string{"attr": "S, NA", "damage": "10", "sparkno": "s1+(random%8)"})
+	}
+	prog := orderProgram(nil, hit(), hit())
+	state, progs, rts := projMatch(t, prog, 900)
+	state.RandSeed = 12345
+	start := state.RandSeed
+	_, all := runProj(t, state, progs, rts, 1)
+	seed := start
+	for i := 0; i < 2; i++ {
+		w := seed / 127773
+		seed = (seed-w*127773)*16807 - w*2836
+		if seed <= 0 {
+			seed += 2147483647
+		}
+	}
+	if got := all[0].State.RandSeed; got != seed {
+		t.Errorf("seed after the tick %d, want %d (two draws from %d)", got, seed, start)
+	}
+}
+
+// A helper that attacks runs before an idle one made earlier (the run order puts
+// movetype A first, char.go:14012-14063), and a helper that destroyed itself in the
+// tick does not count in numhelper any more (char.go:6162-6177): the idle one, whose
+// DestroySelf waits for the attacker to be gone, goes in the same tick. Recorded in
+// Sagat (CVS2): helper 15906 (idle) and helper 6000 (attacking).
+func TestTick_AnIdleHelperSeesAnAttackingOneGoneInTheSameTick(t *testing.T) {
+	prog := spawnerProgram(nil)
+	prog.States[0] = cns.StateDef{Number: 0, Type: cns.StateTypeStanding, Ctrl: true, Controllers: []cns.Controller{
+		ctrlWith("Helper", "Time = 0", map[string]string{"id": "1", "stateno": "1001"}),
+		ctrlWith("Helper", "Time = 0", map[string]string{"id": "2", "stateno": "1002"}),
+	}}
+	prog.States[1001] = cns.StateDef{Number: 1001, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeIdle, Anim: 100, Controllers: []cns.Controller{
+		ctrlWith("DestroySelf", "!root,numhelper(2) && Time >= 1", nil),
+	}}
+	prog.States[1002] = cns.StateDef{Number: 1002, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Anim: 100, Controllers: []cns.Controller{
+		ctrlWith("DestroySelf", "Time = 2", nil),
+	}}
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 5)
+	var counts []int
+	for _, r := range all {
+		counts = append(counts, len(r.Helpers[match.SideP1]))
+	}
+	// Made on tick 1; the attacker's Time is 2 on tick 3, when both go.
+	want := []int{2, 2, 0, 0, 0}
+	for i := range want {
+		if counts[i] != want[i] {
+			t.Errorf("helpers after tick %d = %d, want %d (all: %v)", i+1, counts[i], want[i], counts)
+		}
+	}
+}
