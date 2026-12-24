@@ -10,6 +10,9 @@ Found by item 093 (2026-12-22).
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] A match recorded in Ikemen GO ends by KO and is compared frame by frame through the poses, in the differential suite
+- [x] A match recorded in Ikemen GO ends by KO and is compared frame by frame through the poses, in the differential suite
 - [ ] A second match, or the same, holds a KO followed by the winner's own a few ticks later
 - [ ] Each difference found is fixed or recorded with its proof
+
+## Round 11
+`testdata/differential/kfm-ko` (Kung Fu Man against himself, P2 at 40 life, `p2life`): a KO at tick 274, RoundState 3 for 70 ticks (the winner, in its punch, is not at rest), RoundState 4 and the winner's pose (state 181), the round's end: 645 of 646 frames identical. The 646th is a tick the real program plays after the round is over (RoundState 4, nothing changes), which the runner does not play (`Over` stops it); the NextRound of a longer match plays it as the first of the next round. The second match (a double KO on one tick, both at 23 life, `mdko` of the scratch folder) was queued for the recorder and not recorded: the engine plays it (both at 0 life at tick 245, RoundState 3 at 246, 4 at 316); the winner's own KO a few ticks after the other's was not built (a hit that lands second on a fighter already hit cannot be made with two Kung Fu Men).
