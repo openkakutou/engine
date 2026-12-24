@@ -131,6 +131,9 @@ func TestE2E_TurnsTeamRunner_KnockedOutMemberIsReplacedAndTheSurvivorRecoversPer
 	if st.Fighters[0].Health != life || st.Fighters[0].Power != power {
 		t.Errorf("P1 life, power = %d, %d, want the %d, %d it ended the round with", st.Fighters[0].Health, st.Fighters[0].Power, life, power)
 	}
+	if got := r.Match.Runtimes[0].Context.RedLife; got != life {
+		t.Errorf("P1 red life %d, want its life %d (system.go:4475)", got, life)
+	}
 	if r.MemberOnField(match.SideP2) != 1 || r.MembersLeft(match.SideP2) != 1 {
 		t.Errorf("member on field %d, members left %d, want 1 and 1", r.MemberOnField(match.SideP2), r.MembersLeft(match.SideP2))
 	}

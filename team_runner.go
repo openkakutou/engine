@@ -207,6 +207,8 @@ func (r *TeamRunner) NextRound() error {
 			// Never starts knocked out: system.go:4490-4492 gives it 1 at least.
 			fighter.Health = max(health[slot], 1)
 			rt.Context.Health = fighter.Health
+			// The red life of the member that stays is its life (system.go:4475).
+			rt.Context.RedLife = fighter.Health
 		}
 		if r.Match.State.Options.PowerShare {
 			side := fighter.Side
