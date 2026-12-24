@@ -135,3 +135,21 @@ func TestContext_ShadowAlphaOfAFrameBlend(t *testing.T) {
 		t.Errorf("second frame of the animation: alpha %d, want 191", got)
 	}
 }
+
+// The modifiers are reset each tick, a tick in a hit pause included (char.go:12437-12470):
+// a ModifyShadow that ran before the pause does not outlive the tick after it.
+func TestTick_AModifyShadowIsResetDuringAHitPause(t *testing.T) {
+	prog := orderProgram(nil, ctrlWith("ModifyShadow", "Time = 0", map[string]string{"intensity": "90"}))
+	state, progs, rts := projMatch(t, prog, 900)
+	all := runProjWith(t, state, progs, rts, []evaluator.Camera{{}, {}}, func(tick int, _ *match.MatchState, r *[2]FighterRuntime) {
+		if tick == 2 {
+			r[match.SideP1].HitPause = 3
+		}
+	})
+	if got := all[0].Fighters[match.SideP1].Context.Shadow; !got.HasIntensity {
+		t.Fatalf("tick 1: %+v, want intensity 90", got)
+	}
+	if got := all[1].Fighters[match.SideP1].Context.Shadow; got != (evaluator.ShadowModifiers{}) {
+		t.Errorf("tick 2 (hit pause): %+v, want none", got)
+	}
+}

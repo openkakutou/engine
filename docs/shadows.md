@@ -6,7 +6,7 @@ the host these values, each with Ikemen GO's default (item 119, 2026-12-24).
 
 | What | Where | Default |
 |---|---|---|
-| ModifyShadow, ModifyReflection | `Context.Shadow`, `Context.Reflection` (`evaluator.ShadowModifiers`) | the zero value: the stage's color, intensity, scale and projection; no offset; the fighter's own animation; its transform kept (`DropTransform` false). They go back to the zero value at each unfrozen tick, so read them after the tick that drew the fighter |
+| ModifyShadow, ModifyReflection | `Context.Shadow`, `Context.Reflection` (`evaluator.ShadowModifiers`) | the zero value: the stage's color, intensity, scale and projection; no offset; the fighter's own animation; its transform kept (`DropTransform` false). They go back to the zero value at each tick, a hit pause included (char.go:12437-12470), so read them after the tick that drew the fighter |
 | Shadow alpha of a fighter | `Context.ShadowAlpha()` | 255 less the destination alpha of the frame's blend (`evaluator.FrameDstAlpha`), or of its Trans controller when `Trans` is set |
 | Shake of a fighter being hit | `Context.HitShakeOffset()` | 0; else 1 unit against its facing on every other tick of its state, drawn on the sprite, its shadow and its reflection |
 | A helper's own `size.shadowoffset` | `Context.Consts.Lookup("size.shadowoffset")` | the Helper controller's `size.shadowoffset`, else the player's |

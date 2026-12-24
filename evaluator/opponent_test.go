@@ -373,6 +373,7 @@ func TestEval_HelperRedirections_ReadParentRootAndHelpers(t *testing.T) {
 		"parent,stateno": 1100, "root,stateno": 1000, "root,var(5)": 9, "root,fvar(2)": 1.5,
 		"parent,ishelper": 1, "root,ishelper": 0, "root,hitpausetime": 3, "root,roundno": 2,
 		"helper(7),stateno": 1200, "helper,stateno": 1100, "helper(9),stateno": 0,
+		"helper(0),stateno": 1100, "helper(-1),stateno": 1100,
 		"ishelper": 1, "ishelper(7)": 1, "ishelper(3)": 0, "ishelper(-1)": 1,
 		"numhelper": 2, "numhelper(3)": 1, "numhelper(0)": 2, "numhelper(5)": 0,
 		"enemynear,numhelper": 1, "p2,numhelper(7)": 0,

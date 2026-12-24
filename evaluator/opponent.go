@@ -360,7 +360,7 @@ func redirectTarget(n redirectNode, ctx *Context) (target Opponent, found bool, 
 		// helper(id) is the first of the fighter's helpers with that id, helper
 		// the first of them (char.go:5383-5410).
 		for _, h := range ctx.Helpers {
-			if !h.Destroyed && (n.arg == nil || h.HelperID == index) {
+			if !h.Destroyed && (n.arg == nil || index <= 0 || h.HelperID == index) {
 				return h, true, nil
 			}
 		}
