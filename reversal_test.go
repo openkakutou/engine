@@ -238,7 +238,7 @@ func TestTick_AReversalDefKeepsItsTargetOutOfAHitStateWhileItStands(t *testing.T
 	for _, armed := range []bool{true, false} {
 		state, progs, rts := projMatch(t, FighterProgram{States: idleStates()}, 20)
 		if armed {
-			rts[0].Context.ReversalAttr, rts[0].Context.ReversalSpent = 1, true
+			rts[0].Context.ReversalAttr, rts[0].Context.ReversedSlots = 1, 1<<1
 		}
 		rts[0].Context.HasTarget = true
 		_, all := runProj(t, state, progs, rts, 1)
@@ -308,5 +308,78 @@ func TestReverse_ASecondAttackerIsReversedByTheSameReversalDef(t *testing.T) {
 		if got := runtimes[attacker].Context.StateNo; got != 7000 {
 			t.Errorf("attacker %d: state %d, want 7000 (reversed)", attacker, got)
 		}
+	}
+}
+
+// reversedAt plays a stance of P1 (its controllers given) against P2 running a new HitDef on
+// ticks 1, 21 and 41 of its state, and gives the ticks P2's move was reversed on and P1's life.
+func reversedAt(t *testing.T, stance ...cns.Controller) (reversals []int, life int) {
+	t.Helper()
+	box := []air.ClsnBox{{Left: -10, Top: -60, Right: 40, Bottom: 0}}
+	animations := []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1, Clsn1: box, Clsn2: box}}}}
+	reverser := FighterProgram{Animations: animations, States: map[int]cns.StateDef{
+		0: {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Controllers: stance},
+	}}
+	attacker := FighterProgram{Animations: animations, States: map[int]cns.StateDef{
+		0: {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Controllers: []cns.Controller{
+			{Type: "HitDef", Triggers: []string{"Time % 20 = 1"}, Parameters: map[string]string{"attr": "S, NA", "damage": "30"}},
+		}},
+	}}
+	state, progs, _ := projMatch(t, reverser, 30)
+	progs[1] = attacker
+	var rts [2]FighterRuntime
+	for i := range rts {
+		rt, err := progs[i].NewRuntime(state.Fighters[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		rts[i] = rt
+	}
+	last, all := runProj(t, state, progs, rts, 60)
+	previous := 0
+	for i, res := range all {
+		reversed := res.Fighters[1].Context.MoveReversedTime
+		if reversed == 1 && previous != 1 {
+			reversals = append(reversals, i+1)
+		}
+		previous = reversed
+	}
+	return reversals, last.State.Fighters[0].Health
+}
+
+func reversalDef(trigger string) cns.Controller {
+	return cns.Controller{Type: "ReversalDef", Triggers: []string{trigger}, Parameters: map[string]string{"reversal.attr": "SCA, AA"}}
+}
+
+// The attackers a ReversalDef has reversed are in the reverser's own list (hasTargetOfHitdef,
+// char.go:11194, filled at 11615), which the attacker's next HitDef does not clear: a stance that
+// ran its ReversalDef once reverses P2's first HitDef, and the next one hits.
+func TestTick_AReversalDefDoesNotReverseTheSameAttackersNextHitDef(t *testing.T) {
+	reversals, life := reversedAt(t, reversalDef("Time = 0"))
+	if len(reversals) != 1 {
+		t.Errorf("reversed on ticks %v, want once", reversals)
+	}
+	if life == 1000 {
+		t.Error("P1's life is 1000, want P2's later HitDefs to have hit")
+	}
+}
+
+// A new ReversalDef starts a new list (hitdef.reset, char.go:867-871, bytecode.go:8682).
+func TestTick_ANewReversalDefReversesTheSameAttackerAgain(t *testing.T) {
+	reversals, life := reversedAt(t, reversalDef("Time % 20 = 0"))
+	if len(reversals) != 3 {
+		t.Errorf("reversed on ticks %v, want three times", reversals)
+	}
+	if life != 1000 {
+		t.Errorf("P1's life is %d, want 1000", life)
+	}
+}
+
+// A HitDef takes the ReversalDef's place (hitdef.reset, char.go:867-871, clears reversal_attr):
+// nothing is reversed after it.
+func TestTick_AHitDefEndsTheReversalDefBeforeIt(t *testing.T) {
+	own := cns.Controller{Type: "HitDef", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"attr": "S, NA", "hitflag": "A", "damage": "0"}}
+	if reversals, _ := reversedAt(t, reversalDef("Time = 0"), own); len(reversals) != 0 {
+		t.Errorf("reversed on ticks %v, want never", reversals)
 	}
 }

@@ -176,6 +176,7 @@ func init() {
 		if err != nil {
 			return err
 		}
+		ctx.DisarmReversal()
 		ctx.RanHitDefs = append(ctx.RanHitDefs[:len(ctx.RanHitDefs):len(ctx.RanHitDefs)], resolved)
 		return nil
 	})

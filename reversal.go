@@ -14,14 +14,16 @@ import (
 // 11240, 11500-11510): the attacker's HitDef is spent and its move counts
 // as reversed (MoveReversed); the reverser gets its pausetime, spark and
 // hitsound, enters p1stateno, and sends the attacker to p2stateno in its own
-// states; the ReversalDef is spent.
+// states. The ReversalDef refuses this attacker from then on, whatever HitDef
+// it runs next, and an attacker whose HitDef has already hit the reverser
+// (hitdefTargets of both, char.go:11194).
 // shortcut: reversal against helpers and projectiles, and the HitDef
 // priority rules, are not modelled.
 func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, reverser, attacker int, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
 	rt := &runtimes[reverser]
 	att := &runtimes[attacker]
 	rev := &rt.Context
-	if rev.ReversalAttr == 0 || !hitDefReady(att) || att.HitDefHits&(1<<reverser) != 0 || !evaluator.ReversalMatches(rev.ReversalAttr, att.Context.HitDefAttr) {
+	if rev.ReversalAttr == 0 || !hitDefReady(att) || rev.ReversedSlots&(1<<attacker) != 0 || att.HitDefHits&(1<<reverser) != 0 || !evaluator.ReversalMatches(rev.ReversalAttr, att.Context.HitDefAttr) {
 		return nil
 	}
 	if !hitdetect.BoxesOverlapIn(rev.Position, rev.Facing, frames[reverser].Clsn1, spaceOf(rev), att.Context.Position, att.Context.Facing, frames[attacker].Clsn1, spaceOf(&att.Context)) {
@@ -29,7 +31,7 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	}
 	hitDef := resolveHitDef(cns.Controller{Type: "ReversalDef", Parameters: rev.Reversal}, rev)
 	params := combat.ParseHitDefAt(hitDef.Parameters, originLs(rev))
-	rev.ReversalSpent = true
+	rev.ReversedSlots |= 1 << attacker
 	// The reverser gets the HitDef's getpower on its hit (char.go:14275); the
 	// reversed attacker gets nothing (no hitgivepower is read there).
 	params.Attr, _ = evaluator.ParseAttr(hitDef.Parameters["attr"], true)

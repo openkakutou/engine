@@ -163,11 +163,12 @@ type Context struct {
 	// the ticks since its own move was reversed (MoveReversed).
 	ReversalAttr int32
 	Reversal     map[string]string
-	// ReversalSpent is a ReversalDef that has reversed an attack: it reverses no attacker twice
-	// (hitdefTargets, char.go:11194) but another one yes (hitonce is 0), and its
-	// attr stays (reversal_attr is not cleared, char.go:14290-14310), so
-	// the fighter keeps its target and its push priority until the state changes.
-	ReversalSpent bool
+	// ReversedSlots has a bit set for each slot the ReversalDef has reversed: it reverses no
+	// attacker twice, not even by its next HitDef (hitdefTargets, char.go:11194, 11615), but
+	// another one yes (hitonce is 0). The attr stays (reversal_attr is not cleared,
+	// char.go:14290-14310), so the fighter keeps its target and its push priority until its
+	// next ReversalDef, HitDef or state change without hitdefpersist (DisarmReversal).
+	ReversedSlots uint8
 	// TargetHeld is the fighter's target kept out of a hit state because a ReversalDef
 	// stood as its turn began (dropTargets keeps the list while reversal_attr is set): it
 	// stays the target through the tick, a state change that ends the ReversalDef included.
