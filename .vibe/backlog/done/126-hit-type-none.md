@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Hit type none (a negative hit result)
@@ -14,5 +14,8 @@ How many characters of the collection use type none is not counted.
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] Each point follows Ikemen GO, with a test citing its line, or is recorded as a deliberate difference
-- [ ] A recorded match in the real program shows a hit of type none
+- [x] Each point follows Ikemen GO, with a test citing its line, or is recorded as a deliberate difference
+- [x] A recorded match in the real program shows a hit of type none
+
+## Result (2026-12-24)
+v2.104.0. Kung Fu Man edited so that his light punch has `ground.type = None`, recorded in the real program and compared frame by frame: contact and guarded contact (407 frames identical), caught by a HitOverride with `forceguard` (318), caught while guarding without it (324). The type Ikemen GO writes by stance (`gethitvar(type)`) is not modelled.
