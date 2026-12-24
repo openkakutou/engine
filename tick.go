@@ -3342,7 +3342,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	// The hit adds its numhits to the defender's received hits and to the
 	// side's combo count (addComboHits, char.go:12080-12085), unless a
 	// HitOverride caught it or its type is none for the defender's stance.
-	if !guarded && !caught && !hitTypeNone(params, ctx.StateType) {
+	if !guarded && !caught && !hit.TypeNone {
 		ctx.ReceivedHits += params.NumHits
 		for i := 0; i < match.MaxPlayers; i++ {
 			if state.IsPresent(i) && match.SideOfSlot(i) == match.SideOfSlot(by.slot) {
@@ -3368,6 +3368,8 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		if hit.TypeNone {
 			// A hit of type none writes only the variables set by default
 			// (char.go:11621-11641): no hit count, attr or damage.
+			ctx.GetHit.HitID = params.HitID
+			ctx.GetHit.GroundType, ctx.GetHit.AirType = params.GroundType, params.AirType
 			return
 		}
 		ctx.GetHit.HitCount = hitCount
@@ -3380,6 +3382,9 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		// stay (char.go:14359-14361, 12159), the guard itself does not.
 		if by.projectile == nil {
 			by.rt.HitPause = attackerHitPause(attackerCtx, params.GuardPauseTime[0])
+		}
+		if caught {
+			enterNoneOverrideState(runtimes, defenderSlot, defender, override)
 		}
 		return nil
 	}
@@ -3414,7 +3419,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	}
 	// A hit of type none stops nobody (the attacker's hit pause needs a type that is
 	// not none, char.go:14346-14347) and makes the defender no hit fighter.
-	none := hitTypeNone(params, ctx.StateType)
+	none := hit.TypeNone
 	if by.projectile == nil && !none {
 		by.rt.HitPause = attackerHitPause(attackerCtx, params.PauseTime[0])
 	}
@@ -3444,15 +3449,8 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		}
 	}
 
-	if none && caught && !override.KeepState && override.StateNo >= 0 {
-		// The state of a HitOverride is entered whether or not the hit is a hit
-		// (char.go:13218-13223).
-		leaveCustomState(ctx)
-		runtimes[defenderSlot].animStep = false
-		// No get-hit change runs, so the control stays until the state's header.
-		ctrl := ctx.Ctrl
-		enterOverrideState(ctx, defender, override.StateNo, 0)
-		ctx.Ctrl = ctrl
+	if none && caught {
+		enterNoneOverrideState(runtimes, defenderSlot, defender, override)
 		return nil
 	}
 	if none {
@@ -3568,6 +3566,25 @@ func catchOverride(defender *evaluator.Context, params combat.HitDefParams, atta
 		return override, true
 	}
 	return heldOverride(defender)
+}
+
+// enterNoneOverrideState enters the stateno of the HitOverride that caught a hit of
+// type none, guarded or not: it is entered whatever the sign of the result
+// (char.go:13218-13223), once however many hits of the tick it caught, and no
+// get-hit change runs, so the control stays until the state's header.
+func enterNoneOverrideState(runtimes *[match.MaxPlayers]FighterRuntime, defenderSlot int, defender FighterProgram, override evaluator.HitOverride) {
+	ctx := &runtimes[defenderSlot].Context
+	if override.KeepState || override.StateNo < 0 {
+		return
+	}
+	if ctx.StateEntryPending && ctx.StateNo == override.StateNo {
+		return
+	}
+	leaveCustomState(ctx)
+	runtimes[defenderSlot].animStep = false
+	ctrl := ctx.Ctrl
+	enterOverrideState(ctx, defender, override.StateNo, 0)
+	ctx.Ctrl = ctrl
 }
 
 // enterNoneHit is what a hit of type none leaves after the turns and p1stateno: the

@@ -495,7 +495,17 @@ func TestHit_PauseMoveTimeGivenByAHitEndsWithThePause(t *testing.T) {
 // as override (the attr written attr, for ever) and a state 777 to go to.
 func guardedOverrideScenario(t *testing.T, attr string, override evaluator.HitOverride) *hitScenario {
 	t.Helper()
+	return guardedOverrideScenarioWith(t, attr, override, nil)
+}
+
+// guardedOverrideScenarioWith is that scenario with more of the attacker's HitDef
+// set by hitDef.
+func guardedOverrideScenarioWith(t *testing.T, attr string, override evaluator.HitOverride, hitDef map[string]string) *hitScenario {
+	t.Helper()
 	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		for key, value := range hitDef {
+			setHitDefParam(a, key, value)
+		}
 		setHitDefParam(a, "guardflag", "MA")
 		d[150] = cns.StateDef{Number: 150, Type: cns.StateTypeStanding}
 		d[777] = cns.StateDef{Number: 777, Type: cns.StateTypeStanding}
@@ -1198,5 +1208,63 @@ func TestHit_HitOverrideStateNoReplacesTheStateOnAHitOfTypeNone(t *testing.T) {
 	d := s.ctx(match.SideP2)
 	if d.StateNo != 777 || d.Ctrl != ctrl || d.Health != 1000 {
 		t.Errorf("defender state %d ctrl %v life %d, want 777, %v, 1000", d.StateNo, d.Ctrl, d.Health, ctrl)
+	}
+}
+
+// A HitOverride's stateno is entered whatever the sign of the hit result
+// (char.go:11526-11568, 13218-13223): a guarded hit of type none it catches, with
+// no forceguard, takes the defender there too.
+func TestHit_HitOverrideStateNoReplacesTheStateOnAGuardedHitOfTypeNone(t *testing.T) {
+	s := guardedOverrideScenarioWith(t, "SCA, AA", evaluator.HitOverride{StateNo: 777}, map[string]string{"ground.type": "None"})
+	for i := 0; i < 3 && s.ctx(match.SideP2).StateNo != 777; i++ {
+		s.step()
+	}
+	if d := s.ctx(match.SideP2); d.StateNo != 777 || d.Health != 1000 {
+		t.Errorf("defender state %d life %d, want 777, 1000", d.StateNo, d.Health)
+	}
+}
+
+// The hit result keeps its sign by the stance after forceair (char.go:11570-11580):
+// a guarded hit of ground type none and air type high that a HitOverride with
+// forceair catches turns positive, and without forceguard is a plain hit that
+// stops its attacker, not a hit of type none.
+func TestHit_ForceAirTurnsAGuardedGroundNoneHitIntoAPlainHit(t *testing.T) {
+	s := guardedOverrideScenarioWith(t, "SCA, AA", evaluator.HitOverride{StateNo: -1, KeepState: true, ForceAir: true}, map[string]string{"ground.type": "None", "air.type": "High"})
+	s.step()
+	s.step()
+	// A hit stops its attacker (char.go:14346-14347), a hit of type none does not.
+	if a := s.ctx(match.SideP1); a.HitCount != 1 || a.ContactGuarded || s.runtimes[match.SideP1].HitPause == 0 {
+		t.Errorf("hit count %d contact guarded %v hit pause %d, want a hit that stops its attacker", a.HitCount, a.ContactGuarded, s.runtimes[match.SideP1].HitPause)
+	}
+}
+
+// A hit of type none still sets the default get-hit variables (char.go:11621-11641):
+// hitid, ground and air type.
+func TestHit_TypeNoneSetsHitIDAndTypes(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "ground.type", "None")
+		setHitDefParam(a, "air.type", "Low")
+		setHitDefParam(a, "id", "7")
+	})
+	s.step()
+	s.step()
+	if g := s.ctx(match.SideP2).GetHit; g.HitID != 7 || g.GroundType != 0 || g.AirType != 2 {
+		t.Errorf("hitid %d groundtype %d airtype %d, want 7, 0, 2", g.HitID, g.GroundType, g.AirType)
+	}
+}
+
+// Two hits of type none caught by one HitOverride in a tick enter its state once
+// (the change is made by the update, char.go:13218-13223): the state it left stays
+// the previous one.
+func TestEnterNoneOverrideState_TwoCaughtHitsEnterItOnce(t *testing.T) {
+	var runtimes [match.MaxPlayers]FighterRuntime
+	ctx := &runtimes[1].Context
+	ctx.StateNo = 150
+	prog := FighterProgram{States: map[int]cns.StateDef{777: {Number: 777}}}
+	override := evaluator.HitOverride{StateNo: 777}
+	enterNoneOverrideState(&runtimes, 1, prog, override)
+	enterNoneOverrideState(&runtimes, 1, prog, override)
+	if ctx.StateNo != 777 || ctx.PrevStateNo != 150 {
+		t.Errorf("state %d previous %d, want 777 and 150", ctx.StateNo, ctx.PrevStateNo)
 	}
 }
