@@ -391,3 +391,28 @@ func TestTargetLifeAdd_ScalesByTheFinalDefenceAndRounds(t *testing.T) {
 		}
 	}
 }
+
+// A target held in a hit pause that a TargetState sends to a state has its number changed at once
+// and its header (animation, velocity) run when it next acts (stateChange1 and stateChange2,
+// char.go:6802-6853, 6943-6989). Scan 2 p08: the target kept its velocity through 41 ticks of pause.
+func TestTick_ATargetStateOnATargetInAHitPauseEntersTheHeaderLater(t *testing.T) {
+	states := map[int]cns.StateDef{
+		0:   {Number: 0, Type: cns.StateTypeStanding, Ctrl: true, Controllers: []cns.Controller{ctrlWith("TargetState", "Time = 0", map[string]string{"value": "500"})}},
+		500: {Number: 500, Type: cns.StateTypeStanding, Anim: 600},
+	}
+	prog := FighterProgram{States: states, Animations: []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}, {Number: 600, Frames: []air.Frame{{Time: -1}}}}}
+	state, progs, rts := projMatch(t, prog, 20)
+	rts[0].Context.HasTarget, rts[0].targetSlot, rts[1].Context.MoveType = true, 1, 'H'
+	rts[1].HitPause = 5
+	_, all := runProj(t, state, progs, rts, 1)
+	d := all[0].Fighters[match.SideP2].Context
+	if d.StateNo != 500 || !d.StateEntryPending {
+		t.Errorf("target in hit pause: state %d, entry pending %v, want state 500 not yet entered", d.StateNo, d.StateEntryPending)
+	}
+	rts[1].HitPause = 0
+	_, all = runProj(t, state, progs, rts, 1)
+	d = all[0].Fighters[match.SideP2].Context
+	if d.StateNo != 500 || d.StateEntryPending {
+		t.Errorf("target not in hit pause: state %d, entry pending %v, want state 500 entered", d.StateNo, d.StateEntryPending)
+	}
+}

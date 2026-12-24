@@ -74,6 +74,14 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 			}
 			defender.PrevStateNo, defender.StateNo = defender.StateNo, op.Value
 			defender.InOpponentStates, defender.StateOwner = true, attackerSlot
+			if defender.HitPauseTime > 0 {
+				// A target held in a hit pause has its state number changed (stateChange1) and its
+				// header, velocity and animation run when it next acts (stateChange2).
+				defender.Time = 0
+				defender.Persistent = [evaluator.MaxPersistent]int32{}
+				defender.StateEntryPending = true
+				continue
+			}
 			if _, err := enterState(defender, def); err != nil {
 				return entered, nil, err
 			}
