@@ -31,6 +31,8 @@ var hitDefNumbers = map[string]bool{
 	"ground.cornerpush.veloff": true, "air.cornerpush.veloff": true, "down.cornerpush.veloff": true,
 	"guard.cornerpush.veloff": true, "airguard.cornerpush.veloff": true,
 	"mindist": true, "maxdist": true, "snap": true, "teamside": true,
+	// Ikemen GO evaluates these too, and a Random in one draws (hitDefSub, compiler_functions.go:1756-2330).
+	"sparkxy": true, "sparkangle": true, "guard.sparkangle": true, "sparkscale": true, "guard.sparkscale": true, "hitsound.channel": true, "guardsound.channel": true, "missonoverride": true, "p2getp1state": true, "forcecrouch": true, "fall.zvelocity": true, "air.cornerpush.velmul": true, "down.cornerpush.velmul": true, "ground.cornerpush.velmul": true, "guard.cornerpush.velmul": true, "airguard.cornerpush.velmul": true, "guard.dist.width": true, "guard.dist.height": true, "guard.dist.depth": true, "xaccel": true, "zaccel": true, "envshake.mul": true, "envshake.dir": true, "envshake.diradd": true, "envshake.decay": true, "fall.envshake.mul": true, "fall.envshake.dir": true, "dizzypoints": true, "guardpoints": true, "redlife": true, "score": true, "attack.depth": true, "unhittabletime": true, "stand.friction": true, "crouch.friction": true, "ignorereversaldef": true, "keepstate": true, "sprpriority": true,
 }
 
 // resolveHitDef is hitDef with its number parameters evaluated in the
@@ -41,38 +43,39 @@ var hitDefNumbers = map[string]bool{
 func resolveHitDef(hitDef cns.Controller, ctx *evaluator.Context) cns.Controller {
 	resolved := hitDef.Parameters
 	cloned := false
-	for key, raw := range hitDef.Parameters {
-		if !hitDefNumbers[key] {
-			continue
-		}
-		parts := evaluator.SplitList(raw)
-		if allLiterals(parts) {
-			continue
-		}
-		values := make([]string, len(parts))
-		for i, part := range parts {
-			values[i] = part
-			if isLiteral(part) {
-				continue
-			}
-			v, err := evaluator.EvaluateMut(part, ctx)
-			if err != nil {
-				continue
-			}
-			values[i] = strconv.FormatFloat(v.Number, 'f', -1, 64)
-		}
-		if !cloned {
-			resolved, cloned = maps.Clone(hitDef.Parameters), true
-		}
-		resolved[key] = strings.Join(values, ",")
-	}
-	for _, key := range [...]string{"sparkno", "guard.sparkno"} {
+	// In the order Ikemen GO's compiler reads them, which is the order its HitDef
+	// evaluates them in: the Random they draw follows it, not the file's or a map's.
+	for _, key := range hitDefEvalOrder {
 		raw, ok := hitDef.Parameters[key]
 		if !ok {
 			continue
 		}
-		value, changed := resolveSparkNo(raw, ctx)
-		if !changed {
+		var value string
+		switch {
+		case key == "sparkno" || key == "guard.sparkno":
+			var changed bool
+			if value, changed = resolveSparkNo(raw, ctx); !changed {
+				continue
+			}
+		case hitDefNumbers[key]:
+			parts := evaluator.SplitList(raw)
+			if allLiterals(parts) {
+				continue
+			}
+			values := make([]string, len(parts))
+			for i, part := range parts {
+				values[i] = part
+				if isLiteral(part) {
+					continue
+				}
+				v, err := evaluator.EvaluateMut(part, ctx)
+				if err != nil {
+					continue
+				}
+				values[i] = strconv.FormatFloat(v.Number, 'f', -1, 64)
+			}
+			value = strings.Join(values, ",")
+		default:
 			continue
 		}
 		if !cloned {
@@ -83,6 +86,11 @@ func resolveHitDef(hitDef cns.Controller, ctx *evaluator.Context) cns.Controller
 	hitDef.Parameters = resolved
 	return hitDef
 }
+
+// hitDefEvalOrder is the HitDef's parameters in the order Ikemen GO's compiler adds
+// them, which is the order the HitDef evaluates them in (hitDefSub,
+// compiler_functions.go:1756-2330, commit 54d4148a).
+var hitDefEvalOrder = []string{"attr", "guardflag", "hitflag", "ground.type", "air.type", "animtype", "air.animtype", "fall.animtype", "affectteam", "teamside", "id", "chainid", "nochainid", "kill", "guard.kill", "fall.kill", "keepstate", "hitonce", "air.juggle", "getpower", "damage", "givepower", "numhits", "hitsound", "hitsound.channel", "guardsound", "guardsound.channel", "priority", "p1stateno", "p2stateno", "p2getp1state", "missonoverride", "p1sprpriority", "sprpriority", "p2sprpriority", "forcestand", "forcecrouch", "forcenofall", "fall.damage", "fall.xvelocity", "fall.yvelocity", "fall.zvelocity", "fall.recover", "fall.recovertime", "sparkno", "sparkangle", "guard.sparkno", "guard.sparkangle", "sparkxy", "down.hittime", "p1facing", "p1getp2facing", "mindist", "maxdist", "snap", "p2facing", "air.hittime", "fall", "air.fall", "air.cornerpush.velmul", "air.cornerpush.veloff", "down.bounce", "down.velocity", "down.cornerpush.velmul", "down.cornerpush.veloff", "ground.hittime", "guard.hittime", "guard.dist", "guard.dist.width", "guard.dist.height", "guard.dist.depth", "pausetime", "guard.pausetime", "air.velocity", "airguard.velocity", "ground.slidetime", "guard.slidetime", "guard.ctrltime", "airguard.ctrltime", "ground.velocity", "guard.velocity", "ground.cornerpush.velmul", "ground.cornerpush.veloff", "guard.cornerpush.velmul", "guard.cornerpush.veloff", "airguard.cornerpush.velmul", "airguard.cornerpush.veloff", "xaccel", "yaccel", "zaccel", "envshake.time", "envshake.ampl", "envshake.freq", "envshake.phase", "envshake.mul", "envshake.dir", "envshake.diradd", "envshake.decay", "fall.envshake.time", "fall.envshake.ampl", "fall.envshake.freq", "fall.envshake.phase", "fall.envshake.mul", "fall.envshake.dir", "dizzypoints", "guardpoints", "redlife", "score", "p2clsncheck", "p2clsnrequire", "down.recover", "down.recovertime", "attack.depth", "sparkscale", "guard.sparkscale", "unhittabletime", "stand.friction", "crouch.friction", "ignorereversaldef", "redirectid"}
 
 // resolveSparkNo evaluates a sparkno written as an expression after its S or
 // F prefix ("S8210+(random%8)", Sakura CVS), keeping the prefix; changed is

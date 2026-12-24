@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/openkakutou/character/cns"
@@ -54,5 +55,33 @@ func TestResolveHitDef_EvaluatesAPrefixedSparkNo(t *testing.T) {
 	}
 	if got := resolveHitDef(cns.Controller{Parameters: map[string]string{"sparkno": "StateNo"}}, &evaluator.Context{}).Parameters["sparkno"]; got != "0" {
 		t.Errorf("an unprefixed trigger sparkno = %q, want it evaluated (0)", got)
+	}
+}
+
+// A HitDef evaluates its parameters in the order Ikemen GO's compiler reads them
+// (hitDefSub, compiler_functions.go:1756-2330), sparkxy included: a Random in two of
+// them draws in that order, whatever the order of the file or of a map. Recorded in
+// Ranko (seeds 10 and 34): her HitDef 1170 writes `sparkxy = -10-random%35,
+// floor(-40+...)-random%25` and the real program drew twice for it, the engine not.
+func TestResolveHitDef_EvaluatesSparkNoThenSparkXYInTheCompilersOrder(t *testing.T) {
+	hd := cns.Controller{Type: "HitDef", Parameters: map[string]string{
+		"sparkxy": "-10-random%35, -random%25", "sparkno": "s7100+(random%8)",
+	}}
+	var want [3]int
+	ref := &evaluator.Context{RandSeed: 4321}
+	for i, expr := range []string{"random%8", "random%35", "random%25"} {
+		v, err := evaluator.EvaluateMut(expr, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[i] = v.Int()
+	}
+	for run := 0; run < 20; run++ {
+		ctx := &evaluator.Context{RandSeed: 4321}
+		got := resolveHitDef(hd, ctx).Parameters
+		wantXY := strconv.Itoa(-10-want[1]) + "," + strconv.Itoa(-want[2])
+		if got["sparkno"] != "s"+strconv.Itoa(7100+want[0]) || got["sparkxy"] != wantXY {
+			t.Fatalf("run %d: sparkno %q sparkxy %q, want s%d and %s (sparkno first, then x, then y)", run, got["sparkno"], got["sparkxy"], 7100+want[0], wantXY)
+		}
 	}
 }
