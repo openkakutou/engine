@@ -242,6 +242,10 @@ func changeAnim(ctrl cns.Controller, ctx *evaluator.Context, fromOpponent bool) 
 	if anim < 0 && anim != invisibleAnim {
 		anim = 0
 	}
+	// A missing animation changes nothing (changeAnimEx, char.go:5005-5016).
+	if !ctx.AnimDefined(anim, fromOpponent) {
+		return nil
+	}
 	ctx.Anim = anim
 	ctx.AnimFromOpponent = fromOpponent
 	ctx.AnimElapsed = 0

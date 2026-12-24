@@ -812,6 +812,24 @@ type PauseRequest struct {
 	P2DefMul float64
 }
 
+// AnimDefined reports whether animation no can be switched to: the invisible -2 always,
+// otherwise one of the table the animation comes from (the opponent's with fromOpponent).
+// A fighter built without animations has no table to check, as in the tests.
+func (c *Context) AnimDefined(no int, fromOpponent bool) bool {
+	if no == -2 {
+		return true
+	}
+	table := c.Anims
+	if fromOpponent {
+		table = c.OpponentAnims
+	}
+	if len(table) == 0 {
+		return true
+	}
+	_, ok := table[no]
+	return ok
+}
+
 // ShownAnims is the table the current animation comes from (Ikemen GO's
 // c.animPN, char.go:5583-5595): the opponent's after ChangeAnim2, else the
 // character's own.

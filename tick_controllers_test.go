@@ -10,6 +10,7 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/statemachine"
 )
 
 // tickPair runs one Tick with each fighter in the given state of its program.
@@ -608,5 +609,35 @@ func TestTick_PosFreezeKeepsThePositionThatTick(t *testing.T) {
 	got := p1After(t, prog, match.FighterState{Position: match.Position{X: -10}, Health: 1000}, 0)
 	if got.Position.X != -10 || got.Velocity.X != 3 {
 		t.Errorf("Position.X, Velocity.X = %v, %v, want -10 kept, 3", got.Position.X, got.Velocity.X)
+	}
+}
+
+// An animation the character does not have leaves the one it plays as it is, with its
+// element and time: the state's anim and a ChangeAnim to a missing number do nothing
+// (changeAnimEx, char.go:5005-5016). Litchi's state 7001 asks for anim 48, which her .air
+// does not define, and her anim 40 goes on.
+func TestEnterState_AnAnimTheCharacterLacksKeepsTheCurrentOne(t *testing.T) {
+	ctx := evaluator.Context{Anims: map[int]air.Animation{0: {}, 40: {}}}
+	ctx.Anim, ctx.AnimElapsed = 40, 7
+	if _, err := enterState(&ctx, entryHeader{StateDef: cns.StateDef{Anim: 48}}); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Anim != 40 || ctx.AnimElapsed != 7 {
+		t.Errorf("state anim 48 (missing): anim %d elapsed %d, want 40 and 7", ctx.Anim, ctx.AnimElapsed)
+	}
+	if _, err := statemachine.ApplyController(cns.Controller{Type: "ChangeAnim", Parameters: map[string]string{"value": "48"}}, &ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Anim != 40 || ctx.AnimElapsed != 7 {
+		t.Errorf("ChangeAnim 48 (missing): anim %d elapsed %d, want 40 and 7", ctx.Anim, ctx.AnimElapsed)
+	}
+	if _, err := enterState(&ctx, entryHeader{StateDef: cns.StateDef{Anim: 0}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := statemachine.ApplyController(cns.Controller{Type: "ChangeAnim", Parameters: map[string]string{"value": "0"}}, &ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Anim != 0 || ctx.AnimElapsed != 0 {
+		t.Errorf("ChangeAnim 0 (defined): anim %d elapsed %d, want 0 and 0", ctx.Anim, ctx.AnimElapsed)
 	}
 }

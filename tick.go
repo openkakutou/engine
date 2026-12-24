@@ -3026,7 +3026,7 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	if !hasAnim && cnsWrote(def, "anim", def.Anim != 0) {
 		animNo, hasAnim = def.Anim, true
 	}
-	if hasAnim && animNo != -1 {
+	if hasAnim && animNo != -1 && ctx.AnimDefined(animNo, ctx.AnimFromOpponent) {
 		ctx.Anim = animNo
 		ctx.AnimElapsed = 0
 		animRestarted = true
