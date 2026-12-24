@@ -391,3 +391,14 @@ func TestElementAt_AMiddleHeldElementIsSkippedAndTheLastOneHolds(t *testing.T) {
 		}
 	}
 }
+
+// An element of no time at the loop start is shown for the tick the animation lands on it at each
+// wrap, and skipped on the next (anim.go:954-955, 946-948).
+func TestElementAt_AZeroTimeElementAtTheLoopStartShowsOneTickAtEachWrap(t *testing.T) {
+	anim := air.Animation{LoopStart: 1, Frames: []air.Frame{{Time: 2}, {Time: 0}, {Time: 3}}}
+	for _, c := range []struct{ animTime, wantElem int }{{0, 0}, {1, 0}, {2, 2}, {4, 2}, {5, 1}, {6, 2}, {7, 2}, {8, 1}, {9, 2}} {
+		if elem, _ := ElementAt(anim, c.animTime); elem != c.wantElem {
+			t.Errorf("ElementAt(%d) = element %d, want %d", c.animTime, elem, c.wantElem)
+		}
+	}
+}

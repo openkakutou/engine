@@ -26,17 +26,25 @@ import (
 func ElementAt(anim air.Animation, animTime int) (elem, elapsed int) {
 	elapsed = animTime
 	skipped := 0
+	// landed is the loop having just wrapped to its start: an element of no time there is
+	// shown for the tick the animation lands on it, not skipped (anim.go:954-955).
+	landed := false
+	advance := func() {
+		elem++
+		landed = false
+		if elem >= len(anim.Frames) {
+			elem = anim.LoopStart
+			if elem < 0 || elem >= len(anim.Frames) {
+				elem = 0
+			}
+			landed = true
+		}
+	}
 	for {
 		f := anim.Frames[elem]
-		if (f.Time == 0 || f.Time < 0 && elem != len(anim.Frames)-1) && animTime > 0 && skipped < len(anim.Frames) {
+		if (f.Time == 0 || f.Time < 0 && elem != len(anim.Frames)-1) && animTime > 0 && skipped < len(anim.Frames) && !(landed && elapsed == 0) {
 			skipped++
-			elem++
-			if elem >= len(anim.Frames) {
-				elem = anim.LoopStart
-				if elem < 0 || elem >= len(anim.Frames) {
-					elem = 0
-				}
-			}
+			advance()
 			continue
 		}
 		skipped = 0
@@ -44,13 +52,7 @@ func ElementAt(anim air.Animation, animTime int) (elem, elapsed int) {
 			return elem, elapsed
 		}
 		elapsed -= f.Time
-		elem++
-		if elem >= len(anim.Frames) {
-			elem = anim.LoopStart
-			if elem < 0 || elem >= len(anim.Frames) {
-				elem = 0
-			}
-		}
+		advance()
 	}
 }
 
