@@ -1105,7 +1105,14 @@ func tickSlots(
 			ctx := &runtimes[i].Context
 			scl := ctx.Scl() // the camera is in the common space (char.go:12832-12873)
 			pos := match.Position{X: match.ToCommon(ctx.InterPos.X, scl), Y: match.ToCommon(ctx.InterPos.Y, scl)}
-			targets[i] = CameraTarget{Present: true, InterPos: pos, MoveCamera: ctx.MoveCamera, VelX: match.ToCommon(ctx.Velocity.X, scl)}
+			// The camera follows the body, not the point: its width edges in front of
+			// and behind it count (char.go:12826-12835).
+			edgeLeft, edgeRight := -ctx.WidthEdge[1], ctx.WidthEdge[0]
+			if ctx.Facing == match.FacingLeft {
+				edgeLeft, edgeRight = -edgeRight, -edgeLeft
+			}
+			targets[i] = CameraTarget{Present: true, InterPos: pos, MoveCamera: ctx.MoveCamera, VelX: match.ToCommon(ctx.Velocity.X, scl),
+				Left: match.ToCommon(ctx.InterPos.X+edgeLeft, scl), Right: match.ToCommon(ctx.InterPos.X+edgeRight, scl)}
 			if ctx.PosFreeze || ctx.HitPauseTime > 0 {
 				targets[i].VelX = 0 // a fighter that cannot move (char.go:12836-12852)
 			}
@@ -2233,7 +2240,14 @@ func screenBound(ctx *evaluator.Context, screen [2]float64) {
 	}
 	before := ctx.Position.X
 	scl := ctx.Scl()
-	ctx.Position.X = match.Float32(min(max(ctx.Position.X, match.FromCommon(screen[0], scl)), match.FromCommon(screen[1], scl)))
+	// The Width controller's edge widths keep the fighter's body inside the screen:
+	// the front one on the side it faces, the back one behind it (xScreenBound,
+	// char.go:10323-10337).
+	low, high := ctx.WidthEdge[0], -ctx.WidthEdge[1]
+	if ctx.Facing == match.FacingRight {
+		low, high = -high, -low
+	}
+	ctx.Position.X = match.Float32(min(max(ctx.Position.X, low+match.FromCommon(screen[0], scl)), high+match.FromCommon(screen[1], scl)))
 	if ctx.Position.X != before {
 		ctx.HeldPos.X = ctx.Position.X // setPosX with all (char.go:10347)
 		ctx.InterPos.X = ctx.Position.X
@@ -2245,10 +2259,14 @@ func screenBound(ctx *evaluator.Context, screen [2]float64) {
 // camera follows, whether it follows it on each axis (movecamera), and its
 // velocity along the screen, 0 for a fighter that cannot move.
 type CameraTarget struct {
-	Present    bool
-	InterPos   match.Position
-	MoveCamera [2]bool
-	VelX       float64
+	Present  bool
+	InterPos match.Position
+	// Left and Right are the edges of its body the camera keeps in view: InterPos.X
+	// less or plus the front and back width edges of the Width controller on each
+	// side, as the camera of Ikemen GO sees it (charleft and charright, char.go:12826-12835).
+	Left, Right float64
+	MoveCamera  [2]bool
+	VelX        float64
 }
 
 // screenEdges is cfg.Screen, or the stage bounds when the caller gives no

@@ -235,3 +235,52 @@ func TestTick_AFighterActingAfterAnotherReadsItClampedToTheScreenEdge(t *testing
 		t.Errorf("P1 read P2Dist X = %d, want 150 (P2 clamped on the edge 100)", got)
 	}
 }
+
+// A Width controller's edge widths keep the body inside the screen: the front one
+// on the side the fighter faces, the back one behind it (xScreenBound,
+// char.go:10323-10337). Recorded in Ranko (seed 16), whose dash state 1050 writes
+// `Width value = 25, 0`: facing left she stopped 25 short of the left edge.
+func TestScreenBound_TheEdgeWidthsKeepTheBodyInsideTheScreen(t *testing.T) {
+	for _, tc := range []struct {
+		facing   match.Facing
+		x        float64
+		want     float64
+		describe string
+	}{
+		{match.FacingLeft, -300, -270 + 25, "left, the front 25 against the left edge"},
+		{match.FacingLeft, 300, 270, "left, the back 0 against the right edge"},
+		{match.FacingRight, -300, -270, "right, the back 0 against the left edge"},
+		{match.FacingRight, 300, 270 - 25, "right, the front 25 against the right edge"},
+	} {
+		ctx := evaluator.Context{ScreenBound: true}
+		ctx.Facing, ctx.Position.X, ctx.WidthEdge = tc.facing, tc.x, [2]float64{25, 0}
+		screenBound(&ctx, [2]float64{-270, 270})
+		if ctx.Position.X != tc.want {
+			t.Errorf("%s: x %v, want %v", tc.describe, ctx.Position.X, tc.want)
+		}
+	}
+}
+
+// The camera follows the body, not the point (char.go:12826-12835): the target it is
+// given has the fighter's edges, its position less or plus the width edges of the Width
+// controller, the front one on the side it faces.
+func TestTick_TheCameraTargetHasTheFightersWidthEdges(t *testing.T) {
+	prog := orderProgram(nil, ctrlWith("Width", "1", map[string]string{"edge": "25, 5"}))
+	state, progs, rts := projMatch(t, prog, 900)
+	var got [match.MaxPlayers]CameraTarget
+	_, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Screen: [2]float64{-1000, 1000}, Tick: 1, ComboWindow: 60,
+		FollowCamera: func(targets [match.MaxPlayers]CameraTarget) [2]float64 {
+			got = targets
+			return [2]float64{-1000, 1000}
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// P1 at 0 facing right: 5 behind it on the left, 25 in front on the right.
+	if got[0].Left != -5 || got[0].Right != 25 {
+		t.Errorf("P1 edges %v to %v, want -5 to 25", got[0].Left, got[0].Right)
+	}
+	if got[1].Left != got[1].InterPos.X || got[1].Right != got[1].InterPos.X {
+		t.Errorf("P2 without a Width: edges %v to %v, want its position %v", got[1].Left, got[1].Right, got[1].InterPos.X)
+	}
+}

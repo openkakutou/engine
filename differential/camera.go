@@ -57,12 +57,11 @@ func (c *xCamera) follow(targets [match.MaxPlayers]engine.CameraTarget) {
 		if !t.Present || !t.MoveCamera[0] {
 			continue
 		}
-		x := t.InterPos.X
-		if !follows || x < left {
-			left, leftVel = x, t.VelX
+		if !follows || t.Left < left {
+			left, leftVel = t.Left, t.VelX
 		}
-		if !follows || x > right {
-			right, rightVel = x, t.VelX
+		if !follows || t.Right > right {
+			right, rightVel = t.Right, t.VelX
 		}
 		follows = true
 	}
