@@ -256,3 +256,57 @@ func TestTick_AReversalDefKeepsItsTargetOutOfAHitStateWhileItStands(t *testing.T
 		}
 	}
 }
+
+// A ReversalDef has hitonce 0 (char.go:832, 909): it refuses only the attacker it already reversed
+// (hitdefTargets, char.go:11194), not every later one.
+func TestReverse_ASecondAttackerIsReversedByTheSameReversalDef(t *testing.T) {
+	attr, err := evaluator.ParseAttr("SA, NA", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hitAttr, err := evaluator.ParseAttr("S, NA", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	box := []air.ClsnBox{{Left: -10, Top: -60, Right: 40, Bottom: 0}}
+	frame := air.Frame{Time: -1, Clsn1: box}
+	var programs [match.MaxPlayers]FighterProgram
+	var runtimes [match.MaxPlayers]FighterRuntime
+	var frames [match.MaxPlayers]air.Frame
+	prog := FighterProgram{States: map[int]cns.StateDef{
+		0:    {Number: 0, Type: cns.StateTypeStanding, Ctrl: true},
+		7000: {Number: 7000, Type: cns.StateTypeStanding, Anim: 7000},
+	}, Animations: []air.Animation{{Number: 0, Frames: []air.Frame{frame}}, {Number: 7000, Frames: []air.Frame{frame}}}}
+	for slot := range 3 {
+		side := match.SideP1
+		facing := match.FacingRight
+		if slot > 0 {
+			side, facing = match.SideP2, match.FacingLeft
+		}
+		programs[slot] = prog
+		frames[slot] = frame
+		rt, err := prog.NewRuntime(match.FighterState{Side: side, Position: match.Position{X: float64(20 * min(slot, 1))}, Facing: facing, Health: 1000})
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtimes[slot] = rt
+	}
+	runtimes[0].Context.ReversalAttr, runtimes[0].Context.Reversal = attr, map[string]string{"p2stateno": "7000"}
+	for slot := 1; slot <= 2; slot++ {
+		runtimes[slot].HitDef = cns.Controller{Type: "HitDef"}
+		runtimes[slot].Context.HitDefAttr, runtimes[slot].Context.MoveType, runtimes[slot].Context.Ctrl = hitAttr, 'A', true
+	}
+	state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sounds [match.MaxPlayers][]evaluator.SoundEvent
+	for _, attacker := range []int{1, 2} {
+		if err := reverse(state, &frames, &programs, &runtimes, 0, attacker, TickConfig{}, &sounds); err != nil {
+			t.Fatal(err)
+		}
+		if got := runtimes[attacker].Context.StateNo; got != 7000 {
+			t.Errorf("attacker %d: state %d, want 7000 (reversed)", attacker, got)
+		}
+	}
+}
