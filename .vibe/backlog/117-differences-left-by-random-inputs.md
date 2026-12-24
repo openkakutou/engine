@@ -19,3 +19,11 @@ Kung Fu Man in ZSS has not been played this way.
 ## Acceptance Criteria
 - [ ] Each one is fixed, or its cause is named with its line in Ikemen GO
 - [x] Twenty seeds, a third of them with other characters of the collection, are recorded; how many are identical end to end is given
+
+## Round 13 (2026-12-24)
+Sagat (CVS2): now identical on its 1520 ticks (three recordings). With the probe (the draws of every player, ref10) the first difference was at tick 1239, where Sagat's state 240 starts two HitDefs on one tick (elements 3 and 4 both fire at 4): Ikemen GO evaluates the numbers of every HitDef that runs (`sparkno = s7100+(random%8)`), the later one replacing the earlier, and the engine evaluated only the last. Then at tick 1465 a helper (15906, idle) that waits for another (6000, attacking, run first) to be gone saw it still there: `numhelper` and `helper(id)` skip a helper that destroyed itself in the tick (char.go:6168-6173, 5236-5239) and the engine counted it until the end of the tick.
+
+Ranko against herself, seeds 10, 16, 34 (probe: draws identical on all of 1310, 1313 and 1318 ticks after the fixes):
+- seeds 10 and 34, the get-up one tick early: not the get-up. Her HitDef 1170 writes `sparkxy = -10-random%35, ...-random%25`; Ikemen GO evaluates every HitDef parameter, in the order its compiler reads them (hitDefSub, compiler_functions.go:1756-2330), and the engine only the ones it used, in a map's order. The real program drew twice for it. Seed 34 is now identical on 1318 frames; seed 11 stays identical;
+- seed 16 (x -253.96 against -245 at 725): her dash state 1050 writes `Width value = 25, 0`; the edge widths bound the body to the screen (xScreenBound, char.go:10323-10337) and are what the camera follows (char.go:12826-12835). The engine did neither. Now the first difference is at 1126 (a state 5020 where Ikemen GO has 1020), not looked at;
+- seed 10 now differs at 1022: both fighters are pushed 0.5 apart on the tick P1 enters state 10 in Ikemen GO, the engine's push comes at 1024. Not looked at.
