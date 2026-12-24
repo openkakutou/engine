@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.104.0] - 2026-12-24
+
 ### Fixed
 
 - A hit of type none (`ground.type = none`) takes no life and gives no power, and still counts as a contact, as Ikemen GO. Guarded, it only stops the attacker for the guard's pause: no guard state, no push, no chip. Caught by a HitOverride, guarded or not, it sends the defender to the override's state with its control kept (407, 318 and 324 frames identical to the real program's recordings).
@@ -1085,7 +1087,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.103.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.104.0...HEAD
+[2.104.0]: https://github.com/openkakutou/engine/compare/v2.103.0...v2.104.0
 [2.103.0]: https://github.com/openkakutou/engine/compare/v2.102.1...v2.103.0
 [2.102.1]: https://github.com/openkakutou/engine/compare/v2.102.0...v2.102.1
 [2.102.0]: https://github.com/openkakutou/engine/compare/v2.101.0...v2.102.0
