@@ -973,9 +973,12 @@ func tickSlots(
 		// has hit someone), before the target's tick when it comes later.
 		target = targetSlot(&runtimes[i], p2[i])
 		runtimes[target].Context.FighterState = state.Fighters[target]
+		// The target's pause is what its ctx says while the ops run, put back as it was after.
+		heldBefore := runtimes[target].Context.HitPauseTime
 		runtimes[target].Context.HitPauseTime = runtimes[target].HitPause
 		runtimes[i].Context.RandSeed = state.RandSeed
 		entered, hold, err := applyTargetOps(&runtimes[i].Context, &runtimes[target].Context, programs[i], i)
+		runtimes[target].Context.HitPauseTime = heldBefore
 		state.RandSeed = runtimes[i].Context.RandSeed
 		heldTarget[i], heldBy[i] = hold, target
 		if entered {
