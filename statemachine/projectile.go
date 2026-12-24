@@ -108,6 +108,10 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 			s.HitDef[k] = v
 		}
 	}
+	// The HitDef block is evaluated where the controller reads it, after the
+	// projectile's own parameters (compiler_functions.go:2404-2580, hitDefSub),
+	// with the draws of Random in the fighter's sequence.
+	s.HitDef = ResolveHitDef(cns.Controller{Type: ControllerTypeHitDef, Parameters: s.HitDef}, ctx).Parameters
 	s.TeamSide = ctx.Side
 	if raw, ok := ctrl.Parameters["teamside"]; ok {
 		side, valid, err := TeamSideParam(raw, ctx)

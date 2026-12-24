@@ -568,7 +568,7 @@ func TestStep_HitDefReadingLocals_ReportsTheirValuesAtTheTimeItRuns(t *testing.T
 	if err != nil {
 		t.Fatalf("Step returned unexpected error: %v", err)
 	}
-	want := map[string]string{"attr": "S, NA", "damage": "60,4", "pausetime": "4, 7"}
+	want := map[string]string{"attr": "S, NA", "damage": "60,4", "pausetime": "4,7"}
 	if !maps.Equal(result.HitDef.Parameters, want) {
 		t.Errorf("HitDef.Parameters = %v, want %v", result.HitDef.Parameters, want)
 	}

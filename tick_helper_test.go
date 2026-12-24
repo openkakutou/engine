@@ -2,6 +2,7 @@ package engine
 
 import (
 	"github.com/openkakutou/engine/v2/input"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -1036,5 +1037,39 @@ func TestTick_AnIdleHelperSeesAnAttackingOneGoneInTheSameTick(t *testing.T) {
 		if counts[i] != want[i] {
 			t.Errorf("helpers after tick %d = %d, want %d (all: %v)", i+1, counts[i], want[i], counts)
 		}
+	}
+}
+
+// Ikemen GO evaluates a HitDef's numbers where its controller runs (hitDef.Run,
+// bytecode.go:8631-8650), with what the controllers before it left, not after the
+// whole state: `damage = var(1)` ahead of a VarAdd reads the old value, and the
+// draws of Random of a HitDef come before those of the controllers that follow it.
+func TestTick_AHitDefIsEvaluatedWhereItsControllerRuns(t *testing.T) {
+	prog := orderProgram(nil,
+		ctrlWith("VarSet", "Time = 0", map[string]string{"var(1)": "3"}),
+		ctrlWith("HitDef", "Time = 0", map[string]string{"attr": "S, NA", "damage": "var(1), random%1000"}),
+		ctrlWith("VarAdd", "Time = 0", map[string]string{"var(1)": "4"}),
+		ctrlWith("VarSet", "Time = 0", map[string]string{"var(5)": "random%1000"}),
+	)
+	state, progs, rts := projMatch(t, prog, 900)
+	state.RandSeed = 12345
+	_, all := runProj(t, state, progs, rts, 1)
+	rt := all[0].Fighters[match.SideP1]
+	// The HitDef drew first, the VarSet second.
+	draw := func(seed int32) (int32, int32) {
+		w := seed / 127773
+		seed = (seed-w*127773)*16807 - w*2836
+		if seed <= 0 {
+			seed += 2147483647
+		}
+		return seed, seed / (2147483647/1000 + 1)
+	}
+	seed, first := draw(12345)
+	_, second := draw(seed)
+	if got := rt.HitDef.Parameters["damage"]; got != "3,"+strconv.Itoa(int(first)) {
+		t.Errorf("damage = %q, want 3,%d (var(1) before the VarAdd, the first draw)", got, first)
+	}
+	if got := rt.Context.Vars[5]; got != int(second) {
+		t.Errorf("var(5) = %d, want %d (the second draw)", got, second)
 	}
 }

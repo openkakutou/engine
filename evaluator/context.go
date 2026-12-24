@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/match"
 	"strings"
 )
@@ -213,6 +214,9 @@ type Context struct {
 	// NewHelpers are the Helper controllers that ran this tick, which the
 	// engine turns into helpers; Destroyed is set by DestroySelf on a helper.
 	NewHelpers []HelperSpawn
+	// RanHitDefs are the HitDef controllers that ran in the state run now, their numbers
+	// evaluated at the controller (hitDef.Run, bytecode.go:8631-8650), in the order they ran.
+	RanHitDefs []cns.Controller
 	// Dialogue is the lines the player's Dialogue controller set for the fight
 	// screen (Char.dialogue, char.go:9937-9940); the first text of a run starts the
 	// list again. DialogueForce and DialogueHideBars are its force and hidebars.

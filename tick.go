@@ -232,16 +232,12 @@ type stateStep struct {
 type stepEffects struct {
 	// HasHitDef reports whether a HitDef controller applied; HitDef is the
 	// last one that ran, the same shape for both formats.
-	HasHitDef bool
-	HitDef    cns.Controller
-	// EarlierHitDefs are the HitDefs that ran before it in the same run: Ikemen GO
-	// evaluates the numbers of each, so a Random in one draws though a later HitDef
-	// replaces it (bytecode.go:8631-8650).
-	EarlierHitDefs []cns.Controller
-	Sounds         []evaluator.SoundEvent
-	Unsupported    []string
-	SkippedCalls   []string // .zss only
-	Warnings       []string
+	HasHitDef    bool
+	HitDef       cns.Controller
+	Sounds       []evaluator.SoundEvent
+	Unsupported  []string
+	SkippedCalls []string // .zss only
+	Warnings     []string
 }
 
 // step runs the controllers of state number against a copy of ctx; stepIn
@@ -281,19 +277,15 @@ func (p FighterProgram) stepIn(ctx *evaluator.Context, number int, frozen bool) 
 // stepStates runs state number of the .cns table.
 func (p FighterProgram) stepStates(ctx *evaluator.Context, number int, frozen bool) (stepEffects, error) {
 	def := p.States[number]
+	ctx.RanHitDefs = nil
 	r, err := statemachine.RunCompiled(ctx, p.compiledState(number, def), p.hasState, frozen)
 	out := stepEffects{Sounds: r.Sounds, Unsupported: r.Unsupported, Warnings: r.Warnings}
-	controllers := def.Controllers
-	for _, i := range r.Applied {
-		// The last HitDef that ran wins (bytecode.go:8631-8650).
-		if strings.EqualFold(controllers[i].Type, statemachine.ControllerTypeHitDef) {
-			if out.HasHitDef {
-				out.EarlierHitDefs = append(out.EarlierHitDefs, out.HitDef)
-			}
-			out.HitDef = controllers[i]
-			out.HasHitDef = true
-		}
+	// The HitDefs ran at their place, their numbers evaluated there; the last wins
+	// (bytecode.go:8631-8650).
+	if n := len(ctx.RanHitDefs); n > 0 {
+		out.HitDef, out.HasHitDef = ctx.RanHitDefs[n-1], true
 	}
+	ctx.RanHitDefs = nil
 	return out, err
 }
 
@@ -328,6 +320,7 @@ func (p FighterProgram) withStates(states map[int]cns.StateDef, memo *evaluator.
 func (p FighterProgram) stepScript(ctx *evaluator.Context, number int, frozen bool) (stepEffects, error) {
 	var r zssexec.Result
 	var err error
+	ctx.RanHitDefs = nil
 	if frozen {
 		r, err = zssexec.StepStateDuringHitPause(*ctx, number, p.script, p.hasState)
 	} else {
@@ -361,12 +354,8 @@ func (p FighterProgram) stepAppended(ctx *evaluator.Context, number int, frozen 
 		out.Sounds = append(first.Sounds, out.Sounds...)
 		out.Warnings = append(first.Warnings, out.Warnings...)
 		out.Unsupported = appendMissing(first.Unsupported, out.Unsupported)
-		switch {
-		case !out.HasHitDef:
-			out.HasHitDef, out.HitDef, out.EarlierHitDefs = first.HasHitDef, first.HitDef, first.EarlierHitDefs
-		case first.HasHitDef:
-			earlier := append(slices.Clone(first.EarlierHitDefs), first.HitDef)
-			out.EarlierHitDefs = append(earlier, out.EarlierHitDefs...)
+		if !out.HasHitDef {
+			out.HasHitDef, out.HitDef = first.HasHitDef, first.HitDef
 		}
 	}
 	ctx.StateChanged = ctx.StateChanged || changedBefore
@@ -2634,19 +2623,12 @@ func (r *stateRuns) add(step *stepEffects, ctx *evaluator.Context, frozen bool) 
 	// the draws of Random in the fighter's sequence, like the HitDef's below
 	// (bytecode.go:8631-8650). A spawn resolved by an earlier run is all
 	// literals, which resolving again leaves as they are.
-	for i := range ctx.NewProjectiles {
-		spawn := &ctx.NewProjectiles[i]
-		spawn.HitDef = resolveHitDef(cns.Controller{Type: "HitDef", Parameters: spawn.HitDef}, ctx).Parameters
-	}
 	if !step.HasHitDef {
 		return
 	}
-	for _, earlier := range step.EarlierHitDefs {
-		resolveHitDef(earlier, ctx)
-	}
-	// Its number parameters are evaluated now, as the HitDef runs (item 065);
+	// Its numbers were evaluated where its controller ran (item 065, hitDef.Run);
 	// the last HitDef run in the tick wins.
-	r.hasHitDef, r.hitDef = true, resolveHitDef(step.HitDef, ctx)
+	r.hasHitDef, r.hitDef = true, step.HitDef
 	r.hitSide = hitDefSide(r.hitDef, ctx)
 	if frozen || ctx.StateChanged {
 		return
