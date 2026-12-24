@@ -167,11 +167,6 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		if e.RemoveTime <= -2 && explodAnimEnded(e, anims, prog.CommonAnimLengths) {
 			continue
 		}
-		// removeongethit follows the hit of this tick (CSF_gethit), not the state the
-		// fighter is in afterwards: an explod made in a get-hit state stays (char.go:2160-2166).
-		if e.RemoveOnGetHit && owner != nil && explodOwnerGotHit(rt, e.Owner) && !inGuardState(owner.StateNo) {
-			continue
-		}
 		// A pause holds every explod but those that move in it; the camera's
 		// scale reaches them all (char.go:2252-2271).
 		if paused && !e.MovesInPause {
@@ -242,15 +237,22 @@ func explodOwner(rt *FighterRuntime, serial int) *evaluator.Context {
 	return nil
 }
 
-// explodOwnerGotHit reports the explod's owner hit in this tick's hit detection.
-func explodOwnerGotHit(rt *FighterRuntime, serial int) bool {
-	if serial == 0 {
-		return rt.gotHitTick
+// removeExplodsOnGetHit takes away the explods of a player that got hit this tick and were made
+// to go with its hit (removeongethit), unless it is in a guard state: they are removed
+// as the tick's explods update, after the hit detection, which sets CSF_gethit
+// (char.go:2160-2166, 11958, 14966). An explod made in a get-hit state of an earlier tick stays.
+func removeExplodsOnGetHit(rt *FighterRuntime) {
+	if inGuardState(rt.Context.StateNo) {
+		return
 	}
-	if h := findHelper(rt.Helpers, serial); h != nil {
-		return h.gotHitTick
+	kept := rt.Explods[:0]
+	for _, e := range rt.Explods {
+		if e.Owner == 0 && e.RemoveOnGetHit {
+			continue
+		}
+		kept = append(kept, e)
 	}
-	return false
+	rt.Explods = kept
 }
 
 // explodAt is a p1 explod's place: the fighter plus rel, x toward its

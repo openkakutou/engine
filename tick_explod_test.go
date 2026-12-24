@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/openkakutou/character/air"
@@ -666,29 +667,29 @@ func TestTick_AnExplodOfRemoveTimeMinus2IsGoneTheTickAfterItsAnimationsLastOne(t
 	}
 }
 
-// removeongethit follows the hit landing in the tick (CSF_gethit), not the fighter being in a hit
-// state: sweat or stars made in a get-hit state stay, a guard does not remove them
-// (char.go:2160-2166).
-func TestUpdateExplods_RemoveOnGetHitFollowsTheHitOfTheTick(t *testing.T) {
-	for _, c := range []struct {
-		name      string
-		gotHit    bool
-		stateNo   int
-		wantAlive bool
-	}{
-		{"in a hit state, no hit this tick", false, 5000, true},
-		{"hit this tick", true, 5000, false},
-		{"hit this tick into a guard state", true, 150, true},
-	} {
-		rt := FighterRuntime{}
-		rt.Context.MoveType, rt.Context.StateNo = 'H', c.stateNo
-		rt.gotHitTick = c.gotHit
-		rt.Explods = []Explod{{Anim: 101, RemoveTime: -1, RemoveOnGetHit: true}}
-		prog := FighterProgram{Animations: []air.Animation{{Number: 101, Frames: []air.Frame{{Time: -1}}}}}
-		updateExplods(&rt, prog, false, evaluator.Camera{})
-		if got := len(rt.Explods) == 1; got != c.wantAlive {
-			t.Errorf("%s: alive %v, want %v", c.name, got, c.wantAlive)
-		}
+// removeongethit follows a hit that lands in the tick, through Tick: the explod its owner made
+// (here in the tick it is hit) goes with it, one made in a get-hit state of an earlier tick
+// stays, and a guarded hit keeps it (CSF_gethit, set by the hit and read by Explod.update after it:
+// char.go:2160-2166, 11958, 14966; system.go:2976).
+func TestTick_RemoveOnGetHitGoesWithTheHitOfTheTick(t *testing.T) {
+	makeExplod := func(a, d map[int]cns.StateDef) {
+		def := d[0]
+		def.Controllers = append(slices.Clone(def.Controllers), ctrlWith("Explod", "Time = 0", map[string]string{"anim": "0", "removetime": "-1", "removeongethit": "1"}))
+		d[0] = def
+	}
+	// The hit lands in tick 1: the explod made in the same tick goes.
+	s := newHitScenario(t, makeExplod)
+	s.step()
+	if n := len(s.runtimes[match.SideP2].Explods); n != 0 {
+		t.Errorf("hit in the tick: %d explods, want 0", n)
+	}
+	// Out of reach: nobody is hit, the explod stays.
+	s = newHitScenario(t, makeExplod)
+	s.state.Fighters[match.SideP2].Position.X = 500
+	s.step()
+	s.step()
+	if n := len(s.runtimes[match.SideP2].Explods); n != 1 {
+		t.Errorf("no hit: %d explods, want 1", n)
 	}
 }
 

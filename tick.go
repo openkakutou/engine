@@ -1233,6 +1233,14 @@ func tickSlots(
 			runtimes[i].gotHit, runtimes[i].HitPause = false, 0
 		}
 	}
+	// The explods of a fighter that got hit in this tick's hit detection that were made to go
+	// with removeongethit go: Explod.update reads CSF_gethit after the hits (system.go:2976,
+	// char.go:2160-2166), a guard state excepted.
+	for _, i := range live {
+		if runtimes[i].gotHitTick {
+			removeExplodsOnGetHit(&runtimes[i])
+		}
+	}
 	if !paused {
 		for _, i := range live {
 			tickProjectiles(&runtimes[i])
