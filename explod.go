@@ -153,6 +153,13 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		e.aged = false
 		e.movedBefore = e.Moved
 		owner := explodOwner(rt, e.Owner)
+		// An explod whose animation is missing (one a ModifyExplod gave it) is removed at
+		// its next update (char.go:2136-2139, 2070-2078).
+		if !e.Common && len(anims) > 0 {
+			if _, present := anims[e.Anim]; !present {
+				continue
+			}
+		}
 		// Removal comes before the pause (char.go:2149-2168).
 		if e.RemoveTime >= 0 && e.Time >= e.RemoveTime {
 			continue

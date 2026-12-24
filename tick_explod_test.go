@@ -691,3 +691,15 @@ func TestUpdateExplods_RemoveOnGetHitFollowsTheHitOfTheTick(t *testing.T) {
 		}
 	}
 }
+
+// An explod whose animation is missing is removed at its next update (Explod.update,
+// char.go:2136-2139).
+func TestUpdateExplods_AnExplodWithAMissingAnimationGoesAtOnce(t *testing.T) {
+	rt := FighterRuntime{}
+	rt.Explods = []Explod{{Anim: 999, RemoveTime: -1}, {Anim: 101, RemoveTime: -1}}
+	prog := FighterProgram{Animations: []air.Animation{{Number: 101, Frames: []air.Frame{{Time: -1}}}}}
+	updateExplods(&rt, prog, false, evaluator.Camera{})
+	if len(rt.Explods) != 1 || rt.Explods[0].Anim != 101 {
+		t.Errorf("explods %+v, want only the one with anim 101", rt.Explods)
+	}
+}
