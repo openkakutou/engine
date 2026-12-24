@@ -1073,3 +1073,24 @@ func TestTick_AHitDefIsEvaluatedWhereItsControllerRuns(t *testing.T) {
 		t.Errorf("var(5) = %d, want %d (the second draw)", got, second)
 	}
 }
+
+// hitsound and guardsound (`S5, random%3`) and the value of priority are evaluated
+// when the HitDef runs, with the draws it makes there (hitDefSub,
+// compiler_functions.go:1863, 1870, 1877), not when the hit lands.
+func TestTick_AHitDefsSoundsAndPriorityAreEvaluatedWhereItRuns(t *testing.T) {
+	prog := orderProgram(nil,
+		ctrlWith("VarSet", "Time = 0", map[string]string{"var(1)": "2"}),
+		ctrlWith("HitDef", "Time = 0", map[string]string{"attr": "S, NA", "hitsound": "S5, random%3", "guardsound": "s6, var(1)", "priority": "var(1)+3, Dodge"}),
+		ctrlWith("VarAdd", "Time = 0", map[string]string{"var(1)": "4"}),
+	)
+	state, progs, rts := projMatch(t, prog, 900)
+	state.RandSeed = 12345
+	_, all := runProj(t, state, progs, rts, 1)
+	got := all[0].Fighters[match.SideP1].HitDef.Parameters
+	w := int32(12345) / 127773
+	seed := (12345-w*127773)*16807 - w*2836
+	draw := int(seed/(2147483647/1000+1)) % 3
+	if got["hitsound"] != "S5,"+strconv.Itoa(draw) || got["guardsound"] != "s6,2" || got["priority"] != "5,Dodge" {
+		t.Errorf("hitsound %q guardsound %q priority %q, want S5,%d s6,2 5,Dodge", got["hitsound"], got["guardsound"], got["priority"], draw)
+	}
+}

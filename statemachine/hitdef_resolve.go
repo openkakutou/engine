@@ -65,6 +65,23 @@ func resolveHitDef(hitDef cns.Controller, ctx *evaluator.Context) (cns.Controlle
 			if value, changed = resolveSparkNo(raw, ctx); !changed {
 				continue
 			}
+		case key == "hitsound" || key == "guardsound":
+			var changed bool
+			if value, changed = resolveSoundNo(raw, ctx); !changed {
+				continue
+			}
+		case key == "priority":
+			// priority = value, type: the value is an expression, the type a word.
+			parts := evaluator.SplitList(raw)
+			if len(parts) == 0 || isLiteral(strings.TrimSpace(parts[0])) {
+				continue
+			}
+			v, err := evalHitDefPart(strings.TrimSpace(parts[0]), ctx)
+			if err != nil {
+				continue
+			}
+			parts[0] = strconv.Itoa(v.Int())
+			value = strings.Join(parts, ",")
 		case hitDefNumbers[key]:
 			parts := evaluator.SplitList(raw)
 			if allLiterals(parts) {
@@ -162,4 +179,35 @@ func init() {
 		ctx.RanHitDefs = append(ctx.RanHitDefs[:len(ctx.RanHitDefs):len(ctx.RanHitDefs)], resolved)
 		return nil
 	})
+}
+
+// resolveSoundNo evaluates a hitsound or guardsound written as expressions after its
+// S or F prefix ("S5, random%3"), keeping the prefix; changed is false for literals
+// or a value that does not evaluate (hitDefSub reads them as prefixed values with
+// two parts, compiler_functions.go:1863, 1870).
+func resolveSoundNo(raw string, ctx *evaluator.Context) (value string, changed bool) {
+	raw = strings.TrimSpace(raw)
+	prefix, rest := "", raw
+	if len(raw) > 1 && strings.ContainsRune("SsFf", rune(raw[0])) && !isLetter(raw[1]) {
+		prefix, rest = raw[:1], raw[1:]
+	}
+	parts := evaluator.SplitList(rest)
+	out := make([]string, len(parts))
+	for i, part := range parts {
+		part = strings.TrimSpace(part)
+		out[i] = part
+		if isLiteral(part) {
+			continue
+		}
+		v, err := evalHitDefPart(part, ctx)
+		if err != nil {
+			return raw, false
+		}
+		out[i] = strconv.Itoa(v.Int())
+		changed = true
+	}
+	if !changed {
+		return raw, false
+	}
+	return prefix + strings.Join(out, ","), true
 }
