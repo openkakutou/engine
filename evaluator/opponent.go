@@ -115,6 +115,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.PrevStateNo = o.PrevStateNo
 	c.Ctrl = o.Ctrl
 	c.Standby = o.Standby
+	c.Destroyed = o.Destroyed
 	c.StateType = o.StateType
 	c.MoveType = o.MoveType
 	c.GetHit = o.GetHit
