@@ -38,19 +38,29 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return nil
 	}
 	s := evaluator.ProjectileSpawn{RemoveTime: -1, HitAnim: -1, VelMul: [2]float64{1, 1}, Scale: [2]float64{1, 1}, HitDef: map[string]string{}, Hits: 1, Priority: 1, SprPriority: 3, LayerNo: ctx.LayerNo, Reflection: -1}
-	ints := []struct {
-		key string
-		dst *int
-	}{{"projid", &s.ID}, {"projanim", &s.Anim}, {"projhitanim", &s.HitAnim}, {"projremovetime", &s.RemoveTime},
-		{"projhits", &s.Hits}, {"projpriority", &s.Priority}, {"projmisstime", &s.MissTime}, {"projsprpriority", &s.SprPriority}}
-	for _, p := range ints {
-		v, ok, err := evalOptional(ctrl, p.key, ctx)
+	// Ikemen GO reads the parameters in the order its compiler writes them
+	// (compiler_functions.go:2404-2560), the HitDef block among them: a Random in one
+	// draws before the ones that come after it.
+	readInt := func(key string, dst *int) error {
+		v, ok, err := evalOptional(ctrl, key, ctx)
 		if err != nil {
 			return err
 		}
 		if ok {
-			*p.dst = int(v)
+			*dst = int(v)
 		}
+		return nil
+	}
+	if err := readInt("projid", &s.ID); err != nil {
+		return err
+	}
+	remove, hasRemove, err := evalOptional(ctrl, "projremove", ctx)
+	if err != nil {
+		return err
+	}
+	s.KeepsOnHit = hasRemove && remove == 0
+	if err := readInt("projremovetime", &s.RemoveTime); err != nil {
+		return err
 	}
 	if raw, ok := ctrl.Parameters["projshadow"]; ok {
 		for i, part := range evaluator.SplitList(raw) {
@@ -64,17 +74,16 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 			s.Shadow[i] = v.Int()
 		}
 	}
-	if v, ok, err := evalOptional(ctrl, "projreflection", ctx); err != nil {
-		return err
-	} else if ok {
-		s.Reflection = int(v)
-	}
-	layer, hasLayer, err := evalOptional(ctrl, "projlayerno", ctx)
-	if err != nil {
+	if err := readInt("projreflection", &s.Reflection); err != nil {
 		return err
 	}
-	if hasLayer {
-		s.LayerNo = min(max(int(layer), -1), 1)
+	for _, key := range []struct {
+		name string
+		dst  *int
+	}{{"projmisstime", &s.MissTime}, {"projhits", &s.Hits}, {"projpriority", &s.Priority}, {"projhitanim", &s.HitAnim}} {
+		if err := readInt(key.name, key.dst); err != nil {
+			return err
+		}
 	}
 	remAnim, hasRemAnim, err := evalOptional(ctrl, "projremanim", ctx)
 	if err != nil {
@@ -83,34 +92,41 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if hasRemAnim {
 		s.RemAnim = int(remAnim)
 	}
-	pairs := []struct {
-		key string
-		dst *[2]float64
-	}{{"velocity", &s.Velocity}, {"accel", &s.Accel}, {"velmul", &s.VelMul}, {"remvelocity", &s.RemVel}, {"offset", &s.Offset}, {"projscale", &s.Scale}}
-	for _, p := range pairs {
-		raw, ok := ctrl.Parameters[p.key]
+	cancelAnim, hasCancelAnim, err := evalOptional(ctrl, "projcancelanim", ctx)
+	if err != nil {
+		return err
+	}
+	readPair := func(key string, dst *[2]float64) error {
+		raw, ok := ctrl.Parameters[key]
 		if !ok {
-			continue
+			return nil
 		}
 		for i, part := range evaluator.SplitList(raw) {
 			if i > 1 || part == "" {
 				break
 			}
-			v, err := evalPart(ctrl, p.key, part, ctx)
+			v, err := evalPart(ctrl, key, part, ctx)
 			if err != nil {
 				return err
 			}
-			p.dst[i] = v.Float()
+			dst[i] = v.Float()
+		}
+		return nil
+	}
+	for _, pair := range []struct {
+		key string
+		dst *[2]float64
+	}{{"velocity", &s.Velocity}, {"velmul", &s.VelMul}, {"remvelocity", &s.RemVel}, {"accel", &s.Accel}, {"projscale", &s.Scale}} {
+		if err := readPair(pair.key, pair.dst); err != nil {
+			return err
 		}
 	}
+	// The HitDef block, then the parameters after it.
 	for k, v := range ctrl.Parameters {
 		if !projectileKeys[k] {
 			s.HitDef[k] = v
 		}
 	}
-	// The HitDef block is evaluated where the controller reads it, after the
-	// projectile's own parameters (compiler_functions.go:2404-2580, hitDefSub),
-	// with the draws of Random in the fighter's sequence.
 	s.HitDef = ResolveHitDef(cns.Controller{Type: ControllerTypeHitDef, Parameters: s.HitDef}, ctx).Parameters
 	s.TeamSide = ctx.Side
 	if raw, ok := ctrl.Parameters["teamside"]; ok {
@@ -122,19 +138,26 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 			s.TeamSide = side
 		}
 	}
+	if err := readPair("offset", &s.Offset); err != nil {
+		return err
+	}
+	if err := readInt("projsprpriority", &s.SprPriority); err != nil {
+		return err
+	}
+	layer, hasLayer, err := evalOptional(ctrl, "projlayerno", ctx)
+	if err != nil {
+		return err
+	}
+	if hasLayer {
+		s.LayerNo = min(max(int(layer), -1), 1)
+	}
+	if err := readInt("projanim", &s.Anim); err != nil {
+		return err
+	}
 	if !hasRemAnim {
 		s.RemAnim = s.HitAnim // projhitanim unless given (bytecode.go:9021-9023)
 	}
-	remove, hasRemove, err := evalOptional(ctrl, "projremove", ctx)
-	if err != nil {
-		return err
-	}
-	s.KeepsOnHit = hasRemove && remove == 0
 	s.CancelAnim = s.RemAnim // projremanim unless given (bytecode.go:9025-9027)
-	cancelAnim, hasCancelAnim, err := evalOptional(ctrl, "projcancelanim", ctx)
-	if err != nil {
-		return err
-	}
 	if hasCancelAnim {
 		s.CancelAnim = max(int(cancelAnim), -1)
 	}

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -319,5 +320,37 @@ func TestTick_AProjectileOfAnotherPostypeStartsWhereHelperPosPutsIt(t *testing.T
 		if len(ps) != 1 || ps[0].Position.X != tc.x || ps[0].Position.Y != 30 {
 			t.Errorf("%s: projectiles %+v, want one at %v,30", tc.postype, ps, tc.x)
 		}
+	}
+}
+
+// A Projectile reads its parameters in the order Ikemen GO's compiler writes them
+// (compiler_functions.go:2404-2560): velocity, then the HitDef block (damage), then offset, then
+// projanim, whatever order they are written in; each Random draws in that order.
+func TestTick_AProjectilesParametersDrawInTheCompilersOrder(t *testing.T) {
+	prog := casterProgram(map[string]string{
+		"projanim": "100 + random%1", "offset": "random%1000, 0", "velocity": "random%1000, 0", "damage": "random%1000", "projremovetime": "-1",
+	})
+	state, progs, rts := projMatch(t, prog, 900)
+	state.RandSeed = 12345
+	_, all := runProj(t, state, progs, rts, 1)
+	var draws [4]int
+	seed := int32(12345)
+	for i := range draws {
+		w := seed / 127773
+		seed = (seed-w*127773)*16807 - w*2836
+		if seed <= 0 {
+			seed += 2147483647
+		}
+		draws[i] = int(seed / (2147483647/1000 + 1))
+	}
+	ps := all[0].Projectiles[match.SideP1]
+	if len(ps) != 1 {
+		t.Fatalf("%d projectiles, want 1", len(ps))
+	}
+	if got := ps[0].Velocity[0]; got != float64(draws[0]) {
+		t.Errorf("velocity x = %v, want the first draw %d", got, draws[0])
+	}
+	if got := ps[0].HitDef.Parameters["damage"]; got != strconv.Itoa(draws[1]) {
+		t.Errorf("damage = %q, want the second draw %d", got, draws[1])
 	}
 }
