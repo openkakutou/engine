@@ -80,17 +80,27 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 			enteredDef = &def
 			entered = true
 		case "targetlifeadd":
-			add := float64(op.Value)
+			// The value is a damage of the opposite sign, scaled like one: divided by the final
+			// defence unless absolute, 1 at least when it is a loss, no more than the life, one
+			// life left without kill, rounded (computeDamage, char.go:8889-8917, called with an
+			// attack multiplier of 1 from targetLifeAdd, char.go:8660).
+			damage := -float64(op.Value)
 			if !op.Absolute {
-				if def := defender.Consts.Lookup("data.defence").Number; def > 0 {
-					add /= def / 100
+				if def := defender.FinalDefence(); def != 0 {
+					damage /= def
 				}
 			}
-			life := defender.Health + int(add)
-			if !op.Kill && life <= 0 {
-				life = 1
+			if damage > 0 && damage < 1 {
+				damage = 1
 			}
-			life = max(life, 0)
+			if damage > float64(defender.Health) {
+				damage = float64(defender.Health)
+			}
+			if !op.Kill && damage >= float64(defender.Health) && defender.Health > 0 {
+				damage = float64(defender.Health - 1)
+			}
+			taken := int(math.Round(damage))
+			life := min(max(defender.Health-taken, 0), statemachine.MaxHealth(defender))
 			if life < defender.Health {
 				defender.ReceivedDamage += defender.Health - life
 			}

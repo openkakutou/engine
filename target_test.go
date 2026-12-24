@@ -367,3 +367,27 @@ func TestTargetLifeAdd_AHealRaisesTheRedLifeAndTargetRedLifeAddUsesTheFinalDefen
 		t.Errorf("TargetRedLifeAdd 100 against a defence of 2: red life %d, want 650", d.RedLife)
 	}
 }
+
+// TargetLifeAdd scales its value like a damage: divided by the final defence (DefenceMulSet's
+// included) and rounded, 1 at least for a loss, kept within the life max (char.go:8660, 8897, 8917).
+func TestTargetLifeAdd_ScalesByTheFinalDefenceAndRounds(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		params map[string]string
+		life   int
+		want   int
+	}{
+		{"-10 against a defence of 3", map[string]string{"value": "-10"}, 500, 497},
+		{"a loss under 1 is 1", map[string]string{"value": "-1"}, 500, 499},
+		{"absolute ignores the defence", map[string]string{"value": "-10", "absolute": "1"}, 500, 490},
+		{"a heal is divided too and kept within the max", map[string]string{"value": "30"}, 995, 1000},
+		{"no kill leaves one life", map[string]string{"value": "-9000", "kill": "0"}, 500, 1},
+	} {
+		a, d := boundPair()
+		d.Health, d.LifeMax, d.RedLife, d.CustomDefence = c.life, 1000, c.life, 3
+		runOps(t, &a, &d, cns.Controller{Type: "TargetLifeAdd", Parameters: c.params})
+		if d.Health != c.want {
+			t.Errorf("%s: life %d, want %d", c.name, d.Health, c.want)
+		}
+	}
+}
