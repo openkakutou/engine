@@ -89,7 +89,11 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 			if !op.Kill && life <= 0 {
 				life = 1
 			}
-			defender.Health = max(life, 0)
+			life = max(life, 0)
+			if life < defender.Health {
+				defender.ReceivedDamage += defender.Health - life
+			}
+			defender.Health = life
 		case "targetpoweradd":
 			defender.Power = max(defender.Power+op.Value, 0)
 		case "targetvelset", "targetveladd":

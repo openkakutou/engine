@@ -1,0 +1,113 @@
+package engine
+
+import (
+	"testing"
+
+	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
+)
+
+// A hit adds its numhits to the hits the defender has received and to the
+// attacker's side's combo (char.go:12083-12085, numhits 1 by default, char.go:820).
+func TestHit_NumHitsAreTheHitsReceivedAndTheCombo(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "numhits", "3")
+	})
+	s.step()
+	if got := s.ctx(match.SideP2).ReceivedHits; got != 3 {
+		t.Errorf("ReceivedHits %d, want 3", got)
+	}
+	if got := s.ctx(match.SideP1).ComboCount; got != 3 {
+		t.Errorf("ComboCount %d, want 3", got)
+	}
+}
+
+// A hit a HitOverride catches counts for neither (getter.hoverIdx < 0,
+// char.go:12083).
+func TestHit_HitCaughtByAnOverrideIsNoReceivedHitNorComboHit(t *testing.T) {
+	s := scenarioWithOverride(t, "SCA, AA", evaluator.HitOverride{StateNo: 777}, nil)
+	s.step()
+	if got := s.ctx(match.SideP2).ReceivedHits; got != 0 {
+		t.Errorf("ReceivedHits %d, want 0", got)
+	}
+	if got := s.ctx(match.SideP1).ComboCount; got != 0 {
+		t.Errorf("ComboCount %d, want 0", got)
+	}
+}
+
+// receivedDmg also takes what LifeAdd and a fall's damage take, the least of
+// the loss and the life left (lifeAdd, char.go:8954; hitFallDamage, 9572-9577):
+// the hit's 23, then LifeAdd's 5 and the fall's 10 in the defender's next action.
+func TestHit_ReceivedDamageCountsLifeAddAndFallDamage(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "fall", "1")
+		setHitDefParam(a, "fall.damage", "10")
+		def := d[5000]
+		def.Controllers = append(def.Controllers,
+			ctrlWith("LifeAdd", "1", map[string]string{"value": "-5"}),
+			ctrlWith("HitFallDamage", "1", nil))
+		d[5000] = def
+	})
+	s.step()
+	if got := s.ctx(match.SideP2).ReceivedDamage; got != 23 {
+		t.Fatalf("after the hit ReceivedDamage %d, want 23", got)
+	}
+	s.step()
+	d := s.ctx(match.SideP2)
+	if d.ReceivedDamage != 38 || d.Health != 1000-38 {
+		t.Errorf("ReceivedDamage %d life %d, want 38 and 962", d.ReceivedDamage, d.Health)
+	}
+}
+
+// The damage and hits received are forgotten when the fighter guards or is
+// no longer in a hit state, and kept while it is hit (char.go:12646-12649,
+// 12676-12680).
+func TestUpdateActionFlags_ReceivedDamageAndHitsEndWithTheHitOrAGuard(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		moveType byte
+		guarded  bool
+		want     int
+	}{
+		{"hit and not guarded", 'H', false, 4},
+		{"hit and guarded", 'H', true, 0},
+		{"idle", 'I', false, 0},
+	} {
+		var runtimes [match.MaxPlayers]FighterRuntime
+		ctx := &runtimes[match.SideP2].Context
+		ctx.MoveType, ctx.GetHit.Guarded = tc.moveType, tc.guarded
+		ctx.ReceivedDamage, ctx.ReceivedHits = 40, 4
+		updateActionFlags(&runtimes, []int{int(match.SideP2)}, []int{int(match.SideP2)})
+		if ctx.ReceivedHits != tc.want || ctx.ReceivedDamage != tc.want*10 {
+			t.Errorf("%s: ReceivedHits %d ReceivedDamage %d, want %d and %d", tc.name, ctx.ReceivedHits, ctx.ReceivedDamage, tc.want, tc.want*10)
+		}
+	}
+}
+
+// A hit adds its numhits to the attacker's hit count and 1 to its unique count
+// (char.go:13125-13128, 14353); a guard adds its numhits to the guard count
+// (13129-13130).
+func TestHit_HitCountsAddNumHitsAndGuardCountsGuards(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "numhits", "3")
+	})
+	s.step()
+	a := s.ctx(match.SideP1)
+	if a.HitCount != 3 || a.UniqHitCount != 1 || a.GuardCount != 0 {
+		t.Errorf("hit: HitCount %d UniqHitCount %d GuardCount %d, want 3, 1 and 0", a.HitCount, a.UniqHitCount, a.GuardCount)
+	}
+	g := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "numhits", "3")
+		setHitDefParam(a, "guardflag", "MA")
+		d[150] = cns.StateDef{Number: 150, Type: cns.StateTypeStanding}
+	})
+	guard := &g.runtimes[match.SideP2].Context
+	guard.StateNo, guard.Guarding = 150, true
+	g.state.Fighters[match.SideP2].StateNo = 150
+	g.step()
+	a = g.ctx(match.SideP1)
+	if a.HitCount != 0 || a.GuardCount != 3 {
+		t.Errorf("guard: HitCount %d GuardCount %d, want 0 and 3", a.HitCount, a.GuardCount)
+	}
+}

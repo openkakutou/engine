@@ -150,6 +150,9 @@ func applyHitFallDamage(_ cns.Controller, ctx *evaluator.Context) error {
 	if ctx.MoveType != 'H' || ctx.Health <= 0 {
 		return nil
 	}
+	if ctx.GetHit.FallDamage > 0 {
+		ctx.ReceivedDamage += min(ctx.Health, ctx.GetHit.FallDamage)
+	}
 	health := ctx.Health - ctx.GetHit.FallDamage
 	if !ctx.GetHit.FallKill && health <= 0 {
 		health = 1

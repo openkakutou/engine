@@ -192,20 +192,21 @@ assert(koTick.data?.matchOver === false, "bestOf 3 is not decided after a single
 // --- ticks past the KO, as a host showing it before resetRound does: the
 // round's result is recorded once, so the wins stay at 1 and the match goes
 // on (bestOf 3). ---
+let round1Power = koTick.data?.state?.fighters?.[0]?.power;
 for (let i = 0; i < 3; i++) {
 	const after = call(globalThis.OpenKakutouEngine.tick, { matchId, inputs: [{}, {}] });
+	round1Power = after.data?.state?.fighters?.[0]?.power;
 	assert(after.error === null, `tick ${i + 1} past the KO reports no error (got: ${after.error})`);
 	assert(after.data?.progress?.wins?.[0] === 1, `tick ${i + 1} past the KO: P1's wins stay at 1 (got: ${after.data?.progress?.wins?.[0]})`);
 	assert(after.data?.matchOver === false, `tick ${i + 1} past the KO: the match is not over`);
 }
 
-// --- resetRound: both fighters restored for round 2 -- edge case: a
-// client that (incorrectly) echoes back P1's round-1 power in its
-// resetRound request must still get power reset to 0, not carried over
-// (backlog item 019's explicit "resets like Health" requirement, verified
-// here through the real JSON contract, not just the Go unit tests). ---
+// --- resetRound: both fighters restored for round 2 -- power is kept from
+// round 1 whatever the request's starting fighters hold (Ikemen GO resets it
+// in round 1 only, system.go:4425-4435): P1 ended round 1 with at least 2000
+// (its PowerAdd, and the power of its hit), the request says 0. ---
 const resetStarting = [
-	{ ...newMatchRequest.starting[0], power: 2000 },
+	{ ...newMatchRequest.starting[0], power: 0 },
 	newMatchRequest.starting[1],
 ];
 const reset = call(globalThis.OpenKakutouEngine.resetRound, {
@@ -216,7 +217,8 @@ const reset = call(globalThis.OpenKakutouEngine.resetRound, {
 assert(reset.error === null, `resetRound reports no error (got: ${reset.error})`);
 assert(reset.data?.state?.round === 2, `resetRound advances to round 2 (got: ${reset.data?.state?.round})`);
 assert(reset.data?.state?.fighters?.[1]?.health === 20, `resetRound restores P2's health to 20 (got: ${reset.data?.state?.fighters?.[1]?.health})`);
-assert(reset.data?.state?.fighters?.[0]?.power === 0, `resetRound forces P1's power back to 0 even though the request echoed back 2000 (got: ${reset.data?.state?.fighters?.[0]?.power})`);
+assert(round1Power >= 2000, `P1 ends round 1 with at least 2000 power (got: ${round1Power})`);
+assert(reset.data?.state?.fighters?.[0]?.power === round1Power, `resetRound keeps P1's round-1 power of ${round1Power} though the request says 0 (got: ${reset.data?.state?.fighters?.[0]?.power})`);
 assert(reset.data?.animations?.[0]?.animNo === 0, `resetRound restores P1's animNo to its round-start state 0 (got: ${reset.data?.animations?.[0]?.animNo})`);
 assert(reset.data?.animations?.[0]?.animTime === 0, `resetRound restores P1's animTime to 0 (got: ${reset.data?.animations?.[0]?.animTime})`);
 

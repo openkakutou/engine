@@ -95,6 +95,7 @@ func applyHitAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return err
 	}
 	ctx.HitCount += int(v)
+	ctx.UniqHitCount += int(v)
 	ctx.TargetOps = append(ctx.TargetOps, evaluator.TargetOp{Kind: "hitadd", Value: int(v)})
 	return nil
 }

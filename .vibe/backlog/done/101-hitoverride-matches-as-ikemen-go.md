@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # HitOverride matches attacks as Ikemen GO
@@ -13,4 +13,7 @@ Left out or found wrong while working on item 093 (2026-12-22), from reading Ike
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] Each point follows Ikemen GO, with a test citing its line, or is recorded as a deliberate difference
+- [x] Each point follows Ikemen GO, with a test citing its line, or is recorded as a deliberate difference
+
+## Result (2026-12-24)
+v2.102.0, decision 060. HitOverride reads `forceguard`, `guardflag`, `guardflag.not`, `forceair`; a HitDef reads `missonoverride`. The 628 matches of the collection run with no new error (22 known contents that do not load); the 53 recordings are as close to Ikemen GO as before.

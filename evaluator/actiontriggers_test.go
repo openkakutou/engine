@@ -6,7 +6,7 @@ import "testing"
 // Ikemen GO: firstAttack is sys.firstAttack[teamside] == playerNo
 // (bytecode.go:3735-3736); moveCountered is |mctime| while counterHit holds
 // (char.go:5974-5979); hitOverridden is hoverIdx >= 0 (bytecode.go:3757-3758);
-// comboCount, receivedDamage and consecutiveWins are counters (char.go:5664-5669,
+// comboCount, receivedDamage, receivedHits and consecutiveWins are counters (char.go:5664-5669,
 // bytecode.go:3911-3912, char.go:9139-9144); dizzy and guardBreak are the
 // SCF_dizzy and SCF_guardbreak flags (bytecode.go:3727-3728, 3743-3744).
 
@@ -18,6 +18,7 @@ func TestEval_ActionTriggers_ReadWhatTheEngineKeeps(t *testing.T) {
 		HitOverridden:   true,
 		ComboCount:      5,
 		ReceivedDamage:  37,
+		ReceivedHits:    3,
 	}
 	for expr, want := range map[string]float64{
 		"FirstAttack":       1,
@@ -25,6 +26,7 @@ func TestEval_ActionTriggers_ReadWhatTheEngineKeeps(t *testing.T) {
 		"HitOverridden":     1,
 		"ComboCount":        5,
 		"ReceivedDamage":    37,
+		"ReceivedHits":      3,
 		"ConsecutiveWins":   0,
 		"Dizzy":             0,
 		"GuardBreak":        0,
@@ -34,7 +36,7 @@ func TestEval_ActionTriggers_ReadWhatTheEngineKeeps(t *testing.T) {
 			t.Errorf("%s = %v, want %v", expr, got, want)
 		}
 	}
-	for _, expr := range []string{"FirstAttack", "MoveCountered", "HitOverridden", "ComboCount", "ReceivedDamage"} {
+	for _, expr := range []string{"FirstAttack", "MoveCountered", "HitOverridden", "ComboCount", "ReceivedDamage", "ReceivedHits"} {
 		if got := evalFloat(t, expr, Context{MoveContactTime: 4}); got != 0 {
 			t.Errorf("%s of a fresh fighter = %v, want 0", expr, got)
 		}

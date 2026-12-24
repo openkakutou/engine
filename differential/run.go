@@ -41,19 +41,37 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A one-round match ends with the round's decision.
-	runner.EndsMatch = func(round.RoundResult) bool { return true }
+	// The match ends with the decision of its last round.
+	rounds := max(m.Rounds, 1)
+	played := 1
+	runner.EndsMatch = func(round.RoundResult) bool { return played >= rounds }
 	for i, level := range m.AI {
 		if level > 0 {
 			runner.Runtimes[i].Context.AILevel = float64(level)
 			runner.Runtimes[i].JamAI = true
 		}
 	}
+	for i, life := range [2]int{m.P1Life, m.P2Life} {
+		if life > 0 {
+			runner.State.Fighters[i].Health = life
+			runner.Runtimes[i].Context.Health = life
+		}
+	}
 	bounds := stage.StageBoundaries{Left: m.LeftBound, Right: m.RightBound}
 
 	var camera xCamera
 	frames := make([]Frame, 0, len(m.Script))
-	for tick := 1; tick <= len(m.Script) && !runner.Over; tick++ {
+	for tick := 1; tick <= len(m.Script); tick++ {
+		if runner.Over {
+			if played >= rounds {
+				break
+			}
+			if err := runner.NextRound(); err != nil {
+				return nil, fmt.Errorf("tick %d: %w", tick, err)
+			}
+			played++
+			camera = xCamera{}
+		}
 		inputs := [2]input.TickInput{m.Script[tick-1][0], m.Script[tick-1][1]}
 		err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds, Screen: camera.screen(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
 			camera.follow(targets)

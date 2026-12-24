@@ -206,3 +206,10 @@ func TestLoadMatch_TeamKeysMustComeTogetherWithAKnownMode(t *testing.T) {
 		})
 	}
 }
+
+func TestRoundTimings_OverHitTimeAndForceWinTimeReachTheRoundClock(t *testing.T) {
+	got := Timings{OverHitTime: 25, OverForceWinTime: 120}.round()
+	if got.OverHitTime != 25 || got.OverForceWinTime != 120 {
+		t.Errorf("timings = %+v, want over.hittime 25 and over.forcewintime 120", got)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/combat"
 	"github.com/openkakutou/engine/v2/evaluator"
 )
 
@@ -13,9 +14,8 @@ func init() {
 
 // applyHitOverride is HitOverride (bytecode.go:11047-11100): slot (0 to 7, 0
 // past them), attr, stateno (-1), time (1; 0 and below -1 are 1), keepstate.
-// forceguard keeps a hit guarded (bytecode.go:11047-11100, char.go:11582-11589).
-// shortcut: forceair and guardflag are not read, and forceguard does not turn
-// a hit that was not guarded into a guard; read them when a character needs them.
+// forceguard, forceair, guardflag and guardflag.not are read as
+// bytecode.go:11047-11100 does.
 func applyHitOverride(ctrl cns.Controller, ctx *evaluator.Context) error {
 	o := evaluator.HitOverride{StateNo: -1, Time: 1}
 	attr, err := evaluator.ParseAttr(ctrl.Parameters["attr"], false)
@@ -53,6 +53,23 @@ func applyHitOverride(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return err
 	}
 	o.ForceGuard = hasForce && force != 0
+	air, hasAir, err := evalOptional(ctrl, "forceair", ctx)
+	if err != nil {
+		return err
+	}
+	o.ForceAir = hasAir && air != 0
+	o.GuardFlag, o.HasGuardFlag = guardFlagParam(ctrl, "guardflag")
+	o.GuardFlagNot, o.HasGuardFlagNot = guardFlagParam(ctrl, "guardflag.not")
 	ctx.HitOverrides[slot] = o
 	return nil
+}
+
+// guardFlagParam is a HitOverride's guardflag or guardflag.not: the flags
+// written, and whether the parameter is there at all.
+func guardFlagParam(ctrl cns.Controller, key string) (int32, bool) {
+	raw, ok := ctrl.Parameters[key]
+	if !ok {
+		return 0, false
+	}
+	return combat.ParseGuardFlag(raw), true
 }

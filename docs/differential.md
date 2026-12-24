@@ -25,7 +25,7 @@ trace that is committed; CI only runs the engine and compares.
 
 | file | content |
 |---|---|
-| `match.json` | both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ...; 0 is Ikemen GO's default) |
+| `match.json` | both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ..., `overHitTime`, `overForceWinTime`; 0 is Ikemen GO's default), and for a one-on-one match `rounds` (how many rounds it plays, passed as `-rounds`: P1 must win each) and `p1life`, `p2life` (a fighter's life in round 1, passed as `-p<n>.life`) |
 | `inputs.txt` | the input script: one line per run, `<frames> <p1> <p2>` (`<frames> <p1> <p2> <p3> <p4>` in a team match; a two-player line leaves P3 and P4 at rest); a player is `-` or letters, directions `U D L R` (screen directions, not facing-relative) and buttons `a b c x y z s w` (`w` is the tag command of `data/common.cmd`); `#` starts a comment |
 | `ikemen.jsonl` | the recorded Ikemen GO trace, one JSON frame per line; as long as the script |
 | `ikemen.commit` | provenance, two lines: `commit <sha>` of the nightly and `zip-sha256 <sha>` of the zip used |
@@ -55,7 +55,7 @@ loads `match.json` (the one parser of the format) and fails, naming the key,
 both values and the file, unless the stage named in `match.json` has the same
 `leftbound`, `rightbound`, `p1startx` and `p2startx` (`[PlayerInfo]`) and
 `data/fight.def` has the same `[Round]` timings (`start.waittime`, `ctrl.time`,
-`over.waittime`, `over.wintime`, `over.time`, `callfight.time`); a key the file
+`over.waittime`, `over.wintime`, `over.time`, `callfight.time`, `over.hittime`, `over.forcewintime`); a key the file
 leaves out is Ikemen GO's code default (`fightscreen.go:3301-3312`), and a 0 in
 `match.json` is the engine's `round.DefaultTimings`, the nightly's own
 `data/fight.def` (ctrl.time 50, over.time 300, callfight.time 60). On success it

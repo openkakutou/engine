@@ -439,17 +439,19 @@ func TestTick_LandedHit_ExpressionHitDefValuesAreEvaluatedWhenItRuns(t *testing.
 	}
 }
 
-// A defender with no get-hit state to enter shakes without freezing: the state
-// it keeps (an empty 5000, or its own 0 for a stance with no get-hit state) runs.
+// A defender whose get-hit state is empty or missing shakes without freezing:
+// the state it enters (5000 without one, 5080 for a lying fighter, 5020 for any
+// other stance, char.go:13174-13200) runs nothing.
 func TestTick_LandedHit_WithoutTheGetHitState_ShakesTheDefenderAndDoesNotFail(t *testing.T) {
 	cases := []struct {
 		name      string
 		stateType cns.StateType
 		drop      bool
+		want      int
 	}{
-		{"character with no 5000 state", cns.StateTypeStanding, true},
-		{"liedown defender", cns.StateTypeLiedown, false},
-		{"undefined-stance defender", cns.StateType("U"), false},
+		{"character with no 5000 state", cns.StateTypeStanding, true, 5000},
+		{"liedown defender", cns.StateTypeLiedown, false, 5080},
+		{"undefined-stance defender", cns.StateType("U"), false, 5020},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -465,13 +467,9 @@ func TestTick_LandedHit_WithoutTheGetHitState_ShakesTheDefenderAndDoesNotFail(t 
 			})
 			s.step()
 			d := s.ctx(match.SideP2)
-			// Without 5000 the defender enters it empty, as Ikemen GO
-			// (char.go:6880-6887); a lying or undefined stance has no
-			// get-hit state and stays.
-			want := 0
-			if c.drop {
-				want = 5000
-			}
+			// Without the state the defender enters it empty, as Ikemen GO
+			// (char.go:6880-6887).
+			want := c.want
 			if d.StateNo != want || !d.GetHit.Active || d.GetHit.HitShakeTime != 8 {
 				t.Fatalf("defender StateNo=%d GetHit=%+v, want state %d with the get-hit vars applied", d.StateNo, d.GetHit, want)
 			}
@@ -479,14 +477,9 @@ func TestTick_LandedHit_WithoutTheGetHitState_ShakesTheDefenderAndDoesNotFail(t 
 			for tick := 2; tick <= 10; tick++ {
 				s.step()
 				// The shake does not freeze it (hitPause() is hitPauseTime
-				// only, char.go:9510): state 0 counts on, an empty 5000 runs
-				// nothing.
-				want := counter + tick - 1
-				if c.drop {
-					want = counter
-				}
-				if got := s.ctx(match.SideP2).Vars[1]; got != want {
-					t.Fatalf("tick %d: defender var(1) = %d, want %d", tick, got, want)
+				// only, char.go:9510): the empty state it entered runs nothing.
+				if got := s.ctx(match.SideP2).Vars[1]; got != counter {
+					t.Fatalf("tick %d: defender var(1) = %d, want %d", tick, got, counter)
 				}
 			}
 		})

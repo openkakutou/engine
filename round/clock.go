@@ -10,6 +10,10 @@ type Timings struct {
 	// stands for the code's default, 10 (fightscreen.go:3307; a value under 1
 	// is 1, 3433-3436).
 	OverHitTime int
+	// OverForceWinTime is over.forcewintime: the longest the round waits after
+	// the decision for the fighters to be at rest (fightscreen.go:3309, 3445-3448).
+	// 0 stands for the code's default, 900; a written value under 1 is 1.
+	OverForceWinTime int
 	// CallTime is callfight.time: once the intro has counted down to
 	// ctrl.time, the round state holds this many ticks while the round call
 	// plays and before the fight call starts (FightScreenRound.act returns
@@ -39,6 +43,9 @@ type Clock struct {
 	// winPose counts down to the poses once RoundState 4 is reached.
 	winPose int
 	posed   bool
+	// inputsFree is set by the step after the poses: the inputs still wait on the
+	// tick of the poses (winposetime >= 0, char.go:9536).
+	inputsFree bool
 	// settleWait counts down the ticks after the decision during which
 	// RoundState 4 still waits for the fighters to be at rest.
 	settleWait int
@@ -46,6 +53,8 @@ type Clock struct {
 	// skipCall is its signal to skip the intros.
 	shutter  int
 	skipCall bool
+	// leftFight is whether the last Step took the clock out of the fight.
+	leftFight bool
 }
 
 // shutterTime is shutter.time: the shutter takes twice as long to open and
@@ -54,15 +63,19 @@ type Clock struct {
 // [Round] timings when a lifebar sets it.
 const shutterTime = 15
 
-// forceWinTime is over.forcewintime: how long after the decision RoundState 4
-// waits for fighters at rest before the poses are forced (fightscreen.go:3309,
-// "Hardcoded in Mugen"; system.go:2526, 3444, 3541-3543).
-// shortcut: a fight.def's own over.forcewintime is not read.
-const forceWinTime = 900
+// defaultForceWinTime is over.forcewintime when the fight.def does not give
+// one: how long after the decision RoundState 4 waits for fighters at rest
+// before the poses are forced (fightscreen.go:3309, "Hardcoded in Mugen";
+// system.go:2526, 3444, 3541-3543).
+const defaultForceWinTime = 900
 
 // NewClock starts a round's clock: intro = start.waittime + ctrl.time + 1
 // (system.go:2528).
 func NewClock(t Timings) *Clock {
+	forceWinTime := t.OverForceWinTime
+	if forceWinTime == 0 {
+		forceWinTime = defaultForceWinTime
+	}
 	return &Clock{t: t, intro: t.StartWaitTime + t.CtrlTime + 1, call: t.CallTime, winPose: t.OverWinTime, settleWait: forceWinTime}
 }
 
@@ -107,7 +120,7 @@ func (c *Clock) Intro() int { return c.intro }
 // shortcut: the time-over case and the winners' input during the poses are
 // not modelled.
 func (c *Clock) InputWait() bool {
-	return c.intro <= -c.t.OverWaitTime && !c.posed
+	return c.intro <= -c.t.OverWaitTime && !c.inputsFree
 }
 
 // Event is what a clock step asks the caller to do.
@@ -135,13 +148,15 @@ const (
 // at 0 the fight starts and the clock waits there until the round is
 // decided; then it counts down through RoundState 3 and 4, asking for the
 // poses over.wintime ticks into RoundState 4 and ending the round
-// over.time ticks after that.
+// over.time ticks after RoundState 4 began (roundOver, system.go:1977-1979).
 // shortcut: the KO slow motion is not modelled.
 //
 // settled reports every fighter at rest (in control, idle and standing, or
 // knocked out): RoundState 4 waits for it (system.go:3441-3466), for
 // forceWinTime at most.
 func (c *Clock) Step(intro, decided, settled bool) Event {
+	c.leftFight = false
+	c.inputsFree = c.posed
 	if c.shutter > 1 && c.intro >= 0 && c.intro <= c.t.CtrlTime {
 		// The round call waits for the shutter (fightscreen.go:3615). The recorded
 		// match of Aino (seed 12) starts its fight one tick before a hold of the
@@ -175,6 +190,7 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 	case c.intro == 0 && !decided:
 		return EventNone
 	}
+	c.leftFight = c.intro == 0
 	c.intro--
 	if c.intro == -c.t.OverWaitTime-1 && !settled && c.settleWait > 0 {
 		c.intro = -c.t.OverWaitTime
@@ -189,11 +205,18 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 			return EventPoses
 		}
 	}
-	if c.posed && c.intro < -(c.t.OverWaitTime+c.t.OverWinTime+c.t.OverTime) {
+	// shortcut: a round whose over.time is shorter than over.wintime ends at its
+	// poses, where Ikemen GO ends it before them; none of the lifebars does.
+	if c.posed && c.intro < -(c.t.OverWaitTime+c.t.OverTime) {
 		return EventRoundOver
 	}
 	return EventNone
 }
+
+// LeftFight reports that the last Step took the clock out of the fight: the
+// round was decided at the step before, and this one is still fight time for
+// the round timer when a KO decided it (system.go:3377-3391).
+func (c *Clock) LeftFight() bool { return c.leftFight }
 
 // TakesControl reports the first tick of RoundState 4, on which every player
 // loses its control (system.go:3470-3477).

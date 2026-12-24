@@ -92,8 +92,9 @@ type FighterState struct {
 	Health int `json:"health"`
 	// Power is the fighter's power/meter (super gauge) value. Unlike
 	// Health, a caller-supplied Power is never trusted as-is: NewMatchState
-	// always resets it to 0 regardless of what value is passed in — see
-	// that constructor's own doc comment and .vibe/decisions/015.
+	// always resets it to 0 regardless of what value is passed in; a round
+	// after the first keeps the power of the round before, which
+	// round.ResetRound sets on top (Ikemen GO resets it in round 1 only).
 	Power int `json:"power"`
 }
 
@@ -141,12 +142,12 @@ type MatchState struct {
 // elements or if both elements declare the same Side.
 //
 // Every returned fighter's Power is forced to 0, regardless of what value
-// the given FighterState carried — this is the single mechanism giving
-// both match start (this constructor, called directly) and every round
-// reset (round.ResetRound, which calls this same constructor) a
-// power/meter that always starts empty. Health is not treated this way:
-// it is passed through unchanged, since a fresh round's starting health is
-// the caller's decision, not this package's. See .vibe/decisions/015.
+// the given FighterState carried: a match starts with an empty power/meter,
+// and so does round 1 (round.ResetRound calls this constructor, then gives a
+// later round the power it was supplied, as Ikemen GO keeps it after round 1).
+// Health is not treated this way: it is passed through unchanged, since a
+// fresh round's starting health is the caller's decision, not this package's.
+// See .vibe/decisions/015, superseded for later rounds by the round-9 decision.
 func NewMatchState(round, roundTimer int, fighters ...FighterState) (*MatchState, error) {
 	if len(fighters) != numSides {
 		return nil, fmt.Errorf("match: NewMatchState requires exactly %d fighters, got %d", numSides, len(fighters))

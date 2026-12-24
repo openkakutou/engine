@@ -659,16 +659,22 @@ func resetRoundJS(args []js.Value) (any, error) {
 	}
 
 	nextRound := sess.state.Round + 1
-	state, err := round.ResetRound(nextRound, req.RoundTimer, req.Starting[match.SideP1], req.Starting[match.SideP2])
+	// Power carries over from the round before, as in Ikemen GO (system.go:
+	// 4425-4435), whatever the request's starting fighters hold.
+	starting := req.Starting
+	for side := range starting {
+		starting[side].Power = sess.state.Fighters[side].Power
+	}
+	state, err := round.ResetRound(nextRound, req.RoundTimer, starting[match.SideP1], starting[match.SideP2])
 	if err != nil {
 		return nil, err
 	}
 
-	p1Runtime, err := sess.programs[match.SideP1].NewRuntime(req.Starting[match.SideP1])
+	p1Runtime, err := sess.programs[match.SideP1].NewRuntime(starting[match.SideP1])
 	if err != nil {
 		return nil, fmt.Errorf("side %v: %w", match.SideP1, err)
 	}
-	p2Runtime, err := sess.programs[match.SideP2].NewRuntime(req.Starting[match.SideP2])
+	p2Runtime, err := sess.programs[match.SideP2].NewRuntime(starting[match.SideP2])
 	if err != nil {
 		return nil, fmt.Errorf("side %v: %w", match.SideP2, err)
 	}

@@ -94,10 +94,19 @@ func CheckOutcome(state *match.MatchState) RoundResult {
 // a thin, documented wrapper over match.NewMatchState, surfacing that
 // constructor's own validation (e.g. two starting fighters declaring the
 // same Side) as an error rather than a panic.
+//
+// Power is reset in round 1 only, as Ikemen GO does (system.go:4425-4435):
+// round 1 starts both fighters at 0 whatever the starting fighters hold, a
+// later round keeps the Power they hold, which the caller sets to the
+// fighters' power at the end of the round before.
 func ResetRound(nextRound, roundTimer int, p1Start, p2Start match.FighterState) (*match.MatchState, error) {
 	state, err := match.NewMatchState(nextRound, roundTimer, p1Start, p2Start)
 	if err != nil {
 		return nil, fmt.Errorf("round: ResetRound: %w", err)
+	}
+	if nextRound > 1 {
+		state.Fighters[match.SideP1].Power = p1Start.Power
+		state.Fighters[match.SideP2].Power = p2Start.Power
 	}
 	return state, nil
 }

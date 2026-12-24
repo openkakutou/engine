@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Hit details Ikemen GO has and the engine lacks
@@ -14,4 +14,7 @@ Read in Ikemen GO's source during item 093 (2026-12-22), not done there and not 
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] Each point is checked in the source and follows Ikemen GO, with a test citing its line
+- [x] Each point is checked in the source and follows Ikemen GO, with a test citing its line
+
+## Result (2026-12-24)
+v2.102.0, decision 060. A trip enters 5070, a hit on a lying fighter 5080, a ReversalDef gives its `getpower`. Left: items 125 (dizzy) and 126 (hit type none). The 628 matches of the collection run with no new error (22 known contents that do not load); the 53 recordings are as close to Ikemen GO as before.

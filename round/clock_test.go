@@ -61,7 +61,10 @@ func TestClock_AnIntroAssertHoldsRoundState1(t *testing.T) {
 }
 
 // Decided: RoundState 3 for over.waittime, then 4; the poses come
-// over.wintime into 4, the round ends over.time after.
+// over.wintime into 4, and the round ends over.time after RoundState 4 began
+// (roundOver is intro < -(over.waittime + over.time), system.go:1977-1979;
+// the recorded two-round match of item 095: 301 ticks from the first tick of
+// RoundState 4 to the first of the next round for an over.time of 300).
 func TestClock_KOThenPosesThenRoundOver(t *testing.T) {
 	c := NewClock(plainTimings)
 	stepUntil(c, false, false, EventFightStart, 100)
@@ -79,8 +82,10 @@ func TestClock_KOThenPosesThenRoundOver(t *testing.T) {
 	if c.State() != 4 {
 		t.Errorf("state at the poses = %d, want 4", c.State())
 	}
-	if n := stepUntil(c, false, true, EventRoundOver, 1000); n != 211 {
-		t.Errorf("round over %d ticks after the poses, want 211 (over.time)", n)
+	// intro goes below -(45 + 210) at the 256th decided tick, 166 after the poses,
+	// which came on the 90th (the decision's step, then 89).
+	if n := stepUntil(c, false, true, EventRoundOver, 1000); n != 166 {
+		t.Errorf("round over %d ticks after the poses, want 166 (over.waittime + over.time after the decision)", n)
 	}
 }
 
@@ -119,8 +124,15 @@ func TestClock_InputWaitFromOverWaitTimeToThePoses(t *testing.T) {
 		t.Error("inputs do not wait at over.waittime")
 	}
 	stepUntil(c, false, true, EventPoses, 500)
+	// winposetime is 0 on the tick of the poses and inputWait holds while it is
+	// not below 0 (char.go:9536): the winner enters its pose with its inputs still
+	// ignored, and reads them again from the next tick.
+	if !c.InputWait() {
+		t.Error("inputs read on the tick of the poses, want them still ignored")
+	}
+	c.Step(false, true, true)
 	if c.InputWait() {
-		t.Error("inputs still wait after the poses")
+		t.Error("inputs still wait the tick after the poses")
 	}
 }
 
@@ -292,5 +304,30 @@ func TestClock_NoDamage_FollowsAWrittenOverHitTime(t *testing.T) {
 	c.Step(false, true, true)
 	if !c.NoDamage() {
 		t.Error("at sys.intro -20 the fighters can no longer be hurt with over.hittime 20")
+	}
+}
+
+// over.forcewintime is the lifebar's own value (fightscreen.go:3445-3448,
+// system.go:2526): a fighter that never comes to rest holds the round for that
+// long, not for 900 ticks.
+func TestClock_AFighterNeverSettled_IsForcedToThePosesAfterTheWrittenForceWinTime(t *testing.T) {
+	for _, forceWinTime := range []int{1, 100, 1200} {
+		timings := DefaultTimings
+		timings.OverForceWinTime = forceWinTime
+		c := NewClock(timings)
+		for c.State() != 2 {
+			c.Step(false, false, false)
+		}
+		ticks := 0
+		for c.Step(false, true, false) != EventPoses {
+			if ticks++; ticks > 3000 {
+				t.Fatalf("over.forcewintime %d: no poses 3000 ticks after the decision", forceWinTime)
+			}
+		}
+		// The wait for the fighters starts over.waittime ticks after the decision,
+		// so a force time under it forces nothing: the poses come on their own time.
+		if want := max(forceWinTime, timings.OverWaitTime) + timings.OverWinTime - 1; ticks != want {
+			t.Errorf("over.forcewintime %d: poses after %d more ticks, want %d", forceWinTime, ticks, want)
+		}
 	}
 }

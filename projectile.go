@@ -339,10 +339,18 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 	damage := combat.DamageParams{Damage: hitDef.Parameters["damage"], Multiplier: damageMultiplier(from, defender)}
 	_, guardDamage := combat.Damages(damage)
 	damage.Guarded = guards(from, defender, params, guardDamage)
-	// A HitOverride catching the attack makes the guard a plain hit unless it
-	// forces the guard (char.go:11526-11589).
-	if override, _, caught := catchingOverride(defender, params, from, projectile); damage.Guarded && caught && !override.ForceGuard {
-		damage.Guarded = false
+	// A HitOverride catching the attack makes the hit miss with missonoverride,
+	// else puts the defender in the air with forceair when the hit was not
+	// guarded, and makes the result a plain hit, or a guard with forceguard,
+	// whatever it was (char.go:11526-11589).
+	if override, _, caught := catchingOverride(defender, params, from, projectile); caught {
+		if params.MissOnOverride {
+			return combat.HitResult{}, false, params
+		}
+		if override.ForceAir && !damage.Guarded {
+			defender.StateType = 'A'
+		}
+		damage.Guarded = override.ForceGuard
 	}
 	// What is left of the life once the earlier hits of this tick are taken.
 	lifeBefore := max(state.Fighters[defenderSlot].Health-defender.PendingHitDamage, 0)
@@ -382,14 +390,12 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 // lifetopowermul constants of the attacker (char.go:1013-1044), the super ones
 // for a hyper.
 func noteHitPower(attacker, defender *evaluator.Context, params *combat.HitDefParams, hitDamage int, guarded bool) {
-	attackMul, getHitMul := "default.attack.lifetopowermul", "default.gethit.lifetopowermul"
+	getHitMul := "default.gethit.lifetopowermul"
 	if evaluator.IsHyper(params.Attr) {
-		attackMul, getHitMul = "super.attack.lifetopowermul", "super.gethit.lifetopowermul"
+		getHitMul = "super.gethit.lifetopowermul"
 	}
-	getPower, givenPower := params.GetPower, params.GivePower
-	if !params.HasGetPower {
-		getPower = defaultPower(attacker, attackMul, hitDamage)
-	}
+	getPower := hitGetPower(attacker, params, hitDamage)
+	givenPower := params.GivePower
 	if !params.HasGivePower {
 		givenPower = defaultPower(attacker, getHitMul, hitDamage)
 	}
@@ -399,6 +405,20 @@ func noteHitPower(attacker, defender *evaluator.Context, params *combat.HitDefPa
 	}
 	attacker.PendingHitPower += getPower[i]
 	defender.PendingHitPower += givenPower[i]
+}
+
+// hitGetPower is the power {on hit, on guard} a HitDef or a ReversalDef gives
+// its owner: getpower, by default the damage's share (hitgetpower,
+// char.go:1013-1044), the super constants for a hyper.
+func hitGetPower(owner *evaluator.Context, params *combat.HitDefParams, hitDamage int) [2]int {
+	if params.HasGetPower {
+		return params.GetPower
+	}
+	attackMul := "default.attack.lifetopowermul"
+	if evaluator.IsHyper(params.Attr) {
+		attackMul = "super.attack.lifetopowermul"
+	}
+	return defaultPower(owner, attackMul, hitDamage)
 }
 
 // defaultPower is the power {on hit, on guard} the damage gives by a

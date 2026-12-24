@@ -139,8 +139,13 @@ type Context struct {
 	// by (char.go:6278-6286), 0 for one that moves through it.
 	PauseTrigger int
 	// HitCount is the hits the fighter's moves landed since it entered a
-	// state without hitcountpersist (HitCount, UniqHitCount).
+	// state without hitcountpersist (HitCount): each hit adds its numhits
+	// (char.go:13125-13128), HitAdd its value.
 	HitCount int
+	// UniqHitCount counts each landed hit once, whatever its numhits
+	// (char.go:14353), HitAdd's value added (7821); GuardCount adds the numhits of
+	// each guarded hit (13129-13130). Both start over with HitCount.
+	UniqHitCount, GuardCount int
 	// ProjectileIDs are the ids of the player's live projectiles (NumProjID);
 	// ProjContacts are its projectiles' last hit and guard, by id, for
 	// ProjHitTime, ProjGuardedTime and ProjContactTime.
@@ -475,9 +480,13 @@ type Context struct {
 	// counter adds them; the engine reads the hits taken (GetHit.HitCount).
 	ComboCount int
 	// ReceivedDamage is the damage the fighter has taken since it was last
-	// idle (receivedDmg, char.go:8954, 12647-12679).
-	// shortcut: only a HitDef's damage counts, not LifeAdd's.
+	// idle (receivedDmg, char.go:8954, 12647-12679): every life loss, a hit's,
+	// LifeAdd's and a fall's.
 	ReceivedDamage int
+	// ReceivedHits is the hits the fighter has taken since it was last idle,
+	// each hit's numhits (receivedHits, char.go:12084, 12647-12679). A hit a
+	// HitOverride catches is not counted.
+	ReceivedHits int
 	// HitDefAttr is the attr of the fighter's current HitDef, parsed by
 	// ParseAttr; HitDefAttr reads it while the move type is A.
 	HitDefAttr int32
@@ -691,13 +700,23 @@ type TargetOp struct {
 // HitOverride is a HitOverride slot: a hit of its attr sends the fighter to
 // StateNo (its own state) instead of its get-hit state, or keeps it where it
 // is with KeepState or a negative StateNo, for Time more ticks (-1 for ever,
-// 0 unused). Without ForceGuard it makes a guarded hit a plain hit.
+// 0 unused). Without ForceGuard it makes a guarded hit a plain hit; with it
+// every hit it catches is guarded. ForceAir puts the defender in the air
+// before its get-hit state is chosen. GuardFlag (when HasGuardFlag) restricts
+// the slot to hits whose guardflag shares one of its flags, GuardFlagNot (when
+// HasGuardFlagNot) to hits sharing none of them (combat.GuardHigh and the
+// others).
 type HitOverride struct {
-	Attr       int32
-	StateNo    int
-	Time       int
-	KeepState  bool
-	ForceGuard bool
+	Attr            int32
+	StateNo         int
+	Time            int
+	KeepState       bool
+	ForceGuard      bool
+	ForceAir        bool
+	HasGuardFlag    bool
+	GuardFlag       int32
+	HasGuardFlagNot bool
+	GuardFlagNot    int32
 }
 
 // HelperBind is a BindToParent or BindToRoot holding a helper on its parent

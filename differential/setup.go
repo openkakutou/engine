@@ -126,7 +126,7 @@ func partnerDefault(values map[string]string, key, path string) (float64, error)
 
 // ikemenDefaultTimings are the values Ikemen GO's code gives a [Round] key the
 // fight.def leaves out (fightscreen.go:3301-3312, commit 54d4148a).
-var ikemenDefaultTimings = round.Timings{StartWaitTime: 30, CtrlTime: 30, OverWaitTime: 45, OverWinTime: 45, OverTime: 210, CallTime: 60}
+var ikemenDefaultTimings = round.Timings{StartWaitTime: 30, CtrlTime: 30, OverWaitTime: 45, OverWinTime: 45, OverTime: 210, CallTime: 60, OverHitTime: 10, OverForceWinTime: 900}
 
 func checkRoundTimings(m Match, path string) error {
 	values, err := readDefSection(path, "Round")
@@ -145,6 +145,8 @@ func checkRoundTimings(m Match, path string) error {
 		{"over.wintime", timings.OverWinTime, defaults.OverWinTime},
 		{"over.time", timings.OverTime, defaults.OverTime},
 		{"callfight.time", timings.CallTime, defaults.CallTime},
+		{"over.hittime", orDefault(timings.OverHitTime, defaults.OverHitTime), defaults.OverHitTime},
+		{"over.forcewintime", orDefault(timings.OverForceWinTime, defaults.OverForceWinTime), defaults.OverForceWinTime},
 	}
 	for _, w := range wanted {
 		found := w.fallback
@@ -159,6 +161,14 @@ func checkRoundTimings(m Match, path string) error {
 		}
 	}
 	return nil
+}
+
+// orDefault is value, or def when value is 0 (a timing match.json leaves out).
+func orDefault(value, def int) int {
+	if value == 0 {
+		return def
+	}
+	return value
 }
 
 // readDefSection reads the "key = value" lines of one section of an Ikemen

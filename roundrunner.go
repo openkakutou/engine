@@ -39,6 +39,9 @@ type RoundRunner struct {
 	// starts are the fighters' round-start states, where an intro skip
 	// puts them back.
 	starts [2]match.FighterState
+	// roundTimer and timings are the round's, for the rounds after it.
+	roundTimer int
+	timings    round.Timings
 }
 
 // SideError tells which side's fighter failed to start a round.
@@ -60,7 +63,7 @@ func NewRoundRunner(programs [2]FighterProgram, starts [2]match.FighterState, ro
 		return nil, err
 	}
 	state.RandSeed = seed
-	r := &RoundRunner{Programs: programs, State: *state, Clock: round.NewClock(timings), starts: starts}
+	r := &RoundRunner{Programs: programs, State: *state, Clock: round.NewClock(timings), starts: starts, roundTimer: roundTimer, timings: timings}
 	for i := range r.Runtimes {
 		r.Runtimes[i], err = programs[i].NewRoundRuntime(starts[i])
 		if err != nil {
@@ -69,6 +72,36 @@ func NewRoundRunner(programs [2]FighterProgram, starts [2]match.FighterState, ro
 		r.State.Fighters[i].StateNo = r.Runtimes[i].Context.StateNo
 	}
 	return r, nil
+}
+
+// NextRound starts the next round of the match: the fighters back at their
+// starts with their life and, as in Ikemen GO, the power they ended the round
+// with (reset in round 1 only, system.go:4425-4435), up to their power max;
+// the clock starts over, the round's result is forgotten and the random seed
+// goes on. The fighters keep their palette remaps (char.go:4056-4062).
+func (r *RoundRunner) NextRound() error {
+	last := r.State
+	starts := r.starts
+	for i := range starts {
+		starts[i].Power = min(last.Fighters[i].Power, r.Runtimes[i].Context.PowerMax())
+	}
+	state, err := round.ResetRound(last.Round+1, r.roundTimer, starts[0], starts[1])
+	if err != nil {
+		return err
+	}
+	state.RandSeed = last.RandSeed
+	var runtimes [2]FighterRuntime
+	for i := range runtimes {
+		runtimes[i], err = r.Programs[i].NewRoundRuntime(starts[i])
+		if err != nil {
+			return &SideError{Side: match.Side(i), Err: err}
+		}
+		runtimes[i].Context.PalRemaps = r.Runtimes[i].Context.PalRemaps
+		state.Fighters[i].StateNo = runtimes[i].Context.StateNo
+	}
+	r.State, r.Runtimes = *state, runtimes
+	r.Clock, r.Decided, r.Over, r.perfect, r.Last, r.tick = round.NewClock(r.timings), round.RoundResult{}, false, false, TickResult{}, 0
+	return nil
 }
 
 // Step plays one tick in Ikemen GO's order (stepRoundState before charUpdate,
@@ -89,7 +122,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	if r.Clock.InputWait() {
 		in = [2]input.TickInput{}
 	}
-	progress := roundProgressOf(r.Clock, r.Decided, r.perfect, r.EndsMatch)
+	progress := roundProgressOf(r.Clock, r.Decided, r.perfect, r.EndsMatch, r.roundTimer > 0 && r.State.RoundTimer <= 0)
 	cfg = roundTickConfig(cfg, r.tick, &progress)
 	res, err := Tick(r.State, r.Programs, r.Runtimes, in, cfg)
 	if err != nil {
@@ -108,6 +141,17 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 		return SkipIntros(r.Programs, &r.State, &r.Runtimes, r.starts)
 	}
 	return nil
+}
+
+// InFightAfterStep reports whether the coming Step leaves the clock in the
+// fight (RoundState 2), the state its inputs and an AI's choices are judged on:
+// the clock's step on a copy, with what the fighters assert now.
+func (r *RoundRunner) InFightAfterStep() bool {
+	next := *r.Clock
+	intro := IntroAsserted(&r.Runtimes[0]) || IntroAsserted(&r.Runtimes[1])
+	settled := Settled(&r.Runtimes[0]) && Settled(&r.Runtimes[1])
+	next.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled)
+	return next.State() == 2
 }
 
 func (r *RoundRunner) stepClock() error {
@@ -137,8 +181,12 @@ func (r *RoundRunner) stepClock() error {
 
 // roundProgressOf is the round's progress a tick gives its fighters: the
 // clock's RoundState, the result so far, and whether it ends the match.
-func roundProgressOf(clock *round.Clock, decided round.RoundResult, perfect bool, endsMatch func(round.RoundResult) bool) RoundProgress {
+func roundProgressOf(clock *round.Clock, decided round.RoundResult, perfect bool, endsMatch func(round.RoundResult) bool, timerRanOut bool) RoundProgress {
 	progress := RoundProgress{State: clock.State(), Result: decided, Perfect: perfect, NoDamage: clock.NoDamage()}
+	// The step that leaves the fight still counts as fight time unless the timer
+	// reached 0 in the tick that decided the round (whatever the outcome it was
+	// given): Ikemen GO decides in the step the timer reaches 0 (system.go:3377-3391).
+	progress.CountsTime = clock.LeftFight() && !timerRanOut
 	if endsMatch != nil {
 		progress.MatchOver = decided.Outcome != round.OutcomeNone && endsMatch(decided)
 	}

@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # Round end settings as Ikemen GO
@@ -11,5 +11,8 @@ Two things of Ikemen GO's round end the engine leaves out, read in its source du
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO (roadmap decision 038).
 
 ## Acceptance Criteria
-- [ ] Both settings can be given with the round's timings and act as in Ikemen GO, each with a test citing its line
-- [ ] The game passes the lifebar's values
+- [x] Both settings can be given with the round's timings and act as in Ikemen GO, each with a test citing its line
+- [x] The game passes the lifebar's values
+
+## Result (2026-12-24)
+v2.102.0, decision 060. `over.hittime` and `over.forcewintime` are round timings, and the round ends `over.waittime + over.time` after its decision. The game passes the lifebar's values with this version (its own item). The 628 matches of the collection run with no new error (22 known contents that do not load); the 53 recordings are as close to Ikemen GO as before.

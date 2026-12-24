@@ -30,6 +30,11 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	hitDef := resolveHitDef(cns.Controller{Type: "ReversalDef", Parameters: rev.Reversal}, rev)
 	params := combat.ParseHitDefAt(hitDef.Parameters, originLs(rev))
 	rev.ReversalAttr, rev.Reversal = 0, nil
+	// The reverser gets the HitDef's getpower on its hit (char.go:14275); the
+	// reversed attacker gets nothing (no hitgivepower is read there).
+	params.Attr, _ = evaluator.ParseAttr(hitDef.Parameters["attr"], true)
+	writtenDamage, _ := combat.Damages(combat.DamageParams{Damage: hitDef.Parameters["damage"]})
+	rev.PendingHitPower += hitGetPower(rev, &params, writtenDamage)[0]
 	att.HitDefHits = allSlots
 	att.Context.MoveReversedTime = 1
 	// The reversal is a hit of the reverser's: MoveContact and MoveHit read 1.

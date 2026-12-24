@@ -944,3 +944,102 @@ func TestHit_LaterUncaughtHitOfTheTickKeepsTheEarlierOverride(t *testing.T) {
 		t.Errorf("after the second hit: state %d, want 777 kept", no)
 	}
 }
+
+// forceguard makes a guard of a hit the defender could not guard (hitResult
+// is 2 whatever it was, char.go:11582-11589): the defender, idle and holding
+// nothing, takes the guard damage (the second damage value) and the guard hit
+// state 150.
+func TestHit_ForceGuardGuardsAHitTheDefenderCouldNotGuard(t *testing.T) {
+	s := scenarioWithOverride(t, "SCA, AA", evaluator.HitOverride{StateNo: -1, ForceGuard: true}, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "damage", "23, 4")
+		setHitDefParam(a, "guardflag", "MA")
+		d[150] = cns.StateDef{Number: 150, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeHit}
+	})
+	s.step()
+	s.step()
+	d := s.ctx(match.SideP2)
+	if !d.GetHit.Guarded || d.StateNo != 150 || d.Health != 996 {
+		t.Errorf("guarded %v state %d life %d, want a guard into 150 with 996 life", d.GetHit.Guarded, d.StateNo, d.Health)
+	}
+}
+
+// A HitOverride with guardflag catches only a hit sharing one of its flags,
+// and one with guardflag.not only a hit sharing none (char.go:11551-11558).
+func TestHit_HitOverrideGuardFlagsChooseTheHitsItCatches(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		override evaluator.HitOverride
+		wantNo   int
+	}{
+		{"guardflag shared", evaluator.HitOverride{StateNo: 777, HasGuardFlag: true, GuardFlag: combat.GuardLow}, 777},
+		{"guardflag not shared", evaluator.HitOverride{StateNo: 777, HasGuardFlag: true, GuardFlag: combat.GuardHigh}, 5000},
+		{"guardflag.not shared", evaluator.HitOverride{StateNo: 777, HasGuardFlagNot: true, GuardFlagNot: combat.GuardLow}, 5000},
+		{"guardflag.not not shared", evaluator.HitOverride{StateNo: 777, HasGuardFlagNot: true, GuardFlagNot: combat.GuardHigh}, 777},
+	} {
+		s := scenarioWithOverride(t, "SCA, AA", tc.override, func(a, d map[int]cns.StateDef) {
+			setHitDefParam(a, "guardflag", "L")
+		})
+		s.step()
+		if no := s.ctx(match.SideP2).StateNo; no != tc.wantNo {
+			t.Errorf("%s: defender state %d, want %d", tc.name, no, tc.wantNo)
+		}
+	}
+}
+
+// missonoverride 1 makes the hit miss a fighter whose HitOverride catches it
+// (char.go:11555-11558): no life lost, no get-hit state, the HitDef still armed.
+func TestHit_MissOnOverrideMakesTheHitMissWhatTheOverrideCatches(t *testing.T) {
+	s := scenarioWithOverride(t, "SCA, AA", evaluator.HitOverride{StateNo: 777}, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "missonoverride", "1")
+	})
+	s.step()
+	d := s.ctx(match.SideP2)
+	if d.StateNo != 0 || d.Health != 1000 || d.GetHit.Active {
+		t.Errorf("state %d life %d hit %v, want the hit to have missed (0, 1000, none)", d.StateNo, d.Health, d.GetHit.Active)
+	}
+}
+
+// forceair puts a fighter the hit lands on into the air before its get-hit
+// state is chosen (changeStateType, char.go:11574-11581): 5020, not 5000.
+func TestHit_ForceAirSendsTheDefenderToTheAirGetHitState(t *testing.T) {
+	s := scenarioWithOverride(t, "SCA, AA", evaluator.HitOverride{StateNo: -1, ForceAir: true}, func(a, d map[int]cns.StateDef) {
+		d[5020] = cns.StateDef{Number: 5020, Type: cns.StateTypeAir}
+	})
+	s.step()
+	d := s.ctx(match.SideP2)
+	if d.StateNo != 5020 || d.StateType != 'A' {
+		t.Errorf("state %d type %c, want 5020 and A", d.StateNo, d.StateType)
+	}
+}
+
+// A tripping hit sends a fighter on its feet to the trip state 5070, and any
+// hit on a fighter lying on the ground to 5080 (char.go:13174-13178).
+func TestHit_TripGoesToTheTripStateAndAHitOnALyingFighterToTheLyingHitState(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		hitType   string
+		stateType byte
+		y         float64
+		wantNo    int
+	}{
+		{"trip on a standing fighter", "Trip", 'S', 0, 5070},
+		{"trip on a crouching fighter", "Trip", 'C', 0, 5070},
+		{"hit on a fighter lying on the ground", "High", 'L', 0, 5080},
+		{"trip on a fighter lying on the ground", "Trip", 'L', 0, 5080},
+		{"high hit on a standing fighter", "High", 'S', 0, 5000},
+	} {
+		s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+			setHitDefParam(a, "ground.type", tc.hitType)
+			setHitDefParam(a, "hitflag", "MAFD")
+			d[5070] = cns.StateDef{Number: 5070, Type: cns.StateTypeAir}
+			d[5080] = cns.StateDef{Number: 5080, Type: cns.StateTypeLiedown}
+		})
+		d := &s.runtimes[match.SideP2].Context
+		d.StateType = tc.stateType
+		d.Position.Y = tc.y
+		s.step()
+		if no := s.ctx(match.SideP2).StateNo; no != tc.wantNo {
+			t.Errorf("%s: defender state %d, want %d", tc.name, no, tc.wantNo)
+		}
+	}
+}

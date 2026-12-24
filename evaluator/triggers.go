@@ -158,10 +158,12 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 			return floatValue(float64(screenHeight(ctx))), true, nil
 		}
 		return floatValue(float64(screenHeight(ctx)) / viewCamera(ctx).Zoom), true, nil
-	case "hitcount", "uniqhitcount":
-		// char.go:13125-13129 (uniqhitcount counts once per target; one target
-		// here).
+	case "hitcount":
 		return intValue(float64(ctx.HitCount)), true, nil
+	case "uniqhitcount":
+		return intValue(float64(ctx.UniqHitCount)), true, nil
+	case "guardcount":
+		return intValue(float64(ctx.GuardCount)), true, nil
 	case "teamside":
 		// OC_teamside (bytecode.go:2735-2736): the side's team, 1 or 2; a
 		// helper is on its player's.
@@ -252,6 +254,8 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		return intValue(float64(ctx.ComboCount)), true, nil
 	case "receiveddamage":
 		return intValue(float64(ctx.ReceivedDamage)), true, nil
+	case "receivedhits":
+		return intValue(float64(ctx.ReceivedHits)), true, nil
 	case "consecutivewins":
 		// shortcut: the engine plays one match, with no win streak behind it.
 		return intValue(0), true, nil

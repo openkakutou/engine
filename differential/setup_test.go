@@ -93,12 +93,14 @@ func TestCheckSetup_MismatchesNameTheKeyBothValuesAndTheFile(t *testing.T) {
 		stage, fight  string
 		key, a, b, in string
 	}{
-		"left bound":  {func(m *Match) { m.LeftBound = -900 }, fakeStage, fakeFightDef, "leftbound", "-900", "-1000", "stage0.def"},
-		"right bound": {func(m *Match) { m.RightBound = 800 }, fakeStage, fakeFightDef, "rightbound", "800", "1000", "stage0.def"},
-		"p1 start":    {func(m *Match) { m.P1X = -60 }, fakeStage, fakeFightDef, "p1startx", "-60", "-70", "stage0.def"},
-		"p2 start":    {func(m *Match) { m.P2X = 65 }, fakeStage, fakeFightDef, "p2startx", "65", "70", "stage0.def"},
-		"ctrl time":   {func(m *Match) { m.Timings.CtrlTime = 40 }, fakeStage, fakeFightDef, "ctrl.time", "40", "50", "fight.def"},
-		"over time":   {func(m *Match) { m.Timings.OverTime = 210 }, fakeStage, fakeFightDef, "over.time", "210", "300", "fight.def"},
+		"left bound":          {func(m *Match) { m.LeftBound = -900 }, fakeStage, fakeFightDef, "leftbound", "-900", "-1000", "stage0.def"},
+		"right bound":         {func(m *Match) { m.RightBound = 800 }, fakeStage, fakeFightDef, "rightbound", "800", "1000", "stage0.def"},
+		"p1 start":            {func(m *Match) { m.P1X = -60 }, fakeStage, fakeFightDef, "p1startx", "-60", "-70", "stage0.def"},
+		"p2 start":            {func(m *Match) { m.P2X = 65 }, fakeStage, fakeFightDef, "p2startx", "65", "70", "stage0.def"},
+		"ctrl time":           {func(m *Match) { m.Timings.CtrlTime = 40 }, fakeStage, fakeFightDef, "ctrl.time", "40", "50", "fight.def"},
+		"over time":           {func(m *Match) { m.Timings.OverTime = 210 }, fakeStage, fakeFightDef, "over.time", "210", "300", "fight.def"},
+		"over hit time":       {func(m *Match) { m.Timings.OverHitTime = 25 }, fakeStage, fakeFightDef, "over.hittime", "25", "10", "fight.def"},
+		"over force win time": {func(m *Match) { m.Timings.OverForceWinTime = 120 }, fakeStage, fakeFightDef, "over.forcewintime", "120", "900", "fight.def"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

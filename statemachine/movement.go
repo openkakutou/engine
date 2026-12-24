@@ -358,7 +358,11 @@ func applyLifeAdd(c *ResolvedController, ctx *evaluator.Context) error {
 	if add > -1 && add < 0 {
 		add = -1
 	}
-	health := ctx.Health + int(math.Round(add))
+	change := int(math.Round(add))
+	if change < 0 {
+		ctx.ReceivedDamage += min(ctx.Health, -change)
+	}
+	health := ctx.Health + change
 	if !canKill && health <= 0 {
 		health = 1
 	}

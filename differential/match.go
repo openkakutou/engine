@@ -30,6 +30,10 @@ type Timings struct {
 	OverWinTime   int `json:"overWinTime"`
 	OverTime      int `json:"overTime"`
 	CallTime      int `json:"callTime"`
+	// OverHitTime and OverForceWinTime are over.hittime (10) and
+	// over.forcewintime (900), which the round clock reads as well.
+	OverHitTime      int `json:"overHitTime"`
+	OverForceWinTime int `json:"overForceWinTime"`
 }
 
 // round is the timings with Ikemen GO's defaults for the zero values.
@@ -37,6 +41,7 @@ func (t Timings) round() round.Timings {
 	out := round.Timings{
 		StartWaitTime: t.StartWaitTime, CtrlTime: t.CtrlTime,
 		OverWaitTime: t.OverWaitTime, OverWinTime: t.OverWinTime, OverTime: t.OverTime, CallTime: t.CallTime,
+		OverHitTime: t.OverHitTime, OverForceWinTime: t.OverForceWinTime,
 	}
 	defaults := round.DefaultTimings
 	if out.StartWaitTime == 0 {
@@ -99,6 +104,15 @@ type Match struct {
 	// both drawn from the match's seed (FighterRuntime.JamAI); the script's
 	// keys for it are not read.
 	AI [2]int `json:"ai"`
+	// Rounds is how many rounds a one-on-one match plays (0 and 1: one): the
+	// engine goes on to the next round when one is over, the fighters keeping
+	// their power. record.sh passes it as -rounds, so the script must have P1
+	// win every round.
+	Rounds int `json:"rounds"`
+	// P1Life and P2Life are the life of each one-on-one fighter in round 1 only
+	// (0: its character's own), as -p<n>.life gives it.
+	P1Life int `json:"p1life"`
+	P2Life int `json:"p2life"`
 
 	// Script is read from inputs.txt, not from match.json.
 	Script [][MaxPlayers]input.TickInput `json:"-"`

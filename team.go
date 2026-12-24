@@ -27,9 +27,11 @@ type TeamTickResult struct {
 	// Round is the round's result when this tick decides it: CheckTeamOutcome
 	// in the fight (RoundState 2), none in a tick of an untimed round that
 	// would end on time.
-	Round    round.RoundResult
-	Sounds   [match.MaxPlayers][]evaluator.SoundEvent
-	Warnings [match.MaxPlayers][]string
+	Round round.RoundResult
+	// FightTime is whether this tick counted as fight time, as TickResult.FightTime.
+	FightTime bool
+	Sounds    [match.MaxPlayers][]evaluator.SoundEvent
+	Warnings  [match.MaxPlayers][]string
 }
 
 // TickTeams advances a team match one tick: every fighter on the field steps,
@@ -60,7 +62,7 @@ func TickTeams(m *TeamMatch, inputs *[match.MaxPlayers]input.TickInput, cfg Tick
 		return TeamTickResult{}, err
 	}
 	m.State = out.State
-	result := TeamTickResult{State: out.State, Sounds: out.Sounds, Warnings: out.Warnings}
+	result := TeamTickResult{State: out.State, FightTime: out.FightTime, Sounds: out.Sounds, Warnings: out.Warnings}
 	if out.Fighting {
 		result.Round = withoutTimeout(round.CheckTeamOutcome(&out.State), out.Untimed)
 	}

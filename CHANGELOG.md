@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.102.0] - 2026-12-24
+
+### Added
+- `RoundRunner.NextRound`: the next round of a one-on-one match, each fighter keeping its power (Ikemen GO resets it in round 1 only). `round.ResetRound` keeps the power it is given after round 1 and the WASM `resetRound` carries the session's, where both zeroed it (decision 015 is superseded for later rounds).
+- `RoundRunner.InFightAfterStep`, `TeamRunner.InFightAfterStep`, `TickResult.FightTime` and `TeamTickResult.FightTime`: whether a step leaves the clock in the fight, and whether a tick counted as fight time.
+- `round.Timings.OverForceWinTime` (`over.forcewintime`, 0 is 900); `HitDefParams.MissOnOverride` and `NumHits`; `HitOverride.ForceAir`, `GuardFlag` and `GuardFlagNot`; `Context.ReceivedHits` and the `ReceivedHits` trigger; `combat.ParseGuardFlag`.
+- The differential harness reads `rounds`, `p1life`, `p2life`, `overHitTime` and `overForceWinTime` of `match.json`.
+
+### Fixed
+- A HitOverride reads `forceguard` (it makes a guard of any hit it catches), `forceair`, `guardflag` and `guardflag.not`; a HitDef's `missonoverride` makes the hit miss.
+- `ReceivedDamage` counts what `LifeAdd`, a fall's damage and `TargetLifeAdd` take; `ReceivedHits` and the combo count add the HitDef's `numhits`, and not for a hit a HitOverride caught.
+- A hit of type trip sends a fighter to 5070 and any hit on a fighter lying on the ground to 5080 (the matches of Jojo, Hiryu, Naruto, Sasuke and Felicia change); a ReversalDef gives its reverser its `getpower`.
+- The tick after a KO counts on the round timer; a round ended by time, or whose timer reached 0 in the KO's tick, is unchanged.
+- `HitCount` adds the HitDef's `numhits`; new `UniqHitCount` (1 per hit) and `GuardCount` (the `numhits` of a guard) triggers. `TargetLifeAdd` without `kill` counts the life it took in `ReceivedDamage`. The winner's inputs are ignored on the tick it enters its win pose.
+- A round ends `over.waittime + over.time` ticks after its decision, not `over.wintime` ticks later.
+
 ## [2.101.0] - 2026-12-23
 
 ### Added
@@ -1047,7 +1063,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.101.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.102.0...HEAD
+[2.102.0]: https://github.com/openkakutou/engine/compare/v2.101.0...v2.102.0
 [2.101.0]: https://github.com/openkakutou/engine/compare/v2.100.0...v2.101.0
 [2.100.0]: https://github.com/openkakutou/engine/compare/v2.99.1...v2.100.0
 [2.99.1]: https://github.com/openkakutou/engine/compare/v2.99.0...v2.99.1

@@ -307,3 +307,15 @@ func TestTick_ABoundTargetIsPlacedFromTheBinderClampedToTheScreen(t *testing.T) 
 		t.Errorf("the target is at %v, want 110 (10 from the clamped binder)", x)
 	}
 }
+
+// TargetLifeAdd without kill takes what leaves 1 life, and receivedDmg counts that
+// loss, not the value asked (computeDamage limits it to life - 1, char.go:8910-8914,
+// then lifeAdd adds min(life, loss), 8953-8955).
+func TestTargetLifeAdd_WithoutKill_CountsTheLifeTakenInReceivedDamage(t *testing.T) {
+	a, d := boundPair()
+	d.Health = 30
+	runOps(t, &a, &d, cns.Controller{Type: "TargetLifeAdd", Parameters: map[string]string{"value": "-50", "kill": "0"}})
+	if d.Health != 1 || d.ReceivedDamage != 29 {
+		t.Errorf("life %d received damage %d, want 1 and 29", d.Health, d.ReceivedDamage)
+	}
+}

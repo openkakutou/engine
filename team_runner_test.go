@@ -316,3 +316,32 @@ func TestTeamRunner_TheMembersAreBackAtTheirStartPlaceWhenTheIntrosEnd(t *testin
 		}
 	}
 }
+
+// A team round's KO is fight time for the step after it as well
+// (system.go:3377-3391), and InFightAfterStep tells before each step whether it
+// leaves the clock in the fight.
+func TestTeamRunner_TheStepAfterAKOCountsOnTheRoundTimerAndInFightAfterStepFollowsTheClock(t *testing.T) {
+	r := simulRunner(t, 6000)
+	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
+	fightSteps := 1 // the step that reached the fight is one of them
+	for _, slot := range []int{1, 3} {
+		r.Match.State.Fighters[slot].Health = 0
+		r.Match.Runtimes[slot].Context.Health = 0
+	}
+	for !r.Over {
+		predicted := r.InFightAfterStep()
+		if err := r.Step([match.MaxPlayers]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+			t.Fatal(err)
+		}
+		reached := r.Clock.State() == 2
+		if predicted != reached {
+			t.Fatalf("predicted in the fight %v, the step reached %v", predicted, reached)
+		}
+		if reached {
+			fightSteps++
+		}
+	}
+	if want := 6000 - fightSteps - 1; r.Match.State.RoundTimer != want {
+		t.Errorf("round timer %d after %d steps in the fight, want %d (one step more for the KO)", r.Match.State.RoundTimer, fightSteps, want)
+	}
+}

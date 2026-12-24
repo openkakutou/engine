@@ -403,3 +403,52 @@ func TestLoadProgram_KnowsTheAnimationsOfIkemenGOsStockFightFx(t *testing.T) {
 		}
 	}
 }
+
+// A match of two rounds goes on with the next round when the first is over: its
+// frames come back to the intro (RoundState 0) at full life, and the winner
+// keeps the power it had (Ikemen GO resets power in round 1 only,
+// system.go:4425-4435), the loser the power it had too.
+func TestRunEngine_ASecondRoundKeepsThePowerAndStartsTheIntroAgain(t *testing.T) {
+	ref := copyReferenceWithLife(t, "1")
+	m := committedMatch(t, "kfm-mirror")
+	m.Timings.OverWaitTime, m.Timings.OverWinTime, m.Timings.OverTime = 5, 5, 5
+	m.Rounds = 2
+	got, err := RunEngine(m, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := -1
+	for i, f := range got {
+		if i > 0 && f.RoundState == 0 && got[i-1].RoundState != 0 {
+			end = i
+			break
+		}
+	}
+	if end < 0 {
+		t.Fatal("the frames never come back to the intro")
+	}
+	before, after := got[end-1], got[end]
+	if before.P[0].Power == 0 && before.P[1].Power == 0 {
+		t.Fatalf("no fighter had power at the end of round 1 (frame %d): the test pins nothing", end)
+	}
+	for side := range before.P {
+		if after.P[side].Power != before.P[side].Power {
+			t.Errorf("side %d: power %d in round 2, want the %d it had at the end of round 1", side, after.P[side].Power, before.P[side].Power)
+		}
+		if after.P[side].Life != 1 {
+			t.Errorf("side %d: life %d at the start of round 2, want 1 (the character's own)", side, after.P[side].Life)
+		}
+	}
+}
+
+func TestRunEngine_LifeOverridesApplyToRound1Only(t *testing.T) {
+	m := committedMatch(t, "kfm-mirror")
+	m.P2Life = 77
+	got, err := RunEngine(m, referenceDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].P[0].Life != 1000 || got[0].P[1].Life != 77 {
+		t.Errorf("lives %d and %d in round 1, want 1000 and 77", got[0].P[0].Life, got[0].P[1].Life)
+	}
+}

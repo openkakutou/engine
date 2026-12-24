@@ -139,19 +139,26 @@ func TestResetRound_RestoresBothFightersToTheirStartingStateAndAdvancesRound(t *
 	}
 }
 
-func TestResetRound_ForcesBothFightersPowerToZero_EvenWhenSuppliedNonzero(t *testing.T) {
+// Ikemen GO resets power in round 1 only (system.go:4425-4435): round 1 starts
+// at 0 whatever the caller supplied, a later round keeps the power the caller
+// gives it, the fighters' power at the end of the round before.
+func TestResetRound_ZeroesPowerInRound1AndKeepsTheSuppliedPowerLater(t *testing.T) {
 	p1Start := match.FighterState{Side: match.SideP1, Health: 1000, Power: 1800}
 	p2Start := match.FighterState{Side: match.SideP2, Health: 1000, Power: 3000}
-
-	state, err := ResetRound(2, 3000, p1Start, p2Start)
-	if err != nil {
-		t.Fatalf("ResetRound returned an error: %v", err)
-	}
-	if got := state.Fighter(match.SideP1).Power; got != 0 {
-		t.Errorf("P1 Power after ResetRound = %d, want 0", got)
-	}
-	if got := state.Fighter(match.SideP2).Power; got != 0 {
-		t.Errorf("P2 Power after ResetRound = %d, want 0", got)
+	for _, tc := range []struct {
+		round        int
+		wantP1, want int
+	}{{1, 0, 0}, {2, 1800, 3000}, {3, 1800, 3000}} {
+		state, err := ResetRound(tc.round, 3000, p1Start, p2Start)
+		if err != nil {
+			t.Fatalf("ResetRound(%d) returned an error: %v", tc.round, err)
+		}
+		if got := state.Fighter(match.SideP1).Power; got != tc.wantP1 {
+			t.Errorf("round %d: P1 Power = %d, want %d", tc.round, got, tc.wantP1)
+		}
+		if got := state.Fighter(match.SideP2).Power; got != tc.want {
+			t.Errorf("round %d: P2 Power = %d, want %d", tc.round, got, tc.want)
+		}
 	}
 }
 

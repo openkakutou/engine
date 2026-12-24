@@ -271,6 +271,13 @@ type HitDefParams struct {
 	// forcestand defaults to whether ground.velocity has a y component,
 	// forcecrouch to false (char.go:972-973).
 	ForceStand, ForceCrouch bool
+	// MissOnOverride is missonoverride: the hit misses a fighter whose
+	// HitOverride catches it (char.go:11555-11558; absent, Ikemen GO makes only
+	// a ReversalDef's grab miss, which this field does not cover).
+	MissOnOverride bool
+	// NumHits is numhits: the hits the HitDef counts for the combo and the
+	// hits received (1 by default, char.go:820, 12084-12085).
+	NumHits int
 	// FallYVelocity, FallRecover and FallRecoverTime are fall.yvelocity,
 	// fall.recover and fall.recovertime.
 	FallYVelocity float64
@@ -424,6 +431,7 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 		P2StateNo:         parseIntOr(params["p2stateno"], -1),
 		P1Facing:          parseIntOr(params["p1facing"], 0),
 		P2Facing:          parseIntOr(params["p2facing"], 0),
+		NumHits:           parseIntOr(params["numhits"], 1),
 	}
 	if raw, ok := params["pausetime"]; ok {
 		first, second := raw, ""
@@ -465,7 +473,8 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.GroundFall = parseIntOr(params["fall"], 0) != 0
 	p.ForceStand = parseIntOr(params["forcestand"], boolInt(p.GroundVelocityY != 0)) != 0
 	p.ForceCrouch = parseIntOr(params["forcecrouch"], 0) != 0
-	p.GuardFlag = guardFlag(params["guardflag"])
+	p.MissOnOverride = parseIntOr(params["missonoverride"], 0) != 0
+	p.GuardFlag = ParseGuardFlag(params["guardflag"])
 	rawHitFlag, hasHitFlag := params["hitflag"]
 	p.HitFlag = hitFlag(rawHitFlag, hasHitFlag)
 	p.GuardPauseTime = p.PauseTime
@@ -596,8 +605,8 @@ func HitFlagAllows(flag int32, stateType byte, hitTmp int) bool {
 	return true
 }
 
-// guardFlag is hitFlagMask (bytecode.go:142-167) for the guard letters.
-func guardFlag(raw string) int32 {
+// ParseGuardFlag is hitFlagMask (bytecode.go:142-167) for the guard letters.
+func ParseGuardFlag(raw string) int32 {
 	var f int32
 	for _, c := range raw {
 		switch c {

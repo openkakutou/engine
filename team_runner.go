@@ -287,7 +287,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	if r.Clock.InputWait() {
 		in = [match.MaxPlayers]input.TickInput{}
 	}
-	progress := roundProgressOf(r.Clock, r.Decided, r.perfect, r.EndsMatch)
+	progress := roundProgressOf(r.Clock, r.Decided, r.perfect, r.EndsMatch, r.roundTimer > 0 && r.Match.State.RoundTimer <= 0)
 	progress.MatchOver = progress.MatchOver || r.turnsMatchLost()
 	progress.TimerMax = r.roundTimer
 	cfg = roundTickConfig(cfg, r.tick, &progress)
@@ -327,9 +327,12 @@ func (r *TeamRunner) turnsMatchLost() bool {
 	return false
 }
 
-func (r *TeamRunner) stepClock() error {
+// clockArguments is what the fighters tell the round clock before its step:
+// whether one asserts intro, whether every one on the field is at rest, and
+// whether one asserts roundnotover.
+func (r *TeamRunner) clockArguments() (intro, settled, notOver bool) {
 	m := &r.Match
-	intro, settled, notOver := false, true, false
+	settled = true
 	for slot := 0; slot < match.MaxPlayers; slot++ {
 		if !m.State.IsPresent(slot) {
 			continue
@@ -338,6 +341,21 @@ func (r *TeamRunner) stepClock() error {
 		notOver = notOver || m.Runtimes[slot].Context.Asserted.Has("roundnotover")
 		settled = settled && (m.State.IsStandby(slot) || Settled(&m.Runtimes[slot]))
 	}
+	return intro, settled, notOver
+}
+
+// InFightAfterStep reports whether the coming Step leaves the clock in the
+// fight (RoundState 2), as RoundRunner.InFightAfterStep does.
+func (r *TeamRunner) InFightAfterStep() bool {
+	next := *r.Clock
+	intro, settled, _ := r.clockArguments()
+	next.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled)
+	return next.State() == 2
+}
+
+func (r *TeamRunner) stepClock() error {
+	m := &r.Match
+	intro, settled, notOver := r.clockArguments()
 	event := r.Clock.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled)
 	if event == round.EventRoundOver && notOver {
 		r.Clock.Hold()
