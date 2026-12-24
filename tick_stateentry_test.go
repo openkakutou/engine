@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -149,5 +150,29 @@ func TestTick_StatedefPowerAdd_IsCappedAtTheCharactersPower(t *testing.T) {
 	}
 	if got := result.State.Fighters[match.SideP1].Power; got != 1000 {
 		t.Errorf("Power = %d, want 1000 (data.power)", got)
+	}
+}
+
+// A ChangeState in state -1 only buffers the new state: its stateno reads at once
+// (stateChange1, char.go:6802-6812) but the state's type, move type and physics
+// come with its header, which runs once state -1 is over (stateChange2 in actionRun,
+// char.go:12537-12540, 6943-6945). A later controller of state -1 in the same tick
+// still sees the old StateType. Recorded in Andy (XIII) against the real program: a
+// fighter landing from state 690 into state 0 stood a tick before crouching (p03
+// of the scan of round 13).
+func TestTick_ABufferedChangeStateFromStateMinus1KeepsTheOldStateTypeForTheRestOfThatState(t *testing.T) {
+	prog := FighterProgram{States: map[int]cns.StateDef{
+		0:   {Number: 0, Type: cns.StateTypeStanding, Ctrl: true},
+		100: {Number: 100, Type: cns.StateTypeAir},
+		200: {Number: 200, Type: cns.StateTypeCrouching},
+		-1: {Number: -1, Controllers: []cns.Controller{
+			ctrlWith("ChangeState", "StateNo = 0", map[string]string{"value": "100"}),
+			ctrlWith("ChangeState", "StateNo = 100 && StateType = A", map[string]string{"value": "200"}),
+		}},
+	}, Animations: []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}}}
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 2)
+	if got := all[0].Fighters[match.SideP1].Context.StateNo; got != 100 {
+		t.Errorf("after tick 1 the state is %d, want 100 (the second ChangeState saw StateType S, not the header of 100)", got)
 	}
 }
