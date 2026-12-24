@@ -517,6 +517,23 @@ func registerResolved(controllerType string, handler ResolvedHandler) {
 	})
 }
 
+// ZSSRefusal returns why Ikemen GO refuses a .zss controller at load, or nil. Only
+// one cause is known so far: a VarSet or VarAdd (or the parent and root forms) with a
+// `value` and no variable number, which a .cns only warns of (varSetOlderSub,
+// compiler_functions.go:2718-2722: refused when c.zssMode).
+func ZSSRefusal(ctrl cns.Controller) error {
+	spec, moved := SpecOf(ctrl.Type)
+	if !moved || !spec.VarAssign {
+		return nil
+	}
+	var c ResolvedController
+	resolve(spec, ctrl, true, zssTextParse, &c)
+	if c.assign.kind == assignValueOnly {
+		return fmt.Errorf("VarSet does not specify variable number")
+	}
+	return nil
+}
+
 // Refusal returns why Ikemen GO's compiler refuses the parameters of ctrl, in
 // the wording of its error, or nil: for a controller type read through the
 // table, and only for the causes confirmed by running the Ikemen GO nightly

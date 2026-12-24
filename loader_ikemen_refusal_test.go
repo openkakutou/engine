@@ -211,3 +211,18 @@ func TestLoadFighterProgram_KeptGroups_AreWhatTheControllerRuns(t *testing.T) {
 		}
 	}
 }
+
+// A .zss VarSet or VarAdd with a `value` and no variable number (v, fv, sysv, sysfv) is refused when
+// the character loads, where a .cns only warns (varSetOlderSub,
+// compiler_functions.go:2718-2722, c.zssMode).
+func TestLoadFighterProgram_ZSSVarSetWithAValueAndNoVariableRefusesTheCharacter(t *testing.T) {
+	body := "[StateDef 100; type: S;]\n\nVarSet {\n\tvalue: 5;\n}\n"
+	err := loadProgramOf(t, "bad", "bad_st.zss", body)
+	if err == nil || !strings.Contains(err.Error(), "VarSet does not specify variable number") || !strings.Contains(err.Error(), "Statedef 100") {
+		t.Errorf("error = %v, want the character refused with VarSet's message, naming the state", err)
+	}
+	ok := "[StateDef 100; type: S;]\n\nVarSet {\n\tv: 1;\n\tvalue: 3;\n}\n"
+	if err := loadProgramOf(t, "good", "good_st.zss", ok); err != nil {
+		t.Errorf("a VarSet with a variable only was refused: %v", err)
+	}
+}

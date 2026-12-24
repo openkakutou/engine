@@ -18,6 +18,7 @@ import (
 	"github.com/openkakutou/character/zss"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/statemachine"
 )
 
 // LoadFighterProgramFS assembles the state table of a loaded character the way
@@ -421,6 +422,11 @@ func refusedByIkemen(prog FighterProgram) (FighterProgram, error) {
 	for _, number := range numbers {
 		if i, err := prog.compiled[number].Refusal(memo); err != nil {
 			return FighterProgram{}, fmt.Errorf("Ikemen GO refuses this character: state %d controller %d (%s): %w", number, i, states[number].Controllers[i].Type, err)
+		}
+	}
+	for _, c := range prog.script.Controllers() {
+		if err := statemachine.ZSSRefusal(c.Ctrl); err != nil {
+			return FighterProgram{}, fmt.Errorf("Ikemen GO refuses this character: %s: controller %s: %w", c.Block, c.Ctrl.Type, err)
 		}
 	}
 	for _, expr := range prog.script.Expressions() {

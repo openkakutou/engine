@@ -1,5 +1,7 @@
 package zssexec
 
+import "github.com/openkakutou/character/cns"
+
 // Expression is one expression of a parsed block's statements, with the
 // block it is in ("Statedef 7", "Function name").
 type Expression struct {
@@ -59,6 +61,39 @@ func appendBlockExpressions(list []Expression, block string, b *blockStmt) []Exp
 			}
 		}
 		list = appendExpressions(list, block, b.body)
+	}
+	return list
+}
+
+// Controller is one controller of a parsed block, with the block it is in.
+type Controller struct {
+	Block string
+	Ctrl  cns.Controller
+}
+
+// Controllers lists the controllers of every block that parsed, in file order,
+// those inside conditions and loops included.
+func (prog CompiledScript) Controllers() []Controller {
+	var list []Controller
+	for _, cb := range prog.entries {
+		if cb.err != nil {
+			continue
+		}
+		list = appendControllers(list, cb.desc, cb.stmts)
+	}
+	return list
+}
+
+func appendControllers(list []Controller, block string, stmts []stmt) []Controller {
+	for _, s := range stmts {
+		switch st := s.(type) {
+		case ctrlStmt:
+			list = append(list, Controller{Block: block, Ctrl: st.ctrl})
+		case *blockStmt:
+			for b := st; b != nil; b = b.els {
+				list = appendControllers(list, block, b.body)
+			}
+		}
 	}
 	return list
 }
