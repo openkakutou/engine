@@ -330,6 +330,7 @@ func (p FighterProgram) stepScript(ctx *evaluator.Context, number int, frozen bo
 		return stepEffects{}, err
 	}
 	*ctx = r.Context
+	ctx.RanHitDefs = nil
 	return stepEffects{HasHitDef: r.HasHitDef, HitDef: r.HitDef, Sounds: r.Sounds, Unsupported: r.Unsupported, SkippedCalls: r.SkippedCalls, Warnings: r.Warnings}, nil
 }
 
@@ -506,6 +507,7 @@ func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) 
 	}
 	ctx.Ctrl = true
 	ctx.RedLife = fighter.Health
+	ctx.GetHit.Yaccel = combat.DefaultYAccel(originLs(&ctx))
 	return FighterRuntime{Context: ctx, maker: &helperMaker{}}, nil
 }
 

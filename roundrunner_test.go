@@ -540,7 +540,7 @@ func ticksFromKOToInputWait(t *testing.T, timings round.Timings) (frames []int, 
 	r := kfmRunner(t, timings)
 	cfg := TickConfig{Bounds: testBounds()}
 	decidedAt := 0
-	for tick := 1; tick <= 900; tick++ {
+	for tick := 1; tick <= 900 && !r.Over; tick++ {
 		if r.Clock.State() == 2 && decidedAt == 0 && tick > 150 {
 			r.State.Fighters[match.SideP2].Health = 0
 			r.Runtimes[1].Context.Health = 0
