@@ -573,13 +573,23 @@ func cutBeforeMugen1(ctx *Context, dist float64) float64 {
 // the fighter itself, as it stands now, when that is the parent or the root; a parent or
 // root that was destroyed is undefined (char.go:5181).
 func (c *Context) helperWithLiveParent(h Opponent) Opponent {
-	if !c.IsHelper && (h.ParentIsOwner || h.RootIsOwner) {
-		live := c.liveOpponent()
-		if h.ParentIsOwner {
-			h.ParentSnap = &live
+	if h.ParentIsOwner || h.RootIsOwner {
+		// The player whose helper it is: the reader itself, or, when the reader is another
+		// helper, the root it holds, which is the player.
+		var live Opponent
+		known := false
+		if !c.IsHelper {
+			live, known = c.liveOpponent(), true
+		} else if c.Root.Valid {
+			live, known = c.Root, true
 		}
-		if h.RootIsOwner {
-			h.RootSnap = &live
+		if known {
+			if h.ParentIsOwner {
+				h.ParentSnap = &live
+			}
+			if h.RootIsOwner {
+				h.RootSnap = &live
+			}
 		}
 	}
 	if h.ParentSnap != nil && h.ParentSnap.Destroyed {

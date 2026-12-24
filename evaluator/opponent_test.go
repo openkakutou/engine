@@ -744,3 +744,22 @@ func TestEval_HelperRedirectionReadsTheParentLiveAndNotADestroyedOne(t *testing.
 		t.Errorf("destroyed parent: parentdist x = %v, want 0 (undefined)", got)
 	}
 }
+
+// When the reader of helper(id) is another helper, the parent that is their player is the root the
+// reader holds, not the stale snapshot taken of the helper read.
+func TestEval_HelperRedirectionFromAHelperReadsThePlayerAsItsRoot(t *testing.T) {
+	var ctx Context
+	ctx.IsHelper = true
+	root := Opponent{Valid: true}
+	root.Position.X = 500
+	ctx.Root = root
+	stale := Opponent{Valid: true}
+	stale.Position.X = -70
+	helper := Opponent{Valid: true, IsHelper: true, HelperID: 191, ParentSnap: &stale, ParentIsOwner: true}
+	helper.Position.X = 210
+	helper.Facing = match.FacingLeft
+	ctx.Helpers = []Opponent{helper}
+	if got := evalFloat(t, "helper(191), parentdist x", ctx); got != -290 {
+		t.Errorf("helper(191), parentdist x from a helper = %v, want -290 (the player at 500)", got)
+	}
+}
