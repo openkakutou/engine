@@ -1,6 +1,8 @@
 package differential
 
 import (
+	"encoding/json"
+	"github.com/openkakutou/engine/v2/round"
 	"os"
 	"path/filepath"
 	"slices"
@@ -212,5 +214,27 @@ func TestRoundTimings_OverHitTimeAndForceWinTimeReachTheRoundClock(t *testing.T)
 	got := Timings{OverHitTime: 25, OverForceWinTime: 120}.round()
 	if got.OverHitTime != 25 || got.OverForceWinTime != 120 {
 		t.Errorf("timings = %+v, want over.hittime 25 and over.forcewintime 120", got)
+	}
+}
+
+// A match.json without a slow motion has the nightly's; {"time": 0} says there is none;
+// the fade time and the speed left out are Ikemen GO's defaults.
+func TestTimings_SlowIsTheNightlysUnlessWrittenAndZeroMeansNone(t *testing.T) {
+	for _, c := range []struct {
+		json string
+		want round.Slow
+	}{
+		{`{}`, round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}},
+		{`{"slow": {"time": 0}}`, round.Slow{Speed: 0.25}},
+		{`{"slow": {"time": 40}}`, round.Slow{Time: 40, FadeTime: 30, Speed: 0.25}},
+		{`{"slow": {"time": 40, "fadeTime": 50, "speed": 0.5}}`, round.Slow{Time: 40, FadeTime: 40, Speed: 0.5}},
+	} {
+		var tm Timings
+		if err := json.Unmarshal([]byte(c.json), &tm); err != nil {
+			t.Fatal(err)
+		}
+		if got := tm.round().Slow; got != c.want {
+			t.Errorf("%s: slow %+v, want %+v", c.json, got, c.want)
+		}
 	}
 }

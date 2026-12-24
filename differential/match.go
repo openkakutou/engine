@@ -34,11 +34,33 @@ type Timings struct {
 	// over.forcewintime (900), which the round clock reads as well.
 	OverHitTime      int `json:"overHitTime"`
 	OverForceWinTime int `json:"overForceWinTime"`
-	// SlowTime, SlowFadeTime and SlowSpeed are slow.time (60), slow.fadetime (45) and
-	// slow.speed (0.25), the KO slow motion the round clock counts frames in.
-	SlowTime     int     `json:"slowTime"`
-	SlowFadeTime int     `json:"slowFadeTime"`
-	SlowSpeed    float64 `json:"slowSpeed"`
+	// Slow is the [Round]'s slow.time, slow.fadetime and slow.speed, the KO slow motion
+	// the round clock counts frames in. Absent is the nightly's (60, 45, 0.25);
+	// {"time": 0} is none.
+	Slow *SlowTimings `json:"slow"`
+}
+
+// SlowTimings is a fight.def's KO slow motion; a value left out is Ikemen GO's default
+// (fightscreen.go:3303-3305, 3424-3432): the fade time 75% of the time, the speed 0.25.
+type SlowTimings struct {
+	Time     int      `json:"time"`
+	FadeTime *int     `json:"fadeTime"`
+	Speed    *float64 `json:"speed"`
+}
+
+// round is the slow motion the clock counts frames in.
+func (s *SlowTimings) round() round.Slow {
+	if s == nil {
+		return round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}
+	}
+	out := round.Slow{Time: s.Time, FadeTime: s.Time * 3 / 4, Speed: 0.25}
+	if s.FadeTime != nil {
+		out.FadeTime = min(*s.FadeTime, s.Time)
+	}
+	if s.Speed != nil {
+		out.Speed = min(max(*s.Speed, 0.01), 1)
+	}
+	return out
 }
 
 // round is the timings with Ikemen GO's defaults for the zero values.
@@ -48,10 +70,7 @@ func (t Timings) round() round.Timings {
 		OverWaitTime: t.OverWaitTime, OverWinTime: t.OverWinTime, OverTime: t.OverTime, CallTime: t.CallTime,
 		OverHitTime: t.OverHitTime, OverForceWinTime: t.OverForceWinTime,
 	}
-	out.Slow = round.Slow{Time: t.SlowTime, FadeTime: t.SlowFadeTime, Speed: t.SlowSpeed}
-	if out.Slow.Time == 0 {
-		out.Slow = round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}
-	}
+	out.Slow = t.Slow.round()
 	defaults := round.DefaultTimings
 	if out.StartWaitTime == 0 {
 		out.StartWaitTime = defaults.StartWaitTime
