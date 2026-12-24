@@ -3382,7 +3382,10 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		}
 		return nil
 	}
-	if by.projectile == nil {
+	// A hit of type none stops nobody (the attacker's hit pause needs a type that is
+	// not none, char.go:14346-14347) and makes the defender no hit fighter.
+	none := hitTypeNone(params, ctx.StateType)
+	if by.projectile == nil && !none {
 		by.rt.HitPause = attackerHitPause(attackerCtx, params.PauseTime[0])
 	}
 
@@ -3411,6 +3414,9 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		}
 	}
 
+	if none {
+		return enterNoneHit(programs, runtimes, by, defenderSlot, params, caught)
+	}
 	ctx.GetHit = getHitFor(params, ctx, !attackerCtx.IkemenChar, by.knockbackFacing(), by.scl(), ctx.Scl())
 	swapHitTypesFromBehind(&ctx.GetHit, facingWhenHit, by.knockbackFacing())
 	// shortcut: the KO is decided by the hit that sets the get-hit variables,
@@ -3521,6 +3527,23 @@ func catchOverride(defender *evaluator.Context, params combat.HitDefParams, atta
 		return override, true
 	}
 	return heldOverride(defender)
+}
+
+// enterNoneHit is what a hit of type none leaves after the turns and p1stateno: the
+// defender is no hit fighter (no get-hit variables, no shake, no get-hit state),
+// but p2stateno still sends it into the attacker's state, with its move type H and
+// no control (char.go:11597-11607), the way a throw is made.
+func enterNoneHit(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, by striker, defenderSlot int, params combat.HitDefParams, caught bool) error {
+	ctx := &runtimes[defenderSlot].Context
+	if caught || params.P2StateNo < 0 || !programs[by.slot].hasState(params.P2StateNo) {
+		return nil
+	}
+	ctx.MoveType = 'H'
+	ctx.InOpponentStates, ctx.StateOwner = true, by.slot
+	ctx.FollowStateOwner()
+	pendState(ctx, params.P2StateNo)
+	ctx.PrevStateNo = customStatePrev(ctx)
+	return nil
 }
 
 // hitTypeNone reports a hit whose type is none for the stance the defender

@@ -1091,3 +1091,34 @@ func TestHit_CaughtHitTurnsNobodyAndAnyHitForgetsAnOlderTurn(t *testing.T) {
 		t.Errorf("the defender's pending facing after a guard = %d, want 0", p)
 	}
 }
+
+// A hit of type none for the defender's stance has the hit result -1
+// (char.go:11506-11516): no damage, no get-hit state, no shake, no hit pause for the
+// attacker (char.go:14346-14347), no combo; its MoveHit still reads (mvc,
+// char.go:14261), and the attacker's p1stateno and p2stateno apply
+// (char.go:11597-11607, 12193-12209).
+func TestHit_TypeNoneTakesNothingButStillContactsAndMovesThroughP2StateNo(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "ground.type", "None")
+	})
+	s.step()
+	s.step()
+	d, a := s.ctx(match.SideP2), s.ctx(match.SideP1)
+	if d.Health != 1000 || d.StateNo != 0 || d.GetHit.Active || d.GetHit.HitShakeTime != 0 {
+		t.Errorf("defender life %d state %d hit %v shake %d, want 1000, 0, no hit, no shake", d.Health, d.StateNo, d.GetHit.Active, d.GetHit.HitShakeTime)
+	}
+	if s.runtimes[match.SideP1].HitPause != 0 || a.ComboCount != 0 {
+		t.Errorf("attacker hit pause %d combo %d, want 0 and 0", s.runtimes[match.SideP1].HitPause, a.ComboCount)
+	}
+	if a.MoveContactTime == 0 {
+		t.Error("the attacker's MoveContact is 0, want the hit counted as contact")
+	}
+	g := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		setHitDefParam(a, "ground.type", "None")
+		setHitDefParam(a, "p2stateno", "200")
+	})
+	g.step()
+	if d := g.ctx(match.SideP2); d.StateNo != 200 || !d.InOpponentStates || d.Health != 1000 {
+		t.Errorf("defender state %d in the attacker's states %v life %d, want 200, true, 1000", d.StateNo, d.InOpponentStates, d.Health)
+	}
+}

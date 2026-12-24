@@ -354,6 +354,17 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 	}
 	// What is left of the life once the earlier hits of this tick are taken.
 	lifeBefore := max(state.Fighters[defenderSlot].Health-defender.PendingHitDamage, 0)
+	// A hit of type none for the defender's stance takes no life, gives no power and
+	// counts for no combo (its hit result is -1: the damage, power and combo of
+	// char.go:11660-12060 are for a positive one), and still shows its spark and
+	// plays its sound (char.go:12099-12130).
+	if !damage.Guarded && hitTypeNone(params, defender.StateType) {
+		rt.Context.Events = append(rt.Context.Events, hitSpark(from, defender, hitDef.Parameters, false))
+		if snd, ok := hitSound(hitDef.Parameters["hitsound"], from); ok {
+			hitSounds[attacker] = append(hitSounds[attacker], snd)
+		}
+		return combat.HitResult{Hit: true, HealthAfter: lifeBefore}, false, params
+	}
 	life, newCombo, hit := combat.ApplyHit(lifeBefore, damage, rt.Combo, cfg.Tick, cfg.ComboWindow)
 	if damage.Guarded {
 		life = lifeBefore - guardChip(guardDamage, lifeBefore, params)
