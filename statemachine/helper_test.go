@@ -77,7 +77,7 @@ func TestExplod_RecordsItsSpawn(t *testing.T) {
 	want := evaluator.ExplodSpawn{ID: 0, Anim: 5002, Common: true, PosType: "back", Pos: [2]float64{10, -20}, Vel: [2]float64{1.5, 0}, Facing: -1, VFacing: -1, BindTime: -1, RemoveTime: 30, SprPriority: 0, OnTop: true, RemoveOnGetHit: true, Scale: [2]float64{2, 1},
 		// An F anim has its own palette (bytecode.go:6806-6812) and ontop is layer 1
 		// with sprpriority 0, whatever sprpriority said before it (bytecode.go:6911-6915).
-		OwnPal: true, PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, LayerNo: 1}
+		OwnPal: true, PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, LayerNo: 1, Reflection: -1}
 	if len(ctx.NewExplods) != 1 || !reflect.DeepEqual(ctx.NewExplods[0], want) {
 		t.Errorf("spawns = %+v, want %+v", ctx.NewExplods, want)
 	}
