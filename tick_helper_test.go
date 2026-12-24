@@ -1094,3 +1094,24 @@ func TestTick_AHitDefsSoundsAndPriorityAreEvaluatedWhereItRuns(t *testing.T) {
 		t.Errorf("hitsound %q guardsound %q priority %q, want S5,%d s6,2 5,Dodge", got["hitsound"], got["guardsound"], got["priority"], draw)
 	}
 }
+
+// A HitDef then a ChangeState into a state with hitdefpersist = 1 keeps the HitDef: the entry
+// resets it only without the flag (bytecode.go:5460-5468).
+func TestTick_AHitDefThenAChangeStateIntoAHitDefPersistStateIsKept(t *testing.T) {
+	for _, persist := range []bool{true, false} {
+		states := map[int]cns.StateDef{
+			0: {Number: 0, Controllers: []cns.Controller{
+				{Type: "HitDef", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"attr": "S, NA", "damage": "10"}},
+				{Type: "ChangeState", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"value": "200"}},
+			}},
+			200: {Number: 200, HitDefPersist: persist},
+		}
+		prog := FighterProgram{States: states}
+		state, progs, rts := projMatch(t, prog, 900)
+		_, all := runProj(t, state, progs, rts, 1)
+		rt := all[0].Fighters[match.SideP1]
+		if got := rt.HitDef.Type == "HitDef" && rt.Context.HitDefAttr != 0; got != persist {
+			t.Errorf("hitdefpersist %v: HitDef kept %v, want %v", persist, got, persist)
+		}
+	}
+}

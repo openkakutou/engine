@@ -2635,8 +2635,8 @@ type stateRuns struct {
 }
 
 // add records the output of one state run. The HitDef that just applied
-// becomes the one HitDefAttr reads, unless the state changed in the same run:
-// entering the new state has just reset it (enterState, hitdefpersist).
+// becomes the one HitDefAttr reads; a state change in the same run, entered
+// next, clears it unless the new state has hitdefpersist (enterState).
 func (r *stateRuns) add(step *stepEffects, ctx *evaluator.Context, frozen bool) {
 	r.sounds = append(r.sounds, step.Sounds...)
 	r.warnings = append(r.warnings, step.Warnings...)
@@ -2653,9 +2653,11 @@ func (r *stateRuns) add(step *stepEffects, ctx *evaluator.Context, frozen bool) 
 	// the last HitDef run in the tick wins.
 	r.hasHitDef, r.hitDef = true, step.HitDef
 	r.hitSide = hitDefSide(r.hitDef, ctx)
-	if frozen || ctx.StateChanged {
+	if frozen {
 		return
 	}
+	// A state change in the same run enters the new state next: without hitdefpersist
+	// that clears it (enterState), with it the HitDef goes on (bytecode.go:5460-5468).
 	if attr, err := evaluator.ParseAttr(step.HitDef.Parameters["attr"], true); err == nil {
 		ctx.HitDefAttr = attr
 		ctx.HitDefGuardDist = guardDist(r.hitDef, ctx)
