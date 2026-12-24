@@ -243,12 +243,12 @@ func changeAnim(ctrl cns.Controller, ctx *evaluator.Context, fromOpponent bool) 
 		anim = 0
 	}
 	// A missing animation changes nothing (changeAnimEx, char.go:5005-5016).
-	if !ctx.AnimDefined(anim, fromOpponent) {
-		return nil
+	// The element still moves in the animation that plays (bytecode.go:6055-6058).
+	if ctx.AnimDefined(anim, fromOpponent) {
+		ctx.Anim = anim
+		ctx.AnimFromOpponent = fromOpponent
+		ctx.AnimElapsed = 0
 	}
-	ctx.Anim = anim
-	ctx.AnimFromOpponent = fromOpponent
-	ctx.AnimElapsed = 0
 	if hasElem || hasElemTime {
 		ctx.SetAnimElem(int(elem), int(elemTime))
 	}

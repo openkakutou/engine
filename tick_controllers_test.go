@@ -653,3 +653,17 @@ func TestEnterState_TheStatesAnimIsTheFightersOwnAfterAChangeAnim2(t *testing.T)
 		t.Errorf("anim %d from the opponent %v, want 210 and false", ctx.Anim, ctx.AnimFromOpponent)
 	}
 }
+
+// ChangeAnim to a missing animation still applies elem to the animation that plays
+// (bytecode.go:6055-6058).
+func TestChangeAnim_ToAMissingAnimStillMovesTheElementOfTheCurrentOne(t *testing.T) {
+	ctx := evaluator.Context{Anims: map[int]air.Animation{40: {Frames: []air.Frame{{Time: 5}, {Time: 5}, {Time: 7}}}}}
+	ctx.Anim = 40
+	params := map[string]string{"value": "48", "elem": "2"}
+	if _, err := statemachine.ApplyController(cns.Controller{Type: "ChangeAnim", Parameters: params}, &ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Anim != 40 || ctx.AnimElapsed != 5 {
+		t.Errorf("anim %d elapsed %d, want 40 at element 2 (5 ticks in)", ctx.Anim, ctx.AnimElapsed)
+	}
+}
