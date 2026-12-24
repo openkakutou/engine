@@ -41,10 +41,17 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The match ends with the decision of its last round.
+	// The match ends when a side has won the rounds it is played to: a drawn round
+	// (a double KO) awards no win, and the real program plays another round.
 	rounds := max(m.Rounds, 1)
-	played := 1
-	runner.EndsMatch = func(round.RoundResult) bool { return played >= rounds }
+	progress, err := round.NewProgress(2*rounds - 1)
+	if err != nil {
+		return nil, err
+	}
+	runner.EndsMatch = func(result round.RoundResult) bool {
+		decided, _ := progress.RecordRoundResult(result).MatchOutcome()
+		return decided
+	}
 	for i, level := range m.AI {
 		if level > 0 {
 			runner.Runtimes[i].Context.AILevel = float64(level)
@@ -63,13 +70,13 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 	frames := make([]Frame, 0, len(m.Script))
 	for tick := 1; tick <= len(m.Script); tick++ {
 		if runner.Over {
-			if played >= rounds {
+			progress = progress.RecordRoundResult(runner.Decided)
+			if decided, _ := progress.MatchOutcome(); decided {
 				break
 			}
 			if err := runner.NextRound(); err != nil {
 				return nil, fmt.Errorf("tick %d: %w", tick, err)
 			}
-			played++
 			camera = xCamera{}
 		}
 		inputs := [2]input.TickInput{m.Script[tick-1][0], m.Script[tick-1][1]}
