@@ -270,3 +270,29 @@ func TestTick_AProjectilesHitMakesTheDefenderATargetOfItsOwner(t *testing.T) {
 		t.Error("the owner has no target on the tick its projectile hit")
 	}
 }
+
+// NumProj counts the projectiles the player has when it is read (the active ones of
+// its list, an id of -1 once hit or removed, char.go numProj): at the end of a
+// tick that threw one that was removed in the same tick (projremovetime 1) or
+// that a hit took off, the count is the list's. Sagat's recording showed 2 where
+// the real program had 1 (tick 448) and 2 where it had 0 after the hit (tick 450).
+func TestTick_NumProjAtTheEndOfATickIsTheActiveProjectilesOfTheList(t *testing.T) {
+	prog := casterProgram(map[string]string{"projremovetime": "1"})
+	zero := prog.States[0]
+	zero.Controllers[0].Triggers = []string{"1"}
+	prog.States[0] = zero
+	state, progs, rts := projMatch(t, prog, 40)
+	_, all := runProj(t, state, progs, rts, 12)
+	for i, r := range all {
+		active := 0
+		for _, p := range r.Fighters[match.SideP1].Projectiles {
+			if p.Status == ProjectileActive {
+				active++
+			}
+		}
+		ctx := r.Fighters[match.SideP1].Context
+		if ctx.NumProjectiles != active || len(ctx.ProjectileIDs) != active || ctx.ProjectileTotal != len(r.Fighters[match.SideP1].Projectiles) {
+			t.Errorf("tick %d: NumProjectiles %d ids %d total %d, the list has %d active of %d", i+1, ctx.NumProjectiles, len(ctx.ProjectileIDs), ctx.ProjectileTotal, active, len(r.Fighters[match.SideP1].Projectiles))
+		}
+	}
+}

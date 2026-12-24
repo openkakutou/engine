@@ -1239,6 +1239,16 @@ func tickSlots(
 		settlePower(&state, runtimes, &given, live)
 	}
 
+	// What the players have thrown is counted from the list as it ends the tick:
+	// a projectile removed in its own tick or taken off by a hit no longer counts
+	// (numProj reads the live list).
+	for _, i := range live {
+		ctx := &runtimes[i].Context
+		ctx.ProjectileTotal = len(runtimes[i].Projectiles)
+		ctx.ProjectileIDs = activeProjectileIDs(runtimes[i].Projectiles)
+		ctx.NumProjectiles = len(ctx.ProjectileIDs)
+	}
+
 	// Only the fight (RoundState 2) counts the time and decides the round.
 	result.Fighting = cfg.Round == nil || cfg.Round.State == 2
 	counts := result.Fighting || cfg.Round.CountsTime
