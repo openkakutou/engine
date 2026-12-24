@@ -3160,10 +3160,12 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 	if ctx.Parent.Valid {
 		parent := ctx.Parent
 		o.ParentSnap = &parent
+		o.ParentIsOwner = !parent.IsHelper
 	}
 	if ctx.Root.Valid {
 		root := ctx.Root
 		o.RootSnap = &root
+		o.RootIsOwner = true
 	}
 	return o
 }

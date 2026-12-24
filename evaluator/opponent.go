@@ -69,6 +69,10 @@ type Opponent struct {
 	// ParentSnap and RootSnap are its parent and root as it saw them, for a helper
 	// read through a redirection (Helper(id), ParentDist X); nil for a player.
 	ParentSnap, RootSnap *Opponent
+	// ParentIsOwner and RootIsOwner tell the helper's parent, or root, is the player whose
+	// helper list it is in: read through helper(id) they are that player as it stands now
+	// (ParentDist and the like read the parent live, bytecode.go:3386, char.go:5181).
+	ParentIsOwner, RootIsOwner bool
 	// IsHelper and HelperID tell a helper (parent, root and helper(id)
 	// redirections read them).
 	IsHelper bool
@@ -375,7 +379,7 @@ func redirectTarget(n redirectNode, ctx *Context) (target Opponent, found bool, 
 		// the first of them (char.go:5383-5410).
 		for _, h := range ctx.Helpers {
 			if !h.Destroyed && (n.arg == nil || index <= 0 || h.HelperID == index) {
-				return h, true, nil
+				return ctx.helperWithLiveParent(h), true, nil
 			}
 		}
 		return Opponent{}, false, nil
@@ -563,4 +567,33 @@ func cutBeforeMugen1(ctx *Context, dist float64) float64 {
 	// Ikemen GO's distance is a float32: one the engine's float64 leaves a
 	// hair under a whole number is that number there.
 	return math.Trunc(float64(float32(dist)))
+}
+
+// helperWithLiveParent is h as the fighter whose helper it is reads its parent and root:
+// the fighter itself, as it stands now, when that is the parent or the root; a parent or
+// root that was destroyed is undefined (char.go:5181).
+func (c *Context) helperWithLiveParent(h Opponent) Opponent {
+	if !c.IsHelper && (h.ParentIsOwner || h.RootIsOwner) {
+		live := c.liveOpponent()
+		if h.ParentIsOwner {
+			h.ParentSnap = &live
+		}
+		if h.RootIsOwner {
+			h.RootSnap = &live
+		}
+	}
+	if h.ParentSnap != nil && h.ParentSnap.Destroyed {
+		h.ParentSnap = nil
+	}
+	return h
+}
+
+// liveOpponent is the fighter as another reads its position and constants: what a distance
+// to it needs.
+func (c *Context) liveOpponent() Opponent {
+	return Opponent{
+		Valid: true, FighterState: c.FighterState, Time: c.Time, Anim: c.Anim, PrevStateNo: c.PrevStateNo,
+		Ctrl: c.Ctrl, StateType: c.StateType, MoveType: c.MoveType, Consts: c.Consts, LocalScl: c.LocalScl,
+		IsHelper: c.IsHelper, HelperID: c.HelperID,
+	}
 }

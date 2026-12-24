@@ -722,3 +722,25 @@ func TestEval_HelperRedirectionReadsTheHelpersParent(t *testing.T) {
 		t.Errorf("helper(191), parentdist x = %v, want 280", got)
 	}
 }
+
+// The parent of a helper read through helper(id) is the player as it stands now, not as the
+// helper saw it on its last turn; a destroyed parent is undefined (bytecode.go:3386).
+func TestEval_HelperRedirectionReadsTheParentLiveAndNotADestroyedOne(t *testing.T) {
+	var ctx Context
+	ctx.Position.X = 500
+	stale := Opponent{Valid: true}
+	stale.Position.X = -70
+	helper := Opponent{Valid: true, IsHelper: true, HelperID: 191, ParentSnap: &stale, ParentIsOwner: true}
+	helper.Position.X = 210
+	helper.Facing = match.FacingLeft
+	ctx.Helpers = []Opponent{helper}
+	if got := evalFloat(t, "helper(191), parentdist x", ctx); got != -290 {
+		t.Errorf("live parent: helper(191), parentdist x = %v, want -290 (the player at 500)", got)
+	}
+	gone := Opponent{Valid: true, Destroyed: true}
+	helper.ParentSnap, helper.ParentIsOwner = &gone, false
+	ctx.Helpers = []Opponent{helper}
+	if got := evalFloat(t, "helper(191), parentdist x", ctx); got != 0 {
+		t.Errorf("destroyed parent: parentdist x = %v, want 0 (undefined)", got)
+	}
+}
