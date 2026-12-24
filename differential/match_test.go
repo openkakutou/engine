@@ -125,9 +125,10 @@ func TestCommittedMatches_AreCompleteAndConsistent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// The fight starts at tick 208; the script must outlast it by a real play.
-			if len(m.Script) < 208+600 {
-				t.Errorf("script has %d frames, want at least 808", len(m.Script))
+			// The fight starts at tick 208; the script must outlast it by a real play
+			// (a round ending by KO, whose real program stops at its end, by 400).
+			if len(m.Script) < 208+400 {
+				t.Errorf("script has %d frames, want at least 608", len(m.Script))
 			}
 			trace, err := readTraceFile(filepath.Join(dir, traceFile))
 			if err != nil {
