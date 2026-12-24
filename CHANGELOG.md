@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.102.1] - 2026-12-24
+
+### Fixed
+- `Version` names the release: 2.102.0 still said 2.101.0, so its own release checks failed and it has no WASM build. Nothing else changes.
+
 ## [2.102.0] - 2026-12-24
 
 ### Added
@@ -1063,7 +1068,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.102.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.102.1...HEAD
+[2.102.1]: https://github.com/openkakutou/engine/compare/v2.102.0...v2.102.1
 [2.102.0]: https://github.com/openkakutou/engine/compare/v2.101.0...v2.102.0
 [2.101.0]: https://github.com/openkakutou/engine/compare/v2.100.0...v2.101.0
 [2.100.0]: https://github.com/openkakutou/engine/compare/v2.99.1...v2.100.0
