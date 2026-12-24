@@ -331,3 +331,19 @@ func TestClock_AFighterNeverSettled_IsForcedToThePosesAfterTheWrittenForceWinTim
 		}
 	}
 }
+
+// A dialogue that holds the clock where RoundState 4 begins takes the control once
+// (the tick the clock reaches it), not on every tick it holds: stepRoundState
+// does not run while it is active (fightscreen.go:3615).
+func TestClock_TakesControlOnceWhateverTheDialogueHolds(t *testing.T) {
+	c := NewClock(DefaultTimings)
+	c.intro = -DefaultTimings.OverWaitTime - 1
+	if !c.TakesControl() {
+		t.Fatal("the first tick of RoundState 4 does not take the control")
+	}
+	c.HoldForDialogue(true)
+	c.Step(false, true, true)
+	if c.TakesControl() {
+		t.Error("a held tick takes the control again")
+	}
+}

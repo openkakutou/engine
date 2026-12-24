@@ -252,7 +252,8 @@ func (c *Clock) LeftFight() bool { return c.leftFight }
 // TakesControl reports the first tick of RoundState 4, on which every player
 // loses its control (system.go:3470-3477).
 func (c *Clock) TakesControl() bool {
-	return c.intro == -c.t.OverWaitTime-1
+	// A held clock has not moved: the control was taken the tick it got there.
+	return c.intro == -c.t.OverWaitTime-1 && !c.dialogue
 }
 
 // Hold takes back the tick the last Step counted, so that the round does not
