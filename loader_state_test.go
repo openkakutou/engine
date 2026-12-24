@@ -206,3 +206,38 @@ func writeCharacter(t *testing.T, dir, base, cnsSource, filesLines string, extra
 	}
 	return filepath.Join(dir, base+".def")
 }
+
+// "[Statedef const(name)]" takes the number of the constant of that name in the
+// character's [Constants] section; a missing name or a constant that is not an
+// integer refuses the character (scanStateDef, compiler.go:7759-7792). "+1" is state
+// -10.
+func TestLoadFighterProgram_AStatedefNumberedByAConstant(t *testing.T) {
+	cns := "[Constants]\nMyState = 1234\nHalf = 1.5\n\n[Statedef 0]\nanim = 1\n\n[Statedef const(MyState)]\nanim = 7\n\n[Statedef +1]\nanim = 8\n"
+	dir := t.TempDir()
+	defPath := writeCharacter(t, dir, "const", cns, "cns = const.cns\nst = const.cns", nil)
+	ch, err := character.Load(defPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog, _, err := LoadFighterProgram(ch, defPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !prog.hasState(1234) || !prog.hasState(-10) {
+		t.Errorf("states 1234 and -10 present: %v and %v, want both", prog.hasState(1234), prog.hasState(-10))
+	}
+	if prog.States[1234].Anim != 7 || prog.States[0].Anim != 1 {
+		t.Errorf("state 1234 anim %d, state 0 anim %d, want 7 and 1 (it did not take state 0's place)", prog.States[1234].Anim, prog.States[0].Anim)
+	}
+	for name, want := range map[string]string{"Missing": "StateDef constant not found: missing", "Half": "StateDef constant is not an integer: half"} {
+		bad := "[Constants]\nHalf = 1.5\n\n[Statedef 0]\nanim = 1\n\n[Statedef const(" + name + ")]\nanim = 7\n"
+		defPath := writeCharacter(t, t.TempDir(), "bad", bad, "cns = bad.cns\nst = bad.cns", nil)
+		ch, err := character.Load(defPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := LoadFighterProgram(ch, defPath); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: error = %v, want it to contain %q", name, err, want)
+		}
+	}
+}

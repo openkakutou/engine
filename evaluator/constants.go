@@ -371,6 +371,17 @@ func (c *Constants) Lookup(name string) Value {
 	return intValue(0)
 }
 
+// Custom returns the value of a [Constants] key (lower-case) and whether the section
+// holds it: where "[Statedef const(name)]" takes a state's number from (scanStateDef,
+// compiler.go:7759-7792).
+func (c *Constants) Custom(name string) (Value, bool) {
+	if c == nil {
+		return Value{}, false
+	}
+	v, ok := c.custom[name]
+	return v, ok
+}
+
 // ParseConstants reads a character's constants file (the .def's "cns"
 // entry) over Ikemen GO's defaults. Like Ikemen GO it reads only the first
 // [Data], [Size], [Velocity], [Movement] and [Constants] section, and only

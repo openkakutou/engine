@@ -339,6 +339,9 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 	if ch.ConstantsFile != "" && !found[1] {
 		missing = append(missing, ch.ConstantsFile)
 	}
+	if err := resolveConstantStates(stateFiles, constants); err != nil {
+		return FighterProgram{}, nil, fmt.Errorf("Ikemen GO refuses this character: %w", err)
+	}
 	prog = newFighterProgramFromFiles(stateFiles, ch.Animations, commands, constants)
 	prog.IkemenVersion = parseIkemenVersion(ch.IkemenVersion)
 	prog.MugenVersion = parseMugenVersion(ch.MugenVersion)
@@ -732,4 +735,29 @@ func parseMugenVersion(raw string) [2]uint16 {
 		return ver
 	}
 	return winMugen
+}
+
+// resolveConstantStates gives the "[Statedef const(name)]" states the number of the
+// constant the character's [Constants] section holds under that name; the library
+// leaves it 0. A name the section lacks, or a constant that is not an integer,
+// refuses the character (scanStateDef, compiler.go:7759-7792; the "+1" header is
+// state -10, which the library gives).
+func resolveConstantStates(files []StateFile, constants *evaluator.Constants) error {
+	for _, file := range files {
+		for i, def := range file.States {
+			name, ok := def.ConstantName()
+			if !ok {
+				continue
+			}
+			v, found := constants.Custom(name)
+			switch {
+			case !found:
+				return fmt.Errorf("StateDef constant not found: %s", name)
+			case v.Kind != evaluator.KindInt:
+				return fmt.Errorf("StateDef constant is not an integer: %s", name)
+			}
+			file.States[i].Number = v.Int()
+		}
+	}
+	return nil
 }
