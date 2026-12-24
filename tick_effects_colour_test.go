@@ -286,3 +286,26 @@ func TestTick_ModifyExplodRemapsAndColoursTheExplodWithItsOwnPalette(t *testing.
 		}
 	}
 }
+
+// A ModifyExplod's palfx parameters are evaluated once for each explod it reaches
+// that has a palette of its own, and not at all when there is none (bytecode.go:
+// 7710-7717): an assignment in one counts its explods.
+func TestTick_ModifyExplodEvaluatesItsPalFXOnceForEachExplodWithItsOwnPalette(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		own  []string
+		want int
+	}{{"two with a palette", []string{"1", "1", "0"}, 2}, {"none with one", []string{"0", "0"}, 0}} {
+		var controllers []cns.Controller
+		for _, own := range tc.own {
+			controllers = append(controllers, ctrlWith("Explod", "Time = 0", map[string]string{"anim": "101", "removetime": "-1", "id": "3", "bindtime": "0", "ownpal": own}))
+		}
+		controllers = append(controllers, ctrlWith("ModifyExplod", "Time = 1", map[string]string{"id": "3", "palfx.time": "(var(5) := var(5) + 1) + 10"}))
+		prog := orderProgram(nil, controllers...)
+		state, progs, rts := projMatch(t, prog, 900)
+		_, all := runProj(t, state, progs, rts, 3)
+		if got := all[2].Fighters[match.SideP1].Context.Vars[5]; got != tc.want {
+			t.Errorf("%s: var(5) = %d, want %d evaluations", tc.name, got, tc.want)
+		}
+	}
+}

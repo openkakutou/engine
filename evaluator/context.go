@@ -237,6 +237,9 @@ type Context struct {
 	ModifiedExplods []ExplodModification
 	ExplodSteps     []ExplodStep
 	ExplodIDs       []int
+	// ExplodOwnPal tells of each of ExplodIDs whether the explod has a palette of its
+	// own: what a ModifyExplod's palfx parameters are evaluated for (bytecode.go:7710-7717).
+	ExplodOwnPal []bool
 	// NewProjectiles are the Projectile controllers the fighter's states ran
 	// this tick, which the engine turns into projectiles.
 	NewProjectiles []ProjectileSpawn

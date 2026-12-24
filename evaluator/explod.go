@@ -45,7 +45,11 @@ type ExplodSpawn struct {
 	// PalFXOps are the palfx.* parameters the controller wrote, which a ModifyExplod
 	// applies to each explod it reaches that has a palette of its own.
 	PalFXOps []PalFXOp
-	RemapPal [2]int
+	// PalFXOpsEach are the palfx.* parameters of a ModifyExplod, evaluated once for each
+	// explod it reaches that has a palette of its own, in the order they were made, nil
+	// for one without (bytecode.go:7710-7717).
+	PalFXOpsEach [][]PalFXOp
+	RemapPal     [2]int
 	// LayerNo is -1, 0 or 1 (the fighter's own layer when not written, its
 	// SprPriority controller's); Under is the under parameter.
 	LayerNo int
@@ -109,6 +113,7 @@ func (c *Context) QueueExplod(s ExplodSpawn) {
 	// Full slice expression: a copy of the Context from the tick before shares
 	// the array, and must not see this id.
 	c.ExplodIDs = append(c.ExplodIDs[:len(c.ExplodIDs):len(c.ExplodIDs)], s.ID)
+	c.ExplodOwnPal = append(c.ExplodOwnPal[:len(c.ExplodOwnPal):len(c.ExplodOwnPal)], s.OwnPal)
 }
 
 // QueueExplodRemoval records a RemoveExplod that ran; the fighter's ExplodIDs
@@ -117,12 +122,14 @@ func (c *Context) QueueExplodRemoval(r ExplodRemoval) {
 	c.RemovedExplods = append(c.RemovedExplods, r)
 	c.ExplodSteps = append(c.ExplodSteps, ExplodStepRemove)
 	var kept []int
-	for _, id := range c.ExplodIDs {
+	var keptOwn []bool
+	for i, id := range c.ExplodIDs {
 		if r.ID >= 0 && id != r.ID {
 			kept = append(kept, id)
+			keptOwn = append(keptOwn, c.ownPalAt(i))
 		}
 	}
-	c.ExplodIDs = kept
+	c.ExplodIDs, c.ExplodOwnPal = kept, keptOwn
 }
 
 // QueueExplodModification records a ModifyExplod that ran.
@@ -130,6 +137,22 @@ func (c *Context) QueueExplodModification(m ExplodModification) {
 	m.Owner, m.P2 = c.FighterState, c.P2
 	c.ModifiedExplods = append(c.ModifiedExplods, m)
 	c.ExplodSteps = append(c.ExplodSteps, ExplodStepModify)
+}
+
+// ownPalAt is whether the i-th of ExplodIDs has a palette of its own.
+func (c *Context) ownPalAt(i int) bool { return i < len(c.ExplodOwnPal) && c.ExplodOwnPal[i] }
+
+// ExplodsWithOwnPal lists, for the explods a ModifyExplod of that id reaches (every
+// one for a negative id) in the order they were made, whether each has a palette of
+// its own.
+func (c *Context) ExplodsWithOwnPal(id int) []bool {
+	var out []bool
+	for i, other := range c.ExplodIDs {
+		if id < 0 || other == id {
+			out = append(out, c.ownPalAt(i))
+		}
+	}
+	return out
 }
 
 // HasExplod reports whether the fighter has an explod with that id (any

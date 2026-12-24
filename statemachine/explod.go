@@ -38,7 +38,7 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if err := readExplod(ctrl, ctx, &e); err != nil {
 		return err
 	}
-	if err := readExplodColours(ctrl, ctx, &e); err != nil {
+	if err := readExplodColours(ctrl, ctx, &e, true); err != nil {
 		return err
 	}
 	offset, err := drawRandomOffset(ctrl, ctx)
@@ -70,7 +70,7 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 // anim is read after it, compiler_functions.go:1018, 1040; bytecode.go:6806-6820),
 // remappal and the palfx parameters.
 // shortcut: the interpolation of an explod's PalFX is not applied.
-func readExplodColours(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.ExplodSpawn) error {
+func readExplodColours(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.ExplodSpawn, palfx bool) error {
 	own, ok, err := evalOptional(ctrl, "ownpal", ctx)
 	if err != nil {
 		return err
@@ -91,6 +91,9 @@ func readExplodColours(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator
 	}
 	if len(remap) > 1 && !e.Common {
 		e.RemapPal[1] = remap[1]
+	}
+	if !palfx {
+		return nil
 	}
 	ops, err := palFXOps(ctrl, ctx, "palfx.")
 	if err != nil {
@@ -358,8 +361,21 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if err := readExplod(ctrl, ctx, &m.ExplodSpawn); err != nil {
 		return err
 	}
-	if err := readExplodColours(ctrl, ctx, &m.ExplodSpawn); err != nil {
+	if err := readExplodColours(ctrl, ctx, &m.ExplodSpawn, false); err != nil {
 		return err
+	}
+	// The palfx parameters are read once for each explod reached that has a palette
+	// of its own, none when there is none: what they draw or assign follows
+	// (bytecode.go:7710-7717).
+	for _, own := range ctx.ExplodsWithOwnPal(m.ID) {
+		var ops []evaluator.PalFXOp
+		if own {
+			var err error
+			if ops, err = palFXOps(ctrl, ctx, "palfx."); err != nil {
+				return err
+			}
+		}
+		m.PalFXOpsEach = append(m.PalFXOpsEach, ops)
 	}
 	has := func(key string) bool {
 		_, ok := ctrl.Parameters[key]

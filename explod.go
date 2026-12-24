@@ -306,10 +306,16 @@ func removeExplods(rt *FighterRuntime, serial int, r evaluator.ExplodRemoval) {
 // modifyExplods gives the owner's explods the modification's id (every one for
 // a negative id) its parameters.
 func modifyExplods(rt *FighterRuntime, serial int, m evaluator.ExplodModification, owner *evaluator.Context, camera evaluator.Camera) {
+	reached := 0
 	for i := range rt.Explods {
 		e := &rt.Explods[i]
 		if matchesExplod(*e, serial, m.ID) {
-			modifyExplod(e, m, owner, camera)
+			var ops []evaluator.PalFXOp
+			if reached < len(m.PalFXOpsEach) {
+				ops = m.PalFXOpsEach[reached]
+			}
+			reached++
+			modifyExplod(e, m, ops, owner, camera)
 		}
 	}
 }
@@ -469,14 +475,14 @@ func edgeIsRight(posType string, facing match.Facing) bool {
 // explod's place, velocity and bind and gives the space and facing back their
 // defaults, then the parameters are written, then a postype places the explod
 // again.
-func modifyExplod(e *Explod, m evaluator.ExplodModification, owner *evaluator.Context, camera evaluator.Camera) {
+func modifyExplod(e *Explod, m evaluator.ExplodModification, palFXOps []evaluator.PalFXOp, owner *evaluator.Context, camera evaluator.Camera) {
 	// Only an explod with a palette of its own takes a new remap or palfx parameters;
 	// the remap comes before any parameter (bytecode.go:7710-7717, 7733-7735).
 	if e.OwnPal && m.SetRemapPal {
 		e.PalRemaps = e.PalRemaps.AfterRemapPal([2]int{1, 1}, m.RemapPal)
 	}
 	if e.OwnPal {
-		for _, op := range m.PalFXOps {
+		for _, op := range palFXOps {
 			evaluator.ApplyPalFXOp(&e.PalFX, op)
 		}
 	}
@@ -598,6 +604,17 @@ func explodIDs(explods []Explod, owner int) []int {
 	return ids
 }
 
+// explodOwnPals is explodIDs' list of whether each explod has a palette of its own.
+func explodOwnPals(explods []Explod, owner int) []bool {
+	var own []bool
+	for _, e := range explods {
+		if e.Owner == owner && e.ID >= 0 {
+			own = append(own, e.OwnPal)
+		}
+	}
+	return own
+}
+
 // tickExplods updates the player's live explods, then makes those the player
 // and its helpers asked for this tick, and leaves each its explod ids.
 //
@@ -615,7 +632,7 @@ func explodIDs(explods []Explod, owner int) []int {
 func tickExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, prog FighterProgram, camera evaluator.Camera, paused bool) {
 	// Nothing to do allocates nothing: most ticks of most characters.
 	if len(rt.Explods) == 0 && len(rt.Context.NewExplods) == 0 && len(rt.Context.RemovedExplods) == 0 && len(rt.Context.ModifiedExplods) == 0 && len(rt.Context.PalRemapOps) == 0 && len(rt.Helpers) == 0 && len(rt.departed) == 0 {
-		rt.Context.ExplodIDs = nil
+		rt.Context.ExplodIDs, rt.Context.ExplodOwnPal = nil, nil
 		return
 	}
 	updateExplods(rt, prog, paused, camera)
@@ -630,9 +647,9 @@ func tickExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime,
 	}
 	rt.departed = nil
 	removeEndedExplods(rt)
-	rt.Context.ExplodIDs = explodIDs(rt.Explods, 0)
+	rt.Context.ExplodIDs, rt.Context.ExplodOwnPal = explodIDs(rt.Explods, 0), explodOwnPals(rt.Explods, 0)
 	for i := range rt.Helpers {
-		rt.Helpers[i].Context.ExplodIDs = explodIDs(rt.Explods, rt.Helpers[i].Serial)
+		rt.Helpers[i].Context.ExplodIDs, rt.Helpers[i].Context.ExplodOwnPal = explodIDs(rt.Explods, rt.Helpers[i].Serial), explodOwnPals(rt.Explods, rt.Helpers[i].Serial)
 	}
 }
 
