@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.106.0] - 2026-12-24
+
 ### Added
 
 - What a host needs to draw every shadow and reflection, described in `docs/shadows.md`: ModifyShadow and ModifyReflection, the shadow and reflection of explods and projectiles, the opacity of a shadow under a blended frame, the shake of a fighter that is hit.
@@ -1119,7 +1121,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.105.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.106.0...HEAD
+[2.106.0]: https://github.com/openkakutou/engine/compare/v2.105.0...v2.106.0
 [2.105.0]: https://github.com/openkakutou/engine/compare/v2.104.0...v2.105.0
 [2.104.0]: https://github.com/openkakutou/engine/compare/v2.103.0...v2.104.0
 [2.103.0]: https://github.com/openkakutou/engine/compare/v2.102.1...v2.103.0
