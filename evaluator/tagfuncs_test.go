@@ -9,7 +9,7 @@ import (
 // The expressions tag.zss uses (data/tag.zss: min, max, randomRange,
 // gameOption, map assignment, gameMode, redLife).
 func TestEvaluate_TagZssFunctions(t *testing.T) {
-	ctx := Context{FighterState: match.FighterState{Health: 640}, RandSeed: 1, GameMode: "versus", Team: TeamInfo{LifeShare: true}}
+	ctx := Context{FighterState: match.FighterState{Health: 600}, RedLife: 640, RandSeed: 1, GameMode: "versus", Team: TeamInfo{LifeShare: true}}
 	tests := []struct {
 		expr string
 		want float64

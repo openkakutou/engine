@@ -9,7 +9,7 @@ import (
 
 func init() {
 	RegisterController("ChangeAnim2", applyChangeAnim2)
-	for _, t := range [...]string{"BindToTarget", "TargetBind", "TargetFacing", "TargetState", "TargetLifeAdd", "TargetPowerAdd", "TargetVelSet", "TargetVelAdd", "TargetDrop"} {
+	for _, t := range [...]string{"BindToTarget", "TargetBind", "TargetFacing", "TargetState", "TargetLifeAdd", "TargetRedLifeAdd", "TargetPowerAdd", "TargetVelSet", "TargetVelAdd", "TargetDrop"} {
 		RegisterController(t, applyTargetOp)
 	}
 }
@@ -113,6 +113,11 @@ func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
 		if ok {
 			*p.dst = v != 0
 		}
+	}
+	if redLife, ok, err := evalOptional(ctrl, "redlife", ctx); err != nil {
+		return err
+	} else if ok && op.Kind == "targetlifeadd" {
+		op.NoRedLife = redLife == 0
 	}
 	ctx.TargetOps = append(ctx.TargetOps, op)
 	if op.Kind == "targetstate" {

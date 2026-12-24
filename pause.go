@@ -4,6 +4,7 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/statemachine"
 	"github.com/openkakutou/stage"
 )
 
@@ -72,8 +73,15 @@ func endPauseMoveTime(state *match.TeamState, rt *FighterRuntime) {
 func takeHitDamage(ctx *evaluator.Context) {
 	if ctx.MoveType == 'H' {
 		ctx.Health = max(ctx.Health-ctx.PendingHitDamage, 0)
+		if ctx.Health == 0 {
+			ctx.RedLife = 0
+		}
+		if ctx.PendingRedLife != 0 {
+			statemachine.SetRedLifeTo(ctx, ctx.RedLife-ctx.PendingRedLife)
+		}
 	}
 	ctx.PendingHitDamage = 0
+	ctx.PendingRedLife = 0
 	ctx.GetHit.Damage = 0
 }
 

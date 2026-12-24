@@ -7,6 +7,7 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/hitdetect"
 	"github.com/openkakutou/engine/v2/match"
+	"math"
 	"slices"
 )
 
@@ -402,6 +403,7 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 		hit.HealthAfter, hit.Damage = life, lifeBefore-life
 	}
 	defender.PendingHitDamage += lifeBefore - life
+	noteRedLife(defender, from, &params, hitDef.Parameters, damage, lifeBefore)
 	// Each life loss is received once, whatever the hit then does (char.go:8954).
 	defender.ReceivedDamage += lifeBefore - life
 	// The default power follows the HitDef's damage as written, not the one
@@ -599,4 +601,40 @@ func withProjContact(contacts []evaluator.ProjContact, id int) ([]evaluator.Proj
 		i = len(out) - 1
 	}
 	return out, i
+}
+
+// noteRedLife notes the red life a landed hit takes off the defender, to be taken with
+// its damage in its next action (char.go:11978-11998, 12618-12623): redlife, by default
+// the written damage times lifetoredlifemul of the attacker (the super one for a
+// hyper, char.go:1020-1040), scaled by the attacker's attack and the defender's
+// defence like damage, a loss under 1 counting 1 and no more than the life left.
+func noteRedLife(defender, attacker *evaluator.Context, params *combat.HitDefParams, written map[string]string, damage combat.DamageParams, lifeBefore int) {
+	if defender.NoRedLife || defender.Asserted.Has("noredlifedamage") {
+		return
+	}
+	hitDamage, guardDamage := combat.Damages(combat.DamageParams{Damage: written["damage"]})
+	mul := "default.lifetoredlifemul"
+	if evaluator.IsHyper(params.Attr) {
+		mul = "super.lifetoredlifemul"
+	}
+	factor := float32(attacker.Consts.Lookup(mul).Number)
+	red := [2]int{int(factor * float32(hitDamage)), int(factor * float32(guardDamage))}
+	for i := range red {
+		if params.HasRedLife[i] {
+			red[i] = params.RedLife[i]
+		}
+	}
+	chosen := red[0]
+	if damage.Guarded {
+		chosen = red[1]
+	}
+	scaled := float64(chosen)
+	if chosen != 0 && damage.Multiplier != 0 {
+		scaled *= damage.Multiplier
+	}
+	if scaled > 0 && scaled < 1 {
+		scaled = 1
+	}
+	scaled = min(scaled, float64(lifeBefore))
+	defender.PendingRedLife += int(math.Round(scaled))
 }

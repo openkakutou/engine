@@ -41,6 +41,8 @@ func init() {
 	registerResolved(ControllerTypeTurn, applyTurn)
 	registerResolved(ControllerTypeLifeAdd, applyLifeAdd)
 	registerResolved(ControllerTypeLifeSet, applyLifeSet)
+	registerResolved(ControllerTypeRedLifeAdd, applyRedLifeAdd)
+	registerResolved(ControllerTypeRedLifeSet, applyRedLifeSet)
 	registerResolved(ControllerTypeGravity, applyGravity)
 	RegisterController(ControllerTypeNull, applyNull)
 	RegisterController(ControllerTypePlayerPush, applyPlayerPush)
@@ -393,7 +395,11 @@ func applyLifeSet(c *ResolvedController, ctx *evaluator.Context) error {
 // clampHealth keeps health within 0 and the character's life (lifeMax,
 // its [Data] life, char.go:4615-4630).
 func clampHealth(health int, ctx *evaluator.Context) int {
-	return min(max(health, 0), MaxHealth(ctx))
+	health = min(max(health, 0), MaxHealth(ctx))
+	if health == 0 {
+		ctx.RedLife = 0 // a fighter with no life has no red life (char.go:8997)
+	}
+	return health
 }
 
 // MaxHealth is the fighter's life: its life max in the match when the engine
@@ -496,4 +502,51 @@ func applyPlayerPush(ctrl cns.Controller, ctx *evaluator.Context) error {
 		ctx.PushPriority = int(priority)
 	}
 	return nil
+}
+
+// applyRedLifeAdd adds "value" to the red life, divided by the final defence unless
+// "absolute", rounded, and kept between the life and the life max (redLifeAdd,
+// char.go:9082-9092; bytecode.go:13278-13295).
+func applyRedLifeAdd(c *ResolvedController, ctx *evaluator.Context) error {
+	value, err := c.evalRequired(redLifeAddValue, ctx)
+	if err != nil {
+		return err
+	}
+	absolute, _, err := c.evalParam(lifeAddAbsolute, ctx)
+	if err != nil {
+		return err
+	}
+	if int(value) == 0 {
+		return nil
+	}
+	add := float64(int(value))
+	if defence := ctx.FinalDefence(); absolute == 0 && defence != 0 {
+		add /= defence
+	}
+	SetRedLifeTo(ctx, ctx.RedLife+int(math.Round(add)))
+	return nil
+}
+
+// applyRedLifeSet sets the red life (redLifeSet, char.go:9094-9110).
+func applyRedLifeSet(c *ResolvedController, ctx *evaluator.Context) error {
+	value, err := c.evalRequired(valueParamValue, ctx)
+	if err != nil {
+		return err
+	}
+	SetRedLifeTo(ctx, int(value))
+	return nil
+}
+
+// SetRedLifeTo sets a fighter's red life to value, kept between its life and its life
+// max (redLifeSet, char.go:9094-9110): a fighter without life has none, and none
+// changes while the round forbids damage or the red life is off.
+func SetRedLifeTo(ctx *evaluator.Context, value int) {
+	if ctx.Health <= 0 {
+		ctx.RedLife = 0
+		return
+	}
+	if ctx.NoRedLife || ctx.RoundNoDamage {
+		return
+	}
+	ctx.RedLife = min(max(value, ctx.Health), MaxHealth(ctx))
 }

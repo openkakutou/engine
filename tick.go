@@ -502,6 +502,7 @@ func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) 
 		return FighterRuntime{}, fmt.Errorf("engine: NewFighterRuntime: %w", err)
 	}
 	ctx.Ctrl = true
+	ctx.RedLife = fighter.Health
 	return FighterRuntime{Context: ctx, maker: &helperMaker{}}, nil
 }
 
@@ -535,6 +536,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 		ctx.MugenVersion = [2]int{1, 0}
 	}
 	ctx.Ctrl = true
+	ctx.RedLife = fighter.Health
 	if prepare != nil {
 		prepare(&ctx)
 	}
@@ -621,6 +623,10 @@ type TickResult struct {
 // a per-tick heap allocation this repo's allocation-discipline ADRs
 // (.vibe/decisions/009-011) specifically exist to avoid.
 type TickConfig struct {
+	// NoRedLife turns the red life off, as the game option of the red life bar does
+	// (char.go:9182-9184): the red life is then the life. The zero value keeps it on,
+	// as Ikemen GO does by default.
+	NoRedLife bool
 	Bounds *stage.StageBoundaries
 	// Screen is the left and right screen edges of this tick (Ikemen GO
 	// sys.xmin, sys.xmax, set from its camera), read by the edge distance
@@ -933,6 +939,7 @@ func tickSlots(
 		runtimes[i].targetMove = runtimes[target].Context.MoveType
 		prepareCornerPush(&runtimes[i].Context, runtimes, live, i, 0, state.SuperTime > 0, screen)
 		lifeBefore := state.Fighters[i].Health
+		runtimes[i].Context.NoRedLife = cfg.NoRedLife
 		if runtimes[i].maker == nil {
 			runtimes[i].maker = &helperMaker{}
 		}

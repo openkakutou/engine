@@ -319,3 +319,32 @@ func TestTargetLifeAdd_WithoutKill_CountsTheLifeTakenInReceivedDamage(t *testing
 		t.Errorf("life %d received damage %d, want 1 and 29", d.Health, d.ReceivedDamage)
 	}
 }
+
+// TargetLifeAdd takes the red life too, default.lifetoredlifemul (0.75) of the life it
+// took, unless redlife = 0; TargetRedLifeAdd moves only the red life (char.go:8652-8727).
+func TestTargetLifeAdd_TakesTheRedLifeUnlessRedLifeIsZero(t *testing.T) {
+	cases := []struct {
+		name       string
+		ctrl       cns.Controller
+		wantLife   int
+		wantRedLife int
+	}{
+		{"by default", cns.Controller{Type: "TargetLifeAdd", Parameters: map[string]string{"value": "-40", "absolute": "1"}}, 960, 970},
+		{"redlife = 0", cns.Controller{Type: "TargetLifeAdd", Parameters: map[string]string{"value": "-40", "absolute": "1", "redlife": "0"}}, 960, 1000},
+		{"TargetRedLifeAdd", cns.Controller{Type: "TargetRedLifeAdd", Parameters: map[string]string{"value": "-25", "absolute": "1"}}, 1000, 1000},
+	}
+	for _, c := range cases {
+		a, d := boundPair()
+		d.Health, d.LifeMax, d.RedLife = 1000, 1000, 1000
+		runOps(t, &a, &d, c.ctrl)
+		if d.Health != c.wantLife || d.RedLife != c.wantRedLife {
+			t.Errorf("%s: life %d red life %d, want %d and %d", c.name, d.Health, d.RedLife, c.wantLife, c.wantRedLife)
+		}
+	}
+	a, d := boundPair()
+	d.Health, d.LifeMax, d.RedLife = 600, 1000, 900
+	runOps(t, &a, &d, cns.Controller{Type: "TargetRedLifeAdd", Parameters: map[string]string{"value": "-25", "absolute": "1"}})
+	if d.RedLife != 875 {
+		t.Errorf("TargetRedLifeAdd -25 on 900: %d, want 875", d.RedLife)
+	}
+}

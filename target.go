@@ -4,6 +4,7 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/statemachine"
+	"math"
 )
 
 // applyTargetOps applies the Target* controllers the attacker ran this tick
@@ -93,7 +94,37 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 			if life < defender.Health {
 				defender.ReceivedDamage += defender.Health - life
 			}
+			lost := defender.Health - life
 			defender.Health = life
+			// TargetLifeAdd takes the red life too, by default.lifetoredlifemul of
+			// the life it took, unless redlife = 0 (char.go:8660-8671).
+			if !op.NoRedLife && lost > 0 && !defender.NoRedLife && !defender.Asserted.Has("noredlifedamage") {
+				mul := attacker.Consts.Lookup("default.lifetoredlifemul").Number
+				if evaluator.IsHyper(defender.GetHit.Attr) {
+					mul = attacker.Consts.Lookup("super.lifetoredlifemul").Number
+				}
+				statemachine.SetRedLifeTo(defender, defender.RedLife-int(math.Round(float64(lost)*mul)))
+			}
+			if defender.Health == 0 {
+				defender.RedLife = 0
+			}
+		case "targetredlifeadd":
+			// The value scaled like a damage (defence unless absolute, a loss of
+			// less than 1 counting 1, no more than the life) is added to the red
+			// life (char.go:8719-8727).
+			add := float64(op.Value)
+			if !op.Absolute {
+				if def := defender.Consts.Lookup("data.defence").Number; def > 0 {
+					add /= def / 100
+				}
+			}
+			if add > 0 && add < 1 {
+				add = 1
+			}
+			add = min(add, float64(defender.Health))
+			if !defender.Asserted.Has("noredlifedamage") {
+				statemachine.SetRedLifeTo(defender, defender.RedLife+int(math.Round(add)))
+			}
 		case "targetpoweradd":
 			defender.Power = max(defender.Power+op.Value, 0)
 		case "targetvelset", "targetveladd":

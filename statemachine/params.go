@@ -95,6 +95,8 @@ const (
 	lifeAddAbsolute = 1
 	lifeAddKill     = 2
 	lifeAddValue    = 3
+	// redLifeAddValue is the index of RedLifeAdd's value: it has no kill.
+	redLifeAddValue = 2
 
 	// valueSpec: the value of LifeSet, PowerAdd, PowerSet, CtrlSet.
 	valueParamValue = 1
@@ -184,12 +186,18 @@ var controllerSpecs = map[string]ControllerSpec{
 		{Name: "kill", Mode: ReadValue, Args: 1},
 		requiredValueParam,
 	}},
-	"lifeset":  valueSpec,
-	"poweradd": valueSpec,
-	"powerset": valueSpec,
-	"ctrlset":  valueSpec,
-	"turn":     redirectSpec,
-	"gravity":  redirectSpec,
+	"redlifeadd": {Params: []ParamSpec{
+		redirectIDParam,
+		{Name: "absolute", Mode: ReadValue, Args: 1},
+		requiredValueParam,
+	}},
+	"redlifeset": valueSpec,
+	"lifeset":    valueSpec,
+	"poweradd":   valueSpec,
+	"powerset":   valueSpec,
+	"ctrlset":    valueSpec,
+	"turn":       redirectSpec,
+	"gravity":    redirectSpec,
 	"width": {Params: []ParamSpec{
 		redirectIDParam,
 		{Name: "edge", Mode: ReadValue, Args: 2},

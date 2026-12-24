@@ -61,6 +61,8 @@ const (
 	ControllerTypeStateTypeSet = "StateTypeSet"
 	ControllerTypeTurn         = "Turn"
 	ControllerTypeLifeAdd      = "LifeAdd"
+	ControllerTypeRedLifeAdd   = "RedLifeAdd"
+	ControllerTypeRedLifeSet   = "RedLifeSet"
 	ControllerTypeLifeSet      = "LifeSet"
 	ControllerTypeGravity      = "Gravity"
 	ControllerTypeNull         = "Null"

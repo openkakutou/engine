@@ -531,6 +531,19 @@ type Context struct {
 	// PendingHitDamage is the life the hits of the last tick take off the fighter,
 	// taken at the end of its next action.
 	PendingHitDamage int
+	// RedLife is the fighter's red life (char.go:3698): the part of the life a hit
+	// took that it can still win back. It starts at the life, a hit takes less of
+	// it than of the life (hitredlife, guardredlife) and it stays between the life
+	// and the life max when it is set (redLifeSet, char.go:9094-9110). A host that
+	// draws a red bar reads it.
+	RedLife int
+	// NoRedLife turns the red life off, as the red life bar being off does: the red
+	// life then is the life (char.go:9005-9007). TickConfig.NoRedLife sets it.
+	NoRedLife bool
+	// PendingRedLife is the red life the hits of the last tick take off, applied
+	// with the damage while the fighter is in a hit state (ghv.redlife,
+	// char.go:12618-12623).
+	PendingRedLife int
 	// PendingHitPower is the power the hits of the last tick give the fighter, as
 	// their striker or their target, taken at the end of its next action.
 	PendingHitPower int
@@ -725,6 +738,8 @@ type TargetOp struct {
 	HasX, HasY     bool
 	Value, Time    int
 	Kill, Absolute bool
+	// NoRedLife is a TargetLifeAdd with redlife = 0: it leaves the red life alone.
+	NoRedLife bool
 }
 
 // HitOverride is a HitOverride slot: a hit of its attr sends the fighter to

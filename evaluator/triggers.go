@@ -76,9 +76,12 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 	case "gamemode":
 		return Value{}, true, fmt.Errorf("evaluator: GameMode must be compared to a quoted name, e.g. GameMode = \"versus\"")
 	case "redlife":
-		// shortcut: the engine has no red life bar, so it reads the life: the
-		// red life tag.zss regenerates (life < redLife) is never ahead.
-		return intValue(float64(ctx.Health)), true, nil
+		// c.redLife (bytecode.go:3915); the life when the red life is off
+		// (char.go:9005-9007).
+		if ctx.NoRedLife {
+			return intValue(float64(ctx.Health)), true, nil
+		}
+		return intValue(float64(ctx.RedLife)), true, nil
 	case "gametime":
 		// sys.gameTime (system.go:1892-1903): the match's ticks plus the
 		// time before it; matchTime goes up after the fighters have acted

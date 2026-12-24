@@ -329,6 +329,11 @@ type HitDefParams struct {
 	// the caller fills in. An absent second value is half the first.
 	GetPower, GivePower       [2]int
 	HasGetPower, HasGivePower bool
+	// RedLife is redlife, {on hit, on guard}: the red life the hit takes, each
+	// value written when its Has is set (bytecode.go:8576-8580); the others are the
+	// damage's share by default.lifetoredlifemul (char.go:1037-1040).
+	RedLife    [2]int
+	HasRedLife [2]bool
 	// Kill is kill (true by default): a hit with kill 0 leaves one life.
 	Kill bool
 	// GuardKill is guard.kill (true by default).
@@ -502,6 +507,7 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 		p.AirGuardVelocityX = velocityX(raw)
 		p.AirGuardVelocityY = velocityY(raw)
 	}
+	p.RedLife, p.HasRedLife = redLifePair(params["redlife"])
 	p.GetPower, p.HasGetPower = powerPair(params["getpower"])
 	p.GivePower, p.HasGivePower = powerPair(params["givepower"])
 	p.Kill = parseIntOr(params["kill"], 1) != 0
@@ -780,4 +786,19 @@ func atScale(v, scl float64) float64 {
 		return v
 	}
 	return float64(float32(v) / float32(scl))
+}
+
+// redLifePair reads redlife's "hit[, guard]": the value on hit, then the one on guard,
+// each written when it is a number.
+func redLifePair(raw string) (pair [2]int, written [2]bool) {
+	first, second, hasSecond := strings.Cut(raw, ",")
+	if v := parseIntOr(first, unwrittenPower); v != unwrittenPower {
+		pair[0], written[0] = v, true
+	}
+	if hasSecond {
+		if v := parseIntOr(second, unwrittenPower); v != unwrittenPower {
+			pair[1], written[1] = v, true
+		}
+	}
+	return pair, written
 }
