@@ -237,7 +237,7 @@ func changeAnimProgram(extra ...string) FighterProgram {
 	return FighterProgram{
 		States: stateWith(ctrl("ChangeAnim", params...)),
 		// Elements last 5, 5 and 7 ticks: element 2 starts at AnimTime 5.
-		Animations: []air.Animation{{Number: 300, Frames: []air.Frame{{Time: 5}, {Time: 5}, {Time: 7}}}},
+		Animations: []air.Animation{{Number: 300, Frames: []air.Frame{{Time: 5}, {Time: 5}, {Time: 7}}}, {Number: 210, Frames: []air.Frame{{Time: -1}}}},
 	}
 }
 

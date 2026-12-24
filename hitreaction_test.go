@@ -49,6 +49,11 @@ func loadFighterAnimations(t *testing.T) []air.Animation {
 	if err != nil {
 		t.Fatalf("parse fighter.air: %v", err)
 	}
+	// A state's anim the character lacks changes nothing (char.go:5013-5016): the get-hit
+	// states of these tests have theirs.
+	for _, n := range []int{5000, 5010, 5020} {
+		anims = append(anims, air.Animation{Number: n, Frames: []air.Frame{{Time: -1}}})
+	}
 	return anims
 }
 

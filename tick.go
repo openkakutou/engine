@@ -3136,6 +3136,21 @@ func headerBool(ctx *evaluator.Context, def entryHeader, name string, literal bo
 // snapshotOf is what the other fighter's triggers read of fighter: its match
 // state as of now and the rest from its runtime context.
 func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Opponent {
+	o := snapshotFields(fighter, ctx)
+	// A helper's parent and root as it saw them: Helper(id), ParentDist X reads them.
+	if ctx.Parent.Valid {
+		parent := ctx.Parent
+		o.ParentSnap = &parent
+	}
+	if ctx.Root.Valid {
+		root := ctx.Root
+		o.RootSnap = &root
+	}
+	return o
+}
+
+// snapshotFields is snapshotOf without the parent and the root.
+func snapshotFields(fighter match.FighterState, ctx *evaluator.Context) evaluator.Opponent {
 	return evaluator.Opponent{
 		Valid:            true,
 		FighterState:     fighter,
