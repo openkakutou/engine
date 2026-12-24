@@ -170,3 +170,24 @@ func TestRoundRunner_AKOInTheTickTheTimerReachesZeroAddsNoStep(t *testing.T) {
 		t.Errorf("untimed round: %d counted for %d in the fight, want one more", counted, steps)
 	}
 }
+
+// A fighter's PalFX is cleared at a new round and not made anew, its palette remaps
+// kept (char.go:4056-4062): a PalFX running at the end of a round is gone from the
+// next, the remaps stay.
+func TestRoundRunner_NextRoundClearsThePalFXAndKeepsThePaletteRemaps(t *testing.T) {
+	r := timerRunner(t, 6000)
+	ctx := &r.Runtimes[0].Context
+	ctx.PalFX.Time = 50
+	ctx.PalFX.Add = [3]int{30, 0, 0}
+	ctx.PalRemaps = ctx.PalRemaps.AfterRemapPal([2]int{1, 0}, [2]int{2, 0})
+	if err := r.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	next := &r.Runtimes[0].Context
+	if next.PalFX.Time != 0 || next.PalFX.Add != [3]int{} {
+		t.Errorf("PalFX after the new round = %+v, want it cleared", next.PalFX)
+	}
+	if len(next.PalRemaps) == 0 {
+		t.Error("the palette remaps are gone, want them kept")
+	}
+}

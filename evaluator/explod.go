@@ -1,11 +1,16 @@
 package evaluator
 
+import "github.com/openkakutou/engine/v2/match"
+
 // ExplodSpawn is an Explod controller that ran (Ikemen GO explod.Run,
 // bytecode.go:6773-7074, defaults initFromChar char.go:1885-1930): what the
 // engine needs to make the explod. Positions and velocities are in the
 // content's units (x forward, y down).
 type ExplodSpawn struct {
 	ID, Anim int
+	// Owner is the owner as the controller ran, which the explod is placed from
+	// (explod.Run places it at once, char.go:7309-7324).
+	Owner match.FighterState
 	// Common is an F anim, the common fightfx's.
 	Common bool
 	// PosType is postype as written, lower-cased ("p1" when not given, ""

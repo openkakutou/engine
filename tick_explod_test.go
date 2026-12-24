@@ -541,7 +541,8 @@ func TestSetPos_PostypeP2OfAnotherSpace_IsConvertedToTheExplodsSpace(t *testing.
 		want  float64
 	}{{nil, 1, 60}, {wide, 0.5, 110}} {
 		e := Explod{PosType: "p2", Rel: [2]float64{10, 0}, Scl: tc.scl, RelFacing: match.FacingRight}
-		setPos(&e, &evaluator.Context{Consts: tc.owner}, opponent, camera)
+		owner := &evaluator.Context{Consts: tc.owner}
+		setPos(&e, owner.FighterState, owner.Scl(), opponent, camera)
 		if e.Position.X != tc.want {
 			t.Errorf("owner of localscl %v: explod x = %v, want %v", tc.scl, e.Position.X, tc.want)
 		}
@@ -617,5 +618,35 @@ func TestTick_ACommonExplodGoesWhenItsAnimationEnds(t *testing.T) {
 	}
 	if got := alive(nil, 12); got != 1 {
 		t.Errorf("lengths not given: %d explods on tick 12, want 1", got)
+	}
+}
+
+// An explod is placed where its owner stands when the Explod controller runs
+// (explod.Run, char.go:7309-7324, setPos 1960-2043), not where it stands at the
+// end of the tick: the owner of this one is thrown 10 to the right by the VelSet
+// before the controller's tick ends (bindtime 0, so the first update does not
+// bind it to the owner either).
+func TestTick_AnExplodIsPlacedFromTheOwnerWhereTheControllerRan(t *testing.T) {
+	prog := explodProgram(map[string]string{"pos": "5, 0", "id": "7", "bindtime": "0"},
+		ctrlWith("VelSet", "1", map[string]string{"x": "10"}))
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 1)
+	owner := all[0].State.Fighters[match.SideP1].Position.X
+	e := all[0].Explods[match.SideP1][0]
+	if owner != 10 || e.Position.X != 5 {
+		t.Errorf("owner at %v explod at %v, want 10 and 5 (the owner stood at 0 when the controller ran)", owner, e.Position.X)
+	}
+}
+
+// A bound explod whose owner is gone (a helper that was destroyed) stays where it
+// was: Ikemen GO neither binds it nor moves it (char.go:2178-2201, where the
+// bind finds no char and the else is not taken).
+func TestUpdateExplods_ABoundExplodWhoseHelperIsGoneHoldsStill(t *testing.T) {
+	e := newExplod(3)
+	e.PosType, e.BindTime, e.RemoveTime, e.Vel, e.Moved = "p1", -1, -1, [2]float64{2, 0}, match.Position{X: 10, Y: 0}
+	rt := &FighterRuntime{Explods: []Explod{e}}
+	updateExplods(rt, FighterProgram{}, false, evaluator.Camera{})
+	if got := rt.Explods[0].Moved.X; got != 10 {
+		t.Errorf("explod x = %v, want 10 (held)", got)
 	}
 }

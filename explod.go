@@ -100,10 +100,11 @@ type Explod struct {
 	// 6900-6923).
 	LayerNo int
 	Under   bool
-	// fresh is set on an explod made in the tick being played, which Ikemen GO
-	// has not updated yet: its time is 0 for a ModifyExplod's relative times, not
-	// the 1 the engine counts it from. updateExplods clears it.
-	fresh bool
+	// aged is set on an explod whose Time already counts this tick's update: one
+	// made in the tick (it is counted from 1) or one updateExplods stepped. Ikemen GO
+	// modifies, then updates, so a ModifyExplod's relative times read the time before
+	// that update (char.go:7158-7560, 2147-2154).
+	aged bool
 }
 
 // PlacedAt is the explod's Position with camera as the camera: the same
@@ -141,7 +142,7 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 	anims := prog.animationTable()
 	kept := rt.Explods[:0]
 	for _, e := range rt.Explods {
-		e.fresh = false
+		e.aged = false
 		// A pause holds every explod but those that move in it; the camera's
 		// scale reaches them all (char.go:2252-2271).
 		if paused && !e.MovesInPause {
@@ -161,10 +162,13 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		}
 		// A p1 explod with bind time follows its owner's interPos, in the
 		// stage and, by the same rule, on the screen (char.go:2181-2186).
-		if e.BindTime != 0 && owner != nil && e.PosType == "p1" {
-			e.Moved = match.Position{
-				X: match.FromCommon(match.ToCommon(owner.InterPos.X, owner.Scl()), e.LocalScl()),
-				Y: match.FromCommon(match.ToCommon(owner.InterPos.Y, owner.Scl()), e.LocalScl()),
+		if e.BindTime != 0 && e.PosType == "p1" {
+			// An owner that is gone leaves it where it is (char.go:2181-2199).
+			if owner != nil {
+				e.Moved = match.Position{
+					X: match.FromCommon(match.ToCommon(owner.InterPos.X, owner.Scl()), e.LocalScl()),
+					Y: match.FromCommon(match.ToCommon(owner.InterPos.Y, owner.Scl()), e.LocalScl()),
+				}
 			}
 		} else {
 			e.Moved.X += e.Vel[0] * facingSign(e.BaseFacing)
@@ -178,6 +182,7 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		}
 		e.Time++
 		e.AnimTime++
+		e.aged = true
 		// Its PalFX steps with its time (char.go:2304-2306).
 		e.PalFX.Age++
 		kept = append(kept, e)
@@ -241,8 +246,7 @@ func edgeRelX(right bool, rel float64, camera evaluator.Camera) float64 {
 // the stage position itself. In screen space (see Explod.Space) x counts from
 // the screen's centre and y from the camera's ground line; in stage space an
 // explod from an edge starts from the camera's left edge (char.go:1984-2003).
-// shortcut: an explod is placed from where its owner is when the tick ends,
-// not where it was when the controller ran; a stage explod placed from an edge
+// shortcut: a stage explod placed from an edge
 // keeps the left edge it was made at while the camera moves, as Ikemen GO's
 // offset does; binding to the opponent (p2) and the explod's interpolation,
 // friction and shake are not modelled.
@@ -358,14 +362,14 @@ func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn,
 	e.SprPriority, e.OnTop, e.VFlip, e.MovesInPause = s.SprPriority, s.OnTop, s.VFacing < 0, s.MovesInPause
 	e.Scale, e.Trans, e.Alpha, e.Space, e.Scl = s.Scale, s.Trans, s.Alpha, s.Space, ctx.Scl()
 	e.OwnPal, e.PalFX, e.RemapPal, e.PalFXOwner, e.LayerNo, e.Under = s.OwnPal, s.PalFX, s.RemapPal, holder, s.LayerNo, s.Under
-	e.fresh = true
+	e.aged = true
 	if s.OwnPal && !s.Common {
 		e.PalRemaps = makerRemaps(rt, holder).AfterForce(s.RemapPal)
 	}
 	if s.Facing < 0 {
 		e.RelFacing = match.FacingLeft
 	}
-	setPos(&e, ctx, opponent, camera)
+	setPos(&e, s.Owner, ctx.Scl(), opponent, camera)
 	// Its first update, in this very tick, binds it to its owner's interPos.
 	if e.BindTime != 0 && e.PosType == "p1" {
 		e.Moved = ctx.InterPos
@@ -376,13 +380,13 @@ func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn,
 
 // setPos is Ikemen GO's Explod.setPos (char.go:1960-2043) for the explod of
 // owner: it sets what the postype and space decide, and the Position.
-func setPos(e *Explod, owner *evaluator.Context, opponent evaluator.Opponent, camera evaluator.Camera) {
+func setPos(e *Explod, owner match.FighterState, ownerScl float64, opponent evaluator.Opponent, camera evaluator.Camera) {
 	if e.Space == "" {
 		e.Space = spaceOfPosType(e.PosType)
 	}
 	switch e.PosType {
 	case "p1":
-		placeOnFighter(e, owner.FighterState, owner.Scl(), camera)
+		placeOnFighter(e, owner, ownerScl, camera)
 	case "p2":
 		if opponent.Valid {
 			placeOnFighter(e, opponent.FighterState, opponent.Scl(), camera)
@@ -545,7 +549,7 @@ func modifyExplod(e *Explod, m evaluator.ExplodModification, owner *evaluator.Co
 		e.Anim, e.Common, e.AnimTime = m.Anim, m.Common, 0
 	}
 	if m.SetPosType {
-		setPos(e, owner, opponent, camera)
+		setPos(e, owner.FighterState, owner.Scl(), opponent, camera)
 		return
 	}
 	e.place(camera)
@@ -554,10 +558,10 @@ func modifyExplod(e *Explod, m evaluator.ExplodModification, owner *evaluator.Co
 // relativeTime is a modified bindtime or removetime: from the explod's age
 // for an Ikemen GO character's positive one.
 func relativeTime(e *Explod, t int, relative bool) int {
-	if relative && t > 0 && e.fresh {
-		return e.Time - 1 + t
-	}
 	if relative && t > 0 {
+		if e.aged {
+			return e.Time - 1 + t
+		}
 		return e.Time + t
 	}
 	return t

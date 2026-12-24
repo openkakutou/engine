@@ -120,3 +120,19 @@ func TestTick_AHelpersNumExplodCountsItsOwnExplodsOfTheTick(t *testing.T) {
 		t.Errorf("explods = %d, want 2 (the player's and the helper's)", n)
 	}
 }
+
+// Ikemen GO runs a ModifyExplod at its controller and updates the explods at the
+// end of the tick (char.go:7158-7560, 2147-2154): a relative removetime of 2 asked
+// in the third tick, when an explod made in the first has time 2, removes it at
+// time 4, in the fifth tick's update, not the sixth.
+func TestTick_ARelativeRemoveTimeOfAnOlderExplodReadsItsTimeBeforeTheTicksUpdate(t *testing.T) {
+	prog := explodProgram(map[string]string{"id": "7", "removetime": "-1", "bindtime": "0"},
+		ctrlWith("ModifyExplod", "Time = 2", map[string]string{"id": "7", "removetime": "2"}))
+	state, progs, rts := projMatch(t, prog, 900)
+	rts[match.SideP1].Context.IkemenChar = true
+	_, all := runProj(t, state, progs, rts, 6)
+	alive := func(tick int) bool { return len(all[tick-1].Explods[match.SideP1]) == 1 }
+	if !alive(4) || alive(5) {
+		t.Errorf("explod alive after tick 4: %v, after tick 5: %v, want true then false", alive(4), alive(5))
+	}
+}

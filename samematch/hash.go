@@ -125,7 +125,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.Helper{}), field: "OwnPal", reason: "which colours the game draws the helper with; nothing in the simulation reads it"},
 	{typ: reflect.TypeOf(engine.Helper{}), field: "RemapPal", reason: "which colours the game draws the helper with; nothing in the simulation reads it"},
 	{typ: reflect.TypeOf(engine.Helper{}), field: "PalFXOwner", reason: "which colours the game draws the helper with; nothing in the simulation reads it"},
-	{typ: reflect.TypeOf(engine.Explod{}), field: "fresh", reason: "set on an explod in the tick it is made and cleared by the next tick's update; it only decides how a ModifyExplod of that very tick counts a relative time, which the explod's RemoveTime and BindTime (read) show"},
+	{typ: reflect.TypeOf(engine.Explod{}), field: "aged", reason: "set on an explod whose Time counts this tick's update and cleared by the next tick's; it only decides how a ModifyExplod of the tick reads its relative times"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "departed", reason: "the helpers destroyed this tick whose explods the engine makes before the tick ends, left nil by it; what they make is read"},
 	{typ: reflect.TypeOf(cns.Controller{}), field: "TriggerLines", reason: "the lines of the file its Triggers were read from, never written during a match"},
 	{typ: reflect.TypeOf(engine.TickResult{}), field: "State", reason: "the runner's own State, already read"},
