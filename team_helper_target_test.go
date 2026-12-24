@@ -70,3 +70,31 @@ func TestTickTeams_AHelpersTargetLifeAddActsOnTheEnemyItHitNotTheP2(t *testing.T
 		t.Errorf("slot 1 health = %d, want 1000: the P2 is not the helper's target", got)
 	}
 }
+
+// A helper's P2 is the enemy nearest to the helper, not to its player: Ikemen GO
+// sorts the enemies from the character that asks (enemyNear, char.go:5464,
+// 15066-15100). P1 stands at -100 beside P2 (-90), its helper at 140 beside P4 (150);
+// the helper's P2DistX is the way to P4.
+func TestTickTeams_AHelpersP2IsTheEnemyNearestToTheHelper(t *testing.T) {
+	spawner := bodyProgram()
+	spawner.States[0] = cns.StateDef{Number: 0, Type: cns.StateTypeStanding, Ctrl: true, Controllers: []cns.Controller{
+		ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "pos": "240, 0"}),
+	}}
+	spawner.States[1000] = cns.StateDef{Number: 1000, Type: cns.StateTypeStanding, Anim: 100, Controllers: []cns.Controller{
+		ctrlWith("VarSet", "1", map[string]string{"var(1)": "P2Dist X"}),
+	}}
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {spawner, at(-100, match.FacingRight)},
+		1: {bodyProgram(), at(-90, match.FacingLeft)},
+		2: {bodyProgram(), at(-400, match.FacingRight)},
+		3: {bodyProgram(), at(150, match.FacingLeft)},
+	})
+	teamTicks(t, m, 3)
+	hs := m.Runtimes[0].Helpers
+	if len(hs) != 1 {
+		t.Fatalf("helpers = %d, want 1", len(hs))
+	}
+	if got := hs[0].Context.Vars[1]; got != 10 {
+		t.Errorf("the helper's P2DistX = %d, want 10 (P4 at 150, the helper at 140)", got)
+	}
+}

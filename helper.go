@@ -125,7 +125,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	if h == nil || h.Context.Destroyed {
 		return nil
 	}
-	p2 := p2Slot(state, runtimes, slot)
+	p2 := p2SlotAt(state, runtimes, slot, h.Context.Position, h.Context.Facing)
 	if p2 < 0 {
 		return nil
 	}

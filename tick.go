@@ -770,15 +770,22 @@ type slotsTick struct {
 // enemy on standby (Tag) the nearest of them stays the P2, where Ikemen GO
 // has none.
 func p2Slot(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int) int {
-	if best := nearestEnemy(state, runtimes, slot, false); best >= 0 {
+	return p2SlotAt(state, runtimes, slot, state.Fighters[slot].Position, state.Fighters[slot].Facing)
+}
+
+// p2SlotAt is p2Slot for a character standing at pos facing facing, of the side of
+// slot: a helper has its own P2, the enemy nearest to it, not to its player
+// (enemyNear sorts from the character itself, char.go:5464, 15066-15100).
+func p2SlotAt(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int, pos match.Position, facing match.Facing) int {
+	if best := nearestEnemy(state, runtimes, slot, pos, facing, false); best >= 0 {
 		return best
 	}
-	return nearestEnemy(state, runtimes, slot, true)
+	return nearestEnemy(state, runtimes, slot, pos, facing, true)
 }
 
 // nearestEnemy is p2Slot's search; withStandby counts the enemies on standby
 // too, the fallback when every enemy is on standby (Ikemen GO then has no P2).
-func nearestEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int, withStandby bool) int {
+func nearestEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int, pos match.Position, facing match.Facing, withStandby bool) int {
 	best, bestKnockedOut, bestDist := -1, false, 0.0
 	for other := 0; other < match.MaxPlayers; other++ {
 		if !state.IsPresent(other) || !(isEnemy(state, slot, other) || (withStandby && state.Fighters[other].Side >= 0 && state.Fighters[other].Side != state.Fighters[slot].Side)) {
@@ -788,8 +795,8 @@ func nearestEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRun
 		// The distance is in the searching fighter's space and so is the 30
 		// buffer (char.go:3989-3997).
 		reader := &runtimes[slot].Context
-		gap := match.ToCommon(state.Fighters[other].Position.X, runtimes[other].Context.Scl()) - match.ToCommon(state.Fighters[slot].Position.X, reader.Scl())
-		dist := match.FromCommon(gap, reader.Scl()) * facingSign(state.Fighters[slot].Facing)
+		gap := match.ToCommon(state.Fighters[other].Position.X, runtimes[other].Context.Scl()) - match.ToCommon(pos.X, reader.Scl())
+		dist := match.FromCommon(gap, reader.Scl()) * facingSign(facing)
 		if dist < 0 {
 			dist -= match.FromCommon(30, reader.Scl())
 		}
