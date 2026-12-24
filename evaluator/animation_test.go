@@ -379,3 +379,15 @@ func TestElementAt_AnElementOfZeroTimeLastsNoTime(t *testing.T) {
 		}
 	}
 }
+
+// A -1 that is not the last element lasts no time either: Ash's jump animation 42 has a
+// held element 4 before its held last element 5, and the real program goes from element 3 to 5
+// (anim.go:939-941; scan of round 14, p09).
+func TestElementAt_AMiddleHeldElementIsSkippedAndTheLastOneHolds(t *testing.T) {
+	anim := air.Animation{Frames: []air.Frame{{Time: 2}, {Time: 3}, {Time: 3}, {Time: -1}, {Time: -1}}}
+	for _, c := range []struct{ animTime, wantElem int }{{7, 2}, {8, 4}, {100, 4}} {
+		if elem, _ := ElementAt(anim, c.animTime); elem != c.wantElem {
+			t.Errorf("ElementAt(%d) = element %d, want %d", c.animTime, elem, c.wantElem)
+		}
+	}
+}
