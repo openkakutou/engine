@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The Dialogue controller holds the round, as Ikemen GO's fight screen dialogue does: before the first fight call, or at any moment with `force`, until its lines are played, skipped (a) or cancelled (b, c, x, y, z, start). `RoundRunner.Dialogue()` gives the lines to draw and `DialogueHidesBars()` whether the lifebars are hidden. The recorded Kung Fu Man (.zss) mirror goes from 207 to its 1015 frames identical, the Simul one from 207 to 822.
+- `RootVarSet` and `RootVarAdd`; a state numbered by a constant of the character (`[Statedef const(name)]`); a ModifyExplod's `remappal` and `palfx.*`.
+- The match a host gives a camera to places everything that Ikemen GO places from the screen's edges.
+
+### Changed
+
+- A helper or a projectile whose `postype` is front, back, left, right or none starts at that edge of the screen, or at the stage's origin, not next to its player (Blanka's truck came 14 ticks too early).
+- A helper's opponent is the one nearest to the helper, not to its player, in a match of more than two: `P2Dist`, `EnemyNear`, and what it makes with `postype = p2`.
+- A side's combo ends when the knocked out fighter reaches state 5150, so that its end is told after a KO as before one.
+- A VarSet or VarAdd of a .cns file with both `value` and `var(n)` sets variable 0 to 0 (adds 0) and not `n`; in a .zss file, a `value` with no variable refuses the character, as Ikemen GO.
+
 ## [2.104.0] - 2026-12-24
 
 ### Fixed

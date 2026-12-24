@@ -21,6 +21,6 @@ Found by engine#092's review (2026-12-06): that item made the kfm mirror match t
 
 The reason the recorded hold is 175 ticks and not the 330 ticks of the `<wait>` tags: the recording's script presses P1's `a` at tick 233 and P2's `x` at tick 273, and `x` is a cancel key. The kfm_zss mirror, played with those keys, matches Ikemen GO on all 1015 frames (the fight starts at 383), kfm-simul on all 822, and the kfm_zss tag match now on 279 frames instead of 207 (see below).
 
-shortcut: `force` and `redirectid` are not acted on; a helper's lines are its own; `<name=...>` and `<displayname=...>` read as empty, which shortens a line by the name's length; the portraits and the text are not modelled (the game draws them). No character of the collection except the reference kfm_zss uses the controller.
+shortcut: `redirectid` is not acted on (`force` is, since the second review); a helper's lines are its own; `<name=...>` and `<displayname=...>` read as empty, which shortens a line by the name's length; the portraits and the text are not modelled (the game draws them). No character of the collection except the reference kfm_zss uses the controller.
 
 The kfm_zss tag match still diverges at tick 280, after its fight start (tick 211): P4, the opponent's waiting partner, moves from x 480 to 467.75, 458, 450.5... in Ikemen GO while the engine keeps it at 480. It is not the dialogue (the dialogue has been over since tick 100); not looked into.
