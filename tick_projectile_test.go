@@ -296,3 +296,28 @@ func TestTick_NumProjAtTheEndOfATickIsTheActiveProjectilesOfTheList(t *testing.T
 		}
 	}
 }
+
+// A projectile of postype front, back, left, right, p2 or none starts where
+// helperPos puts it (commitProjectile, char.go:7877, 7249-7300), facing its
+// thrower's way.
+func TestTick_AProjectileOfAnotherPostypeStartsWhereHelperPosPutsIt(t *testing.T) {
+	camera := []evaluator.Camera{{Pos: [2]float64{50}, Zoom: 1, GroundLevel: evaluator.DefaultGroundLevel}}
+	left, right := camera[0].Left(), camera[0].Left()+evaluator.ScreenWidth
+	for _, tc := range []struct {
+		postype string
+		x       float64
+	}{
+		{"back", left + 20}, {"front", right + 20}, {"left", left + 20}, {"right", right + 20}, {"p2", 900 + 20*-1}, {"none", 20},
+	} {
+		prog := spawnerProgram(nil)
+		prog.States[0] = cns.StateDef{Number: 0, Type: cns.StateTypeStanding, Ctrl: true, Controllers: []cns.Controller{
+			ctrlWith("Projectile", "Time = 0", map[string]string{"projid": "1", "projanim": "101", "postype": tc.postype, "offset": "20, -30", "velocity": "0, 0", "projremovetime": "-1"}),
+		}}
+		state, progs, rts := projMatch(t, prog, 900)
+		all := runProjWith(t, state, progs, rts, camera, nil)
+		ps := all[0].Projectiles[match.SideP1]
+		if len(ps) != 1 || ps[0].Position.X != tc.x || ps[0].Position.Y != 30 {
+			t.Errorf("%s: projectiles %+v, want one at %v,30", tc.postype, ps, tc.x)
+		}
+	}
+}

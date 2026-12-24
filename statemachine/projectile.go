@@ -2,6 +2,7 @@ package statemachine
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -28,7 +29,7 @@ var projectileKeys = map[string]bool{
 // projmisstime to 0, projremove to 1.
 // projscale is the projectile's own drawing size; projsprpriority (3) and
 // projlayerno (the fighter's own layer) are the order it is drawn in.
-// shortcut: postype other than p1 and the bounds are not read.
+// shortcut: the bounds are not read.
 func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	// The limit is judged before anything is read or allocated, as Ikemen GO
 	// does (bytecode.go:8782-8785): a state throwing every run for hundreds
@@ -117,6 +118,12 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 		s.CancelAnim = max(int(cancelAnim), -1)
 	}
 	s.From, s.FromFacing = ctx.Position, ctx.Facing
+	s.PosType = "p1"
+	if raw, ok := ctrl.Parameters["postype"]; ok {
+		s.PosType = strings.ToLower(strings.TrimSpace(raw))
+	}
+	s.P2From = ctx.P2
+	s.ScreenLeft, s.ScreenRight = ctx.ViewEdges()
 	ctx.ThrowProjectile(s.ID)
 	ctx.NewProjectiles = append(ctx.NewProjectiles, s)
 	return nil

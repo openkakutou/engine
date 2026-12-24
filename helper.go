@@ -339,29 +339,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 	}
 	// The helper is written in the spawner's current space (char.go:7197-7198); a
 	// p2 origin is in the opponent's (char.go:7262).
-	origin, facing := s.From, s.FromFacing
-	if s.PosType == "p2" && s.P2From.Valid {
-		p2 := &s.P2From
-		origin, facing = p2.Position, p2.Facing
-		origin.X = match.Rescale(origin.X, p2.Scl(), spawner.Scl())
-		origin.Y = match.Rescale(origin.Y, p2.Scl(), spawner.Scl())
-	}
-	pos := match.Position{X: origin.X + s.Pos[0]*facingSign(facing), Y: origin.Y - s.Pos[1]}
-	switch s.PosType {
-	case "front", "back":
-		// The edge the spawner faces, or the one behind it, then pos x by its facing.
-		edge := s.ScreenLeft
-		if (facing == match.FacingRight) == (s.PosType == "front") {
-			edge = s.ScreenRight
-		}
-		pos = match.Position{X: edge + s.Pos[0]*facingSign(facing), Y: -s.Pos[1]}
-	case "left":
-		pos = match.Position{X: s.ScreenLeft + s.Pos[0], Y: -s.Pos[1]}
-		facing = match.FacingRight
-	case "right":
-		pos = match.Position{X: s.ScreenRight + s.Pos[0], Y: -s.Pos[1]}
-		facing = match.FacingRight
-	}
+	pos, facing := spawnPlace(s.PosType, s.Pos, s.From, s.FromFacing, s.P2From, s.ScreenLeft, s.ScreenRight, spawner.Scl(), false)
 	if s.Facing < 0 {
 		facing = 1 - facing
 	}
@@ -556,4 +534,52 @@ func bindHelper(rt *FighterRuntime, h *Helper) {
 func givePowerToRoot(state *match.TeamState, rt *FighterRuntime, slot, power int) {
 	rt.Context.Power = power
 	state.Fighters[slot].Power = power
+}
+
+// spawnPlace is Ikemen GO's helperPos (char.go:7249-7300) for a helper or a
+// projectile thrown by a fighter at from, facing fromFacing: p1 from the thrower,
+// p2 from the opponent as it stood, front and back from the screen's edge the
+// thrower faces or has behind it, left and right from the screen's edges, none
+// from the ground's origin. offset is x forward, y down, in the thrower's units.
+// It also gives the facing the controller's facing then flips: the thrower's for
+// p1, front and back (and for a projectile always), the opponent's for p2, and
+// right for the others of a helper.
+func spawnPlace(postype string, offset [2]float64, from match.Position, fromFacing match.Facing, p2 evaluator.Opponent, left, right, scl float64, projectile bool) (match.Position, match.Facing) {
+	switch postype {
+	case "p2":
+		if p2.Valid {
+			origin := p2.Position
+			origin.X = match.Rescale(origin.X, p2.Scl(), scl)
+			origin.Y = match.Rescale(origin.Y, p2.Scl(), scl)
+			facing := p2.Facing
+			if projectile {
+				facing = fromFacing
+			}
+			return match.Position{X: origin.X + offset[0]*facingSign(p2.Facing), Y: origin.Y - offset[1]}, facing
+		}
+	case "front", "back":
+		// The edge the thrower faces, or the one behind it, then offset x by its facing.
+		edge := left
+		if (fromFacing == match.FacingRight) == (postype == "front") {
+			edge = right
+		}
+		return match.Position{X: edge + offset[0]*facingSign(fromFacing), Y: -offset[1]}, fromFacing
+	case "left", "right":
+		edge := left
+		if postype == "right" {
+			edge = right
+		}
+		facing := match.FacingRight
+		if projectile {
+			facing = fromFacing
+		}
+		return match.Position{X: edge + offset[0], Y: -offset[1]}, facing
+	case "none":
+		facing := match.FacingRight
+		if projectile {
+			facing = fromFacing
+		}
+		return match.Position{X: offset[0], Y: -offset[1]}, facing
+	}
+	return match.Position{X: from.X + offset[0]*facingSign(fromFacing), Y: from.Y - offset[1]}, fromFacing
 }

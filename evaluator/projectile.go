@@ -78,6 +78,11 @@ type ProjectileSpawn struct {
 	// moves this tick (commitProjectile, char.go:7868-7875).
 	From       match.Position
 	FromFacing match.Facing
+	// PosType is postype as written, lower-cased ("p1" by default); P2From, ScreenLeft
+	// and ScreenRight are what it counts from, as the controller ran.
+	PosType                 string
+	P2From                  Opponent
+	ScreenLeft, ScreenRight float64
 	// Scale is projscale (1, 1): the projectile's own size, which a consumer
 	// draws it with on top of its localcoord ratio (char.go:3283-3291).
 	Scale [2]float64
