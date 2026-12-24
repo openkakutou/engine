@@ -716,3 +716,16 @@ func TestUpdateExplods_AnExplodOnAnAnimationOfNoTimeGoesAtOnce(t *testing.T) {
 		t.Errorf("explods %d, want 0", len(rt.Explods))
 	}
 }
+
+// An explod whose animation is missing, given by a ModifyExplod in the tick it is made, goes in that same
+// tick: its update finds no animation (char.go:2136-2139).
+func TestTick_AnExplodModifiedToAMissingAnimationGoesInTheSameTick(t *testing.T) {
+	prog := explodProgram(map[string]string{"anim": "101", "removetime": "-1", "id": "5"},
+		ctrlWith("ModifyExplod", "Time = 0", map[string]string{"id": "5", "anim": "999"}))
+	state, progs, rts := projMatch(t, prog, 900)
+	rts[0].Context.IkemenChar = true // ModifyExplod anim is an Ikemen GO feature
+	_, all := runProj(t, state, progs, rts, 1)
+	if n := len(all[0].Explods[match.SideP1]); n != 0 {
+		t.Errorf("%d explods, want 0", n)
+	}
+}

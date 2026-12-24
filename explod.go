@@ -684,7 +684,7 @@ func tickExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime,
 		spawnExplods(rt, runtimes, h.Serial, &h.Context, h.PalFXOwner, camera)
 	}
 	rt.departed = nil
-	removeEndedExplods(rt)
+	removeEndedExplods(rt, prog.animationTable())
 	rt.Context.ExplodIDs, rt.Context.ExplodOwnPal = explodIDs(rt.Explods, 0), explodOwnPals(rt.Explods, 0)
 	for i := range rt.Helpers {
 		rt.Helpers[i].Context.ExplodIDs, rt.Helpers[i].Context.ExplodOwnPal = explodIDs(rt.Explods, rt.Helpers[i].Serial), explodOwnPals(rt.Explods, rt.Helpers[i].Serial)
@@ -697,9 +697,14 @@ func tickExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime,
 // the tick, so a ModifyExplod below the time, or removetime 0 on a new explod,
 // takes it away in the tick, never drawn. An explod that did not step (a pause)
 // is left to its next update.
-func removeEndedExplods(rt *FighterRuntime) {
+func removeEndedExplods(rt *FighterRuntime, anims map[int]air.Animation) {
 	kept := rt.Explods[:0]
 	for _, e := range rt.Explods {
+		// One whose animation is missing (made so, or changed so by a ModifyExplod) goes in the
+		// tick it is made: its update finds no animation (char.go:2136-2139).
+		if _, present := anims[e.Anim]; !e.Common && len(anims) > 0 && !present {
+			continue
+		}
 		if e.aged && e.RemoveTime >= 0 && e.Time-1 >= e.RemoveTime {
 			continue
 		}
