@@ -75,7 +75,15 @@ type parser struct {
 	// (see binaryNode.shortCircuit).
 	shortCircuit bool
 	hasAssign    bool
+	// depth is how many values the parser is inside of: a parenthesis or a prefix
+	// operator each adds one, to maxParseDepth.
+	depth int
 }
+
+// maxParseDepth is how deep an expression may nest (parentheses and prefix operators):
+// a trigger of a million "(" returns an error instead of exhausting the stack.
+// Ikemen GO has no limit but no real character comes near this one.
+const maxParseDepth = 1000
 
 func (p *parser) peek() token {
 	return p.toks[p.pos]
@@ -244,6 +252,11 @@ func (p *parser) intervalError(reason string) error {
 // ~, compiler.go:1765-1823): each applies to the value right after it, so
 // they bind tighter than every binary operator, ** included.
 func (p *parser) parseUnary() (node, error) {
+	p.depth++
+	defer func() { p.depth-- }()
+	if p.depth > maxParseDepth {
+		return nil, fmt.Errorf("evaluator: expression nested more than %d deep", maxParseDepth)
+	}
 	if p.peekIsOp("!", "-", "~") {
 		op := p.next().text
 		operand, err := p.parseUnary()
