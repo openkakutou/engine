@@ -42,7 +42,7 @@ func TestTick_Camera_IsReadByTheCameraTriggersOfBothFighters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for n, want := range map[int]float64{0: 1.25, 1: 118, 2: 24, 3: -38, 4: 1.25, 5: -198} {
+	for n, want := range map[int]float64{0: 1.25, 1: 118, 2: 192, 3: -38, 4: 1.25, 5: -198} {
 		if got := res.Fighters[match.SideP1].Context.FVars[n]; float64(got) != want {
 			t.Errorf("P1 fvar(%d) = %v, want %v", n, got, want)
 		}

@@ -254,6 +254,12 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 	// shortcut: a round whose over.time is shorter than over.wintime ends at its
 	// poses, where Ikemen GO ends it before them; none of the lifebars does.
 	if c.posed && c.intro < -(c.t.OverWaitTime+c.overTime()) {
+		// shortcut: with no fade out the round has no fade start to turn back at; it is held
+		// at its end for as long as roundnotover is asserted.
+		if c.roundNotOver && c.t.FadeOut <= 0 {
+			c.intro++
+			return EventNone
+		}
 		return EventRoundOver
 	}
 	return EventNone

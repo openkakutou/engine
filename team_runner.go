@@ -428,12 +428,8 @@ func (r *TeamRunner) InFightAfterStep() bool {
 
 func (r *TeamRunner) stepClock() error {
 	m := &r.Match
-	intro, settled, notOver := r.clockArguments()
+	intro, settled, _ := r.clockArguments()
 	event := r.Clock.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled)
-	if event == round.EventRoundOver && notOver {
-		r.Clock.Hold()
-		event = round.EventNone
-	}
 	if r.Clock.TakesControl() {
 		for slot := range match.MaxPlayers {
 			if m.State.IsPresent(slot) {

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/openkakutou/character/zss"
+	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
 )
@@ -269,5 +270,38 @@ func TestTeamRunner_FighterAssertsRoundNotOver_TheRoundEndsLater(t *testing.T) {
 	// without the assertion (tick free+25).
 	if held != free+26 {
 		t.Errorf("the round ended at tick %d with roundNotOver asserted until tick %d, want %d (the free round ended at %d)", held, free+24, free+26, free)
+	}
+}
+
+// roundnotover turns the clock back only at the fade out's start and only when the poses were not
+// skipped (system.go:3545-3547): a button pressed in the poses ends the round whatever the flag.
+func TestTeamRunner_APosesSkipEndsTheRoundWhateverRoundNotOver(t *testing.T) {
+	timings := fastTimings
+	timings.FadeOut = 4
+	prog := bodyProgram().WithScripts([]zss.Script{mustScript(t, "[Statedef -2]\nif roundState = 4 {\nassertSpecial{flag: roundNotOver}\n}")})
+	single := match.Team{Mode: match.TeamSingle, Size: 1}
+	sides := [2]TeamSetup{
+		{Team: single, Members: []TeamMember{{Program: prog, Start: at(-300, match.FacingRight)}}},
+		bodySetup(single, 300),
+	}
+	r, err := NewTeamRunner(sides, match.DefaultTeamOptions(), 600, timings, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
+	r.setHealth(1, 0)
+	var pressed [match.MaxPlayers]input.TickInput
+	pressed[0].Buttons = map[string]bool{"a": true}
+	for tick := 0; !r.Over; tick++ {
+		if tick > 200 {
+			t.Fatal("the round never ended after a button in the poses")
+		}
+		in := [match.MaxPlayers]input.TickInput{}
+		if r.Clock.State() == 4 {
+			in = pressed
+		}
+		if err := r.Step(in, TickConfig{Bounds: testBounds()}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
