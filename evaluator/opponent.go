@@ -399,7 +399,7 @@ func (c *Context) target(id int) (Opponent, bool) {
 	if len(c.Players) > 0 {
 		target = c.Players[c.TargetSlot]
 	}
-	if !target.Valid || (target.MoveType != 'H' && c.ReversalAttr == 0) {
+	if !target.Valid || (target.MoveType != 'H' && !c.TargetHeld) {
 		return Opponent{}, false
 	}
 	if c.TargetState.Set {

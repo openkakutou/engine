@@ -230,51 +230,29 @@ func TestReverse_FacingsAreAskedForTheNextActionAndP1FacingTurnsNobody(t *testin
 }
 
 // A ReversalDef that has reversed an attack keeps its attr and so its fighter's targets: the
-// reversed attacker, not in a hit state, stays the target (NumTarget), and the same
-// ReversalDef does not reverse a second time (dropTargets, char.go:10387-10388; hitonce -1).
-// Chaka's counter changes its state on `numtarget, movehit` the tick after (scan 2 p08).
-func TestReverse_TheReverserKeepsItsTargetWhileTheReversalDefStands(t *testing.T) {
-	attr, _ := evaluator.ParseAttr("SA, NA", false)
-	hitAttr, _ := evaluator.ParseAttr("S, NA", true)
-	box := []air.ClsnBox{{Left: -10, Top: -60, Right: 40, Bottom: 0}}
-	frame := air.Frame{Time: -1, Clsn1: box}
-	prog := FighterProgram{States: idleStates(), Animations: []air.Animation{{Number: 0, Frames: []air.Frame{frame}}}}
-	var programs [match.MaxPlayers]FighterProgram
-	var runtimes [match.MaxPlayers]FighterRuntime
-	var frames [match.MaxPlayers]air.Frame
-	programs[0], programs[1] = prog, prog
-	var err error
-	runtimes[0], err = prog.NewRuntime(match.FighterState{Position: match.Position{X: 0}, Facing: match.FacingRight, Health: 1000})
-	if err != nil {
-		t.Fatal(err)
-	}
-	runtimes[1], err = prog.NewRuntime(match.FighterState{Side: match.SideP2, Position: match.Position{X: 20}, Facing: match.FacingLeft, Health: 1000})
-	if err != nil {
-		t.Fatal(err)
-	}
-	frames[0], frames[1] = frame, frame
-	rev := &runtimes[0].Context
-	rev.ReversalAttr, rev.Reversal = attr, map[string]string{}
-	att := &runtimes[1]
-	att.HitDef = cns.Controller{Type: "HitDef"}
-	att.Context.HitDefAttr, att.Context.MoveType, att.Context.Ctrl = hitAttr, 'A', true
-	state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var sounds [match.MaxPlayers][]evaluator.SoundEvent
-	if err := reverse(state, &frames, &programs, &runtimes, 0, 1, TickConfig{}, &sounds); err != nil {
-		t.Fatal(err)
-	}
-	if rev.ReversalAttr == 0 || !rev.ReversalSpent {
-		t.Errorf("ReversalAttr %d spent %v after the reversal, want the attr kept and the def spent", rev.ReversalAttr, rev.ReversalSpent)
-	}
-	rev.P2 = evaluator.Opponent{Valid: true, MoveType: 'A'}
-	v, err := evaluator.EvaluateMut("numtarget", rev)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if v.Int() != 1 {
-		t.Errorf("NumTarget = %d with the reversed attacker in move type A, want 1", v.Int())
+// reversed attacker, not in a hit state, stays the target at the start of the next tick
+// (NumTarget), and the same ReversalDef does not reverse a second time (dropTargets,
+// char.go:10387-10388; hitonce -1). Chaka's counter changes its state on `numtarget, movehit`
+// the tick after (scan 2 p08).
+func TestTick_AReversalDefKeepsItsTargetOutOfAHitStateWhileItStands(t *testing.T) {
+	for _, armed := range []bool{true, false} {
+		state, progs, rts := projMatch(t, FighterProgram{States: idleStates()}, 20)
+		if armed {
+			rts[0].Context.ReversalAttr, rts[0].Context.ReversalSpent = 1, true
+		}
+		rts[0].Context.HasTarget = true
+		_, all := runProj(t, state, progs, rts, 1)
+		ctx := all[0].Fighters[0].Context
+		v, err := evaluator.EvaluateMut("numtarget", &ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 0
+		if armed {
+			want = 1
+		}
+		if v.Int() != want {
+			t.Errorf("ReversalDef standing %v: NumTarget %d, want %d", armed, v.Int(), want)
+		}
 	}
 }
