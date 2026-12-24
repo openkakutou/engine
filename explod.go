@@ -202,11 +202,14 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 // explodAnimEnded reports the explod's animation played through once: its
 // owner's, or the common fightfx's, by the length the host gave.
 func explodAnimEnded(e Explod, anims map[int]air.Animation, commonLengths map[int]int) bool {
+	// The animation has had one tick of Action in the tick the explod is made, which
+	// AnimTime does not count (the picture drawn is the one before the update).
+	played := e.AnimTime + 1
 	if !e.Common {
-		return animationEnded(anims[e.Anim], e.AnimTime)
+		return animationEnded(anims[e.Anim], played)
 	}
 	length := commonLengths[e.Anim]
-	return length > 0 && e.AnimTime >= length
+	return length > 0 && played >= length
 }
 
 // animationEnded reports an animation played through once (Ikemen GO's

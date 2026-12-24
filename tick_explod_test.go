@@ -650,3 +650,18 @@ func TestUpdateExplods_ABoundExplodWhoseHelperIsGoneHoldsStill(t *testing.T) {
 		t.Errorf("explod x = %v, want 10 (held)", got)
 	}
 }
+
+// An explod of removetime -2 is listed for as many ticks as its animation lasts and gone the
+// next one: its animation has had one tick of Action in the tick it is made, so loopend is set
+// after the last (Explod.update, char.go:2146-2154). Dark Phoenix's 28-tick anim 7003 is
+// `time 28, animtime 0` at tick 260 in the real program and gone at 261.
+func TestTick_AnExplodOfRemoveTimeMinus2IsGoneTheTickAfterItsAnimationsLastOne(t *testing.T) {
+	state, progs, rts := projMatch(t, explodProgram(nil), 900)
+	_, all := runProj(t, state, progs, rts, 10)
+	if n := len(all[7].Explods[match.SideP1]); n != 1 {
+		t.Errorf("tick 8: %d explods, want 1 (the 8th tick of an 8-tick animation)", n)
+	}
+	if n := len(all[8].Explods[match.SideP1]); n != 0 {
+		t.Errorf("tick 9: %d explods, want 0", n)
+	}
+}
