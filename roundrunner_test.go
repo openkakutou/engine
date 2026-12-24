@@ -263,3 +263,71 @@ func testWinnerLosesItsControl(t *testing.T, overWinTime int) {
 		t.Error("the winner keeps its control in RoundState 4")
 	}
 }
+
+// fightStart is the tick the clock reaches the fight, the runner given its tick's
+// inputs by inputs (none past its end).
+func fightStart(t *testing.T, r *RoundRunner, inputs map[int][2]input.TickInput) int {
+	t.Helper()
+	cfg := TickConfig{Bounds: testBounds()}
+	for tick := 1; tick <= 900; tick++ {
+		if err := r.Step(inputs[tick], cfg); err != nil {
+			t.Fatal(err)
+		}
+		if r.Clock.State() == 2 {
+			return tick
+		}
+	}
+	t.Fatal("the fight never started")
+	return 0
+}
+
+// A character's dialogue holds round 1 where the intro has reached ctrl.time until
+// it is over (fightscreen.go:3615, motif.go:3333-3340): the fight starts as many
+// ticks later as the dialogue is active, which a cancel key of any player ends at
+// once. Recorded in the kfm_zss mirror (testdata/differential/kfm_zss-mirror), which
+// the cancel key of P2 at tick 273 ends and which starts its fight at tick 383.
+func TestRoundRunner_ADialogueHoldsTheFirstRoundsIntro(t *testing.T) {
+	info := round.DialogueInfo{StartTime: 5, EndTime: 3, SwitchTime: 4, SkipTime: 1000, TextDelay: [2]int{2, 2}}
+	timings := round.DefaultTimings
+	timings.Dialogue = &info
+	base := fightStart(t, kfmRunner(t, timings), nil)
+
+	r := kfmRunner(t, timings)
+	r.Runtimes[0].Context.Dialogue = []string{"<p1>abc"}
+	held := fightStart(t, r, nil)
+	// 5-1 start ticks, typing a, b, c (ticks 5, 7, 9 of its count), 4 switch ticks
+	// from the last, one for the end count to be set and 3 to count down:
+	// round.Dialogue's own length, counted by hand in its test.
+	want := 0
+	for d := round.NewDialogue(info, []string{"<p1>abc"}, false, nil); d.Active(); want++ {
+		d.Step(false, false)
+	}
+	if held-base != want {
+		t.Errorf("the fight starts %d ticks later with a dialogue, want its %d active ticks", held-base, want)
+	}
+
+	// A cancel key of P2 pressed once the dialogue is playing ends it at once, the
+	// tick after the press (the dialogue is stepped after the round's own tick).
+	c := kfmRunner(t, timings)
+	c.Runtimes[0].Context.Dialogue = []string{"<p1>abc"}
+	cfg := TickConfig{Bounds: testBounds()}
+	tick := 0
+	for c.Dialogue() == nil {
+		tick++
+		if tick > 900 {
+			t.Fatal("the dialogue never started")
+		}
+		if err := c.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for n := 0; c.Dialogue() != nil; n++ {
+		if n > 3 {
+			t.Fatal("the dialogue goes on after a cancel key")
+		}
+		hold := [2]input.TickInput{{}, {Buttons: map[string]bool{"x": true}}}
+		if err := c.Step(hold, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

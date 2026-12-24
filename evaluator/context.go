@@ -213,6 +213,11 @@ type Context struct {
 	// NewHelpers are the Helper controllers that ran this tick, which the
 	// engine turns into helpers; Destroyed is set by DestroySelf on a helper.
 	NewHelpers []HelperSpawn
+	// Dialogue is the lines the player's Dialogue controller set for the fight
+	// screen (Char.dialogue, char.go:9937-9940); the first text of a run starts the
+	// list again. DialogueForce and DialogueHideBars are its force and hidebars.
+	Dialogue                        []string
+	DialogueForce, DialogueHideBars bool
 	// SpawnHelper, when the engine sets it for a fighter's turn, makes the helper of
 	// a Helper controller at once, as Ikemen GO's newHelper does (char.go:7156-7247):
 	// it counts for NumHelper from then on and its header draws Random before

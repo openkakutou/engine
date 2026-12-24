@@ -53,6 +53,7 @@ type TeamRunner struct {
 	options    match.TeamOptions
 	roundTimer int
 	timings    round.Timings
+	dialogue   dialogueRun
 	perfect    bool
 	tick       int
 }
@@ -281,6 +282,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		return fmt.Errorf("engine: the round is over")
 	}
 	r.tick++
+	r.dialogue.hold(r.Clock)
 	if err := r.stepClock(); err != nil {
 		return err
 	}
@@ -300,6 +302,13 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		r.Decided = res.Round
 		r.perfect = winnerPerfect(res.Round, &r.Match.State, r.Match.Runtimes[:])
 	}
+	var dialogueRuntimes []*FighterRuntime
+	var present []bool
+	for slot := range match.MaxPlayers {
+		dialogueRuntimes = append(dialogueRuntimes, &r.Match.Runtimes[slot])
+		present = append(present, r.Match.State.IsPresent(slot))
+	}
+	r.dialogue.after(r.Clock, r.timings, r.Match.State.Round, in[:], dialogueRuntimes, present, &r.Match.State.RandSeed)
 	intro, forbidden, pressed := false, false, false
 	for slot := range match.MaxPlayers {
 		if !r.Match.State.IsPresent(slot) {
@@ -314,6 +323,9 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	}
 	return nil
 }
+
+// Dialogue is the character dialogue playing, nil when none.
+func (r *TeamRunner) Dialogue() *round.Dialogue { return r.dialogue.d }
 
 // turnsMatchLost reports a Turns side that lost the decided round with no
 // member left: the match is over (system.go:1715-1719 with the match wins of

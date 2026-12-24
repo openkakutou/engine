@@ -256,3 +256,80 @@ func (p FighterProgram) selfState(rt *FighterRuntime, number int) error {
 	_, err := enterState(c, def)
 	return err
 }
+
+// dialogueRun is the character dialogue of a round's start (motif.di): the lines a
+// player's Dialogue controller set are played when the first round's intro has
+// reached ctrl.time, the round held until it ends (motif.go:3333-3340, 4508-4532,
+// 3157-3160, fightscreen.go:3615).
+type dialogueRun struct {
+	d    *round.Dialogue
+	done bool
+	// held is the buttons each player held at the tick before: the dialogue
+	// reads a key pressed this tick, not held.
+	held [match.MaxPlayers]map[string]bool
+}
+
+// dialogueCancelKeys end the dialogue, dialogueSkipKey skips its line
+// (motif.go:1286-1293, system.go:1404-1500: the first tick a button of any player
+// is down).
+var dialogueCancelKeys = []string{"b", "c", "x", "y", "z", "s"}
+
+const dialogueSkipKey = "a"
+
+// pressed reports a key down this tick that was not at the tick before.
+func (r *dialogueRun) pressed(in []input.TickInput, keys ...string) bool {
+	for slot, tick := range in {
+		for _, key := range keys {
+			if tick.Buttons[key] && !r.held[slot][key] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hold is the clock's dialogue hold: on while the dialogue plays.
+func (r *dialogueRun) hold(clock *round.Clock) { clock.HoldForDialogue(r.d.Active()) }
+
+// after plays the dialogue's tick that follows the round's (uiAction: motif.step
+// then motif.act, system.go:3037-3055) with the tick's inputs in, and starts it when
+// the first round's intro is at ctrl.time and a player has lines, drawing the
+// player whose lines it plays (getDialogueLines, motif.go:4358-4380).
+func (r *dialogueRun) after(clock *round.Clock, timings round.Timings, roundNo int, in []input.TickInput, runtimes []*FighterRuntime, present []bool, seed *int32) {
+	defer func() {
+		for slot, tick := range in {
+			r.held[slot] = tick.Buttons
+		}
+	}()
+	if r.d.Active() {
+		r.d.Step(r.pressed(in, dialogueCancelKeys...), r.pressed(in, dialogueSkipKey))
+		if !r.d.Active() {
+			for _, rt := range runtimes {
+				rt.Context.Dialogue, rt.Context.DialogueForce, rt.Context.DialogueHideBars = nil, false, false
+			}
+			r.d, r.done = nil, false
+		}
+		return
+	}
+	if r.done || roundNo != 1 || !clock.AtCtrlTime() {
+		return
+	}
+	var valid []*FighterRuntime
+	for i, rt := range runtimes {
+		if present[i] && len(rt.Context.Dialogue) > 0 {
+			valid = append(valid, rt)
+		}
+	}
+	if len(valid) == 0 {
+		return
+	}
+	info := timings.DialogueOrDefault()
+	r.done = true
+	if info.Disabled {
+		return
+	}
+	draw := evaluator.Context{RandSeed: *seed}
+	chosen := valid[evaluator.RandomRange(&draw, 0, int32(len(valid)-1))]
+	*seed = draw.RandSeed
+	r.d = round.NewDialogue(info, chosen.Context.Dialogue, chosen.Context.DialogueHideBars, nil)
+}

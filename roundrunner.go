@@ -39,6 +39,8 @@ type RoundRunner struct {
 	// starts are the fighters' round-start states, where an intro skip
 	// puts them back.
 	starts [2]match.FighterState
+	// dialogue is the character dialogue of round 1's start.
+	dialogue dialogueRun
 	// roundTimer and timings are the round's, for the rounds after it.
 	roundTimer int
 	timings    round.Timings
@@ -116,6 +118,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 		return fmt.Errorf("engine: the round is over")
 	}
 	r.tick++
+	r.dialogue.hold(r.Clock)
 	if err := r.stepClock(); err != nil {
 		return err
 	}
@@ -135,6 +138,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 		teams := teamStateOf(r.State)
 		r.perfect = winnerPerfect(res.Round, &teams, r.Runtimes[:])
 	}
+	r.dialogue.after(r.Clock, r.timings, r.State.Round, in[:], []*FighterRuntime{&r.Runtimes[0], &r.Runtimes[1]}, []bool{true, true}, &r.State.RandSeed)
 	intro := IntroAsserted(&r.Runtimes[0]) || IntroAsserted(&r.Runtimes[1])
 	skippable := intro && !IntroSkipForbidden(&r.Runtimes[0]) && !IntroSkipForbidden(&r.Runtimes[1])
 	if r.Clock.SkipIntros(skippable, anyButton(in)) {
@@ -142,6 +146,10 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	}
 	return nil
 }
+
+// Dialogue is the character dialogue playing, nil when none: the game draws its
+// portraits and text, and hides the lifebars when HideBars.
+func (r *RoundRunner) Dialogue() *round.Dialogue { return r.dialogue.d }
 
 // InFightAfterStep reports whether the coming Step leaves the clock in the
 // fight (RoundState 2), the state its inputs and an AI's choices are judged on:

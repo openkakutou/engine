@@ -19,9 +19,19 @@ type Timings struct {
 	// plays and before the fight call starts (FightScreenRound.act returns
 	// false until then: fightscreen.go:3563-3640, 3764-3776; read at 3554,
 	// default 60 at 3312, "Hardcoded in Mugen").
-	// shortcut: the fight call itself is not played, and a character
-	// dialogue (motif.di, fightscreen.go:3625) is not modelled.
+	// shortcut: the fight call itself is not played.
 	CallTime int
+	// Dialogue is the motif's [Dialogue Info]; nil is the nightly's own
+	// (DefaultDialogueInfo).
+	Dialogue *DialogueInfo
+}
+
+// DialogueOrDefault is t's dialogue settings, the defaults when none are given.
+func (t Timings) DialogueOrDefault() DialogueInfo {
+	if t.Dialogue == nil {
+		return DefaultDialogueInfo
+	}
+	return *t.Dialogue
 }
 
 // DefaultTimings are the [Round] values of the nightly e9e99364's
@@ -55,6 +65,9 @@ type Clock struct {
 	skipCall bool
 	// leftFight is whether the last Step took the clock out of the fight.
 	leftFight bool
+	// dialogue is set while a character dialogue plays: it holds the round once the
+	// intro has reached ctrl.time (fightscreen.go:3615).
+	dialogue bool
 }
 
 // shutterTime is shutter.time: the shutter takes twice as long to open and
@@ -171,6 +184,8 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 			c.intro = c.t.CtrlTime + 1
 		}
 		return EventNone
+	case c.intro > 0 && c.dialogue:
+		return EventNone
 	case c.intro > 0 && c.call > 0:
 		c.call--
 		return EventNone
@@ -212,6 +227,16 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 	}
 	return EventNone
 }
+
+// HoldForDialogue tells the clock a character dialogue is playing (or not), which
+// holds the round where the intro has reached ctrl.time until it is over (the
+// round's act returns false while motif.di.active, fightscreen.go:3615, so
+// stepRoundState does nothing, system.go:3333-3336).
+func (c *Clock) HoldForDialogue(on bool) { c.dialogue = on }
+
+// AtCtrlTime reports the intro just at ctrl.time, where a round 1 dialogue starts
+// (motif.go:3333-3340).
+func (c *Clock) AtCtrlTime() bool { return c.intro == c.t.CtrlTime }
 
 // LeftFight reports that the last Step took the clock out of the fight: the
 // round was decided at the step before, and this one is still fight time for
