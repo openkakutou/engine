@@ -703,3 +703,15 @@ func TestUpdateExplods_AnExplodWithAMissingAnimationGoesAtOnce(t *testing.T) {
 		t.Errorf("explods %+v, want only the one with anim 101", rt.Explods)
 	}
 }
+
+// An animation of total time 0 has played through at its first tick (anim.go:964-967), so an
+// explod of removetime -2 on it goes at once.
+func TestUpdateExplods_AnExplodOnAnAnimationOfNoTimeGoesAtOnce(t *testing.T) {
+	rt := FighterRuntime{}
+	rt.Explods = []Explod{{Anim: 102, RemoveTime: -2}}
+	prog := FighterProgram{Animations: []air.Animation{{Number: 102, Frames: []air.Frame{{Time: 0}}}, {Number: 101, Frames: []air.Frame{{Time: -1}}}}}
+	updateExplods(&rt, prog, false, evaluator.Camera{})
+	if len(rt.Explods) != 0 {
+		t.Errorf("explods %d, want 0", len(rt.Explods))
+	}
+}

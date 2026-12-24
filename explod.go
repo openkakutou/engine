@@ -223,11 +223,11 @@ func explodAnimEnded(e Explod, anims map[int]air.Animation, commonLengths map[in
 }
 
 // animationEnded reports an animation played through once (Ikemen GO's
-// loopend): never for one holding a frame forever or a missing one, which
-// the engine cannot tell from a common one.
+// loopend): never for one holding a frame forever; at once for one of no time or none
+// (Animation.Action, anim.go:928-931, 960-967).
 func animationEnded(anim air.Animation, animTime int) bool {
 	length := animationLength(anim)
-	return length > 0 && animTime >= length
+	return length != -1 && animTime >= length
 }
 
 // explodOwner is the context of the fighter with that serial: the player
