@@ -464,6 +464,9 @@ type FighterRuntime struct {
 	targetMove byte
 	// gotHit is a hit taken in this tick's hit detection (CSF_gethit).
 	gotHit bool
+	// gotHitTick is CSF_gethit: set when a hit lands, reset before the next tick's hit
+	// detection (char.go:14966, 11958), which the explods of the tick read (removeongethit).
+	gotHitTick bool
 	// prepared is the state change of the walk, jump, crouch or guard the
 	// fighter's keys give it this tick (basicActions), made known to the
 	// fighter that acts before it: Ikemen GO does it for every fighter before
@@ -874,6 +877,7 @@ func tickSlots(
 	for _, i := range live {
 		// The screen and the camera are the same for every fighter, whichever
 		// acts first: the snapshots the first one reads of the others have them.
+		runtimes[i].gotHitTick = false
 		runtimes[i].startHitTmp = hitTmp(&runtimes[i].Context)
 		runtimes[i].startMoveType = runtimes[i].Context.MoveType
 		runtimes[i].Context.ScreenLeft, runtimes[i].Context.ScreenRight = screen[0], screen[1]
@@ -3479,7 +3483,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		if by.projectile == nil {
 			by.rt.HitPause = attackerHitPause(attackerCtx, params.GuardPauseTime[0])
 		}
-		runtimes[defenderSlot].gotHit = true
+		runtimes[defenderSlot].gotHit, runtimes[defenderSlot].gotHitTick = true, true
 		target := guardReaction(ctx, defender, params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
 		holdsPauseMoveTime(state, &runtimes[defenderSlot])
 		// A HitOverride forcing the guard still catches the hit: keepstate
@@ -3566,7 +3570,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	if by.projectile == nil && !caught {
 		setCornerPush(attackerCtx, ctx, params, false, facingAtHit)
 	}
-	runtimes[defenderSlot].gotHit = true
+	runtimes[defenderSlot].gotHit, runtimes[defenderSlot].gotHitTick = true, true
 	// Ikemen GO makes the defender's move type H before entering the get-hit
 	// state, whose StateDef may then set its own (char.go:13123-13129).
 	ctx.MoveType = 'H'

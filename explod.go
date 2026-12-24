@@ -152,21 +152,24 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 	for _, e := range rt.Explods {
 		e.aged = false
 		e.movedBefore = e.Moved
-		// A pause holds every explod but those that move in it; the camera's
-		// scale reaches them all (char.go:2252-2271).
-		if paused && !e.MovesInPause {
-			e.place(camera)
-			kept = append(kept, e)
-			continue
-		}
 		owner := explodOwner(rt, e.Owner)
+		// Removal comes before the pause (char.go:2149-2168).
 		if e.RemoveTime >= 0 && e.Time >= e.RemoveTime {
 			continue
 		}
 		if e.RemoveTime <= -2 && explodAnimEnded(e, anims, prog.CommonAnimLengths) {
 			continue
 		}
-		if e.RemoveOnGetHit && owner != nil && owner.MoveType == 'H' && !owner.GetHit.Guarded {
+		// removeongethit follows the hit of this tick (CSF_gethit), not the state the
+		// fighter is in afterwards: an explod made in a get-hit state stays (char.go:2160-2166).
+		if e.RemoveOnGetHit && owner != nil && explodOwnerGotHit(rt, e.Owner) && !inGuardState(owner.StateNo) {
+			continue
+		}
+		// A pause holds every explod but those that move in it; the camera's
+		// scale reaches them all (char.go:2252-2271).
+		if paused && !e.MovesInPause {
+			e.place(camera)
+			kept = append(kept, e)
 			continue
 		}
 		// A p1 explod with bind time follows its owner's interPos, in the
@@ -230,6 +233,17 @@ func explodOwner(rt *FighterRuntime, serial int) *evaluator.Context {
 		return &h.Context
 	}
 	return nil
+}
+
+// explodOwnerGotHit reports the explod's owner hit in this tick's hit detection.
+func explodOwnerGotHit(rt *FighterRuntime, serial int) bool {
+	if serial == 0 {
+		return rt.gotHitTick
+	}
+	if h := findHelper(rt.Helpers, serial); h != nil {
+		return h.gotHitTick
+	}
+	return false
 }
 
 // explodAt is a p1 explod's place: the fighter plus rel, x toward its

@@ -665,3 +665,29 @@ func TestTick_AnExplodOfRemoveTimeMinus2IsGoneTheTickAfterItsAnimationsLastOne(t
 		t.Errorf("tick 9: %d explods, want 0", n)
 	}
 }
+
+// removeongethit follows the hit landing in the tick (CSF_gethit), not the fighter being in a hit
+// state: sweat or stars made in a get-hit state stay, a guard does not remove them
+// (char.go:2160-2166).
+func TestUpdateExplods_RemoveOnGetHitFollowsTheHitOfTheTick(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		gotHit    bool
+		stateNo   int
+		wantAlive bool
+	}{
+		{"in a hit state, no hit this tick", false, 5000, true},
+		{"hit this tick", true, 5000, false},
+		{"hit this tick into a guard state", true, 150, true},
+	} {
+		rt := FighterRuntime{}
+		rt.Context.MoveType, rt.Context.StateNo = 'H', c.stateNo
+		rt.gotHitTick = c.gotHit
+		rt.Explods = []Explod{{Anim: 101, RemoveTime: -1, RemoveOnGetHit: true}}
+		prog := FighterProgram{Animations: []air.Animation{{Number: 101, Frames: []air.Frame{{Time: -1}}}}}
+		updateExplods(&rt, prog, false, evaluator.Camera{})
+		if got := len(rt.Explods) == 1; got != c.wantAlive {
+			t.Errorf("%s: alive %v, want %v", c.name, got, c.wantAlive)
+		}
+	}
+}
