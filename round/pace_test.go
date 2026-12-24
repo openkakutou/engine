@@ -77,3 +77,26 @@ func TestPacer_NoKOSlowKeepsFullSpeed(t *testing.T) {
 		t.Errorf("slow time left %d, want about 40 (the ticks are still spent)", p.slowLeft)
 	}
 }
+
+// The frames of every tick of the KO slow motion in the real program's dumps (KO at tick 405; the ticks 406
+// to the last whole one of a 590-frame run): the whole fade back to full speed, not only its sums. The loop's
+// time is float32 as Ikemen GO's (system.go:97-99).
+func TestPacer_MatchesTheRealFramesOfEveryTickOfTheFade(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		slow Slow
+		want string
+	}{
+		{"nightly", Slow{Time: 60, FadeTime: 45, Speed: 0.25}, "44444444444444444433333323222222222212122112121112111112111111111111111111111111111111111111111111"},
+		{"SFZ3", Slow{Time: 40, FadeTime: 30, Speed: 0.25}, "444444444444433232232212212211211211111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"},
+	} {
+		counts := frameCounts(c.slow, 405, 406+len(c.want))
+		got := ""
+		for _, n := range counts[405 : 405+len(c.want)] {
+			got += string(rune('0' + n))
+		}
+		if got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.name, got, c.want)
+		}
+	}
+}

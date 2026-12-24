@@ -8,15 +8,18 @@ type Slow struct {
 	Speed          float64
 }
 
+// The frame loop's time is float32, as Ikemen GO's tickCountF and nextAddTime are (system.go:97-99,
+// 2681-2691): the same sums in float64 round differently over a long slow motion.
+
 // Pacer is Ikemen GO's frame loop for the slow motion (system.go:2651-2693, 2985-3005,
 // 4226): a tick is built up from frames at the speed picked on the last frame a tick ended,
 // so while the match is slowed one tick takes several frames. The round's own clock
 // (stepRoundState) runs on every frame, the fighters on the first frame of a tick only; this
 // says how many frames each tick has. It depends on the slow motion and the ticks alone.
 type Pacer struct {
-	built      float64
+	built      float32
 	count      int
-	add, speed float64
+	add, speed float32
 	noTick     bool
 	slowLeft   int
 	// noKOSlow is a fighter asserting nokoslow: the slow motion's ticks are spent at full
@@ -88,13 +91,14 @@ func (p *Pacer) endFrame(slow Slow) {
 
 // slowSpeed is the speed of the tick that ends now: 1, or the slow motion's, of which one
 // tick has been spent.
-func (p *Pacer) slowSpeed(slow Slow) float64 {
+func (p *Pacer) slowSpeed(slow Slow) float32 {
 	if p.slowLeft <= 0 {
 		return 1
 	}
-	speed := slow.Speed
+	speed := float32(slow.Speed)
 	if p.slowLeft < slow.FadeTime {
-		speed += (1 - speed) * float64(slow.FadeTime-p.slowLeft) / float64(slow.FadeTime)
+		ratio := float32(slow.FadeTime-p.slowLeft) / float32(slow.FadeTime)
+		speed += (1 - speed) * ratio
 	}
 	p.slowLeft--
 	if p.noKOSlow {
