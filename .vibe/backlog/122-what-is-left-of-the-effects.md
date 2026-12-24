@@ -20,3 +20,8 @@ How many characters of the collection show each is not counted.
 ## Round 11 (2026-12-24)
 Done in v2.104.0: an explod is placed from its owner and opponent as its controller ran; a `removetime` lowered by ModifyExplod removes it in that tick, `removetime = 0` never shows it, `bindtime = 0` stops it following in that tick (the real program's pictures, tick by tick); a bound explod whose helper is gone holds still. The pictures also show that the movement seen at a tick is the one before that tick's update: the update stays first.
 Left: a ModifyExplod's `remappal` and `palfx.*`, the interpolation of an explod's PalFX, and a PalFX cleared at a new round.
+
+## Round 12 (2026-12-24)
+A ModifyExplod's `remappal` and `palfx.*` parameters are applied to the explods it reaches that have a palette of their own (bytecode.go:7207-7213, 7710-7735): the remap as `remapPal(palfx, {1,1}, rp)` makes it, before the other parameters, each palfx parameter onto the explod's PalFX. Counted on the collection (`~/workspace/ikemen-quick-versus/chars`): 713 .cns files use ModifyExplod and none writes `remappal` or `palfx.*` in it; 3 .zss characters use it, 2 of them with these parameters.
+A PalFX cleared at a new round was done in round 11 (`TestRoundRunner_NextRoundClearsThePalFXAndKeepsThePaletteRemaps`).
+Left: the interpolation of an explod's PalFX (the `interpolate` of ModifyExplod, bytecode.go:7695-7705).

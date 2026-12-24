@@ -260,3 +260,29 @@ func TestTick_AProjectileWithoutProjlayernoTakesTheThrowersLayer(t *testing.T) {
 		t.Errorf("LayerNo = %d, want 1", p.LayerNo)
 	}
 }
+
+// A ModifyExplod's remappal and palfx.* parameters reach an explod that has its
+// own palette (bytecode.go:7207-7213, 7710-7735): the remap, as remapPal(palfx,
+// {1,1}, rp) makes it, and each parameter written onto the explod's PalFX. One
+// without its own palette is left alone. Collection: 2 of the 3 characters that
+// ModifyExplod from a .zss write them.
+func TestTick_ModifyExplodRemapsAndColoursTheExplodWithItsOwnPalette(t *testing.T) {
+	modify := ctrlWith("ModifyExplod", "Time = 1", map[string]string{"id": "3", "remappal": "2, 1", "palfx.time": "20", "palfx.add": "1, 2, 3", "palfx.sinadd": "4, 5, 6, -30"})
+	for _, own := range []string{"1", "0"} {
+		prog := explodProgram(map[string]string{"anim": "101", "removetime": "-1", "id": "3", "bindtime": "0", "ownpal": own}, modify)
+		state, progs, rts := projMatch(t, prog, 900)
+		_, all := runProj(t, state, progs, rts, 3)
+		e := all[2].Explods[match.SideP1][0]
+		wantRemap := evaluator.PalRemaps{{Source: [2]int{1, 1}, Dest: [2]int{2, 1}}}
+		if own == "1" {
+			if len(e.PalRemaps) != 1 || e.PalRemaps[0] != wantRemap[0] {
+				t.Errorf("own palette: remaps %v, want %v", e.PalRemaps, wantRemap)
+			}
+			if e.PalFX.Time != 20 || e.PalFX.Add != [3]int{1, 2, 3} || e.PalFX.SinAdd != [3]int{-4, -5, -6} || e.PalFX.CycleTime[0] != 30 {
+				t.Errorf("own palette: PalFX time %d add %v sinadd %v cycle %d, want 20, [1 2 3], [-4 -5 -6] (turned over by the negative cycle), 30", e.PalFX.Time, e.PalFX.Add, e.PalFX.SinAdd, e.PalFX.CycleTime[0])
+			}
+		} else if len(e.PalRemaps) != 0 || e.PalFX.Time != 0 {
+			t.Errorf("no own palette: remaps %v PalFX time %d, want them untouched", e.PalRemaps, e.PalFX.Time)
+		}
+	}
+}

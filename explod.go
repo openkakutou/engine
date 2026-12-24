@@ -470,6 +470,16 @@ func edgeIsRight(posType string, facing match.Facing) bool {
 // defaults, then the parameters are written, then a postype places the explod
 // again.
 func modifyExplod(e *Explod, m evaluator.ExplodModification, owner *evaluator.Context, camera evaluator.Camera) {
+	// Only an explod with a palette of its own takes a new remap or palfx parameters;
+	// the remap comes before any parameter (bytecode.go:7710-7717, 7733-7735).
+	if e.OwnPal && m.SetRemapPal {
+		e.PalRemaps = e.PalRemaps.AfterRemapPal([2]int{1, 1}, m.RemapPal)
+	}
+	if e.OwnPal {
+		for _, op := range m.PalFXOps {
+			evaluator.ApplyPalFXOp(&e.PalFX, op)
+		}
+	}
 	if m.ResetPlacement {
 		e.Moved, e.Anchor, e.Rel, e.Vel, e.Accel = match.Position{}, match.Position{}, [2]float64{}, [2]float64{}, [2]float64{}
 		if e.BindTime == 0 {

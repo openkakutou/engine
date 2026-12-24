@@ -40,8 +40,11 @@ type ExplodSpawn struct {
 	// OwnPal is the ownpal parameter, or an animation with a prefix other than
 	// s (bytecode.go:6806-6820); PalFX is the explod's palfx parameters and
 	// RemapPal its remappal, {-1, 0} when not written (char.go:1925).
-	OwnPal   bool
-	PalFX    PalFX
+	OwnPal bool
+	PalFX  PalFX
+	// PalFXOps are the palfx.* parameters the controller wrote, which a ModifyExplod
+	// applies to each explod it reaches that has a palette of its own.
+	PalFXOps []PalFXOp
 	RemapPal [2]int
 	// LayerNo is -1, 0 or 1 (the fighter's own layer when not written, its
 	// SprPriority controller's); Under is the under parameter.
@@ -62,6 +65,9 @@ type ExplodModification struct {
 	SetBindTime, SetRemoveTime, SetSprPriority, SetOnTop        bool
 	SetRemoveOnGetHit, SetAnim, SetMovesInPause, SetScale       bool
 	SetTrans                                                    bool
+	// SetRemapPal is remappal written: a ModifyExplod remaps the palette of the explods
+	// it reaches that have their own (bytecode.go:7207-7213, 7710-7717).
+	SetRemapPal bool
 	// SetSpace is a space the character may change; ResetPlacement is a MUGEN
 	// character's postype, which clears the explod's place, velocity and space
 	// before the modification (bytecode.go:7741-7782).

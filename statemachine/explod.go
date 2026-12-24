@@ -69,8 +69,7 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 // (which an animation of a prefix other than s turns on whatever it says, as
 // anim is read after it, compiler_functions.go:1018, 1040; bytecode.go:6806-6820),
 // remappal and the palfx parameters.
-// shortcut: a ModifyExplod's remappal and palfx parameters (bytecode.go:7733-7735)
-// and the interpolation of an explod's PalFX are not applied.
+// shortcut: the interpolation of an explod's PalFX is not applied.
 func readExplodColours(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.ExplodSpawn) error {
 	own, ok, err := evalOptional(ctrl, "ownpal", ctx)
 	if err != nil {
@@ -93,7 +92,15 @@ func readExplodColours(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator
 	if len(remap) > 1 && !e.Common {
 		e.RemapPal[1] = remap[1]
 	}
-	return readPalFX(ctrl, ctx, "palfx.", &e.PalFX)
+	ops, err := palFXOps(ctrl, ctx, "palfx.")
+	if err != nil {
+		return err
+	}
+	e.PalFXOps = ops
+	for _, op := range ops {
+		evaluator.ApplyPalFXOp(&e.PalFX, op)
+	}
+	return nil
 }
 
 // usesGoFx reports an Explod whose anim names the GO fightfx, "GO 5", the
@@ -347,7 +354,11 @@ func applyRemoveExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m := evaluator.ExplodModification{Relative: ctx.IkemenChar}
 	m.ID, m.Facing, m.VFacing, m.Scale = -1, 1, 1, [2]float64{1, 1}
+	m.RemapPal = [2]int{-1, 0}
 	if err := readExplod(ctrl, ctx, &m.ExplodSpawn); err != nil {
+		return err
+	}
+	if err := readExplodColours(ctrl, ctx, &m.ExplodSpawn); err != nil {
 		return err
 	}
 	has := func(key string) bool {
@@ -368,6 +379,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	// A MUGEN character could not modify the anim (bytecode.go:7498-7502).
 	m.SetAnim = ctx.IkemenChar && has("anim")
 	m.SetScale = has("scale")
+	m.SetRemapPal = has("remappal")
 	m.SetLayerNo, m.SetUnder = has("layerno"), has("under")
 	m.SetSpace = unlocked && has("space")
 	if unlocked && ctx.HasExplod(m.ID) {
