@@ -16,3 +16,7 @@ How many characters of the collection show each is not counted.
 
 ## Acceptance Criteria
 - [ ] Each point is counted on the collection, then follows Ikemen GO or is recorded as a divergence
+
+## Round 11 (2026-12-24)
+Done in v2.104.0: an explod is placed from its owner and opponent as its controller ran; a `removetime` lowered by ModifyExplod removes it in that tick, `removetime = 0` never shows it, `bindtime = 0` stops it following in that tick (the real program's pictures, tick by tick); a bound explod whose helper is gone holds still. The pictures also show that the movement seen at a tick is the one before that tick's update: the update stays first.
+Left: a ModifyExplod's `remappal` and `palfx.*`, the interpolation of an explod's PalFX, and a PalFX cleared at a new round.
