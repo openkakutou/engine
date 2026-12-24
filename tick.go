@@ -2356,6 +2356,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		ctx.PushAffectTeam = 1
 		ctx.ScreenBound, ctx.MoveCamera = true, [2]bool{true, true}
 		ctx.Trans, ctx.TransAlpha = "", [2]int{}
+		ctx.Shadow, ctx.Reflection = evaluator.ShadowModifiers{}, evaluator.ShadowModifiers{}
 		ctx.AngleDraw, ctx.AngleDrawScale = false, [2]float64{1, 1}
 		ctx.DrawOffset = [2]float64{}
 	}

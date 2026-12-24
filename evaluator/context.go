@@ -419,6 +419,9 @@ type Context struct {
 	// (Ikemen GO c.trans, back to default each unfrozen tick).
 	Trans      string
 	TransAlpha [2]int
+	// Shadow and Reflection are what ModifyShadow and ModifyReflection changed in how
+	// the fighter's shadow and reflection are drawn this tick (see ShadowModifiers).
+	Shadow, Reflection ShadowModifiers
 	// Bind is the helper's BindToParent or BindToRoot.
 	Bind HelperBind
 	// Angle is the fighter's drawing angle in degrees (AngleSet, AngleAdd,
