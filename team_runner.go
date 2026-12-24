@@ -8,6 +8,7 @@ import (
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
+	"github.com/openkakutou/engine/v2/statemachine"
 )
 
 // TeamMember is one fighter of a side at a round's start: its program, its
@@ -163,10 +164,11 @@ func (r *TeamRunner) turnsSideLost(side match.Side) bool {
 // left.
 func (r *TeamRunner) NextRound() error {
 	var power [match.MaxPlayers]int
-	var health [match.MaxPlayers]int
+	var health, redLife [match.MaxPlayers]int
 	for slot := range power {
 		power[slot] = r.Match.State.Fighters[slot].Power
 		health[slot] = r.Match.State.Fighters[slot].Health
+		redLife[slot] = r.Match.Runtimes[slot].Context.RedLife
 	}
 	last := r.Match.State
 	// The fighters that stay keep their palette remaps: the palfx is cleared
@@ -207,8 +209,9 @@ func (r *TeamRunner) NextRound() error {
 			// Never starts knocked out: system.go:4490-4492 gives it 1 at least.
 			fighter.Health = max(health[slot], 1)
 			rt.Context.Health = fighter.Health
-			// The red life of the member that stays is its life (system.go:4475).
-			rt.Context.RedLife = fighter.Health
+			// The red life of the member that stays goes on with it, within its life
+			// and its life max (system.go:4480-4505 does not touch it).
+			rt.Context.RedLife = min(max(redLife[slot], fighter.Health), statemachine.MaxHealth(&rt.Context))
 		}
 		if r.Match.State.Options.PowerShare {
 			side := fighter.Side
