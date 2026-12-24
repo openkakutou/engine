@@ -416,3 +416,21 @@ func TestTick_ATargetStateOnATargetInAHitPauseEntersTheHeaderLater(t *testing.T)
 		t.Errorf("target not in hit pause: state %d, entry pending %v, want state 500 entered", d.StateNo, d.StateEntryPending)
 	}
 }
+
+// TargetLifeAdd without kill leaves the target one life, and heals one with none to 1 when the owner of
+// its state is a MUGEN character (computeDamage, char.go:8909-8914).
+func TestTargetLifeAdd_WithoutKillOnATargetWithNoLife(t *testing.T) {
+	for _, ikemen := range []bool{false, true} {
+		a, d := boundPair()
+		d.Health, d.LifeMax, d.RedLife = 0, 1000, 0
+		d.IkemenChar = ikemen
+		runOps(t, &a, &d, cns.Controller{Type: "TargetLifeAdd", Parameters: map[string]string{"value": "-10", "absolute": "1", "kill": "0"}})
+		want := 1
+		if ikemen {
+			want = 0
+		}
+		if d.Health != want {
+			t.Errorf("Ikemen state owner %v: life %d, want %d", ikemen, d.Health, want)
+		}
+	}
+}

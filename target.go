@@ -104,7 +104,13 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 			if damage > float64(defender.Health) {
 				damage = float64(defender.Health)
 			}
-			if !op.Kill && damage >= float64(defender.Health) && defender.Health > 0 {
+			// A MUGEN state owner's TargetLifeAdd without kill heals a target with no life to 1
+			// (computeDamage, char.go:8909-8914; stWgi is the owner of the target's state).
+			stateOwnerIsIkemen := defender.IkemenChar
+			if defender.InOpponentStates {
+				stateOwnerIsIkemen = attacker.IkemenChar
+			}
+			if !op.Kill && damage >= float64(defender.Health) && (defender.Health > 0 || !stateOwnerIsIkemen) {
 				damage = float64(defender.Health - 1)
 			}
 			taken := int(math.Round(damage))
