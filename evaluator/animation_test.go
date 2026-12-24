@@ -366,3 +366,16 @@ func TestEvalMutShortCircuit_AnimElemWithoutTheComma_IsTheSameTest(t *testing.T)
 		}
 	}
 }
+
+// An element of no time is skipped from the first tick of the animation on (Animation.Action,
+// anim.go:946-948): Kenshiro's animation 630 starts with one, and the real program shows its
+// element 2 on the tick it is entered. The instant before the first tick shows element 1.
+func TestElementAt_AnElementOfZeroTimeLastsNoTime(t *testing.T) {
+	anim := air.Animation{Frames: []air.Frame{{Time: 0}, {Time: 5}, {Time: 5}}}
+	for _, c := range []struct{ animTime, wantElem, wantElapsed int }{{0, 0, 0}, {1, 1, 1}, {4, 1, 4}, {5, 2, 0}, {6, 2, 1}} {
+		elem, elapsed := ElementAt(anim, c.animTime)
+		if elem != c.wantElem || elapsed != c.wantElapsed {
+			t.Errorf("ElementAt(%d) = %d, %d, want %d, %d", c.animTime, elem, elapsed, c.wantElem, c.wantElapsed)
+		}
+	}
+}

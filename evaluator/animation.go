@@ -18,13 +18,28 @@ import (
 
 // ElementAt returns the 0-based element of anim playing animTime ticks after
 // it started, and the ticks spent in it so far. Past the last element the
-// animation continues from anim.LoopStart. An element whose Time is zero or
-// negative holds indefinitely (Ikemen GO's -1), which also keeps a malformed
-// animation from looping forever. anim must have at least one frame.
+// animation continues from anim.LoopStart. An element whose Time is negative
+// holds indefinitely (Ikemen GO's -1). One whose Time is 0 lasts no time: the
+// first tick of the animation and each end of an element move past it
+// (Animation.Action, anim.go:933-948), though the instant before the first tick
+// shows the first element. anim must have at least one frame.
 func ElementAt(anim air.Animation, animTime int) (elem, elapsed int) {
 	elapsed = animTime
+	skipped := 0
 	for {
 		f := anim.Frames[elem]
+		if f.Time == 0 && animTime > 0 && skipped < len(anim.Frames) {
+			skipped++
+			elem++
+			if elem >= len(anim.Frames) {
+				elem = anim.LoopStart
+				if elem < 0 || elem >= len(anim.Frames) {
+					elem = 0
+				}
+			}
+			continue
+		}
+		skipped = 0
 		if f.Time <= 0 || elapsed < f.Time {
 			return elem, elapsed
 		}
