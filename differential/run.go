@@ -28,7 +28,7 @@ const (
 // A one-on-one match plays with the camera of Ikemen GO's stage0 (xCamera): the
 // fighters stay between its screen edges, which follow them as the game's do.
 //
-// shortcut: a team match keeps fixed screen edges (teamScreenEdge).
+// A team match plays the camera as a one-on-one one does.
 func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 	if m.IsTeam() {
 		return runTeamEngine(m, referenceDir)
