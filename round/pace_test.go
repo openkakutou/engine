@@ -62,3 +62,18 @@ func TestPacer_SFZ3SlowMotionMatchesTheRealFrames(t *testing.T) {
 		t.Errorf("ticks 406-438 take %d frames, want 90", frames)
 	}
 }
+
+// A fighter asserting nokoslow keeps the slow motion's ticks at full speed: one frame each, the
+// slow time still running out (system.go:2986-2996).
+func TestPacer_NoKOSlowKeepsFullSpeed(t *testing.T) {
+	var p Pacer
+	slow := Slow{Time: 60, FadeTime: 45, Speed: 0.25}
+	for tick := 1; tick <= 20; tick++ {
+		if frames, _ := p.Frames(slow, tick == 1, true); frames != 1 {
+			t.Fatalf("tick %d takes %d frames, want 1", tick, frames)
+		}
+	}
+	if p.slowLeft != 60-20 && p.slowLeft != 60-21 {
+		t.Errorf("slow time left %d, want about 40 (the ticks are still spent)", p.slowLeft)
+	}
+}

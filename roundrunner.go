@@ -180,7 +180,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 			r.Last.Round = decided
 		}
 	}
-	r.Frames, r.extra = r.pacer.Frames(r.timings.Slow, latched && koOutcome(r.Decided.Outcome))
+	r.Frames, r.extra = r.pacer.Frames(r.timings.Slow, latched && koOutcome(r.Decided.Outcome), globalAsserted(&r.Runtimes[0], "nokoslow") || globalAsserted(&r.Runtimes[1], "nokoslow"))
 	return nil
 }
 

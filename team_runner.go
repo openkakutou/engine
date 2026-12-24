@@ -353,7 +353,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 			r.Last.Round = decided
 		}
 	}
-	r.Frames, r.extra = r.pacer.Frames(r.timings.Slow, latched && koOutcome(r.Decided.Outcome))
+	r.Frames, r.extra = r.pacer.Frames(r.timings.Slow, latched && koOutcome(r.Decided.Outcome), r.anyAsserted("nokoslow"))
 	return nil
 }
 
@@ -497,4 +497,14 @@ func (r *TeamRunner) eachActive(do func(slot int) error) error {
 func (r *TeamRunner) latch(result round.RoundResult) {
 	r.Decided = result
 	r.perfect = winnerPerfect(result, &r.Match.State, r.Match.Runtimes[:])
+}
+
+// anyAsserted reports a fighter, or one of its helpers, asserting the global flag.
+func (r *TeamRunner) anyAsserted(flag string) bool {
+	for slot := range match.MaxPlayers {
+		if r.Match.State.IsPresent(slot) && globalAsserted(&r.Match.Runtimes[slot], flag) {
+			return true
+		}
+	}
+	return false
 }

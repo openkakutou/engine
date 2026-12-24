@@ -19,6 +19,9 @@ type Pacer struct {
 	add, speed float64
 	noTick     bool
 	slowLeft   int
+	// noKOSlow is a fighter asserting nokoslow: the slow motion's ticks are spent at full
+	// speed (system.go:2986-2996).
+	noKOSlow bool
 }
 
 // Start begins the slow motion: slow.time ticks of it are left (the KO of a round).
@@ -43,13 +46,14 @@ func (p *Pacer) Group(slow Slow) int {
 // Frames is Group for a runner after a tick: it begins the slow motion when the tick decided the
 // round by a KO (start), and gives the frames of the tick and those the clock has still to
 // count. Without a slow motion it is 1 and 0.
-func (p *Pacer) Frames(slow Slow, start bool) (frames, extra int) {
+func (p *Pacer) Frames(slow Slow, start, noKOSlow bool) (frames, extra int) {
 	if slow.Time <= 0 {
 		return 1, 0
 	}
 	if start {
 		p.Start(slow)
 	}
+	p.noKOSlow = noKOSlow
 	frames = p.Group(slow)
 	return frames, frames - 1
 }
@@ -93,5 +97,8 @@ func (p *Pacer) slowSpeed(slow Slow) float64 {
 		speed += (1 - speed) * float64(slow.FadeTime-p.slowLeft) / float64(slow.FadeTime)
 	}
 	p.slowLeft--
+	if p.noKOSlow {
+		return 1
+	}
 	return speed
 }
