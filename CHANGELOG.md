@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Red life (`docs/red-life.md`): the share of a hit and of a guarded hit, RedLifeAdd, RedLifeSet, TargetRedLifeAdd, the part TargetLifeAdd takes, the `redlife` trigger, and `Context.RedLife` for a lifebar.
+- The slow motion of a KO (`docs/slow-motion.md`): `Timings.Slow`, and `RoundRunner.Frames` / `TeamRunner.Frames`, how many frames the tick just played lasts. The round's clock counts those frames, as Ikemen GO's does. A host that slowed the match down itself stops doing so.
+
+### Changed
+
+- The numbers of a HitDef and of a Projectile, hitsound, guardsound and the value of priority among them, are evaluated where the controller runs, in a `.cns` and a `.zss`, in the order of Ikemen GO's compiler.
+- An animation element of no time, or a held one before the last, lasts no time.
+- ChangeAnim, or a state's `anim`, that names an animation the character lacks keeps the one that plays; ChangeAnim still moves its element. A fighter just hit keeps the opponent's animation until a valid one of its state replaces it.
+- An explod of `removetime = -2` is gone the tick after its animation's last one.
+- `helper(0)` and a negative id match any helper; a helper read through `helper(id)` has its parent and root.
+
+### Fixed
+
+- A HitDef followed by a ChangeState into a state with `hitdefpersist` is kept.
+- An attack multiplier of 0 deals nothing.
+- A state's `anim` is the fighter's own after a ChangeAnim2.
+- The second bounce of a fall halves the time spent lying down, and a short one makes the fighter invulnerable.
+- ModifyShadow and ModifyReflection are reset each tick, in a hit pause too.
+
+### Known
+
+- The Target controllers read neither `id`, `index`, `excludeid` nor `keepone`: a throw that runs `TargetDrop excludeID = N` lets its own victim go, which can stay held until the time runs out (Fire Ken's state 1530; 41 controllers in 8 of the 473 folders looked at).
+
 ## [2.106.0] - 2026-12-24
 
 ### Added
