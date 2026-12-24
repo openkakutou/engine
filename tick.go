@@ -3591,7 +3591,9 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 // with the getter's own player number, selfState for a guard, char.go:13143-
 // 13197, 6880); p2stateno, which sends it to a custom state, does not.
 func leaveCustomState(ctx *evaluator.Context) {
-	ctx.InOpponentStates, ctx.AnimFromOpponent = false, false
+	// The animation stays the opponent's until the new state's anim changes it, or the
+	// fighter's own is not there: only a valid ChangeAnim moves animPN (char.go:5013-5031).
+	ctx.InOpponentStates = false
 }
 
 // catchingOverride is the first HitOverride slot catching a hit of params on

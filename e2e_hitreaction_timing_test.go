@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/openkakutou/character/air"
 	"testing"
 
 	"github.com/openkakutou/character/cns"
@@ -610,11 +611,17 @@ func TestHit_FighterInACustomStateGoesBackToItsOwnStatesWhenHit(t *testing.T) {
 				setHitDefParam(a, "guardflag", "MA")
 				a[8000] = cns.StateDef{Number: 8000, Type: cns.StateTypeStanding}
 				a[c.state] = cns.StateDef{Number: c.state, Type: cns.StateTypeStanding, Controllers: []cns.Controller{ctrlWith("VarSet", "1", map[string]string{"var(2)": "99"})}}
-				d[c.state] = withCounter(cns.StateDef{Number: c.state, Type: cns.StateTypeStanding}, "1")
+				// Its anim is the fighter's own: the header is what moves the animation back (char.go:5490).
+				d[c.state] = withCounter(cns.StateDef{Number: c.state, Type: cns.StateTypeStanding, Anim: c.state}, "1")
 			})
 			defender := &s.runtimes[match.SideP2].Context
 			defender.StateNo, defender.Ctrl = 8000, false
 			defender.InOpponentStates, defender.StateOwner, defender.AnimFromOpponent = true, int(match.SideP1), true
+			own := map[int]air.Animation{c.state: {Frames: []air.Frame{{Time: -1}}}}
+			for n, anim := range defender.Anims {
+				own[n] = anim
+			}
+			defender.Anims = own
 			s.state.Fighters[match.SideP2].StateNo = 8000
 			if c.guard {
 				// Holding back in the owner's guard state 151, empty, it guards
@@ -1266,5 +1273,26 @@ func TestEnterNoneOverrideState_TwoCaughtHitsEnterItOnce(t *testing.T) {
 	enterNoneOverrideState(&runtimes, 1, prog, override)
 	if ctx.StateNo != 777 || ctx.PrevStateNo != 150 {
 		t.Errorf("state %d previous %d, want 777 and 150", ctx.StateNo, ctx.PrevStateNo)
+	}
+}
+
+// A thrown fighter keeps playing the thrower's animation into its get-hit state when that
+// state's anim is not one it has: animPN changes only with a valid animation (char.go:5013-5031;
+// scan of round 14, p14).
+func TestHit_AGetHitStateWithoutItsAnimLeavesTheOpponentsAnimation(t *testing.T) {
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		a[8000] = cns.StateDef{Number: 8000, Type: cns.StateTypeStanding}
+		d[5000] = cns.StateDef{Number: 5000, Type: cns.StateTypeStanding, Anim: 5000}
+	})
+	defender := &s.runtimes[match.SideP2].Context
+	defender.StateNo, defender.Ctrl = 8000, false
+	defender.InOpponentStates, defender.StateOwner, defender.AnimFromOpponent = true, int(match.SideP1), true
+	defender.Anims = map[int]air.Animation{0: {Frames: []air.Frame{{Time: -1}}}}
+	s.state.Fighters[match.SideP2].StateNo = 8000
+	s.step()
+	s.step()
+	d := s.ctx(match.SideP2)
+	if d.StateNo != 5000 || !d.AnimFromOpponent {
+		t.Errorf("state %d, animation from the opponent %v, want 5000 and true (anim 5000 is not in the defender's air)", d.StateNo, d.AnimFromOpponent)
 	}
 }

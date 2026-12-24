@@ -530,7 +530,7 @@ func applyChangeState(c *ResolvedController, ctx *evaluator.Context, exists func
 	// SelfState goes back to the fighter's own states and animations from a
 	// custom state (bytecode.go selfState).
 	if strings.EqualFold(c.typ, "SelfState") {
-		ctx.InOpponentStates, ctx.AnimFromOpponent = false, false
+		ctx.InOpponentStates = false
 	}
 	value := c.param(changeStateValue)
 	if !value.present {
