@@ -206,6 +206,9 @@ type Context struct {
 	// IsHelper is set on a helper, HelperID its helper id.
 	IsHelper bool
 	HelperID int
+	// HelperSerial tells a helper from the others of its player for life, whatever its
+	// id: the Serial of a TargetRef. 0 for a player.
+	HelperSerial int
 	// KeyCtrl is a helper's keyctrl (see HelperSpawn).
 	KeyCtrl [3]bool
 	// ClsnOfMaker is set on a helper whose Clsn boxes are scaled by the
@@ -578,13 +581,13 @@ type Context struct {
 	// of the next tick (char.go:6943-6944, applied at 12529 before the current
 	// state runs).
 	StateEntryPending bool
-	// HasTarget reports that the fighter hit an enemy and that enemy has not
-	// left its hit states since, as the engine dropped it before anyone acted
-	// or once everyone had: the fighter's target (NumTarget, "target,"),
-	// the opponent in a one-on-one match, in a team match the enemy of slot
-	// TargetSlot, set by the engine each tick.
-	HasTarget  bool
-	TargetSlot int
+	// Targets are the chars the fighter has hit that have not left their hit states since
+	// (NumTarget, "target,", the Target* controllers), in Ikemen GO's order; the engine
+	// drops them before anyone acts or once everyone has. TargetedBy are the chars whose
+	// target it is, the last to hit it last, with the juggle points each has left on it
+	// (ghv.targetedBy, char.go:1119, 1300-1322). Both lists are replaced, never written to.
+	Targets    []TargetRef
+	TargetedBy []TargetedBy
 	// P2Slot is the slot of the enemy P2 reads, set by the engine each tick.
 	P2Slot int
 	// Locals is the frame of local variables ($name) the expression runs
@@ -716,6 +719,16 @@ type TargetBind struct {
 // IsBy reports a bind held by the player of slot (serial 0) or its helper of serial.
 func (b TargetBind) IsBy(slot, serial int) bool {
 	return b.Held && b.Slot == slot && b.Serial == serial
+}
+
+// TargetRef names a char that is a target: the player of Slot (Serial 0) or its helper
+// of Serial.
+type TargetRef struct{ Slot, Serial int }
+
+// TargetedBy is a char whose target the fighter is, with the juggle points it has left.
+type TargetedBy struct {
+	TargetRef
+	Juggle int
 }
 
 // SoundEvent is one PlaySnd controller execution recorded onto a fighter's

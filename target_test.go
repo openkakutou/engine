@@ -15,7 +15,7 @@ import (
 // boundPair is an attacker at x 0 facing right with the defender, hit, as
 // its target at x 50 facing left.
 func boundPair() (attacker, defender evaluator.Context) {
-	attacker.HasTarget, attacker.Facing = true, match.FacingRight
+	attacker.Targets, attacker.Facing = []evaluator.TargetRef{{Slot: 1}}, match.FacingRight
 	defender.MoveType, defender.Facing = 'H', match.FacingLeft
 	defender.Position = match.Position{X: 50, Y: 0}
 	return attacker, defender
@@ -27,21 +27,21 @@ func runOps(t *testing.T, attacker, defender *evaluator.Context, ctrls ...cns.Co
 	t.Helper()
 	var state match.TeamState
 	var runtimes [match.MaxPlayers]FighterRuntime
-	attacker.TargetSlot, attacker.P2Slot = 1, 1
-	runtimes[0] = FighterRuntime{Context: *attacker, targetSlot: 1}
+	attacker.P2Slot = 1
+	runtimes[0] = FighterRuntime{Context: *attacker}
 	runtimes[1].Context = *defender
 	state.Fighters[1] = defender.FighterState
 	hooks := &turnHooks{}
 	ctx := &runtimes[0].Context
 	hooks.forTurn(&runtimes[0], 0, FighterProgram{}, 0, 0, ctx)
-	hooks.lendTarget(&runtimes[0], &state, &runtimes)
+	hooks.lendTargets(&runtimes[0], &state, &runtimes)
 	for _, c := range ctrls {
 		if _, err := statemachine.ApplyController(c, ctx, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
 	hooks.endTurn(ctx)
-	hooks.takeTargetBack(1, &state, &runtimes)
+	hooks.takeTargetsBack(&state, &runtimes)
 	updateBinding(&state, &runtimes, &runtimes[0], 0, 0)
 	*attacker, *defender = runtimes[0].Context, runtimes[1].Context
 }
@@ -81,7 +81,7 @@ func TestBindToTarget_FromTheHeadAndOnlyX(t *testing.T) {
 
 func TestBindToTarget_NoTargetDoesNothing(t *testing.T) {
 	a, d := boundPair()
-	a.HasTarget = false
+	a.Targets = nil
 	runOps(t, &a, &d, cns.Controller{Type: "BindToTarget", Parameters: map[string]string{"pos": "20, 0"}})
 	if a.Position.X != 0 || d.GetHit.Bind.Time != 0 {
 		t.Errorf("without a target: fighter %v, bind %d", a.Position, d.GetHit.Bind.Time)
@@ -290,7 +290,7 @@ func TestTick_ABoundTargetIsPlacedFromTheBinderClampedToTheScreen(t *testing.T) 
 	}
 	rts[1] = rt2
 	rts[0].Context.Position.X, state.Fighters[0].Position.X = 99, 99
-	rts[0].Context.HasTarget, rts[0].targetSlot, rts[1].Context.MoveType = true, 1, 'H'
+	rts[0].Context.Targets, rts[1].Context.MoveType = []evaluator.TargetRef{{Slot: 1}}, 'H'
 	res, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, Screen: [2]float64{-100, 100}})
 	if err != nil {
 		t.Fatal(err)
@@ -397,7 +397,7 @@ func TestTick_ATargetStateOnATargetInAHitPauseEntersTheHeaderLater(t *testing.T)
 	}
 	prog := FighterProgram{States: states, Animations: []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}, {Number: 600, Frames: []air.Frame{{Time: -1}}}}}
 	state, progs, rts := projMatch(t, prog, 20)
-	rts[0].Context.HasTarget, rts[0].targetSlot, rts[1].Context.MoveType = true, 1, 'H'
+	rts[0].Context.Targets, rts[1].Context.MoveType = []evaluator.TargetRef{{Slot: 1}}, 'H'
 	rts[1].HitPause = 5
 	_, all := runProj(t, state, progs, rts, 1)
 	d := all[0].Fighters[match.SideP2].Context
@@ -461,10 +461,10 @@ func TestTick_TargetDropKeepsTheTargetOfTheExcludedHitIDAndDrawsOnce(t *testing.
 		prog := FighterProgram{States: map[int]cns.StateDef{0: {Number: 0, Type: cns.StateTypeStanding, Ctrl: true, Controllers: []cns.Controller{ctrlWith("TargetDrop", "Time = 0", c.params)}}}}
 		state, progs, rts := projMatch(t, prog, 20)
 		state.RandSeed = 4242
-		rts[0].Context.HasTarget, rts[0].targetSlot, rts[1].Context.MoveType = true, 1, 'H'
+		rts[0].Context.Targets, rts[1].Context.MoveType = []evaluator.TargetRef{{Slot: 1}}, 'H'
 		rts[1].Context.GetHit.HitID = c.hitID
 		res, _ := runProj(t, state, progs, rts, 1)
-		if got := res.Fighters[match.SideP1].Context.HasTarget; got != c.keeps {
+		if got := len(res.Fighters[match.SideP1].Context.Targets) > 0; got != c.keeps {
 			t.Errorf("%s: HasTarget %v, want %v", c.name, got, c.keeps)
 		}
 		if drawn := res.State.RandSeed != 4242; drawn != c.wantDrawn {
@@ -492,7 +492,7 @@ func TestTick_TargetControllersChooseTheirTargetByIDAndIndex(t *testing.T) {
 			500: {Number: 500, Type: cns.StateTypeStanding},
 		}
 		state, progs, rts := projMatch(t, FighterProgram{States: states}, 20)
-		rts[0].Context.HasTarget, rts[0].targetSlot, rts[1].Context.MoveType = true, 1, 'H'
+		rts[0].Context.Targets, rts[1].Context.MoveType = []evaluator.TargetRef{{Slot: 1}}, 'H'
 		rts[1].Context.GetHit.HitID = 7
 		res, _ := runProj(t, state, progs, rts, 1)
 		if got := res.Fighters[match.SideP2].Context.StateNo == 500; got != c.want {

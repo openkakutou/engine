@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/openkakutou/engine/v2/input"
 	"testing"
 
 	"github.com/openkakutou/character/air"
@@ -37,7 +38,8 @@ func targetPair(t *testing.T, controllers, victim []cns.Controller) (*match.Matc
 	}
 	rts[1] = rt
 	rts[1].Context.MoveType = 'H'
-	rts[0].Context.HasTarget, rts[0].targetSlot = true, 1
+	rts[0].Context.Targets = []evaluator.TargetRef{{Slot: 1}}
+	rts[1].Context.TargetedBy = []evaluator.TargetedBy{{Juggle: 15}}
 	return state, progs, rts
 }
 
@@ -62,7 +64,7 @@ func TestTick_ATargetThatLeavesItsHitStateStaysOneUntilEveryoneHasActed(t *testi
 func TestTick_AFighterInState5150IsNoTarget(t *testing.T) {
 	state, progs, rts := targetPair(t, nil, []cns.Controller{ctrlWith("ChangeState", "1", map[string]string{"value": "5150"})})
 	res, _ := runProj(t, state, progs, rts, 1)
-	if res.Fighters[match.SideP1].Context.HasTarget {
+	if len(res.Fighters[match.SideP1].Context.Targets) > 0 {
 		t.Error("the fighter in 5150 is still a target")
 	}
 }
@@ -221,7 +223,7 @@ func TestTick_ATargetDroppedInTheHitPauseOfAFighterJustHitGoesTo5050(t *testing.
 		if got := res.Fighters[match.SideP2].Context.StateNo; got != c.want {
 			t.Errorf("hit pause %d, flagged %v: P2 in state %d, want %d", c.hitPause, c.hit, got, c.want)
 		}
-		if res.Fighters[match.SideP1].Context.HasTarget {
+		if len(res.Fighters[match.SideP1].Context.Targets) > 0 {
 			t.Errorf("hit pause %d, flagged %v: P1 still has its target", c.hitPause, c.hit)
 		}
 	}
@@ -296,5 +298,30 @@ func TestTick_AFighterBoundToADestroyedHelperGoesTo5050(t *testing.T) {
 	p2 := res.Fighters[match.SideP2].Context
 	if len(res.Helpers[match.SideP1]) != 0 || p2.PrevStateNo != 5000 || p2.StateNo != 5050 {
 		t.Errorf("%d helpers, P2 in state %d from %d, want none, 5050 from 5000", len(res.Helpers[match.SideP1]), p2.StateNo, p2.PrevStateNo)
+	}
+}
+
+// A fighter keeps every char it hit as a target (addTarget, char.go:10152), in the order it hit them: a Target*
+// controller acts on all of them, or on the one of its index (getTarget, 8561-8586), and NumTarget counts them.
+func TestTickTeams_AFighterHoldsEveryFighterItHit(t *testing.T) {
+	attacker := timedHitProgram("Time = 0", map[string]string{"pausetime": "0, 0"},
+		ctrlWith("TargetLifeAdd", "Time = 1", map[string]string{"value": "-100", "absolute": "1"}),
+		ctrlWith("TargetLifeAdd", "Time = 1", map[string]string{"value": "-50", "absolute": "1", "index": "1"}),
+		ctrlWith("VarSet", "Time = 1", map[string]string{"var(1)": "NumTarget"}),
+		ctrlWith("TargetDrop", "Time = 1", map[string]string{"excludeid": "0"}),
+		ctrlWith("VarSet", "Time = 1", map[string]string{"var(2)": "NumTarget + 10"}))
+	m := friendlyFireMatch(t, attacker)
+	for tick := 1; tick <= 2; tick++ {
+		if _, err := TickTeams(m, &[match.MaxPlayers]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	vars := m.Runtimes[0].Context.Vars
+	if vars[1] != 2 || vars[2] != 11 {
+		t.Errorf("NumTarget %d, + 10 after a TargetDrop that keeps one %d, want 2 and 11", vars[1], vars[2])
+	}
+	a, b := m.Runtimes[1].Context.Health, m.Runtimes[3].Context.Health
+	if a-b != 50 {
+		t.Errorf("the two fighters hit have %d and %d of life, want 50 less for the second one", a, b)
 	}
 }

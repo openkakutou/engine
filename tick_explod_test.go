@@ -159,7 +159,7 @@ func TestTick_P2sPostypeP2ExplodIsPlacedWhereP1StoodWhenItsControllerRan(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	p2.Context.HasTarget = true
+	p2.Context.Targets = []evaluator.TargetRef{{Slot: 0}}
 	rts[match.SideP2] = p2
 	rts[match.SideP1].Context.MoveType = 'H'
 	final, _ := runProj(t, state, progs, rts, 1)

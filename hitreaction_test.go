@@ -503,8 +503,11 @@ func ticksAllocs(s *hitScenario) float64 {
 	})
 }
 
+// A target hit again adds nothing to the lists of who holds whom.
 func TestApplyHitReaction_AllocatesNothingOnALandedHit(t *testing.T) {
 	s := newHitScenario(t, nil)
+	s.runtimes[match.SideP1].Context.Targets = []evaluator.TargetRef{{Slot: 1}}
+	s.runtimes[match.SideP2].Context.TargetedBy = []evaluator.TargetedBy{{Juggle: 15}}
 	params := combat.ParseHitDef(s.programs[match.SideP1].States[200].Controllers[len(s.programs[match.SideP1].States[200].Controllers)-1].Parameters)
 	hit := combatHit(match.SideP2)
 	var progs [match.MaxPlayers]FighterProgram

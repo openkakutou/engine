@@ -372,7 +372,7 @@ func TestTick_ZssHitDef_LandsExactlyAsTheSameCnsHitDef(t *testing.T) {
 		for _, side := range []match.Side{match.SideP1, match.SideP2} {
 			c, z := cnsRun.ctx(side), zssRun.ctx(side)
 			if c.Health != z.Health || c.StateNo != z.StateNo || c.GetHit != z.GetHit || c.Vars != z.Vars ||
-				c.MoveContactTime != z.MoveContactTime || c.HitDefAttr != z.HitDefAttr || c.HasTarget != z.HasTarget ||
+				c.MoveContactTime != z.MoveContactTime || c.HitDefAttr != z.HitDefAttr || len(c.Targets) != len(z.Targets) ||
 				cnsRun.runtimes[side].HitPause != zssRun.runtimes[side].HitPause {
 				t.Fatalf("tick %d side %v: .zss run differs from .cns run:\n cns %+v hitpause %d\n zss %+v hitpause %d",
 					tick, side, c, cnsRun.runtimes[side].HitPause, z, zssRun.runtimes[side].HitPause)

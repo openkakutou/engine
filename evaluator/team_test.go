@@ -362,18 +362,18 @@ func TestEval_TeamTriggersAndRedirections_AllocateNothing(t *testing.T) {
 
 // char.go:6211-6224 numTarget and 10387-10404 getTarget: the targets are the
 // enemies the fighter hit, not the P2; the fighter's target here is the enemy
-// of its TargetSlot, which is not its P2 when it hit the farther one.
+// of its Targets, which is not its P2 when it hit the farther one.
 func TestEval_TargetTriggers_FollowTheTargetSlotNotTheP2(t *testing.T) {
 	ctx := squad(0, [4]float64{0, 100, -50, 300})
 	ctx.P2 = ctx.Players[1]
-	ctx.HasTarget, ctx.TargetSlot = true, 3
+	ctx.Targets = []TargetRef{{Slot: 3}}
 	ctx.Players[3].MoveType = 'H'
 	ctx.Players[3].GetHit = GetHit{Active: true, HitID: 4, HitTime: 6}
 	checkTriggers(t, ctx, map[string]float64{
 		"numtarget": 1, "numtarget(-1)": 1, "numtarget(4)": 1, "numtarget(5)": 0,
 		"target,playerno": 4, "target,getHitVar(hittime)": 6, "p2,playerno": 2,
 	})
-	ctx.HasTarget = false
+	ctx.Targets = nil
 	checkTriggers(t, ctx, map[string]float64{"numtarget": 0, "target,playerno": 0})
 	ctx.Players[1].MoveType = 'H' // the P2 is hit, but it is not the target
 	checkTriggers(t, ctx, map[string]float64{"numtarget": 0})

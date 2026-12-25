@@ -251,7 +251,7 @@ func TestEval_NumTarget_CountsTheOpponentWhileItIsHitByTheFighter(t *testing.T) 
 	if got := evalFloat(t, "NumTarget", ctx); got != 0 {
 		t.Errorf("NumTarget before any hit = %v, want 0", got)
 	}
-	ctx.HasTarget = true
+	ctx.Targets = []TargetRef{{Slot: 1}}
 	ctx.P2.MoveType = 'H'
 	ctx.P2.GetHit = GetHit{Active: true, HitID: 4}
 	for expr, want := range map[string]float64{"NumTarget": 1, "NumTarget(-1)": 1, "NumTarget(4)": 1, "NumTarget(5)": 0, "target,getHitVar(hittime)": 0, "p2,getHitVar(hitshaketime)": 0} {
@@ -267,13 +267,13 @@ func TestEval_NumTarget_CountsTheOpponentWhileItIsHitByTheFighter(t *testing.T) 
 
 func TestEval_TargetRedirection_ReadsTheHitOpponent(t *testing.T) {
 	ctx := duel(t, 0, match.FacingRight, 10, match.FacingLeft)
-	ctx.HasTarget = true
+	ctx.Targets = []TargetRef{{Slot: 1}}
 	ctx.P2.MoveType = 'H'
 	ctx.P2.GetHit = GetHit{Active: true, HitTime: 6}
 	if got := evalFloat(t, "target,getHitVar(hittime)", ctx); got != 6 {
 		t.Errorf("target,getHitVar(hittime) = %v, want 6", got)
 	}
-	ctx.HasTarget = false
+	ctx.Targets = nil
 	if got := evalFloat(t, "target,getHitVar(hittime)", ctx); got != 0 {
 		t.Errorf("target,getHitVar(hittime) without a target = %v, want 0 (undefined)", got)
 	}

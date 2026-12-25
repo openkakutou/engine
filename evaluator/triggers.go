@@ -291,19 +291,28 @@ func opponentInt(ctx *Context, v float64) Value {
 	return intValue(v)
 }
 
-// numTarget is Char.numTarget (char.go:6211): 1 while the opponent is the
-// fighter's target (and carries HitDef id when id is not negative), else 0.
+// numTarget is Char.numTarget (char.go:6211-6224): how many targets the fighter has, or
+// whose last hit carried HitDef id when id is not negative.
 func numTarget(ctx *Context, id int) Value {
-	if _, ok := ctx.target(id); ok {
-		return intValue(1)
+	if id < 0 {
+		return intValue(float64(len(ctx.Targets)))
 	}
-	// The enemy an expression is redirected to, in a one-on-one match: its target is the
-	// reader's player, which has no snapshot of its own here.
+	// The enemy an expression is redirected to, in a one-on-one match, has the reader's
+	// player for a target, which has no snapshot of its own here.
 	alone := len(ctx.Players) == 0 && !ctx.P2.Valid
-	if ctx.HasTarget && alone && (id < 0 || ctx.ReaderHitID == id) {
-		return intValue(1)
+	count := 0
+	for _, ref := range ctx.Targets {
+		if alone && ref.Serial == 0 {
+			if ctx.ReaderHitID == id {
+				count++
+			}
+			continue
+		}
+		if target, ok := ctx.charOf(ref); ok && target.GetHit.HitID == id {
+			count++
+		}
 	}
-	return intValue(0)
+	return intValue(float64(count))
 }
 
 // drawRandom advances ctx.RandSeed one step of Ikemen GO's generator

@@ -62,17 +62,17 @@ func TestEvaluate_RedirectedToAHelper_FollowsTheHelpersThereAre(t *testing.T) {
 
 func TestEvaluate_RedirectedToTheTarget_FollowsTheEnemyThatIsHit(t *testing.T) {
 	ctx := redirectCtx()
-	ctx.HasTarget = true
+	ctx.Targets = []TargetRef{{Slot: 1}}
 	ctx.P2.MoveType = 'H'
 	ctx.P2.Vars[2] = 11
 	if got := evalInt(t, "Target,Var(2)", ctx); got != 11 {
 		t.Fatalf("hit target = %d, want 11", got)
 	}
-	ctx.HasTarget = false
+	ctx.Targets = nil
 	if got := evalInt(t, "Target,Var(2)", ctx); got != 0 {
 		t.Errorf("without a target = %d, want 0", got)
 	}
-	ctx.HasTarget = true
+	ctx.Targets = []TargetRef{{Slot: 1}}
 	ctx.P2 = Opponent{Valid: true, MoveType: 'H'}
 	ctx.P2.Vars[2] = 6
 	if got := evalInt(t, "Target,Var(2)", ctx); got != 6 {

@@ -264,7 +264,7 @@ func TestTick_AProjectilesHitMakesTheDefenderATargetOfItsOwner(t *testing.T) {
 	hit := false
 	for _, r := range all {
 		if r.Fighters[match.SideP2].Context.GetHit.Active {
-			hit = r.Fighters[match.SideP1].Context.HasTarget
+			hit = len(r.Fighters[match.SideP1].Context.Targets) > 0
 			break
 		}
 	}

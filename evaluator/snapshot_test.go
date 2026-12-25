@@ -87,7 +87,7 @@ func TestSnapshot_CarriesWhatTheTriggersOfAnotherFighterRead(t *testing.T) {
 // char.go:6211-6224, read on another fighter: Dizzy's helper counts its player's targets. In a one-on-one match the
 // enemy's target is the reader's own player.
 func TestEvaluate_NumTargetOfAnotherFighter(t *testing.T) {
-	ctx := Context{P2: Opponent{Valid: true, HasTarget: true}, Root: Opponent{Valid: true, HasTarget: true}, IsHelper: true}
+	ctx := Context{P2: Opponent{Valid: true, Targets: []TargetRef{{Slot: 1}}}, Root: Opponent{Valid: true, Targets: []TargetRef{{Slot: 1}}}, IsHelper: true}
 	ctx.P2.GetHit.HitID, ctx.Root.GetHit.HitID = 5, 7
 	for expr, want := range map[string]float64{"root,NumTarget": 1, "root,NumTarget(5)": 1, "root,NumTarget(6)": 0,
 		"enemy,NumTarget": 1, "enemy,NumTarget(7)": 1, "enemy,NumTarget(5)": 0, "NumTarget": 0} {

@@ -298,7 +298,7 @@ func evalBool(t *testing.T, expr string, ctx evaluator.Context) bool {
 func TestTick_LandedHit_MakesTheDefenderTheAttackersTargetWhileItIsInAHitState(t *testing.T) {
 	s := newHitScenario(t, nil)
 	s.step()
-	if !s.ctx(match.SideP1).HasTarget {
+	if len(s.ctx(match.SideP1).Targets) == 0 {
 		t.Fatal("the attacker has no target after landing a hit")
 	}
 	s.step() // P1 is frozen; P2 is in 5000 (movetype H)
@@ -309,7 +309,7 @@ func TestTick_LandedHit_MakesTheDefenderTheAttackersTargetWhileItIsInAHitState(t
 		s.step()
 	}
 	s.step()
-	if s.ctx(match.SideP1).HasTarget {
+	if len(s.ctx(match.SideP1).Targets) > 0 {
 		t.Errorf("the attacker still has a target after the defender left its hit states (char.go:10387-10404)")
 	}
 }

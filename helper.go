@@ -167,14 +167,13 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		}
 		h.jammed = false
 	}
-	h.Context.TargetSlot = h.targetSlot
 	h.Context.P2Slot = p2
 	prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
 	// Its power is its player's, which a PowerAdd of its own changes.
 	h.Context.Power = rt.Context.Power
 	rt.hooks.forTurn(rt, slot, prog, h.Serial, state.HelpersMade, &h.Context)
-	target := h.targetSlot
-	rt.hooks.lendTarget(&h.FighterRuntime, state, runtimes)
+	rt.hooks.runnerHit = h.gotHitTick
+	rt.hooks.lendTargets(&h.FighterRuntime, state, runtimes)
 	res, err := tickFighter(fighterPrograms{prog, prog}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, cfg.Bounds, screen, cfg.Camera, round, *seed)
 	if err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
@@ -182,7 +181,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	*seed = res.Runtime.Context.RandSeed
 	h.FighterRuntime, h.Frame = res.Runtime, res.Frame
 	rt.hooks.endTurn(&h.Context)
-	rt.hooks.takeTargetBack(target, state, runtimes)
+	rt.hooks.takeTargetsBack(state, runtimes)
 	givePowerToRoot(state, rt, slot, h.Context.Power)
 	settleInterPos(&h.Context, res)
 	if err := applyRootVarOps(rt, h); err != nil {
@@ -229,8 +228,8 @@ func dropDestroyedHelpers(rt *FighterRuntime) {
 
 // turnHooks is what the callbacks of a fighter's turn need: to make its helpers
 // at their Helper controllers, the fighter, its program, whose helper makes them
-// (0 for the player), and the batch of what it made; to act on its target at its
-// Target* controllers, the target. One lives with each player and is set again
+// (0 for the player), and the batch of what it made; to act on its targets at its
+// Target* controllers, the targets. One lives with each player and is set again
 // for each turn, so a turn that does neither allocates nothing.
 type turnHooks struct {
 	slot int
@@ -241,7 +240,11 @@ type turnHooks struct {
 	serial  int
 	started bool
 	b       helperBatch
-	target  lentTarget
+	// targets are the fighter's targets while its turn lasts, chosen a scratch list of them.
+	targets []lentTarget
+	chosen  []*lentTarget
+	// runnerHit is that the fighter of the turn is flagged as hit (CSF_gethit).
+	runnerHit bool
 }
 
 // helperBatch holds what a player's turn (and its helpers') made in the tick,
@@ -365,6 +368,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 			ctx.Consts = ctx.Consts.WithSize(s.Size)
 		}
 		ctx.IsHelper, ctx.HelperID, ctx.KeyCtrl = true, s.ID, s.KeyCtrl
+		ctx.HelperSerial = b.nextHelper + 1
 		ctx.LifeMax = spawner.LifeMax
 		ctx.AILevel = rt.Context.AILevel
 		ctx.IkemenChar, ctx.MugenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion

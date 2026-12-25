@@ -79,6 +79,8 @@ type Opponent struct {
 	// redirections read them).
 	IsHelper bool
 	HelperID int
+	// HelperSerial is its Context.HelperSerial.
+	HelperSerial int
 	// TickStart is where it was when the tick began, which the turn toward the
 	// opponent reads (Ikemen GO turns every fighter before any acts); HasTickStart
 	// tells it was given, else the turn reads Position.
@@ -107,26 +109,28 @@ type Opponent struct {
 	LifeMax int
 	// What follows is the Context fields of the same name, which its triggers read
 	// (HitCount, NumExplod, SysFvar, IsAsserted, Map, NumTarget...).
-	AILevel, CustomDefence, FallDefenceMul, SuperDefenceMul                                                                                                                       float64
-	Asserted                                                                                                                                                                      AssertFlags
-	ClsnConsts                                                                                                                                                                    *Constants
-	ClsnOfMaker, ContactGuarded, CounterHit, DefenceMulOnHit, FirstAttack, HitOverridden, NoRedLife, HasTarget                                                                    bool
-	ComboCount, GuardCount, HitCount, HomeSide, MoveReversedTime, PauseTime, SuperTime, PauseTrigger, ReceivedDamage, ReceivedHits, RedLife, StateOwner, UniqHitCount, TargetSlot int
-	ExplodIDs                                                                                                                                                                     []int
-	ExplodOwnPal                                                                                                                                                                  []bool
-	ExplodSteps                                                                                                                                                                   []ExplodStep
-	ExtraVars                                                                                                                                                                     map[extraVarKey]float64
-	GameMode, Trans                                                                                                                                                               string
-	Maps                                                                                                                                                                          map[string]Value
-	ModifiedExplods                                                                                                                                                               []ExplodModification
-	NewExplods                                                                                                                                                                    []ExplodSpawn
-	PalRemapOps                                                                                                                                                                   []PalRemapOp
-	ProjContacts                                                                                                                                                                  []ProjContact
-	RemovedExplods                                                                                                                                                                []ExplodRemoval
-	Reversal                                                                                                                                                                      map[string]string
-	RoundEnd                                                                                                                                                                      RoundEnd
-	SysFVars                                                                                                                                                                      [maxSysFVars]float32
-	TransAlpha                                                                                                                                                                    [2]int
+	AILevel, CustomDefence, FallDefenceMul, SuperDefenceMul                                                                                                           float64
+	Asserted                                                                                                                                                          AssertFlags
+	ClsnConsts                                                                                                                                                        *Constants
+	ClsnOfMaker, ContactGuarded, CounterHit, DefenceMulOnHit, FirstAttack, HitOverridden, NoRedLife                                                                   bool
+	ComboCount, GuardCount, HitCount, HomeSide, MoveReversedTime, PauseTime, SuperTime, PauseTrigger, ReceivedDamage, ReceivedHits, RedLife, StateOwner, UniqHitCount int
+	ExplodIDs                                                                                                                                                         []int
+	ExplodOwnPal                                                                                                                                                      []bool
+	ExplodSteps                                                                                                                                                       []ExplodStep
+	ExtraVars                                                                                                                                                         map[extraVarKey]float64
+	GameMode, Trans                                                                                                                                                   string
+	Maps                                                                                                                                                              map[string]Value
+	ModifiedExplods                                                                                                                                                   []ExplodModification
+	NewExplods                                                                                                                                                        []ExplodSpawn
+	PalRemapOps                                                                                                                                                       []PalRemapOp
+	Targets                                                                                                                                                           []TargetRef
+	TargetedBy                                                                                                                                                        []TargetedBy
+	ProjContacts                                                                                                                                                      []ProjContact
+	RemovedExplods                                                                                                                                                    []ExplodRemoval
+	Reversal                                                                                                                                                          map[string]string
+	RoundEnd                                                                                                                                                          RoundEnd
+	SysFVars                                                                                                                                                          [maxSysFVars]float32
+	TransAlpha                                                                                                                                                        [2]int
 }
 
 // context is the opponent as the Context an expression redirected to it
@@ -170,7 +174,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.Name = o.Name
 	c.AuthorName = o.AuthorName
 	c.IsHelper = o.IsHelper
-	c.HelperID = o.HelperID
+	c.HelperID, c.HelperSerial = o.HelperID, o.HelperSerial
 	c.Helpers = o.Helpers
 	// A scratch Context is refilled: what an earlier redirection left stays no longer.
 	if o.ParentSnap != nil {
@@ -237,8 +241,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.Trans = o.Trans
 	c.TransAlpha = o.TransAlpha
 	c.UniqHitCount = o.UniqHitCount
-	c.HasTarget = o.HasTarget
-	c.TargetSlot = o.TargetSlot
+	c.Targets, c.TargetedBy = o.Targets, o.TargetedBy
 }
 
 // redirectKinds are the redirection keywords the parser knows, true for those
@@ -464,22 +467,38 @@ func redirectTarget(n redirectNode, ctx *Context) (target Opponent, found bool, 
 	return ctx.P2, found, nil
 }
 
-// target is the fighter's target while HasTarget, whatever it does in the tick
-// (the engine drops the one that left its hit states, char.go:10386-10438);
-// and, when id is not negative, when its last hit carried that HitDef id
-// (char.go:6211-6224). In a one-on-one match the target is the opponent.
+// target is the fighter's first target whose last hit carried HitDef id, any when id is
+// negative (targetTrigger, char.go:5359-5382), whatever it does in the tick: the engine
+// drops those that left their hit states (char.go:10386-10438).
 func (c *Context) target(id int) (Opponent, bool) {
-	if !c.HasTarget {
-		return Opponent{}, false
+	for _, ref := range c.Targets {
+		target, ok := c.charOf(ref)
+		if ok && (id < 0 || target.GetHit.HitID == id) {
+			return target, true
+		}
 	}
-	target := c.P2
-	if len(c.Players) > 0 {
-		target = c.Players[c.TargetSlot]
+	return Opponent{}, false
+}
+
+// charOf is the char a TargetRef names as the fighter reads it. In a one-on-one match the
+// other player is its P2.
+func (c *Context) charOf(ref TargetRef) (Opponent, bool) {
+	player, helpers := c.P2, c.P2.Helpers
+	switch {
+	case len(c.Players) > 0:
+		player, helpers = c.Players[ref.Slot], c.Players[ref.Slot].Helpers
+	case ref.Slot == int(c.Side):
+		player, helpers = c.Root, c.Helpers
 	}
-	if !target.Valid {
-		return Opponent{}, false
+	if ref.Serial == 0 {
+		return player, player.Valid
 	}
-	return target, id < 0 || target.GetHit.HitID == id
+	for _, h := range helpers {
+		if h.HelperSerial == ref.Serial && !h.Destroyed {
+			return h, true
+		}
+	}
+	return Opponent{}, false
 }
 
 // facingSign is the multiplier of a facing-relative X: 1 facing right, -1 left.
@@ -666,7 +685,7 @@ func (c *Context) Snapshot() Opponent {
 		ProjectileIDs: c.ProjectileIDs, ProjectileTotal: c.ProjectileTotal, Name: c.Name, AuthorName: c.AuthorName,
 		HitPauseTime: c.HitPauseTime, AnimElapsed: c.AnimElapsed, PalNo: c.PalNo, Anims: c.Anims, OpponentAnims: c.OpponentAnims,
 		AnimFromOpponent: c.AnimFromOpponent, Helpers: c.Helpers, ActiveCommands: c.ActiveCommands,
-		IsHelper: c.IsHelper, HelperID: c.HelperID, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
+		IsHelper: c.IsHelper, HelperID: c.HelperID, HelperSerial: c.HelperSerial, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
 		InGuardDist: c.InGuardDist, ReversalAttr: c.ReversalAttr, Vars: c.Vars, FVars: c.FVars, SysVars: c.SysVars,
 		Consts: c.Consts, Team: c.Team, LifeMax: c.LifeMax,
 		AILevel: c.AILevel, Asserted: c.Asserted, ClsnConsts: c.ClsnConsts, ClsnOfMaker: c.ClsnOfMaker, ComboCount: c.ComboCount,
@@ -678,6 +697,6 @@ func (c *Context) Snapshot() Opponent {
 		PauseTrigger: c.PauseTrigger, ProjContacts: c.ProjContacts, ReceivedDamage: c.ReceivedDamage, ReceivedHits: c.ReceivedHits,
 		RedLife: c.RedLife, RemovedExplods: c.RemovedExplods, Reversal: c.Reversal, RoundEnd: c.RoundEnd, StateOwner: c.StateOwner,
 		SuperDefenceMul: c.SuperDefenceMul, SysFVars: c.SysFVars, Trans: c.Trans, TransAlpha: c.TransAlpha, UniqHitCount: c.UniqHitCount,
-		HasTarget: c.HasTarget, TargetSlot: c.TargetSlot,
+		Targets: c.Targets, TargetedBy: c.TargetedBy,
 	}
 }

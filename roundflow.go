@@ -134,7 +134,7 @@ func SkipIntros(programs [2]FighterProgram, state *match.MatchState, runtimes *[
 // skipFighterIntro is what the skip does to one fighter.
 func skipFighterIntro(program FighterProgram, rt *FighterRuntime, fs *match.FighterState, start match.FighterState) error {
 	rt.Helpers, rt.Projectiles, rt.Explods = nil, nil, nil
-	rt.Context.HasTarget = false
+	rt.Context.Targets, rt.Context.TargetedBy = nil, nil
 	placeAtStart(&rt.Context, start)
 	rt.Context.Ctrl = false
 	// The number changes now and the state is entered at the start of the

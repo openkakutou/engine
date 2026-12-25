@@ -43,8 +43,8 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	att.Context.MoveReversedTime = 1
 	// The reversal is a hit of the reverser's: MoveContact and MoveHit read 1.
 	rev.MoveContactTime, rev.ContactGuarded = 1, false
-	rev.HasTarget = true
-	rt.targetSlot = attacker
+	addTarget(rev, evaluator.TargetRef{Slot: attacker})
+	noteTargetedBy(&att.Context, evaluator.TargetRef{Slot: reverser}, airJuggle(rev))
 	if att.Context.MoveType != 'H' {
 		att.reversed = true
 	}

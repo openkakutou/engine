@@ -240,7 +240,7 @@ func TestTick_AReversalDefKeepsItsTargetOutOfAHitStateWhileItStands(t *testing.T
 		if armed {
 			rts[0].Context.ReversalAttr, rts[0].Context.ReversedSlots = 1, 1<<1
 		}
-		rts[0].Context.HasTarget = true
+		rts[0].Context.Targets = []evaluator.TargetRef{{Slot: 1}}
 		_, all := runProj(t, state, progs, rts, 1)
 		ctx := all[0].Fighters[0].Context
 		v, err := evaluator.EvaluateMut("numtarget", &ctx)

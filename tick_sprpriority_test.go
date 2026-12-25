@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/openkakutou/engine/v2/evaluator"
 	"testing"
 
 	"github.com/openkakutou/character/cns"
@@ -80,7 +81,7 @@ func TestTick_AStatedefsSprPriorityIsSetByTargetStateAndOnAHelper(t *testing.T) 
 		900: headerState(900, "4", 4),
 	}}
 	state, progs, rts := projMatch(t, prog, 60)
-	rts[0].Context.HasTarget, rts[0].targetSlot, rts[1].Context.MoveType = true, 1, 'H'
+	rts[0].Context.Targets, rts[1].Context.MoveType = []evaluator.TargetRef{{Slot: 1}}, 'H'
 	res, _ := runProj(t, state, progs, rts, 3)
 	if ctx := res.Fighters[1].Context; ctx.StateNo != 820 || ctx.SprPriority != -3 {
 		t.Errorf("target in state %d with SprPriority %d, want 820 with -3", ctx.StateNo, ctx.SprPriority)

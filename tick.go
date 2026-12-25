@@ -447,9 +447,6 @@ type FighterRuntime struct {
 	// PauseMoveTime and SuperMoveTime are the ticks the fighter still moves
 	// during a Pause and a SuperPause it started.
 	PauseMoveTime, SuperMoveTime int
-	// targetSlot is the slot of the enemy the fighter hit last, its target
-	// while Context.HasTarget.
-	targetSlot int
 	// reversed is a fighter a ReversalDef has hit since it was last in a hit
 	// state (hittmp -1, char.go:14339-14341).
 	reversed bool
@@ -965,8 +962,8 @@ func tickSlots(
 			runtimes[i].hooks = &turnHooks{}
 		}
 		runtimes[i].hooks.forTurn(&runtimes[i], i, programs[i], 0, state.HelpersMade, &runtimes[i].Context)
-		target := runtimes[i].targetSlot
-		runtimes[i].hooks.lendTarget(&runtimes[i], &state, runtimes)
+		runtimes[i].hooks.runnerHit = runtimes[i].gotHitTick
+		runtimes[i].hooks.lendTargets(&runtimes[i], &state, runtimes)
 		out, err := tickOrFreeze(&state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, inputs[i], cfg.Tick, cfg.Bounds, screen, cfg.Camera, state.Round, state.RandSeed)
 		if err != nil {
 			return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
@@ -979,7 +976,7 @@ func tickSlots(
 		acted[i] = true
 		runtimes[i] = out.Runtime
 		runtimes[i].hooks.endTurn(&runtimes[i].Context)
-		runtimes[i].hooks.takeTargetBack(target, &state, runtimes)
+		runtimes[i].hooks.takeTargetsBack(&state, runtimes)
 		holdLifeOfTheAlive(&runtimes[i].Context, lifeBefore)
 		state.Fighters[i] = runtimes[i].Context.FighterState
 		settlePower(&state, runtimes, &given, live)
@@ -1631,7 +1628,6 @@ func setTeamPlace(state *match.TeamState, rt *FighterRuntime, slot int) {
 	rt.Context.PauseTime, rt.Context.SuperTime = state.PauseTime, state.SuperTime
 	rt.Context.PauseTrigger = pauseTrigger(state, rt)
 	rt.Context.LifeMax = state.LifeMax[slot]
-	rt.Context.TargetSlot = rt.targetSlot
 	rt.Context.Standby = state.IsStandby(slot)
 	rt.Context.Team.MemberNo = state.MemberNo[slot]
 	rt.Context.Team.Leader = state.Leader[match.SideOfSlot(slot)]
@@ -3266,6 +3262,14 @@ type striker struct {
 	serial int
 }
 
+// ref names the char that hit.
+func (s striker) ref() evaluator.TargetRef {
+	return evaluator.TargetRef{Slot: s.slot, Serial: s.serial}
+}
+
+// airJuggle is the juggle points a char has to spend on a target (data.airjuggle).
+func airJuggle(ctx *evaluator.Context) int { return ctx.Consts.Lookup("data.airjuggle").Int() }
+
 // originLs is the ratio the defaults of a HitDef's lengths are divided by:
 // the owner's localscl, or 1 for a character that asks for MUGEN's
 // legacy.fallyvelyaccel (char.go:732-740).
@@ -3409,8 +3413,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	attackerCtx := &by.rt.Context
 	if by.projectile == nil {
 		// The contact counter starts at 1 on the tick of the hit (Ikemen GO
-		// char.go:14270-14271, 13125-13126), and the defender becomes a
-		// target.
+		// char.go:14270-14271, 13125-13126).
 		// A guarded hit of type none (result -2) gives no contact and no guard count
 		// (char.go:14261, 14353).
 		guardedNone := guarded && hit.TypeNone
@@ -3418,8 +3421,6 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 			attackerCtx.MoveContactTime = 1
 			attackerCtx.ContactGuarded = guarded
 		}
-		attackerCtx.HasTarget = true
-		by.rt.targetSlot = defenderSlot
 		// A hit adds its numhits to the attacker's hit count, a guard to its guard
 		// count, a hit also 1 to the unique count (char.go:13125-13130, 14353).
 		if guardedNone {
@@ -3440,11 +3441,11 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	// The HitOverride a hit meets, caught (a slot, or one an earlier hit of the
 	// tick met) or not, guarded or not.
 	override, caught := catchOverride(ctx, params, attackerCtx, by.projectile != nil)
-	// The one hit becomes a target of the owner, a projectile's hit as well
-	// (c.addTarget(getter.id), char.go:12159), unless a HitOverride caught it.
-	if by.projectile != nil && !caught {
-		attackerCtx.HasTarget = true
-		by.rt.targetSlot = defenderSlot
+	// The one hit becomes a target of the char or of the projectile's owner, unless a
+	// HitOverride caught it (char.go:12133-12161).
+	if !caught {
+		addTarget(attackerCtx, evaluator.TargetRef{Slot: defenderSlot})
+		noteTargetedBy(ctx, by.ref(), airJuggle(attackerCtx))
 	}
 	if by.projectile == nil {
 		giveSprPriority(attackerCtx, params)
