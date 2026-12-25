@@ -60,7 +60,7 @@ func checkTriggers(t *testing.T, ctx Context, want map[string]float64) {
 	}
 }
 
-// char.go:6179-6184 numPartner, 6002-6012 numEnemy, bytecode.go:2722-2736
+// char.go:6179-6184 NumPartner, 6002-6012 numEnemy, bytecode.go:2722-2736
 // teammode and teamside, char.go:6423-6443 teamLeader and teamSize,
 // bytecode.go:3883-3884 memberno, 3902-3903 playerno, char.go:6027-6040
 // numPlayer.
@@ -82,7 +82,7 @@ func TestEval_TeamTriggers_In2v2Simul_ReadTheTeam(t *testing.T) {
 }
 
 // bytecode.go:2722-2733 teammode on a Turns side, char.go:6423-6443: Turns
-// has no partner on the field (numPartner counts Simul and Tag only,
+// has no partner on the field (NumPartner counts Simul and Tag only,
 // char.go:6179-6184), TeamSize is the number of members, and the leader of a
 // Single or Turns side is the fighter itself.
 func TestEval_TeamTriggers_ByMode(t *testing.T) {

@@ -2347,11 +2347,15 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// (char.go:12437-12470).
 	ctx.Shadow, ctx.Reflection = evaluator.ShadowModifiers{}, evaluator.ShadowModifiers{}
 	if !frozen {
-		// Neither is a helper's unless its own controllers ask for it (isPlayerType, char.go:12350).
-		ctx.PlayerPush = !ctx.IsHelper
+		// Neither is a helper's unless its own controllers ask for it, nor that of a player knocked
+		// out who has a partner: it pushes nobody, and lying in 5150 is held on no screen
+		// (char.go:12350-12359).
+		counts := !ctx.IsHelper && (ctx.Health > 0 || ctx.NumPartner() == 0)
+		onScreen := counts || (!ctx.IsHelper && ctx.StateNo != koState)
+		ctx.PlayerPush = counts && ctx.RoundState > 0 && ctx.RoundState < 4
 		ctx.PushPriority = 0
 		ctx.PushAffectTeam = 1
-		ctx.ScreenBound, ctx.MoveCamera = !ctx.IsHelper, [2]bool{true, true}
+		ctx.ScreenBound, ctx.MoveCamera = onScreen, [2]bool{onScreen, onScreen}
 	}
 	asserted := ctx.Asserted
 	if frozen && ctx.RunsWinMugenStates() {

@@ -479,3 +479,43 @@ func TestTick_AHelperThatStartsToAttackKeepsItsPlaceInThePush(t *testing.T) {
 		t.Errorf("P2 and the helpers at %v, at %v when the second attacks, want them pushed the same", idle, attacking)
 	}
 }
+
+// char.go:12350-12359: a player pushes in the round states 1 to 3, one knocked out with a partner never; that one, lying
+// in 5150, is not held on the screen either.
+func TestTick_WhoPushesFollowsTheRoundAndTheKO(t *testing.T) {
+	single := [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}
+	for _, c := range []struct {
+		roundState, life int
+		teams            [2]match.Team
+		pushes           bool
+	}{
+		{0, 1000, simul2v2, false}, {1, 1000, simul2v2, true}, {3, 1000, simul2v2, true}, {4, 1000, simul2v2, false},
+		{3, 0, simul2v2, false}, {3, 0, single, true},
+	} {
+		slots := map[int]teamSlot{0: {pushProgram(), at(0, match.FacingRight)}, 1: {pushProgram(), at(20, match.FacingLeft)}}
+		if c.teams == simul2v2 {
+			slots[2], slots[3] = teamSlot{pushProgram(), at(-900, match.FacingRight)}, teamSlot{pushProgram(), at(900, match.FacingLeft)}
+		}
+		m := newTeamMatch(t, c.teams, slots)
+		m.State.Fighters[0].Health, m.Runtimes[0].Context.Health = c.life, c.life
+		res, err := TickTeams(m, noInput, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, Round: &RoundProgress{State: c.roundState}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := res.State.Fighters[1].Position.X != 20; got != c.pushes {
+			t.Errorf("round state %d, life %d, teams %v: pushed %v, want %v", c.roundState, c.life, c.teams, got, c.pushes)
+		}
+	}
+	lying := pushProgram()
+	lying.States[5150] = cns.StateDef{Number: 5150, Type: cns.StateTypeLiedown, MoveType: "H"}
+	fallen := at(400, match.FacingRight)
+	fallen.Health, fallen.StateNo = 0, 5150
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{0: {lying, fallen}, 1: {pushProgram(), at(20, match.FacingLeft)}, 2: {pushProgram(), at(-90, match.FacingRight)}, 3: {pushProgram(), at(90, match.FacingLeft)}})
+	res, err := TickTeams(m, noInput, TickConfig{Bounds: testBounds(), Screen: [2]float64{-160, 160}, Tick: 1, ComboWindow: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.State.Fighters[0].Position.X; got != 400 {
+		t.Errorf("the fighter knocked out at 400 is brought to %v, want left there", got)
+	}
+}

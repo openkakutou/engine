@@ -172,7 +172,7 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		// helper is on its player's.
 		return intValue(float64(int(ctx.Side) + 1)), true, nil
 	case "numpartner":
-		return intValue(float64(ctx.numPartner())), true, nil // bytecode.go:2661-2662
+		return intValue(float64(ctx.NumPartner())), true, nil // bytecode.go:2661-2662
 	case "teamsize":
 		return intValue(float64(ctx.teamSize())), true, nil // bytecode.go:3940-3941
 	case "teamleader":
