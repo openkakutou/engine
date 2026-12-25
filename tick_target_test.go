@@ -202,19 +202,26 @@ func TestTick_AFighterBoundToOneThatIsHitGoesTo5050(t *testing.T) {
 	}
 }
 
-// A TargetDrop of a fighter hit in the tick before (CSF_gethit, which lasts to the next hit detection,
-// char.go:14966) sends a target it holds to 5050 (char.go:8850-8854); a tick later it only lets it go.
-func TestTick_ATargetDroppedByAFighterThatWasJustHitGoesTo5050(t *testing.T) {
-	for time, want := range map[string]int{"0": 5050, "1": 0} {
-		all := hitBinder(t,
-			ctrlWith("TargetBind", "MoveType = H && Time = "+time, map[string]string{"pos": "30, 0"}),
-			ctrlWith("TargetDrop", "MoveType = H && Time = "+time, nil))
-		last := all[3]
-		if got := last.Fighters[match.SideP2].Context.StateNo; got != want {
-			t.Errorf("dropped at time %s of the hit state: P2 in state %d, want %d", time, got, want)
+// A TargetDrop sends the target it holds to 5050 when its fighter is still flagged as hit (CSF_gethit,
+// char.go:8850-8854). A fighter that acts out of a hit pause has lost the flag (specialFlag = 0, 12350),
+// so only one in its hit pause, its hit caught by a HitOverride keepstate, does it; recorded in
+// testdata/differential/kfm-targets.
+func TestTick_ATargetDroppedInTheHitPauseOfAFighterJustHitGoesTo5050(t *testing.T) {
+	for _, c := range []struct {
+		hitPause int
+		hit      bool
+		want     int
+	}{{3, true, 5050}, {3, false, 0}, {0, true, 0}} {
+		bind := withFlag(ctrlWith("TargetBind", "1", map[string]string{"pos": "30, 0"}), "1")
+		drop := withFlag(ctrlWith("TargetDrop", "1", map[string]string{}), "1")
+		state, progs, rts := targetPair(t, []cns.Controller{bind, drop}, nil)
+		rts[0].HitPause, rts[0].gotHitTick = c.hitPause, c.hit
+		res, _ := runProj(t, state, progs, rts, 1)
+		if got := res.Fighters[match.SideP2].Context.StateNo; got != c.want {
+			t.Errorf("hit pause %d, flagged %v: P2 in state %d, want %d", c.hitPause, c.hit, got, c.want)
 		}
-		if last.Fighters[match.SideP1].Context.HasTarget {
-			t.Errorf("dropped at time %s: P1 still has its target", time)
+		if res.Fighters[match.SideP1].Context.HasTarget {
+			t.Errorf("hit pause %d, flagged %v: P1 still has its target", c.hitPause, c.hit)
 		}
 	}
 }

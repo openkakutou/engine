@@ -1,0 +1,14 @@
+# kfm-targets.def's five grabs (kfm-targets.cns), each once the grabbed fighter is up again
+230 - -
+48 R -
+10 - -
+3 x -
+165 - -
+3 y -
+165 - -
+3 z -
+140 - -
+3 a -
+200 - -
+3 b -
+200 - -

@@ -465,9 +465,11 @@ type FighterRuntime struct {
 	departed []Helper
 	// gotHit is a hit taken in this tick's hit detection (CSF_gethit).
 	gotHit bool
-	// gotHitTick is CSF_gethit: set when a hit lands, reset before the next tick's hit
-	// detection (char.go:14966, 11958), which the explods of the tick (removeongethit),
-	// the fighter's binds and its next TargetDrop read.
+	// gotHitTick is CSF_gethit, set when a hit lands (char.go:11958): the explods of the
+	// tick (removeongethit) and the fighter's binds read it. It is reset before the
+	// fighter next acts, or, for one held by a pause or a hit pause (its hit caught by a
+	// HitOverride keepstate), whose TargetDrop reads it too, before the next hit
+	// detection (char.go:12350, 14966).
 	gotHitTick bool
 	// prepared is the state change of the walk, jump, crouch or guard the
 	// fighter's keys give it this tick (basicActions), made known to the
@@ -922,7 +924,7 @@ func tickSlots(
 		stepCommands(&state, programs, runtimes, inputs, i, tickStart, cfg.Tick)
 	}
 	dropTargets(runtimes, live)
-	resetWidths(&state, runtimes, live)
+	resetForAction(&state, runtimes, live)
 	shareSnapshots(&state, runtimes, live)
 	paused := state.PauseTime > 0 || state.SuperTime > 0
 	var outs [match.MaxPlayers]fighterTickOutput
@@ -1359,17 +1361,19 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	}
 }
 
-// resetWidths clears the widths and heights the Width and Height controllers
-// gave, of every player not held by a pause or its hit pause, before any of
-// them acts (actionPrepare, char.go:12279, 12351, 12401-12406): the one that
-// acts first reads the others without what they gave the tick before.
-func resetWidths(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+// resetForAction clears the widths and heights the Width and Height controllers
+// gave and the flag of a hit taken (specialFlag = 0, char.go:12350), of every
+// player not held by a pause or its hit pause, before any of them acts
+// (actionPrepare, char.go:12279, 12349-12406): the one that acts first reads the
+// others without what they gave the tick before.
+func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	for _, i := range live {
 		rt := &runtimes[i]
 		if rt.HitPause > 0 || pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime) {
 			continue
 		}
 		rt.Context.WidthEdge, rt.Context.WidthPlayer, rt.Context.HeightPlayer = [2]float64{}, [2]float64{}, [2]float64{}
+		rt.gotHitTick = false
 	}
 }
 
@@ -2316,7 +2320,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		ctx.PalFX.Age++
 	}
 	// The widths are reset by an action outside the hit pause (char.go:12349, 12401-12406):
-	// the players' before any of them acts (resetWidths), a helper's here.
+	// the players' before any of them acts (resetForAction), a helper's here.
 	if runtime.HitPause <= 0 {
 		ctx.WidthEdge, ctx.WidthPlayer, ctx.HeightPlayer = [2]float64{}, [2]float64{}, [2]float64{}
 		countDownHitOverride(&ctx)
@@ -3479,6 +3483,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		if by.projectile == nil {
 			by.rt.HitPause = attackerHitPause(attackerCtx, params.GuardPauseTime[0])
 		}
+		hitBefore := runtimes[defenderSlot].gotHitTick
 		runtimes[defenderSlot].gotHit, runtimes[defenderSlot].gotHitTick = true, true
 		target := guardReaction(ctx, defender, params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
 		holdsPauseMoveTime(state, &runtimes[defenderSlot])
@@ -3486,6 +3491,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		// leaves the fighter as it is (char.go:13134), a stateno replaces the
 		// guard state (char.go:13205-13212).
 		if caught && override.KeepState {
+			keepState(ctx, hitBefore)
 			return nil
 		}
 		if by.projectile == nil && !caught {
@@ -3557,6 +3563,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	// negative, replaces the state (char.go:13205-13212); p2stateno is ignored
 	// (char.go:11540-11600).
 	if caught && override.KeepState {
+		keepState(ctx, runtimes[defenderSlot].gotHitTick)
 		// CSF_gethit is set by any hit that lands, keepstate or not (char.go:11958).
 		runtimes[defenderSlot].gotHitTick = true
 		return nil
@@ -3600,6 +3607,15 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		pendState(ctx, target)
 	}
 	return nil
+}
+
+// keepState is a hit a HitOverride keepstate caught: the first of the tick makes the
+// fighter forget a state change that waited to be entered, the number staying
+// (stchtmp = false, char.go:11954-11956), hitBefore telling another came first.
+func keepState(ctx *evaluator.Context, hitBefore bool) {
+	if !hitBefore {
+		ctx.StateEntryPending = false
+	}
 }
 
 // leaveCustomState sends a fighter in its opponent's custom state back to its

@@ -185,6 +185,16 @@ identical: the difference at tick 312, x 143 against 145.8, was the thrown fight
 velocity of 2.8 while bound, which Ikemen GO does not do; the one at tick 364 was a screen edge, which
 the run now has through the stage0 camera. Neither was a localcoord difference). The traces were recorded with a nightly that gives the committed `kfm-mirror` trace byte for byte.
 
+## The Target* controllers (item 117, round 19)
+
+`kfm-targets` plays `chars/kfm/kfm-targets.def`: Kung Fu Man with five grabs of our own (`kfm-targets.cns`
+says what each one shows), one after the other against `kfm`. Each Target* controller is followed, in the
+same tick, by a controller of the fighter that reads what it did, so an effect applied late moves the
+fighter elsewhere. The grabbed fighter acts after its binder in the first grab and before it in the second
+(`runfirst`); in the others it hits the binder that holds it. The recording settled one thing the source read
+alone had wrong: the flag of a hit taken (`CSF_gethit`) is gone when the fighter next acts out of a hit pause
+(`c.specialFlag = 0`, char.go:12350), not only at the next hit detection (14966).
+
 ## A real character of the corpus (item 116, round 6)
 
 A match of `Street Fighter/Sagat (CVS2)` (`size.xscale 0.8333`, a helper throwing a Projectile each tick)

@@ -289,7 +289,8 @@ func targetVelocity(attacker, target *evaluator.Context, op evaluator.TargetOp) 
 // dropTarget is TargetDrop: the target with the hit id excludeid stays (none does
 // when it is below 0) and with keepone the ones that stay are picked from at
 // random, a draw even for one. Without excludeid, a target held by an attacker
-// that has just been hit (CSF_gethit) goes to 5050 (targetDrop, char.go:8820-8858).
+// still flagged as hit (CSF_gethit, attackerHit) goes to 5050 (targetDrop, char.go:
+// 8820-8858).
 func dropTarget(attacker, target *evaluator.Context, op evaluator.TargetOp, attackerHit bool) {
 	stays := op.ExcludeID >= 0 && target.GetHit.HitID == op.ExcludeID
 	if stays && op.KeepOne {
