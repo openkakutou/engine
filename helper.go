@@ -114,8 +114,8 @@ func runOrderOf(dst []actor, runtimes *[match.MaxPlayers]FighterRuntime, live []
 // tickHelper runs one helper of player slot, as Ikemen GO's charList.action runs
 // a char (char.go:7214-7247 actionPrepare, 14076-14090). A destroyed helper does
 // not act. The helper sees the opponent as it stands now.
-// shortcut: helpers cannot be hit, pushed or screen-bound; a keyctrl
-// helper matches the player's commands with its own buffer, from its spawn.
+// shortcut: a keyctrl helper
+// matches the player's commands with its own buffer, from its spawn.
 func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, slot, serial int, prog FighterProgram, in input.TickInput, cfg TickConfig, screen [2]float64, round int, seed *int32, out *helperTick) error {
 	rt := &runtimes[slot]
 	if rt.hooks == nil {

@@ -182,6 +182,14 @@ at tick 383 in the trace, held by kfm_zss's `dialogue` controller
 (`kfm.zss:175-190`, `motif.di.active`, `fightscreen.go:3625`), which the engine
 does not model.
 
+## A recording with projectiles is one of several (item 117, round 20)
+
+Ikemen GO moves a projectile's animation on in `Projectile.cueDraw` (`char.go:3273-3275`), which `System.cueDraw` does not call for a frame it skips (`system.go:2821-2825`), and it skips frames when the machine is late (`await`, `system.go:949-958`). So on a loaded machine a projectile's animation, and the boxes its hits read, run late by the frames skipped: the same match, same seed and same keys, hits on another tick.
+
+Seen on two pairs: the recording, and two or three more runs of the same program, each hit on a tick of their own. With the skip taken out of the program (`s.frameSkip = false` in `await`) both matches are the engine's, frame for frame. The engine moves every projectile's animation on at each tick, which is what a machine that keeps up does.
+
+Before looking for the cause of a difference that starts at a projectile's hit: record the match again, or compare the tick the projectile's animation changed element.
+
 ## Matches with fighters of another localcoord (item 116)
 
 `kfm640-mirror`, `kfm640-throws-kfm` and `kfm-throws-kfm640` play `chars/kfm640` (Kung Fu Man with every
