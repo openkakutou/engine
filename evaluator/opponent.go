@@ -643,8 +643,8 @@ func (c *Context) helperWithLiveParent(h *Opponent) *Opponent {
 
 // ownerOfHelpers is the player whose helpers the fighter reads, as it stands now:
 // the fighter itself, or, when it is another helper, the root it holds, which is the
-// player; nil when it holds none. It is a copy, never a pointer into c: readHelper, a
-// package variable, points to it, and c may be on the stack (noEscape).
+// player; nil when it holds none. It is a copy, never a pointer into c: readHelper, which
+// stays from one evaluation to the next, points to it and would keep c.
 func (c *Context) ownerOfHelpers() *Opponent {
 	if !c.IsHelper {
 		liveOwner = c.liveOpponent()

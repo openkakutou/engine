@@ -712,12 +712,13 @@ func Tick(
 ) (TickResult, error) {
 	// The two fighters are slots 0 and 1 of the per-tick core.
 	var slotPrograms [match.MaxPlayers]FighterProgram
-	var slotRuntimes [match.MaxPlayers]FighterRuntime
+	slotRuntimes := &tickRuntimes
+	defer clear(tickRuntimes[:])
 	var slotInputs [match.MaxPlayers]input.TickInput
 	for i := range programs {
 		slotPrograms[i], slotRuntimes[i], slotInputs[i] = programs[i], runtimes[i], inputs[i]
 	}
-	out, err := tickSlots(teamStateOf(state), &slotPrograms, &slotRuntimes, &slotInputs, cfg)
+	out, err := tickSlots(teamStateOf(state), &slotPrograms, slotRuntimes, &slotInputs, cfg)
 	if err != nil {
 		return TickResult{}, err
 	}
@@ -739,6 +740,12 @@ func Tick(
 	}
 	return result, nil
 }
+
+// tickRuntimes are the runtimes of the slots while Tick runs, empty between two
+// ticks. Expressions are functions the compiler cannot see through, so an array
+// local to Tick would be made on the heap, 75 KB at every tick. Unsynchronized: the
+// simulation is single-threaded.
+var tickRuntimes [match.MaxPlayers]FighterRuntime
 
 // withoutTimeout is result, or no result when the round is untimed and result
 // is a timeout: an untimed round does not end on time.
@@ -1330,14 +1337,16 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	if p2 < 0 {
 		return
 	}
-	ctx := rt.Context
+	ctx := &commandCtx
+	defer clearContext(ctx)
+	*ctx = rt.Context
 	ctx.FighterState = state.Fighters[i]
 	ctx.P2 = snapshotOf(state.Fighters[p2], &runtimes[p2].Context)
 	ctx.P2.TickStart = tickStart[p2]
 	if !held {
-		autoTurn(&ctx)
+		autoTurn(ctx)
 	}
-	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, &ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.IkemenChar, AI: ctx.AILevel > 0}
+	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.IkemenChar, AI: ctx.AILevel > 0}
 	if held && endsPauseBuffered(state) {
 		rules.FreezeBuffer = true
 		rules.ExtraBuffer = max(rules.ExtraBuffer, 1)
@@ -1351,7 +1360,7 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	rt.Input, rt.Context.ActiveCommands, rt.inputStepped = next, active, true
 	rt.prepared = nil
 	if !held && !ctx.IsHelper {
-		preview := ctx
+		preview := *ctx
 		preview.Warnings, preview.StateChanged = nil, false
 		basicActions(&preview, programs[i], inputs[i].Directions(ctx.Facing), next.UpPressed(), ctx.Asserted)
 		if preview.StateChanged {
@@ -1359,6 +1368,13 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 		}
 	}
 }
+
+// commandCtx is the Context stepCommands reads the commands of a fighter with, one
+// fighter at a time, empty between two: kept for the same reason as tickRuntimes.
+var commandCtx evaluator.Context
+
+// clearContext empties a Context that is kept, so that it holds nothing of a match.
+func clearContext(ctx *evaluator.Context) { *ctx = evaluator.Context{} }
 
 // resetWidths clears the widths and heights the Width and Height controllers
 // gave, of every player not held by a pause or its hit pause, before any of

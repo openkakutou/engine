@@ -112,11 +112,10 @@ func apply2(left, right code, f func(a, b Value) Value) code {
 
 // evaluate runs a whole compiled expression.
 func (c code) evaluate(ctx *Context) (Value, error) {
-	contentsEscape(ctx)
 	if c.read != nil {
-		return c.read(noEscape(ctx)), nil
+		return c.read(ctx), nil
 	}
-	return c.run(noEscape(ctx))
+	return c.run(ctx)
 }
 
 func compile(n node) code {

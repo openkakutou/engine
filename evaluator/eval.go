@@ -267,8 +267,16 @@ func (e *Expression) Eval(ctx Context) (Value, error) {
 	if e.hasAssign {
 		return Value{}, errAssignNeedsMut
 	}
-	return e.code.evaluate(&ctx)
+	evalCtx = ctx
+	v, err := e.code.evaluate(&evalCtx)
+	evalCtx = Context{}
+	return v, err
 }
+
+// evalCtx is the copy Eval works on, empty between two calls. The compiler puts on
+// the heap any Context given to a compiled expression, a function value: this one
+// is there once.
+var evalCtx Context
 
 // EvalMut is Eval for a caller that keeps ctx: evaluating Random advances
 // ctx.RandSeed, as Ikemen GO's shared generator advances on every draw, so

@@ -241,6 +241,12 @@ func StepStateDuringHitPause(ctx evaluator.Context, number int, prog CompiledScr
 	return stepState(ctx, number, prog, exists, true)
 }
 
+// stepCtx is the Context the statements of a block run on, one block at a time,
+// empty between two. The expressions are functions the compiler cannot see through,
+// so one local to stepState would be made on the heap at every run. Unsynchronized
+// like localStack.
+var stepCtx evaluator.Context
+
 func stepState(ctx evaluator.Context, number int, prog CompiledScript, exists func(int) bool, hitPause bool) (Result, error) {
 	block, ok := prog.statedefs[number]
 	if !ok {
@@ -252,11 +258,13 @@ func stepState(ctx evaluator.Context, number int, prog CompiledScript, exists fu
 		}
 	}
 
-	working := ctx
+	working := &stepCtx
+	*working = ctx
+	defer func() { stepCtx = evaluator.Context{} }()
 	working.Sounds = nil
 	working.Warnings = nil
 	working.Unsupported = working.Unsupported[:0]
-	r := runner{ctx: &working, prog: prog, exists: exists, hitPause: hitPause}
+	r := runner{prog: prog, exists: exists, hitPause: hitPause}
 	working.ZSS = true
 	localTop = 0
 	skippedCalls = skippedCalls[:0]
@@ -284,8 +292,8 @@ func stepState(ctx evaluator.Context, number int, prog CompiledScript, exists fu
 	working.Sounds = nil
 	warnings := working.Warnings
 	working.Warnings = nil
-	unsupported := statemachine.TakeUnsupported(&working)
-	res := Result{Context: working, Sounds: sounds, Warnings: warnings, Unsupported: unsupported, SkippedCalls: skipped}
+	unsupported := statemachine.TakeUnsupported(working)
+	res := Result{Context: *working, Sounds: sounds, Warnings: warnings, Unsupported: unsupported, SkippedCalls: skipped}
 	if n := len(working.RanHitDefs); n > 0 {
 		res.HasHitDef, res.HitDef = true, working.RanHitDefs[n-1]
 	}
@@ -341,9 +349,10 @@ func (f frame) locals() evaluator.LocalFrame {
 	return evaluator.LocalFrame{Names: f.names, Values: localStack[f.base : f.base+len(f.names)]}
 }
 
-// runner is the state shared by every statement of one Step.
+// runner is the state shared by every statement of one Step, besides stepCtx. A
+// runner that held the Context would carry exists, a function made by the caller at
+// every Step, to the heap with it.
 type runner struct {
-	ctx      *evaluator.Context
 	prog     CompiledScript
 	exists   func(int) bool
 	hitPause bool
@@ -353,13 +362,12 @@ type runner struct {
 }
 
 // skippedCalls collects Result.SkippedCalls during a Step. It is a
-// package-level variable, not a runner field: appending through the runner
-// pointer makes the Context behind it escape to the heap on every Step.
+// package-level variable, not a runner field: what is appended through the runner
+// pointer carries the rest of the runner to the heap on every Step.
 var skippedCalls []string
 
 // hitDef is the first HitDef that ran during a Step (hasHitDef), reported in
-// Result. Package-level for skippedCalls' reason: read back through the
-// runner, it would carry the Context to the heap with it.
+// Result. Package-level for skippedCalls' reason.
 var (
 	hasHitDef bool
 	hitDef    cns.Controller
@@ -398,7 +406,7 @@ func (r *runner) stmt(s stmt, fr frame, depth int) (bool, error) {
 
 	case letStmt:
 		for i, expr := range st.exprs {
-			v, err := evaluator.EvaluateMutShortCircuit(expr, r.ctx)
+			v, err := evaluator.EvaluateMutShortCircuit(expr, &stepCtx)
 			if err != nil {
 				return false, fmt.Errorf("evaluating let expression %q: %w", expr, err)
 			}
@@ -409,7 +417,7 @@ func (r *runner) stmt(s stmt, fr frame, depth int) (bool, error) {
 		return false, nil
 
 	case exprStmt:
-		if _, err := evaluator.EvaluateMutShortCircuit(st.expr, r.ctx); err != nil {
+		if _, err := evaluator.EvaluateMutShortCircuit(st.expr, &stepCtx); err != nil {
 			return false, fmt.Errorf("evaluating %q: %w", st.expr, err)
 		}
 		return false, nil
@@ -424,7 +432,7 @@ func (r *runner) stmt(s stmt, fr frame, depth int) (bool, error) {
 	case ctrlStmt:
 		// A HitDef's numbers are evaluated at its place by its handler, the last
 		// one that runs wins (bytecode.go:8631-8650).
-		changed, err := statemachine.ApplyController(st.ctrl, r.ctx, r.exists)
+		changed, err := statemachine.ApplyController(st.ctrl, &stepCtx, r.exists)
 		if err != nil {
 			return false, fmt.Errorf("applying %s: %w", st.ctrl.Type, err)
 		}
@@ -447,10 +455,10 @@ func (r *runner) block(b *blockStmt, fr frame, depth int) (bool, error) {
 		return false, nil
 	}
 	if b.persistIdx >= 0 {
-		if r.ctx.Persistent[b.persistIdx] != math.MaxInt32 {
-			r.ctx.Persistent[b.persistIdx]--
+		if stepCtx.Persistent[b.persistIdx] != math.MaxInt32 {
+			stepCtx.Persistent[b.persistIdx]--
 		}
-		if r.ctx.Persistent[b.persistIdx] > 0 {
+		if stepCtx.Persistent[b.persistIdx] > 0 {
 			return false, nil
 		}
 	}
@@ -458,7 +466,7 @@ func (r *runner) block(b *blockStmt, fr frame, depth int) (bool, error) {
 		return r.loop(b, fr, depth)
 	}
 	if b.hasCond {
-		v, err := evaluator.EvaluateMutShortCircuit(b.cond, r.ctx)
+		v, err := evaluator.EvaluateMutShortCircuit(b.cond, &stepCtx)
 		if err != nil {
 			return false, fmt.Errorf("evaluating if condition %q: %w", b.cond, err)
 		}
@@ -474,7 +482,7 @@ func (r *runner) block(b *blockStmt, fr frame, depth int) (bool, error) {
 		return changed, err
 	}
 	if b.persistIdx >= 0 {
-		r.ctx.Persistent[b.persistIdx] = b.persistN
+		stepCtx.Persistent[b.persistIdx] = b.persistN
 	}
 	return false, nil
 }
@@ -490,7 +498,7 @@ const maxLoop = 2500
 func (r *runner) loop(b *blockStmt, fr frame, depth int) (bool, error) {
 	var bounds [3]int
 	for i, expr := range b.forExprs {
-		v, err := evaluator.EvaluateMutShortCircuit(expr, r.ctx)
+		v, err := evaluator.EvaluateMutShortCircuit(expr, &stepCtx)
 		if err != nil {
 			return false, fmt.Errorf("evaluating for expression %q: %w", expr, err)
 		}
@@ -563,18 +571,18 @@ func (r *runner) call(st callStmt, fr frame, depth int) (bool, error) {
 	}
 
 	callee := frame{base: pushFrame(len(fn.names)), names: fn.names}
-	r.ctx.Locals = fr.locals() // pushFrame may have moved the stack
+	stepCtx.Locals = fr.locals() // pushFrame may have moved the stack
 	for i, arg := range st.args {
-		v, err := evaluator.EvaluateMutShortCircuit(arg, r.ctx)
+		v, err := evaluator.EvaluateMutShortCircuit(arg, &stepCtx)
 		if err != nil {
 			return false, fmt.Errorf("evaluating argument %q of call to %q: %w", arg, st.name, err)
 		}
 		localStack[callee.base+i] = v
 	}
-	r.ctx.Locals = callee.locals()
+	stepCtx.Locals = callee.locals()
 	changed, err := r.stmts(fn.stmts, callee, depth+1, true)
 	localTop = callee.base
-	r.ctx.Locals = fr.locals()
+	stepCtx.Locals = fr.locals()
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", fn.desc, err)
 	}

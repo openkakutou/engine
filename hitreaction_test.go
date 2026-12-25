@@ -510,15 +510,16 @@ func TestApplyHitReaction_AllocatesNothingOnALandedHit(t *testing.T) {
 	var progs [match.MaxPlayers]FighterProgram
 	copy(progs[:], s.programs[:])
 	teamState := teamStateOf(s.state)
+	var rts [match.MaxPlayers]FighterRuntime // kept by Tick (tickRuntimes)
 	allocs := testing.AllocsPerRun(100, func() {
-		var rts [match.MaxPlayers]FighterRuntime
+		clear(rts[:])
 		copy(rts[:], s.runtimes[:])
 		applyHitReaction(&teamState, &progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, int(match.SideP2), params, hit, false)
 	})
 	if allocs != 0 {
 		t.Errorf("applyHitReaction allocated %v times on a landed hit, want 0", allocs)
 	}
-	var rts [match.MaxPlayers]FighterRuntime
+	clear(rts[:])
 	copy(rts[:], s.runtimes[:])
 	applyHitReaction(&teamState, &progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, int(match.SideP2), params, hit, false)
 	if rts[match.SideP2].Context.StateNo != 5000 {
