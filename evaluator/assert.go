@@ -40,6 +40,28 @@ func assertFlagIndex(name string) (int, bool) {
 	return 0, false
 }
 
+// passingFlags are those nothing keeps from one tick to the next: the ones of the whole match
+// (sys.specialFlag, char.go:117-137), the ones of the run order, reset as it is made
+// (char.go:14059-14062), and animatehitpause (12412).
+var passingFlags = flagSet("globalnoko", "globalnoshadow", "intro", "nobardisplay", "nobg", "nofg", "nokoslow", "nokosnd",
+	"nomusic", "roundnotover", "timerfreeze", "camerafreeze", "notimedisplay", "roundfreeze", "roundnotskip",
+	"skipfightdisplay", "skipkodisplay", "skiprounddisplay", "skipwindisplay", "runfirst", "runlast", "animatehitpause")
+
+func flagSet(names ...string) (set AssertFlags) {
+	for _, name := range names {
+		if err := set.Set(name, true); err != nil {
+			panic(err)
+		}
+	}
+	return set
+}
+
+// KeptInHitPause are the flags of f that a WinMUGEN character's hit pause keeps
+// (char.go:12423-12434).
+func (f AssertFlags) KeptInHitPause() AssertFlags {
+	return AssertFlags{f[0] &^ passingFlags[0], f[1] &^ passingFlags[1]}
+}
+
 // Set asserts the flag name (on true) or clears it; an unknown name is an
 // error, "Invalid AssertSpecial flag" in Ikemen GO.
 func (f *AssertFlags) Set(name string, on bool) error {

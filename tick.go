@@ -2352,12 +2352,17 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		ctx.PushPriority = 0
 		ctx.PushAffectTeam = 1
 		ctx.ScreenBound, ctx.MoveCamera = !ctx.IsHelper, [2]bool{true, true}
+	}
+	asserted := ctx.Asserted
+	if frozen && ctx.RunsWinMugenStates() {
+		ctx.Asserted = asserted.KeptInHitPause()
+	} else {
+		// The states assert them again (char.go:12423-12434).
+		ctx.Asserted = evaluator.AssertFlags{}
 		ctx.Trans, ctx.TransAlpha = "", [2]int{}
 		ctx.AngleDraw, ctx.AngleDrawScale = false, [2]float64{1, 1}
 		ctx.DrawOffset = [2]float64{}
 	}
-	asserted := ctx.Asserted
-	ctx.Asserted = evaluator.AssertFlags{} // the states assert them again (char.go:12430-12434)
 	if !ctx.IsHelper {
 		basicActions(&ctx, prog, in.Directions(fighter.Facing), newInputState.UpPressed(), asserted)
 	}

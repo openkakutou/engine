@@ -840,7 +840,7 @@ func evalBinary(n binaryNode, ctx *Context) (Value, error) {
 	if v, ok, err := evalComparisonOrLogical(n.op, left, right); ok || err != nil {
 		return v, err
 	}
-	if n.op == "**" && ctx.runsWinMugenStates() {
+	if n.op == "**" && ctx.RunsWinMugenStates() {
 		return winMugenPower(left, right), nil
 	}
 	return evalArithmetic(n.op, left, right)
@@ -964,9 +964,9 @@ func winMugenPower(base, exponent Value) Value {
 	return intValue(float64(result))
 }
 
-// runsWinMugenStates reports a fighter in a state of a character written for WinMUGEN:
+// RunsWinMugenStates reports a fighter in a state of a character written for WinMUGEN:
 // no ikemenversion, and a mugenversion other than 1.x, or none (stWgi, char.go).
-func (c *Context) runsWinMugenStates() bool {
+func (c *Context) RunsWinMugenStates() bool {
 	ikemen, version := c.IkemenChar, c.MugenVersion
 	if c.InOpponentStates {
 		owner := c.customStateOwner()

@@ -410,3 +410,32 @@ func TestTick_ThePauseOfAHelperThatDestroysItselfHolds(t *testing.T) {
 		}
 	}
 }
+
+// char.go:12423-12441: what a fighter asserted, and where its Offset puts it, are taken back as each action begins, a hit
+// pause's too, but those of a WinMUGEN character, which its hit pause keeps, the flags of the whole match excepted.
+func TestTick_AHitPauseKeepsTheFlagsOfAWinMugenCharacter(t *testing.T) {
+	for _, c := range []struct {
+		version [2]int
+		ikemen  bool
+		keeps   bool
+	}{{[2]int{0, 5}, false, true}, {[2]int{1, 0}, false, false}, {[2]int{0, 5}, true, false}} {
+		prog := hurtProgramWith(
+			ctrlWith("AssertSpecial", "Time = 0", map[string]string{"flag": "noautoturn", "flag2": "nobg", "flag3": "runfirst"}),
+			ctrlWith("Offset", "Time = 0", map[string]string{"x": "5"}))
+		s, progs, rts := projMatch(t, prog, 200)
+		rts[0].Context.MugenVersion, rts[0].Context.IkemenChar = c.version, c.ikemen
+		first, _ := runProj(t, s, progs, rts, 1)
+		held := first.Fighters
+		held[0].HitPause = 2
+		_, all := runProj(t, &first.State, progs, held, 3)
+		for tick, want := range []bool{c.keeps, c.keeps, false} {
+			ctx := &all[tick].Fighters[0].Context
+			if got := ctx.Asserted.Has("noautoturn"); got != want || (ctx.DrawOffset[0] != 0) != want {
+				t.Errorf("version %v, Ikemen GO %v, tick %d: asserted %v, offset %v, want kept %v", c.version, c.ikemen, tick+1, got, ctx.DrawOffset[0], want)
+			}
+			if ctx.Asserted.Has("nobg") || ctx.Asserted.Has("runfirst") {
+				t.Errorf("version %v, tick %d: a flag of the match or of the run order is kept", c.version, tick+1)
+			}
+		}
+	}
+}
