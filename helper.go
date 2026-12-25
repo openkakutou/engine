@@ -156,9 +156,10 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	// A helper with keyctrl reads the player's input, so its commands are
 	// the player's (char.go:5672); the others read none.
 	var helperIn input.TickInput
-	if h.Context.KeyCtrl[0] {
+	if h.Context.ActiveCommands != nil {
 		helperIn = in
 	}
+	h.inputStepped = true // its commands were updated before anyone acted (stepHelperCommands)
 	if rt.JamAI && rt.Context.AILevel > 0 {
 		helperIn = h.keys
 		if !h.jammed {

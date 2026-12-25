@@ -88,15 +88,22 @@ func cheatMatch(t *testing.T, level float64, names []cmd.Command, helper, noAICh
 	prog.Animations = []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}, {Number: 100, Frames: []air.Frame{{Time: -1}}}}
 	prog.Commands = cmd.CommandFile{Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1}, Commands: names}
 	state, progs, rts := projMatch(t, prog, 900)
-	state.RandSeed = cheatSeed
 	rts[0].Context.AILevel = level
+	first := 1
+	if helper {
+		// A helper has no commands in the tick it is made.
+		made, _ := runProj(t, state, progs, rts, first)
+		*state, rts = made.State, made.Fighters
+		first++
+	}
+	state.RandSeed = cheatSeed
 	if noAICheat {
 		// The flag of the tick before, which the engine reads (shortcut).
 		if err := rts[0].Context.Asserted.Set("noaicheat", true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	res, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60})
+	res, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: first, ComboWindow: 60})
 	if err != nil {
 		t.Fatal(err)
 	}

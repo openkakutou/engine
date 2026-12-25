@@ -924,6 +924,7 @@ func tickSlots(
 			jamHelpers(&state, &runtimes[i])
 		}
 		stepCommands(&state, programs, runtimes, inputs, i, tickStart, cfg.Tick)
+		stepHelperCommands(&state, &programs[i], &runtimes[i], inputs[i], cfg.Tick)
 	}
 	dropTargets(runtimes, live)
 	resetForAction(&state, runtimes, live)
@@ -1346,12 +1347,7 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	if !held {
 		autoTurn(&ctx)
 	}
-	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, &ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.IkemenChar, AI: ctx.AILevel > 0}
-	if held && endsPauseBuffered(state) {
-		rules.FreezeBuffer = true
-		rules.ExtraBuffer = max(rules.ExtraBuffer, 1)
-	}
-	next, active := input.StepWith(rt.Input, tick, ctx.Facing, inputs[i], programs[i].Commands, rules)
+	next, active := input.StepWith(rt.Input, tick, ctx.Facing, inputs[i], programs[i].Commands, commandRules(state, rt, held))
 	if cheated := rt.Context.CheatCommand; cheated != "" && rt.Context.AILevel > 0 && !ctx.Asserted.Has("noaicheat") {
 		if first, ok := firstCommandNamed(programs[i].Commands, cheated); ok && input.Cheatable(first) {
 			active[cheated] = true
@@ -1367,6 +1363,40 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 			rt.prepared = &preparedChange{stateNo: preview.StateNo, prevStateNo: preview.PrevStateNo, velocityX: preview.Velocity.X}
 		}
 	}
+}
+
+// stepHelperCommands updates the commands of the player's helpers with keyctrl, which have
+// a command list of their own, before anyone acts, one held by a pause too
+// (commandUpdate, char.go:13967-14003). A helper made this tick has no list yet: it reads
+// every command as false and its keys count from the next tick (Char.tick, 13097-13109).
+func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime, in input.TickInput, tick int) {
+	for n := range rt.Helpers {
+		h := &rt.Helpers[n]
+		if !h.Context.KeyCtrl[0] {
+			continue
+		}
+		if rt.JamAI && rt.Context.AILevel > 0 {
+			in = input.TickInput{}
+			if h.jammed {
+				in = h.keys
+			}
+		}
+		held := pausedFor(state, h.SuperMoveTime, h.PauseMoveTime)
+		rules := commandRules(state, &h.FighterRuntime, held)
+		h.Input, h.Context.ActiveCommands = input.StepWith(h.Input, tick, h.Context.Facing, in, prog.Commands, rules)
+	}
+}
+
+// commandRules is how the commands of a player or helper buffer this tick, held telling
+// that a pause holds it.
+func commandRules(state *match.TeamState, rt *FighterRuntime, held bool) input.Rules {
+	ctx := &rt.Context
+	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.IkemenChar, AI: ctx.AILevel > 0}
+	if held && endsPauseBuffered(state) {
+		rules.FreezeBuffer = true
+		rules.ExtraBuffer = max(rules.ExtraBuffer, 1)
+	}
+	return rules
 }
 
 // resetForAction clears the widths and heights the Width and Height controllers
@@ -2370,7 +2400,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	ctx.ActiveCommands = active
 	// A helper with keyctrl is given the computer's command, whatever it is
 	// (char.go:5693-5703).
-	if ctx.IsHelper && ctx.KeyCtrl[0] && ctx.AILevel > 0 && ctx.CheatCommand != "" && !ctx.Asserted.Has("noaicheat") {
+	if ctx.IsHelper && active != nil && ctx.AILevel > 0 && ctx.CheatCommand != "" && !ctx.Asserted.Has("noaicheat") {
 		if _, ok := firstCommandNamed(prog.Commands, ctx.CheatCommand); ok {
 			active[ctx.CheatCommand] = true
 		}

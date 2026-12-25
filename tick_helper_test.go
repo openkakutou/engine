@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
@@ -247,6 +248,37 @@ func TestTick_ABoundHelperFollowsItsPushedPlayerInTheSameTick(t *testing.T) {
 	}
 	if h.Position.X != p.Position.X+10 {
 		t.Errorf("helper at %v with its player at %v, want 10 before it", h.Position.X, p.Position.X)
+	}
+}
+
+// A helper has no command list in the tick it is made: it reads every command as false and its keys count from
+// the next tick, whatever its player held (Char.tick makes c.cmd, char.go:13097-13109; command, 5672): Lei-Lei's
+// helper took its player for a computer by a key it read alone. One without keyctrl never reads any.
+func TestTick_AHelperReadsNoCommandInTheTickItIsMade(t *testing.T) {
+	for _, c := range []struct {
+		keyctrl string
+		want    [3]int
+	}{{"1", [3]int{0, 1, 1}}, {"0", [3]int{}}} {
+		prog := spawnerProgram(map[string]string{"keyctrl": c.keyctrl})
+		st := prog.States[1000]
+		st.Controllers = []cns.Controller{ctrlWith("VarSet", "1", map[string]string{"var(1)": `command = "hold_a"`})}
+		prog.States[1000] = st
+		prog.Commands = cmd.CommandFile{Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1}, Commands: []cmd.Command{{Name: "hold_a", Input: "/a"}}}
+		state, progs, rts := projMatch(t, prog, 900)
+		s := *state
+		var got [3]int
+		for i := range got {
+			hold := [2]input.TickInput{{Buttons: map[string]bool{"a": true}}}
+			res, err := Tick(s, progs, rts, hold, TickConfig{Bounds: testBounds(), Tick: i + 1, ComboWindow: 60})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, rts = res.State, res.Fighters
+			got[i] = res.Helpers[match.SideP1][0].Context.Vars[1]
+		}
+		if got != c.want {
+			t.Errorf("keyctrl %s: the held key reads %v in the first ticks, want %v", c.keyctrl, got, c.want)
+		}
 	}
 }
 
