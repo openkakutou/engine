@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `cmd/matchcost`: what a tick of a character against itself costs in CPU time, native and in WebAssembly, or the digests of every tick to compare two versions of the engine (`docs/tick-cost.md`).
+- For who reads expressions: `evaluator.Expression.Reader`, the function of an expression that cannot fail, draw or assign, and `AlwaysHolds`. `statemachine.RunCompiledInPlace` runs a compiled state on the Context given, without a copy.
+
+### Changed
+
+- SPEED
+- For a host: `evaluator.ExplodSpawn.P2` is an `evaluator.Placement` (how the opponent stood and the ratio of its space), no longer a whole `evaluator.Opponent`.
+
 ## [2.108.0] - 2026-12-25
 
 What a player sees first, then what a host (the game that runs the engine) has to do.
