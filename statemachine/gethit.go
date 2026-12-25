@@ -145,19 +145,15 @@ func applyHitFallVel(_ cns.Controller, ctx *evaluator.Context) error {
 }
 
 // applyHitFallDamage is hitFallDamage (char.go:9572-9577): in a hit state the
-// fall damage is taken once (lifeAdd with fall.kill), then cleared.
+// fall damage is taken once, divided by the final defence as any loss of life
+// (lifeAdd with fall.kill, char.go:8922-8936), then cleared.
 func applyHitFallDamage(_ cns.Controller, ctx *evaluator.Context) error {
 	if ctx.MoveType != 'H' || ctx.Health <= 0 {
 		return nil
 	}
-	if ctx.GetHit.FallDamage > 0 {
-		ctx.ReceivedDamage += min(ctx.Health, ctx.GetHit.FallDamage)
+	if ctx.GetHit.FallDamage != 0 {
+		addLife(ctx, -float64(ctx.GetHit.FallDamage), true, ctx.GetHit.FallKill)
 	}
-	health := ctx.Health - ctx.GetHit.FallDamage
-	if !ctx.GetHit.FallKill && health <= 0 {
-		health = 1
-	}
-	ctx.Health = clampHealth(health, ctx)
 	ctx.GetHit.FallDamage = 0
 	return nil
 }

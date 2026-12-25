@@ -107,6 +107,19 @@ func TestApplyController_HitFallDamage(t *testing.T) {
 	}
 }
 
+// The fall damage is divided by the final defence, which each fall of the combo raises (lifeAdd, char.go:8922-8936,
+// 9573-9576): Lei-Lei loses 53 of 80 at her second bounce, at a multiplier of 1.5.
+func TestApplyController_HitFallDamageIsDividedByTheFinalDefence(t *testing.T) {
+	ctx := hitCtx()
+	ctx.Health, ctx.GetHit.FallDamage, ctx.FallDefenceMul = 887, 80, 1.5
+	if err := applyCtrl(t, &ctx, "HitFallDamage", nil); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Health != 834 {
+		t.Errorf("health %d, want 834 (887 - 80 / 1.5)", ctx.Health)
+	}
+}
+
 func TestApplyController_PosFreeze(t *testing.T) {
 	var ctx evaluator.Context
 	if err := applyCtrl(t, &ctx, "PosFreeze", nil); err != nil {

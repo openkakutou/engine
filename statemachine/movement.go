@@ -361,7 +361,13 @@ func applyLifeAdd(c *ResolvedController, ctx *evaluator.Context) error {
 		return nil
 	}
 	add := float64(int(value))
-	scaled := absolute == 0 && (ctx.IkemenChar || add < 0)
+	addLife(ctx, add, absolute == 0 && (ctx.IkemenChar || add < 0), canKill)
+	return nil
+}
+
+// addLife is lifeAdd (char.go:8922-8960) of a fighter alive: add over the final defence when
+// scaled, a loss of 1 at least, rounded, one life left without canKill.
+func addLife(ctx *evaluator.Context, add float64, scaled, canKill bool) {
 	defence := ctx.FinalDefence()
 	if scaled && defence != 0 {
 		add /= defence
@@ -378,7 +384,6 @@ func applyLifeAdd(c *ResolvedController, ctx *evaluator.Context) error {
 		health = 1
 	}
 	ctx.Health = clampHealth(health, ctx)
-	return nil
 }
 
 // applyLifeSet sets the fighter's health, clamped to [0, max]. Ikemen GO
