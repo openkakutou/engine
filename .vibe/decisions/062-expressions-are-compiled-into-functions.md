@@ -3,7 +3,7 @@ date: 2026-12-25
 status: accepted
 ---
 # An expression is compiled once into functions
-**Context:** in the web game one tick cost 4 to 5 ms of CPU for Android 18 (C18) against herself and 11 ms for Ash against Ash, most of it in package `evaluator`. A frame has 16 ms for everything.
+**Context:** in the web game one tick cost 4 to 5 ms of CPU for Android 18 (C18) against herself and 11 ms for Ash against Ash, most of it in package `evaluator`. A frame has 16 ms for everything. Those figures are of a loaded machine; on a calm one the game holds 60 frames a second, so what is at stake is slower machines and heavier characters.
 
 ## What was measured
 On the computer against itself (`cmd/matchcost`, `docs/tick-cost.md`), before the change:
@@ -45,10 +45,15 @@ Around the evaluator, for the same matches:
 Measured on `var(59) != 0 && roundstate = 2` in WebAssembly under Node, best of 40 runs: functions 198 ns, a tree walked by a switch on a number 183 ns, a stack machine as Ikemen GO's bytecode 205 to 245 ns, one function that reads and compares 83 ns. The form of the dispatch does not matter; the number of steps does. Functions need the least code and keep each trigger next to its Ikemen GO reference.
 
 ## Consequences
-- The compiler cannot see what a function value does with its argument and would put every Context on the heap. `noEscape` hides it: a compiled function must only pass the Context down, never keep it, neither past its return nor in anything on the heap (a closure that is kept, a package variable).
+- The compiler cannot see what a function value does with its argument and would put every Context on the heap. `noEscape` hides it, on two conditions written there: a compiled function only passes the Context down and keeps no pointer into it, in a package variable or anything else on the heap; and what the Context points to is on the heap. Both were broken at first (a package variable pointed to the Root of a Context on a stack), which no match showed and a garbage collection at the wrong time would have turned into a crash; `TestEvalMut_AContextOnTheStack_LeavesNoPointerToIt` fails when either is.
 - A new trigger is a case of `fighterTrigger` (or of `compileFighterCall` with arguments) that returns its function. One that may fail, draw or write must be `running`, not `reading`; `TestExpression_Reader_OnlyForWhatCannotFailDrawOrWrite` is where to add it.
 - A field that `opponentFields` lists must mean the same in `Opponent` and in `Context`: `TestRedirect_ReadFromTheSnapshot_IsTheSameAsThroughItsContext` reads both.
 - `evaluator.ExplodSpawn.P2` is a `Placement`, no longer an `Opponent`.
 
 ## Proof
-See `docs/tick-cost.md` for how. RESULTS
+How and the figures of the cost: `docs/tick-cost.md`. In WebAssembly a tick costs 2.0 (Kung Fu Man) to 3.3 (Mai XIII) times less.
+
+- `go test ./...`, the nineteen reference matches unchanged.
+- 129 characters of the collection against themselves, played by the computer, 1,800 ticks each: the digest of the whole state is the same after every tick, before and after (a 130th, Etna, is refused at load by both).
+- In WebAssembly, before against after: the same digests for 1,000 ticks of Kung Fu Man (`.cns` and `.zss`), C18, Ash, Mai (XIII) and Juli.
+- The evaluator before and after side by side, outside the repo: the 349,133 distinct trigger and parameter texts of 466 characters, each parsed as a `.cns` and as a `.zss` and evaluated on 24 random Contexts, 13.76 million evaluations: the same value bit for bit, error text, random seed and variables.

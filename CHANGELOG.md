@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
-- SPEED
+- A tick costs 2 to 3 times less CPU, with the same matches: in WebAssembly, C18 against herself 0.53 ms for 1.70, Ash 1.71 for 4.13, Mai (XIII) 4.24 for 13.89 (`docs/tick-cost.md`). It is for slower machines and heavier characters: a calm desktop already held 60 frames a second.
 - For a host: `evaluator.ExplodSpawn.P2` is an `evaluator.Placement` (how the opponent stood and the ratio of its space), no longer a whole `evaluator.Opponent`.
 
 ## [2.108.0] - 2026-12-25
