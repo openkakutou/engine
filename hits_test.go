@@ -174,3 +174,134 @@ func TestTick_ADestroyedHelperIsNobodysTargetAndHoldsNobody(t *testing.T) {
 		}
 	}
 }
+
+// throwing gives a fighter a throw that lands whatever hits it.
+func throwing(params map[string]string) map[string]string {
+	return mergeParams(map[string]string{"attr": "S, NT"}, params)
+}
+
+// char.go:14217-14259: an attack goes to the nearest of those it reaches first, whatever the order they ran in: a throw,
+// spent on its first hit, takes slot 3 and leaves slot 1.
+func TestTickTeams_AThrowTakesTheNearestOfThoseItReaches(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {timedHitProgram("Time = 0", throwing(nil)), at(0, match.FacingRight)},
+		1: {hurtProgram(), at(50, match.FacingLeft)},
+		2: {hurtProgram(), at(-900, match.FacingRight)},
+		3: {hurtProgram(), at(-30, match.FacingRight)},
+	})
+	tickTeams(t, m, 1, noInput)
+	if far, near := m.Runtimes[1].Context.GetHit.Active, m.Runtimes[3].Context.GetHit.Active; far || !near {
+		t.Errorf("the one at 50 hit: %v, the one at 30: %v, want the nearest alone", far, near)
+	}
+}
+
+// char.go:11250-11259: of two throws that reach each other one is drawn, never both nor neither.
+func TestTick_OneOfTwoThrowsAtTheSameTimeIsDrawn(t *testing.T) {
+	wins := [2]int{}
+	for seed := int32(1); seed <= 40; seed++ {
+		thrower := withHurtBox(timedHitProgram("Time = 0", throwing(nil)))
+		state, progs, rts := projMatch(t, thrower, 20)
+		rt, err := thrower.NewRuntime(state.Fighters[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		progs[1], rts[1] = thrower, rt
+		state.RandSeed = seed * 50000017
+		res, _ := runProj(t, state, progs, rts, 1)
+		p1Hit, p2Hit := res.Fighters[0].Context.GetHit.Active, res.Fighters[1].Context.GetHit.Active
+		if p1Hit == p2Hit {
+			t.Fatalf("seed %d: P1 thrown %v and P2 %v, want one of them", seed, p1Hit, p2Hit)
+		}
+		if p2Hit {
+			wins[0]++
+			continue
+		}
+		wins[1]++
+	}
+	if wins[0] < 5 || wins[1] < 5 {
+		t.Errorf("P1 won %d throws and P2 %d of 40, want a draw", wins[0], wins[1])
+	}
+}
+
+// hitResultCheck, char.go:11437-11461: a fighter thrown in the tick takes no other hit of it, though nothing makes it
+// unhittable; one that was hit does not land its attack with a p1stateno.
+func TestTickTeams_AHitOfTheTickRefusesOthers(t *testing.T) {
+	free := map[string]string{"unhittabletime": "0, 0"}
+	thrown := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {timedHitProgram("Time = 0", throwing(free)), at(0, match.FacingRight)},
+		1: {hurtProgram(), at(20, match.FacingLeft)},
+		2: {timedHitProgram("Time = 0", map[string]string{"damage": "100"}), at(-10, match.FacingRight)},
+		3: {hurtProgram(), at(900, match.FacingLeft)},
+	})
+	tickTeams(t, thrown, 1, noInput)
+	tickTeams(t, thrown, 2, noInput)
+	if got := thrown.State.Fighters[1].Health; got != 970 {
+		t.Errorf("the thrown fighter's life is %d, want 970: the throw's 30 alone", got)
+	}
+	jumper := hurtProgram()
+	def := jumper.States[0]
+	def.Type = cns.StateTypeAir
+	jumper.States[0] = def
+	for _, c := range []struct {
+		p1stateno string
+		hits      bool
+	}{{"-1", true}, {"0", false}} {
+		// Slot 1's attack takes only slot 2, in the air, and slot 0 hits slot 1 first.
+		m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+			0: {timedHitProgram("Time = 0", nil), at(0, match.FacingRight)},
+			1: {withHurtBox(timedHitProgram("Time = 0", map[string]string{"hitflag": "A", "p1stateno": c.p1stateno})), at(20, match.FacingLeft)},
+			2: {jumper, at(-10, match.FacingRight)},
+			3: {hurtProgram(), at(900, match.FacingLeft)},
+		})
+		tickTeams(t, m, 1, noInput)
+		if !m.Runtimes[1].Context.GetHit.Active {
+			t.Fatal("slot 1 is not hit")
+		}
+		if got := m.Runtimes[2].Context.GetHit.Active; got != c.hits {
+			t.Errorf("p1stateno %s: the hit fighter's attack lands: %v, want %v", c.p1stateno, got, c.hits)
+		}
+	}
+}
+
+// char.go:14481-14495: an attack of hitflag P cancels the projectile its boxes touch, which hits nobody.
+func TestTick_AnAttackOfHitFlagPCancelsAProjectile(t *testing.T) {
+	for _, c := range []struct {
+		hitflag string
+		life    int
+	}{{"MAF", 900}, {"MAFP", 1000}} {
+		caster := casterProgram(map[string]string{"offset": "40, 0", "velocity": "0, 0", "damage": "100", "projhits": "3"})
+		caster.Animations[1].Frames[0].Clsn2 = projBox
+		state, progs, rts := projMatch(t, caster, 40)
+		progs[1] = withHurtBox(timedHitProgram("Time = 0", map[string]string{"hitflag": c.hitflag}))
+		rt, err := progs[1].NewRuntime(state.Fighters[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		rts[1] = rt
+		res, all := runProj(t, state, progs, rts, 2)
+		kind := all[0].Fighters[0].Context.ProjContact.Kind
+		if got := res.State.Fighters[1].Health; got != c.life || (kind == evaluator.ProjContactCancel) != (c.life == 1000) {
+			t.Errorf("hitflag %s: life %d, contact %v, want %d and a cancel only with P", c.hitflag, got, kind, c.life)
+		}
+	}
+}
+
+// char.go:14938-14952: the attacks land in the order of the ids, not in the one the fighters ran in: slot 2, that asserts
+// runfirst, still lands after slot 0.
+func TestTickTeams_AttacksLandInTheOrderOfTheIDs(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {timedHitProgram("Time = 1", nil), at(0, match.FacingRight)},
+		1: {hurtProgram(), at(20, match.FacingLeft)},
+		2: {timedHitProgram("Time = 1", nil, ctrlWith("AssertSpecial", "1", map[string]string{"flag": "runfirst"})), at(-10, match.FacingRight)},
+		3: {hurtProgram(), at(900, match.FacingLeft)},
+	})
+	tickTeams(t, m, 1, noInput)
+	if first := runPriority(&m.Runtimes[2].Context); first != 100 {
+		t.Fatalf("slot 2 runs with priority %d, want 100", first)
+	}
+	tickTeams(t, m, 2, noInput)
+	ctx := &m.Runtimes[1].Context
+	if len(ctx.TargetedBy) != 2 || ctx.TargetedBy[0].Slot != 0 || ctx.GetHit.StrikerSlot != 2 {
+		t.Errorf("slot 1 held by %v, last hit by slot %d, want slots 0 then 2", ctx.TargetedBy, ctx.GetHit.StrikerSlot)
+	}
+}
