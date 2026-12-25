@@ -12,7 +12,7 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - For a host: the engine needs `character` 0.43.0. A command file built by hand writes a zero time with `cmd.Command.ZeroTime` or `ZeroBufferTime` (`cmd.CommandDefaults` has both too); a negative `Time` no longer stands for one.
 - For a host: `hitdetect.BoxesOverlap` and `BoxesOverlapIn` count boxes that only touch.
-- For a host: a saved `input.State` can be stepped again; a runtime replayed from a saved one gives the same tick.
+- For a host: a tick changes nothing of the runtimes it is given: played again from a saved copy it gives the same (helpers and `input.State` did not). A copy of a `RoundRunner` still shares its `Clock` and its dialogue, which are pointers.
 
 ### Removed
 
@@ -26,6 +26,7 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 ### Fixed
 
+- A match with helpers made by helpers no longer takes more memory at each tick (Felicia against Baiken: 7 MB a second).
 - A helper is hit, held, thrown and pushed as a player is, and holds targets of its own; its Pause and its SuperPause stop the match (Batman's slow motion).
 - An attack needs the juggle points its state costs, reads `chainID` and `noChainID`, and hits the nearest first; an attack that could not land beats nothing in a trade, and one of two throws at the same time wins by a draw.
 - The Target controllers act where they stand in their fighter's state, no longer after its turn.

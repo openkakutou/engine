@@ -886,6 +886,8 @@ func tickSlots(
 	for i := 0; i < match.MaxPlayers; i++ {
 		if state.IsPresent(i) {
 			live = append(live, i)
+			// The helpers handed in stay as they were, for a match played again from them.
+			runtimes[i].Helpers = slices.Clone(runtimes[i].Helpers)
 		}
 	}
 	// Ikemen GO runs the fighters one after the other (char.go:14066-14090),
@@ -959,10 +961,6 @@ func tickSlots(
 	sortSlots(runOrder, &runPriorities)
 	var acted [match.MaxPlayers]bool
 	var helpers [match.MaxPlayers]helperTick
-	// A copy-on-write of what the helpers change: the runtimes handed in stay as they were.
-	for _, i := range live {
-		runtimes[i].Helpers = slices.Clone(runtimes[i].Helpers)
-	}
 	playerTurn := func(i int) error {
 		p2[i] = p2Slot(&state, runtimes, i)
 		runtimes[i].Context.P2Slot = p2[i]

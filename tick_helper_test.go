@@ -1227,3 +1227,17 @@ func TestTick_TheHelpersOfPastTicksAreLetGo(t *testing.T) {
 		t.Errorf("%d lists of helpers held after 10 ticks, %d after 40", early, late)
 	}
 }
+
+// A tick leaves the helpers of the runtimes it is given as they were, so that a match saved can be played again.
+func TestTick_TheHelpersHandedInStayAsTheyWere(t *testing.T) {
+	state, progs, rts := projMatch(t, spawnerProgram(nil), 900)
+	res, _ := runProj(t, state, progs, rts, 1)
+	saved := res.Fighters
+	saved[0].Helpers[0].Context.UnhittableTime = 5
+	for range 2 {
+		again, _ := runProj(t, &res.State, progs, saved, 1)
+		if got := again.Helpers[0][0].Context.UnhittableTime; got != 4 || saved[0].Helpers[0].Context.UnhittableTime != 5 {
+			t.Fatalf("the helper's unhittable time is %d after the tick, %d in the runtime saved before it, want 4 and 5", got, saved[0].Helpers[0].Context.UnhittableTime)
+		}
+	}
+}
