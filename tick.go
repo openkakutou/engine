@@ -466,7 +466,8 @@ type FighterRuntime struct {
 	// gotHit is a hit taken in this tick's hit detection (CSF_gethit).
 	gotHit bool
 	// gotHitTick is CSF_gethit: set when a hit lands, reset before the next tick's hit
-	// detection (char.go:14966, 11958), which the explods of the tick read (removeongethit).
+	// detection (char.go:14966, 11958), which the explods of the tick (removeongethit),
+	// the fighter's binds and its next TargetDrop read.
 	gotHitTick bool
 	// prepared is the state change of the walk, jump, crouch or guard the
 	// fighter's keys give it this tick (basicActions), made known to the
@@ -884,7 +885,6 @@ func tickSlots(
 	for _, i := range live {
 		// The screen and the camera are the same for every fighter, whichever
 		// acts first: the snapshots the first one reads of the others have them.
-		runtimes[i].gotHitTick = false
 		runtimes[i].startHitTmp = hitTmp(&runtimes[i].Context)
 		runtimes[i].startMoveType = runtimes[i].Context.MoveType
 		runtimes[i].Context.ScreenLeft, runtimes[i].Context.ScreenRight = screen[0], screen[1]
@@ -1044,6 +1044,7 @@ func tickSlots(
 			actors = append(actors, actor{slot: a.slot, serial: h.Serial})
 		}
 	}
+	letFallFromDestroyed(runtimes, live)
 	for _, i := range live {
 		finishHelpers(&runtimes[i])
 	}
@@ -1123,6 +1124,9 @@ func tickSlots(
 	}
 	for _, i := range live {
 		state.Fighters[i].Position = runtimes[i].Context.Position
+	}
+	for _, i := range live {
+		runtimes[i].gotHitTick = false // char.go:14963-14968
 	}
 	touching := contacts(&state, live, &frames, runtimes)
 

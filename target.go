@@ -171,7 +171,7 @@ func (m *turnHooks) act(attacker, target *evaluator.Context, op evaluator.Target
 	case "hitadd":
 		target.GetHit.HitCount += op.Value
 	case "targetdrop":
-		dropTarget(attacker, target, op)
+		dropTarget(attacker, target, op, m.rt.gotHitTick)
 	}
 }
 
@@ -288,8 +288,9 @@ func targetVelocity(attacker, target *evaluator.Context, op evaluator.TargetOp) 
 
 // dropTarget is TargetDrop: the target with the hit id excludeid stays (none does
 // when it is below 0) and with keepone the ones that stay are picked from at
-// random, a draw even for one (targetDrop, char.go:8820-8858).
-func dropTarget(attacker, target *evaluator.Context, op evaluator.TargetOp) {
+// random, a draw even for one. Without excludeid, a target held by an attacker
+// that has just been hit (CSF_gethit) goes to 5050 (targetDrop, char.go:8820-8858).
+func dropTarget(attacker, target *evaluator.Context, op evaluator.TargetOp, attackerHit bool) {
 	stays := op.ExcludeID >= 0 && target.GetHit.HitID == op.ExcludeID
 	if stays && op.KeepOne {
 		evaluator.RandomRange(attacker, 0, 0)
@@ -298,7 +299,36 @@ func dropTarget(attacker, target *evaluator.Context, op evaluator.TargetOp) {
 		return
 	}
 	attacker.HasTarget = false
+	if attackerHit && op.ExcludeID < 0 && target.GetHit.Bind.Held {
+		letFall(target)
+	}
 	target.GetHit.Bind = evaluator.TargetBind{}
+}
+
+// letFall frees a bound fighter its binder can hold no more and sends it to its own
+// state 5050, its control as it was (selfState(5050, -1, -1, -1), char.go:7061-7069).
+func letFall(bound *evaluator.Context) {
+	bound.GetHit.Bind = evaluator.TargetBind{}
+	leaveCustomState(bound)
+	bound.FollowStateOwner()
+	ctrl := bound.Ctrl
+	pendState(bound, 5050)
+	bound.Ctrl = ctrl
+}
+
+// letFallFromDestroyed lets fall the fighters bound to a helper that ran DestroySelf
+// this tick (Char.destroy, char.go:7079-7091).
+func letFallFromDestroyed(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	for _, i := range live {
+		bind := &runtimes[i].Context.GetHit.Bind
+		if !bind.Held || bind.Serial == 0 {
+			continue
+		}
+		binder := binderOf(runtimes, bind)
+		if binder == nil || binder.Context.Destroyed {
+			letFall(&runtimes[i].Context)
+		}
+	}
 }
 
 // updateBinding is what the end of a binder's action does to the target it holds
@@ -355,16 +385,26 @@ func rebindIfPushed(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 }
 
 // stepBinds takes a tick off the binds once the hits are resolved, unless a pause
-// holds the binder (Char.tick, char.go:13071-13084); the bind itself stays until
-// the binder has acted (updateBinding).
+// holds the binder; the bind itself stays until the binder has acted
+// (updateBinding). A fighter whose binder was hit in this tick falls (Char.tick,
+// char.go:13071-13084); hit in it too, it reads the get-hit state of its stance as
+// its previous one (13147-13162).
 func stepBinds(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	for _, i := range live {
-		bind := &runtimes[i].Context.GetHit.Bind
+		bound := &runtimes[i]
+		bind := &bound.Context.GetHit.Bind
 		if !bind.Held || bind.Time <= 0 {
 			continue
 		}
 		binder := binderOf(runtimes, bind)
-		if binder != nil && !binder.heldByPause {
+		if binder == nil || binder.gotHitTick {
+			letFall(&bound.Context)
+			if bound.gotHitTick {
+				bound.Context.PrevStateNo = customStatePrev(&bound.Context)
+			}
+			continue
+		}
+		if !binder.heldByPause {
 			bind.Time--
 		}
 	}

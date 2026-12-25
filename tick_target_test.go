@@ -168,3 +168,73 @@ func TestTick_AHelpersTargetControllersActWhenTheyRun(t *testing.T) {
 		t.Errorf("the helper read a life of %d and NumTarget + 10 of %d, want 950 and 10", h.Vars[1], h.Vars[2])
 	}
 }
+
+// hitBinder is a P1 running controllers in state -2 and holding P2 as its target; P2, in a hit state, hits P1
+// in tick 2, P1 standing in reach of its box whatever holds P2.
+func hitBinder(t *testing.T, controllers ...cns.Controller) []TickResult {
+	t.Helper()
+	state, progs, rts := targetPair(t, nil, nil)
+	progs[0].States[-2] = cns.StateDef{Number: -2, Controllers: controllers}
+	progs[0].States[5000] = cns.StateDef{Number: 5000, Type: cns.StateTypeStanding, MoveType: "H"}
+	progs[1] = timedHitProgram("Time = 1", map[string]string{"pausetime": "0, 0"})
+	progs[1].States[5050] = cns.StateDef{Number: 5050, Type: cns.StateTypeAir, MoveType: "H"}
+	state.Fighters[1].Position.X = 30
+	rt, err := progs[1].NewRuntime(state.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt
+	rts[1].Context.MoveType = 'H'
+	_, all := runProj(t, state, progs, rts, 4)
+	if all[0].Fighters[0].Context.StateNo != 0 || all[1].Fighters[0].Context.StateNo != 5000 {
+		t.Fatalf("P1 in state %d then %d, want it hit into 5000 in tick 2", all[0].Fighters[0].Context.StateNo, all[1].Fighters[0].Context.StateNo)
+	}
+	return all
+}
+
+// A fighter bound to one that is hit goes to its own state 5050 as the tick ends, free (Char.tick,
+// char.go:13071-13079).
+func TestTick_AFighterBoundToOneThatIsHitGoesTo5050(t *testing.T) {
+	all := hitBinder(t, ctrlWith("TargetBind", "Time = 0 && MoveType != H", map[string]string{"pos": "30, 0", "time": "9"}))
+	p2 := all[1].Fighters[match.SideP2].Context
+	if p2.StateNo != 5050 || p2.InOpponentStates || p2.GetHit.Bind.Held {
+		t.Errorf("P2 in state %d (opponent's %v), held %v, want its own 5050 and free", p2.StateNo, p2.InOpponentStates, p2.GetHit.Bind.Held)
+	}
+}
+
+// A TargetDrop of a fighter hit in the tick before (CSF_gethit, which lasts to the next hit detection,
+// char.go:14966) sends a target it holds to 5050 (char.go:8850-8854); a tick later it only lets it go.
+func TestTick_ATargetDroppedByAFighterThatWasJustHitGoesTo5050(t *testing.T) {
+	for time, want := range map[string]int{"0": 5050, "1": 0} {
+		all := hitBinder(t,
+			ctrlWith("TargetBind", "MoveType = H && Time = "+time, map[string]string{"pos": "30, 0"}),
+			ctrlWith("TargetDrop", "MoveType = H && Time = "+time, nil))
+		last := all[3]
+		if got := last.Fighters[match.SideP2].Context.StateNo; got != want {
+			t.Errorf("dropped at time %s of the hit state: P2 in state %d, want %d", time, got, want)
+		}
+		if last.Fighters[match.SideP1].Context.HasTarget {
+			t.Errorf("dropped at time %s: P1 still has its target", time)
+		}
+	}
+}
+
+// A fighter bound to a helper that is destroyed goes to 5050 (Char.destroy, char.go:7079-7091).
+func TestTick_AFighterBoundToADestroyedHelperGoesTo5050(t *testing.T) {
+	prog := spawnerProgram(nil)
+	s := prog.States[1000]
+	s.MoveType = cns.MoveTypeAttack
+	s.Controllers = []cns.Controller{
+		ctrlWith("VelSet", "1", map[string]string{"x": "2"}),
+		ctrlWith("HitDef", "Time = 0", map[string]string{"attr": "S, NA", "damage": "0"}),
+		ctrlWith("TargetBind", "NumTarget", map[string]string{"pos": "10, 0", "time": "9"}),
+		ctrlWith("DestroySelf", "NumTarget && target,GetHitVar(isbound)", nil),
+	}
+	prog.States[1000] = s
+	state, progs, rts := projMatch(t, prog, 40)
+	res, _ := runProj(t, state, progs, rts, 4)
+	p2 := res.Fighters[match.SideP2].Context
+	if len(res.Helpers[match.SideP1]) != 0 || p2.PrevStateNo != 5000 || p2.StateNo != 5050 {
+		t.Errorf("%d helpers, P2 in state %d from %d, want none, 5050 from 5000", len(res.Helpers[match.SideP1]), p2.StateNo, p2.PrevStateNo)
+	}
+}
