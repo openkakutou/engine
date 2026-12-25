@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -136,4 +138,39 @@ func mergeParams(base, over map[string]string) map[string]string {
 		base[k] = v
 	}
 	return base
+}
+
+// char.go:7079-7098: a helper that destroys itself leaves the targets of who hit it, and the chars it hit forget it
+// was the last to hold them.
+func TestTick_ADestroyedHelperIsNobodysTargetAndHoldsNobody(t *testing.T) {
+	spawner := FighterProgram{States: map[int]cns.StateDef{
+		0: standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "pos": "40, 0"})),
+		1000: {Number: 1000, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Controllers: []cns.Controller{
+			ctrlWith("HitDef", "Time = 1", map[string]string{"attr": "S, NA", "hitflag": "MAF"}),
+		}},
+		5000: {Number: 5000, Type: cns.StateTypeStanding, MoveType: "H", Controllers: []cns.Controller{ctrlWith("DestroySelf", "Time = 1 && IsHelper", nil)}},
+	}, Animations: withHurtBox(wideHitProgram()).Animations}
+	enemy := withHurtBox(timedHitProgram("Time = 1", map[string]string{"pausetime": "0, 9"}))
+	enemy.States[5000] = cns.StateDef{Number: 5000, Type: cns.StateTypeStanding, MoveType: "H"}
+	state, progs, rts := projMatch(t, spawner, 80)
+	progs[1] = enemy
+	rt, err := enemy.NewRuntime(state.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt
+	res, all := runProj(t, state, progs, rts, 6)
+	helper := evaluator.TargetRef{Slot: 0, Serial: 1}
+	if p2 := all[1].Fighters[1].Context; !slices.Contains(p2.Targets, helper) || len(p2.TargetedBy) == 0 {
+		t.Fatalf("P2's targets %v and holders %v, want the helper in both", p2.Targets, p2.TargetedBy)
+	}
+	p2 := res.Fighters[1].Context
+	if len(res.Helpers[0]) != 0 || slices.Contains(p2.Targets, helper) {
+		t.Errorf("%d helpers left, P2's targets %v, want none and not the helper", len(res.Helpers[0]), p2.Targets)
+	}
+	for _, by := range p2.TargetedBy {
+		if by.TargetRef == helper {
+			t.Errorf("P2 is still a target of the destroyed helper: %v", p2.TargetedBy)
+		}
+	}
 }

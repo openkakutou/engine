@@ -1070,6 +1070,7 @@ func tickSlots(
 		}
 	}
 	letFallFromDestroyed(runtimes, live)
+	untieDestroyedHelpers(runtimes, live)
 	for _, i := range live {
 		dropDestroyedHelpers(&runtimes[i])
 	}

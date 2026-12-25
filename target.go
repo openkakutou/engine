@@ -108,19 +108,43 @@ func exitTargets(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 		if hit {
 			target.reversed = false
 		}
-		if (hit && target.Context.StateNo != koState) || target.reversed {
+		if hit && target.Context.StateNo != koState {
 			return
 		}
-		for _, by := range target.Context.TargetedBy {
-			holder := runtimeOf(runtimes, by.TargetRef)
-			if holder != nil && holder.Context.ReversalAttr == 0 {
-				removeTarget(&holder.Context, ref)
-			}
-		}
-		target.Context.GetHit.Bind = evaluator.TargetBind{}
-		target.Context.TargetedBy = nil
+		exitTarget(runtimes, ref, target)
 	}
 	forEachChar(runtimes, live, exit)
+}
+
+// exitTarget takes the char ref, of runtime target, off everyone's targets.
+func exitTarget(runtimes *[match.MaxPlayers]FighterRuntime, ref evaluator.TargetRef, target *FighterRuntime) {
+	if target.reversed {
+		return
+	}
+	for _, by := range target.Context.TargetedBy {
+		holder := runtimeOf(runtimes, by.TargetRef)
+		if holder != nil && holder.Context.ReversalAttr == 0 {
+			removeTarget(&holder.Context, ref)
+		}
+	}
+	target.Context.GetHit.Bind = evaluator.TargetBind{}
+	target.Context.TargetedBy = nil
+}
+
+// untieDestroyedHelpers takes the helpers that ran DestroySelf this tick off everyone's targets,
+// and off the chars that hold their own (Char.destroy, char.go:7075-7094).
+func untieDestroyedHelpers(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	forEachChar(runtimes, live, func(ref evaluator.TargetRef, rt *FighterRuntime) {
+		if !rt.Context.Destroyed {
+			return
+		}
+		exitTarget(runtimes, ref, rt)
+		for _, held := range rt.Context.Targets {
+			if target := runtimeOf(runtimes, held); target != nil {
+				forgetTargetedBy(&target.Context, ref)
+			}
+		}
+	})
 }
 
 // forEachChar calls do on every live player and its helpers.
