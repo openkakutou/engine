@@ -1017,7 +1017,7 @@ func (c *Context) Spend(i int) {
 // (stWgi).
 func (c *Context) RunsIkemenStates() bool {
 	if c.InOpponentStates {
-		return c.P2.IkemenChar
+		return c.customStateOwner().IkemenChar
 	}
 	return c.IkemenChar
 }
