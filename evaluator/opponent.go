@@ -613,11 +613,11 @@ func evalP2Distance(n componentNode, ctx *Context) (Value, error) {
 	}
 	switch {
 	case n.axis == 'y':
-		return floatValue(legacyWholeDistance(ctx, distY(ctx))), nil
+		return floatValue(legacyWholeDistance(ctx, ctx.toReader(distY(ctx)))), nil
 	case n.name == "p2bodydist":
-		return floatValue(cutBeforeMugen1(ctx, bodyDistX(ctx))), nil
+		return floatValue(cutBeforeMugen1(ctx, ctx.toReader(bodyDistX(ctx)))), nil
 	}
-	return floatValue(legacyWholeDistance(ctx, facingSign(ctx.Facing)*distX(ctx))), nil
+	return floatValue(legacyWholeDistance(ctx, ctx.toReader(facingSign(ctx.Facing)*distX(ctx)))), nil
 }
 
 // legacyWholeDistance is rdDistX and rdDistY's rounding (char.go:9318-9343):

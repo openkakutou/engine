@@ -47,26 +47,26 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		return intValue(float64(ctx.RoundState)), true, nil
 	case "backedgedist":
 		// char.go:5641-5646, pushed as an int (bytecode.go:2531-2533).
-		return intValue(math.Trunc(edgeDist(ctx, false))), true, nil
+		return intValue(math.Trunc(ctx.toReader(edgeDist(ctx, false)))), true, nil
 	case "frontedgedist":
-		return intValue(math.Trunc(edgeDist(ctx, true))), true, nil // char.go:5779-5784, bytecode.go:2578-2580
+		return intValue(math.Trunc(ctx.toReader(edgeDist(ctx, true)))), true, nil // char.go:5779-5784, bytecode.go:2578-2580
 	case "backedgebodydist":
 		// char.go:5627-5639; widthEdge is the Width controller's.
-		return intValue(math.Trunc(edgeDist(ctx, false) - ctx.WidthEdge[1] - mugenBodyOffset(ctx))), true, nil
+		return intValue(math.Trunc(ctx.toReader(edgeDist(ctx, false) - ctx.WidthEdge[1] - mugenBodyOffset(ctx)))), true, nil
 	case "frontedgebodydist":
-		return intValue(math.Trunc(edgeDist(ctx, true) - ctx.WidthEdge[0] - mugenBodyOffset(ctx))), true, nil // char.go:5766-5777
+		return intValue(math.Trunc(ctx.toReader(edgeDist(ctx, true) - ctx.WidthEdge[0] - mugenBodyOffset(ctx)))), true, nil // char.go:5766-5777
 	case "frontedge", "backedge":
 		// char.go:5759-5765, 5620-5626: the view's edge the fighter faces, or
 		// its back.
 		right := (name == "frontedge") == (ctx.Facing == match.FacingRight)
-		return floatValue(viewEdge(ctx, right)), true, nil
+		return floatValue(ctx.toReader(viewEdge(ctx, right))), true, nil
 	case "topedge":
-		return floatValue(viewTop(ctx)), true, nil // char.go:6585-6587
+		return floatValue(ctx.toReader(viewTop(ctx))), true, nil // char.go:6585-6587
 	case "bottomedge":
 		// char.go:5648-5650: the top plus the game height, the screen's over
 		// the camera's scale.
 		cam := viewCamera(ctx)
-		return floatValue(viewTop(ctx) + float64(screenHeight(ctx))/cam.Zoom), true, nil
+		return floatValue(ctx.toReader(viewTop(ctx) + float64(screenHeight(ctx))/cam.Zoom)), true, nil
 	case "inguarddist":
 		return boolValue(ctx.InGuardDist), true, nil
 	case "tickspersecond":
@@ -378,9 +378,15 @@ func evalComponent(n componentNode, ctx *Context) (Value, error) {
 		if n.name == "rootdist" {
 			other = ctx.Root
 		}
-		if other.Valid {
-			x = legacyWholeDistance(ctx, distXTo(ctx, &other)*facingSign(ctx.Facing))
-			y = -legacyWholeDistance(ctx, distYTo(ctx, &other))
+		if !other.Valid {
+			return floatValue(0), nil
+		}
+		// Cut to a whole number in the reader's space (rdDistX, char.go:9318-9343).
+		switch n.axis {
+		case 'x':
+			return floatValue(legacyWholeDistance(ctx, ctx.toReader(distXTo(ctx, &other)*facingSign(ctx.Facing)))), nil
+		case 'y':
+			return floatValue(legacyWholeDistance(ctx, ctx.toReader(distYTo(ctx, &other)))), nil
 		}
 	case "screenpos":
 		x, y = screenPos(ctx)
@@ -407,11 +413,11 @@ func evalComponent(n componentNode, ctx *Context) (Value, error) {
 	}
 	switch n.axis {
 	case 'x':
-		return floatValue(x), nil
+		return floatValue(ctx.toReader(x)), nil
 	case 'y':
 		// MUGEN's Y axis points down, the engine's up (match.Position): a
 		// fighter above the ground has a negative Pos Y.
-		return floatValue(-y), nil
+		return floatValue(ctx.toReader(-y)), nil
 	default:
 		// shortcut: fighters have no depth, so every Z reads 0, where it is
 		// the z position of a stage with a z axis in Ikemen GO.

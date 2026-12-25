@@ -494,13 +494,13 @@ func evalGetHitVar(n callNode, ctx *Context) (Value, error) {
 	case "ctrltime":
 		return intValue(float64(g.CtrlTime)), nil
 	case "yvel":
-		return floatValue(g.Yvel), nil
+		return floatValue(ctx.toReader(g.Yvel)), nil
 	case "yaccel":
-		return floatValue(g.Yaccel), nil
+		return floatValue(ctx.toReader(g.Yaccel)), nil
 	case "fall":
 		return boolValue(g.Fall), nil
 	case "fall.yvel":
-		return floatValue(g.FallYvel), nil
+		return floatValue(ctx.toReader(g.FallYvel)), nil
 	case "fall.recover":
 		return boolValue(g.FallRecover), nil
 	case "fall.recovertime":
@@ -516,9 +516,12 @@ func evalGetHitVar(n callNode, ctx *Context) (Value, error) {
 	case "xvel":
 		// bytecode.go:3491-3492: ghv.xvel, the knock-back away from the
 		// attacker as the engine keeps it (char.go:11719-11778).
-		return floatValue(g.Xvel), nil
+		return floatValue(ctx.toReader(g.Xvel)), nil
 	case "fall.xvel":
-		return floatValue(g.FallXvel), nil
+		if !g.HasFallXvel {
+			return floatValue(g.FallXvel), nil
+		}
+		return floatValue(ctx.toReader(g.FallXvel)), nil
 	case "fall.damage":
 		return intValue(float64(g.FallDamage)), nil
 	case "fall.kill":
