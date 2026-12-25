@@ -1814,6 +1814,7 @@ func riseFromLyingDown(ctx *evaluator.Context, prog FighterProgram, runs *stateR
 	if ctx.Time >= 1 && ctx.GetHit.DownRecoverTime <= 0 && ctx.Health > 0 && !ctx.Asserted.Has("nogetupfromliedown") && prog.hasState(5120) {
 		ctx.PrevStateNo = ctx.StateNo
 		ctx.StateNo = 5120
+		ctx.ResetCounters()
 		ctx.StateChanged = true
 		return runs.followChanges(fighterPrograms{prog, prog}, ctx, false)
 	}
@@ -2665,14 +2666,14 @@ func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context,
 				return err
 			}
 		}
-		stateNo, prevStateNo, time, persistent := ctx.StateNo, ctx.PrevStateNo, ctx.Time, ctx.Persistent
+		stateNo, prevStateNo, time, persistent, spent := ctx.StateNo, ctx.PrevStateNo, ctx.Time, ctx.Persistent, ctx.Spent
 		effects, err := progs.states(ctx).stepIn(ctx, ctx.StateNo, frozen)
 		if err != nil {
 			return err
 		}
 		r.add(&effects, ctx, frozen)
 		if loops == maxStateLoop && ctx.StateChanged {
-			ctx.StateNo, ctx.PrevStateNo, ctx.Time, ctx.Persistent = stateNo, prevStateNo, time, persistent
+			ctx.StateNo, ctx.PrevStateNo, ctx.Time, ctx.Persistent, ctx.Spent = stateNo, prevStateNo, time, persistent, spent
 			ctx.StateChanged = false
 		}
 	}
@@ -2738,6 +2739,7 @@ func land(ctx *evaluator.Context, prog FighterProgram, runs *stateRuns) error {
 	warnIfMissing(ctx, prog, 52)
 	ctx.PrevStateNo = ctx.StateNo
 	ctx.StateNo = 52
+	ctx.ResetCounters()
 	ctx.StateChanged = true
 	return runs.followChanges(fighterPrograms{prog, prog}, ctx, false)
 }
@@ -2857,7 +2859,7 @@ func basicChangeState(ctx *evaluator.Context, prog FighterProgram, number int) {
 	ctx.StateNo = number
 	ctx.Time = 0
 	ctx.StateChanged = true
-	ctx.Persistent = [evaluator.MaxPersistent]int32{}
+	ctx.ResetCounters()
 }
 
 // warnIfMissing warns, as Ikemen GO's changeStateEx does (char.go:6880-
@@ -2890,7 +2892,7 @@ func appendMissing(dst, src []string) []string {
 
 // enterState applies the bookkeeping of entering the state def to ctx,
 // whose StateNo is already the new state's, in Ikemen GO's order:
-// stateChange1 restarts Time and the persistent counters, StateBytecode.init
+// stateChange1 restarted the persistent counters, StateBytecode.init
 // sets the types (bytecode.go:17032-17076), then stateDef.Run runs the
 // header fields that are written, each evaluated now (bytecode.go:5444-5512;
 // compiler.go:7020-7130 makes all but the persist flags optional). It reports
@@ -2900,7 +2902,6 @@ func appendMissing(dst, src []string) []string {
 func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, err error) {
 	ctx.FollowStateOwner()
 	ctx.Time = 0
-	ctx.Persistent = [evaluator.MaxPersistent]int32{} // Ikemen GO char.go:6896-6903
 	// An omitted physics is N (Ikemen GO newStateBytecode); U or an unknown
 	// letter keeps the previous one (StateBytecode.init).
 	if l := physicsLetter(def.Physics); strings.IndexByte("SCAN", l) >= 0 {
@@ -3277,7 +3278,7 @@ func countDownHitPause(rt *FighterRuntime) {
 		rt.HitPause--
 		if rt.HitPause == 0 && rt.Context.HitStateChange != 0 {
 			// The counters a change of state left are zeroed now (char.go:13213-13227).
-			rt.Context.Persistent, rt.Context.HitStateChange = [evaluator.MaxPersistent]int32{}, 0
+			rt.Context.ResetCounters()
 		}
 	}
 	rt.Context.HitPauseTime = rt.HitPause
@@ -3594,7 +3595,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		// stateChange1 rescales at the hit, not when the state starts a tick later
 		// (char.go:6814-6852).
 		ctx.FollowStateOwner()
-		pendState(ctx, params.P2StateNo)
+		pendGivenState(ctx, params.P2StateNo)
 		getter.rt.changing = true
 		// The get-hit change of its stance came first (char.go:13147-13162).
 		ctx.PrevStateNo = customStatePrev(ctx)
@@ -3708,7 +3709,7 @@ func enterNoneHit(programs *[match.MaxPlayers]FighterProgram, by striker, getter
 	ctx.MoveType = 'H'
 	ctx.InOpponentStates, ctx.StateOwner = true, by.slot
 	ctx.FollowStateOwner()
-	pendState(ctx, params.P2StateNo)
+	pendGivenState(ctx, params.P2StateNo)
 	getter.rt.changing = true
 	ctx.PrevStateNo = customStatePrev(ctx)
 	return nil
@@ -3744,9 +3745,17 @@ func pendStateChange(prog FighterProgram, ctx *evaluator.Context, number int) {
 // header and controllers run, at the start of the fighter's next tick
 // (stateChange2, char.go:6943-6944), shaking or not.
 func pendState(ctx *evaluator.Context, number int) {
+	ctx.ResetCounters()
+	pendGivenState(ctx, number)
+}
+
+// pendGivenState is pendState for a state another fighter gives (p2stateno, TargetState): given
+// in a hit pause of the fighter it leaves its persistent counters, for good since Ikemen GO's
+// State +1 ran last (currentSctrlIndex -1, char.go:6893-6908, 13213-13227).
+func pendGivenState(ctx *evaluator.Context, number int) {
 	ctx.PrevStateNo, ctx.StateNo = ctx.StateNo, number
 	ctx.Time = 0
-	ctx.Persistent = [evaluator.MaxPersistent]int32{}
+	ctx.ChangeCounters()
 	ctx.Ctrl = false
 	ctx.StateEntryPending = true
 }

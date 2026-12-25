@@ -605,6 +605,11 @@ type Context struct {
 	// keeps them in c.ss.ps (char.go:6891-6903). zssexec runs them and
 	// zeroes them on a state change; see .vibe/decisions/022.
 	Persistent [MaxPersistent]int32
+	// Spent holds, one bit each by its place in the state, the controllers persistent = 0 stops
+	// until the state is entered again. They are kept by place as Ikemen GO keeps its counters:
+	// after a change of state in a hit pause (KeepCounters), they stop the controllers of the
+	// new state at the same places.
+	Spent [4]uint64
 	// HitStateChange is the place, from 1, of the controller that changed the state of a MUGEN
 	// character in the hit pause it is in, 0 for none (hitStateChangeIdx, char.go:6904-6908).
 	HitStateChange int
@@ -995,3 +1000,43 @@ func (c Camera) Left() float64 { return c.Pos[0] - ScreenWidth/2/c.Zoom }
 
 // GameWidth is the width the camera shows: the screen's over the scale.
 func (c Camera) GameWidth() float64 { return ScreenWidth / c.Zoom }
+
+// IsSpent reports that the controller at place i of the state has run its only time.
+func (c *Context) IsSpent(i int) bool {
+	return i < 64*len(c.Spent) && c.Spent[i/64]&(1<<(i%64)) != 0
+}
+
+// Spend notes that the controller at place i of the state has run its only time.
+func (c *Context) Spend(i int) {
+	if i < 64*len(c.Spent) {
+		c.Spent[i/64] |= 1 << (i % 64)
+	}
+}
+
+// RunsIkemenStates reports that the states the fighter runs are of an Ikemen GO character
+// (stWgi).
+func (c *Context) RunsIkemenStates() bool {
+	if c.InOpponentStates {
+		return c.P2.IkemenChar
+	}
+	return c.IkemenChar
+}
+
+// ResetCounters zeroes the persistent counters, as entering a state does (char.go:6893-6905).
+func (c *Context) ResetCounters() {
+	c.Persistent, c.Spent, c.HitStateChange = [MaxPersistent]int32{}, [4]uint64{}, 0
+}
+
+// ChangeCounters is what a change of state does to the persistent counters: it zeroes them, but
+// in a hit pause when the states are a MUGEN character's, where they stay (char.go:6893-6908).
+// shortcut: the counters of a persistent of 2 or more are zeroed all the same when the state is
+// another one.
+func (c *Context) ChangeCounters() {
+	if c.HitPauseTime <= 0 || c.RunsIkemenStates() {
+		c.ResetCounters()
+		return
+	}
+	if c.PrevStateNo != c.StateNo {
+		c.Persistent = [MaxPersistent]int32{}
+	}
+}

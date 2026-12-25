@@ -172,7 +172,7 @@ func runControllers(working *evaluator.Context, state CompiledState, exists func
 		// A controller's persistent counter slot, -1 for an every-tick one
 		// (persistent 1, or any controller of a negative state).
 		slot := -1
-		if ctrl.persist != 1 && persistIdx < len(working.Persistent) {
+		if ctrl.persist != 1 && ctrl.persist != math.MaxInt32 && persistIdx < len(working.Persistent) {
 			slot = persistIdx
 			persistIdx++
 		}
@@ -181,7 +181,7 @@ func runControllers(working *evaluator.Context, state CompiledState, exists func
 		}
 		// The controller that changed the state in this hit pause, and the one at its place in
 		// any other state, is skipped until the pause is over (bytecode.go:5107-5115).
-		if hitPause && working.HitStateChange == i+1 && !runsIkemenStates(working) {
+		if hitPause && working.HitStateChange == i+1 && !working.RunsIkemenStates() {
 			continue
 		}
 		// StateBlock.Run (bytecode.go:5136-5143): the counter counts down
@@ -194,6 +194,9 @@ func runControllers(working *evaluator.Context, state CompiledState, exists func
 			if working.Persistent[slot] > 0 {
 				continue
 			}
+		}
+		if state.number >= 0 && working.IsSpent(i) {
+			continue
 		}
 		pass, err := ctrl.triggersPass(working)
 		if err != nil {
@@ -209,8 +212,7 @@ func runControllers(working *evaluator.Context, state CompiledState, exists func
 			return Effects{}, fmt.Errorf("statemachine: state %d controller %d (%s): %w", state.number, i, ctrl.ctrl.Type, err)
 		}
 		if changedState {
-			working.HitStateChange = 0
-			if keepsCounters(working) {
+			if working.HitPauseTime > 0 && !working.RunsIkemenStates() {
 				working.HitStateChange = i + 1
 			}
 			break
@@ -219,6 +221,9 @@ func runControllers(working *evaluator.Context, state CompiledState, exists func
 		// persistent 0, every N ticks for N.
 		if slot >= 0 {
 			working.Persistent[slot] = ctrl.persist
+		}
+		if ctrl.persist == math.MaxInt32 {
+			working.Spend(i)
 		}
 	}
 

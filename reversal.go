@@ -79,7 +79,7 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 		c := &att.Context
 		c.InOpponentStates, c.StateOwner = true, reverser
 		c.FollowStateOwner()
-		pendState(c, params.P2StateNo)
+		pendGivenState(c, params.P2StateNo)
 		c.MoveType = 'H'
 	}
 	state.Fighters[reverser] = rev.FighterState

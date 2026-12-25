@@ -140,5 +140,5 @@ func enterTagState(ctx *evaluator.Context, number int) {
 	ctx.StateNo = number
 	ctx.Time = 0
 	ctx.StateChanged = true
-	ctx.Persistent = [evaluator.MaxPersistent]int32{}
+	ctx.ChangeCounters()
 }

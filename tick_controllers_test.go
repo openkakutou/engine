@@ -591,12 +591,10 @@ func TestTick_DefenderDeclaredAirButStateTypeSetToStanding_GetsTheGroundReaction
 	}
 }
 
-func TestEnterState_PersistentCounters_AreZeroed(t *testing.T) {
+func TestBasicChangeState_PersistentCounters_AreZeroed(t *testing.T) {
 	ctx := evaluator.Context{}
 	ctx.Persistent[0], ctx.Persistent[3] = 7, math.MaxInt32
-	if _, err := enterState(&ctx, entryHeader{}); err != nil {
-		t.Fatal(err)
-	}
+	basicChangeState(&ctx, hurtProgram(), 0)
 	if ctx.Persistent != [evaluator.MaxPersistent]int32{} {
 		t.Errorf("Persistent = %v, want all zero (Ikemen GO char.go:6896-6903)", ctx.Persistent)
 	}

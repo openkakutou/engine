@@ -338,7 +338,7 @@ func (m *turnHooks) sendTarget(target *evaluator.Context, number int) {
 	warnIfMissing(target, m.prog, number)
 	target.InOpponentStates, target.StateOwner = true, m.slot
 	target.FollowStateOwner()
-	pendState(target, number)
+	pendGivenState(target, number)
 }
 
 // targetLifeAdd scales the value like a damage of the opposite sign: divided by the

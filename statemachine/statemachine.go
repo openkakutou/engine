@@ -473,20 +473,6 @@ func applyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(in
 	return ctx.Destroyed && !wasDestroyed, nil
 }
 
-// runsIkemenStates reports that the states ctx runs are of an Ikemen GO character (stWgi).
-func runsIkemenStates(ctx *evaluator.Context) bool {
-	if ctx.InOpponentStates {
-		return ctx.P2.IkemenChar
-	}
-	return ctx.IkemenChar
-}
-
-// keepsCounters reports a hit pause of a MUGEN character's states, in which a change of state
-// leaves the persistent counters as they are (char.go:6893-6908).
-func keepsCounters(ctx *evaluator.Context) bool {
-	return ctx.HitPauseTime > 0 && !runsIkemenStates(ctx)
-}
-
 // TurnOnChange turns a MUGEN character toward an opponent behind it as it
 // changes state with control, standing or crouching, while the round state is
 // 2 or less (changeStateEx, char.go:6966-6974); not one with an ikemenversion,
@@ -494,7 +480,7 @@ func keepsCounters(ctx *evaluator.Context) bool {
 // shortcut: the opponent's noturntarget and the stage's autoturn switch are not
 // read, as in the engine's own autoTurn.
 func TurnOnChange(ctx *evaluator.Context) {
-	ikemenStates := runsIkemenStates(ctx)
+	ikemenStates := ctx.RunsIkemenStates()
 	grounded := ctx.StateType == 'S' || ctx.StateType == 'C'
 	if ikemenStates || ctx.IsHelper || !ctx.Ctrl || !grounded || ctx.RoundState > 2 || !ctx.P2.Valid {
 		return
@@ -591,13 +577,7 @@ func applyChangeState(c *ResolvedController, ctx *evaluator.Context, exists func
 	ctx.StateNo = target
 	ctx.Time = 0
 	ctx.StateChanged = true
-	// Ikemen GO zeroes the persistent(N) counters on every state entry (char.go:6896-6903),
-	// but for a MUGEN character's change in a hit pause: once that pause is over.
-	// shortcut: a change to another state zeroes them at once; Ikemen GO leaves the new state's
-	// controllers those of the old one at the same places.
-	if !keepsCounters(ctx) || ctx.PrevStateNo != target {
-		ctx.Persistent = [evaluator.MaxPersistent]int32{}
-	}
+	ctx.ChangeCounters()
 	return nil
 }
 

@@ -109,10 +109,10 @@ func TestTick_EndlessChangeStateLoop_StopsAfterMaxLoopRuns(t *testing.T) {
 func TestTick_ChangeStateDuringHitPause_RunsTheNewStatesIgnoreHitPauseControllers(t *testing.T) {
 	// In hit pause stateChange2 waits (char.go:6943) but the loop still runs
 	// the new state's bytecode, where only ignorehitpause controllers pass
-	// (bytecode.go:5117-5121).
+	// (bytecode.go:5117-5121), but the one at the place of the ChangeState (5107-5115).
 	states := map[int]cns.StateDef{
 		0:   standing(0, withFlag(changeTo("200", "1"), "1")),
-		200: {Number: 200, Type: cns.StateTypeStanding, Anim: 200, Controllers: []cns.Controller{withFlag(recordVar("0", "5"), "1"), recordVar("1", "5")}},
+		200: {Number: 200, Type: cns.StateTypeStanding, Anim: 200, Controllers: []cns.Controller{recordVar("1", "5"), withFlag(recordVar("0", "5"), "1")}},
 	}
 	prog := reentryProgram(states)
 	rt, err := prog.NewRuntime(match.FighterState{Side: match.SideP1, Health: 1000})
