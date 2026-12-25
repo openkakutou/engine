@@ -18,15 +18,15 @@ func TestNewRuntime_ZeroMugenVersion_FollowsMugen10(t *testing.T) {
 	if got := rt.Context.MugenVersion; got != [2]int{1, 0} {
 		t.Errorf("MugenVersion = %v, want [1 0]", got)
 	}
-	if got := attackerHitPause(&rt.Context, 5); got != 5 {
-		t.Errorf("hit pause of a hand-built program = %d, want 5 (Mugen 1.0 rules)", got)
+	if got := attackerHitPause(&rt.Context, 5); got != 6 {
+		t.Errorf("hit pause of a hand-built program = %d, want 6 (Mugen 1.0 rules: 5 and the tick of the hit, char.go:14348)", got)
 	}
 	prog.MugenVersion = [2]uint16{0, 5}
 	rt, err = prog.NewRuntime(match.FighterState{Health: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := attackerHitPause(&rt.Context, 5); got != 4 {
-		t.Errorf("hit pause of a WinMUGEN program = %d, want 4", got)
+	if got := attackerHitPause(&rt.Context, 5); got != 5 {
+		t.Errorf("hit pause of a WinMUGEN program = %d, want 5", got)
 	}
 }

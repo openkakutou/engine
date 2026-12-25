@@ -123,6 +123,7 @@ func TestTick_ChangeStateDuringHitPause_DefersTheEntryUntilThePauseEnds(t *testi
 	if rt.Context.StateNo != 200 || rt.Context.Anim != 0 || rt.Context.MoveContactTime != 1 {
 		t.Errorf("frozen: StateNo, Anim, MoveContactTime = %d, %d, %d, want 200, 0, 1 (entry deferred)", rt.Context.StateNo, rt.Context.Anim, rt.Context.MoveContactTime)
 	}
+	rt.HitPause = 0             // counted down as the tick ends, which stepP1 stops short of
 	rt = stepP1(t, prog, rt, 1) // first unfrozen tick: the entry applies
 	if rt.Context.Anim != 200 || rt.Context.MoveContactTime != 0 || rt.Context.StateEntryPending {
 		t.Errorf("after the pause: Anim, MoveContactTime, pending = %d, %d, %v, want 200, 0, false", rt.Context.Anim, rt.Context.MoveContactTime, rt.Context.StateEntryPending)

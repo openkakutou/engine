@@ -132,6 +132,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "AIJam", reason: "the counters of the computer's button jamming, unused by a fighter without an AILevel; what they decide, the keys, is read"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "startHitTmp", reason: "Ikemen GO's hittmp as the tick began, set at its start and read by the hits of that tick only"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "inputStepped", reason: "set when a tick begins and consumed by the fighter's turn: always false between ticks"},
+	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "heldByPause", reason: "whether a pause holds the fighter this tick, set as its turn comes from the pause and its move time, which are hashed"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "animStep", reason: "set while a tick runs, consumed by stepAnimations before it ends: always false between ticks"},
 	{typ: reflect.TypeOf(engine.Explod{}), field: "OwnPal", reason: "what the game draws the explod with (its colours and layer); nothing in the simulation reads it"},
 	{typ: reflect.TypeOf(engine.Explod{}), field: "PalFX", reason: "what the game draws the explod with (its colours and layer); nothing in the simulation reads it"},

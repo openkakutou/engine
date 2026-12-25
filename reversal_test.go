@@ -77,8 +77,8 @@ func TestReverse_HitPause_FollowsTheReversersVersionForBothSides(t *testing.T) {
 		version                    [2]int
 		wantReverser, wantAttacker int
 	}{
-		{"Mugen 1.0", [2]int{1, 0}, 4, 6},
-		{"WinMugen", [2]int{0, 5}, 3, 5},
+		{"Mugen 1.0", [2]int{1, 0}, 5, 7},
+		{"WinMugen", [2]int{0, 5}, 4, 6},
 	}
 	for _, c := range cases {
 		attr, err := evaluator.ParseAttr("SA, NA", false)

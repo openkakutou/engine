@@ -411,8 +411,8 @@ type FighterRuntime struct {
 	Input   input.State
 	Combo   combat.ComboState
 	// HitPause is the attacker's remaining frozen ticks after a landed
-	// hit (HitDef pausetime[0]); each tick copies it to Context.HitPauseTime
-	// for the HitPauseTime trigger. The defender's shake,
+	// hit (HitDef pausetime[0]), counted down as the tick ends; each tick
+	// copies it to Context.HitPauseTime for the HitPauseTime trigger. The defender's shake,
 	// Context.GetHit.HitShakeTime, freezes nothing. See .vibe/decisions/018
 	// and 039.
 	HitPause int
@@ -482,6 +482,9 @@ type FighterRuntime struct {
 	// inputStepped is set when the tick's commands were updated before anyone
 	// acted (stepCommands), for tickFighter to take as they are.
 	inputStepped bool
+	// heldByPause is a Pause or SuperPause holding the fighter this tick
+	// (pauseBool, char.go:12287-12299), set as its turn comes.
+	heldByPause bool
 	// animStep is set when the fighter acted this tick: its animation steps
 	// when the tick ends, once everyone has acted (stepAnimations).
 	animStep bool
@@ -953,6 +956,7 @@ func tickSlots(
 		runtimes[i].targetMove = runtimes[target].Context.MoveType
 		prepareCornerPush(&runtimes[i].Context, runtimes, live, i, 0, state.SuperTime > 0, screen)
 		lifeBefore := state.Fighters[i].Health
+		runtimes[i].heldByPause = pausedFor(&state, runtimes[i].SuperMoveTime, runtimes[i].PauseMoveTime)
 		runtimes[i].Context.NoRedLife = cfg.NoRedLife
 		if runtimes[i].maker == nil {
 			runtimes[i].maker = &helperMaker{}
@@ -1242,6 +1246,7 @@ func tickSlots(
 			runtimes[i].gotHit, runtimes[i].HitPause = false, 0
 		}
 	}
+	countDownHitPauses(runtimes, live)
 	// The explods of a fighter that got hit in this tick's hit detection that were made to go
 	// with removeongethit go: Explod.update reads CSF_gethit after the hits (system.go:2976,
 	// char.go:2160-2166), a guard state excepted.
@@ -1688,12 +1693,10 @@ func contacts(state *match.TeamState, live []int, frames *[match.MaxPlayers]air.
 }
 
 // ranRuntime is the runtime after an unfrozen tick: the one that came in
-// with this tick's context, input and reports, its hit pause over; every
-// other field carries over.
+// with this tick's context, input and reports; every other field carries over.
 func ranRuntime(runtime FighterRuntime, ctx evaluator.Context, in input.State, unsupported, skippedCalls []string) FighterRuntime {
 	runtime.Context, runtime.Input = ctx, in
 	runtime.Unsupported, runtime.SkippedCalls = unsupported, skippedCalls
-	runtime.HitPause = 0
 	runtime.animStep = true
 	return runtime
 }
@@ -2552,9 +2555,6 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		frozenRuntime := runtime
 		frozenRuntime.Context, frozenRuntime.Input = newCtx, newInputState
 		frozenRuntime.Unsupported, frozenRuntime.SkippedCalls = unsupported, skippedCalls
-		if frozenRuntime.HitPause > 0 {
-			frozenRuntime.HitPause--
-		}
 		return fighterTickOutput{Runtime: frozenRuntime, Frame: frame, Frozen: true, Sounds: sounds, Warnings: warnings}, nil
 	}
 	// Ikemen GO actionRun moves the fighter after its states (posUpdate,
@@ -3351,15 +3351,35 @@ func commandExtraTime(hitPause int, c *evaluator.Context) int {
 	return 2
 }
 
-// attackerHitPause is how long a player freezes on its hit: Ikemen GO sets
-// pausetime plus 1 for an Ikemen GO character or one of Mugen 1.x (hpFix),
-// pausetime itself for the others, where "attacker hitpauses were off by 1
-// frame in WinMugen" (char.go:14262-14266, 14348, 14360).
+// attackerHitPause is the hit pause a player gets on its hit, a tick of which
+// is gone when the tick of the hit ends (countDownHitPauses): pausetime plus 1
+// for an Ikemen GO character or one of Mugen 1.x (hpFix), pausetime itself for
+// the others, where "attacker hitpauses were off by 1 frame in WinMugen", 1 at
+// least (char.go:14262-14266, 14348, 14360).
 func attackerHitPause(attacker *evaluator.Context, pause int) int {
 	if attacker.IkemenChar || attacker.MugenVersion[0] == 1 {
-		return pause
+		pause++
 	}
-	return max(pause-1, 0)
+	return max(pause, 1)
+}
+
+// countDownHitPauses takes a tick off the hit pause of every player and helper
+// no pause holds, once everyone has acted and the hits are resolved (Char.tick,
+// char.go:13211-13213): all the turns of a tick read the same value.
+func countDownHitPauses(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	for _, i := range live {
+		countDownHitPause(&runtimes[i])
+		for h := range runtimes[i].Helpers {
+			countDownHitPause(&runtimes[i].Helpers[h].FighterRuntime)
+		}
+	}
+}
+
+func countDownHitPause(rt *FighterRuntime) {
+	if rt.HitPause > 0 && !rt.heldByPause {
+		rt.HitPause--
+	}
+	rt.Context.HitPauseTime = rt.HitPause
 }
 
 // fallShakeAmpl is fall.envshake.ampl in the defender's space, truncated as
