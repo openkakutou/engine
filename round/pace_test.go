@@ -8,10 +8,8 @@ func frameCounts(slow Slow, koTick, ticks int) []int {
 	var p Pacer
 	out := make([]int, 0, ticks)
 	for tick := 1; tick <= ticks; tick++ {
-		if tick == koTick {
-			p.Start(slow)
-		}
-		out = append(out, p.Group(slow))
+		frames, _ := p.Frames(slow, tick == koTick, false)
+		out = append(out, frames)
 	}
 	return out
 }
@@ -26,40 +24,17 @@ func TestPacer_WithoutSlowMotionEveryTickIsOneFrame(t *testing.T) {
 	}
 }
 
-// The KO slow motion of the nightly's fight.def (slow.time 60, fadetime 45, speed 0.25) as the
-// real program ran it: frames 406-409 are tick 406, the next four tick 407 (ps/frames dump of
-// the real Ikemen GO, KO at tick 405; system.go:2651-2693, 2985-3005). The ticks of the slow
-// motion are 4 frames, then fewer as it fades back to full speed; the
-// real program is at tick 428.
-func TestPacer_NightlySlowMotionMatchesTheRealFrames(t *testing.T) {
-	slow := Slow{Time: 60, FadeTime: 45, Speed: 0.25}
-	counts := frameCounts(slow, 405, 500)
-	if counts[404] != 1 {
-		t.Errorf("the tick that decides the round (405) takes %d frames, want 1", counts[404])
+// The real program with a KO at tick 260 (kfm mirror, the nightly's [Round], sys.tickCount dumped on every frame):
+// the slow motion is picked as the first tick after the decision ends (getSlowtime wants sys.intro under 0,
+// system.go:2985, 3253), so that tick still takes one frame and the next one is the first of 4.
+func TestPacer_TheTickAfterTheDecisionIsTheLastAtFullSpeed(t *testing.T) {
+	counts := frameCounts(Slow{Time: 60, FadeTime: 45, Speed: 0.25}, 260, 330)
+	got := ""
+	for _, n := range counts[259:319] {
+		got += string(rune('0' + n))
 	}
-	// Ticks 406 to 427 are frames 406 to 489 of the real dump: 84 (tick 428 starts at frame 490).
-	frames := 0
-	for _, n := range counts[405:427] {
-		frames += n
-	}
-	if frames != 84 {
-		t.Errorf("ticks 406-427 take %d frames, want 84", frames)
-	}
-	if counts[405] != 4 {
-		t.Errorf("tick 406 takes %d frames, want 4", counts[405])
-	}
-}
-
-// SFZ3's fight.def (slow.time 40, fadetime 30): ticks 406 to 438 are the 90 frames from 406 to 495
-// of the real dump, tick 439 starting at frame 496 (ps/frames-sfz3.stdout).
-func TestPacer_SFZ3SlowMotionMatchesTheRealFrames(t *testing.T) {
-	counts := frameCounts(Slow{Time: 40, FadeTime: 30, Speed: 0.25}, 405, 500)
-	frames := 0
-	for _, n := range counts[405:438] {
-		frames += n
-	}
-	if frames != 90 {
-		t.Errorf("ticks 406-438 take %d frames, want 90", frames)
+	if want := "114444444444444444443333332322222222221212211212111211111211"; got != want {
+		t.Errorf("frames of ticks 260 to 319:\n got %s\nwant %s", got, want)
 	}
 }
 
@@ -73,13 +48,14 @@ func TestPacer_NoKOSlowKeepsFullSpeed(t *testing.T) {
 			t.Fatalf("tick %d takes %d frames, want 1", tick, frames)
 		}
 	}
-	if p.slowLeft != 60-20 && p.slowLeft != 60-21 {
-		t.Errorf("slow time left %d, want about 40 (the ticks are still spent)", p.slowLeft)
+	if p.slowLeft != 60-19 {
+		t.Errorf("slow time left %d, want 41 (the 19 ticks after the decision are still spent)", p.slowLeft)
 	}
 }
 
-// The frames of every tick of the KO slow motion in the real program's dumps (KO at tick 405; the ticks 406
-// to the last whole one of a 590-frame run): the whole fade back to full speed, not only its sums. The loop's
+// The frames of every tick of the KO slow motion in the real program's dumps (KO at tick 405; the ticks 407
+// to the last whole one of a 590-frame run; the dump's gameTime counts a tick at its last frame, so its first
+// frames still carry the number of the tick before): the whole fade back to full speed, not only its sums. The loop's
 // time is float32 as Ikemen GO's (system.go:97-99).
 func TestPacer_MatchesTheRealFramesOfEveryTickOfTheFade(t *testing.T) {
 	for _, c := range []struct {
@@ -90,13 +66,33 @@ func TestPacer_MatchesTheRealFramesOfEveryTickOfTheFade(t *testing.T) {
 		{"nightly", Slow{Time: 60, FadeTime: 45, Speed: 0.25}, "44444444444444444433333323222222222212122112121112111112111111111111111111111111111111111111111111"},
 		{"SFZ3", Slow{Time: 40, FadeTime: 30, Speed: 0.25}, "444444444444433232232212212211211211111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"},
 	} {
-		counts := frameCounts(c.slow, 405, 406+len(c.want))
+		counts := frameCounts(c.slow, 405, 407+len(c.want))
 		got := ""
-		for _, n := range counts[405 : 405+len(c.want)] {
+		for _, n := range counts[406 : 406+len(c.want)] {
 			got += string(rune('0' + n))
 		}
 		if got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", c.name, got, c.want)
 		}
+	}
+}
+
+// A new round starts its frame time from 0 (resetRound calls resetFrameTime, system.go:2499, 2695): a KO at the
+// same tick of it has the same frames as in round 1, whatever the round before left.
+func TestPacer_ANewRoundPacesItsKOAsTheFirst(t *testing.T) {
+	var p Pacer
+	slow := Slow{Time: 60, FadeTime: 45, Speed: 0.25}
+	play := func() string {
+		got := ""
+		for tick := 1; tick <= 480; tick++ {
+			frames, _ := p.Frames(slow, tick == 405, false)
+			got += string(rune('0' + frames))
+		}
+		return got
+	}
+	first := play()
+	p.Stop()
+	if second := play(); second != first {
+		t.Errorf("round 2 paces its ticks differently:\n got %s\nwant %s", second[400:], first[400:])
 	}
 }

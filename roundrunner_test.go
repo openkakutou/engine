@@ -576,8 +576,8 @@ func TestRoundRunner_TheClockCountsTicksDuringTheKOSlowMotion(t *testing.T) {
 	if slowed != 45 {
 		t.Errorf("with the nightly's slow motion the inputs wait %d ticks after the KO, want 45 as without it", slowed)
 	}
-	if len(frames) < 3 || frames[0] != 1 || frames[1] != 4 || frames[2] != 4 {
-		t.Errorf("frames of the ticks from the KO: %v, want 1 then 4, 4", frames[:min(len(frames), 6)])
+	if len(frames) < 4 || frames[0] != 1 || frames[1] != 1 || frames[2] != 4 || frames[3] != 4 {
+		t.Errorf("frames of the ticks from the KO: %v, want 1, 1 then 4, 4", frames[:min(len(frames), 6)])
 	}
 }
 
