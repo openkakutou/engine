@@ -69,7 +69,8 @@ type Opponent struct {
 	// for command = "name" read through a redirection.
 	ActiveCommands map[string]bool
 	// ParentSnap and RootSnap are its parent and root as it saw them, for a helper
-	// read through a redirection (Helper(id), ParentDist X); nil for a player.
+	// read through a redirection (Helper(id), ParentDist X); nil for a player. They
+	// carry no Helpers: theirs are the helper's own.
 	ParentSnap, RootSnap *Opponent
 	// ParentIsOwner and RootIsOwner tell the helper's parent, or root, is the player whose
 	// helper list it is in: read through helper(id) they are that player as it stands now
@@ -179,11 +180,13 @@ func (o *Opponent) fillContext(c *Context) {
 	// A scratch Context is refilled: what an earlier redirection left stays no longer.
 	if o.ParentSnap != nil {
 		c.Parent = *o.ParentSnap
+		c.Parent.Helpers = o.Helpers
 	} else if c.Parent.Valid {
 		c.Parent = Opponent{}
 	}
 	if o.RootSnap != nil {
 		c.Root = *o.RootSnap
+		c.Root.Helpers = o.Helpers
 	} else if c.Root.Valid {
 		c.Root = Opponent{}
 	}

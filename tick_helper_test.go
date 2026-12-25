@@ -1190,3 +1190,40 @@ func TestTick_AHitDefThenAChangeStateIntoAHitDefPersistStateIsKept(t *testing.T)
 		}
 	}
 }
+
+// listsHeldBy counts the helper lists o leads to, through its helpers, its parent and its root.
+func listsHeldBy(o *evaluator.Opponent, seen map[*evaluator.Opponent]bool) {
+	if len(o.Helpers) > 0 && !seen[&o.Helpers[0]] {
+		seen[&o.Helpers[0]] = true
+		for i := range o.Helpers {
+			listsHeldBy(&o.Helpers[i], seen)
+		}
+	}
+	for _, kin := range []*evaluator.Opponent{o.ParentSnap, o.RootSnap} {
+		if kin != nil {
+			listsHeldBy(kin, seen)
+		}
+	}
+}
+
+// What a fighter holds of its helpers is of the tick, not a chain back to the start of the match: a helper that acts
+// before its parent kept the parent's list of the tick before, that the one before, and a match grew without end.
+func TestTick_TheHelpersOfPastTicksAreLetGo(t *testing.T) {
+	prog := FighterProgram{States: map[int]cns.StateDef{
+		0:  standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "50"})),
+		50: standing(50, ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "60"})),
+		60: {Number: 60, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack},
+	}, Animations: []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}}}
+	state, progs, rts := projMatch(t, prog, 300)
+	_, all := runProj(t, state, progs, rts, 40)
+	held := func(tick int) int {
+		seen := map[*evaluator.Opponent]bool{}
+		ctx := all[tick-1].Fighters[0].Context
+		snap := ctx.Snapshot()
+		listsHeldBy(&snap, seen)
+		return len(seen)
+	}
+	if early, late := held(10), held(40); late > early {
+		t.Errorf("%d lists of helpers held after 10 ticks, %d after 40", early, late)
+	}
+}

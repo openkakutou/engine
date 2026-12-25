@@ -3136,14 +3136,18 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 	o := ctx.Snapshot()
 	o.FighterState = fighter
 	o.TickStart, o.HasTickStart = fighter.Position, true
-	// A helper's parent and root as it saw them: Helper(id), ParentDist X reads them.
+	// A helper's parent and root as it saw them: Helper(id), ParentDist X reads them. Their
+	// helpers are its own player's, o.Helpers: a list kept here would lead to that of the tick
+	// before, and it to every one since the round began.
 	if ctx.Parent.Valid {
 		parent := ctx.Parent
+		parent.Helpers = nil
 		o.ParentSnap = &parent
 		o.ParentIsOwner = !parent.IsHelper
 	}
 	if ctx.Root.Valid {
 		root := ctx.Root
+		root.Helpers = nil
 		o.RootSnap = &root
 		o.RootIsOwner = true
 	}
