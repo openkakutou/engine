@@ -456,6 +456,20 @@ func findHelper(helpers []Helper, serial int) *Helper {
 	return nil
 }
 
+// showHelpers gives the player a fresh list of its helpers as they stand, and gives it to each
+// of them: none keeps the list of a past tick, which would lead to the ones before.
+func showHelpers(rt *FighterRuntime) {
+	rt.Context.Helpers = nil
+	if len(rt.Helpers) == 0 {
+		return
+	}
+	shown := make([]evaluator.Opponent, len(rt.Helpers))
+	for i := range rt.Helpers {
+		rt.Helpers[i].Context.Helpers = shown
+	}
+	rt.Context.Helpers = helperSnapshots(shown[:0], rt.Helpers)
+}
+
 // helperSnapshots is the player's helpers as its triggers see them, in dst's
 // storage.
 func helperSnapshots(dst []evaluator.Opponent, helpers []Helper) []evaluator.Opponent {

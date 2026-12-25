@@ -1210,9 +1210,12 @@ func listsHeldBy(o *evaluator.Opponent, seen map[*evaluator.Opponent]bool) {
 // before its parent kept the parent's list of the tick before, that the one before, and a match grew without end.
 func TestTick_TheHelpersOfPastTicksAreLetGo(t *testing.T) {
 	prog := FighterProgram{States: map[int]cns.StateDef{
-		0:  standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "50"})),
+		0: standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "50"}),
+			// One made in the middle of each tick, with helpers to act after it.
+			ctrlWith("Helper", "Time > 1", map[string]string{"id": "7", "stateno": "70"})),
 		50: standing(50, ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "60"})),
 		60: {Number: 60, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack},
+		70: standing(70, ctrlWith("DestroySelf", "Time = 1", nil)),
 	}, Animations: []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}}}
 	state, progs, rts := projMatch(t, prog, 300)
 	_, all := runProj(t, state, progs, rts, 40)

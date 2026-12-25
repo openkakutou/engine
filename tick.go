@@ -1038,7 +1038,7 @@ func tickSlots(
 		runtimes[i].Projectiles = slices.Clone(runtimes[i].Projectiles)
 		runtimes[i].Explods = slices.Clone(runtimes[i].Explods)
 		// A fresh list: the snapshot slice of the tick before belongs to it.
-		runtimes[i].Context.Helpers = helperSnapshots(nil, runtimes[i].Helpers)
+		showHelpers(&runtimes[i])
 	}
 	var actorsBuf [24]actor
 	actors := runOrderOf(actorsBuf[:0], runtimes, live, &runPriorities)
