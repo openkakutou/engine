@@ -222,12 +222,6 @@ func (p FighterProgram) hasState(number int) bool {
 	return ok
 }
 
-// stateStep is the outcome of running one state of either format.
-type stateStep struct {
-	Context evaluator.Context
-	stepEffects
-}
-
 // stepEffects is what running a state reports besides the Context it updated.
 type stepEffects struct {
 	// HasHitDef reports whether a HitDef controller applied; HitDef is the
@@ -238,13 +232,6 @@ type stepEffects struct {
 	Unsupported  []string
 	SkippedCalls []string // .zss only
 	Warnings     []string
-}
-
-// step runs the controllers of state number against a copy of ctx; stepIn
-// is the same run on ctx itself.
-func (p FighterProgram) step(ctx evaluator.Context, number int, frozen bool) (stateStep, error) {
-	effects, err := p.stepIn(&ctx, number, frozen)
-	return stateStep{Context: ctx, stepEffects: effects}, err
 }
 
 // stepIn runs the controllers of state number against *ctx -- the .cns
@@ -2450,11 +2437,10 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		if !prog.hasState(number) || (ctx.IsHelper && number != -4 && !ctx.KeyCtrl[-1-number]) || (ctx.InOpponentStates && number != -2 && number != -4) {
 			continue
 		}
-		special, err := prog.step(ctx, number, frozen)
+		special, err := prog.stepIn(&ctx, number, frozen)
 		if err != nil {
 			return fighterTickOutput{}, err
 		}
-		ctx = special.Context
 		sounds = append(sounds, special.Sounds...)
 		warnings = append(warnings, special.Warnings...)
 		unsupported = appendMissing(unsupported, special.Unsupported)
@@ -2481,13 +2467,13 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		frame = currentFrame(findAnimation(progs.anims(&ctx), ctx.Anim), ctx.AnimElapsed)
 	}
 
-	result, err := progs.states(&ctx).step(ctx, ctx.StateNo, frozen)
+	newCtx := ctx
+	result, err := progs.states(&newCtx).stepIn(&newCtx, newCtx.StateNo, frozen)
 	if err != nil {
 		return fighterTickOutput{}, err
 	}
 	runs := stateRuns{sounds: sounds, warnings: warnings, unsupported: unsupported, skippedCalls: skippedCalls}
-	newCtx := result.Context
-	runs.add(&result.stepEffects, &newCtx, frozen)
+	runs.add(&result, &newCtx, frozen)
 	// A ChangeState made by the current state enters the new state and runs
 	// it in this same tick (Ikemen GO changeStateEx, char.go:6966-6994).
 	if err := runs.followChanges(progs, &newCtx, frozen); err != nil {
@@ -2523,12 +2509,11 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// State +1 (stored as -10) runs after the current state, even in a pause
 	// (char.go:12551-12561); a state change it makes is entered and run too.
 	if prog.hasState(zssexec.RelativeState) {
-		after, err := prog.step(newCtx, zssexec.RelativeState, frozen)
+		after, err := prog.stepIn(&newCtx, zssexec.RelativeState, frozen)
 		if err != nil {
 			return fighterTickOutput{}, err
 		}
-		newCtx = after.Context
-		runs.add(&after.stepEffects, &newCtx, frozen)
+		runs.add(&after, &newCtx, frozen)
 		if err := runs.followChanges(progs, &newCtx, frozen); err != nil {
 			return fighterTickOutput{}, err
 		}
@@ -2779,12 +2764,11 @@ func reversalFrame(ctx *evaluator.Context, prog FighterProgram, progs fighterPro
 		return nil
 	}
 	if !ctx.InOpponentStates && ctx.Time == 0 && ctx.Ctrl && ctx.MoveType == 'I' && !ctx.ReversalCtrl && ctx.ReversalHit && prog.hasState(-1) {
-		again, err := prog.step(*ctx, -1, false)
+		again, err := prog.stepIn(ctx, -1, false)
 		if err != nil {
 			return err
 		}
-		*ctx = again.Context
-		runs.add(&again.stepEffects, ctx, false)
+		runs.add(&again, ctx, false)
 		if err := runs.followChanges(progs, ctx, false); err != nil {
 			return err
 		}

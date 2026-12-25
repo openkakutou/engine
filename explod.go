@@ -149,7 +149,8 @@ func (e *Explod) place(camera evaluator.Camera) {
 func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera evaluator.Camera) {
 	anims := prog.animationTable()
 	kept := rt.Explods[:0]
-	for _, e := range rt.Explods {
+	for i := range rt.Explods {
+		e := &rt.Explods[i]
 		e.aged = false
 		e.movedBefore = e.Moved
 		owner := explodOwner(rt, e.Owner)
@@ -171,7 +172,7 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		// scale reaches them all (char.go:2252-2271).
 		if paused && !e.MovesInPause {
 			e.place(camera)
-			kept = append(kept, e)
+			kept = append(kept, *e)
 			continue
 		}
 		// A p1 explod with bind time follows its owner's interPos, in the
@@ -199,14 +200,14 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		e.aged = true
 		// Its PalFX steps with its time (char.go:2304-2306).
 		e.PalFX.Age++
-		kept = append(kept, e)
+		kept = append(kept, *e)
 	}
 	rt.Explods = kept
 }
 
 // explodAnimEnded reports the explod's animation played through once: its
 // owner's, or the common fightfx's, by the length the host gave.
-func explodAnimEnded(e Explod, anims map[int]air.Animation, commonLengths map[int]int) bool {
+func explodAnimEnded(e *Explod, anims map[int]air.Animation, commonLengths map[int]int) bool {
 	// The animation has had one tick of Action in the tick the explod is made, which
 	// AnimTime does not count (the picture drawn is the one before the update).
 	played := e.AnimTime + 1
@@ -246,11 +247,12 @@ func removeExplodsOnGetHit(rt *FighterRuntime) {
 		return
 	}
 	kept := rt.Explods[:0]
-	for _, e := range rt.Explods {
+	for i := range rt.Explods {
+		e := &rt.Explods[i]
 		if e.Owner == 0 && e.RemoveOnGetHit {
 			continue
 		}
-		kept = append(kept, e)
+		kept = append(kept, *e)
 	}
 	rt.Explods = kept
 }
@@ -296,7 +298,7 @@ func spawnExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime
 			removeExplods(rt, serial, ctx.RemovedExplods[removed])
 			removed++
 		case evaluator.ExplodStepModify:
-			modifyExplods(rt, serial, ctx.ModifiedExplods[modified], ctx, camera)
+			modifyExplods(rt, serial, &ctx.ModifiedExplods[modified], ctx, camera)
 			modified++
 		case evaluator.ExplodStepRemap:
 			remapPalFX(rt, runtimes, holder, ctx.PalRemapOps[remapped])
@@ -310,7 +312,7 @@ func spawnExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime
 // owner with an id of 0 or more, that id or any for a negative one. The
 // SuperPause's effect keeps the id -1 and is no one's to count, remove or
 // modify.
-func matchesExplod(e Explod, owner, id int) bool {
+func matchesExplod(e *Explod, owner, id int) bool {
 	return e.ID >= 0 && e.Owner == owner && (id < 0 || e.ID == id)
 }
 
@@ -326,9 +328,9 @@ func newExplod(owner int) Explod {
 // -1.
 func removeExplods(rt *FighterRuntime, serial int, r evaluator.ExplodRemoval) {
 	kept := rt.Explods[:0]
-	for _, e := range rt.Explods {
-		if !matchesExplod(e, serial, r.ID) {
-			kept = append(kept, e)
+	for i := range rt.Explods {
+		if !matchesExplod(&rt.Explods[i], serial, r.ID) {
+			kept = append(kept, rt.Explods[i])
 		}
 	}
 	rt.Explods = kept
@@ -336,11 +338,11 @@ func removeExplods(rt *FighterRuntime, serial int, r evaluator.ExplodRemoval) {
 
 // modifyExplods gives the owner's explods the modification's id (every one for
 // a negative id) its parameters.
-func modifyExplods(rt *FighterRuntime, serial int, m evaluator.ExplodModification, owner *evaluator.Context, camera evaluator.Camera) {
+func modifyExplods(rt *FighterRuntime, serial int, m *evaluator.ExplodModification, owner *evaluator.Context, camera evaluator.Camera) {
 	reached := 0
 	for i := range rt.Explods {
 		e := &rt.Explods[i]
-		if matchesExplod(*e, serial, m.ID) {
+		if matchesExplod(e, serial, m.ID) {
 			var ops []evaluator.PalFXOp
 			if reached < len(m.PalFXOpsEach) {
 				ops = m.PalFXOpsEach[reached]
@@ -422,7 +424,7 @@ func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn,
 
 // setPos is Ikemen GO's Explod.setPos (char.go:1960-2043) for the explod of
 // owner: it sets what the postype and space decide, and the Position.
-func setPos(e *Explod, owner match.FighterState, ownerScl float64, opponent evaluator.Opponent, camera evaluator.Camera) {
+func setPos(e *Explod, owner match.FighterState, ownerScl float64, opponent evaluator.Placement, camera evaluator.Camera) {
 	if e.Space == "" {
 		e.Space = spaceOfPosType(e.PosType)
 	}
@@ -431,7 +433,7 @@ func setPos(e *Explod, owner match.FighterState, ownerScl float64, opponent eval
 		placeOnFighter(e, owner, ownerScl, camera)
 	case "p2":
 		if opponent.Valid {
-			placeOnFighter(e, opponent.FighterState, opponent.Scl(), camera)
+			placeOnFighter(e, opponent.FighterState, opponent.Scl, camera)
 		}
 	case "front", "back", "left", "right":
 		if e.PosType == "back" {
@@ -507,7 +509,7 @@ func edgeIsRight(posType string, facing match.Facing) bool {
 // explod's place, velocity and bind and gives the space and facing back their
 // defaults, then the parameters are written, then a postype places the explod
 // again.
-func modifyExplod(e *Explod, m evaluator.ExplodModification, palFXOps []evaluator.PalFXOp, owner *evaluator.Context, camera evaluator.Camera) {
+func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluator.PalFXOp, owner *evaluator.Context, camera evaluator.Camera) {
 	// Only an explod with a palette of its own takes a new remap or palfx parameters;
 	// the remap comes before any parameter (bytecode.go:7710-7717, 7733-7735).
 	for i := 0; i < m.ShadowSet; i++ {
@@ -634,7 +636,8 @@ func relativeTime(e *Explod, t int, relative bool) int {
 // explodIDs are owner's explods' ids, for NumExplod.
 func explodIDs(explods []Explod, owner int) []int {
 	var ids []int
-	for _, e := range explods {
+	for i := range explods {
+		e := &explods[i]
 		if e.Owner == owner && e.ID >= 0 {
 			ids = append(ids, e.ID)
 		}
@@ -645,7 +648,8 @@ func explodIDs(explods []Explod, owner int) []int {
 // explodOwnPals is explodIDs' list of whether each explod has a palette of its own.
 func explodOwnPals(explods []Explod, owner int) []bool {
 	var own []bool
-	for _, e := range explods {
+	for i := range explods {
+		e := &explods[i]
 		if e.Owner == owner && e.ID >= 0 {
 			own = append(own, e.OwnPal)
 		}
@@ -699,7 +703,8 @@ func tickExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime,
 // is left to its next update.
 func removeEndedExplods(rt *FighterRuntime, anims map[int]air.Animation) {
 	kept := rt.Explods[:0]
-	for _, e := range rt.Explods {
+	for i := range rt.Explods {
+		e := &rt.Explods[i]
 		// One whose animation is missing (made so, or changed so by a ModifyExplod) goes in the
 		// tick it is made: its update finds no animation (char.go:2136-2139).
 		if _, present := anims[e.Anim]; !e.Common && len(anims) > 0 && !present {
@@ -708,7 +713,7 @@ func removeEndedExplods(rt *FighterRuntime, anims map[int]air.Animation) {
 		if e.aged && e.RemoveTime >= 0 && e.Time-1 >= e.RemoveTime {
 			continue
 		}
-		kept = append(kept, e)
+		kept = append(kept, *e)
 	}
 	rt.Explods = kept
 }

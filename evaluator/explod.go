@@ -12,7 +12,7 @@ type ExplodSpawn struct {
 	// (explod.Run places it at once, char.go:7309-7324).
 	Owner match.FighterState
 	// P2 is the opponent as the controller ran, which a postype p2 binds to.
-	P2 Opponent
+	P2 Placement
 	// Common is an F anim, the common fightfx's.
 	Common bool
 	// PosType is postype as written, lower-cased ("p1" when not given, ""
@@ -63,6 +63,21 @@ type ExplodSpawn struct {
 	// SprPriority controller's); Under is the under parameter.
 	LayerNo int
 	Under   bool
+}
+
+// Placement is what an explod placed on a fighter needs of it: how it stood, and the
+// ratio of its space. Valid is false when there was no such fighter.
+type Placement struct {
+	Valid bool
+	match.FighterState
+	Scl float64
+}
+
+func placementOf(o *Opponent) Placement {
+	if !o.Valid {
+		return Placement{}
+	}
+	return Placement{Valid: true, FighterState: o.FighterState, Scl: o.Scl()}
 }
 
 // ExplodRemoval is a RemoveExplod that ran: the fighter's explods with that
@@ -116,7 +131,7 @@ const (
 // shortcut: past ExplodMax the engine makes none, while ExplodIDs counts it
 // until the tick ends; upgrade when a character fills the 512.
 func (c *Context) QueueExplod(s ExplodSpawn) {
-	s.Owner, s.P2 = c.FighterState, c.P2
+	s.Owner, s.P2 = c.FighterState, placementOf(&c.P2)
 	c.NewExplods = append(c.NewExplods, s)
 	c.ExplodSteps = append(c.ExplodSteps, ExplodStepMake)
 	// Full slice expression: a copy of the Context from the tick before shares
@@ -143,7 +158,7 @@ func (c *Context) QueueExplodRemoval(r ExplodRemoval) {
 
 // QueueExplodModification records a ModifyExplod that ran.
 func (c *Context) QueueExplodModification(m ExplodModification) {
-	m.Owner, m.P2 = c.FighterState, c.P2
+	m.Owner, m.P2 = c.FighterState, placementOf(&c.P2)
 	c.ModifiedExplods = append(c.ModifiedExplods, m)
 	c.ExplodSteps = append(c.ExplodSteps, ExplodStepModify)
 }

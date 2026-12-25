@@ -535,6 +535,7 @@ func TestSetPos_PostypeP2OfAnotherSpace_IsConvertedToTheExplodsSpace(t *testing.
 		t.Fatal(err)
 	}
 	opponent := evaluator.Opponent{Valid: true, Consts: wide, FighterState: match.FighterState{Position: match.Position{X: 100}, Facing: match.FacingRight}}
+	seen := evaluator.Placement{Valid: true, FighterState: opponent.FighterState, Scl: opponent.Scl()}
 	camera := evaluator.Camera{Zoom: 1, GroundLevel: 220}
 	for _, tc := range []struct {
 		owner *evaluator.Constants
@@ -543,7 +544,7 @@ func TestSetPos_PostypeP2OfAnotherSpace_IsConvertedToTheExplodsSpace(t *testing.
 	}{{nil, 1, 60}, {wide, 0.5, 110}} {
 		e := Explod{PosType: "p2", Rel: [2]float64{10, 0}, Scl: tc.scl, RelFacing: match.FacingRight}
 		owner := &evaluator.Context{Consts: tc.owner}
-		setPos(&e, owner.FighterState, owner.Scl(), opponent, camera)
+		setPos(&e, owner.FighterState, owner.Scl(), seen, camera)
 		if e.Position.X != tc.want {
 			t.Errorf("owner of localscl %v: explod x = %v, want %v", tc.scl, e.Position.X, tc.want)
 		}

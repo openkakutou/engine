@@ -26,7 +26,8 @@ func init() {
 // extensions are not read; the draws ignore ExplodMax (512), past which
 // Ikemen GO makes no explod and draws nothing.
 func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
-	e := evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1},
+	e := &readSpawn
+	*e = evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1},
 		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, LayerNo: ctx.LayerNo, Reflection: -1}
 	if ctx.MugenVersion == [2]int{1, 1} && !ctx.IkemenChar {
 		e.PosType = ""
@@ -35,10 +36,10 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		reportUnsupported(ctx, "explod:gofx")
 		return nil
 	}
-	if err := readExplod(ctrl, ctx, &e); err != nil {
+	if err := readExplod(ctrl, ctx, e); err != nil {
 		return err
 	}
-	if err := readExplodColours(ctrl, ctx, &e, true); err != nil {
+	if err := readExplodColours(ctrl, ctx, e, true); err != nil {
 		return err
 	}
 	offset, err := drawRandomOffset(ctrl, ctx)
@@ -61,9 +62,17 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return nil
 	}
 	e.ID = max(e.ID, 0)
-	ctx.QueueExplod(e)
+	ctx.QueueExplod(*e)
 	return nil
 }
+
+// readSpawn and readModification are where an Explod and a ModifyExplod are read
+// before they are queued: one value each, reused, since the simulation is
+// single-threaded.
+var (
+	readSpawn        evaluator.ExplodSpawn
+	readModification evaluator.ExplodModification
+)
 
 // readExplodColours reads into e what an Explod says of its colours: ownpal
 // (which an animation of a prefix other than s turns on whatever it says, as
@@ -372,7 +381,8 @@ func applyRemoveExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 // shortcut: index, redirectid and the parameters Explod does not read are
 // ignored.
 func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
-	m := evaluator.ExplodModification{Relative: ctx.IkemenChar}
+	m := &readModification
+	*m = evaluator.ExplodModification{Relative: ctx.IkemenChar}
 	m.ID, m.Facing, m.VFacing, m.Scale = -1, 1, 1, [2]float64{1, 1}
 	m.RemapPal = [2]int{-1, 0}
 	if err := readExplod(ctrl, ctx, &m.ExplodSpawn); err != nil {
@@ -429,7 +439,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m.ResetPlacement = !ctx.IkemenChar && m.SetPosType
 	m.SetTrans = m.Trans != ""
 	m.SetMovesInPause = has("supermove") || has("supermovetime") || has("pausemovetime")
-	ctx.QueueExplodModification(m)
+	ctx.QueueExplodModification(*m)
 	return nil
 }
 

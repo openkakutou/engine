@@ -102,13 +102,20 @@ func readPalFX(ctrl cns.Controller, ctx *evaluator.Context, prefix string, pf *e
 	return nil
 }
 
+// palFXScalars and palFXLists are the PalFX parameters of one number and of
+// several, in the order palFX.runSub reads them.
+var (
+	palFXScalars = [...]string{"time", "color", "hue", "invertall", "invertblend"}
+	palFXLists   = [...]string{"add", "mul", "sinadd", "sinmul", "sincolor", "sinhue"}
+)
+
 // palFXOps are the PalFX parameters ctrl writes under prefix, in the order
 // palFX.runSub reads them, to apply to a PalFX now or, for a ModifyExplod, to each
 // explod it reaches later.
 func palFXOps(ctrl cns.Controller, ctx *evaluator.Context, prefix string) ([]evaluator.PalFXOp, error) {
 	var ops []evaluator.PalFXOp
-	for _, key := range [...]string{"time", "color", "hue", "invertall", "invertblend"} {
-		v, ok, err := evalOptional(ctrl, prefix+key, ctx)
+	for _, key := range palFXScalars {
+		v, ok, err := evalOptional(ctrl, palFXName(prefix, key), ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -116,8 +123,8 @@ func palFXOps(ctrl cns.Controller, ctx *evaluator.Context, prefix string) ([]eva
 			ops = append(ops, evaluator.PalFXOp{Key: key, Scalar: v})
 		}
 	}
-	for _, key := range [...]string{"add", "mul", "sinadd", "sinmul", "sincolor", "sinhue"} {
-		values, err := palFXList(ctrl, ctx, prefix+key, palFXParts[key])
+	for _, key := range palFXLists {
+		values, err := palFXList(ctrl, ctx, palFXName(prefix, key), palFXParts[key])
 		if err != nil {
 			return nil, err
 		}
@@ -126,6 +133,25 @@ func palFXOps(ctrl cns.Controller, ctx *evaluator.Context, prefix string) ([]eva
 		}
 	}
 	return ops, nil
+}
+
+// explodPalFXNames are the names of the PalFX parameters of a controller that is
+// not a PalFX ("palfx.time"), by their own, built once so that reading them
+// builds no text.
+var explodPalFXNames = func() map[string]string {
+	names := map[string]string{}
+	for _, key := range append(palFXScalars[:], palFXLists[:]...) {
+		names[key] = "palfx." + key
+	}
+	return names
+}()
+
+// palFXName is the parameter key as written under prefix.
+func palFXName(prefix, key string) string {
+	if prefix == "palfx." {
+		return explodPalFXNames[key]
+	}
+	return prefix + key
 }
 
 // palFXList is the values of the list parameter key, up to four, nil when it is
