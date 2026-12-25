@@ -160,12 +160,8 @@ func (p *askedPause) takes(slot, time int, ctx *evaluator.Context) bool {
 // through the pause) and its p2defmul, which raises
 // the defence of an opponent already being hit (char.go:9430-9440,
 // 12987-12995, issue 3814).
-func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, asker actor, running *runningPauses) {
+func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, asker actor, rt *FighterRuntime, running *runningPauses) {
 	slot, root := asker.slot, &runtimes[asker.slot]
-	rt := runtimeOf(runtimes, evaluator.TargetRef{Slot: slot, Serial: asker.serial})
-	if rt == nil {
-		return
-	}
 	r := rt.Context.Pause
 	rt.Context.Pause = evaluator.PauseRequest{}
 	if !r.Set {

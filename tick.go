@@ -1071,8 +1071,9 @@ func tickSlots(
 	}
 	letFallFromDestroyed(runtimes, live)
 	untieDestroyedHelpers(runtimes, live)
+	var departedPausing []departedHelper
 	for _, i := range live {
-		dropDestroyedHelpers(&runtimes[i])
+		departedPausing = dropDestroyedHelpers(&runtimes[i], i, departedPausing)
 	}
 	bindHelpers(runtimes, actors)
 	for _, i := range live {
@@ -1251,7 +1252,16 @@ func tickSlots(
 	settlePower(&state, runtimes, &given, live)
 	var running runningPauses
 	for _, a := range actors {
-		startPause(&state, runtimes, a, &running)
+		rt := runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
+		for _, gone := range departedPausing {
+			if gone.actor == a {
+				rt = gone.rt
+			}
+		}
+		if rt == nil {
+			continue
+		}
+		startPause(&state, runtimes, a, rt, &running)
 		state.Fighters[a.slot].Power = runtimes[a.slot].Context.Power
 		settlePower(&state, runtimes, &given, live)
 	}

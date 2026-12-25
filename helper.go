@@ -213,8 +213,10 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 }
 
 // dropDestroyedHelpers takes the helpers that ran DestroySelf off the player's list once
-// everyone has acted (Char.update's pruning, char.go:14099-14110).
-func dropDestroyedHelpers(rt *FighterRuntime) {
+// everyone has acted (Char.update's pruning, char.go:14099-14110). It adds to pausing those of
+// them that asked for a pause in the tick, which starts without them (setPauseTime writes
+// it as the controller runs, char.go:9384-9410).
+func dropDestroyedHelpers(rt *FighterRuntime, slot int, pausing []departedHelper) []departedHelper {
 	kept := rt.Helpers[:0]
 	rt.departedAsserted = evaluator.AssertFlags{}
 	for _, h := range rt.Helpers {
@@ -228,8 +230,19 @@ func dropDestroyedHelpers(rt *FighterRuntime) {
 		if len(h.Context.ExplodSteps) > 0 {
 			rt.departed = append(rt.departed, h)
 		}
+		if h.Context.Pause.Set {
+			left := h.FighterRuntime // a copy of its own: h would go to the heap for every helper
+			pausing = append(pausing, departedHelper{actor: actor{slot: slot, serial: h.Serial}, rt: &left})
+		}
 	}
 	rt.Helpers = kept
+	return pausing
+}
+
+// departedHelper is a helper destroyed in the tick, as it left.
+type departedHelper struct {
+	actor
+	rt *FighterRuntime
 }
 
 // turnHooks is what the callbacks of a fighter's turn need: to make its helpers

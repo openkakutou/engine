@@ -387,3 +387,26 @@ func TestTick_AKeyShortensTheLieDownOfTheHitOfItsTick(t *testing.T) {
 		t.Errorf("hit %v, lies down %d ticks, want 50 to 99", g.Active, g.DownRecoverTime)
 	}
 }
+
+// char.go:9384-9440: a pause is buffered as its controller runs: one a helper asks for as it destroys itself holds.
+func TestTick_ThePauseOfAHelperThatDestroysItselfHolds(t *testing.T) {
+	for _, c := range []struct {
+		pause          cns.Controller
+		pauseT, superT int
+		wantPower      int
+	}{
+		{ctrlWith("SuperPause", "Time = 0", map[string]string{"time": "20", "poweradd": "300", "anim": "-1"}), 0, 20, 300},
+		{ctrlWith("Pause", "Time = 0", map[string]string{"time": "15"}), 15, 0, 0},
+	} {
+		maker := pushProgram(ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "50"}))
+		maker.States[50] = standing(50, c.pause, ctrlWith("DestroySelf", "Time = 0", nil))
+		s, progs, rts := projMatch(t, maker, 200)
+		res, _ := runProj(t, s, progs, rts, 1)
+		if len(res.Helpers[0]) != 0 {
+			t.Fatalf("%s: the helper is still there", c.pause.Type)
+		}
+		if res.State.PauseTime != c.pauseT || res.State.SuperTime != c.superT || res.State.Fighters[0].Power != c.wantPower {
+			t.Errorf("%s: pause %d, super pause %d, power %d, want %d, %d and %d", c.pause.Type, res.State.PauseTime, res.State.SuperTime, res.State.Fighters[0].Power, c.pauseT, c.superT, c.wantPower)
+		}
+	}
+}
