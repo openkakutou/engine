@@ -13,6 +13,8 @@ import (
 // holds no per-fighter state.
 type Expression struct {
 	root node
+	// code is root compiled: what an evaluation runs.
+	code code
 	// hasAssign reports a := inside: Eval, which works on a copy of its
 	// Context, refuses such an expression instead of dropping the write.
 	hasAssign bool
@@ -55,7 +57,7 @@ func parse(expr string, shortCircuit bool) (*Expression, error) {
 		return nil, leftoverTokenError{token: p.peek().text, expr: expr}
 	}
 
-	return &Expression{root: root, hasAssign: p.hasAssign}, nil
+	return &Expression{root: root, code: compile(root), hasAssign: p.hasAssign}, nil
 }
 
 // leftoverTokenError is a token left after a whole expression: Ikemen GO's

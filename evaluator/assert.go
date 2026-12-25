@@ -58,6 +58,15 @@ func (f *AssertFlags) Set(name string, on bool) error {
 
 // Has reports whether the flag name (any case) is asserted.
 func (f AssertFlags) Has(name string) bool {
+	if f == (AssertFlags{}) {
+		return false
+	}
 	i, ok := assertFlagIndex(name)
-	return ok && f[i/64]&(uint64(1)<<(i%64)) != 0
+	return ok && f.has(i)
 }
+
+// has reports whether the flag of that index is asserted.
+func (f AssertFlags) has(i int) bool { return f[i/64]&(uint64(1)<<(i%64)) != 0 }
+
+// flagNoAILevel is the flag the AILevel trigger reads.
+var flagNoAILevel, _ = assertFlagIndex("noailevel")

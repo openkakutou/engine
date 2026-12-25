@@ -105,14 +105,6 @@ type Opponent struct {
 	LifeMax int
 }
 
-// context is the opponent as the Context an expression redirected to it
-// reads. Fields the snapshot does not carry are zero.
-func (o *Opponent) context() Context {
-	var c Context
-	o.fillContext(&c)
-	return c
-}
-
 // fillContext sets in c every field context carries; the others are left as
 // they are, zero in a Context never written.
 func (o *Opponent) fillContext(c *Context) {
@@ -213,200 +205,236 @@ type hitDefAttrNode struct {
 
 func (hitDefAttrNode) isNode() {}
 
-// evalRedirect reads n.inner on the fighter the redirection names. A
+// compileRedirect reads n.inner on the fighter the redirection names. A
 // redirection to a fighter that does not exist reads 0 (Ikemen GO's nil char,
 // whose triggers are undefined, bytecode.go:2298-2308).
 //
 // Any trigger is read on the redirected fighter's snapshot: one the snapshot
 // does not carry (its commands, its random draws) reads as a fighter with
 // none would, rather than stopping the match.
-func evalRedirect(n redirectNode, ctx *Context) (Value, error) {
-	if n.kind == "playerid" || n.kind == "player" || n.kind == "playerindex" {
-		return evalPlayerRedirect(n, ctx)
+func compileRedirect(n redirectNode) code {
+	if n.namesPlayer() && n.arg == nil {
+		return failing(fmt.Errorf("evaluator: %s needs an argument", n.kind))
 	}
-	target, found, err := redirectTarget(n, ctx)
-	if err != nil || !found {
-		return intValue(0), err
-	}
-	if n.assigns || redirectDepth == len(redirectScratch) {
-		redirected := redirectedTo(target, ctx)
-		// The fighter's own side (its root, parent or helpers) faces the same
-		// opponent in a one-on-one match.
-		if n.kind == "root" || n.kind == "parent" || n.kind == "helper" {
-			redirected.P2 = ctx.P2
-		}
-		return evalNode(n.inner, &redirected)
-	}
-	// Built from nothing a Context of several kilobytes is most of the cost
-	// of evaluating a redirection (Felicia's search helper evaluates dozens
-	// per run of its state, hundreds of runs per tick), so a redirection
-	// that writes nothing reads a Context of its own depth that is only
-	// refilled: fillContext sets every field context carries, the rest stay
-	// zero because only := and Random write a Context (Random into RandSeed,
-	// put back to 0 below) and a redirection with := does not come here.
-	scratch := &redirectScratch[redirectDepth]
-	target.fillContext(scratch)
-	scratch.Round, scratch.GameTime, scratch.Players = ctx.Round, ctx.GameTime, ctx.Players
-	scratch.RoundState, scratch.RoundTimer, scratch.RoundTimerMax = ctx.RoundState, ctx.RoundTimer, ctx.RoundTimerMax
-	scratch.ReaderScl = ctx.readerScl()
 	// The fighter's own side (its root, parent or helpers) faces the same
 	// opponent in a one-on-one match.
-	if n.kind == "root" || n.kind == "parent" || n.kind == "helper" {
-		scratch.P2 = ctx.P2
-		redirectP2Set[redirectDepth] = true
-	} else if redirectP2Set[redirectDepth] {
-		scratch.P2 = Opponent{}
-		redirectP2Set[redirectDepth] = false
-	}
-	redirectDepth++
-	v, err := evalNode(n.inner, scratch)
-	redirectDepth--
-	scratch.RandSeed = 0
-	return v, err
+	sameP2 := n.kind == "root" || n.kind == "parent" || n.kind == "helper"
+	return redirectTo(n, compile(n.inner), intValue(0), sameP2)
 }
 
-// redirectScratch holds the Contexts redirections read, one per nesting level
-// ("Enemy(Root,Var(1)),Facing" has two); redirectDepth is the next free one,
-// redirectP2Set whether a level's P2 is set. A level deeper than these is
-// built the long way. Unsynchronized: the simulation is single-threaded.
-var (
-	redirectScratch [4]Context
-	redirectDepth   int
-	redirectP2Set   [4]bool
-)
+// namesPlayer reports a redirection to a player by its number, id or index.
+func (n redirectNode) namesPlayer() bool {
+	return n.kind == "playerid" || n.kind == "player" || n.kind == "playerindex"
+}
 
-// redirectedTo is the Context an expression redirected to target reads:
+// redirectTo is inner evaluated on the fighter n names, missing when there is
+// none. sameP2 gives that fighter the reader's P2; without it, it has none.
+func redirectTo(n redirectNode, inner code, missing Value, sameP2 bool) code {
+	index := constant(intValue(0))
+	if n.arg != nil {
+		index = compile(n.arg)
+	}
+	if index.read != nil && inner.read != nil {
+		return reading(func(ctx *Context) Value {
+			target, self := redirectTarget(n, index.read(ctx).Int(), ctx)
+			if self {
+				return inner.read(ctx)
+			}
+			if target == nil {
+				return missing
+			}
+			v := inner.read(enterRedirect(target, ctx, sameP2))
+			redirectDepth--
+			return v
+		})
+	}
+	indexRun, innerRun := index.asRun(), inner.asRun()
+	return running(func(ctx *Context) (Value, error) {
+		idx, err := indexRun(ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		target, self := redirectTarget(n, idx.Int(), ctx)
+		if self {
+			return innerRun(ctx)
+		}
+		if target == nil {
+			return missing, nil
+		}
+		redirected := enterRedirect(target, ctx, sameP2)
+		v, err := innerRun(redirected)
+		redirectDepth--
+		redirected.RandSeed = 0
+		if n.assigns {
+			*redirected = Context{}
+		}
+		return v, err
+	})
+}
+
+// enterRedirect is the Context an expression redirected to target reads:
 // target as the fighter it is, the match's own state, which reads the same
 // from every fighter (the round, the game time, the round state and clock),
-// and the players, for the redirections it makes in turn.
-func redirectedTo(target Opponent, ctx *Context) Context {
-	redirected := target.context()
+// and the players, for the redirections it makes in turn. The caller takes one
+// off redirectDepth when the expression is done.
+//
+// Built from nothing a Context of several kilobytes is most of the cost of
+// evaluating a redirection (Felicia's search helper evaluates dozens per run
+// of its state, hundreds of runs per tick), so each depth has a Context that is
+// only refilled: fillContext sets every field a snapshot carries, the rest stay
+// zero because only := and Random write a Context, and the caller clears what
+// they wrote.
+func enterRedirect(target *Opponent, ctx *Context, sameP2 bool) *Context {
+	if redirectDepth == len(redirectContexts) {
+		redirectContexts = append(redirectContexts, &redirectContext{})
+	}
+	level := redirectContexts[redirectDepth]
+	redirectDepth++
+	redirected := &level.Context
+	target.fillContext(redirected)
 	redirected.Round, redirected.GameTime, redirected.Players = ctx.Round, ctx.GameTime, ctx.Players
 	redirected.RoundState, redirected.RoundTimer, redirected.RoundTimerMax = ctx.RoundState, ctx.RoundTimer, ctx.RoundTimerMax
 	redirected.ReaderScl = ctx.readerScl()
+	if sameP2 {
+		redirected.P2 = ctx.P2
+		level.hasP2 = true
+	} else if level.hasP2 {
+		redirected.P2 = Opponent{}
+		level.hasP2 = false
+	}
 	return redirected
 }
 
-// evalPlayerRedirect is player(n) (the player of that number, char.go:
-// 5496-5503), playerid(id) (system.go:1732-1749) and playerindex(i)
-// (system.go:1760-1780): the fighter itself, its root for a helper, or
-// another player, nothing for any other.
-// shortcut: helpers have no id of their own yet.
-func evalPlayerRedirect(n redirectNode, ctx *Context) (Value, error) {
-	if n.arg == nil {
-		return intValue(0), fmt.Errorf("evaluator: %s needs an argument", n.kind)
-	}
-	v, err := evalNode(n.arg, ctx)
-	if err != nil {
-		return Value{}, err
-	}
-	target, self, found := playerRedirectTarget(n.kind, v.Int(), ctx)
-	if !found {
-		return intValue(0), nil
-	}
-	if self && !ctx.IsHelper {
-		return evalNode(n.inner, ctx)
-	}
-	if self {
-		target = ctx.Root
-	}
-	redirected := redirectedTo(target, ctx)
-	return evalNode(n.inner, &redirected)
+// redirectContext is the Context the redirections of one nesting level read
+// ("Enemy(Root,Var(1)),Facing" has two), hasP2 whether its P2 is set.
+type redirectContext struct {
+	Context
+	hasP2 bool
 }
 
-// playerRedirectTarget is the player a player, playerid or playerindex
-// redirection of value names; self when it is the fighter's own.
-func playerRedirectTarget(kind string, value int, ctx *Context) (target Opponent, self, found bool) {
-	switch kind {
-	case "player":
-		return ctx.rootAt(value - 1)
-	case "playerindex":
-		return ctx.playerIndex(value)
-	}
-	slot, ok := slotOfID(value, ctx.presentSlots())
-	if !ok {
-		return Opponent{}, false, false
-	}
-	return ctx.rootAt(slot)
-}
+// redirectContexts are those of each level, redirectDepth the next free one.
+// Unsynchronized: the simulation is single-threaded.
+var (
+	redirectContexts []*redirectContext
+	redirectDepth    int
+)
 
-// redirectTarget is the Opponent a redirection reads, found false when there is
-// none. With one opponent, p2 and enemy(0) and enemyNear(0) are it, enemy(n)
+// redirectTarget is the fighter a redirection of the given index names, nil for
+// none. self is a player, playerid or playerindex that names the fighter itself,
+// which reads its own Context.
+//
+// With one opponent, p2 and enemy(0) and enemyNear(0) are it, enemy(n)
 // and enemyNear(n) for n > 0 do not exist (char.go:5428-5462), and target(id)
-// is it while it is a target (see isTarget); in a team match the enemies and
-// partners come from Players (see Context.nthEnemy, nthNearest, partner). It
-// returns the snapshot by value: a pointer into ctx would make ctx escape to
-// the heap.
-func redirectTarget(n redirectNode, ctx *Context) (target Opponent, found bool, err error) {
-	index := 0
-	if n.arg != nil {
-		v, err := evalNode(n.arg, ctx)
-		if err != nil {
-			return Opponent{}, false, err
-		}
-		index = v.Int()
-	}
+// is it while it is a target (see Context.target); in a team match the enemies
+// and partners come from Players (see Context.nthEnemy, nthNearest, partner).
+func redirectTarget(n redirectNode, index int, ctx *Context) (target *Opponent, self bool) {
 	switch n.kind {
-	case "p2":
-		found = ctx.P2.Valid
+	case "playerid", "player", "playerindex":
+		return playerRedirectTarget(n.kind, index, ctx)
 	case "enemy":
 		if len(ctx.Players) > 0 {
-			target, found = ctx.nthEnemy(index)
-			return target, found, nil
+			return ctx.nthEnemy(index), false
 		}
-		found = ctx.P2.Valid && index == 0
+		if index != 0 {
+			return nil, false
+		}
 	case "enemynear":
 		if len(ctx.Players) > 0 {
-			target, found = ctx.nthNearest(index, false)
-			return target, found, nil
+			return ctx.nthNearest(index, false), false
 		}
-		found = ctx.P2.Valid && index == 0
+		if index != 0 {
+			return nil, false
+		}
 	case "target":
 		if n.arg == nil {
 			index = -1
 		}
-		target, found = ctx.target(index)
-		return target, found, nil
+		return ctx.target(index), false
 	case "partner":
-		target, found = ctx.partner(index)
-		return target, found, nil
+		return ctx.partner(index), false
 	case "parent":
-		return ctx.Parent, ctx.Parent.Valid, nil
+		return ifValid(&ctx.Parent), false
 	case "root":
-		return ctx.Root, ctx.Root.Valid, nil
+		return ifValid(&ctx.Root), false
 	case "helper":
 		// helper(id) is the first of the fighter's helpers with that id, helper
 		// the first of them (char.go:5383-5410).
-		for _, h := range ctx.Helpers {
+		for i := range ctx.Helpers {
+			h := &ctx.Helpers[i]
 			if !h.Destroyed && (n.arg == nil || index <= 0 || h.HelperID == index) {
-				return ctx.helperWithLiveParent(h), true, nil
+				return ctx.helperWithLiveParent(h), false
 			}
 		}
-		return Opponent{}, false, nil
+		return nil, false
 	}
-	return ctx.P2, found, nil
+	return ifValid(&ctx.P2), false
+}
+
+func ifValid(o *Opponent) *Opponent {
+	if !o.Valid {
+		return nil
+	}
+	return o
+}
+
+// playerRedirectTarget is player(n) (the player of that number, char.go:
+// 5496-5503), playerid(id) (system.go:1732-1749) and playerindex(i)
+// (system.go:1760-1780): the fighter itself (self), its root for a helper, or
+// another player, nil for any other.
+// shortcut: helpers have no id of their own yet.
+func playerRedirectTarget(kind string, value int, ctx *Context) (target *Opponent, self bool) {
+	found := false
+	switch kind {
+	case "player":
+		target, self, found = ctx.rootAt(value - 1)
+	case "playerindex":
+		target, self, found = ctx.playerIndex(value)
+	default:
+		slot, ok := slotOfID(value, ctx.presentSlots())
+		if !ok {
+			return nil, false
+		}
+		target, self, found = ctx.rootAt(slot)
+	}
+	if !found {
+		return nil, false
+	}
+	if self && ctx.IsHelper {
+		return &ctx.Root, false
+	}
+	return target, self
 }
 
 // target is the fighter's target when it has hit it and the enemy is still in
 // a hit state, the only way Ikemen GO keeps a target (char.go:10387-10404);
 // and, when id is not negative, when its last hit carried that HitDef id
 // (char.go:6211-6224). In a one-on-one match the target is the opponent.
-func (c *Context) target(id int) (Opponent, bool) {
+// It is nil when there is none, and else only valid until the next call.
+func (c *Context) target(id int) *Opponent {
 	if !c.HasTarget {
-		return Opponent{}, false
+		return nil
 	}
-	target := c.P2
+	target := &c.P2
 	if len(c.Players) > 0 {
-		target = c.Players[c.TargetSlot]
+		target = &c.Players[c.TargetSlot]
 	}
 	if !target.Valid || (target.MoveType != 'H' && !c.TargetHeld) {
-		return Opponent{}, false
+		return nil
+	}
+	if id >= 0 && target.GetHit.HitID != id {
+		return nil
 	}
 	if c.TargetState.Set {
+		notedTarget = *target
+		target = &notedTarget
 		target.PrevStateNo, target.StateNo, target.Time = c.TargetState.Prev, c.TargetState.No, 0
 	}
-	return target, id < 0 || target.GetHit.HitID == id
+	return target
 }
+
+// notedTarget is the target as a TargetState of the tick left it, for the
+// redirection that reads it.
+var notedTarget Opponent
 
 // NoteTargetState is the fighter's target entering state no at the moment a
 // TargetState controller runs (stateChange1, char.go:6811-6815): its state
@@ -416,13 +444,14 @@ func (c *Context) target(id int) (Opponent, bool) {
 // with the fighters that act after (refreshSnapshot): target() applies it, and
 // P2 takes it when the target is the enemy P2 reads.
 func (c *Context) NoteTargetState(no int) {
-	current, ok := c.target(-1)
-	if !ok {
+	target := c.target(-1)
+	if target == nil {
 		return
 	}
-	c.TargetState = TargetStateNote{Set: true, No: no, Prev: current.StateNo}
+	current := target.StateNo
+	c.TargetState = TargetStateNote{Set: true, No: no, Prev: current}
 	if len(c.Players) == 0 || c.TargetSlot == c.P2Slot {
-		c.P2.PrevStateNo, c.P2.StateNo, c.P2.Time = current.StateNo, no, 0
+		c.P2.PrevStateNo, c.P2.StateNo, c.P2.Time = current, no, 0
 	}
 }
 
@@ -522,27 +551,32 @@ func bodyDistX(ctx *Context) float64 {
 	return facing * (dist - front*facing + oppEdge)
 }
 
-// evalP2Distance evaluates "P2Dist X/Y" and "P2BodyDist X/Y". P2BodyDist Y is
+// compileP2Distance is "P2Dist X/Y" and "P2BodyDist X/Y". P2BodyDist Y is
 // P2Dist Y: Ikemen GO answers with the size boxes' vertical gap only for an
 // Ikemen GO character (char.go:9366-9372), and a character's version is not
 // read here; kfm and every MUGEN character take the P2Dist Y branch.
 // shortcut: Ikemen GO truncates P2Dist X/Y and P2BodyDist X to an integer
 // for a WinMUGEN character (mugenversion major != 1, char.go:9324-9361);
 // character does not expose mugenversion yet. Upgrade when it does.
-func evalP2Distance(n componentNode, ctx *Context) (Value, error) {
+func compileP2Distance(n componentNode) code {
 	if n.axis == 'z' {
-		return Value{}, fmt.Errorf("evaluator: %s Z is not supported: fighters have no depth", n.name)
+		return failing(fmt.Errorf("evaluator: %s Z is not supported: fighters have no depth", n.name))
 	}
-	if !ctx.P2.Valid {
-		return floatValue(0), nil
+	distance := func(ctx *Context) float64 {
+		return legacyWholeDistance(ctx, facingSign(ctx.Facing)*distX(ctx))
 	}
 	switch {
 	case n.axis == 'y':
-		return floatValue(legacyWholeDistance(ctx, distY(ctx))), nil
+		distance = func(ctx *Context) float64 { return legacyWholeDistance(ctx, distY(ctx)) }
 	case n.name == "p2bodydist":
-		return floatValue(cutBeforeMugen1(ctx, bodyDistX(ctx))), nil
+		distance = func(ctx *Context) float64 { return cutBeforeMugen1(ctx, bodyDistX(ctx)) }
 	}
-	return floatValue(legacyWholeDistance(ctx, facingSign(ctx.Facing)*distX(ctx))), nil
+	return reading(func(ctx *Context) Value {
+		if !ctx.P2.Valid {
+			return floatValue(0)
+		}
+		return floatValue(distance(ctx))
+	})
 }
 
 // legacyWholeDistance is rdDistX and rdDistY's rounding (char.go:9318-9343):
@@ -572,31 +606,43 @@ func cutBeforeMugen1(ctx *Context, dist float64) float64 {
 // helperWithLiveParent is h as the fighter whose helper it is reads its parent and root:
 // the fighter itself, as it stands now, when that is the parent or the root; a parent or
 // root that was destroyed is undefined (char.go:5181).
-func (c *Context) helperWithLiveParent(h Opponent) Opponent {
+// The result is only valid until the next call.
+func (c *Context) helperWithLiveParent(h *Opponent) *Opponent {
+	var live *Opponent
 	if h.ParentIsOwner || h.RootIsOwner {
-		// The player whose helper it is: the reader itself, or, when the reader is another
-		// helper, the root it holds, which is the player.
-		var live Opponent
-		known := false
-		if !c.IsHelper {
-			live, known = c.liveOpponent(), true
-		} else if c.Root.Valid {
-			live, known = c.Root, true
-		}
-		if known {
-			if h.ParentIsOwner {
-				h.ParentSnap = &live
-			}
-			if h.RootIsOwner {
-				h.RootSnap = &live
-			}
-		}
+		live = c.ownerOfHelpers()
 	}
-	if h.ParentSnap != nil && h.ParentSnap.Destroyed {
-		h.ParentSnap = nil
+	parentGone := h.ParentSnap != nil && h.ParentSnap.Destroyed
+	if live == nil && !parentGone {
+		return h
 	}
-	return h
+	readHelper = *h
+	if live != nil && h.ParentIsOwner {
+		readHelper.ParentSnap = live
+	}
+	if live != nil && h.RootIsOwner {
+		readHelper.RootSnap = live
+	}
+	if readHelper.ParentSnap != nil && readHelper.ParentSnap.Destroyed {
+		readHelper.ParentSnap = nil
+	}
+	return &readHelper
 }
+
+// ownerOfHelpers is the player whose helpers the fighter reads, as it stands now:
+// the fighter itself, or, when it is another helper, the root it holds, which is the
+// player; nil when it holds none.
+func (c *Context) ownerOfHelpers() *Opponent {
+	if !c.IsHelper {
+		liveOwner = c.liveOpponent()
+		return &liveOwner
+	}
+	return ifValid(&c.Root)
+}
+
+// readHelper is the helper a redirection reads and liveOwner the player whose helper
+// it is, when they are not read where they stand.
+var readHelper, liveOwner Opponent
 
 // liveOpponent is the fighter as another reads it through a redirection: every field
 // fillContext carries, as it stands now (the reverse of fillContext).

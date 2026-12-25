@@ -537,13 +537,13 @@ func TestTriggerNames_GetHitVar_YieldsOneEntryPerVariable(t *testing.T) {
 
 func TestIsKnownTrigger_GetHitVarVariable_FollowsEvalGetHitVar(t *testing.T) {
 	if !IsKnownTrigger("gethitvar(hittime)", false) {
-		t.Error("gethitvar(hittime) reported unknown, evalGetHitVar handles it")
+		t.Error("gethitvar(hittime) reported unknown, getHitVariable reads it")
 	}
 	if !IsKnownTrigger("gethitvar(yvel)", false) {
-		t.Error("gethitvar(yvel) reported unknown, evalGetHitVar handles it")
+		t.Error("gethitvar(yvel) reported unknown, getHitVariable reads it")
 	}
 	if IsKnownTrigger("gethitvar(nosuchvar)", false) {
-		t.Error("gethitvar(nosuchvar) reported known, evalGetHitVar rejects it")
+		t.Error("gethitvar(nosuchvar) reported known, getHitVariable does not read it")
 	}
 }
 

@@ -237,27 +237,25 @@ func collectTriggerNames(n node, names *[]TriggerName, seen map[TriggerName]bool
 }
 
 // IsKnownTrigger reports whether the evaluator implements the trigger
-// identifier (call false) or function (call true) called name, by probing
-// evalIdentifier/evalCall: only an UnknownTriggerError means unknown.
+// identifier (call false) or function (call true) called name: only an
+// UnknownTriggerError means unknown.
 //
-// A "gethitvar(<var>)" name (as TriggerNames yields, call false) is probed
-// through evalGetHitVar: known when it handles the variable.
+// A "gethitvar(<var>)" name (as TriggerNames yields, call false) is known when
+// getHitVariable reads the variable.
 func IsKnownTrigger(name string, call bool) bool {
-	var err error
-	probe := &Context{}
 	if variable, ok := strings.CutPrefix(name, "gethitvar("); ok && !call {
-		variable = strings.TrimSuffix(variable, ")")
-		_, err = evalGetHitVar(callNode{name: "gethitvar", args: []node{identifierNode{name: variable}}}, probe)
-		var unknown *unknownGetHitVarError
-		return !errors.As(err, &unknown)
+		return getHitVariable(strings.TrimSuffix(variable, ")")) != nil
 	}
+	probe := compileIdentifier(name)
 	if call {
-		_, err = evalCall(callNode{name: name}, probe)
-	} else {
-		_, err = evalIdentifier(name, probe)
+		probe = compileCall(callNode{name: name})
 	}
-	var ute *UnknownTriggerError
-	return !errors.As(err, &ute)
+	if probe.run == nil {
+		return true
+	}
+	_, err := probe.run(&Context{})
+	var unknown *UnknownTriggerError
+	return !errors.As(err, &unknown)
 }
 
 // Eval evaluates the parsed expression against ctx, returning MUGEN's
@@ -269,7 +267,7 @@ func (e *Expression) Eval(ctx Context) (Value, error) {
 	if e.hasAssign {
 		return Value{}, errAssignNeedsMut
 	}
-	return evalNode(e.root, &ctx)
+	return e.code.evaluate(&ctx)
 }
 
 // EvalMut is Eval for a caller that keeps ctx: evaluating Random advances
@@ -277,331 +275,130 @@ func (e *Expression) Eval(ctx Context) (Value, error) {
 // the caller threads the seed on by passing the same ctx to the next call.
 // Eval works on a copy and leaves the caller's seed untouched.
 func (e *Expression) EvalMut(ctx *Context) (Value, error) {
-	return evalNode(e.root, ctx)
+	return e.code.evaluate(ctx)
 }
 
-func evalNode(n node, ctx *Context) (Value, error) {
-	switch tn := n.(type) {
-	case numberNode:
-		if tn.isFloat {
-			return floatValue(tn.value), nil
-		}
-		return intValue(tn.value), nil
-
-	case stringNode:
-		return Value{}, fmt.Errorf("evaluator: string literal %q cannot be evaluated outside of a Command comparison", tn.value)
-
-	case identifierNode:
-		return evalIdentifier(tn.name, ctx)
-
-	case callNode:
-		return evalCall(tn, ctx)
-
-	case assignNode:
-		return evalAssign(tn, ctx)
-
-	case localNode:
-		return evalLocal(tn.name, ctx)
-
-	case animElemNode:
-		return evalAnimElem(tn, ctx)
-
-	case oldTimeNode:
-		return evalOldTime(tn, ctx)
-
-	case teamModeNode:
-		// bytecode.go:2722-2734, compiler.go:4229-4255; an unknown mode is
-		// false.
-		mode, known := teamModes[tn.mode]
-		return boolValue(known && (mode == ctx.teamMode()) != tn.not), nil
-
-	case intervalNode:
-		return evalInterval(tn, ctx)
-
-	case redirectNode:
-		return evalRedirect(tn, ctx)
-
-	case hitDefAttrNode:
-		return evalHitDefAttr(tn, ctx), nil
-
-	case componentNode:
-		return evalComponent(tn, ctx)
-
-	case unaryNode:
-		return evalUnary(tn, ctx)
-
-	case binaryNode:
-		return evalBinary(tn, ctx)
-
-	default:
-		return Value{}, fmt.Errorf("evaluator: internal error: unhandled node type %T", n)
-	}
-}
-
-func evalIdentifier(name string, ctx *Context) (Value, error) {
-	switch name {
-	case "time", "statetime":
-		// StateTime is Time (compiler.go:4261).
-		return intValue(float64(ctx.Time)), nil
-	case "stateno":
-		return intValue(float64(ctx.StateNo)), nil
-	case "anim":
-		return intValue(float64(ctx.Anim)), nil
-	case "animtime":
-		return intValue(float64(animTime(ctx))), nil
-	case "animelem":
-		return Value{}, fmt.Errorf("evaluator: AnimElem must be compared to an element number, e.g. AnimElem = 3")
-	case "ctrl":
-		// Ctrl is false on standby (char.go:5750-5753).
-		return boolValue(ctx.Ctrl && !ctx.Standby), nil
-	case "incustomstate":
-		// Ikemen GO: the fighter runs another player's states (a throw's
-		// custom state).
-		return boolValue(ctx.InOpponentStates), nil
-	case "inrunstate":
-		// shortcut: the RunState controller is not implemented, so no state
-		// is ever run by it.
-		return boolValue(false), nil
-	case "hitshakeover":
-		return boolValue(ctx.GetHit.HitShakeTime <= 0), nil
-	case "hitover":
-		return boolValue(!ctx.GetHit.Active || ctx.GetHit.HitTime < 0), nil
-	case "command":
-		return Value{}, fmt.Errorf(`evaluator: Command must be compared to a quoted command name, e.g. Command = "holdback"`)
-	case "statetype", "movetype", "p2statetype", "p2movetype":
-		return Value{}, fmt.Errorf("evaluator: %s must be compared to a state letter, e.g. StateType = S", name)
-	case "hitdefattr":
-		return Value{}, fmt.Errorf("evaluator: HitDefAttr must be compared to an attribute, e.g. HitDefAttr = SCA, NA")
-	default:
-		if axisTriggers[name] {
-			return Value{}, fmt.Errorf("evaluator: %s needs an axis, e.g. %s X", name, name)
-		}
-		if v, ok, err := evalFighterTrigger(name, ctx); ok {
-			return v, err
-		}
-		return Value{}, &UnknownTriggerError{Name: name}
-	}
-}
-
-func evalCall(n callNode, ctx *Context) (Value, error) {
-	switch n.name {
-	case "var":
-		return evalIndexedVar(n, ctx, "var", ctx.Vars[:])
-	case "sysvar":
-		return evalIndexedVar(n, ctx, "sysvar", ctx.SysVars[:])
-	case "fvar":
-		return evalIndexedFloatVar(n, ctx, "fvar", ctx.FVars[:])
-	case "sysfvar":
-		return evalIndexedFloatVar(n, ctx, "sysfvar", ctx.SysFVars[:])
-	case "const":
-		return evalConst(n, ctx)
-	case "map":
-		return evalMap(n, ctx)
-	case "mugenversion":
-		// compiler.go:5370-5384, bytecode.go:3887-3892.
-		if len(n.args) == 1 {
-			if id, ok := n.args[0].(identifierNode); ok {
-				switch id.name {
-				case "major":
-					return intValue(float64(ctx.MugenVersion[0])), nil
-				case "minor":
-					return intValue(float64(ctx.MugenVersion[1])), nil
-				}
-			}
-		}
-		return Value{}, fmt.Errorf("evaluator: MugenVersion() expects major or minor")
-	case "jugglepoints":
-		// char.go:5933-5946: the juggle points left on target id, the
-		// maximum data.airjuggle when id is not a target.
-		// shortcut: the engine does not spend juggle points yet, so the
-		// maximum is returned for a target too.
-		if len(n.args) != 1 {
-			return Value{}, fmt.Errorf("evaluator: JugglePoints() expects 1 argument, got %d", len(n.args))
-		}
-		if _, err := evalNode(n.args[0], ctx); err != nil {
-			return Value{}, err
-		}
-		return intValue(ctx.Consts.Lookup("data.airjuggle").Number), nil
-	case "gethitvar":
-		return evalGetHitVar(n, ctx)
-	case "ifelse":
-		if len(n.args) != 3 {
-			return Value{}, fmt.Errorf("evaluator: IfElse() expects 3 arguments, got %d", len(n.args))
-		}
-		// All three arguments are evaluated, in order, before one is chosen,
-		// as Ikemen GO compiles IfElse (compiler.go:1852-1886): a Random in
-		// the branch not taken still draws.
-		cond, err := evalNode(n.args[0], ctx)
-		if err != nil {
-			return Value{}, err
-		}
-		then, err := evalNode(n.args[1], ctx)
-		if err != nil {
-			return Value{}, err
-		}
-		otherwise, err := evalNode(n.args[2], ctx)
-		if err != nil {
-			return Value{}, err
-		}
-		if cond.Bool() {
-			return then, nil
-		}
-		return otherwise, nil
-	case "cond":
-		return evalCond(n, ctx)
-	default:
-		if v, ok, err := evalFighterCall(n, ctx); ok {
-			return v, err
-		}
-		return Value{}, &UnknownTriggerError{Name: n.name, Call: true}
-	}
-}
-
-// unknownGetHitVarError is evalGetHitVar's rejection of a variable it does
-// not handle; IsKnownTrigger recognizes it by type.
-type unknownGetHitVarError struct{ name string }
-
-func (e *unknownGetHitVarError) Error() string {
-	return fmt.Sprintf("evaluator: GetHitVar: unknown variable %q", e.name)
-}
-
-// evalGetHitVar reads GetHitVar(name). Like Command, its argument is a name
+// compileGetHitVar reads GetHitVar(name). Like Command, its argument is a name
 // read as written, never evaluated; an unknown name is an error rather than
 // a silent 0.
-func evalGetHitVar(n callNode, ctx *Context) (Value, error) {
+func compileGetHitVar(n callNode) code {
 	if len(n.args) != 1 {
-		return Value{}, fmt.Errorf("evaluator: GetHitVar() expects 1 argument, got %d", len(n.args))
+		return failing(fmt.Errorf("evaluator: GetHitVar() expects 1 argument, got %d", len(n.args)))
 	}
 	id, ok := n.args[0].(identifierNode)
 	if !ok {
-		return Value{}, fmt.Errorf("evaluator: GetHitVar() expects a variable name")
+		return failing(fmt.Errorf("evaluator: GetHitVar() expects a variable name"))
 	}
-	g := ctx.GetHit
-	switch id.name {
+	read := getHitVariable(id.name)
+	if read == nil {
+		return failing(fmt.Errorf("evaluator: GetHitVar: unknown variable %q", id.name))
+	}
+	return reading(func(ctx *Context) Value { return read(&ctx.GetHit) })
+}
+
+// getHitVariable is how the variable of GetHitVar called name is read, nil for
+// none.
+func getHitVariable(name string) func(g *GetHit) Value {
+	switch name {
 	case "hittime":
-		return intValue(float64(g.HitTime)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.HitTime)) }
 	case "slidetime":
-		return intValue(float64(g.SlideTime)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.SlideTime)) }
 	case "hitshaketime":
-		return intValue(float64(g.HitShakeTime)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.HitShakeTime)) }
 	case "animtype":
-		return intValue(float64(g.AnimType)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.AnimType)) }
 	case "groundtype":
-		return intValue(float64(g.GroundType)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.GroundType)) }
 	case "airtype":
-		return intValue(float64(g.AirType)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.AirType)) }
 	case "ctrltime":
-		return intValue(float64(g.CtrlTime)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.CtrlTime)) }
 	case "yvel":
-		return floatValue(g.Yvel), nil
+		return func(g *GetHit) Value { return floatValue(g.Yvel) }
 	case "yaccel":
-		return floatValue(g.Yaccel), nil
+		return func(g *GetHit) Value { return floatValue(g.Yaccel) }
 	case "fall":
-		return boolValue(g.Fall), nil
+		return func(g *GetHit) Value { return boolValue(g.Fall) }
 	case "fall.yvel":
-		return floatValue(g.FallYvel), nil
+		return func(g *GetHit) Value { return floatValue(g.FallYvel) }
 	case "fall.recover":
-		return boolValue(g.FallRecover), nil
+		return func(g *GetHit) Value { return boolValue(g.FallRecover) }
 	case "fall.recovertime":
-		return intValue(float64(g.FallRecoverTime)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.FallRecoverTime)) }
 	case "fall.time":
-		return intValue(float64(g.FallTime)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.FallTime)) }
 	case "fallcount":
-		return intValue(float64(g.FallCount)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.FallCount)) }
 	case "hitcount":
-		return intValue(float64(g.HitCount)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.HitCount)) }
 	case "damage":
-		return intValue(float64(g.Damage)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.Damage)) }
 	case "xvel":
 		// bytecode.go:3491-3492: ghv.xvel, the knock-back away from the
 		// attacker as the engine keeps it (char.go:11719-11778).
-		return floatValue(g.Xvel), nil
+		return func(g *GetHit) Value { return floatValue(g.Xvel) }
 	case "fall.xvel":
-		return floatValue(g.FallXvel), nil
+		return func(g *GetHit) Value { return floatValue(g.FallXvel) }
 	case "fall.damage":
-		return intValue(float64(g.FallDamage)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.FallDamage)) }
 	case "fall.kill":
-		return boolValue(g.FallKill), nil
+		return func(g *GetHit) Value { return boolValue(g.FallKill) }
 	case "fall.envshake.time":
-		return intValue(float64(g.FallEnvShake.Time)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.FallEnvShake.Time)) }
 	case "fall.envshake.freq":
-		return floatValue(g.FallEnvShake.Freq), nil
+		return func(g *GetHit) Value { return floatValue(g.FallEnvShake.Freq) }
 	case "fall.envshake.ampl":
-		return intValue(float64(g.FallEnvShake.Ampl)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.FallEnvShake.Ampl)) }
 	case "fall.envshake.phase":
-		return floatValue(g.FallEnvShake.Phase), nil
+		return func(g *GetHit) Value { return floatValue(g.FallEnvShake.Phase) }
 	case "recovertime", "down.recovertime":
-		return intValue(float64(g.DownRecoverTime)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.DownRecoverTime)) }
 	case "hitid", "chainid":
-		return intValue(float64(g.HitID)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.HitID)) }
 	case "teamside":
-		return intValue(float64(g.TeamSide - 1)), nil
+		return func(g *GetHit) Value { return intValue(float64(g.TeamSide - 1)) }
 	case "guarded":
-		return boolValue(g.Guarded), nil
+		return func(g *GetHit) Value { return boolValue(g.Guarded) }
 	case "isbound":
 		// bytecode.go:3511: bound by the opponent's TargetBind.
-		return boolValue(g.BindTime > 0), nil
+		return func(g *GetHit) Value { return boolValue(g.BindTime > 0) }
 	case "keepstate":
 		// shortcut: the HitDef parameter keepstate is not modelled, so no hit
 		// keeps the defender's state.
-		return boolValue(false), nil
+		return func(g *GetHit) Value { return boolValue(false) }
 	case "xaccel", "zaccel":
 		// shortcut: a HitDef's own hit acceleration is not modelled; the
 		// default, 0, is what data/system.zss:11 adds to the velocity.
-		return floatValue(0), nil
-	default:
-		return Value{}, &unknownGetHitVarError{name: id.name}
+		return func(g *GetHit) Value { return floatValue(0) }
 	}
-}
-
-// evalVarIndex evaluates the single index argument of var(N), fvar(N) and
-// their system forms.
-func evalVarIndex(n callNode, ctx *Context, fnName string) (int, error) {
-	if len(n.args) != 1 {
-		return 0, fmt.Errorf("evaluator: %s() expects 1 argument, got %d", fnName, len(n.args))
-	}
-	idxVal, err := evalNode(n.args[0], ctx)
-	if err != nil {
-		return 0, err
-	}
-	return idxVal.Int(), nil
-}
-
-func evalIndexedVar(n callNode, ctx *Context, fnName string, _ []int) (Value, error) {
-	idx, err := evalVarIndex(n, ctx, fnName)
-	if err != nil {
-		return Value{}, err
-	}
-	return ctx.VarValue(fnName, idx)
-}
-
-func evalIndexedFloatVar(n callNode, ctx *Context, fnName string, _ []float32) (Value, error) {
-	idx, err := evalVarIndex(n, ctx, fnName)
-	if err != nil {
-		return Value{}, err
-	}
-	return ctx.VarValue(fnName, idx)
+	return nil
 }
 
 var errAssignNeedsMut = errors.New("evaluator: an expression with := needs EvalMut/EvaluateMut: Eval works on a copy and would drop the write")
 
-// VarValue reads var, sysvar, fvar or sysfvar idx. Ikemen GO keeps its
+// VarValue reads var, sysvar, fvar or sysfvar idx.
+func (c *Context) VarValue(target string, idx int) (Value, error) {
+	switch target {
+	case "var", "sysvar", "fvar", "sysfvar":
+		return c.variable(target, idx), nil
+	}
+	return Value{}, fmt.Errorf("evaluator: unknown variable kind %q", target)
+}
+
+// variable is VarValue for one of the four kinds. Ikemen GO keeps its
 // variables in maps (char.go:8233-8245, cnsvar): an index past the
 // fixed slots reads the overflow map, 0 when never set, and a negative one
 // reads 0.
-func (c *Context) VarValue(target string, idx int) (Value, error) {
-	isFloat := target == "fvar" || target == "sysfvar"
-	if !isFloat && target != "var" && target != "sysvar" {
-		return Value{}, fmt.Errorf("evaluator: unknown variable kind %q", target)
-	}
-	n, ok := c.slotRead(target, idx)
+func (c *Context) variable(kind string, idx int) Value {
+	n, ok := c.slotRead(kind, idx)
 	if !ok {
-		n = c.ExtraVars[extraVarKey{target, idx}]
+		n = c.ExtraVars[extraVarKey{kind, idx}]
 	}
-	if isFloat {
-		return floatValue(n), nil
+	if kind == "fvar" || kind == "sysfvar" {
+		return floatValue(n)
 	}
-	return intValue(n), nil
+	return intValue(n)
 }
 
 // slotRead is the fixed slot target idx, false outside them.
@@ -681,77 +478,29 @@ func (c *Context) AssignVar(target string, idx int, v Value) (Value, error) {
 	return intValue(stored), nil
 }
 
-// evalAssign runs "var(i) := v" and friends, in Ikemen GO's order (index
-// pushed first, then the value; compiler.go:1331-1345) and returns the
-// stored value as char.go:8333 varSet does.
-func evalAssign(n assignNode, ctx *Context) (Value, error) {
-	if n.target == "map" {
-		return evalMapAssign(n, ctx)
-	}
-	idxVal, err := evalNode(n.index, ctx)
-	if err != nil {
-		return Value{}, err
-	}
-	value, err := evalNode(n.value, ctx)
-	if err != nil {
-		return Value{}, err
-	}
-	return ctx.AssignVar(n.target, idxVal.Int(), value)
-}
-
-// evalMapAssign runs "map(name) := v": the value is stored under the name,
-// written as an identifier or a quoted string, and is the expression's value.
-func evalMapAssign(n assignNode, ctx *Context) (Value, error) {
-	var name string
-	switch arg := n.index.(type) {
-	case identifierNode:
-		name = arg.name
-	case stringNode:
-		name = arg.value
-	default:
-		return Value{}, fmt.Errorf("evaluator: map assignment expects a name, e.g. map(combo) := 1")
-	}
-	value, err := evalNode(n.value, ctx)
-	if err != nil {
-		return Value{}, err
-	}
-	ctx.SetMap(name, value)
-	return value, nil
-}
-
-// evalConst reads Const(name). Like GetHitVar, its argument is a name read as
+// compileConst reads Const(name). Like GetHitVar, its argument is a name read as
 // written (a dotted identifier), never evaluated. An unknown name reads int 0
 // rather than failing, as Ikemen GO's does (compiler.go:2518-2521).
-func evalConst(n callNode, ctx *Context) (Value, error) {
+func compileConst(n callNode) code {
 	if len(n.args) != 1 {
-		return Value{}, fmt.Errorf("evaluator: Const() expects 1 argument, got %d", len(n.args))
+		return failing(fmt.Errorf("evaluator: Const() expects 1 argument, got %d", len(n.args)))
 	}
 	id, ok := n.args[0].(identifierNode)
 	if !ok {
-		return Value{}, fmt.Errorf("evaluator: Const() expects a constant name, e.g. Const(movement.yaccel)")
+		return failing(fmt.Errorf("evaluator: Const() expects a constant name, e.g. Const(movement.yaccel)"))
 	}
-	v := ctx.Consts.Lookup(id.name)
-	if isLengthConst(id.name) && v.Kind == KindFloat {
-		// Own base localscl over the reader's: another one in a custom state
-		// (bytecode.go:2864-3110).
-		v.Number = match.Rescale(v.Number, float64(ctx.Consts.RawLocalScl()), ctx.readerScl())
+	if !isLengthConst(id.name) {
+		return reading(func(ctx *Context) Value { return ctx.Consts.Lookup(id.name) })
 	}
-	return v, nil
-}
-
-// evalMap reads a named variable: map(name) or map("name") (bytecode.go:
-// 3829-3831, compiler.go:5197-5230).
-func evalMap(n callNode, ctx *Context) (Value, error) {
-	if len(n.args) != 1 {
-		return Value{}, fmt.Errorf("evaluator: Map() expects 1 argument, got %d", len(n.args))
-	}
-	switch arg := n.args[0].(type) {
-	case identifierNode:
-		return ctx.MapValue(arg.name), nil
-	case stringNode:
-		return ctx.MapValue(arg.value), nil
-	}
-	return Value{}, fmt.Errorf("evaluator: Map() expects a name, e.g. Map(combo) or Map(\"combo\")")
+	return reading(func(ctx *Context) Value {
+		v := ctx.Consts.Lookup(id.name)
+		if v.Kind == KindFloat {
+			// Own base localscl over the reader's: another one in a custom state
+			// (bytecode.go:2864-3110).
+			v.Number = match.Rescale(v.Number, float64(ctx.Consts.RawLocalScl()), ctx.readerScl())
+		}
+		return v
+	})
 }
 
 func evalLocal(name string, ctx *Context) (Value, error) {
@@ -763,153 +512,53 @@ func evalLocal(name string, ctx *Context) (Value, error) {
 	return Value{}, fmt.Errorf("evaluator: unknown local variable %q", "$"+name)
 }
 
-func evalUnary(n unaryNode, ctx *Context) (Value, error) {
-	operand, err := evalNode(n.operand, ctx)
-	if err != nil {
-		return Value{}, err
-	}
-	switch n.op {
-	case "!":
-		return boolValue(!operand.Bool()), nil
-	case "-":
-		if operand.Kind == KindFloat {
-			return floatValue(-operand.Number), nil
-		}
-		return intValue(-operand.Number), nil
-	case "~":
-		// bytecode.go:1684 bwnot: on the value as an int32.
-		return intValue(float64(^toInt32(operand))), nil
-	default:
-		return Value{}, fmt.Errorf("evaluator: internal error: unhandled unary operator %q", n.op)
-	}
-}
-
-func evalBinary(n binaryNode, ctx *Context) (Value, error) {
-	// "root,p2movetype = H": a redirected type comparison is read whole on
-	// the fighter the redirection names.
-	if rn, ok := n.left.(redirectNode); ok {
-		inner := binaryNode{op: n.op, left: rn.inner, right: n.right}
-		if _, _, isType := typeComparison(inner); isType {
-			rn.inner = inner
-			return evalRedirect(rn, ctx)
-		}
-	}
-	if n.op == "=" || n.op == "!=" {
-		if v, ok, err := evalTypeComparison(n, ctx); ok {
-			return v, err
-		}
-		if text, ok := stageVarComparison(n); ok {
-			// A stage name or author the engine does not know is "".
-			return boolValue((text == "") != (n.op == "!=")), nil
-		}
-		if name, text, redirect, ok := nameComparison(n); ok {
-			return evalNameComparison(name, text, redirect, n.op == "!=", ctx)
-		}
-		if cmdName, ok := commandComparisonTarget(n); ok {
-			active := ctx.ActiveCommands[cmdName]
-			if n.op == "!=" {
-				active = !active
-			}
-			return boolValue(active), nil
-		}
-	}
-
-	left, err := evalNode(n.left, ctx)
-	if err != nil {
-		return Value{}, err
-	}
-	// A CNS trigger evaluates both operands of && and || (Ikemen GO
-	// compiles them as OC_bland/OC_blor inside a state controller,
-	// compiler.go:6042-6045, 6086-6090), so a Random on the right draws
-	// even when the left decides; a .zss expression stops early.
-	if n.shortCircuit && n.op == "&&" && !left.Bool() {
-		return boolValue(false), nil
-	}
-	if n.shortCircuit && n.op == "||" && left.Bool() {
-		return boolValue(true), nil
-	}
-	right, err := evalNode(n.right, ctx)
-	if err != nil {
-		return Value{}, err
-	}
-
-	if v, ok, err := evalComparisonOrLogical(n.op, left, right); ok || err != nil {
-		return v, err
-	}
-	return evalArithmetic(n.op, left, right)
-}
-
-// evalComparisonOrLogical handles op's comparison (=, !=, <, >, <=, >=) and
-// logical (&&, ||) forms. ok is false, with a zero Value and nil error,
-// when op is not one of those -- the caller falls through to
-// evalArithmetic instead.
-func evalComparisonOrLogical(op string, left, right Value) (v Value, ok bool, err error) {
-	switch op {
-	case "=":
-		return boolValue(left.Float() == right.Float()), true, nil
-	case "!=":
-		return boolValue(left.Float() != right.Float()), true, nil
-	case "<":
-		return boolValue(left.Float() < right.Float()), true, nil
-	case ">":
-		return boolValue(left.Float() > right.Float()), true, nil
-	case "<=":
-		return boolValue(left.Float() <= right.Float()), true, nil
-	case ">=":
-		return boolValue(left.Float() >= right.Float()), true, nil
-	case "&&":
-		return boolValue(left.Bool() && right.Bool()), true, nil
-	case "||":
-		return boolValue(left.Bool() || right.Bool()), true, nil
-	case "^^":
-		return boolValue(left.Bool() != right.Bool()), true, nil
-	default:
-		return Value{}, false, nil
-	}
-}
-
 // Add is a + b with Ikemen GO's int/float promotion (BytecodeExp.add), for
 // callers outside an expression such as MapAdd.
-func Add(a, b Value) (Value, error) { return evalArithmetic("+", a, b) }
+func Add(a, b Value) (Value, error) { return arithmetic("+")(a, b), nil }
 
-// evalArithmetic handles op's arithmetic (+, -, *, /, %, **) and bitwise (&,
-// |, ^) forms -- every binary operator evalComparisonOrLogical does not
-// recognize -- with Ikemen GO's typing (bytecode.go:1709-2000): / and **
-// stay ints between ints, % and the bitwise operators always work on int32.
-func evalArithmetic(op string, left, right Value) (Value, error) {
+// arithmetic is the function of op's arithmetic (+, -, *, /, %, **) and bitwise
+// (&, |, ^) forms, nil for any other, with Ikemen GO's typing (bytecode.go:
+// 1709-2000): / and ** stay ints between ints, % and the bitwise operators
+// always work on int32.
+func arithmetic(op string) func(left, right Value) Value {
 	switch op {
 	case "+":
-		return arithResult(left, right, left.Float()+right.Float()), nil
+		return func(left, right Value) Value { return arithResult(left, right, left.Number+right.Number) }
 	case "-":
-		return arithResult(left, right, left.Float()-right.Float()), nil
+		return func(left, right Value) Value { return arithResult(left, right, left.Number-right.Number) }
 	case "*":
-		return arithResult(left, right, left.Float()*right.Float()), nil
+		return func(left, right Value) Value { return arithResult(left, right, left.Number*right.Number) }
 	case "/":
-		// Ikemen GO makes a division by 0 undefined and only prints an
-		// error (bytecode.go:1759-1775); undefined reads 0 here.
-		if right.Float() == 0 {
-			return intValue(0), nil
-		}
-		if left.Kind == KindFloat || right.Kind == KindFloat {
-			return floatValue(left.Float() / right.Float()), nil
-		}
-		return intValue(float64(toInt32(left) / toInt32(right))), nil
+		return divide
 	case "%":
-		if toInt32(right) == 0 {
-			return intValue(0), nil // undefined, as a division by 0
+		return func(left, right Value) Value {
+			if toInt32(right) == 0 {
+				return intValue(0) // undefined, as a division by 0
+			}
+			return intValue(float64(toInt32(left) % toInt32(right)))
 		}
-		return intValue(float64(toInt32(left) % toInt32(right))), nil
 	case "**":
-		return power(left, right), nil
+		return power
 	case "&":
-		return intValue(float64(toInt32(left) & toInt32(right))), nil
+		return func(left, right Value) Value { return intValue(float64(toInt32(left) & toInt32(right))) }
 	case "|":
-		return intValue(float64(toInt32(left) | toInt32(right))), nil
+		return func(left, right Value) Value { return intValue(float64(toInt32(left) | toInt32(right))) }
 	case "^":
-		return intValue(float64(toInt32(left) ^ toInt32(right))), nil
-	default:
-		return Value{}, fmt.Errorf("evaluator: internal error: unhandled binary operator %q", op)
+		return func(left, right Value) Value { return intValue(float64(toInt32(left) ^ toInt32(right))) }
 	}
+	return nil
+}
+
+// divide is left / right. Ikemen GO makes a division by 0 undefined and only
+// prints an error (bytecode.go:1759-1775); undefined reads 0 here.
+func divide(left, right Value) Value {
+	if right.Number == 0 {
+		return intValue(0)
+	}
+	if left.Kind == KindFloat || right.Kind == KindFloat {
+		return floatValue(left.Number / right.Number)
+	}
+	return intValue(float64(toInt32(left) / toInt32(right)))
 }
 
 // toInt32 is Ikemen GO's BytecodeValue.ToI: the value truncated to an int32.
@@ -938,24 +587,6 @@ func power(base, exponent Value) Value {
 	return intValue(float64(result))
 }
 
-// evalInterval checks an interval comparison (Ikemen GO bytecode.go:1863
-// rangeCheck): value, then the bounds, are evaluated in order.
-func evalInterval(n intervalNode, ctx *Context) (Value, error) {
-	v, err := evalNode(n.value, ctx)
-	if err != nil {
-		return Value{}, err
-	}
-	lo, err := evalNode(n.lo, ctx)
-	if err != nil {
-		return Value{}, err
-	}
-	hi, err := evalNode(n.hi, ctx)
-	if err != nil {
-		return Value{}, err
-	}
-	return boolValue(inInterval(v, lo, hi, n.loOpen, n.hiOpen) != n.not), nil
-}
-
 // inInterval reports whether v lies between lo and hi, each excluded when
 // its open flag is set. The check is in floats when one of the three is a
 // float, else in int32 (rangeCheck).
@@ -973,23 +604,6 @@ func inInterval(v, lo, hi Value, loOpen, hiOpen bool) bool {
 		below = x < b
 	}
 	return above && below
-}
-
-// evalCond evaluates Cond(c, a, b): the condition, then only the branch it
-// picks, as Ikemen GO compiles it with jumps (compiler.go:1888-1940), so a
-// Random or := in the other branch does not run. IfElse evaluates all three.
-func evalCond(n callNode, ctx *Context) (Value, error) {
-	if len(n.args) != 3 {
-		return Value{}, fmt.Errorf("evaluator: Cond() expects 3 arguments, got %d", len(n.args))
-	}
-	c, err := evalNode(n.args[0], ctx)
-	if err != nil {
-		return Value{}, err
-	}
-	if c.Bool() {
-		return evalNode(n.args[1], ctx)
-	}
-	return evalNode(n.args[2], ctx)
 }
 
 // arithResult applies MUGEN's type-propagation rule for arithmetic: the
@@ -1048,20 +662,6 @@ func stageVarComparison(n binaryNode) (string, bool) {
 	return str.value, true
 }
 
-// evalNameComparison is a name comparison on the fighter, or on the one its
-// redirection names (none there: neither equal nor unequal).
-func evalNameComparison(name, text string, redirect *redirectNode, not bool, ctx *Context) (Value, error) {
-	if redirect == nil {
-		return boolValue(compareName(name, text, not, ctx)), nil
-	}
-	target, found, err := redirectTarget(*redirect, ctx)
-	if err != nil || !found {
-		return boolValue(false), err
-	}
-	redirected := redirectedTo(target, ctx)
-	return boolValue(compareName(name, text, not, &redirected)), nil
-}
-
 // compareName is a name trigger compared to text, case-insensitively as
 // Ikemen GO's string eq (bytecode.go:1909-1923); a name that does not exist
 // (no opponent, no partner) is neither equal nor unequal (bytecode.go:3107-
@@ -1079,8 +679,8 @@ func compareName(name, text string, not bool, ctx *Context) bool {
 		}
 		value = ctx.P2.Name
 	case "p3name", "p4name", "p5name", "p6name", "p7name", "p8name":
-		other, found := nthPlayerName(name, ctx)
-		if !found {
+		other := nthPlayerName(name, ctx)
+		if other == nil {
 			return false
 		}
 		value = other.Name
@@ -1106,29 +706,4 @@ func commandComparisonTarget(n binaryNode) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// evalOldTime evaluates an oldTimeNode.
-func evalOldTime(n oldTimeNode, ctx *Context) (Value, error) {
-	right, err := evalNode(n.value, ctx)
-	if err != nil {
-		return Value{}, err
-	}
-	if n.kind == "timemod" {
-		v, _, err := evalComparisonOrLogical(n.op, intValue(float64(ctx.Time%n.n)), right)
-		return v, err
-	}
-	t := projTime(ctx, n.kind, n.id)
-	v, _, err := evalComparisonOrLogical(n.op, intValue(float64(t)), right)
-	if err != nil {
-		return Value{}, err
-	}
-	res := v.Bool()
-	if n.contacted {
-		res = res && t >= 0
-	}
-	if n.n == 0 {
-		res = !res
-	}
-	return boolValue(res), nil
 }

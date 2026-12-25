@@ -8,7 +8,7 @@ import (
 )
 
 // A redirection reads the fighter it names as it is when the expression runs:
-// nothing of an earlier read is kept (evalRedirect refills the Context it
+// nothing of an earlier read is kept (enterRedirect refills the Context it
 // reads from every time).
 
 func redirectCtx() *Context {
@@ -207,11 +207,12 @@ func TestEvaluate_RedirectedTriggers_LeaveTheScratchContextAsFreshlyBuilt(t *tes
 	for _, expr := range []string{"Root,Random", "Root,Var(3) + Pos X", "Root,P2Dist X", "Root,Time", "Root,StateNo = 0", "Root,Anim"} {
 		evalInt(t, expr, ctx)
 	}
-	want := ctx.Root.context()
+	var want Context
+	ctx.Root.fillContext(&want)
 	want.Round, want.GameTime, want.Players = ctx.Round, ctx.GameTime, ctx.Players
 	want.ReaderScl = ctx.Scl()
 	want.P2 = ctx.P2
-	if !reflect.DeepEqual(redirectScratch[0], want) {
+	if !reflect.DeepEqual(redirectContexts[0].Context, want) {
 		t.Errorf("the Context a redirection read from is not the one built from the snapshot")
 	}
 }

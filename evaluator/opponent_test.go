@@ -697,8 +697,8 @@ func TestNoteTargetState_InATeamMatchLeavesTheSharedPlayersAlone(t *testing.T) {
 		if &c.Players[0] != &shared[0] || shared[1].StateNo != 5001 {
 			t.Errorf("%s: the shared Players was replaced or written", name)
 		}
-		got, ok := c.target(-1)
-		if !ok || got.StateNo != tc.wantNote || got.PrevStateNo != 5001 || got.Time != 0 {
+		got := c.target(-1)
+		if got == nil || got.StateNo != tc.wantNote || got.PrevStateNo != 5001 || got.Time != 0 {
 			t.Errorf("%s: target reads state %d (previous %d), want %d (5001)", name, got.StateNo, got.PrevStateNo, tc.wantNote)
 		}
 		if c.P2.StateNo != tc.wantP2 {

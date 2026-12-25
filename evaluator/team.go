@@ -1,7 +1,6 @@
 package evaluator
 
 import (
-	"fmt"
 	"math"
 
 	"github.com/openkakutou/engine/v2/match"
@@ -68,20 +67,20 @@ func (c *Context) selfSlot() int {
 
 // rootAt is the player of slot (never a helper): self when it is the
 // fighter's own, else its snapshot; ok is false for an empty slot.
-func (c *Context) rootAt(slot int) (snapshot Opponent, self, ok bool) {
+func (c *Context) rootAt(slot int) (snapshot *Opponent, self, ok bool) {
 	if slot < 0 || slot >= match.MaxPlayers {
-		return Opponent{}, false, false
+		return nil, false, false
 	}
 	if slot == c.selfSlot() {
-		return Opponent{}, true, true
+		return nil, true, true
 	}
 	if len(c.Players) > 0 {
-		return c.Players[slot], false, c.Players[slot].Valid
+		return &c.Players[slot], false, c.Players[slot].Valid
 	}
 	if c.P2.Valid && slot == int(c.P2.Side) {
-		return c.P2, false, true
+		return &c.P2, false, true
 	}
-	return Opponent{}, false, false
+	return nil, false, false
 }
 
 // presentSlots has a bit set for each slot that holds a player.
@@ -205,9 +204,9 @@ func (c *Context) numPlayer() int {
 // the last. self is true for the fighter's own player.
 // shortcut: the helpers follow the players grouped by player, not in their
 // global creation order across players, which is not tracked.
-func (c *Context) playerIndex(index int) (snapshot Opponent, self, ok bool) {
+func (c *Context) playerIndex(index int) (snapshot *Opponent, self, ok bool) {
 	if index < 0 {
-		return Opponent{}, false, false
+		return nil, false, false
 	}
 	for slot := 0; slot < match.MaxPlayers; slot++ {
 		snapshot, self, ok = c.rootAt(slot)
@@ -224,16 +223,16 @@ func (c *Context) playerIndex(index int) (snapshot Opponent, self, ok bool) {
 		if !ok {
 			continue
 		}
-		helpers := other.Helpers
-		if self {
-			helpers = c.Helpers
+		helpers := c.Helpers
+		if !self {
+			helpers = other.Helpers
 		}
 		if index < len(helpers) {
-			return helpers[index], false, true
+			return &helpers[index], false, true
 		}
 		index -= len(helpers)
 	}
-	return Opponent{}, false, false
+	return nil, false, false
 }
 
 // maxPartnerIndex is the last partner(n) there is: Ikemen GO's table holds
@@ -244,10 +243,10 @@ const maxPartnerIndex = 4
 // partner is partner(n) (char.go:5384-5411): n counts from 0 over the other
 // roots of the fighter's own player-number side, in member order, whatever
 // their state; none for an empty slot or a neutral player.
-func (c *Context) partner(n int) (Opponent, bool) {
+func (c *Context) partner(n int) *Opponent {
 	n = max(n, 0)
 	if n > maxPartnerIndex {
-		return Opponent{}, false
+		return nil
 	}
 	self := c.selfSlot()
 	slot := self&1 + n<<1
@@ -259,9 +258,9 @@ func (c *Context) partner(n int) (Opponent, bool) {
 	}
 	other, isSelf, ok := c.rootAt(slot)
 	if !ok || isSelf || other.Side < 0 {
-		return Opponent{}, false
+		return nil
 	}
-	return other, true
+	return other
 }
 
 // sortedEnemies is the slots of the enemies in the order of the nearest-enemy
@@ -275,7 +274,7 @@ func (c *Context) sortedEnemies(p2list bool) (slots [match.MaxPlayers]int, count
 	var dists [match.MaxPlayers]float64
 	for slot := 0; slot < match.MaxPlayers; slot++ {
 		other, self, ok := c.rootAt(slot)
-		if !ok || self || !c.isEnemy(&other) {
+		if !ok || self || !c.isEnemy(other) {
 			continue
 		}
 		if p2list && other.StateNo == knockedOutState {
@@ -299,59 +298,54 @@ func (c *Context) sortedEnemies(p2list bool) (slots [match.MaxPlayers]int, count
 
 // nthEnemy is enemy(n) (char.go:5428-5449): the n-th enemy in player-number
 // order; none for a negative n.
-func (c *Context) nthEnemy(n int) (Opponent, bool) {
+func (c *Context) nthEnemy(n int) *Opponent {
 	if n < 0 {
-		return Opponent{}, false
+		return nil
 	}
 	for slot := 0; slot < match.MaxPlayers; slot++ {
 		other, self, ok := c.rootAt(slot)
-		if !ok || self || !c.isEnemy(&other) {
+		if !ok || self || !c.isEnemy(other) {
 			continue
 		}
 		if n == 0 {
-			return other, true
+			return other
 		}
 		n--
 	}
-	return Opponent{}, false
+	return nil
 }
 
 // nthNearest is the n-th enemy of the nearest-enemy list, enemyNear(n)
 // (char.go:5451-5462) or, with p2list, the one P2, P4, P6 and P8 read.
-func (c *Context) nthNearest(n int, p2list bool) (Opponent, bool) {
+func (c *Context) nthNearest(n int, p2list bool) *Opponent {
 	if n < 0 {
-		return Opponent{}, false
+		return nil
 	}
 	slots, count := c.sortedEnemies(p2list)
 	if n >= count {
-		return Opponent{}, false
+		return nil
 	}
 	other, _, _ := c.rootAt(slots[n])
-	return other, true
+	return other
 }
 
-// evalPlayerExists is PlayerIDExist(id) (system.go:1752-1758), PlayerNoExist(n)
+// compilePlayerExists is PlayerIDExist(id) (system.go:1752-1758), PlayerNoExist(n)
 // (system.go:1805-1813) and PlayerIndexExist(i) (system.go:1785-1791).
 // shortcut: helpers have no id of their own yet, so PlayerIDExist knows only
 // the players.
-func evalPlayerExists(n callNode, ctx *Context) (Value, bool, error) {
-	if len(n.args) != 1 {
-		return Value{}, true, fmt.Errorf("evaluator: %s() expects 1 argument, got %d", n.name, len(n.args))
-	}
-	arg, err := evalNode(n.args[0], ctx)
-	if err != nil {
-		return Value{}, true, err
-	}
-	switch n.name {
-	case "playeridexist":
-		_, found := slotOfID(arg.Int(), ctx.presentSlots())
-		return boolValue(found), true, nil
-	case "playernoexist":
-		_, _, found := ctx.rootAt(arg.Int() - 1)
-		return boolValue(found), true, nil
-	}
-	_, _, found := ctx.playerIndex(arg.Int())
-	return boolValue(found), true, nil
+func compilePlayerExists(n callNode) code {
+	return compileUnary(n, func(ctx *Context, arg Value) Value {
+		found := false
+		switch n.name {
+		case "playeridexist":
+			_, found = slotOfID(arg.Int(), ctx.presentSlots())
+		case "playernoexist":
+			_, _, found = ctx.rootAt(arg.Int() - 1)
+		default:
+			_, _, found = ctx.playerIndex(arg.Int())
+		}
+		return boolValue(found)
+	})
 }
 
 // teamModes are the words the TeamMode trigger is compared to
@@ -363,7 +357,7 @@ var teamModes = map[string]match.TeamMode{
 // nthPlayerName is the player the P3 to P8 name triggers read
 // (bytecode.go:3115-3150): P3, P5 and P7 are the partners 0 to 2, P4, P6 and
 // P8 the 2nd to 4th of the p2 list.
-func nthPlayerName(trigger string, ctx *Context) (Opponent, bool) {
+func nthPlayerName(trigger string, ctx *Context) *Opponent {
 	switch trigger {
 	case "p3name":
 		return ctx.partner(0)

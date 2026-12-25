@@ -18,269 +18,310 @@ const firstPlayerID = 56
 // randomMax is Ikemen GO's IMax (common.go), the generator's modulus.
 const randomMax = 2147483647
 
-// evalFighterTrigger evaluates the argument-free triggers that read only the
-// fighter itself and the match it is in. ok is false when name is not one of
-// them. Grounded in Ikemen GO's bytecode.go (commit 54d4148a) at the
+// fighterTrigger is how the argument-free trigger called name is read: from the
+// fighter itself and the match it is in, never failing. nil when name is not
+// one of them. Grounded in Ikemen GO's bytecode.go (commit 54d4148a) at the
 // OC_life, OC_power, OC_alive, OC_facing, OC_prevstateno, OC_roundstate,
 // OC_ex_roundno and OC_random cases.
-func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error) {
+func fighterTrigger(name string) readFunc {
 	switch name {
 	case "life":
-		return intValue(float64(ctx.Health)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.Health)) }
 	case "power":
-		return intValue(float64(ctx.Power)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.Power)) }
 	case "alive":
 		// shortcut: Ikemen GO reads its KO flag, set when life reaches 0;
 		// health > 0 is the same until KO handling (item 026 area) exists.
-		return boolValue(ctx.Health > 0), true, nil
+		return func(ctx *Context) Value { return boolValue(ctx.Health > 0) }
 	case "facing":
-		if ctx.Facing == match.FacingRight {
-			return intValue(1), true, nil
+		return func(ctx *Context) Value {
+			if ctx.Facing == match.FacingRight {
+				return intValue(1)
+			}
+			return intValue(-1)
 		}
-		return intValue(-1), true, nil
 	case "prevstateno":
-		return intValue(float64(ctx.PrevStateNo)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.PrevStateNo)) }
 	case "roundno":
-		return intValue(float64(ctx.Round)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.Round)) }
 	case "roundstate":
 		// sys.roundState (system.go:1908-1923), set by the engine each tick.
-		return intValue(float64(ctx.RoundState)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.RoundState)) }
 	case "backedgedist":
 		// char.go:5641-5646, pushed as an int (bytecode.go:2531-2533).
-		return intValue(math.Trunc(edgeDist(ctx, false))), true, nil
+		return func(ctx *Context) Value { return intValue(math.Trunc(edgeDist(ctx, false))) }
 	case "frontedgedist":
-		return intValue(math.Trunc(edgeDist(ctx, true))), true, nil // char.go:5779-5784, bytecode.go:2578-2580
+		// char.go:5779-5784, bytecode.go:2578-2580
+		return func(ctx *Context) Value { return intValue(math.Trunc(edgeDist(ctx, true))) }
 	case "backedgebodydist":
 		// char.go:5627-5639; widthEdge is the Width controller's.
-		return intValue(math.Trunc(edgeDist(ctx, false) - ctx.WidthEdge[1] - mugenBodyOffset(ctx))), true, nil
+		return func(ctx *Context) Value {
+			return intValue(math.Trunc(edgeDist(ctx, false) - ctx.WidthEdge[1] - mugenBodyOffset(ctx)))
+		}
 	case "frontedgebodydist":
-		return intValue(math.Trunc(edgeDist(ctx, true) - ctx.WidthEdge[0] - mugenBodyOffset(ctx))), true, nil // char.go:5766-5777
+		// char.go:5766-5777
+		return func(ctx *Context) Value {
+			return intValue(math.Trunc(edgeDist(ctx, true) - ctx.WidthEdge[0] - mugenBodyOffset(ctx)))
+		}
 	case "frontedge", "backedge":
 		// char.go:5759-5765, 5620-5626: the view's edge the fighter faces, or
 		// its back.
-		right := (name == "frontedge") == (ctx.Facing == match.FacingRight)
-		return floatValue(viewEdge(ctx, right)), true, nil
+		return func(ctx *Context) Value {
+			right := (name == "frontedge") == (ctx.Facing == match.FacingRight)
+			return floatValue(viewEdge(ctx, right))
+		}
 	case "topedge":
-		return floatValue(viewTop(ctx)), true, nil // char.go:6585-6587
+		// char.go:6585-6587
+		return func(ctx *Context) Value { return floatValue(viewTop(ctx)) }
 	case "bottomedge":
 		// char.go:5648-5650: the top plus the game height, the screen's over
 		// the camera's scale.
-		cam := viewCamera(ctx)
-		return floatValue(viewTop(ctx) + float64(screenHeight(ctx))/cam.Zoom), true, nil
+		return func(ctx *Context) Value {
+			cam := viewCamera(ctx)
+			return floatValue(viewTop(ctx) + float64(screenHeight(ctx))/cam.Zoom)
+		}
 	case "inguarddist":
-		return boolValue(ctx.InGuardDist), true, nil
+		return func(ctx *Context) Value { return boolValue(ctx.InGuardDist) }
 	case "tickspersecond":
 		// Ikemen GO's game logic speed (sys.gameLogicSpeed), 60 at normal
 		// speed.
-		return intValue(60), true, nil
-	case "gamemode":
-		return Value{}, true, fmt.Errorf("evaluator: GameMode must be compared to a quoted name, e.g. GameMode = \"versus\"")
+		return func(ctx *Context) Value { return intValue(60) }
 	case "redlife":
 		// c.redLife (bytecode.go:3915); the life when the red life is off
 		// (char.go:9005-9007).
-		if ctx.NoRedLife {
-			return intValue(float64(ctx.Health)), true, nil
+		return func(ctx *Context) Value {
+			if ctx.NoRedLife {
+				return intValue(float64(ctx.Health))
+			}
+			return intValue(float64(ctx.RedLife))
 		}
-		return intValue(float64(ctx.RedLife)), true, nil
 	case "gametime":
 		// sys.gameTime (system.go:1892-1903): the match's ticks plus the
 		// time before it; matchTime goes up after the fighters have acted
 		// (system.go:3249), so the first tick reads 0. shortcut: the tick
 		// count the caller gives (TickConfig.Tick, from 1) less one; the
 		// time before the match is not counted.
-		return intValue(float64(max(ctx.GameTime-1, 0))), true, nil
+		return func(ctx *Context) Value { return intValue(float64(max(ctx.GameTime-1, 0))) }
 	case "pi":
 		// compiler.go:4383-4386: float32 constants.
-		return floatValue(float64(float32(math.Pi))), true, nil
+		return func(ctx *Context) Value { return floatValue(float64(float32(math.Pi))) }
 	case "e":
-		return floatValue(float64(float32(math.E))), true, nil
+		return func(ctx *Context) Value { return floatValue(float64(float32(math.E))) }
 	case "roundsexisted":
 		// sys.roundsExisted (char.go:6338-6343): the rounds finished, the
 		// round number less one for a one-on-one fighter.
-		return intValue(float64(max(ctx.Round-1, 0))), true, nil
+		return func(ctx *Context) Value { return intValue(float64(max(ctx.Round-1, 0))) }
 	case "ishometeam":
 		// teamside == sys.home (bytecode.go:3428-3429).
-		return boolValue(int(ctx.Side) == ctx.HomeSide), true, nil
+		return func(ctx *Context) Value { return boolValue(int(ctx.Side) == ctx.HomeSide) }
 	case "win", "winko", "wintime", "winperfect", "lose", "loseko", "losetime":
 		// char.go:5952-5957, 6597-6610: the decided round's winner and how
 		// it was won.
-		return boolValue(roundEndTrigger(name, ctx)), true, nil
+		return func(ctx *Context) Value { return boolValue(roundEndTrigger(name, ctx)) }
 	case "drawgame":
-		return boolValue(ctx.RoundEnd.Decided && ctx.RoundEnd.Draw), true, nil
+		return func(ctx *Context) Value { return boolValue(ctx.RoundEnd.Decided && ctx.RoundEnd.Draw) }
 	case "matchover":
-		return boolValue(ctx.RoundEnd.MatchOver), true, nil
+		return func(ctx *Context) Value { return boolValue(ctx.RoundEnd.MatchOver) }
 	case "roundtime":
 		// sys.tickCount (bytecode.go:3920-3921), 0 on the first tick of the
 		// round (resetFrameTime, system.go:2695-2698); the tick count the
 		// caller gives (TickConfig.Tick) starts at 1.
-		return intValue(float64(max(ctx.GameTime-1, 0))), true, nil
+		return func(ctx *Context) Value { return intValue(float64(max(ctx.GameTime-1, 0))) }
 	case "pausetime":
-		return intValue(float64(ctx.PauseTrigger)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.PauseTrigger)) }
 	case "timeremaining":
 		// system.go:3268-3273: the timer's ticks, -1 for an untimed round.
-		if ctx.RoundTimerMax <= 0 {
-			return intValue(-1), true, nil
+		return func(ctx *Context) Value {
+			if ctx.RoundTimerMax <= 0 {
+				return intValue(-1)
+			}
+			return intValue(float64(ctx.RoundTimer))
 		}
-		return intValue(float64(ctx.RoundTimer)), true, nil
 	case "timeelapsed":
 		// system.go:3259-3266: the ticks the timer has counted.
 		// shortcut: an untimed round reads 0, where Ikemen GO counts the
 		// ticks played (curPlayTime), which the engine does not.
-		if ctx.RoundTimerMax <= 0 {
-			return intValue(0), true, nil
+		return func(ctx *Context) Value {
+			if ctx.RoundTimerMax <= 0 {
+				return intValue(0)
+			}
+			return intValue(float64(ctx.RoundTimerMax - ctx.RoundTimer))
 		}
-		return intValue(float64(ctx.RoundTimerMax - ctx.RoundTimer)), true, nil
 	case "winspecial", "winhyper", "winclutch":
 		// shortcut: the finishing move's kind is not tracked.
-		return boolValue(false), true, nil
+		return func(ctx *Context) Value { return boolValue(false) }
 	case "matchno":
-		return intValue(1), true, nil
+		return func(ctx *Context) Value { return intValue(1) }
 	case "lifemax":
-		return intValue(float64(ctx.MaxLife())), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.MaxLife())) }
 	case "powermax":
-		return intValue(float64(ctx.PowerMax())), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.PowerMax())) }
 	case "camerazoom":
-		return floatValue(viewCamera(ctx).Zoom), true, nil // bytecode.go:2540-2541
+		// bytecode.go:2540-2541
+		return func(ctx *Context) Value { return floatValue(viewCamera(ctx).Zoom) }
 	case "screenwidth":
 		// char.go:6381-6383: the character's localcoord width.
-		return intValue(float64(screenWidth(ctx))), true, nil
+		return func(ctx *Context) Value { return intValue(float64(screenWidth(ctx))) }
 	case "screenheight":
 		// char.go:6367-6379: the width over the fight's aspect.
 		// shortcut: the aspect is 4:3.
-		return intValue(float64(screenHeight(ctx))), true, nil
+		return func(ctx *Context) Value { return intValue(float64(screenHeight(ctx))) }
 	case "gamewidth":
 		// char.go:5790-5792: the screen's over the camera's scale, unless a
 		// MUGEN 1.0 character asks for the unzoomed screen (bytecode.go:2591-2598).
-		if legacyGameDistance(ctx) {
-			return floatValue(float64(screenWidth(ctx))), true, nil
+		return func(ctx *Context) Value {
+			if legacyGameDistance(ctx) {
+				return floatValue(float64(screenWidth(ctx)))
+			}
+			return floatValue(float64(screenWidth(ctx)) / viewCamera(ctx).Zoom)
 		}
-		return floatValue(float64(screenWidth(ctx)) / viewCamera(ctx).Zoom), true, nil
 	case "gameheight":
 		// char.go:5786-5788, bytecode.go:2581-2590.
-		if legacyGameDistance(ctx) {
-			return floatValue(float64(screenHeight(ctx))), true, nil
+		return func(ctx *Context) Value {
+			if legacyGameDistance(ctx) {
+				return floatValue(float64(screenHeight(ctx)))
+			}
+			return floatValue(float64(screenHeight(ctx)) / viewCamera(ctx).Zoom)
 		}
-		return floatValue(float64(screenHeight(ctx)) / viewCamera(ctx).Zoom), true, nil
 	case "hitcount":
-		return intValue(float64(ctx.HitCount)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.HitCount)) }
 	case "uniqhitcount":
-		return intValue(float64(ctx.UniqHitCount)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.UniqHitCount)) }
 	case "guardcount":
-		return intValue(float64(ctx.GuardCount)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.GuardCount)) }
 	case "teamside":
 		// OC_teamside (bytecode.go:2735-2736): the side's team, 1 or 2; a
 		// helper is on its player's.
-		return intValue(float64(int(ctx.Side) + 1)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(int(ctx.Side) + 1)) }
 	case "numpartner":
-		return intValue(float64(ctx.numPartner())), true, nil // bytecode.go:2661-2662
+		// bytecode.go:2661-2662
+		return func(ctx *Context) Value { return intValue(float64(ctx.numPartner())) }
 	case "teamsize":
-		return intValue(float64(ctx.teamSize())), true, nil // bytecode.go:3940-3941
+		// bytecode.go:3940-3941
+		return func(ctx *Context) Value { return intValue(float64(ctx.teamSize())) }
 	case "teamleader":
-		return intValue(float64(ctx.teamLeader())), true, nil // bytecode.go:3938-3939
+		// bytecode.go:3938-3939
+		return func(ctx *Context) Value { return intValue(float64(ctx.teamLeader())) }
 	case "memberno":
 		// bytecode.go:3883-3884: the member's place in its team.
-		return intValue(float64(ctx.Team.MemberNo + 1)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.Team.MemberNo + 1)) }
 	case "playerno":
-		return intValue(float64(ctx.Team.Slot + 1)), true, nil // bytecode.go:3902-3903
+		// bytecode.go:3902-3903
+		return func(ctx *Context) Value { return intValue(float64(ctx.Team.Slot + 1)) }
 	case "numplayer":
-		return intValue(float64(ctx.numPlayer())), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.numPlayer())) }
 	case "numproj":
 		// char.go:6186-6191 counts live projectiles.
-		return intValue(float64(ctx.NumProjectiles)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.NumProjectiles)) }
 	case "hitpausetime":
-		return intValue(float64(ctx.HitPauseTime)), true, nil // bytecode.go:2615-2616
+		// bytecode.go:2615-2616
+		return func(ctx *Context) Value { return intValue(float64(ctx.HitPauseTime)) }
 	case "id":
 		// The players' IDs start at HelperMax, 56, odd player numbers first
 		// (initPlayerID, system.go:2235-2262).
-		return intValue(float64(ctx.playerID())), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.playerID())) }
 	case "standby":
 		// bytecode.go:3936-3937 reads SCF_standby, which only Tag mode sets
 		// (bytecode.go:5888-5894).
-		return boolValue(ctx.Standby), true, nil
+		return func(ctx *Context) Value { return boolValue(ctx.Standby) }
 	case "ishelper":
-		return boolValue(ctx.IsHelper), true, nil
-	case "random":
-		return intValue(float64(drawRandom(ctx))), true, nil
+		return func(ctx *Context) Value { return boolValue(ctx.IsHelper) }
 	case "ailevel":
 		// Ikemen GO reads sys.aiLevel[playerNo] truncated (bytecode.go:2510-2515,
 		// char.go:5529-5537), 0 for a human player or under noailevel.
-		if ctx.Asserted.Has("noailevel") {
-			return intValue(0), true, nil
+		return func(ctx *Context) Value {
+			if ctx.Asserted.has(flagNoAILevel) {
+				return intValue(0)
+			}
+			return intValue(math.Trunc(ctx.AILevel))
 		}
-		return intValue(math.Trunc(ctx.AILevel)), true, nil
 	case "ailevelf":
-		if ctx.Asserted.Has("noailevel") {
-			return floatValue(0), true, nil
+		return func(ctx *Context) Value {
+			if ctx.Asserted.has(flagNoAILevel) {
+				return floatValue(0)
+			}
+			return floatValue(ctx.AILevel) // bytecode.go:3654-3659
 		}
-		return floatValue(ctx.AILevel), true, nil // bytecode.go:3654-3659
 	case "palno":
 		// bytecode.go:2671: the palette the game chose; 1 until it sets one
 		// (char.go:4888-4913).
-		if ctx.PalNo < 1 {
-			return intValue(1), true, nil
+		return func(ctx *Context) Value {
+			if ctx.PalNo < 1 {
+				return intValue(1)
+			}
+			return intValue(float64(ctx.PalNo))
 		}
-		return intValue(float64(ctx.PalNo)), true, nil
 	case "p2stateno":
-		return opponentInt(ctx, float64(ctx.P2.StateNo)), true, nil // bytecode.go:3341-3347
+		// bytecode.go:3341-3347
+		return func(ctx *Context) Value { return opponentInt(ctx, float64(ctx.P2.StateNo)) }
 	case "p2life":
-		return opponentInt(ctx, float64(ctx.P2.Health)), true, nil
+		return func(ctx *Context) Value { return opponentInt(ctx, float64(ctx.P2.Health)) }
 	case "numenemy":
-		return intValue(float64(ctx.numEnemy())), true, nil // char.go:6002-6012
+		// char.go:6002-6012
+		return func(ctx *Context) Value { return intValue(float64(ctx.numEnemy())) }
 	case "numtarget":
-		return numTarget(ctx, -1), true, nil
+		return func(ctx *Context) Value { return numTarget(ctx, -1) }
 	case "movecontact":
 		// char.go:5967-5973: |mctime| unless the last contact was a reversal.
-		return intValue(float64(ctx.MoveContactTime)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.MoveContactTime)) }
 	case "movehit":
 		// char.go:5975-5980: the contact time of a contact that hit.
-		if ctx.ContactGuarded {
-			return intValue(0), true, nil
+		return func(ctx *Context) Value {
+			if ctx.ContactGuarded {
+				return intValue(0)
+			}
+			return intValue(float64(ctx.MoveContactTime))
 		}
-		return intValue(float64(ctx.MoveContactTime)), true, nil
 	case "moveguarded":
 		// char.go:5981-5986: the contact time of a guarded contact.
-		if !ctx.ContactGuarded {
-			return intValue(0), true, nil
+		return func(ctx *Context) Value {
+			if !ctx.ContactGuarded {
+				return intValue(0)
+			}
+			return intValue(float64(ctx.MoveContactTime))
 		}
-		return intValue(float64(ctx.MoveContactTime)), true, nil
 	case "firstattack":
-		return boolValue(ctx.FirstAttack), true, nil
+		return func(ctx *Context) Value { return boolValue(ctx.FirstAttack) }
 	case "movecountered":
 		// char.go:5974-5979: |mctime| while the last hit was a counter hit.
-		if !ctx.CounterHit {
-			return intValue(0), true, nil
+		return func(ctx *Context) Value {
+			if !ctx.CounterHit {
+				return intValue(0)
+			}
+			return intValue(float64(ctx.MoveContactTime))
 		}
-		return intValue(float64(ctx.MoveContactTime)), true, nil
 	case "hitoverridden":
-		return boolValue(ctx.HitOverridden), true, nil
+		return func(ctx *Context) Value { return boolValue(ctx.HitOverridden) }
 	case "combocount":
-		return intValue(float64(ctx.ComboCount)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.ComboCount)) }
 	case "receiveddamage":
-		return intValue(float64(ctx.ReceivedDamage)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.ReceivedDamage)) }
 	case "receivedhits":
-		return intValue(float64(ctx.ReceivedHits)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.ReceivedHits)) }
 	case "consecutivewins":
 		// shortcut: the engine plays one match, with no win streak behind it.
-		return intValue(0), true, nil
+		return func(ctx *Context) Value { return intValue(0) }
 	case "dizzy", "guardbreak":
 		// shortcut: the engine has no dizzy or guard break state (SCF_dizzy and
 		// SCF_guardbreak are set by the dizzy and guard points it lacks).
-		return boolValue(false), true, nil
+		return func(ctx *Context) Value { return boolValue(false) }
 	case "movereversed":
 		// char.go:5993-5999: ticks since its move was reversed.
-		return intValue(float64(ctx.MoveReversedTime)), true, nil
+		return func(ctx *Context) Value { return intValue(float64(ctx.MoveReversedTime)) }
 	case "hitfall":
-		return boolValue(ctx.GetHit.Fall), true, nil
+		return func(ctx *Context) Value { return boolValue(ctx.GetHit.Fall) }
 	case "canrecover":
-		return boolValue(ctx.GetHit.FallRecover && ctx.GetHit.FallTime >= ctx.GetHit.FallRecoverTime), true, nil
+		return func(ctx *Context) Value {
+			return boolValue(ctx.GetHit.FallRecover && ctx.GetHit.FallTime >= ctx.GetHit.FallRecoverTime)
+		}
 	case "numhelper":
 		// bytecode.go:2657-2660 counts the player's helpers.
-		return intValue(float64(liveHelpers(ctx.Helpers, 0))), true, nil
+		return func(ctx *Context) Value { return intValue(float64(liveHelpers(ctx.Helpers, 0))) }
 	case "numexplod":
 		// The fighter's own explods (char.go:7326-7350 getMultipleExplods).
-		return intValue(float64(len(ctx.ExplodIDs))), true, nil
+		return func(ctx *Context) Value { return intValue(float64(len(ctx.ExplodIDs))) }
 	}
-	return Value{}, false, nil
+	return nil
 }
 
 // opponentInt is an opponent value as an int Value, 0 with no opponent.
@@ -294,10 +335,10 @@ func opponentInt(ctx *Context, v float64) Value {
 // numTarget is Char.numTarget (char.go:6211): 1 while the opponent is the
 // fighter's target (and carries HitDef id when id is not negative), else 0.
 func numTarget(ctx *Context, id int) Value {
-	if _, ok := ctx.target(id); ok {
-		return intValue(1)
+	if ctx.target(id) == nil {
+		return intValue(0)
 	}
-	return intValue(0)
+	return intValue(1)
 }
 
 // drawRandom advances ctx.RandSeed one step of Ikemen GO's generator
@@ -346,225 +387,240 @@ func nextRandom(ctx *Context) int32 {
 	return seed
 }
 
-// evalComponent evaluates "Pos X/Y/Z", "Vel X/Y/Z", "P2Dist X/Y/Z",
-// "P2BodyDist X/Y/Z" and "CameraPos X/Y".
-func evalComponent(n componentNode, ctx *Context) (Value, error) {
-	var x, y float64
-	switch n.name {
-	case "p2dist", "p2bodydist":
-		return evalP2Distance(n, ctx)
+// compileComponent is "Pos X/Y/Z", "Vel X/Y/Z", "P2Dist X/Y/Z", "P2BodyDist
+// X/Y/Z" and "CameraPos X/Y".
+func compileComponent(n componentNode) code {
+	if n.name == "p2dist" || n.name == "p2bodydist" {
+		return compileP2Distance(n)
+	}
+	place := componentPlace(n.name)
+	if place == nil {
+		return failing(&UnknownTriggerError{Name: n.name})
+	}
+	switch n.axis {
+	case 'x':
+		return reading(func(ctx *Context) Value {
+			x, _ := place(ctx)
+			return floatValue(x)
+		})
+	case 'y':
+		// MUGEN's Y axis points down, the engine's up (match.Position): a
+		// fighter above the ground has a negative Pos Y.
+		return reading(func(ctx *Context) Value {
+			_, y := place(ctx)
+			return floatValue(-y)
+		})
+	}
+	// shortcut: fighters have no depth, so every Z reads 0, where it is
+	// the z position of a stage with a z axis in Ikemen GO.
+	return constant(floatValue(0))
+}
+
+// componentPlace is how the two axes of the trigger called name are read, y up;
+// nil for no such trigger.
+func componentPlace(name string) func(ctx *Context) (x, y float64) {
+	switch name {
 	case "pos":
 		// x is less the camera's (bytecode.go:2675-2676).
-		x, y = ctx.Position.X-ctx.CameraPosX(), ctx.Position.Y
-	case "parentdist", "rootdist":
-		// The parent's or root's distance, x toward the fighter's facing, y
-		// down (char.go parentDist/rootDist); 0 without one.
-		other := ctx.Parent
-		if n.name == "rootdist" {
-			other = ctx.Root
-		}
-		if other.Valid {
-			x = legacyWholeDistance(ctx, distXTo(ctx, &other)*facingSign(ctx.Facing))
-			y = -legacyWholeDistance(ctx, distYTo(ctx, &other))
-		}
+		return func(ctx *Context) (x, y float64) { return ctx.Position.X - ctx.CameraPosX(), ctx.Position.Y }
+	case "parentdist":
+		return func(ctx *Context) (x, y float64) { return ownerDistance(ctx, &ctx.Parent) }
+	case "rootdist":
+		return func(ctx *Context) (x, y float64) { return ownerDistance(ctx, &ctx.Root) }
 	case "screenpos":
-		x, y = screenPos(ctx)
+		return screenPos
 	case "hitvel":
 		// ghv.xvel times the facing, ghv.yvel (bytecode.go:2619-2623).
 		// shortcut: not rescaled to the localcoord of the state's owner.
-		x, y = ctx.GetHit.Xvel*facingSign(ctx.Facing), -ctx.GetHit.Yvel
+		return func(ctx *Context) (x, y float64) {
+			return ctx.GetHit.Xvel * facingSign(ctx.Facing), -ctx.GetHit.Yvel
+		}
 	case "camerapos":
 		// sys.cam.Pos (bytecode.go:2536-2539), y with the aspect and zoom
-		// anchor corrections; y goes through the flip below, so it is given
-		// up.
-		cam := viewCamera(ctx)
-		x, y = match.FromCommon(cam.Pos[0], ctx.Scl()), -match.FromCommon(cam.Pos[1]+cam.YCorrection, ctx.Scl())
+		// anchor corrections; the content's y points down, so it is given up.
+		return func(ctx *Context) (x, y float64) {
+			cam := viewCamera(ctx)
+			return match.FromCommon(cam.Pos[0], ctx.Scl()), -match.FromCommon(cam.Pos[1]+cam.YCorrection, ctx.Scl())
+		}
 	case "vel":
 		// Vel X is relative to facing: positive is forward. The engine's
 		// Velocity.X is in world space; Ikemen GO moves by vel[0]*facing
 		// (char.go:10109), so Vel X is the world value times the facing sign.
-		x, y = ctx.Velocity.X, ctx.Velocity.Y
-		if ctx.Facing == match.FacingLeft {
-			x = -x
+		return func(ctx *Context) (x, y float64) {
+			if ctx.Facing == match.FacingLeft {
+				return -ctx.Velocity.X, ctx.Velocity.Y
+			}
+			return ctx.Velocity.X, ctx.Velocity.Y
 		}
-	default:
-		return Value{}, &UnknownTriggerError{Name: n.name}
 	}
-	switch n.axis {
-	case 'x':
-		return floatValue(x), nil
-	case 'y':
-		// MUGEN's Y axis points down, the engine's up (match.Position): a
-		// fighter above the ground has a negative Pos Y.
-		return floatValue(-y), nil
-	default:
-		// shortcut: fighters have no depth, so every Z reads 0, where it is
-		// the z position of a stage with a z axis in Ikemen GO.
-		return floatValue(0), nil
-	}
+	return nil
 }
 
-// evalFighterCall evaluates the function-style triggers: the math functions
-// and IsHelper(...). ok is false when n.name is not one of them.
-func evalFighterCall(n callNode, ctx *Context) (v Value, ok bool, err error) {
+// ownerDistance is the distance to the fighter's parent or root, x toward the
+// fighter's facing, y up (char.go parentDist/rootDist); 0 without one.
+func ownerDistance(ctx *Context, other *Opponent) (x, y float64) {
+	if !other.Valid {
+		return 0, 0
+	}
+	x = legacyWholeDistance(ctx, distXTo(ctx, other)*facingSign(ctx.Facing))
+	return x, -legacyWholeDistance(ctx, distYTo(ctx, other))
+}
+
+// compileFighterCall is the function-style triggers and the math functions.
+// known is false when n.name is not one of them.
+func compileFighterCall(n callNode) (c code, known bool) {
 	switch n.name {
 	case "ishelper":
 		// isHelper (char.go:5841-5864): a helper, and with an id that helper
 		// id. shortcut: the second, index argument is not read.
 		if len(n.args) == 0 {
-			return boolValue(ctx.IsHelper), true, nil
+			return reading(func(ctx *Context) Value { return boolValue(ctx.IsHelper) }), true
 		}
-		id, err := evalNode(n.args[0], ctx)
-		if err != nil {
-			return Value{}, true, err
-		}
-		if id.Int() < 0 {
-			return boolValue(ctx.IsHelper), true, nil
-		}
-		return boolValue(ctx.IsHelper && ctx.HelperID == id.Int()), true, nil
+		return apply(compile(n.args[0]), func(ctx *Context, id Value) Value {
+			return boolValue(ctx.IsHelper && (id.Int() < 0 || ctx.HelperID == id.Int()))
+		}), true
 	case "numhelper":
 		// numHelper (char.go:6162-6177): the player's helpers with that id, all
 		// of them for an id of 0 or less.
-		if len(n.args) > 1 {
-			return Value{}, true, fmt.Errorf("evaluator: numhelper() expects at most 1 argument, got %d", len(n.args))
-		}
-		id := 0
-		for _, arg := range n.args {
-			v, err := evalNode(arg, ctx)
-			if err != nil {
-				return Value{}, true, err
-			}
-			id = v.Int()
-		}
-		return intValue(float64(liveHelpers(ctx.Helpers, id))), true, nil
+		return compileOptionalID(n, 0, func(ctx *Context, id Value) Value {
+			return intValue(float64(liveHelpers(ctx.Helpers, id.Int())))
+		}), true
 	case "playeridexist", "playernoexist", "playerindexexist":
-		return evalPlayerExists(n, ctx)
+		return compilePlayerExists(n), true
 	case "stagevar":
 		// compiler.go:4044-4100. shortcut: the engine does not know the
 		// stage's info or bounds here: a number reads 0 and a name "" (see
 		// stageVarComparison).
-		return intValue(0), true, nil
+		return constant(intValue(0)), true
 	case "numprojid":
-		if len(n.args) != 1 {
-			return Value{}, true, fmt.Errorf("evaluator: numprojid() expects 1 argument, got %d", len(n.args))
-		}
-		id, err := evalNode(n.args[0], ctx)
-		if err != nil {
-			return Value{}, true, err
-		}
-		count := 0
-		for _, p := range ctx.ProjectileIDs {
-			if p == id.Int() {
-				count++
+		return compileUnary(n, func(ctx *Context, id Value) Value {
+			count := 0
+			for _, p := range ctx.ProjectileIDs {
+				if p == id.Int() {
+					count++
+				}
 			}
-		}
-		return intValue(float64(count)), true, nil
+			return intValue(float64(count))
+		}), true
 	case "projhittime", "projguardedtime", "projcontacttime", "projcanceltime":
-		if len(n.args) != 1 {
-			return Value{}, true, fmt.Errorf("evaluator: %s() expects 1 argument, got %d", n.name, len(n.args))
-		}
-		id, err := evalNode(n.args[0], ctx)
-		if err != nil {
-			return Value{}, true, err
-		}
 		kind := strings.TrimSuffix(strings.TrimPrefix(n.name, "proj"), "time")
-		return intValue(float64(projTime(ctx, kind, id.Int()))), true, nil
+		return compileUnary(n, func(ctx *Context, id Value) Value {
+			return intValue(float64(projTime(ctx, kind, id.Int())))
+		}), true
 	case "numtarget":
 		// The optional id picks the targets hit by the HitDef with that id
 		// (compiler.go:3440-3445, char.go:6211-6224); none means every target.
-		if len(n.args) > 1 {
-			return Value{}, true, fmt.Errorf("evaluator: numtarget() expects at most 1 argument, got %d", len(n.args))
-		}
-		id := -1
-		for _, arg := range n.args {
-			v, err := evalNode(arg, ctx)
-			if err != nil {
-				return Value{}, true, err
-			}
-			id = v.Int()
-		}
-		return numTarget(ctx, id), true, nil
+		return compileOptionalID(n, -1, func(ctx *Context, id Value) Value { return numTarget(ctx, id.Int()) }), true
 	case "numexplod":
 		// The optional id picks which of the fighter's explods to count, all
 		// for a negative one (compiler.go:3415-3425, Explod.matchId).
-		if len(n.args) > 1 {
-			return Value{}, true, fmt.Errorf("evaluator: numexplod() expects at most 1 argument, got %d", len(n.args))
-		}
-		id := -1
-		for _, arg := range n.args {
-			v, err := evalNode(arg, ctx)
-			if err != nil {
-				return Value{}, true, err
-			}
-			id = v.Int()
-		}
-		count := 0
-		for _, e := range ctx.ExplodIDs {
-			if id < 0 || e == id {
-				count++
-			}
-		}
-		return intValue(float64(count)), true, nil
+		return compileOptionalID(n, -1, countExplods), true
 	case "animelemtime", "animelemno", "animexist", "selfanimexist":
-		return evalAnimCall(n, ctx)
+		return compileAnimCall(n), true
 	case "const240p":
-		return evalConstScale(n, ctx, 320)
+		return compileConstScale(n, 320), true
 	case "const480p":
-		return evalConstScale(n, ctx, 640)
+		return compileConstScale(n, 640), true
 	case "const720p":
-		return evalConstScale(n, ctx, 1280)
+		return compileConstScale(n, 1280), true
 	case "const1080p":
-		return evalConstScale(n, ctx, 1920)
+		return compileConstScale(n, 1920), true
 	case "min", "max":
-		return evalMinMax(n, ctx)
+		return compileMinMax(n), true
 	case "randomrange":
-		return evalRandomRange(n, ctx)
+		return compileRandomRange(n), true
 	case "round":
-		return evalRound(n, ctx)
+		return compileRound(n), true
 	case "gameoption":
-		return evalGameOption(n, ctx)
+		return compileGameOption(n), true
 	case "gamevar":
-		return evalGameVar(n, ctx)
+		return compileGameVar(n), true
+	case "ln":
+		return compileLn(n), true
+	case "log":
+		return compileLog(n), true
+	}
+	if f := mathFunction(n.name); f != nil {
+		return compileMath(n, f), true
+	}
+	return code{}, false
+}
+
+// countExplods is NumExplod(id): the fighter's explods with that id, all for a
+// negative one.
+func countExplods(ctx *Context, id Value) Value {
+	count := 0
+	for _, e := range ctx.ExplodIDs {
+		if id.Int() < 0 || e == id.Int() {
+			count++
+		}
+	}
+	return intValue(float64(count))
+}
+
+// compileUnary is a trigger of one argument, which the fighter's state reads
+// with f.
+func compileUnary(n callNode, f func(ctx *Context, arg Value) Value) code {
+	if len(n.args) != 1 {
+		return failing(fmt.Errorf("evaluator: %s() expects 1 argument, got %d", n.name, len(n.args)))
+	}
+	return apply(compile(n.args[0]), f)
+}
+
+// compileOptionalID is a trigger of an optional id, without for none.
+func compileOptionalID(n callNode, without int, f func(ctx *Context, id Value) Value) code {
+	if len(n.args) > 1 {
+		return failing(fmt.Errorf("evaluator: %s() expects at most 1 argument, got %d", n.name, len(n.args)))
+	}
+	if len(n.args) == 0 {
+		return apply(constant(IntValue(without)), f)
+	}
+	return apply(compile(n.args[0]), f)
+}
+
+// mathFunction is the function of one number called name, nil for none. Those
+// of the trigonometry and Exp give a float32 (BytecodeExp.sin and friends call
+// SetF(float32(...))).
+func mathFunction(name string) func(Value) Value {
+	switch name {
 	case "abs":
-		return evalUnaryMath(n, ctx, func(a Value) (Value, error) {
+		return func(a Value) Value {
 			if a.Kind == KindFloat {
-				return floatValue(math.Abs(a.Number)), nil
+				return floatValue(math.Abs(a.Number))
 			}
-			return intValue(math.Abs(a.Number)), nil
-		})
+			return intValue(math.Abs(a.Number))
+		}
 	case "float":
 		// compiler.go: float(x) makes the value a float, so that a division
 		// does not truncate.
-		return evalUnaryMath(n, ctx, func(a Value) (Value, error) { return floatValue(a.Number), nil })
+		return func(a Value) Value { return floatValue(a.Number) }
 	case "floor":
-		return evalUnaryMath(n, ctx, func(a Value) (Value, error) { return roundedInt(a, math.Floor), nil })
+		return func(a Value) Value { return roundedInt(a, math.Floor) }
 	case "ceil":
-		return evalUnaryMath(n, ctx, func(a Value) (Value, error) { return roundedInt(a, math.Ceil), nil })
+		return func(a Value) Value { return roundedInt(a, math.Ceil) }
 	case "sin":
-		return evalUnaryMath(n, ctx, floatFn(math.Sin))
+		return func(a Value) Value { return floatValue(math.Sin(a.Number)) }
 	case "cos":
-		return evalUnaryMath(n, ctx, floatFn(math.Cos))
+		return func(a Value) Value { return floatValue(math.Cos(a.Number)) }
 	case "tan":
-		return evalUnaryMath(n, ctx, floatFn(math.Tan))
+		return func(a Value) Value { return floatValue(math.Tan(a.Number)) }
 	case "asin":
-		return evalUnaryMath(n, ctx, floatFn(math.Asin))
+		return func(a Value) Value { return floatValue(math.Asin(a.Number)) }
 	case "acos":
-		return evalUnaryMath(n, ctx, floatFn(math.Acos))
+		return func(a Value) Value { return floatValue(math.Acos(a.Number)) }
 	case "atan":
-		return evalUnaryMath(n, ctx, floatFn(math.Atan))
+		return func(a Value) Value { return floatValue(math.Atan(a.Number)) }
 	case "exp":
-		return evalUnaryMath(n, ctx, floatFn(math.Exp))
-	case "ln":
-		return evalUnaryMath(n, ctx, func(a Value) (Value, error) {
-			if a.Number <= 0 {
-				return Value{}, fmt.Errorf("evaluator: Ln(%v): invalid logarithm", a.Number)
-			}
-			return floatValue(float64(float32(math.Log(a.Number)))), nil
-		})
-	case "log":
-		return evalLog(n, ctx)
+		return func(a Value) Value { return floatValue(math.Exp(a.Number)) }
 	}
-	return Value{}, false, nil
+	return nil
+}
+
+func compileMath(n callNode, f func(Value) Value) code {
+	if len(n.args) != 1 {
+		return failing(fmt.Errorf("evaluator: %s() expects 1 argument, got %d", n.name, len(n.args)))
+	}
+	return apply1(compile(n.args[0]), f)
 }
 
 // screenWidth is the character's localcoord width, Ikemen GO's screenWidth
@@ -581,24 +637,13 @@ func screenHeight(ctx *Context) int32 {
 	return int32(float32(screenWidth(ctx))/aspect + 0.5)
 }
 
-// evalConstScale is Const240p(v) and its siblings: v scaled from a screen of
+// compileConstScale is Const240p(v) and its siblings: v scaled from a screen of
 // the given width to the character's own coordinates, in float32 as
 // Ikemen GO's constp does (char.go:5746, bytecode.go:3432-3439).
-func evalConstScale(n callNode, ctx *Context, coordinate float32) (Value, bool, error) {
-	if len(n.args) != 1 {
-		return Value{}, true, fmt.Errorf("evaluator: %s() expects 1 argument, got %d", n.name, len(n.args))
-	}
-	a, err := evalNode(n.args[0], ctx)
-	if err != nil {
-		return Value{}, true, err
-	}
-	return floatValue(float64(float32(screenWidth(ctx)) / coordinate * float32(a.Number))), true, nil
-}
-
-// floatFn lifts a float64 function to a Value function with Ikemen GO's
-// float32 result (BytecodeExp.sin and friends call SetF(float32(...))).
-func floatFn(f func(float64) float64) func(Value) (Value, error) {
-	return func(a Value) (Value, error) { return floatValue(float64(float32(f(a.Number)))), nil }
+func compileConstScale(n callNode, coordinate float32) code {
+	return compileUnary(n, func(ctx *Context, v Value) Value {
+		return floatValue(float64(float32(screenWidth(ctx)) / coordinate * float32(v.Number)))
+	})
 }
 
 // roundedInt is Floor/Ceil: a float rounds to an int, an int stays.
@@ -609,141 +654,140 @@ func roundedInt(a Value, round func(float64) float64) Value {
 	return a
 }
 
-func evalUnaryMath(n callNode, ctx *Context, f func(Value) (Value, error)) (Value, bool, error) {
-	if len(n.args) != 1 {
-		return Value{}, true, fmt.Errorf("evaluator: %s() expects 1 argument, got %d", n.name, len(n.args))
-	}
-	a, err := evalNode(n.args[0], ctx)
-	if err != nil {
-		return Value{}, true, err
-	}
-	v, err := f(a)
-	return v, true, err
-}
-
-// evalMinMax is Min(a, b) and Max(a, b): an int when both are ints, else a
+// compileMinMax is Min(a, b) and Max(a, b): an int when both are ints, else a
 // float (BytecodeExp.min, max).
-func evalMinMax(n callNode, ctx *Context) (Value, bool, error) {
+func compileMinMax(n callNode) code {
 	if len(n.args) != 2 {
-		return Value{}, true, fmt.Errorf("evaluator: %s() expects 2 arguments, got %d", n.name, len(n.args))
+		return failing(fmt.Errorf("evaluator: %s() expects 2 arguments, got %d", n.name, len(n.args)))
 	}
-	a, err := evalNode(n.args[0], ctx)
-	if err != nil {
-		return Value{}, true, err
-	}
-	b, err := evalNode(n.args[1], ctx)
-	if err != nil {
-		return Value{}, true, err
-	}
-	result := math.Min(a.Number, b.Number)
+	pick := math.Min
 	if n.name == "max" {
-		result = math.Max(a.Number, b.Number)
+		pick = math.Max
 	}
-	if a.Kind == KindFloat || b.Kind == KindFloat {
-		return floatValue(result), true, nil
-	}
-	return intValue(result), true, nil
+	return apply2(compile(n.args[0]), compile(n.args[1]), func(a, b Value) Value {
+		return arithResult(a, b, pick(a.Number, b.Number))
+	})
 }
 
-// evalRandomRange is RandomRange(lo, hi), an int from lo to hi on the match's
-// shared seed (bytecode.go:3908).
-func evalRandomRange(n callNode, ctx *Context) (Value, bool, error) {
+// compileRandomRange is RandomRange(lo, hi), an int from lo to hi on the
+// match's shared seed (bytecode.go:3908).
+func compileRandomRange(n callNode) code {
 	if len(n.args) != 2 {
-		return Value{}, true, fmt.Errorf("evaluator: RandomRange() expects 2 arguments, got %d", len(n.args))
+		return failing(fmt.Errorf("evaluator: RandomRange() expects 2 arguments, got %d", len(n.args)))
 	}
-	lo, err := evalNode(n.args[0], ctx)
-	if err != nil {
-		return Value{}, true, err
-	}
-	hi, err := evalNode(n.args[1], ctx)
-	if err != nil {
-		return Value{}, true, err
-	}
-	return intValue(float64(RandomRange(ctx, int32(lo.Int()), int32(hi.Int())))), true, nil
+	lo, hi := compile(n.args[0]).asRun(), compile(n.args[1]).asRun()
+	return running(func(ctx *Context) (Value, error) {
+		low, err := lo(ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		high, err := hi(ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		return intValue(float64(RandomRange(ctx, int32(low.Int()), int32(high.Int())))), nil
+	})
 }
 
-// evalGameOption is GameOption(name) for the options the engine has,
+// compileGameOption is GameOption(name) for the options the engine has,
 // Options.Team.LifeShare (tag.zss:292) and Options.Turns.Recovery.Base and
 // .Bonus (system.zss:71-72); its argument is a name read as written, like
 // Const's.
 // shortcut: every other game option reads 0.
-func evalGameOption(n callNode, ctx *Context) (Value, bool, error) {
+func compileGameOption(n callNode) code {
 	if len(n.args) != 1 {
-		return Value{}, true, fmt.Errorf("evaluator: GameOption() expects 1 argument, got %d", len(n.args))
+		return failing(fmt.Errorf("evaluator: GameOption() expects 1 argument, got %d", len(n.args)))
 	}
 	id, ok := n.args[0].(identifierNode)
 	if !ok {
-		return Value{}, true, fmt.Errorf("evaluator: GameOption() expects an option name, e.g. GameOption(Options.Team.LifeShare)")
+		return failing(fmt.Errorf("evaluator: GameOption() expects an option name, e.g. GameOption(Options.Team.LifeShare)"))
 	}
 	switch id.name {
 	case "options.team.lifeshare":
-		if ctx.Team.LifeShare {
-			return intValue(1), true, nil
-		}
-		return intValue(0), true, nil
+		return reading(func(ctx *Context) Value {
+			if ctx.Team.LifeShare {
+				return intValue(1)
+			}
+			return intValue(0)
+		})
 	case "options.turns.recovery.base":
-		return floatValue(ctx.Team.TurnsRecoveryBase), true, nil
+		return reading(func(ctx *Context) Value { return floatValue(ctx.Team.TurnsRecoveryBase) })
 	case "options.turns.recovery.bonus":
-		return floatValue(ctx.Team.TurnsRecoveryBonus), true, nil
+		return reading(func(ctx *Context) Value { return floatValue(ctx.Team.TurnsRecoveryBonus) })
 	}
-	return intValue(0), true, nil
+	return constant(intValue(0))
 }
 
-// evalGameVar is GameVar(name) (compiler.go:4891-4920): the match's pause and
-// super pause times; its argument is a name read as written.
+// compileGameVar is GameVar(name) (compiler.go:4891-4920): the match's pause
+// and super pause times; its argument is a name read as written.
 // shortcut: every other game variable reads 0 (persistlife, introtime...).
-func evalGameVar(n callNode, ctx *Context) (Value, bool, error) {
+func compileGameVar(n callNode) code {
 	if len(n.args) != 1 {
-		return Value{}, true, fmt.Errorf("evaluator: GameVar() expects 1 argument, got %d", len(n.args))
+		return failing(fmt.Errorf("evaluator: GameVar() expects 1 argument, got %d", len(n.args)))
 	}
 	id, ok := n.args[0].(identifierNode)
 	if !ok {
-		return Value{}, true, fmt.Errorf("evaluator: GameVar() expects a variable name, e.g. GameVar(PauseTime)")
+		return failing(fmt.Errorf("evaluator: GameVar() expects a variable name, e.g. GameVar(PauseTime)"))
 	}
 	switch id.name {
 	case "pausetime":
-		return intValue(float64(ctx.PauseTime)), true, nil
+		return reading(func(ctx *Context) Value { return intValue(float64(ctx.PauseTime)) })
 	case "superpausetime":
-		return intValue(float64(ctx.SuperTime)), true, nil
+		return reading(func(ctx *Context) Value { return intValue(float64(ctx.SuperTime)) })
 	}
-	return intValue(0), true, nil
+	return constant(intValue(0))
 }
 
-// evalRound is Round(value, places): the value rounded half up to that many
+// compileRound is Round(value, places): the value rounded half up to that many
 // decimals, as a float (BytecodeExp.round, bytecode.go:2165-2172).
-func evalRound(n callNode, ctx *Context) (Value, bool, error) {
+func compileRound(n callNode) code {
 	if len(n.args) != 2 {
-		return Value{}, true, fmt.Errorf("evaluator: Round() expects 2 arguments, got %d", len(n.args))
+		return failing(fmt.Errorf("evaluator: Round() expects 2 arguments, got %d", len(n.args)))
 	}
-	value, err := evalNode(n.args[0], ctx)
-	if err != nil {
-		return Value{}, true, err
-	}
-	places, err := evalNode(n.args[1], ctx)
-	if err != nil {
-		return Value{}, true, err
-	}
-	shift := math.Pow(10, places.Number)
-	return floatValue(float64(float32(math.Floor(value.Number*shift+0.5) / shift))), true, nil
+	return apply2(compile(n.args[0]), compile(n.args[1]), func(value, places Value) Value {
+		shift := math.Pow(10, places.Number)
+		return floatValue(float64(float32(math.Floor(value.Number*shift+0.5) / shift)))
+	})
 }
 
-// evalLog is Log(a, b): the logarithm of b in base a (BytecodeExp.log).
-func evalLog(n callNode, ctx *Context) (Value, bool, error) {
+// compileLn is Ln(a), an error for a number that has none.
+func compileLn(n callNode) code {
+	if len(n.args) != 1 {
+		return failing(fmt.Errorf("evaluator: %s() expects 1 argument, got %d", n.name, len(n.args)))
+	}
+	arg := compile(n.args[0]).asRun()
+	return running(func(ctx *Context) (Value, error) {
+		a, err := arg(ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		if a.Number <= 0 {
+			return Value{}, fmt.Errorf("evaluator: Ln(%v): invalid logarithm", a.Number)
+		}
+		return floatValue(math.Log(a.Number)), nil
+	})
+}
+
+// compileLog is Log(a, b): the logarithm of b in base a (BytecodeExp.log).
+func compileLog(n callNode) code {
 	if len(n.args) != 2 {
-		return Value{}, true, fmt.Errorf("evaluator: Log() expects 2 arguments, got %d", len(n.args))
+		return failing(fmt.Errorf("evaluator: Log() expects 2 arguments, got %d", len(n.args)))
 	}
-	base, err := evalNode(n.args[0], ctx)
-	if err != nil {
-		return Value{}, true, err
-	}
-	arg, err := evalNode(n.args[1], ctx)
-	if err != nil {
-		return Value{}, true, err
-	}
-	if base.Number <= 0 || arg.Number <= 0 {
-		return Value{}, true, fmt.Errorf("evaluator: Log(%v, %v): invalid logarithm", base.Number, arg.Number)
-	}
-	return floatValue(float64(float32(math.Log(arg.Number) / math.Log(base.Number)))), true, nil
+	first, second := compile(n.args[0]).asRun(), compile(n.args[1]).asRun()
+	return running(func(ctx *Context) (Value, error) {
+		base, err := first(ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		arg, err := second(ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		if base.Number <= 0 || arg.Number <= 0 {
+			return Value{}, fmt.Errorf("evaluator: Log(%v, %v): invalid logarithm", base.Number, arg.Number)
+		}
+		return floatValue(math.Log(arg.Number) / math.Log(base.Number)), nil
+	})
 }
 
 // typeComparison recognizes "StateType = S" and "MoveType != H": a state or
@@ -768,28 +812,25 @@ func typeComparison(n binaryNode) (trigger string, letter byte, ok bool) {
 	return id.name, letter, true
 }
 
-func evalTypeComparison(n binaryNode, ctx *Context) (Value, bool, error) {
-	trigger, letter, ok := typeComparison(n)
-	if !ok {
-		return Value{}, false, nil
-	}
-	valid, current := "SCAL", ctx.StateType
-	switch trigger {
-	case "movetype":
-		valid, current = "IAH", ctx.MoveType
-	case "p2statetype":
-		current = ctx.P2.StateType
-	case "p2movetype":
-		valid, current = "IAH", ctx.P2.MoveType
+// compileTypeComparison is the state or move type trigger compared to letter,
+// or to any other with not.
+func compileTypeComparison(trigger string, letter byte, not bool) code {
+	valid := "SCAL"
+	if trigger == "movetype" || trigger == "p2movetype" {
+		valid = "IAH"
 	}
 	if strings.IndexByte(valid, letter) < 0 {
-		return Value{}, true, fmt.Errorf("evaluator: %s cannot be compared to %q (expected one of %s)", trigger, string(letter), valid)
+		return failing(fmt.Errorf("evaluator: %s cannot be compared to %q (expected one of %s)", trigger, string(letter), valid))
 	}
-	same := current == letter
-	if n.op == "!=" {
-		same = !same
+	switch trigger {
+	case "movetype":
+		return reading(func(ctx *Context) Value { return boolValue((ctx.MoveType == letter) != not) })
+	case "p2statetype":
+		return reading(func(ctx *Context) Value { return boolValue((ctx.P2.StateType == letter) != not) })
+	case "p2movetype":
+		return reading(func(ctx *Context) Value { return boolValue((ctx.P2.MoveType == letter) != not) })
 	}
-	return boolValue(same), true, nil
+	return reading(func(ctx *Context) Value { return boolValue((ctx.StateType == letter) != not) })
 }
 
 // edgeDist is the distance from the fighter to the screen edge in front of

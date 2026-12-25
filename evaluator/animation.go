@@ -1,8 +1,6 @@
 package evaluator
 
 import (
-	"fmt"
-
 	"github.com/openkakutou/character/air"
 )
 
@@ -187,7 +185,7 @@ func animElemNo(ctx *Context, offset int) (no int, ok bool) {
 	return len(frames), true
 }
 
-// evalAnimCall evaluates AnimElemTime(e), AnimElemNo(t), AnimExist(n) and
+// compileAnimCall is AnimElemTime(e), AnimElemNo(t), AnimExist(n) and
 // SelfAnimExist(n). The out-of-range cases Ikemen GO leaves undefined read 0,
 // as an undefined value does in a comparison (bytecode.go:1328-1333).
 //
@@ -196,51 +194,56 @@ func animElemNo(ctx *Context, offset int) (no int, ok bool) {
 // from (c.animPN, char.go:5583-5595, changed by ChangeAnim2 and by a state
 // owned by another player), SelfAnimExist the character's own
 // (c.gi().animTable, char.go:5597-5602).
-func evalAnimCall(n callNode, ctx *Context) (Value, bool, error) {
-	if len(n.args) != 1 {
-		return Value{}, true, fmt.Errorf("evaluator: %s() expects 1 argument, got %d", n.name, len(n.args))
-	}
-	a, err := evalNode(n.args[0], ctx)
-	if err != nil {
-		return Value{}, true, err
-	}
-	arg := int(a.Number)
-	switch n.name {
-	case "animelemtime":
-		t, _ := animElemTime(ctx, arg)
-		return intValue(float64(t)), true, nil
-	case "animelemno":
-		no, _ := animElemNo(ctx, arg)
-		return intValue(float64(no)), true, nil
-	case "animexist":
-		_, exists := ctx.ShownAnims()[arg]
-		return boolValue(exists), true, nil
-	case "selfanimexist":
+func compileAnimCall(n callNode) code {
+	return compileUnary(n, func(ctx *Context, v Value) Value {
+		arg := v.Int()
+		switch n.name {
+		case "animelemtime":
+			t, _ := animElemTime(ctx, arg)
+			return intValue(float64(t))
+		case "animelemno":
+			no, _ := animElemNo(ctx, arg)
+			return intValue(float64(no))
+		case "animexist":
+			_, exists := ctx.ShownAnims()[arg]
+			return boolValue(exists)
+		}
 		_, exists := ctx.Anims[arg]
-		return boolValue(exists), true, nil
-	}
-	return Value{}, false, nil
+		return boolValue(exists)
+	})
 }
 
-// evalAnimElem is "AnimElem = n" and "AnimElem = n, op t": Ikemen GO compiles
-// it to AnimElemTime(n) op t, with "= 0" when no comparison follows, and skips
-// the comparison, leaving false, when the element does not exist
+// compileAnimElem is "AnimElem = n" and "AnimElem = n, op t": Ikemen GO
+// compiles it to AnimElemTime(n) op t, with "= 0" when no comparison follows,
+// and skips the comparison, leaving false, when the element does not exist
 // (compiler.go:4297-4318).
-func evalAnimElem(n animElemNode, ctx *Context) (Value, error) {
-	t, ok := animElemTime(ctx, n.elem)
-	if !ok {
-		return boolValue(false), nil
-	}
+func compileAnimElem(n animElemNode) code {
 	if n.interval {
-		in := inInterval(intValue(float64(t)), intValue(float64(n.lo)), intValue(float64(n.hi)), n.loOpen, n.hiOpen)
-		return boolValue(in != n.not), nil
+		lo, hi := intValue(float64(n.lo)), intValue(float64(n.hi))
+		return reading(func(ctx *Context) Value {
+			t, ok := animElemTime(ctx, n.elem)
+			return boolValue(ok && inInterval(intValue(float64(t)), lo, hi, n.loOpen, n.hiOpen) != n.not)
+		})
 	}
-	right, err := evalNode(n.value, ctx)
-	if err != nil {
-		return Value{}, err
+	op := operatorOf(n.op)
+	value := compile(n.value)
+	if value.read != nil {
+		return reading(func(ctx *Context) Value {
+			t, ok := animElemTime(ctx, n.elem)
+			return boolValue(ok && compare(op, float64(t), value.read(ctx).Number))
+		})
 	}
-	v, _, err := evalComparisonOrLogical(n.op, intValue(float64(t)), right)
-	return v, err
+	return running(func(ctx *Context) (Value, error) {
+		t, ok := animElemTime(ctx, n.elem)
+		if !ok {
+			return boolValue(false), nil
+		}
+		right, err := value.run(ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		return boolValue(compare(op, float64(t), right.Number)), nil
+	})
 }
 
 // SetAnimElem moves the animation the fighter shows, just restarted, to
