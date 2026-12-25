@@ -464,6 +464,9 @@ type FighterRuntime struct {
 	// Ikemen GO keeps what they made (destroySelf, char.go:7125-7138). tickExplods
 	// spends them.
 	departed []Helper
+	// departedAsserted are the flags the helpers destroyed this tick had asserted in it: the
+	// global ones hold for the tick whoever set them (sys.specialFlag).
+	departedAsserted evaluator.AssertFlags
 	// gotHit is a hit taken in this tick's hit detection (CSF_gethit).
 	gotHit bool
 	// gotHitTick is CSF_gethit, set when a hit lands (char.go:11958): the explods of the

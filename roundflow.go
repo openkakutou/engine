@@ -232,7 +232,7 @@ func IntroSkipForbidden(rt *FighterRuntime) bool {
 }
 
 func globalAsserted(rt *FighterRuntime, flag string) bool {
-	if rt.Context.Asserted.Has(flag) {
+	if rt.Context.Asserted.Has(flag) || rt.departedAsserted.Has(flag) {
 		return true
 	}
 	for i := range rt.Helpers {

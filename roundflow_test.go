@@ -167,3 +167,19 @@ func TestMarkOverKO_AFighterWithLifeBeforeTheRoundEndsIsNoMoreOverKO(t *testing.
 		t.Error("the flag was cleared after the round ended (char.go:12804)")
 	}
 }
+
+// AssertSpecial intro is a flag of the match (sys.specialFlag), set for the tick whoever asserts it: a helper that
+// destroys itself in the same tick holds the round for it (B.Jenet's 194: the fight starts a tick later).
+func TestTick_AHelperThatIsDestroyedStillAssertedIntroForItsTick(t *testing.T) {
+	prog := spawnerProgram(nil)
+	st := prog.States[1000]
+	st.Controllers = []cns.Controller{ctrlWith("AssertSpecial", "1", map[string]string{"flag": "intro"}), ctrlWith("DestroySelf", "Time = 1", nil)}
+	prog.States[1000] = st
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 3)
+	for i, want := range []bool{true, true, false} {
+		if got := IntroAsserted(&all[i].Fighters[0]); got != want {
+			t.Errorf("tick %d: intro asserted %v, want %v", i+1, got, want)
+		}
+	}
+}

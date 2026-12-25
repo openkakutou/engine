@@ -215,10 +215,14 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 // everyone has acted (Char.update's pruning, char.go:14099-14110).
 func dropDestroyedHelpers(rt *FighterRuntime) {
 	kept := rt.Helpers[:0]
+	rt.departedAsserted = evaluator.AssertFlags{}
 	for _, h := range rt.Helpers {
 		if !h.Context.Destroyed {
 			kept = append(kept, h)
 			continue
+		}
+		for i := range rt.departedAsserted {
+			rt.departedAsserted[i] |= h.Context.Asserted[i]
 		}
 		if len(h.Context.ExplodSteps) > 0 {
 			rt.departed = append(rt.departed, h)
