@@ -24,11 +24,6 @@ const (
 	ProjectileCancelled
 )
 
-// projectileBound is how far past the screen or the stage a projectile flies
-// before it is removed, Ikemen GO's default edgebound and stagebound
-// (char.go:2749-2750).
-const projectileBound = 40
-
 // Projectile is a fighter's live projectile (Ikemen GO Projectile,
 // char.go:2719-2937): where it is, which animation it plays, and the HitDef
 // it lands. Velocities are in the content's units (x forward, y down).
@@ -47,6 +42,15 @@ type Projectile struct {
 	// Hits and Priority are what is left of projhits and projpriority for
 	// trades with other projectiles.
 	Hits, Priority int
+	// EdgeBound, StageBound and HeightBound are how far it flies (see
+	// evaluator.ProjectileSpawn), PauseMoveTime and SuperMoveTime what is left of its
+	// moves through a pause.
+	EdgeBound, StageBound        int
+	HeightBound                  [2]int
+	PauseMoveTime, SuperMoveTime int
+	// held is a pause holding it this tick (pauseBool) and stopped the tick after a hit
+	// pause, in which it does not move yet (freezeflag, char.go:2901, 3227-3231).
+	held, stopped bool
 	// MissTime is projmisstime; missLeft counts down the ticks after a hit
 	// it cannot hit; HitPause is its own freeze after landing a hit.
 	MissTime, missLeft, HitPause int
@@ -140,6 +144,8 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 		rt.Projectiles = append(rt.Projectiles, Projectile{
 			ID: s.ID, Anim: s.Anim, Position: pos, Facing: facing,
 			RemoveTime: s.RemoveTime, HitAnim: s.HitAnim, RemAnim: s.RemAnim, CancelAnim: s.CancelAnim,
+			EdgeBound: s.EdgeBound, StageBound: s.StageBound, HeightBound: s.HeightBound,
+			PauseMoveTime: s.PauseMoveTime, SuperMoveTime: s.SuperMoveTime,
 			Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
 			Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
 			HitDef: hitDef, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
@@ -158,21 +164,22 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 // an active projectile past its remove time or its bounds is removed; a hit
 // or removed one switches to its hit or remove animation (none: it goes at
 // once) and its remove velocity, and goes when that animation ends; then
-// every projectile moves and its velocity takes its acceleration.
-// shortcut: heightbound and depth are not read.
-func updateProjectiles(rt *FighterRuntime, prog FighterProgram, screen [2]float64, cfg TickConfig) {
+// every projectile moves and its velocity takes its acceleration. One a pause holds
+// (pausedFor) or in a hit pause stands, whatever its status.
+// shortcut: the depth bound is not read.
+func updateProjectiles(state *match.TeamState, rt *FighterRuntime, prog FighterProgram, screen [2]float64, cfg TickConfig) {
 	if len(rt.Projectiles) == 0 {
 		return
 	}
 	anims := prog.animationTable()
 	kept := rt.Projectiles[:0]
 	for _, p := range rt.Projectiles {
-		// A projectile in its hit pause holds where it is.
-		if p.Status == ProjectileActive && p.HitPause > 0 {
+		p.held = projectileHeld(state, &p)
+		if p.held || p.HitPause > 0 {
 			kept = append(kept, p)
 			continue
 		}
-		if p.Status == ProjectileActive && projectileOut(p, screen, cfg) {
+		if p.Status == ProjectileActive && projectileOut(p, animationLength(anims[p.Anim]), screen, cfg) {
 			p.Status = ProjectileRemoved
 		}
 		if p.Status != ProjectileActive && !p.RemoveDone {
@@ -198,6 +205,10 @@ func updateProjectiles(rt *FighterRuntime, prog FighterProgram, screen [2]float6
 				continue
 			}
 		}
+		if p.stopped {
+			kept = append(kept, p)
+			continue
+		}
 		p.Position.X = match.Float32(p.Position.X + p.Velocity[0]*facingSign(p.Facing))
 		p.Position.Y = match.Float32(p.Position.Y - p.Velocity[1])
 		for i := range p.Velocity {
@@ -212,28 +223,53 @@ func updateProjectiles(rt *FighterRuntime, prog FighterProgram, screen [2]float6
 	rt.Projectiles = kept
 }
 
-// projectileOut reports a projectile past its remove time, the screen edges
-// or, moving outward, the stage edges.
-func projectileOut(p Projectile, screen [2]float64, cfg TickConfig) bool {
+// projectileHeld reports a projectile the running pause holds: one without move time left
+// for it, below -1 as well (pauseStatus, char.go:2791-2802).
+func projectileHeld(state *match.TeamState, p *Projectile) bool {
+	if state.SuperTime > 0 {
+		return p.SuperMoveTime == 0 || p.SuperMoveTime < -1
+	}
+	if state.PauseTime > 0 {
+		return p.PauseMoveTime == 0 || p.PauseMoveTime < -1
+	}
+	return false
+}
+
+// projectileOut reports a projectile past its remove time (its animation's end, for one of
+// -2 or less, length being the animation's), the view or, moving outward, the stage or its
+// height bounds (char.go:2816-2831). The screen and the stage are in the common space over
+// its localscl, the bounds in its own.
+func projectileOut(p Projectile, length int, screen [2]float64, cfg TickConfig) bool {
 	if p.RemoveTime == 0 {
 		return true
 	}
-	// The bounds are 40 / localscl, truncated (char.go:2749-2750), from the screen
-	// and the stage in the common space over localscl (char.go:2821-2824).
+	if p.RemoveTime <= -2 && length >= 0 && p.AnimTime >= length {
+		return true
+	}
+	if cfg.Camera.Zoom > 0 {
+		// The screen edges of a fighter are inside the view (screenleft, char.go:2821).
+		screen = [2]float64{cfg.Camera.Left(), cfg.Camera.Left() + cfg.Camera.GameWidth()}
+	}
 	scl := p.LocalScl()
-	bound := float64(int32(float32(projectileBound) / float32(scl)))
-	x := p.Position.X
-	if x < match.FromCommon(screen[0], scl)-bound || x > match.FromCommon(screen[1], scl)+bound {
+	x, edge := p.Position.X, float64(p.EdgeBound)
+	if x < match.FromCommon(screen[0], scl)-edge || x > match.FromCommon(screen[1], scl)+edge {
+		return true
+	}
+	y := -p.Position.Y
+	if p.Velocity[1] > 0 && y > float64(p.HeightBound[1]) {
+		return true
+	}
+	if p.Velocity[1] < 0 && y < float64(p.HeightBound[0]) {
 		return true
 	}
 	if cfg.Bounds == nil {
 		return false
 	}
-	dir := p.Velocity[0] * facingSign(p.Facing)
-	if dir < 0 && x < match.FromCommon(float64(cfg.Bounds.Left), scl)-bound {
+	dir, stage := p.Velocity[0]*facingSign(p.Facing), float64(p.StageBound)
+	if dir < 0 && x < match.FromCommon(float64(cfg.Bounds.Left), scl)-stage {
 		return true
 	}
-	return dir > 0 && x > match.FromCommon(float64(cfg.Bounds.Right), scl)+bound
+	return dir > 0 && x > match.FromCommon(float64(cfg.Bounds.Right), scl)+stage
 }
 
 // tickProjectiles is Ikemen GO's Projectile.tick (char.go:3182-3215): a
@@ -252,9 +288,22 @@ func tickProjectiles(rt *FighterRuntime) {
 				p.Status = ProjectileHit
 			}
 		}
-		if p.HitPause > 0 {
-			p.HitPause--
+		if p.held {
 			continue
+		}
+		p.stopped = p.HitPause > 0
+		if p.stopped {
+			p.HitPause--
+			if p.HitPause == 0 {
+				p.AnimTime++ // the animation goes on a tick before it does (char.go:3249, 3273)
+			}
+			continue
+		}
+		if p.SuperMoveTime > 0 {
+			p.SuperMoveTime--
+		}
+		if p.PauseMoveTime > 0 {
+			p.PauseMoveTime--
 		}
 		if p.RemoveTime > 0 {
 			p.RemoveTime--

@@ -1148,11 +1148,10 @@ func tickSlots(
 		// system.go:2715-2718).
 		spawnProjectiles(&runtimes[i].Context, &runtimes[i])
 	}
-	// Projectiles stand still through a pause.
-	if !paused {
-		for _, i := range live {
-			updateProjectiles(&runtimes[i], programs[i], screen, cfg)
-		}
+	// A pause holds the projectiles without move time left for it, which still hit and
+	// trade: their collisions read no pause (globalCollision, system.go:2726-2734).
+	for _, i := range live {
+		updateProjectiles(&state, &runtimes[i], programs[i], screen, cfg)
 	}
 	setGuardDist(&state, runtimes, live)
 	var hitSounds [match.MaxPlayers][]evaluator.SoundEvent
@@ -1202,22 +1201,20 @@ func tickSlots(
 			}
 		}
 	}
-	if !paused {
-		for _, a := range live {
-			for _, b := range live {
-				if a < b && isEnemy(&state, a, b) {
-					tradeProjectiles(programs, runtimes, a, b, cfg.Tick)
-				}
+	for _, a := range live {
+		for _, b := range live {
+			if a < b && isEnemy(&state, a, b) {
+				tradeProjectiles(programs, runtimes, a, b, cfg.Tick)
 			}
 		}
-		for _, a := range live {
-			for _, d := range live {
-				if a == d || state.IsStandby(d) {
-					continue
-				}
-				if err := hitWithProjectiles(&state, programs, runtimes, a, d, frames[d].Clsn2, cfg, &hitSounds); err != nil {
-					return slotsTick{}, err
-				}
+	}
+	for _, a := range live {
+		for _, d := range live {
+			if a == d || state.IsStandby(d) {
+				continue
+			}
+			if err := hitWithProjectiles(&state, programs, runtimes, a, d, frames[d].Clsn2, cfg, &hitSounds); err != nil {
+				return slotsTick{}, err
 			}
 		}
 	}
@@ -1249,10 +1246,8 @@ func tickSlots(
 			removeExplodsOnGetHit(&runtimes[i])
 		}
 	}
-	if !paused {
-		for _, i := range live {
-			tickProjectiles(&runtimes[i])
-		}
+	for _, i := range live {
+		tickProjectiles(&runtimes[i])
 	}
 	for _, i := range live {
 		stepAnimations(&runtimes[i])

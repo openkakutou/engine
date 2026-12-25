@@ -94,6 +94,14 @@ type ProjectileSpawn struct {
 	// follows the shadow, 0 none, above 0 a reflection (char.go:3352-3385, 2757).
 	Shadow     [3]int
 	Reflection int
+	// EdgeBound and StageBound are projedgebound and projstagebound, how far past the screen
+	// and the stage it flies, and HeightBound projheightbound, the lowest and the highest y of
+	// its flight, y down (char.go:2749-2751, bytecode.go:8886-8894).
+	EdgeBound, StageBound int
+	HeightBound           [2]int
+	// PauseMoveTime and SuperMoveTime are the ticks it goes on through a Pause and a
+	// SuperPause, the tick it is made counted, -1 for ever, 0 held (bytecode.go:8900-8909).
+	PauseMoveTime, SuperMoveTime int
 	// HitDef is the projectile's HitDef parameters, as written; the root package
 	// evaluates their numbers as the controller's run ends (stateRuns.add).
 	HitDef map[string]string

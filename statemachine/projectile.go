@@ -18,7 +18,7 @@ var projectileKeys = map[string]bool{
 	"projremove": true, "projremovetime": true, "projshadow": true, "projmisstime": true, "projhits": true,
 	"projpriority": true, "projsprpriority": true, "projedgebound": true, "projstagebound": true,
 	"projheightbound": true, "projlayerno": true, "projscale": true, "velocity": true, "velmul": true,
-	"remvelocity": true, "accel": true, "offset": true, "postype": true,
+	"remvelocity": true, "accel": true, "offset": true, "postype": true, "pausemovetime": true, "supermovetime": true,
 }
 
 // applyProjectile is the Projectile controller (Ikemen GO projectileSub,
@@ -29,7 +29,8 @@ var projectileKeys = map[string]bool{
 // projmisstime to 0, projremove to 1.
 // projscale is the projectile's own drawing size; projsprpriority (3) and
 // projlayerno (the fighter's own layer) are the order it is drawn in.
-// shortcut: the bounds are not read.
+// The bounds default to 40, 40 and -240, 1 in a 320 wide space.
+// shortcut: projdepthbound is not read.
 func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	// The limit is judged before anything is read or allocated, as Ikemen GO
 	// does (bytecode.go:8782-8785): a state throwing every run for hundreds
@@ -38,6 +39,8 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return nil
 	}
 	s := evaluator.ProjectileSpawn{RemoveTime: -1, HitAnim: -1, VelMul: [2]float64{1, 1}, Scale: [2]float64{1, 1}, HitDef: map[string]string{}, Hits: 1, Priority: 1, SprPriority: 3, LayerNo: ctx.LayerNo, Reflection: -1}
+	s.EdgeBound, s.HeightBound = projectileBound(ctx, 40), [2]int{projectileBound(ctx, -240), projectileBound(ctx, 1)}
+	s.StageBound = s.EdgeBound
 	// Ikemen GO reads the parameters in the order its compiler writes them
 	// (compiler_functions.go:2404-2560), the HitDef block among them: a Random in one
 	// draws before the ones that come after it.
@@ -151,8 +154,31 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if hasLayer {
 		s.LayerNo = min(max(int(layer), -1), 1)
 	}
+	if err := readInt("projstagebound", &s.StageBound); err != nil {
+		return err
+	}
+	if err := readInt("projedgebound", &s.EdgeBound); err != nil {
+		return err
+	}
+	height := [2]float64{float64(s.HeightBound[0]), float64(s.HeightBound[1])}
+	if err := readPair("projheightbound", &height); err != nil {
+		return err
+	}
+	s.HeightBound = [2]int{int(height[0]), int(height[1])}
 	if err := readInt("projanim", &s.Anim); err != nil {
 		return err
+	}
+	for _, move := range []struct {
+		name string
+		dst  *int
+	}{{"supermovetime", &s.SuperMoveTime}, {"pausemovetime", &s.PauseMoveTime}} {
+		if err := readInt(move.name, move.dst); err != nil {
+			return err
+		}
+		_, written := ctrl.Parameters[move.name]
+		if written && *move.dst >= 0 {
+			*move.dst++
+		}
 	}
 	if !hasRemAnim {
 		s.RemAnim = s.HitAnim // projhitanim unless given (bytecode.go:9021-9023)
@@ -171,4 +197,10 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	ctx.ThrowProjectile(s.ID)
 	ctx.NewProjectiles = append(ctx.NewProjectiles, s)
 	return nil
+}
+
+// projectileBound is a default bound written for a 320 wide space in the thrower's
+// (int32(40 / localscl), char.go:2749-2751).
+func projectileBound(ctx *evaluator.Context, bound float32) int {
+	return int(bound / float32(ctx.Scl()))
 }
