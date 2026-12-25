@@ -21,8 +21,8 @@ func TestTick_WhatItKeepsBetweenTicks_HoldsNothingOfTheMatch(t *testing.T) {
 		if failed := err != nil; failed != (name == "a tick that fails") {
 			t.Fatalf("%s: err = %v", name, err)
 		}
-		if !reflect.ValueOf(tickRuntimes).IsZero() {
-			t.Errorf("%s leaves something in tickRuntimes", name)
+		if !reflect.ValueOf(tickWork).IsZero() {
+			t.Errorf("%s leaves something in tickWork", name)
 		}
 		if !reflect.ValueOf(commandCtx).IsZero() {
 			t.Errorf("%s leaves something in commandCtx", name)

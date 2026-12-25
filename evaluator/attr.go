@@ -36,6 +36,9 @@ func IsHyper(attr int32) bool   { return attr&(attrHA|attrHT|attrHP) != 0 }
 func IsSpecial(attr int32) bool { return attr&(attrSA|attrST|attrSP) != 0 }
 func IsThrow(attr int32) bool   { return attr&attrAT != 0 }
 
+// IsProjectileAttr reports an attr of a projectile (NP, SP, HP), Ikemen GO's AT_AP.
+func IsProjectileAttr(attr int32) bool { return attr&attrAP != 0 }
+
 // IsAirAttack reports an attr whose state type is A, Ikemen GO's hd.attr&ST_A.
 func IsAirAttack(attr int32) bool { return attr&attrA != 0 }
 
@@ -148,4 +151,19 @@ func evalHitDefAttr(n hitDefAttrNode, ctx *Context) Value {
 	}
 	matches := ctx.MoveType == 'A' && attrMatches(n.attr, ctx.HitDefAttr)
 	return boolValue(matches != n.not)
+}
+
+// WithStateType is a HitDef's attr with its state type replaced by the one of a fighter of
+// stateType (S, C or A; none for another).
+func WithStateType(attr int32, stateType byte) int32 {
+	attr &^= attrStateTypes
+	switch stateType {
+	case 'S':
+		attr |= attrS
+	case 'C':
+		attr |= attrC
+	case 'A':
+		attr |= attrA
+	}
+	return attr
 }

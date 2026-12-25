@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"slices"
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -226,7 +227,7 @@ func clsn2Touch(p1, p2 *evaluator.Context, frames [2]air.Frame) bool {
 
 // clsnWorld is box in world space, Y up (decision 009).
 func clsnWorld(ctx *evaluator.Context, box air.ClsnBox) (left, right, bottom, top float64) {
-	left, bottom, right, top = hitdetect.WorldBoxIn(ctx.Position, ctx.Facing, box, spaceOf(ctx))
+	left, bottom, right, top = hitdetect.WorldBoxIn(boxPlace(ctx), ctx.Facing, box, spaceOf(ctx))
 	return left, right, bottom, top
 }
 
@@ -251,8 +252,7 @@ func clampX(x, left, right float64) float64 {
 
 // runPriority is the priority Ikemen GO gives a player when it orders the
 // characters to run (updateRunOrder getPriority, char.go:14014-14040): runfirst
-// 100, runlast -100, attacking 5, idle 4, any other 3 (helpers never push, so
-// theirs are left out).
+// 100, runlast -100, attacking 5, idle 4, any other 3 (a helper: helperRunPriority).
 func runPriority(ctx *evaluator.Context) int {
 	if ctx.Asserted != (evaluator.AssertFlags{}) {
 		first, last := ctx.Asserted.Has("runfirst"), ctx.Asserted.Has("runlast")
@@ -285,8 +285,40 @@ func pushPriority(ctx *evaluator.Context) int {
 	return 0
 }
 
+// push parts every two chars that push, a helper that asks for it too (PlayerPush), the one of
+// the lower id first: a ReversalDef's first, then a HitDef's, then the others, each against the
+// getters in the order they ran (collisionDetection, char.go:14917-14960; pushDetection, 14551-14590).
+func (p *hitPhase) push(bounds *stage.StageBoundaries, screen [2]float64) {
+	p.attackers = p.attackers[:0]
+	for _, ref := range p.chars {
+		c := p.char(ref)
+		if !c.isPlayer() {
+			c.rt.Context.Pushed = false
+		}
+		if c.rt.Context.PlayerPush {
+			p.attackers = append(p.attackers, ref)
+		}
+	}
+	slices.SortStableFunc(p.attackers, func(a, b evaluator.TargetRef) int {
+		first, second := p.char(a), p.char(b)
+		if by := pushPriority(&second.rt.Context) - pushPriority(&first.rt.Context); by != 0 {
+			return by
+		}
+		return p.idOrder(first) - p.idOrder(second)
+	})
+	for _, a := range p.attackers {
+		pusher := p.char(a)
+		for _, b := range p.chars {
+			getter := p.char(b)
+			if getter.rt.Context.PlayerPush && p.idOrder(pusher) < p.idOrder(getter) {
+				pushFighters(&pusher.rt.Context, &getter.rt.Context, [2]air.Frame{p.frame(pusher), p.frame(getter)}, bounds, screen)
+			}
+		}
+	}
+}
+
 // sortSlots orders slots by descending priority, then by player id, as Ikemen
-// GO sorts its characters (char.go:14049-14057, 14938-14952).
+// GO sorts its characters (char.go:14049-14057).
 func sortSlots(slots []int, priority *[match.MaxPlayers]int) {
 	for i := 1; i < len(slots); i++ {
 		for j := i; j > 0 && slotFirst(slots[j], slots[j-1], priority); j-- {

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+What a player sees first, then what a host (the game that runs the engine) has to do.
+
 ### Added
 
 - `cmd/matchcost`: what a tick of a character against itself costs in CPU time, native and in WebAssembly, or the digests of every tick to compare two versions of the engine (`docs/tick-cost.md`).
@@ -15,6 +17,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - A tick costs 2 to 3 times less CPU, with the same matches: in WebAssembly, C18 against herself 0.53 ms for 1.70, Ash 1.71 for 4.13, Mai (XIII) 4.24 for 13.89 (`docs/tick-cost.md`). It is for slower machines and heavier characters: a calm desktop already held 60 frames a second.
 - For a host: `evaluator.ExplodSpawn.P2` is an `evaluator.Placement` (how the opponent stood and the ratio of its space), no longer a whole `evaluator.Opponent`.
+- For a host: the engine needs `character` 0.43.0. A command file built by hand writes a zero time with `cmd.Command.ZeroTime` or `ZeroBufferTime` (`cmd.CommandDefaults` has both too); a negative `Time` no longer stands for one.
+- For a host: `hitdetect.BoxesOverlap` and `BoxesOverlapIn` count boxes that only touch.
+- For a host: a tick changes nothing of the runtimes it is given: played again from a saved copy it gives the same (helpers and `input.State` did not). A copy of a `RoundRunner` still shares its `Clock` and its dialogue, which are pointers.
+
+### Removed
+
+- For a host that reads or builds an `evaluator.Context` by hand (one that only runs `Tick` or `TickTeams` has nothing to do):
+  - `HasTarget`, `TargetSlot` and `TargetHeld`: read `Targets`, the players and helpers the fighter holds, each a `TargetRef` (`Slot`, and `Serial`, 0 for the player). `TargetedBy` is who holds it.
+  - `GetHit.BindTime`: read `GetHit.Bind` (`Held`, `Slot`, `Serial`, `Time`).
+  - `TargetOps`: `ActOnTarget` is called with each `TargetOp` as its controller runs.
+  - `TargetState`, `NoteTargetState` and the type `TargetStateNote`: the target itself has its new state at once.
+  - `HelperMaker`: `Hooks`, which the engine sets for the turn.
+  - `ProjContacts`: `ProjContact`, the last contact of the player's projectiles; its `Kind` (`ProjContactHit`, `ProjContactGuarded`, `ProjContactCancel`) and `Time` replace `HitTick`, `Guard` and `Cancel`.
+
+### Fixed
+
+- A match with helpers made by helpers no longer takes more memory at each tick (Felicia against Baiken: 7 MB a second).
+- A helper is hit, held, thrown and pushed as a player is, and holds targets of its own; its Pause and its SuperPause stop the match (Batman's slow motion).
+- An attack needs the juggle points its state costs, reads `chainID` and `noChainID`, and hits the nearest first; an attack that could not land beats nothing in a trade, and one of two throws at the same time wins by a draw.
+- The Target controllers act where they stand in their fighter's state, no longer after its turn.
+- `mindist`, `maxdist` and `snap` leave the fighter hit where the attack wants it (Kirby's stone).
+- A fighter keeps every target it holds, not the last one: `NumTarget`, `target(id)`, `index` and `keepone` count them all.
+- Boxes that only touch overlap, and stand where `size.draw.offset` and the Offset controller put the fighter.
+- A fighter hit in the middle of a combo keeps the count of its falls; its fall damage is divided by its final defence.
+- A state entered in a hit pause keeps the `persistent` counters of a MUGEN character, as the engines do: a projectile that comes back into its state counts a hit once (B. Jenet).
+- A hit on a fighter lying down reads `down.velocity` and `down.hittime`, and lets it bounce again only with `down.bounce`.
+- The flags a character asserted, its transparency, its angle and its Offset are taken back in a hit pause too; a WinMUGEN character keeps them there, as it does in the engines.
+- A fighter knocked out next to its partner pushes nobody, and nobody pushes before the intros or in the win poses.
+- `TargetDrop` frees a target from its bind whoever of those that hold it bound it.
+- A projectile goes at its own bounds (`projedgebound`, `projstagebound`, `projheightbound`) and moves through a pause for its move times.
+- Lengths and speeds read through a redirection (`enemynear,Vel X`, `GetHitVar(xvel)`) are in the space of the fighter that reads them, for fighters of two localcoords.
+- What a redirection reads is all there: `root,NumTarget`, maps, `sysfvar`, hit counts and explods read 0.
+- `P3name != "..."` is true when there is no such player.
+- Two directions pressed one after the other are two keys, not a diagonal.
+- `2 ** n` in a character for WinMUGEN reads as it does there.
+- A command with `time = 0]` or `buffer.time = 0` reads as in Ikemen GO (four characters of CVS, `character` 0.43.0).
+- The camera and the edges of the screen hold the fighters after the hits, no longer before them.
 
 ## [2.108.0] - 2026-12-25
 

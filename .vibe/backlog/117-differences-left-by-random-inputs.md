@@ -117,3 +117,80 @@ Franky (tick 2105): replayed on this tree: P1 801 at 2105, P2 805 at 2105 and bo
 - Why the recording of dphoenix "said three": the real program plays one more tick after the match's end (system.go:4500), which the harness did not; a skip one step late hid it. With the clock in ticks, the skip at two steps, the script read by frame and that last tick, the recordings that reach a KO are identical to their last tick by themselves: dphoenix 985, aino2 1293 (it had an extra tail of 22), kfm-ko 646 of 646 (645 before), kfm-doubleko 771, and the three new ones 632, 407 and 407 (kpulse is now `testdata/differential/kfm-ko-press`: P1 kicks in the slow motion at ticks 281 and 301).
 - Nets with the final binary (`r18p4/it-4d`): the 53 recordings are the lines of `after-r17c.txt`, but for p117/aino2, better (1293 of 1293, its tail of 22 ticks gone); the three scans are the lines of `scans-r18e.txt` (15, 15 and 8 of 20: 38 of 60). The suite fails only in samematch (the 628 references), as before this part.
 - What a host sees change: the poses and the winner's last inputs after a KO last longer than in 2.107.0; `Frames` is 1 on the first tick after the decision, then 4; a round with no `Timings.FadeOut` is not held by roundnotover, and a button in its poses ends it.
+
+## Round 19 (2026-12-25)
+The Target* controllers act when they run (the rework "Round 18, part 2" described). Order before: the target's list was cut at its attacker's own turn, the controllers of the turn were queued and applied in a batch after it, a TargetState entered its state there, a bind placed the target only in the tick it was made, the hit pause was counted down at the end of its fighter's own turn. Order now, each with its Ikemen GO line in the code (docs/architecture.md, "Targets"):
+1. Before anyone acts: a target in no hit state is dropped unless its state change still waits (char.go:12490, 10386-10411); the flag of a hit taken (CSF_gethit) goes for whoever is in no hit pause and no pause (12350).
+2. In the turn: each controller acts at once (bytecode.go:10399-10775), a helper's too, so the controllers after it read the life, power, velocity, facing, state, bind and NumTarget it left; TargetDrop's keepone draws at its place. TargetState only changes the number (stateChange1): the state is entered at the target's next action, the next tick for one that has already acted. A state the attacker lacks is entered empty; TargetFacing of 0 does nothing.
+3. At the end of the turn, clamped to the screen: every bind still running places its target and gives it the binder's velocity (12736-12743), for the bind's whole time, -1 included.
+4. Once all have acted: fighters out of their hit states, or in 5150, are nobody's target and free (12977); a helper that is destroyed lets its target fall (7079-7091).
+5. After the push: the bound target of a pushed binder is put back (14905-14918).
+6. After the hits: hit pauses, then binds, count down (13211, 13071-13084); a target whose binder was hit in the tick goes to its own 5050.
+
+Recorded with the real program: `testdata/differential/kfm-targets` (nightly fbc481fa, Kung Fu Man with five grabs written for it): 1173 frames of 1173 identical, where round 18's tip leaves it at 293 of the 920 of its first four grabs. The recording corrected two things:
+- CSF_gethit does not live "to just before the next hit detection" for a fighter that acts: `specialFlag = 0` in actionPrepare (char.go:12350) takes it out of a hit pause. So a TargetDrop sends its target to 5050 only from a hit pause, after a hit a HitOverride keepstate caught (grabs 7300 and 7400).
+- A keepstate hit makes the fighter forget a state change that waited for the end of its hit pause: the number stays, the state is never entered (`stchtmp = false`, char.go:11954-11956). Corrected (`keepState`).
+
+Franky's throw (state 801 against 805): the engine is right and the real program does the same. Recorded with him walking up to Kung Fu Man and throwing (seed 1234, 728 frames): identical, the victim stays in 805 in both. The check that refuses is the box: his Clsn1 of animelem 4 reaches 146, times his `size.xscale` 0.7 (char.go:8070-8085) 102.2, and the victim, bound at `pos = 120, 0`, shows his animation 806 whose Clsn2 stops at 0 toward him. The HitDef is armed (ready, no HitBy slot, never spent) during the five ticks of that element. State 805 has no exit of its own, so this is the character's.
+
+Left: the engine has one target per fighter (the last one hit), where Ikemen GO keeps a list, so `index`, keepone's choice and a hit on several fighters in a team match are not exact; a TargetState run from another player's state sends the target to the runner's states, not to the state owner's (char.go:8741-8744); a MUGEN fighter that is bound measures distances from its bind (char.go:9203-9216), not done; HitAdd still adds to `GetHit.HitCount` (what the game's counter reads) where Ikemen GO adds to receivedHits (char.go:7814-7835).
+
+Nets, on the merge of round 18's last commits: the 53 recordings are the lines of round 18's final binary (`r18p4/cmpall-4d.txt`); the three scans keep 38 of 60 identical (15, 15, 8) and one pair moves, better: scan 3 p00 from 443 to 606 frames (its P2 entered 5573 a tick early, a TargetState on a target that had already acted). Its next difference (tick 607, 1400 against 1015) is P1's state a tick late, not looked at. The suite fails only in samematch (the 19 references, all from tick 1).
+
+## Round 20 (2026-12-25)
+
+The 22 pairs of 60 that still differed at the end of round 19, taken one by one, each compared tick by tick with the real program built from its source (54d4148a) with a trace. 20 are identical to their recording. The two others are identical to the real program too, once it is kept from skipping frames: their recordings are one of several outcomes.
+
+| pair | identical before | cause (in the order met) | now |
+|---|---|---|---|
+| scan13 p03 | 332 | `/$F` with D pressed the same step: two keys, not a diagonal; a helper's Pause was never applied | identical |
+| scan13 p06 | 314 | global flag of a helper that destroys itself; persistent counters kept by a ChangeState in a hit pause (it ran 2500 times and spent the projectile's juggle count) | identical |
+| scan13 p09 | 369 | juggle points; a helper that asks for PlayerPush pushes; a helper's Pause | identical |
+| scan13 p15 | 747 | juggle points, chain ids, helpers hit | identical |
+| scan13 p19 | 266 | a helper's `intro` flag asserted in the tick it destroys itself | identical |
+| scan14 p02 | 580 | a helper has no commands in its first tick; the fall count of a combo; fall damage over the final defence | identical |
+| scan14 p03 | 698 | the camera's x in float32: a rounding to the quarter fell on the other side | identical |
+| scan14 p06 | 434 | `2 ** n` of a WinMUGEN character; projectile bounds; a ReversalDef's draws | identical |
+| scan14 p08 | 637 | TargetState on a target in its own hit pause: the counters of the state before stop the SelfState at the same place, the victim falls for ever (the real program does it) | identical |
+| scan14 p13 | 523 | the fall count of a combo; `GetHitVar(hitcount)` on a guard | identical |
+| scan16 p00 | 606 | commands of a helper before anyone acts; the hit rules | identical |
+| scan16 p01 | 714 | a helper is hit | identical |
+| scan16 p02 | 535 | `P3name != "Kid Goku"` is true without a third player | identical |
+| scan16 p03 | 1173 | `root,NumTarget` read 0; two keys, not a diagonal | identical |
+| scan16 p05 | 620 | the recording: a projectile's animation run late by skipped frames | recording 620; real program without the skip: identical (1312) |
+| scan16 p08 | 454 | the draws of an Explod's `angle`; the fall count of a combo | identical |
+| scan16 p09 | 490 | the animation of a fighter whose HitOverride enters a state steps with the tick's | identical |
+| scan16 p10 | 874 | the camera's x in float32 | identical |
+| scan16 p11 | 482 | as p05 | recording 482; real program without the skip: identical (1313) |
+| scan16 p14 | 512 | a helper is hit; `size.draw.offset` moves the boxes | identical |
+| scan16 p15 | 561 | `snap`; a frame shown in a pause or a hit pause keeps its boxes; the camera's x in float32 | identical |
+| scan16 p19 | 1189 | the fall count of a combo | identical |
+
+Each correction has its Ikemen GO lines in its commit and in the code. The list of targets (one was kept) is done: docs/architecture.md, "Targets" and "Hit detection".
+
+The two recordings: docs/differential.md, "A recording with projectiles is one of several". They are left as they are; to use them again, record them with a program that skips no frame.
+
+Nets: the three scans have 58 of 60 identical to their recordings (38 before), none worse. The 53 other recordings are all identical (51 before): two of Ash against Kung Fu Man, off at ticks 595 and 604, came with the time of a projectile's contact (pctime) and the space of what a redirection reads (`enemynear,GetHitVar(xvel)`). The suite fails only in samematch, its 19 references to be redone.
+
+Left, found in the source and not done:
+- not read: `p1getp2facing`, `p2getp1state`, `forcenofall`, `p2clsncheck`, `p2clsnrequire`, the time of `snap`, HitBy for one box, `inheritjuggle`, a Helper's `standby`;
+- TagIn and TagOut run by a helper do nothing, where Ikemen GO puts the helper itself on standby (bytecode.go:5964-5968);
+- `GetHitVar(fall.xvel)` reads 0 when the hit gives none, where Ikemen GO reads -32760 (bytecode.go:3517-3522);
+- the fighters bound to what a push moved are put back before the helpers, where Ikemen GO does both in run order (char.go:14905-14918);
+- the bytes a tick with helpers allocates (`evaluator.Opponent`, 2104 bytes, three lists of them a tick and two copies for each helper's parent and root).
+
+### Round 20, the review of the branch
+
+Nine faults were found by a review of the branch, all true, each now with a test that failed before it:
+- a HitDef in recovery woke when its fighter was hit (`hitActive`, char.go:12984); the helpers of a fighter on standby no longer fought (standby is each char's own); both were new on the branch;
+- a thrown helper ran its own player's state; a helper that destroyed itself stayed a target, and its Pause was lost;
+- TargetDrop did not free a target another fighter had bound; the push read the order after the actions; the version of a custom state was P2's, not its owner's; a fighter bound to a pushed helper stayed where it was.
+
+Five rules of hit detection had no test: the nearest first, two throws drawn, the hits another one of the tick refuses, the hitflag P, the order of the ids. Each has one now, seen to fail with the rule taken out.
+
+Found on the way:
+- a match kept every list of helpers since its start when a helper acted before its parent or was made in the middle of a tick (2.108.0 too): Felicia against Baiken grew by 124 KB a tick on 2.108.0; it holds 20 MB from tick 300 to 900 now;
+- a tick wrote in the helpers and the `input.State` it was given: samematch plays four matches with a rollback of three ticks at each tick, and finds the match played straight. A `RoundRunner` also holds its `Clock` and its dialogue by pointer: a host that saves one copies the clock too, and one saved in a dialogue does not replay;
+- done from the list above: the down parameters of a hit, the flags in a hit pause, the counts of `persistent`, `playerpush` by round state. The draws of an Explod and the place of a bound helper had been done in the round (971ea93, 7e38294).
+
+Dorothy against Kung Fu Man (the corpus match of the game, 7200 ticks) no longer ends: no state is stuck. Her intro is a menu that waits 1310 ticks for a key (`dorothy.cns`, the `var(2)` of her state 3006), so the fight starts at tick 1485, in 2.108.0 too, and its clock ends at 7425. On 2.108.0 she was knocked out before; before the review (2e4b703) the two were at 501 and 494 when the 7200 ticks were out, and at 50 and 696 after it: in both the round ends on time, its poses over by about 7770. The match itself was not compared with the real program: no recording of it exists.

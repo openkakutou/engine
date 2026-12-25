@@ -438,3 +438,84 @@ func TestPushFighters_PlayerHeight_RaisesTheTopOfTheSizeBox(t *testing.T) {
 	x1, x2 = push(taller)
 	wantXs(t, x1, x2, -6, 26)
 }
+
+// Avdol's stand holds the enemy off: a helper pushes when its own controllers ask for it, and only then
+// (char.go:12350-12359, 14551-14566).
+func TestTick_AHelperPushesOnlyWithPlayerPush(t *testing.T) {
+	for _, c := range []struct {
+		push    []cns.Controller
+		x, want float64
+	}{
+		{nil, 200, 200},
+		{[]cns.Controller{{Type: "PlayerPush", Triggers: []string{"1"}, Parameters: map[string]string{"value": "1"}}}, 200, 206},
+	} {
+		maker := pushProgram(cns.Controller{Type: "Helper", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"id": "5", "stateno": "50", "postype": "p1", "pos": "180, 0"}})
+		helper := standing(50, c.push...)
+		maker.States[50] = helper
+		res := pushTick(t, [2]FighterProgram{maker, pushProgram()}, 0, c.x, 1)
+		if len(res.Fighters[0].Helpers) != 1 {
+			t.Fatal("no helper")
+		}
+		if got := res.State.Fighters[1].Position.X; got != c.want {
+			t.Errorf("push %v: the enemy at %v, want %v", c.push != nil, got, c.want)
+		}
+	}
+}
+
+// char.go:14069, 14559: a char pushes the others in the order they ran in, sorted before anyone acted: a helper that
+// turns to movetype A in the tick is pushed at its place all the same.
+func TestTick_AHelperThatStartsToAttackKeepsItsPlaceInThePush(t *testing.T) {
+	places := func(extra ...cns.Controller) (at [3]float64) {
+		maker := pushProgram(ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "50", "pos": "100, 0"}),
+			ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "50", "pos": "106, 0"}))
+		push := ctrlWith("PlayerPush", "Time = 1", map[string]string{"value": "1"})
+		maker.States[50] = standing(50, append([]cns.Controller{push}, extra...)...)
+		res := pushTick(t, [2]FighterProgram{maker, pushProgram()}, 0, 112, 2)
+		helpers := res.Helpers[0]
+		return [3]float64{res.Fighters[1].Context.Position.X, helpers[0].Context.Position.X, helpers[1].Context.Position.X}
+	}
+	idle, attacking := places(), places(ctrlWith("StateTypeSet", "Time = 1 && IsHelper(6)", map[string]string{"movetype": "A"}))
+	if idle == [3]float64{112, 100, 106} || idle != attacking {
+		t.Errorf("P2 and the helpers at %v, at %v when the second attacks, want them pushed the same", idle, attacking)
+	}
+}
+
+// char.go:12350-12359: a player pushes in the round states 1 to 3, one knocked out with a partner never; that one, lying
+// in 5150, is not held on the screen either.
+func TestTick_WhoPushesFollowsTheRoundAndTheKO(t *testing.T) {
+	single := [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}
+	for _, c := range []struct {
+		roundState, life int
+		teams            [2]match.Team
+		pushes           bool
+	}{
+		{0, 1000, simul2v2, false}, {1, 1000, simul2v2, true}, {3, 1000, simul2v2, true}, {4, 1000, simul2v2, false},
+		{3, 0, simul2v2, false}, {3, 0, single, true},
+	} {
+		slots := map[int]teamSlot{0: {pushProgram(), at(0, match.FacingRight)}, 1: {pushProgram(), at(20, match.FacingLeft)}}
+		if c.teams == simul2v2 {
+			slots[2], slots[3] = teamSlot{pushProgram(), at(-900, match.FacingRight)}, teamSlot{pushProgram(), at(900, match.FacingLeft)}
+		}
+		m := newTeamMatch(t, c.teams, slots)
+		m.State.Fighters[0].Health, m.Runtimes[0].Context.Health = c.life, c.life
+		res, err := TickTeams(m, noInput, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, Round: &RoundProgress{State: c.roundState}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := res.State.Fighters[1].Position.X != 20; got != c.pushes {
+			t.Errorf("round state %d, life %d, teams %v: pushed %v, want %v", c.roundState, c.life, c.teams, got, c.pushes)
+		}
+	}
+	lying := pushProgram()
+	lying.States[5150] = cns.StateDef{Number: 5150, Type: cns.StateTypeLiedown, MoveType: "H"}
+	fallen := at(400, match.FacingRight)
+	fallen.Health, fallen.StateNo = 0, 5150
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{0: {lying, fallen}, 1: {pushProgram(), at(20, match.FacingLeft)}, 2: {pushProgram(), at(-90, match.FacingRight)}, 3: {pushProgram(), at(90, match.FacingLeft)}})
+	res, err := TickTeams(m, noInput, TickConfig{Bounds: testBounds(), Screen: [2]float64{-160, 160}, Tick: 1, ComboWindow: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.State.Fighters[0].Position.X; got != 400 {
+		t.Errorf("the fighter knocked out at 400 is brought to %v, want left there", got)
+	}
+}

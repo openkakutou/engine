@@ -211,3 +211,34 @@ func TestDigest_TheFunctionsOfTheRunners_AreSkippedByName(t *testing.T) {
 	runner.EndsMatch = func(round.RoundResult) bool { return true }
 	Digest(runner)
 }
+
+// A match taken back a few ticks at each of its ticks, as a rollback does, is the match played straight.
+// A round that begins with a dialogue is left out: the runner holds it by a pointer.
+func TestSameMatch_AMatchWithRollbacks_IsTheMatchPlayedStraight(t *testing.T) {
+	for _, spec := range Specs() {
+		switch spec.Name {
+		case "kfm-mirror", "felicia", "morrigan", "jojo":
+		default:
+			continue
+		}
+		t.Run(spec.Name, func(t *testing.T) {
+			if spec.Corpus() && testing.Short() {
+				t.Skip("real characters of the corpus are not played with -short")
+			}
+			if missing := spec.Missing(referenceDir); missing != "" {
+				t.Skipf("character %s is not on this machine", missing)
+			}
+			straight, err := Run(spec, referenceDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rolled, err := RunWithRollbacks(spec, referenceDir, 3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tick := firstDifference(hexOf(straight), hexOf(rolled)); tick != 0 {
+				t.Errorf("the match with rollbacks differs from tick %d of %d", tick, len(straight))
+			}
+		})
+	}
+}

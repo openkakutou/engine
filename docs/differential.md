@@ -182,6 +182,14 @@ at tick 383 in the trace, held by kfm_zss's `dialogue` controller
 (`kfm.zss:175-190`, `motif.di.active`, `fightscreen.go:3625`), which the engine
 does not model.
 
+## A recording with projectiles is one of several (item 117, round 20)
+
+Ikemen GO moves a projectile's animation on in `Projectile.cueDraw` (`char.go:3273-3275`), which `System.cueDraw` does not call for a frame it skips (`system.go:2821-2825`), and it skips frames when the machine is late (`await`, `system.go:949-958`). So on a loaded machine a projectile's animation, and the boxes its hits read, run late by the frames skipped: the same match, same seed and same keys, hits on another tick.
+
+Seen on two pairs: the recording, and two or three more runs of the same program, each hit on a tick of their own. With the skip taken out of the program (`s.frameSkip = false` in `await`) both matches are the engine's, frame for frame. The engine moves every projectile's animation on at each tick, which is what a machine that keeps up does.
+
+Before looking for the cause of a difference that starts at a projectile's hit: record the match again, or compare the tick the projectile's animation changed element.
+
 ## Matches with fighters of another localcoord (item 116)
 
 `kfm640-mirror`, `kfm640-throws-kfm` and `kfm-throws-kfm640` play `chars/kfm640` (Kung Fu Man with every
@@ -190,6 +198,16 @@ length doubled and `localcoord = 640,480`, made by `chars/kfm640/double.py`) aga
 identical: the difference at tick 312, x 143 against 145.8, was the thrown fighter moving by its
 velocity of 2.8 while bound, which Ikemen GO does not do; the one at tick 364 was a screen edge, which
 the run now has through the stage0 camera. Neither was a localcoord difference). The traces were recorded with a nightly that gives the committed `kfm-mirror` trace byte for byte.
+
+## The Target* controllers (item 117, round 19)
+
+`kfm-targets` plays `chars/kfm/kfm-targets.def`: Kung Fu Man with five grabs of our own (`kfm-targets.cns`
+says what each one shows), one after the other against `kfm`. Each Target* controller is followed, in the
+same tick, by a controller of the fighter that reads what it did, so an effect applied late moves the
+fighter elsewhere. The grabbed fighter acts after its binder in the first grab and before it in the second
+(`runfirst`); in the others it hits the binder that holds it. The recording settled one thing the source read
+alone had wrong: the flag of a hit taken (`CSF_gethit`) is gone when the fighter next acts out of a hit pause
+(`c.specialFlag = 0`, char.go:12350), not only at the next hit detection (14966).
 
 ## A real character of the corpus (item 116, round 6)
 

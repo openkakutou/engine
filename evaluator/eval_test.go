@@ -784,3 +784,30 @@ func TestEvaluate_IntervalAndCond_AllocateNothingOnTheCachedPath(t *testing.T) {
 		}
 	}
 }
+
+// bytecode.go:1719-1737: WinMUGEN's int power reads the exponent's lower bits in the opposite order, for a
+// state of a character without ikemenversion whose mugenversion is not 1.x. The CvS2 characters of Warusaki3
+// keep flags as 2 ** n: the real program writes 512 for 2 ** 12 (Iroha against Anji, tick 288).
+func TestEvaluate_IntPowerInAWinMugenState(t *testing.T) {
+	win, mugen1 := [2]int{0, 5}, [2]int{1, 0}
+	for _, tt := range []struct {
+		name string
+		ctx  Context
+		want [4]float64 // 2**12, 2**9, 3**5, 2**6
+	}{
+		{"WinMUGEN", Context{MugenVersion: win}, [4]float64{512, 4096, 729, 32}},
+		{"MUGEN 1.0", Context{MugenVersion: mugen1}, [4]float64{4096, 512, 243, 64}},
+		{"Ikemen GO without mugenversion", Context{MugenVersion: win, IkemenChar: true}, [4]float64{4096, 512, 243, 64}},
+		{"in a WinMUGEN opponent's states", Context{MugenVersion: mugen1, InOpponentStates: true, P2: Opponent{Valid: true, MugenVersion: win}}, [4]float64{512, 4096, 729, 32}},
+	} {
+		for i, expr := range []string{"2 ** 12", "2 ** 9", "3 ** 5", "2 ** 6"} {
+			v, err := Evaluate(expr, tt.ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v.Number != tt.want[i] {
+				t.Errorf("%s: %s = %v, want %v", tt.name, expr, v.Number, tt.want[i])
+			}
+		}
+	}
+}

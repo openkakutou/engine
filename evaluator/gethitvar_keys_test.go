@@ -40,7 +40,7 @@ func TestEval_GetHitVar_EachBooleanKeyReadsItsOwnFlag(t *testing.T) {
 		"fall.recover": {Active: true, FallRecover: true},
 		"fall.kill":    {Active: true, FallKill: true},
 		"guarded":      {Active: true, Guarded: true},
-		"isbound":      {Active: true, BindTime: 3},
+		"isbound":      {Active: true, Bind: TargetBind{Held: true}},
 	}
 	for set, g := range keys {
 		ctx := Context{GetHit: g}

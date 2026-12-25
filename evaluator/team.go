@@ -161,9 +161,9 @@ func (c *Context) teamMode() match.TeamMode {
 	return c.Team.Mode
 }
 
-// numPartner is char.go:6179-6184: the other members of a Simul or Tag team,
+// NumPartner is char.go:6179-6184: the other members of a Simul or Tag team,
 // on the field or not, KO or not.
-func (c *Context) numPartner() int {
+func (c *Context) NumPartner() int {
 	mode := c.teamMode()
 	if mode != match.TeamSimul && mode != match.TeamTag {
 		return 0

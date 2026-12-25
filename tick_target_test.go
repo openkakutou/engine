@@ -1,0 +1,327 @@
+package engine
+
+import (
+	"github.com/openkakutou/engine/v2/input"
+	"testing"
+
+	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
+)
+
+// Hit pauses count down once every char has acted (char.go:13213, Char.tick), so the char that acts first
+// reads what is left of the other's, not what the other had when it last acted.
+func TestTick_TheHitPauseOfAnotherCountsDownOnceEveryoneHasActed(t *testing.T) {
+	reader := hurtProgramWith(ctrlWith("VarSet", "Time = 0", map[string]string{"var(1)": "p2,HitPauseTime"}),
+		ctrlWith("VarSet", "Time = 1", map[string]string{"var(2)": "p2,HitPauseTime"}))
+	state, progs, rts := projMatch(t, reader, 100)
+	rts[1].HitPause, rts[1].Context.HitPauseTime = 3, 3
+	res, _ := runProj(t, state, progs, rts, 2)
+	p1 := res.Fighters[match.SideP1].Context
+	if p1.Vars[1] != 3 || p1.Vars[2] != 2 {
+		t.Errorf("P1 read a hit pause of %d then %d, want 3 then 2", p1.Vars[1], p1.Vars[2])
+	}
+}
+
+// targetPair is P1, running controllers in state 0, with P2 as its target in a
+// hit state; P2 runs victim in its state 0 and has a state 1 out of a hit state.
+func targetPair(t *testing.T, controllers, victim []cns.Controller) (*match.MatchState, [2]FighterProgram, [2]FighterRuntime) {
+	t.Helper()
+	state, progs, rts := projMatch(t, hurtProgramWith(controllers...), 100)
+	progs[1] = hurtProgramWith(victim...)
+	progs[1].States[1] = cns.StateDef{Number: 1, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeIdle, Controllers: victim}
+	progs[1].States[5150] = cns.StateDef{Number: 5150, Type: "L", MoveType: "H"}
+	rt, err := progs[1].NewRuntime(state.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt
+	rts[1].Context.MoveType = 'H'
+	rts[0].Context.Targets = []evaluator.TargetRef{{Slot: 1}}
+	rts[1].Context.TargetedBy = []evaluator.TargetedBy{{Juggle: 15}}
+	return state, progs, rts
+}
+
+// A target that leaves its hit states is dropped once every char has acted (Char.update's exitTarget,
+// char.go:12977-12979), not when its attacker's turn comes: the attacker that acts after it still has it.
+func TestTick_ATargetThatLeavesItsHitStateStaysOneUntilEveryoneHasActed(t *testing.T) {
+	state, progs, rts := targetPair(t, []cns.Controller{
+		ctrlWith("VarSet", "Time = 1", map[string]string{"var(1)": "NumTarget"}),
+		ctrlWith("VarSet", "Time = 2", map[string]string{"var(2)": "NumTarget"}),
+	}, []cns.Controller{
+		ctrlWith("AssertSpecial", "1", map[string]string{"flag": "runfirst"}),
+		ctrlWith("ChangeState", "StateNo = 0 && Time = 1", map[string]string{"value": "1"}),
+	})
+	res, _ := runProj(t, state, progs, rts, 3)
+	p1 := res.Fighters[match.SideP1].Context
+	if p1.Vars[1] != 1 || p1.Vars[2] != 0 {
+		t.Errorf("NumTarget %d in the tick the target left its hit state, %d in the next; want 1, 0", p1.Vars[1], p1.Vars[2])
+	}
+}
+
+// A knocked out fighter is nobody's target once it lies in 5150 (char.go:12977).
+func TestTick_AFighterInState5150IsNoTarget(t *testing.T) {
+	state, progs, rts := targetPair(t, nil, []cns.Controller{ctrlWith("ChangeState", "1", map[string]string{"value": "5150"})})
+	res, _ := runProj(t, state, progs, rts, 1)
+	if len(res.Fighters[match.SideP1].Context.Targets) > 0 {
+		t.Error("the fighter in 5150 is still a target")
+	}
+}
+
+// A Target* controller acts when it runs (each targetX.Run, bytecode.go:10399-10775): the controllers after
+// it in the turn read what it did.
+func TestTick_TheControllersAfterATargetControllerReadWhatItDid(t *testing.T) {
+	for _, c := range []struct {
+		typ    string
+		params map[string]string
+		read   string
+		want   int
+	}{
+		{"TargetLifeAdd", map[string]string{"value": "-50", "absolute": "1"}, "target,Life", 950},
+		{"TargetPowerAdd", map[string]string{"value": "300"}, "p2,Power", 300},
+		{"TargetVelSet", map[string]string{"x": "4"}, "target,Vel X", 4},
+		{"TargetVelAdd", map[string]string{"y": "-6"}, "target,Vel Y", -6},
+		{"TargetFacing", map[string]string{"value": "1"}, "target,Facing", 1},
+		{"TargetFacing", map[string]string{"value": "0"}, "target,Facing", -1},
+		{"TargetState", map[string]string{"value": "1"}, "target,StateNo", 1},
+		{"TargetDrop", nil, "NumTarget", 0},
+		{"TargetBind", map[string]string{"pos": "30, 0"}, "target,GetHitVar(isbound)", 1},
+	} {
+		state, progs, rts := targetPair(t, []cns.Controller{
+			ctrlWith(c.typ, "1", c.params),
+			ctrlWith("VarSet", "1", map[string]string{"var(1)": c.read}),
+		}, nil)
+		res, _ := runProj(t, state, progs, rts, 1)
+		if got := res.Fighters[match.SideP1].Context.Vars[1]; got != c.want {
+			t.Errorf("%s %v: %s reads %d after it, want %d", c.typ, c.params, c.read, got, c.want)
+		}
+	}
+}
+
+// TargetState changes the target's number and leaves the state to be entered when the target next acts
+// (stateChange1 and stateChange2, char.go:6802-6989, 8739-8752): the next tick for one that has already acted.
+func TestTick_ATargetStateOnATargetThatHasActedIsEnteredInTheNextTick(t *testing.T) {
+	state, progs, rts := targetPair(t, []cns.Controller{
+		ctrlWith("TargetState", "Time = 1", map[string]string{"value": "500"}),
+	}, []cns.Controller{ctrlWith("AssertSpecial", "1", map[string]string{"flag": "runfirst"})})
+	progs[0].States[500] = cns.StateDef{Number: 500, Type: cns.StateTypeAir, MoveType: "H", Anim: 600}
+	progs[1].Animations = append(progs[1].Animations, air.Animation{Number: 600, Frames: []air.Frame{{Time: -1}}})
+	rts[1].Context.Anims = nil // the table of the animations it had
+	_, all := runProj(t, state, progs, rts, 3)
+	sent, entered := all[1].Fighters[match.SideP2].Context, all[2].Fighters[match.SideP2].Context
+	if sent.StateNo != 500 || sent.Anim != 0 || sent.StateType != 'S' || sent.Ctrl {
+		t.Errorf("as it is sent: state %d anim %d type %c ctrl %v, want 500, 0, S, false", sent.StateNo, sent.Anim, sent.StateType, sent.Ctrl)
+	}
+	if entered.StateNo != 500 || entered.Anim != 600 || entered.StateType != 'A' {
+		t.Errorf("a tick later: state %d anim %d type %c, want 500, 600, A", entered.StateNo, entered.Anim, entered.StateType)
+	}
+}
+
+// TargetDrop's keepone draws where the controller runs, before the draws of the controllers after it
+// (char.go:8838-8841).
+func TestTick_TargetDropDrawsInTheOrderOfTheControllers(t *testing.T) {
+	draw := func(first cns.Controller) int {
+		state, progs, rts := targetPair(t, []cns.Controller{first, ctrlWith("VarSet", "1", map[string]string{"var(1)": "Random"})}, nil)
+		rts[1].Context.GetHit.HitID = 7
+		state.RandSeed = 4242
+		res, _ := runProj(t, state, progs, rts, 1)
+		return res.Fighters[match.SideP1].Context.Vars[1]
+	}
+	want := draw(ctrlWith("VarSet", "1", map[string]string{"var(2)": "Random"}))
+	if got := draw(ctrlWith("TargetDrop", "1", map[string]string{"excludeid": "7"})); got != want {
+		t.Errorf("Random after TargetDrop = %d, want the second draw, %d", got, want)
+	}
+}
+
+// A bind holds its target from the binder for its whole time, each time the binder has acted, moved and been
+// clamped (updateBinding, char.go:12736-12743), and lets it go after.
+func TestTick_ATargetBindFollowsTheBinderForItsTime(t *testing.T) {
+	state, progs, rts := targetPair(t, []cns.Controller{
+		ctrlWith("PosAdd", "1", map[string]string{"x": "10"}),
+		ctrlWith("TargetBind", "Time = 0", map[string]string{"pos": "30, -20", "time": "3"}),
+	}, nil)
+	_, all := runProj(t, state, progs, rts, 4)
+	for i, want := range []float64{40, 50, 60, 60} {
+		if got := all[i].State.Fighters[match.SideP2].Position; got.X != want || got.Y != 20 {
+			t.Errorf("tick %d: target at %v, want %v, 20", i+1, got, want)
+		}
+	}
+}
+
+// getTarget and what acts on it are any char's (char.go:8561): a helper's controllers read their effect too,
+// and the target goes on from it in the same tick.
+func TestTick_AHelpersTargetControllersActWhenTheyRun(t *testing.T) {
+	prog := spawnerProgram(nil)
+	s := prog.States[1000]
+	s.MoveType = cns.MoveTypeAttack
+	s.Controllers = []cns.Controller{
+		ctrlWith("VelSet", "1", map[string]string{"x": "2"}),
+		ctrlWith("HitDef", "Time = 0", map[string]string{"attr": "S, NA", "damage": "0"}),
+		ctrlWith("TargetLifeAdd", "NumTarget", map[string]string{"value": "-50", "absolute": "1"}),
+		ctrlWith("VarSet", "NumTarget", map[string]string{"var(1)": "target,Life"}),
+		ctrlWith("TargetDrop", "NumTarget", nil),
+		ctrlWith("VarSet", "var(1)", map[string]string{"var(2)": "NumTarget + 10"}),
+	}
+	prog.States[1000] = s
+	state, progs, rts := projMatch(t, prog, 40)
+	_, all := runProj(t, state, progs, rts, 4)
+	h := all[3].Helpers[match.SideP1][0].Context
+	if h.Vars[1] != 950 || h.Vars[2] != 10 {
+		t.Errorf("the helper read a life of %d and NumTarget + 10 of %d, want 950 and 10", h.Vars[1], h.Vars[2])
+	}
+}
+
+// hitBinder is a P1 running controllers in state -2 and holding P2 as its target; P2, in a hit state, hits P1
+// in tick 2, P1 standing in reach of its box whatever holds P2.
+func hitBinder(t *testing.T, controllers ...cns.Controller) []TickResult {
+	t.Helper()
+	state, progs, rts := targetPair(t, nil, nil)
+	progs[0].States[-2] = cns.StateDef{Number: -2, Controllers: controllers}
+	progs[0].States[5000] = cns.StateDef{Number: 5000, Type: cns.StateTypeStanding, MoveType: "H"}
+	progs[1] = timedHitProgram("Time = 1", map[string]string{"pausetime": "0, 0"})
+	progs[1].States[5050] = cns.StateDef{Number: 5050, Type: cns.StateTypeAir, MoveType: "H"}
+	state.Fighters[1].Position.X = 30
+	rt, err := progs[1].NewRuntime(state.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt
+	rts[1].Context.MoveType = 'H'
+	_, all := runProj(t, state, progs, rts, 4)
+	if all[0].Fighters[0].Context.StateNo != 0 || all[1].Fighters[0].Context.StateNo != 5000 {
+		t.Fatalf("P1 in state %d then %d, want it hit into 5000 in tick 2", all[0].Fighters[0].Context.StateNo, all[1].Fighters[0].Context.StateNo)
+	}
+	return all
+}
+
+// A fighter bound to one that is hit goes to its own state 5050 as the tick ends, free (Char.tick,
+// char.go:13071-13079).
+func TestTick_AFighterBoundToOneThatIsHitGoesTo5050(t *testing.T) {
+	all := hitBinder(t, ctrlWith("TargetBind", "Time = 0 && MoveType != H", map[string]string{"pos": "30, 0", "time": "9"}))
+	p2 := all[1].Fighters[match.SideP2].Context
+	if p2.StateNo != 5050 || p2.InOpponentStates || p2.GetHit.Bind.Held {
+		t.Errorf("P2 in state %d (opponent's %v), held %v, want its own 5050 and free", p2.StateNo, p2.InOpponentStates, p2.GetHit.Bind.Held)
+	}
+}
+
+// A TargetDrop sends the target it holds to 5050 when its fighter is still flagged as hit (CSF_gethit,
+// char.go:8850-8854). A fighter that acts out of a hit pause has lost the flag (specialFlag = 0, 12350),
+// so only one in its hit pause, its hit caught by a HitOverride keepstate, does it; recorded in
+// testdata/differential/kfm-targets.
+func TestTick_ATargetDroppedInTheHitPauseOfAFighterJustHitGoesTo5050(t *testing.T) {
+	for _, c := range []struct {
+		hitPause int
+		hit      bool
+		want     int
+	}{{3, true, 5050}, {3, false, 0}, {0, true, 0}} {
+		bind := withFlag(ctrlWith("TargetBind", "1", map[string]string{"pos": "30, 0"}), "1")
+		drop := withFlag(ctrlWith("TargetDrop", "1", map[string]string{}), "1")
+		state, progs, rts := targetPair(t, []cns.Controller{bind, drop}, nil)
+		rts[0].HitPause, rts[0].gotHitTick = c.hitPause, c.hit
+		res, _ := runProj(t, state, progs, rts, 1)
+		if got := res.Fighters[match.SideP2].Context.StateNo; got != c.want {
+			t.Errorf("hit pause %d, flagged %v: P2 in state %d, want %d", c.hitPause, c.hit, got, c.want)
+		}
+		if len(res.Fighters[match.SideP1].Context.Targets) > 0 {
+			t.Errorf("hit pause %d, flagged %v: P1 still has its target", c.hitPause, c.hit)
+		}
+	}
+}
+
+// targetDrop asks the char that runs the controller whether it was hit (char.go:8851): a helper's TargetDrop
+// does not send its target to 5050 because its player, in its hit pause, was just hit.
+func TestTick_AHelpersTargetDropDoesNotReadThatItsPlayerWasHit(t *testing.T) {
+	prog := spawnerProgram(nil)
+	s := prog.States[1000]
+	s.MoveType = cns.MoveTypeAttack
+	s.Controllers = []cns.Controller{
+		ctrlWith("VelSet", "1", map[string]string{"x": "2"}),
+		ctrlWith("HitDef", "Time = 0", map[string]string{"attr": "S, NA", "damage": "0"}),
+		ctrlWith("TargetBind", "Time = 1", map[string]string{"pos": "10, 0", "time": "9"}),
+		ctrlWith("TargetDrop", "Time = 2", nil),
+	}
+	prog.States[1000] = s
+	state, progs, rts := projMatch(t, prog, 40)
+	all := runProjWith(t, state, progs, rts, make([]evaluator.Camera, 4), func(tick int, _ *match.MatchState, rts *[2]FighterRuntime) {
+		if tick > 1 { // the player makes its helper in tick 1
+			rts[0].HitPause, rts[0].gotHitTick = 3, true
+		}
+	})
+	if !all[1].Fighters[match.SideP2].Context.GetHit.Bind.Held {
+		t.Fatal("the helper never bound P2")
+	}
+	p2 := all[3].Fighters[match.SideP2].Context
+	if p2.GetHit.Bind.Held || p2.StateNo == 5050 || p2.PrevStateNo == 5050 {
+		t.Errorf("P2 in state %d from %d, held %v, want it free and never in 5050", p2.StateNo, p2.PrevStateNo, p2.GetHit.Bind.Held)
+	}
+}
+
+// The id of the hit is forgotten with the hit: 0 once the fighter is out of its hit states (hitid >> 31,
+// char.go:12675), -1 for a target dropped before anyone acts though it was never in one, its hit of a type
+// (10398-10400): GetHitVar(chainid) and the ids of the Target* controllers read it.
+func TestTick_TheHitIDIsForgottenWithTheHit(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		hitType  int
+		moveType byte
+		want     int
+	}{
+		{"back to idle", 1, 'H', 0},
+		{"dropped, hit of type high", 1, 'I', -1},
+		{"dropped, hit of type none", 0, 'I', 0},
+	} {
+		state, progs, rts := targetPair(t, nil, []cns.Controller{ctrlWith("ChangeState", "StateNo = 0", map[string]string{"value": "1"})})
+		rts[1].Context.GetHit.HitID, rts[1].Context.GetHit.Type = 7, c.hitType
+		rts[1].Context.MoveType = c.moveType
+		res, _ := runProj(t, state, progs, rts, 1)
+		if got := res.Fighters[match.SideP2].Context.GetHit.HitID; got != c.want {
+			t.Errorf("%s: hit id %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// A fighter bound to a helper that is destroyed goes to 5050 (Char.destroy, char.go:7079-7091).
+func TestTick_AFighterBoundToADestroyedHelperGoesTo5050(t *testing.T) {
+	prog := spawnerProgram(nil)
+	s := prog.States[1000]
+	s.MoveType = cns.MoveTypeAttack
+	s.Controllers = []cns.Controller{
+		ctrlWith("VelSet", "1", map[string]string{"x": "2"}),
+		ctrlWith("HitDef", "Time = 0", map[string]string{"attr": "S, NA", "damage": "0"}),
+		ctrlWith("TargetBind", "NumTarget", map[string]string{"pos": "10, 0", "time": "9"}),
+		ctrlWith("DestroySelf", "NumTarget && target,GetHitVar(isbound)", nil),
+	}
+	prog.States[1000] = s
+	state, progs, rts := projMatch(t, prog, 40)
+	res, _ := runProj(t, state, progs, rts, 4)
+	p2 := res.Fighters[match.SideP2].Context
+	if len(res.Helpers[match.SideP1]) != 0 || p2.PrevStateNo != 5000 || p2.StateNo != 5050 {
+		t.Errorf("%d helpers, P2 in state %d from %d, want none, 5050 from 5000", len(res.Helpers[match.SideP1]), p2.StateNo, p2.PrevStateNo)
+	}
+}
+
+// A fighter keeps every char it hit as a target (addTarget, char.go:10152), in the order it hit them: a Target*
+// controller acts on all of them, or on the one of its index (getTarget, 8561-8586), and NumTarget counts them.
+func TestTickTeams_AFighterHoldsEveryFighterItHit(t *testing.T) {
+	attacker := timedHitProgram("Time = 0", map[string]string{"pausetime": "0, 0"},
+		ctrlWith("TargetLifeAdd", "Time = 1", map[string]string{"value": "-100", "absolute": "1"}),
+		ctrlWith("TargetLifeAdd", "Time = 1", map[string]string{"value": "-50", "absolute": "1", "index": "1"}),
+		ctrlWith("VarSet", "Time = 1", map[string]string{"var(1)": "NumTarget"}),
+		ctrlWith("TargetDrop", "Time = 1", map[string]string{"excludeid": "0"}),
+		ctrlWith("VarSet", "Time = 1", map[string]string{"var(2)": "NumTarget + 10"}))
+	m := friendlyFireMatch(t, attacker)
+	for tick := 1; tick <= 2; tick++ {
+		if _, err := TickTeams(m, &[match.MaxPlayers]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	vars := m.Runtimes[0].Context.Vars
+	if vars[1] != 2 || vars[2] != 11 {
+		t.Errorf("NumTarget %d, + 10 after a TargetDrop that keeps one %d, want 2 and 11", vars[1], vars[2])
+	}
+	a, b := m.Runtimes[1].Context.Health, m.Runtimes[3].Context.Health
+	if a-b != 50 {
+		t.Errorf("the two fighters hit have %d and %d of life, want 50 less for the second one", a, b)
+	}
+}

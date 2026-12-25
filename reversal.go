@@ -26,7 +26,7 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	if rev.ReversalAttr == 0 || !hitDefReady(att) || rev.ReversedSlots&(1<<attacker) != 0 || att.HitDefHits&(1<<reverser) != 0 || !evaluator.ReversalMatches(rev.ReversalAttr, att.Context.HitDefAttr) {
 		return nil
 	}
-	if !hitdetect.BoxesOverlapIn(rev.Position, rev.Facing, frames[reverser].Clsn1, spaceOf(rev), att.Context.Position, att.Context.Facing, frames[attacker].Clsn1, spaceOf(&att.Context)) {
+	if !hitdetect.BoxesOverlapIn(boxPlace(rev), rev.Facing, frames[reverser].Clsn1, spaceOf(rev), boxPlace(&att.Context), att.Context.Facing, frames[attacker].Clsn1, spaceOf(&att.Context)) {
 		return nil
 	}
 	hitDef := resolveHitDef(cns.Controller{Type: "ReversalDef", Parameters: rev.Reversal}, rev)
@@ -43,8 +43,11 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	att.Context.MoveReversedTime = 1
 	// The reversal is a hit of the reverser's: MoveContact and MoveHit read 1.
 	rev.MoveContactTime, rev.ContactGuarded = 1, false
-	rev.HasTarget = true
-	rt.targetSlot = attacker
+	addTarget(rev, evaluator.TargetRef{Slot: attacker})
+	noteTargetedBy(&att.Context, evaluator.TargetRef{Slot: reverser}, airJuggle(rev))
+	if att.Context.MoveType != 'H' {
+		att.reversed = true
+	}
 	// Both sides take the reverser's version: one tick less for a WinMUGEN
 	// reverser (hpFix, char.go:14343, 14348).
 	rt.HitPause = attackerHitPause(rev, params.PauseTime[0])
@@ -76,7 +79,7 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 		c := &att.Context
 		c.InOpponentStates, c.StateOwner = true, reverser
 		c.FollowStateOwner()
-		pendState(c, params.P2StateNo)
+		pendGivenState(c, params.P2StateNo)
 		c.MoveType = 'H'
 	}
 	state.Fighters[reverser] = rev.FighterState

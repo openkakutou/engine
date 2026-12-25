@@ -5,7 +5,7 @@ import "fmt"
 // An expression is parsed (parser.go) into nodes, and its nodes are compiled
 // here into functions, once: every name, operator, constant index and special
 // form is looked up at that time, and an evaluation calls the functions
-// (docs/expressions.md).
+// (.vibe/decisions/062).
 
 // readFunc computes a part of an expression that cannot fail and only reads
 // the Context.
@@ -454,10 +454,36 @@ func compileBinary(n binaryNode) code {
 	if op := operatorOf(n.op); op != notComparison {
 		return compileComparison(op, left, right)
 	}
+	if n.op == "**" {
+		return compilePower(left, right)
+	}
 	if f := arithmetic(n.op); f != nil {
 		return apply2(left, right, f)
 	}
 	return failing(fmt.Errorf("evaluator: internal error: unhandled binary operator %q", n.op))
+}
+
+// compilePower is **, which depends on the character whose states the fighter runs
+// (RunsWinMugenStates): of two constants it still reads the Context.
+func compilePower(left, right code) code {
+	if left.read != nil && right.read != nil {
+		return reading(func(ctx *Context) Value {
+			base := left.read(ctx)
+			return ctx.power(base, right.read(ctx))
+		})
+	}
+	first, second := left.asRun(), right.asRun()
+	return running(func(ctx *Context) (Value, error) {
+		base, err := first(ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		exponent, err := second(ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		return ctx.power(base, exponent), nil
+	})
 }
 
 // compileSpecialComparison is the comparisons whose operands are not values: a
@@ -639,7 +665,8 @@ func compileInterval(n intervalNode) code {
 }
 
 // compileNameComparison is a name comparison on the fighter, or on the one its
-// redirection names (none there: neither equal nor unequal).
+// redirection names; the name of a fighter that is not there equals no text and
+// differs from all (undefined, bytecode.go:1909-1947).
 func compileNameComparison(name, text string, redirect *redirectNode, not bool) code {
 	comparison := reading(func(ctx *Context) Value { return boolValue(compareName(name, text, not, ctx)) })
 	if redirect == nil {
@@ -647,14 +674,14 @@ func compileNameComparison(name, text string, redirect *redirectNode, not bool) 
 	}
 	if redirect.namesPlayer() {
 		// shortcut: the name of a player named by its number, id or index is not
-		// read: it equals and differs from no text. Upgrade with redirectTarget,
+		// read: it equals no text and differs from all. Upgrade with redirectTarget,
 		// which knows that player.
 		if redirect.arg == nil {
-			return constant(boolValue(false))
+			return constant(boolValue(not))
 		}
-		return apply(compile(redirect.arg), func(*Context, Value) Value { return boolValue(false) })
+		return apply(compile(redirect.arg), func(*Context, Value) Value { return boolValue(not) })
 	}
-	return redirectTo(*redirect, comparison, boolValue(false), false)
+	return redirectTo(*redirect, comparison, boolValue(not), false)
 }
 
 // compileOldTime is an oldTimeNode.

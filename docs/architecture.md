@@ -73,6 +73,22 @@ A team match (decision 037, backlog item 089) puts up to four fighters on each s
 - **Who fights whom** — `teamside.go` decides it: an enemy is a fighter of the other side that is not on standby; a standby fighter neither hits, is hit nor is pushed. A HitDef's `affectteam` (E, B, F) and `teamside` parameters let a move reach friends or both sides.
 - **Round flow** — `TeamRunner` (`team_runner.go`) is `RoundRunner` for teams. It takes one `TeamSetup` per side (team, members on the field, and for Turns the queue of the next members) and the `match.TeamOptions`. Each tick it latches the outcome `TickTeams` decides with `round.CheckTeamOutcome`. In Turns it puts the next member into the side's slot after a knockout.
 - **Tag and Turns scripts** — Ikemen GO writes part of Tag and Turns in script, not in Go. `LoadTagFighterProgram(FS)` adds its `data/tag.zss` switching states, `data/common.cmd` tag commands and `data/common.const`. `LoadTurnsFighterProgram(FS)` adds `data/system.zss` (a winner's life recovery) and `data/common.const`. Both load these files after the character's own states, so a character's state of the same number wins.
+- **Targets** — a fighter or a helper keeps the list of what it holds, `Context.Targets` (slot and helper serial), and of who holds it, `Context.TargetedBy`, with the juggle points each has left on it. A `Target*` controller (`statemachine/target.go`) acts, when it runs, on every target its `id` and `index` choose, through the hooks the root package sets for the length of a turn (`target.go`): on copies the turn holds (`turnHooks.lendTargets`), given back when the turn ends (`takeTargetsBack`). What happens to targets, binds and hits in a tick, in order:
+
+  ```
+  before anyone acts   dropTargets       targets in no hit state go; the flag of a hit taken goes (resetForAction)
+  each turn            lendTargets       every Target* controller acts, when it runs; takeTargetsBack
+       its end         updateBinding     the bound target gets the binder's velocity and its place from it
+  once all have acted  bindHelpers       a helper bound to its root or parent is put there
+                       settleSnaps       a fighter hit by a mindist, maxdist or snap goes to its place
+                       exitTargets       fighters out of their hit states, or in 5150, are nobody's target
+  the push             hitPhase.push     players, and the helpers that ask for it, are parted
+                       rebindIfPushed, rebindPushedHelpers   the bound target or helper of a pushed one is put back
+  the hits             reverse, hitPhase.hits, projectiles
+  hits resolved        countDownHitPauses, stepBinds, fastRecoverFromLyingDown
+  last                 the camera, then screenBound
+  ```
+- **Hit detection** — `hits.go`, `hitPhase`: Ikemen GO's `collisionDetection`. Players and helpers hit and are hit alike, each attack in the order of the ids, on the nearest first. `canHit` is what the attack must pass before its boxes are looked at (its side, the juggle points, the chain ids, the unhittable time, the hit flags, HitBy), `trade` what the boxes and an attack in return decide, `refuses` what a change of state on the way does, `land` the hit.
 - **Tag switching** — the `TagIn` and `TagOut` controllers (`statemachine/tag.go`) record a `TagOp` on the fighter's `evaluator.Context`. The root package applies it to the `TeamState` after the fighter's tick (`tag.go`): standby on or off, state and control of the target, team order and leader (`TeamState.ChangeTagOrder`, `ChangeTagLeader`).
 - **Team reads** — `evaluator.Context.Players` holds a snapshot of every player, indexed by slot. Team triggers (`TeamMode`, `TeamSize`, `PlayerNo`, `TeamLeader`, `NumPartner`, `Standby`...) and redirections (`partner(n)`, `enemy(n)`, `enemyNear(n)`, `player(n)`, `playerID(id)`, `playerIndex(i)`) read it (`evaluator/team.go`). P2 is the nearest valid enemy.
 - **Team power** — with `TeamOptions.PowerShare` (on by default, as Ikemen GO), a side has one power, `TeamState.TeamPower`. Every member adds to it and reads it, and `Fighters[i].Power` mirrors it after each tick.

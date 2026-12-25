@@ -114,12 +114,12 @@ func runOrderOf(dst []actor, runtimes *[match.MaxPlayers]FighterRuntime, live []
 // tickHelper runs one helper of player slot, as Ikemen GO's charList.action runs
 // a char (char.go:7214-7247 actionPrepare, 14076-14090). A destroyed helper does
 // not act. The helper sees the opponent as it stands now.
-// shortcut: helpers cannot be hit, pushed or screen-bound; a keyctrl
-// helper matches the player's commands with its own buffer, from its spawn.
-func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, slot, serial int, prog FighterProgram, in input.TickInput, cfg TickConfig, screen [2]float64, round int, seed *int32, out *helperTick) error {
-	rt := &runtimes[slot]
-	if rt.maker == nil {
-		rt.maker = &helperMaker{}
+// shortcut: a keyctrl helper
+// matches the player's commands with its own buffer, from its spawn.
+func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, slot, serial int, programs *[match.MaxPlayers]FighterProgram, in input.TickInput, cfg TickConfig, screen [2]float64, round int, seed *int32, out *helperTick) error {
+	rt, prog := &runtimes[slot], programs[slot]
+	if rt.hooks == nil {
+		rt.hooks = &turnHooks{}
 	}
 	h := findHelper(rt.Helpers, serial)
 	if h == nil || h.Context.Destroyed {
@@ -135,7 +135,8 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.Context.ScreenLeft, h.Context.ScreenRight, h.Context.Camera = screen[0], screen[1], cfg.Camera
 	h.Context.HomeSide = cfg.HomeSide
 	// A helper without move time stands frozen through a pause.
-	if pausedFor(state, h.SuperMoveTime, h.PauseMoveTime) {
+	h.heldByPause = pausedFor(state, h.SuperMoveTime, h.PauseMoveTime)
+	if h.heldByPause {
 		return nil
 	}
 	h.Context.Root = snapshotOf(rt.Context.FighterState, &rt.Context)
@@ -155,9 +156,10 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	// A helper with keyctrl reads the player's input, so its commands are
 	// the player's (char.go:5672); the others read none.
 	var helperIn input.TickInput
-	if h.Context.KeyCtrl[0] {
+	if h.Context.ActiveCommands != nil {
 		helperIn = in
 	}
+	h.inputStepped = true // its commands were updated before anyone acted (stepHelperCommands)
 	if rt.JamAI && rt.Context.AILevel > 0 {
 		helperIn = h.keys
 		if !h.jammed {
@@ -165,20 +167,23 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		}
 		h.jammed = false
 	}
-	h.targetMove = runtimes[targetSlot(&h.FighterRuntime, p2)].Context.MoveType
-	h.Context.TargetSlot = h.targetSlot
 	h.Context.P2Slot = p2
 	prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
 	// Its power is its player's, which a PowerAdd of its own changes.
 	h.Context.Power = rt.Context.Power
-	rt.maker.forTurn(rt, slot, prog, h.Serial, state.HelpersMade, &h.Context)
-	res, err := tickFighter(fighterPrograms{prog, prog}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, cfg.Bounds, screen, cfg.Camera, round, *seed)
+	rt.hooks.forTurn(rt, slot, prog, h.Serial, state.HelpersMade, &h.Context)
+	rt.hooks.runnerHit = h.gotHitTick
+	rt.hooks.lendTargets(&h.FighterRuntime, state, runtimes)
+	res, err := tickFighter(fighterPrograms{prog, programs[opponentProgramSlot(&h.Context, p2)]}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, cfg.Bounds, screen, cfg.Camera, round, *seed)
 	if err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
 	*seed = res.Runtime.Context.RandSeed
+	takeHitDamage(&res.Runtime.Context)
+	spendMoveTime(state, &res.Runtime)
 	h.FighterRuntime, h.Frame = res.Runtime, res.Frame
-	h.Context.SpawnHelper, h.Context.HelperMaker = nil, nil
+	rt.hooks.endTurn(&h.Context)
+	rt.hooks.takeTargetsBack(state, runtimes)
 	givePowerToRoot(state, rt, slot, h.Context.Power)
 	settleInterPos(&h.Context, res)
 	if err := applyRootVarOps(rt, h); err != nil {
@@ -187,24 +192,8 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	if err := applyParentVarOps(rt, h); err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
-	bindHelper(rt, h)
-	// getTarget (char.go:8561-8586) is any char's, helpers included.
-	target := targetSlot(&h.FighterRuntime, p2)
-	heldBefore := runtimes[target].Context.HitPauseTime
-	runtimes[target].Context.HitPauseTime = runtimes[target].HitPause
-	h.Context.RandSeed = state.RandSeed
-	entered, hold, err := applyTargetOps(&h.Context, &runtimes[target].Context, prog, slot)
-	runtimes[target].Context.HitPauseTime = heldBefore
-	state.RandSeed = h.Context.RandSeed
-	placeHeldTarget(&h.Context, &runtimes[target].Context, hold)
-	if entered {
-		runtimes[target].animStep = false
-	}
-	if err != nil {
-		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
-	}
-	state.Fighters[target] = runtimes[target].Context.FighterState
-	armHitDef(&h.FighterRuntime, res)
+	updateBinding(state, runtimes, &h.FighterRuntime, slot, h.Serial)
+	armHitDef(&h.FighterRuntime, res, slot)
 	out.sounds = append(out.sounds, res.Sounds...)
 	out.warnings = append(out.warnings, res.Warnings...)
 	rt.Context.Events = append(rt.Context.Events, h.Context.Events...)
@@ -223,28 +212,45 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	return nil
 }
 
-// finishHelpers drops the destroyed helpers of rt at the end of the tick and
-// leaves the player's Helpers snapshots for NumHelper and helper(id).
-func finishHelpers(rt *FighterRuntime) {
+// dropDestroyedHelpers takes the helpers that ran DestroySelf off the player's list once
+// everyone has acted (Char.update's pruning, char.go:14099-14110). It adds to pausing those of
+// them that asked for a pause in the tick, which starts without them (setPauseTime writes
+// it as the controller runs, char.go:9384-9410).
+func dropDestroyedHelpers(rt *FighterRuntime, slot int, pausing []departedHelper) []departedHelper {
 	kept := rt.Helpers[:0]
+	rt.departedAsserted = evaluator.AssertFlags{}
 	for _, h := range rt.Helpers {
 		if !h.Context.Destroyed {
 			kept = append(kept, h)
 			continue
 		}
+		for i := range rt.departedAsserted {
+			rt.departedAsserted[i] |= h.Context.Asserted[i]
+		}
 		if len(h.Context.ExplodSteps) > 0 {
 			rt.departed = append(rt.departed, h)
 		}
+		if h.Context.Pause.Set {
+			left := h.FighterRuntime // a copy of its own: h would go to the heap for every helper
+			pausing = append(pausing, departedHelper{actor: actor{slot: slot, serial: h.Serial}, rt: &left})
+		}
 	}
 	rt.Helpers = kept
-	rt.Context.Helpers = helperSnapshots(rt.Helpers)
+	return pausing
 }
 
-// helperMaker is what a fighter's turn needs to make its helpers at their
-// Helper controllers: the fighter, its program, whose helper makes them (0 for
-// the player), and the batch of what it made. One lives with each runtime and is
-// set again for each turn, so a turn that makes no helper allocates nothing.
-type helperMaker struct {
+// departedHelper is a helper destroyed in the tick, as it left.
+type departedHelper struct {
+	actor
+	rt *FighterRuntime
+}
+
+// turnHooks is what the callbacks of a fighter's turn need: to make its helpers
+// at their Helper controllers, the fighter, its program, whose helper makes them
+// (0 for the player), and the batch of what it made; to act on its targets at its
+// Target* controllers, the targets. One lives with each player and is set again
+// for each turn, so a turn that does neither allocates nothing.
+type turnHooks struct {
 	slot int
 	// born is the creation counter of the match as the turn began, and as it ends.
 	born    int
@@ -253,6 +259,11 @@ type helperMaker struct {
 	serial  int
 	started bool
 	b       helperBatch
+	// targets are the fighter's targets while its turn lasts, chosen a scratch list of them.
+	targets []lentTarget
+	chosen  []*lentTarget
+	// runnerHit is that the fighter of the turn is flagged as hit (CSF_gethit).
+	runnerHit bool
 }
 
 // helperBatch holds what a player's turn (and its helpers') made in the tick,
@@ -266,21 +277,26 @@ type helperBatch struct {
 	nextHelper int
 }
 
-// forTurn readies the maker of rt for a turn of the fighter serial (0: the
-// player itself) and gives ctx the hook.
-func (m *helperMaker) forTurn(rt *FighterRuntime, slot int, prog FighterProgram, serial int, made int, ctx *evaluator.Context) {
+// forTurn readies the hooks of rt for a turn of the fighter serial (0: the
+// player itself) and gives them to ctx.
+func (m *turnHooks) forTurn(rt *FighterRuntime, slot int, prog FighterProgram, serial int, made int, ctx *evaluator.Context) {
 	m.born = made
 	m.rt, m.slot, m.prog, m.serial, m.started = *rt, slot, prog, serial, false
-	ctx.SpawnHelper, ctx.HelperMaker = spawnFromTurn, m
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.Hooks = spawnFromTurn, actOnTarget, m
+}
+
+// endTurn takes the hooks back from ctx, whose turn is over.
+func (m *turnHooks) endTurn(ctx *evaluator.Context) {
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.Hooks = nil, nil, nil
 }
 
 // spawnFromTurn is Context.SpawnHelper: the helper of the Helper controller
 // spawner just ran, made at once.
 func spawnFromTurn(spawner *evaluator.Context, s evaluator.HelperSpawn) {
-	m := spawner.HelperMaker.(*helperMaker)
+	m := spawner.Hooks.(*turnHooks)
 	if !m.started {
 		m.started = true
-		m.b = helperBatch{snaps: helperSnapshots(m.rt.Helpers), nextHelper: m.rt.NextHelper}
+		m.b = helperBatch{snaps: helperSnapshots(nil, m.rt.Helpers), nextHelper: m.rt.NextHelper}
 	}
 	made := len(m.b.helpers)
 	spawnHelper(&m.rt, &m.b, spawner, m.serial, m.prog, s)
@@ -297,7 +313,7 @@ const firstHelperBorn = match.MaxPlayers
 
 // take moves what the turn made into rt's helpers and returns its warnings; it
 // is nothing when no helper was made.
-func (m *helperMaker) take(rt *FighterRuntime) []string {
+func (m *turnHooks) take(rt *FighterRuntime) []string {
 	if !m.started {
 		return nil
 	}
@@ -310,7 +326,7 @@ func (m *helperMaker) take(rt *FighterRuntime) []string {
 func (b *helperBatch) takeBatch(rt *FighterRuntime) []string {
 	rt.Helpers = append(rt.Helpers, b.helpers...)
 	rt.NextHelper = b.nextHelper
-	rt.Context.Helpers = helperSnapshots(rt.Helpers)
+	rt.Context.Helpers = helperSnapshots(nil, rt.Helpers)
 	warnings := b.warnings
 	b.helpers, b.warnings = nil, nil
 	return warnings
@@ -319,7 +335,7 @@ func (b *helperBatch) takeBatch(rt *FighterRuntime) []string {
 // spawnHelpers turns spawner's Helper controllers noted in NewHelpers into the
 // player's helpers, as spawnHelper does for each.
 func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, prog FighterProgram, warnings []string, seed *int32) []string {
-	b := &helperBatch{snaps: helperSnapshots(rt.Helpers), nextHelper: rt.NextHelper}
+	b := &helperBatch{snaps: helperSnapshots(nil, rt.Helpers), nextHelper: rt.NextHelper}
 	spawner.RandSeed = *seed
 	for _, s := range spawner.NewHelpers {
 		spawnHelper(rt, b, spawner, serial, prog, s)
@@ -371,6 +387,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 			ctx.Consts = ctx.Consts.WithSize(s.Size)
 		}
 		ctx.IsHelper, ctx.HelperID, ctx.KeyCtrl = true, s.ID, s.KeyCtrl
+		ctx.HelperSerial = b.nextHelper + 1
 		ctx.LifeMax = spawner.LifeMax
 		ctx.AILevel = rt.Context.AILevel
 		ctx.IkemenChar, ctx.MugenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion
@@ -439,67 +456,28 @@ func findHelper(helpers []Helper, serial int) *Helper {
 	return nil
 }
 
-// helperSnapshots is the player's helpers as its triggers see them, in a list of
-// its own.
-func helperSnapshots(helpers []Helper) []evaluator.Opponent {
-	if len(helpers) == 0 {
-		return nil
-	}
-	list := make([]evaluator.Opponent, len(helpers))
-	for i := range helpers {
-		list[i] = snapshotOf(helpers[i].Context.FighterState, &helpers[i].Context)
-	}
-	return list
-}
-
-// refreshHelperSnapshots takes the snapshots finishHelpers left again, in the same
-// memory: nothing that outlives the tick has read that list.
-func refreshHelperSnapshots(rt *FighterRuntime) {
-	list := rt.Context.Helpers
-	if len(list) != len(rt.Helpers) {
-		rt.Context.Helpers = helperSnapshots(rt.Helpers)
+// showHelpers gives the player a fresh list of its helpers as they stand, and gives it to each
+// of them: none keeps the list of a past tick, which would lead to the ones before.
+func showHelpers(rt *FighterRuntime) {
+	rt.Context.Helpers = nil
+	if len(rt.Helpers) == 0 {
 		return
 	}
-	for i := range list {
-		ctx := &rt.Helpers[i].Context
-		list[i] = snapshotIn(ctx.FighterState, ctx, list[i].ParentSnap, list[i].RootSnap)
+	shown := make([]evaluator.Opponent, len(rt.Helpers))
+	for i := range rt.Helpers {
+		rt.Helpers[i].Context.Helpers = shown
 	}
+	rt.Context.Helpers = helperSnapshots(shown[:0], rt.Helpers)
 }
 
-// hitWithHelpers lands the attacker's helpers' HitDefs whose hit boxes touch
-// the defender's hurt boxes, each like the player's own, every helper that
-// touches it in the tick (hitDetectionPlayer runs for each char,
-// char.go:14122). The helper, not the player, is the striker
-// (char.go:12194-12209).
-func hitWithHelpers(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, defClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
-	rt := &runtimes[attacker]
-	defender := &runtimes[defenderSlot].Context
-	bit := uint8(1) << defenderSlot
-	for i := range rt.Helpers {
-		h := &rt.Helpers[i]
-		if !hitDefReady(&h.FighterRuntime) || h.HitDefHits&bit != 0 {
-			continue
-		}
-		if !affectsSide(h.HitDef, h.HitDefSide, state.Fighters[defenderSlot].Side) {
-			continue
-		}
-		if !hitBoxesTouch(h.Context.Position, h.Context.Facing, h.Frame.Clsn1, spaceOf(&h.Context), defender, defClsn2) {
-			continue
-		}
-		if !evaluator.HittableBy(defender.HitBy, h.Context.HitDefAttr) {
-			continue
-		}
-		hit, guarded, params := strike(state, runtimes, attacker, defenderSlot, h.HitDef, &h.Context, false, cfg, hitSounds)
-		if !hit.Hit {
-			continue
-		}
-		h.HitDefHits = spendHitDef(h.HitDef, h.HitDefHits, bit)
-		err := applyHitReaction(state, programs, runtimes, striker{slot: attacker, rt: &h.FighterRuntime, serial: h.Serial}, defenderSlot, params, hit, guarded)
-		if err != nil {
-			return err
-		}
+// helperSnapshots is the player's helpers as its triggers see them, in dst's
+// storage.
+func helperSnapshots(dst []evaluator.Opponent, helpers []Helper) []evaluator.Opponent {
+	dst = slices.Grow(dst, len(helpers))
+	for i := range helpers {
+		dst = append(dst, snapshotOf(helpers[i].Context.FighterState, &helpers[i].Context))
 	}
-	return nil
+	return dst
 }
 
 // applyRootVarOps writes the helper's RootVarSet and RootVarAdd of the tick to its
@@ -541,29 +519,91 @@ func applyParentVarOps(rt *FighterRuntime, h *Helper) error {
 	return nil
 }
 
+// bindHelpers puts each bound helper on its parent or root once everyone has acted, in run order,
+// but one held by a pause (updateBinding in Char.update, char.go:12892-12894).
+func bindHelpers(runtimes *[match.MaxPlayers]FighterRuntime, actors []actor) {
+	for _, a := range actors {
+		if a.serial == 0 {
+			continue
+		}
+		rt := &runtimes[a.slot]
+		if h := findHelper(rt.Helpers, a.serial); h != nil && !h.heldByPause {
+			bindHelper(rt, h)
+		}
+	}
+}
+
+// rebindPushedHelpers puts a bound helper back at its place when what holds it was pushed in
+// the tick, before the hit detection (rebindIfPushed, char.go:14905-14918).
+func rebindPushedHelpers(runtimes *[match.MaxPlayers]FighterRuntime, actors []actor) {
+	for _, a := range actors {
+		if a.serial == 0 {
+			continue
+		}
+		rt := &runtimes[a.slot]
+		h := findHelper(rt.Helpers, a.serial)
+		if h == nil || h.Context.Bind.Time == 0 {
+			continue
+		}
+		if to := helperBinder(rt, h); to != nil && to.Pushed {
+			bindHelper(rt, h)
+			h.Context.Pushed = true // what is bound to it follows
+		}
+	}
+}
+
+// stepHelperBinds counts the binds of the helpers down as the tick ends (Char.tick,
+// char.go:13085-13095).
+func stepHelperBinds(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	for _, i := range live {
+		for n := range runtimes[i].Helpers {
+			h := &runtimes[i].Helpers[n]
+			if h.Context.Bind.Time > 0 && !h.heldByPause {
+				h.Context.Bind.Time--
+			}
+		}
+	}
+}
+
+// helperBinder is the char a helper is bound to, its parent or its root; nil when
+// that helper is gone.
+func helperBinder(rt *FighterRuntime, h *Helper) *evaluator.Context {
+	if h.Context.Bind.Root || h.Parent == 0 {
+		return &rt.Context
+	}
+	if p := findHelper(rt.Helpers, h.Parent); p != nil {
+		return &p.Context
+	}
+	return nil
+}
+
 // bindHelper holds a bound helper on its parent or root (bindToPlayer,
 // char.go:10262-10312): at its position plus pos, x toward its facing,
-// facing its way or away when the bind asks, then counts the bind down.
+// facing its way or away when the bind asks. One whose parent is gone is free
+// (updateBinding, char.go:10243-10248).
 func bindHelper(rt *FighterRuntime, h *Helper) {
 	b := &h.Context.Bind
 	if b.Time == 0 {
 		return
 	}
-	to := &rt.Context
-	if p := findHelper(rt.Helpers, h.Parent); p != nil && !b.Root {
-		to = &p.Context
+	to := helperBinder(rt, h)
+	if to == nil {
+		b.Time = 0
+		return
 	}
 	// The parent's place is read in the helper's space (char.go:10272-10282).
 	scl := h.Context.Scl()
 	h.Context.Position = match.Position{X: match.Rescale(to.Position.X, to.Scl(), scl) + b.Pos[0]*facingSign(to.Facing), Y: match.Rescale(to.Position.Y, to.Scl(), scl) - b.Pos[1]}.Float32()
+	h.Context.InterPos = h.Context.Position
+	h.Context.InterPos.X += to.InterPos.X - to.Position.X
+	h.Context.InterPos.Y += to.InterPos.Y - to.Position.Y
+	h.Context.InterPos = h.Context.InterPos.Float32()
+	h.Context.HeldPos = h.Context.InterPos
 	switch b.Facing {
 	case 1:
 		h.Context.Facing = to.Facing
 	case -1:
 		h.Context.Facing = to.Facing.Opposite()
-	}
-	if b.Time > 0 {
-		b.Time--
 	}
 }
 

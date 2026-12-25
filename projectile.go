@@ -8,7 +8,6 @@ import (
 	"github.com/openkakutou/engine/v2/hitdetect"
 	"github.com/openkakutou/engine/v2/match"
 	"math"
-	"slices"
 )
 
 // ProjectileStatus is a projectile's life stage, Ikemen GO's ProjActive,
@@ -23,11 +22,6 @@ const (
 	// with other projectiles.
 	ProjectileCancelled
 )
-
-// projectileBound is how far past the screen or the stage a projectile flies
-// before it is removed, Ikemen GO's default edgebound and stagebound
-// (char.go:2749-2750).
-const projectileBound = 40
 
 // Projectile is a fighter's live projectile (Ikemen GO Projectile,
 // char.go:2719-2937): where it is, which animation it plays, and the HitDef
@@ -47,6 +41,15 @@ type Projectile struct {
 	// Hits and Priority are what is left of projhits and projpriority for
 	// trades with other projectiles.
 	Hits, Priority int
+	// EdgeBound, StageBound and HeightBound are how far it flies (see
+	// evaluator.ProjectileSpawn), PauseMoveTime and SuperMoveTime what is left of its
+	// moves through a pause.
+	EdgeBound, StageBound        int
+	HeightBound                  [2]int
+	PauseMoveTime, SuperMoveTime int
+	// held is a pause holding it this tick (pauseBool) and stopped the tick after a hit
+	// pause, in which it does not move yet (freezeflag, char.go:2901, 3227-3231).
+	held, stopped bool
 	// MissTime is projmisstime; missLeft counts down the ticks after a hit
 	// it cannot hit; HitPause is its own freeze after landing a hit.
 	MissTime, missLeft, HitPause int
@@ -63,6 +66,9 @@ type Projectile struct {
 	GuardDist  [2]float64
 	AffectTeam int
 	contact    bool
+	// juggleSpent is that a hit has taken its air.juggle, which costs nothing from then
+	// on (hitdef.air_juggle = 0, char.go:3200).
+	juggleSpent bool
 	// Scl is the localscl the projectile is written in, its thrower's when it was
 	// thrown (char.go:2719-2723); 0, from a literal, reads 1. A consumer draws it
 	// with this ratio, which is on the projectile it already reads.
@@ -140,6 +146,8 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 		rt.Projectiles = append(rt.Projectiles, Projectile{
 			ID: s.ID, Anim: s.Anim, Position: pos, Facing: facing,
 			RemoveTime: s.RemoveTime, HitAnim: s.HitAnim, RemAnim: s.RemAnim, CancelAnim: s.CancelAnim,
+			EdgeBound: s.EdgeBound, StageBound: s.StageBound, HeightBound: s.HeightBound,
+			PauseMoveTime: s.PauseMoveTime, SuperMoveTime: s.SuperMoveTime,
 			Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
 			Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
 			HitDef: hitDef, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
@@ -158,18 +166,22 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 // an active projectile past its remove time or its bounds is removed; a hit
 // or removed one switches to its hit or remove animation (none: it goes at
 // once) and its remove velocity, and goes when that animation ends; then
-// every projectile moves and its velocity takes its acceleration.
-// shortcut: heightbound and depth are not read.
-func updateProjectiles(rt *FighterRuntime, prog FighterProgram, screen [2]float64, cfg TickConfig) {
+// every projectile moves and its velocity takes its acceleration. One a pause holds
+// (pausedFor) or in a hit pause stands, whatever its status.
+// shortcut: the depth bound is not read.
+func updateProjectiles(state *match.TeamState, rt *FighterRuntime, prog FighterProgram, screen [2]float64, cfg TickConfig) {
+	if len(rt.Projectiles) == 0 {
+		return
+	}
 	anims := prog.animationTable()
 	kept := rt.Projectiles[:0]
 	for _, p := range rt.Projectiles {
-		// A projectile in its hit pause holds where it is.
-		if p.Status == ProjectileActive && p.HitPause > 0 {
+		p.held = projectileHeld(state, &p)
+		if p.held || p.HitPause > 0 {
 			kept = append(kept, p)
 			continue
 		}
-		if p.Status == ProjectileActive && projectileOut(p, screen, cfg) {
+		if p.Status == ProjectileActive && projectileOut(p, animationLength(anims[p.Anim]), screen, cfg) {
 			p.Status = ProjectileRemoved
 		}
 		if p.Status != ProjectileActive && !p.RemoveDone {
@@ -195,6 +207,10 @@ func updateProjectiles(rt *FighterRuntime, prog FighterProgram, screen [2]float6
 				continue
 			}
 		}
+		if p.stopped {
+			kept = append(kept, p)
+			continue
+		}
 		p.Position.X = match.Float32(p.Position.X + p.Velocity[0]*facingSign(p.Facing))
 		p.Position.Y = match.Float32(p.Position.Y - p.Velocity[1])
 		for i := range p.Velocity {
@@ -209,28 +225,53 @@ func updateProjectiles(rt *FighterRuntime, prog FighterProgram, screen [2]float6
 	rt.Projectiles = kept
 }
 
-// projectileOut reports a projectile past its remove time, the screen edges
-// or, moving outward, the stage edges.
-func projectileOut(p Projectile, screen [2]float64, cfg TickConfig) bool {
+// projectileHeld reports a projectile the running pause holds: one without move time left
+// for it, below -1 as well (pauseStatus, char.go:2791-2802).
+func projectileHeld(state *match.TeamState, p *Projectile) bool {
+	if state.SuperTime > 0 {
+		return p.SuperMoveTime == 0 || p.SuperMoveTime < -1
+	}
+	if state.PauseTime > 0 {
+		return p.PauseMoveTime == 0 || p.PauseMoveTime < -1
+	}
+	return false
+}
+
+// projectileOut reports a projectile past its remove time (its animation's end, for one of
+// -2 or less, length being the animation's), the view or, moving outward, the stage or its
+// height bounds (char.go:2816-2831). The screen and the stage are in the common space over
+// its localscl, the bounds in its own.
+func projectileOut(p Projectile, length int, screen [2]float64, cfg TickConfig) bool {
 	if p.RemoveTime == 0 {
 		return true
 	}
-	// The bounds are 40 / localscl, truncated (char.go:2749-2750), from the screen
-	// and the stage in the common space over localscl (char.go:2821-2824).
+	if p.RemoveTime <= -2 && length >= 0 && p.AnimTime >= length {
+		return true
+	}
+	if cfg.Camera.Zoom > 0 {
+		// The screen edges of a fighter are inside the view (screenleft, char.go:2821).
+		screen = [2]float64{cfg.Camera.Left(), cfg.Camera.Left() + cfg.Camera.GameWidth()}
+	}
 	scl := p.LocalScl()
-	bound := float64(int32(float32(projectileBound) / float32(scl)))
-	x := p.Position.X
-	if x < match.FromCommon(screen[0], scl)-bound || x > match.FromCommon(screen[1], scl)+bound {
+	x, edge := p.Position.X, float64(p.EdgeBound)
+	if x < match.FromCommon(screen[0], scl)-edge || x > match.FromCommon(screen[1], scl)+edge {
+		return true
+	}
+	y := -p.Position.Y
+	if p.Velocity[1] > 0 && y > float64(p.HeightBound[1]) {
+		return true
+	}
+	if p.Velocity[1] < 0 && y < float64(p.HeightBound[0]) {
 		return true
 	}
 	if cfg.Bounds == nil {
 		return false
 	}
-	dir := p.Velocity[0] * facingSign(p.Facing)
-	if dir < 0 && x < match.FromCommon(float64(cfg.Bounds.Left), scl)-bound {
+	dir, stage := p.Velocity[0]*facingSign(p.Facing), float64(p.StageBound)
+	if dir < 0 && x < match.FromCommon(float64(cfg.Bounds.Left), scl)-stage {
 		return true
 	}
-	return dir > 0 && x > match.FromCommon(float64(cfg.Bounds.Right), scl)+bound
+	return dir > 0 && x > match.FromCommon(float64(cfg.Bounds.Right), scl)+stage
 }
 
 // tickProjectiles is Ikemen GO's Projectile.tick (char.go:3182-3215): a
@@ -242,16 +283,29 @@ func tickProjectiles(rt *FighterRuntime) {
 	for i := range rt.Projectiles {
 		p := &rt.Projectiles[i]
 		if p.contact {
-			p.contact = false
+			p.contact, p.juggleSpent = false, true
 			p.missLeft = max(p.MissTime, 0)
 			p.Hits--
 			if p.Hits <= 0 && !p.KeepsOnHit {
 				p.Status = ProjectileHit
 			}
 		}
-		if p.HitPause > 0 {
-			p.HitPause--
+		if p.held {
 			continue
+		}
+		p.stopped = p.HitPause > 0
+		if p.stopped {
+			p.HitPause--
+			if p.HitPause == 0 {
+				p.AnimTime++ // the animation goes on a tick before it does (char.go:3249, 3273)
+			}
+			continue
+		}
+		if p.SuperMoveTime > 0 {
+			p.SuperMoveTime--
+		}
+		if p.PauseMoveTime > 0 {
+			p.PauseMoveTime--
 		}
 		if p.RemoveTime > 0 {
 			p.RemoveTime--
@@ -261,47 +315,6 @@ func tickProjectiles(rt *FighterRuntime) {
 		}
 		p.AnimTime++
 	}
-}
-
-// hitWithProjectiles lands attacker's active projectiles whose hit boxes
-// touch the defender's hurt boxes, each like a HitDef, the first one
-// touching only: a defender is hit once a tick. The defender is knocked
-// away along the projectile's facing; the owner's contact counters are not
-// modelled (shortcut).
-func hitWithProjectiles(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, defFrameClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
-	rt := &runtimes[attacker]
-	defender := &runtimes[defenderSlot].Context
-	anims := programs[attacker].animationTable()
-	for i := range rt.Projectiles {
-		p := &rt.Projectiles[i]
-		// A projectile out of hits, in its hit pause or its miss time cannot
-		// hit (char.go:14396, 14511).
-		if p.Status != ProjectileActive || p.Hits <= 0 || p.HitPause > 0 || p.missLeft > 0 {
-			continue
-		}
-		frame := currentFrame(anims[p.Anim], p.AnimTime)
-		if !hitBoxesTouch(p.Position, p.Facing, frame.Clsn1, p.space(), defender, defFrameClsn2) {
-			continue
-		}
-		attr, err := evaluator.ParseAttr(p.HitDef.Parameters["attr"], true)
-		if err != nil || !evaluator.HittableBy(defender.HitBy, attr) {
-			continue
-		}
-		if !affectsSide(p.HitDef, p.Side, state.Fighters[defenderSlot].Side) {
-			continue
-		}
-		from := rt.Context
-		from.Position, from.Facing, from.LocalScl = p.Position, p.Facing, p.LocalScl()
-		hit, guarded, params := strike(state, runtimes, attacker, defenderSlot, p.HitDef, &from, true, cfg, hitSounds)
-		if !hit.Hit {
-			continue
-		}
-		p.contact = true
-		p.HitPause = projectileHitPause(params, guarded, rt.Context.MugenVersion)
-		rt.Context.ProjContacts = recordProjContact(rt.Context.ProjContacts, p.ID, cfg.Tick, guarded)
-		return applyHitReaction(state, programs, runtimes, striker{slot: attacker, rt: rt, projectile: p}, defenderSlot, params, hit, guarded)
-	}
-	return nil
 }
 
 // projectileHitPause is how long a projectile freezes on its hit
@@ -322,32 +335,10 @@ func projectileHitPause(params combat.HitDefParams, guarded bool, mugenVersion [
 // fighter or its projectile) on the defender: guard or hit, damage, combo,
 // spark and sound. It reports the hit, whether it was guarded and the parsed
 // HitDef.
-func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, hitDef cns.Controller, from *evaluator.Context, projectile bool, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) (combat.HitResult, bool, combat.HitDefParams) {
+func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hitGetter, hitDef cns.Controller, from *evaluator.Context, projectile bool, clock comboClock, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) (combat.HitResult, bool, combat.HitDefParams) {
 	rt := &runtimes[attacker]
-	defender := &runtimes[defenderSlot].Context
-	params := combat.ParseHitDefAt(hitDef.Parameters, originLs(from))
-	params.Attr, _ = evaluator.ParseAttr(hitDef.Parameters["attr"], true)
-	// hitflag decides whether the defender's stance and hit state can be hit
-	// at all (char.go:11100-11118).
-	// A fighter already hit this tick looks like one at rest to the next hit (its
-	// hittmp is -1, char.go:14339-14341), and a throw's victim takes no other
-	// hit (char.go:11458-11461).
-	tmp := hitTmp(defender)
-	if runtimes[defenderSlot].gotHit {
-		tmp = runtimes[defenderSlot].startHitTmp
-		if tmp == 0 {
-			tmp = -1
-		}
-		if evaluator.IsThrow(defender.GetHit.Attr) {
-			return combat.HitResult{}, false, params
-		}
-	}
-	if !combat.HitFlagAllows(params.HitFlag, defender.StateType, tmp) {
-		return combat.HitResult{}, false, params
-	}
-	// The match state holds the defender's life: an earlier strike of this
-	// tick may have lowered it, so the guard is judged on that one value.
-	defender.Health = state.Fighters[defenderSlot].Health
+	defender := &getter.rt.Context
+	params := parseHitDef(hitDef, from)
 	multiplier := damageMultiplier(from, defender)
 	damage := combat.DamageParams{Damage: hitDef.Parameters["damage"], Multiplier: multiplier, ZeroMultiplier: multiplier == 0}
 	_, guardDamage := combat.Damages(damage)
@@ -378,7 +369,7 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 		}
 	}
 	// What is left of the life once the earlier hits of this tick are taken.
-	lifeBefore := max(state.Fighters[defenderSlot].Health-defender.PendingHitDamage, 0)
+	lifeBefore := max(defender.Health-defender.PendingHitDamage, 0)
 	// A hit of type none takes no life, gives no power, counts for no combo and,
 	// guarded, no guard damage either (the damage, power and combos of
 	// char.go:11660-12060 are for a positive result); it shows its spark, or its
@@ -394,7 +385,7 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 		}
 		return combat.HitResult{Hit: true, HealthAfter: lifeBefore, TypeNone: true}, damage.Guarded, params
 	}
-	life, newCombo, hit := combat.ApplyHit(lifeBefore, damage, rt.Combo, cfg.Tick, cfg.ComboWindow)
+	life, newCombo, hit := combat.ApplyHit(lifeBefore, damage, rt.Combo, clock.tick, clock.window)
 	if damage.Guarded {
 		life = lifeBefore - guardChip(guardDamage, lifeBefore, params)
 	}
@@ -410,7 +401,7 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 	// The default power follows the HitDef's damage as written, not the one
 	// the defence scales (char.go:1013-1044 reads hd.hitdamage).
 	writtenDamage, _ := combat.Damages(combat.DamageParams{Damage: hitDef.Parameters["damage"]})
-	noteHitPower(&rt.Context, defender, &params, writtenDamage, damage.Guarded)
+	noteHitPower(&rt.Context, getter, &params, writtenDamage, damage.Guarded)
 	if !damage.Guarded {
 		rt.Combo = newCombo
 	}
@@ -430,7 +421,7 @@ func strike(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, 
 // getpower and givepower, by default the HitDef's hitDamage times the
 // lifetopowermul constants of the attacker (char.go:1013-1044), the super ones
 // for a hyper.
-func noteHitPower(attacker, defender *evaluator.Context, params *combat.HitDefParams, hitDamage int, guarded bool) {
+func noteHitPower(attacker *evaluator.Context, getter hitGetter, params *combat.HitDefParams, hitDamage int, guarded bool) {
 	getHitMul := "default.gethit.lifetopowermul"
 	if evaluator.IsHyper(params.Attr) {
 		getHitMul = "super.gethit.lifetopowermul"
@@ -445,7 +436,9 @@ func noteHitPower(attacker, defender *evaluator.Context, params *combat.HitDefPa
 		i = 1
 	}
 	attacker.PendingHitPower += getPower[i]
-	defender.PendingHitPower += givenPower[i]
+	if getter.isPlayer() { // char.go:12060-12070
+		getter.rt.Context.PendingHitPower += givenPower[i]
+	}
 }
 
 // hitGetPower is the power {on hit, on guard} a HitDef or a ReversalDef gives
@@ -492,7 +485,7 @@ func animationLength(anim air.Animation) int {
 // hitBoxesTouch reports whether hit boxes at pos, facing touch the
 // defender's hurt boxes.
 func hitBoxesTouch(pos match.Position, facing match.Facing, clsn1 []air.ClsnBox, space hitdetect.Space, defender *evaluator.Context, clsn2 []air.ClsnBox) bool {
-	return hitdetect.BoxesOverlapIn(pos, facing, clsn1, space, defender.Position, defender.Facing, clsn2, spaceOf(defender))
+	return hitdetect.BoxesOverlapIn(pos, facing, clsn1, space, boxPlace(defender), defender.Facing, clsn2, spaceOf(defender))
 }
 
 // activeProjectileIDs are the ids of the projectiles still active, the ones
@@ -508,30 +501,6 @@ func activeProjectileIDs(projectiles []Projectile) []int {
 	return ids
 }
 
-// recordProjContact is contacts with projectile id's hit (or guard) at tick,
-// in a fresh slice: the one handed in belongs to the tick before.
-func recordProjContact(contacts []evaluator.ProjContact, id, tick int, guarded bool) []evaluator.ProjContact {
-	out, i := withProjContact(contacts, id)
-	if guarded {
-		out[i].Guard = tick
-	} else {
-		out[i].HitTick = tick
-	}
-	return out
-}
-
-// hitTmp is Ikemen GO's hittmp for a defender (char.go:12950): 0 when not
-// hit, 1 when hit, 2 when hit and falling.
-func hitTmp(c *evaluator.Context) int {
-	if c.MoveType != 'H' {
-		return 0
-	}
-	if c.GetHit.Fall {
-		return 2
-	}
-	return 1
-}
-
 // tradeProjectiles makes the two players' active projectiles whose hurt
 // boxes (Clsn2) touch trade hits (Ikemen GO Projectile.tradeDetection and
 // cancelHits, char.go:2949-2966, 3080-3180): each loses a priority point
@@ -540,7 +509,7 @@ func hitTmp(c *evaluator.Context) int {
 // with each other, nor one with a negative id.
 // shortcut: the surviving projectile's hit pause and the team checks of
 // affectteam are not applied; only enemies trade.
-func tradeProjectiles(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slotA, slotB, tick int) {
+func tradeProjectiles(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slotA, slotB int) {
 	a, b := &runtimes[slotA], &runtimes[slotB]
 	if len(a.Projectiles) == 0 || len(b.Projectiles) == 0 {
 		return
@@ -558,8 +527,8 @@ func tradeProjectiles(programs *[match.MaxPlayers]FighterProgram, runtimes *[mat
 			if !hitdetect.BoxesOverlapIn(p.Position, p.Facing, pBoxes, p.space(), q.Position, q.Facing, qBoxes, q.space()) {
 				continue
 			}
-			cancelHits(p, q, &a.Context, tick)
-			cancelHits(q, p, &b.Context, tick)
+			cancelHits(p, q, &a.Context)
+			cancelHits(q, p, &b.Context)
 		}
 	}
 }
@@ -572,7 +541,7 @@ func canTrade(p *Projectile) bool {
 // cancelHits is p's side of a trade with opp: a priority point while p has
 // more, else a hit; out of hits p is cancelled and its owner's contact
 // recorded.
-func cancelHits(p, opp *Projectile, owner *evaluator.Context, tick int) {
+func cancelHits(p, opp *Projectile, owner *evaluator.Context) {
 	if p.Priority > opp.Priority {
 		p.Priority--
 	} else {
@@ -580,28 +549,8 @@ func cancelHits(p, opp *Projectile, owner *evaluator.Context, tick int) {
 	}
 	if p.Hits <= 0 {
 		p.Status = ProjectileCancelled
-		owner.ProjContacts = recordProjCancel(owner.ProjContacts, p.ID, tick)
+		owner.ProjContact = evaluator.ProjContact{Kind: evaluator.ProjContactCancel, ID: p.ID}
 	}
-}
-
-// recordProjCancel is contacts with projectile id's cancel at tick, in a
-// fresh slice.
-func recordProjCancel(contacts []evaluator.ProjContact, id, tick int) []evaluator.ProjContact {
-	out, i := withProjContact(contacts, id)
-	out[i].Cancel = tick
-	return out
-}
-
-// withProjContact is a fresh copy of contacts holding an entry for id, and
-// that entry's index.
-func withProjContact(contacts []evaluator.ProjContact, id int) ([]evaluator.ProjContact, int) {
-	out := slices.Clone(contacts)
-	i := slices.IndexFunc(out, func(c evaluator.ProjContact) bool { return c.ID == id })
-	if i < 0 {
-		out = append(out, evaluator.ProjContact{ID: id})
-		i = len(out) - 1
-	}
-	return out, i
 }
 
 // noteRedLife notes the red life a landed hit takes off the defender, to be taken with

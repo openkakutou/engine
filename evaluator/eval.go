@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"math/bits"
 	"strings"
 
 	"github.com/openkakutou/engine/v2/match"
@@ -310,84 +311,89 @@ func compileGetHitVar(n callNode) code {
 	if read == nil {
 		return failing(fmt.Errorf("evaluator: GetHitVar: unknown variable %q", id.name))
 	}
-	return reading(func(ctx *Context) Value { return read(&ctx.GetHit) })
+	return reading(read)
 }
 
 // getHitVariable is how the variable of GetHitVar called name is read, nil for
 // none.
-func getHitVariable(name string) func(g *GetHit) Value {
+func getHitVariable(name string) readFunc {
 	switch name {
 	case "hittime":
-		return func(g *GetHit) Value { return intValue(float64(g.HitTime)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.HitTime)) }
 	case "slidetime":
-		return func(g *GetHit) Value { return intValue(float64(g.SlideTime)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.SlideTime)) }
 	case "hitshaketime":
-		return func(g *GetHit) Value { return intValue(float64(g.HitShakeTime)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.HitShakeTime)) }
 	case "animtype":
-		return func(g *GetHit) Value { return intValue(float64(g.AnimType)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.AnimType)) }
 	case "groundtype":
-		return func(g *GetHit) Value { return intValue(float64(g.GroundType)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.GroundType)) }
 	case "airtype":
-		return func(g *GetHit) Value { return intValue(float64(g.AirType)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.AirType)) }
 	case "ctrltime":
-		return func(g *GetHit) Value { return intValue(float64(g.CtrlTime)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.CtrlTime)) }
 	case "yvel":
-		return func(g *GetHit) Value { return floatValue(g.Yvel) }
+		return func(ctx *Context) Value { return floatValue(ctx.toReader(ctx.GetHit.Yvel)) }
 	case "yaccel":
-		return func(g *GetHit) Value { return floatValue(g.Yaccel) }
+		return func(ctx *Context) Value { return floatValue(ctx.toReader(ctx.GetHit.Yaccel)) }
 	case "fall":
-		return func(g *GetHit) Value { return boolValue(g.Fall) }
+		return func(ctx *Context) Value { return boolValue(ctx.GetHit.Fall) }
 	case "fall.yvel":
-		return func(g *GetHit) Value { return floatValue(g.FallYvel) }
+		return func(ctx *Context) Value { return floatValue(ctx.toReader(ctx.GetHit.FallYvel)) }
 	case "fall.recover":
-		return func(g *GetHit) Value { return boolValue(g.FallRecover) }
+		return func(ctx *Context) Value { return boolValue(ctx.GetHit.FallRecover) }
 	case "fall.recovertime":
-		return func(g *GetHit) Value { return intValue(float64(g.FallRecoverTime)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.FallRecoverTime)) }
 	case "fall.time":
-		return func(g *GetHit) Value { return intValue(float64(g.FallTime)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.FallTime)) }
 	case "fallcount":
-		return func(g *GetHit) Value { return intValue(float64(g.FallCount)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.FallCount)) }
 	case "hitcount":
-		return func(g *GetHit) Value { return intValue(float64(g.HitCount)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.HitCount)) }
 	case "damage":
-		return func(g *GetHit) Value { return intValue(float64(g.Damage)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.Damage)) }
 	case "xvel":
 		// bytecode.go:3491-3492: ghv.xvel, the knock-back away from the
 		// attacker as the engine keeps it (char.go:11719-11778).
-		return func(g *GetHit) Value { return floatValue(g.Xvel) }
+		return func(ctx *Context) Value { return floatValue(ctx.toReader(ctx.GetHit.Xvel)) }
 	case "fall.xvel":
-		return func(g *GetHit) Value { return floatValue(g.FallXvel) }
+		return func(ctx *Context) Value {
+			if !ctx.GetHit.HasFallXvel {
+				return floatValue(ctx.GetHit.FallXvel)
+			}
+			return floatValue(ctx.toReader(ctx.GetHit.FallXvel))
+		}
 	case "fall.damage":
-		return func(g *GetHit) Value { return intValue(float64(g.FallDamage)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.FallDamage)) }
 	case "fall.kill":
-		return func(g *GetHit) Value { return boolValue(g.FallKill) }
+		return func(ctx *Context) Value { return boolValue(ctx.GetHit.FallKill) }
 	case "fall.envshake.time":
-		return func(g *GetHit) Value { return intValue(float64(g.FallEnvShake.Time)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.FallEnvShake.Time)) }
 	case "fall.envshake.freq":
-		return func(g *GetHit) Value { return floatValue(g.FallEnvShake.Freq) }
+		return func(ctx *Context) Value { return floatValue(ctx.GetHit.FallEnvShake.Freq) }
 	case "fall.envshake.ampl":
-		return func(g *GetHit) Value { return intValue(float64(g.FallEnvShake.Ampl)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.FallEnvShake.Ampl)) }
 	case "fall.envshake.phase":
-		return func(g *GetHit) Value { return floatValue(g.FallEnvShake.Phase) }
+		return func(ctx *Context) Value { return floatValue(ctx.GetHit.FallEnvShake.Phase) }
 	case "recovertime", "down.recovertime":
-		return func(g *GetHit) Value { return intValue(float64(g.DownRecoverTime)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.DownRecoverTime)) }
 	case "hitid", "chainid":
-		return func(g *GetHit) Value { return intValue(float64(g.HitID)) }
+		return func(ctx *Context) Value { return intValue(float64(max(ctx.GetHit.HitID, 0))) }
 	case "teamside":
-		return func(g *GetHit) Value { return intValue(float64(g.TeamSide - 1)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.TeamSide - 1)) }
 	case "guarded":
-		return func(g *GetHit) Value { return boolValue(g.Guarded) }
+		return func(ctx *Context) Value { return boolValue(ctx.GetHit.Guarded) }
 	case "isbound":
 		// bytecode.go:3511: bound by the opponent's TargetBind.
-		return func(g *GetHit) Value { return boolValue(g.BindTime > 0) }
+		return func(ctx *Context) Value { return boolValue(ctx.GetHit.Bind.Held) }
 	case "keepstate":
 		// shortcut: the HitDef parameter keepstate is not modelled, so no hit
 		// keeps the defender's state.
-		return func(g *GetHit) Value { return boolValue(false) }
+		return func(ctx *Context) Value { return boolValue(false) }
 	case "xaccel", "zaccel":
 		// shortcut: a HitDef's own hit acceleration is not modelled; the
 		// default, 0, is what data/system.zss:11 adds to the velocity.
-		return func(g *GetHit) Value { return floatValue(0) }
+		return func(ctx *Context) Value { return floatValue(0) }
 	}
 	return nil
 }
@@ -533,9 +539,9 @@ func evalLocal(name string, ctx *Context) (Value, error) {
 // callers outside an expression such as MapAdd.
 func Add(a, b Value) (Value, error) { return arithmetic("+")(a, b), nil }
 
-// arithmetic is the function of op's arithmetic (+, -, *, /, %, **) and bitwise
-// (&, |, ^) forms, nil for any other, with Ikemen GO's typing (bytecode.go:
-// 1709-2000): / and ** stay ints between ints, % and the bitwise operators
+// arithmetic is the function of op's arithmetic (+, -, *, /, %) and bitwise
+// (&, |, ^) forms, nil for any other (** is compilePower's), with Ikemen GO's typing
+// (bytecode.go:1709-2000): / stays an int between ints, % and the bitwise operators
 // always work on int32.
 func arithmetic(op string) func(left, right Value) Value {
 	switch op {
@@ -554,8 +560,6 @@ func arithmetic(op string) func(left, right Value) Value {
 			}
 			return intValue(float64(toInt32(left) % toInt32(right)))
 		}
-	case "**":
-		return power
 	case "&":
 		return func(left, right Value) Value { return intValue(float64(toInt32(left) & toInt32(right))) }
 	case "|":
@@ -586,10 +590,6 @@ func toInt32(v Value) int32 {
 // power is Ikemen GO's pow (bytecode.go:1709-1757): a float power when an
 // operand is a float or the exponent is negative, else an int32 power by
 // squaring that wraps on overflow.
-//
-// shortcut: Ikemen GO reverses the bit order for a WinMugen character
-// (no ikemenversion, mugenversion not 1.x); not reproduced, the reference
-// characters are MUGEN 1.x or Ikemen GO ones.
 func power(base, exponent Value) Value {
 	if base.Kind == KindFloat || exponent.Kind == KindFloat || exponent.Number < 0 {
 		return floatValue(math.Pow(base.Float(), exponent.Float()))
@@ -603,6 +603,52 @@ func power(base, exponent Value) Value {
 	}
 	return intValue(float64(result))
 }
+
+// power is base ** exponent in the states the fighter runs.
+func (c *Context) power(base, exponent Value) Value {
+	if c.RunsWinMugenStates() {
+		return winMugenPower(base, exponent)
+	}
+	return power(base, exponent)
+}
+
+// winMugenPower is power in a state of a WinMUGEN character: an int power reads the
+// bits of the exponent below its highest one in the opposite order, as WinMUGEN does
+// (bytecode.go:1725-1731), so 2 ** 12 is 512 and 2 ** 9 is 4096.
+func winMugenPower(base, exponent Value) Value {
+	if base.Kind == KindFloat || exponent.Kind == KindFloat || exponent.Number < 0 {
+		return power(base, exponent)
+	}
+	exp := uint32(toInt32(exponent))
+	highest := bits.Len32(exp) - 1
+	result, square := int32(1), toInt32(base)
+	for bit := 0; bit <= highest; bit++ {
+		read := bit
+		if bit != highest {
+			read = highest - 1 - bit
+		}
+		if exp&(1<<read) != 0 {
+			result *= square
+		}
+		square *= square
+	}
+	return intValue(float64(result))
+}
+
+// RunsWinMugenStates reports a fighter in a state of a character written for WinMUGEN:
+// no ikemenversion, and a mugenversion other than 1.x, or none (stWgi, char.go).
+func (c *Context) RunsWinMugenStates() bool {
+	ikemen, version := c.IkemenChar, c.MugenVersion
+	if c.InOpponentStates {
+		owner := c.customStateOwner()
+		ikemen, version = owner.IkemenChar, owner.MugenVersion
+	}
+	return !ikemen && version == winMugen
+}
+
+// winMugen is the version Ikemen GO keeps for a character whose mugenversion is not
+// 1.x (ParseMugenVersion, common.go:947-965).
+var winMugen = [2]int{0, 5}
 
 // inInterval reports whether v lies between lo and hi, each excluded when
 // its open flag is set. The check is in floats when one of the three is a
@@ -681,8 +727,8 @@ func stageVarComparison(n binaryNode) (string, bool) {
 
 // compareName is a name trigger compared to text, case-insensitively as
 // Ikemen GO's string eq (bytecode.go:1909-1923); a name that does not exist
-// (no opponent, no partner) is neither equal nor unequal (bytecode.go:3107-
-// 3114).
+// (no opponent, no partner) equals no text and differs from all (bytecode.go:
+// 3107-3123, 1931-1947): Arale asks P3name != "Kid Goku" alone.
 func compareName(name, text string, not bool, ctx *Context) bool {
 	value := ctx.Name
 	switch name {
@@ -692,13 +738,13 @@ func compareName(name, text string, not bool, ctx *Context) bool {
 		value = ctx.GameMode
 	case "p2name":
 		if !ctx.P2.Valid {
-			return false
+			return not
 		}
 		value = ctx.P2.Name
 	case "p3name", "p4name", "p5name", "p6name", "p7name", "p8name":
 		other := nthPlayerName(name, ctx)
 		if other == nil {
-			return false
+			return not
 		}
 		value = other.Name
 	}

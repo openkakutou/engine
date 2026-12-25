@@ -80,15 +80,3 @@ func hitOnce(hitDef cns.Controller) bool {
 	attr, err := evaluator.ParseAttr(hitDef.Parameters["attr"], true)
 	return err == nil && evaluator.IsThrow(attr)
 }
-
-// spendHitDef is the slots a HitDef has hit once it has hit slot bit: it
-// remembers that one, and a HitOnce HitDef is spent on every slot
-// (char.go:11193-11195, 14363-14365).
-// shortcut: the fighter hit is the first in slot order, where Ikemen GO takes
-// the first of its distance-sorted candidates.
-func spendHitDef(hitDef cns.Controller, hits, bit uint8) uint8 {
-	if hitOnce(hitDef) {
-		return allSlots
-	}
-	return hits | bit
-}

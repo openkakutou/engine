@@ -2,7 +2,6 @@ package statemachine
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -183,29 +182,19 @@ func runControllers(working *evaluator.Context, state *CompiledState, exists fun
 	working.Unsupported = working.Unsupported[:0]
 	applied := appliedBuf[:0]
 
-	persistIdx := 0
 	for i := range state.controllers {
 		ctrl := &state.controllers[i]
-		// A controller's persistent counter slot, -1 for an every-tick one
-		// (persistent 1, or any controller of a negative state).
-		slot := -1
-		if ctrl.persist != 1 && persistIdx < len(working.Persistent) {
-			slot = persistIdx
-			persistIdx++
-		}
 		if hitPause && !ctrl.ignoreHitPause {
 			continue
 		}
-		// StateBlock.Run (bytecode.go:5136-5143): the counter counts down
-		// before the triggers and the controller is skipped while it is
-		// above 0.
-		if slot >= 0 {
-			if working.Persistent[slot] != math.MaxInt32 {
-				working.Persistent[slot]--
-			}
-			if working.Persistent[slot] > 0 {
-				continue
-			}
+		// The controller that changed the state in this hit pause, and the one at its place in
+		// any other state, is skipped until the pause is over (bytecode.go:5107-5115).
+		if hitPause && working.HitStateChange == i+1 && !working.RunsIkemenStates() {
+			continue
+		}
+		// A negative state's controllers count nothing.
+		if state.number >= 0 && working.CountDown(i) {
+			continue
 		}
 		pass, err := ctrl.triggersPass(working)
 		if err != nil {
@@ -221,12 +210,15 @@ func runControllers(working *evaluator.Context, state *CompiledState, exists fun
 			return Effects{}, fmt.Errorf("statemachine: state %d controller %d (%s): %w", state.number, i, ctrl.ctrl.Type, err)
 		}
 		if changedState {
+			if working.HitPauseTime > 0 && !working.RunsIkemenStates() {
+				working.HitStateChange = i + 1
+			}
 			break
 		}
 		// A run that kept the state sets the counter again: once for
 		// persistent 0, every N ticks for N.
-		if slot >= 0 {
-			working.Persistent[slot] = ctrl.persist
+		if state.number >= 0 {
+			working.SetCounter(i, ctrl.persist)
 		}
 	}
 

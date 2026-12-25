@@ -40,8 +40,8 @@ func bindPoint(raw string) int {
 	return BindFoot
 }
 
-// applyTargetOp records a Target* controller for the engine to apply to the
-// fighter's target (Ikemen GO targetBind.Run and siblings, bytecode.go):
+// applyTargetOp evaluates a Target* controller and has the engine act on the
+// fighter's target at once (Ikemen GO targetBind.Run and siblings, bytecode.go):
 // TargetBind's pos (x, y) and time (1), TargetFacing's and TargetState's
 // value, TargetLifeAdd's value, kill (1) and absolute (0), TargetPowerAdd's
 // value, TargetVelSet / TargetVelAdd's x and y; BindToTarget's pos (x, y and
@@ -136,9 +136,8 @@ func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
 	} else if ok && op.Kind == "targetlifeadd" {
 		op.NoRedLife = redLife == 0
 	}
-	ctx.TargetOps = append(ctx.TargetOps, op)
-	if op.Kind == "targetstate" {
-		ctx.NoteTargetState(op.Value)
+	if ctx.ActOnTarget != nil {
+		ctx.ActOnTarget(ctx, op)
 	}
 	return nil
 }

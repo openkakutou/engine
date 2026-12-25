@@ -33,9 +33,9 @@ func TestResolveHitTrade_FollowsIkemenGOsRules(t *testing.T) {
 		{"priority decides before the type", "5, Miss", "4, Hit", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			gotA, gotB := resolveHitTrade(hitDefWithPriority(tc.a), hitDefWithPriority(tc.b))
+			gotA, gotB := new(hitPhase).resolveTrade(&FighterRuntime{HitDef: hitDefWithPriority(tc.a)}, &FighterRuntime{HitDef: hitDefWithPriority(tc.b)})
 			if gotA != tc.wantA || gotB != tc.wantB {
-				t.Fatalf("resolveHitTrade(%q, %q) = %v, %v; want %v, %v", tc.a, tc.b, gotA, gotB, tc.wantA, tc.wantB)
+				t.Fatalf("resolveTrade(%q, %q) = %v, %v; want %v, %v", tc.a, tc.b, gotA, gotB, tc.wantA, tc.wantB)
 			}
 		})
 	}

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/openkakutou/engine/v2/input"
 	"testing"
 
 	"github.com/openkakutou/character/cns"
@@ -94,7 +95,7 @@ func TestPoseFighter_EntersThePoseOfAShakingFighterButNotOfOneInHitPause(t *test
 
 // A fighter held in its opponent's custom state, as Dee Jay is in the state
 // 182 of its opponent, is taken to its own pose by the round's end: selfState
-// enters it with the fighter's own player number (selfState, char.go:7061-7069).
+// enters it with the fighter's own player number (selfState, char.go:7061-7069), when it next acts.
 func TestPoseFighter_AFighterInItsOpponentsStatesEntersItsOwnPose(t *testing.T) {
 	states := map[int]cns.StateDef{
 		0: {Number: 0, Type: cns.StateTypeStanding, Ctrl: true},
@@ -111,8 +112,45 @@ func TestPoseFighter_AFighterInItsOpponentsStatesEntersItsOwnPose(t *testing.T) 
 	if err := poseFighter(FighterProgram{States: states}, &rt, &fs, match.SideP1, result); err != nil {
 		t.Fatal(err)
 	}
-	if rt.Context.InOpponentStates || rt.Context.AnimFromOpponent {
-		t.Errorf("still in its opponent's states (%v) and animations (%v) in its own pose", rt.Context.InOpponentStates, rt.Context.AnimFromOpponent)
+	if rt.Context.InOpponentStates || rt.Context.StateNo != 180 || !rt.Context.StateEntryPending {
+		t.Errorf("in its opponent's states (%v), state %d (waits to be entered: %v), want its own 180, to enter", rt.Context.InOpponentStates, rt.Context.StateNo, rt.Context.StateEntryPending)
+	}
+	def, _ := FighterProgram{States: states}.stateHeader(180)
+	if _, err := enterState(&rt.Context, def); err != nil {
+		t.Fatal(err)
+	}
+	if rt.Context.AnimFromOpponent {
+		t.Error("its own pose shows its opponent's animation")
+	}
+}
+
+// The start of the fight changes the number of a fighter's state, which it enters when it acts (stateChange1,
+// char.go:6987): Andy, in the air at that tick and holding down, stands for a tick before it crouches.
+func TestStartFight_AFighterInTheAirDoesNotCrouchInItsFirstTick(t *testing.T) {
+	states := map[int]cns.StateDef{
+		0:   {Number: 0, Type: cns.StateTypeStanding, Ctrl: true},
+		10:  {Number: 10, Type: cns.StateTypeCrouching},
+		690: {Number: 690, Type: cns.StateTypeAir},
+	}
+	prog := FighterProgram{States: states}
+	state, progs, rts := projMatch(t, prog, 900)
+	rts[0].Context.StateNo, rts[0].Context.StateType = 690, 'A'
+	state.Fighters[0].StateNo = 690
+	if err := StartFight(progs, state, &rts); err != nil {
+		t.Fatal(err)
+	}
+	s := *state
+	var got []int
+	for i := 1; i <= 2; i++ {
+		res, err := Tick(s, progs, rts, [2]input.TickInput{{Down: true}}, TickConfig{Bounds: testBounds(), Tick: i, ComboWindow: 60})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, rts = res.State, res.Fighters
+		got = append(got, res.State.Fighters[0].StateNo)
+	}
+	if got[0] != 0 || got[1] != 10 {
+		t.Errorf("states %v in the first two ticks, want 0 then 10", got)
 	}
 }
 
@@ -165,5 +203,21 @@ func TestMarkOverKO_AFighterWithLifeBeforeTheRoundEndsIsNoMoreOverKO(t *testing.
 	markOverKO(&ctx)
 	if !ctx.OverKO {
 		t.Error("the flag was cleared after the round ended (char.go:12804)")
+	}
+}
+
+// AssertSpecial intro is a flag of the match (sys.specialFlag), set for the tick whoever asserts it: a helper that
+// destroys itself in the same tick holds the round for it (B.Jenet's 194: the fight starts a tick later).
+func TestTick_AHelperThatIsDestroyedStillAssertedIntroForItsTick(t *testing.T) {
+	prog := spawnerProgram(nil)
+	st := prog.States[1000]
+	st.Controllers = []cns.Controller{ctrlWith("AssertSpecial", "1", map[string]string{"flag": "intro"}), ctrlWith("DestroySelf", "Time = 1", nil)}
+	prog.States[1000] = st
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 3)
+	for i, want := range []bool{true, true, false} {
+		if got := IntroAsserted(&all[i].Fighters[0]); got != want {
+			t.Errorf("tick %d: intro asserted %v, want %v", i+1, got, want)
+		}
 	}
 }

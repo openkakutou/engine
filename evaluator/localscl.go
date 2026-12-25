@@ -26,6 +26,16 @@ func (c *Context) readerScl() float64 {
 	return c.Scl()
 }
 
+// toReader converts v, a length or a speed in the fighter's space, to the space of the fighter
+// whose expression is being read, when it redirected to this Context (c.localscl/oc.localscl,
+// bytecode.go:2526-2745, 3485-3530).
+func (c *Context) toReader(v float64) float64 {
+	if c.ReaderScl == 0 || c.ReaderScl == c.Scl() {
+		return v
+	}
+	return match.Rescale(v, c.Scl(), c.ReaderScl)
+}
+
 // Scl is the opponent's localscl, as Context.Scl.
 func (o *Opponent) Scl() float64 {
 	if o.LocalScl != 0 {

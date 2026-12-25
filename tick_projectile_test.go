@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -220,13 +221,13 @@ func TestProjectileHitPause_GuardedUsesGuardPauseTime(t *testing.T) {
 func TestProjectileOut_ProjectileOf640_UsesItsOwnSpaceForTheScreenAndTheBound(t *testing.T) {
 	cfg := TickConfig{}
 	screen := [2]float64{-160, 160}
-	if projectileOut(Projectile{RemoveTime: -1, Scl: 0.5, Position: match.Position{X: 399}}, screen, cfg) {
+	if projectileOut(Projectile{RemoveTime: -1, Scl: 0.5, EdgeBound: 80, Position: match.Position{X: 399}}, -1, screen, cfg) {
 		t.Error("x 399 (past -320..320 by 79): out, want kept")
 	}
-	if !projectileOut(Projectile{RemoveTime: -1, Scl: 0.5, Position: match.Position{X: 401}}, screen, cfg) {
+	if !projectileOut(Projectile{RemoveTime: -1, Scl: 0.5, EdgeBound: 80, Position: match.Position{X: 401}}, -1, screen, cfg) {
 		t.Error("x 401 (past by 81): kept, want out")
 	}
-	if projectileOut(Projectile{RemoveTime: -1, Position: match.Position{X: 199}}, screen, cfg) {
+	if projectileOut(Projectile{RemoveTime: -1, EdgeBound: 40, Position: match.Position{X: 199}}, -1, screen, cfg) {
 		t.Error("a projectile of 320 at x 199 (past by 39): out, want kept")
 	}
 }
@@ -263,7 +264,7 @@ func TestTick_AProjectilesHitMakesTheDefenderATargetOfItsOwner(t *testing.T) {
 	hit := false
 	for _, r := range all {
 		if r.Fighters[match.SideP2].Context.GetHit.Active {
-			hit = r.Fighters[match.SideP1].Context.HasTarget
+			hit = len(r.Fighters[match.SideP1].Context.Targets) > 0
 			break
 		}
 	}
@@ -312,7 +313,7 @@ func TestTick_AProjectileOfAnotherPostypeStartsWhereHelperPosPutsIt(t *testing.T
 	} {
 		prog := spawnerProgram(nil)
 		prog.States[0] = cns.StateDef{Number: 0, Type: cns.StateTypeStanding, Ctrl: true, Controllers: []cns.Controller{
-			ctrlWith("Projectile", "Time = 0", map[string]string{"projid": "1", "projanim": "101", "postype": tc.postype, "offset": "20, -30", "velocity": "0, 0", "projremovetime": "-1"}),
+			ctrlWith("Projectile", "Time = 0", map[string]string{"projid": "1", "projanim": "101", "postype": tc.postype, "offset": "20, -30", "velocity": "0, 0", "projremovetime": "-1", "projedgebound": "1000"}),
 		}}
 		state, progs, rts := projMatch(t, prog, 900)
 		all := runProjWith(t, state, progs, rts, camera, nil)
@@ -352,5 +353,106 @@ func TestTick_AProjectilesParametersDrawInTheCompilersOrder(t *testing.T) {
 	}
 	if got := ps[0].HitDef.Parameters["damage"]; got != strconv.Itoa(draws[1]) {
 		t.Errorf("damage = %q, want the second draw %d", got, draws[1])
+	}
+}
+
+// char.go:2816-2831: a projectile goes past the view by its projedgebound, past its remove time, at the end of
+// its animation with a projremovetime of -2, or above projheightbound when it moves up.
+func TestTick_AProjectileStaysWithinItsBounds(t *testing.T) {
+	camera := evaluator.Camera{Zoom: 1, GroundLevel: 220} // the view is -160 to 160
+	for _, c := range []struct {
+		name   string
+		params map[string]string
+		last   int // the last tick of 40 it is seen in
+	}{
+		// It starts at 20 and moves 24 a tick from the first: 212 on tick 8.
+		{"by default 40 past the view", map[string]string{"velocity": "24, 0"}, 8},
+		{"100 past the view", map[string]string{"velocity": "24, 0", "projedgebound": "100"}, 11},
+		{"by default 240 above the ground", map[string]string{"velocity": "0, -50"}, 5},
+		{"100 above the ground", map[string]string{"velocity": "0, -50", "projheightbound": "-100, 1"}, 3},
+		{"never above it while it stays there", map[string]string{"velocity": "0, 0", "offset": "20, -300"}, 40},
+	} {
+		state, progs, rts := projMatch(t, casterProgram(c.params), 900)
+		s, last := *state, 0
+		for i := 1; i <= 40; i++ {
+			res, err := Tick(s, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Camera: camera, Tick: i, ComboWindow: 60})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, rts = res.State, res.Fighters
+			if len(res.Projectiles[match.SideP1]) > 0 {
+				last = i
+			}
+		}
+		if last != c.last {
+			t.Errorf("%s: last seen on tick %d, want %d", c.name, last, c.last)
+		}
+	}
+}
+
+// char.go:2791-2802, 8900-8909: a projectile with supermovetime goes on through a SuperPause, one without stands.
+func TestTick_AProjectileWithSuperMoveTimeMovesInASuperPause(t *testing.T) {
+	for _, c := range []struct {
+		time  string
+		moved float64
+	}{{"", 0}, {"2", 8}, {"-1", 16}} {
+		params := map[string]string{}
+		if c.time != "" {
+			params["supermovetime"] = c.time
+		}
+		state, progs, rts := projMatch(t, casterProgram(params), 900)
+		first, _ := runProj(t, state, progs, rts, 1)
+		s := first.State
+		s.SuperTime = 100
+		from := first.Fighters[0].Projectiles[0].Position.X
+		res, _ := runProj(t, &s, progs, first.Fighters, 4)
+		if got := res.Fighters[0].Projectiles[0].Position.X - from; got != c.moved {
+			t.Errorf("supermovetime %q: moved %v in 4 ticks of a super pause, want %v", c.time, got, c.moved)
+		}
+	}
+}
+
+// char.go:2901, 3227-3231: a projectile that goes on after a hit stands one tick more than its hit pause.
+func TestTick_AProjectileStandsATickAfterItsHitPause(t *testing.T) {
+	state, progs, rts := projMatch(t, casterProgram(map[string]string{"projhits": "3", "projmisstime": "50", "velocity": "1, 0", "pausetime": "2, 2"}), 25)
+	_, all := runProj(t, state, progs, rts, 6)
+	var xs []float64
+	for _, res := range all {
+		xs = append(xs, res.Fighters[0].Projectiles[0].Position.X)
+	}
+	want := []float64{21, 21, 21, 22, 23, 24}
+	if !slices.Equal(xs, want) {
+		t.Errorf("x over the ticks %v, want %v (a hit on the first tick, its pause of 2, then one more)", xs, want)
+	}
+}
+
+// char.go:12713-12715, 14529-14536: the time of a projectile's contact counts the actions of its player. The tick after
+// it hits, the player reads 0, and the helper that acts after the player reads 1 through root: Ash's helper makes
+// another one at 1.
+func TestTick_AHelperReadsTheContactOfAProjectileOnceItsPlayerHasActed(t *testing.T) {
+	note := func(trigger, v string) cns.Controller {
+		return cns.Controller{Type: "VarAdd", Triggers: []string{trigger}, Parameters: map[string]string{v: "1"}}
+	}
+	prog := casterProgram(nil)
+	for number, state := range prog.States {
+		state.Controllers = append(slices.Clone(state.Controllers), note("ProjHitTime(0) = 0", "var(50)"),
+			cns.Controller{Type: "Helper", Triggers: []string{"!NumHelper(9)"}, Parameters: map[string]string{"id": "9", "stateno": "1009"}})
+		prog.States[number] = state
+	}
+	prog.States[1009] = standing(1009, note("root,ProjHitTime(0) = 0", "var(0)"), note("root,ProjHitTime(0) = 1", "var(1)"))
+	state, progs, rts := projMatch(t, prog, 40)
+	res, all := runProj(t, state, progs, rts, 30)
+	hits := 0
+	for _, r := range all {
+		if r.Fighters[1].Context.GetHit.Active {
+			hits++
+		}
+	}
+	root := res.Fighters[0]
+	if hits == 0 || root.Context.Vars[50] == 0 {
+		t.Fatalf("hits %d, the player read 0 %d times", hits, root.Context.Vars[50])
+	}
+	if h := root.Helpers[0].Context; h.Vars[0] != 0 || h.Vars[1] == 0 {
+		t.Errorf("the helper read 0 %d times and 1 %d times, want 0 and some", h.Vars[0], h.Vars[1])
 	}
 }

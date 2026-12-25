@@ -182,7 +182,7 @@ func TestTick_LandedHit_RecordsTheFallAndVelocityGetHitVars(t *testing.T) {
 		want  evaluator.GetHit
 	}{
 		{"defaults of a standing hit", nil, evaluator.GetHit{
-			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 12, SlideTime: 5, GroundType: 1, AirType: 1,
+			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 12, SlideTime: 5, GroundType: 1, AirType: 1, Type: 1,
 			Yaccel: 0.35, FallYvel: -4.5, FallRecover: true, FallRecoverTime: 4, CtrlTime: 11,
 		}},
 		{"a launching hit on a standing defender", func(a, d map[int]cns.StateDef) {
@@ -194,7 +194,7 @@ func TestTick_LandedHit_RecordsTheFallAndVelocityGetHitVars(t *testing.T) {
 			setHitDefParam(a, "fall.recovertime", "7")
 			setHitDefParam(a, "id", "4")
 		}, evaluator.GetHit{
-			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 16, SlideTime: 5, AnimType: 3, GroundType: 1, AirType: 1,
+			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 16, SlideTime: 5, AnimType: 3, GroundType: 1, AirType: 1, Type: 1,
 			Yvel: -7, Yaccel: 0.5, Fall: true, FallYvel: -5.5, FallRecoverTime: 7, CtrlTime: 11, HitID: 4,
 			Xvel: 2.5, // -2.5 from an attacker facing right pushes right, away (char.go:11793)
 		}},
@@ -203,7 +203,7 @@ func TestTick_LandedHit_RecordsTheFallAndVelocityGetHitVars(t *testing.T) {
 		{"a falling hit without a y velocity", func(a, d map[int]cns.StateDef) {
 			setHitDefParam(a, "fall", "1")
 		}, evaluator.GetHit{
-			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 16, SlideTime: 5, AnimType: 3, GroundType: 1, AirType: 1,
+			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 16, SlideTime: 5, AnimType: 3, GroundType: 1, AirType: 1, Type: 1,
 			Yvel: -0.001, Yaccel: 0.35, Fall: true, FallYvel: -4.5, FallRecover: true, FallRecoverTime: 4, CtrlTime: 11,
 		}},
 		// char.go:8102-8113 (gethitAnimtype): a ground Back/Up/DiagUp hit that
@@ -213,7 +213,7 @@ func TestTick_LandedHit_RecordsTheFallAndVelocityGetHitVars(t *testing.T) {
 		{"a Back animtype without lift reads Hard", func(a, d map[int]cns.StateDef) {
 			setHitDefParam(a, "animtype", "Back")
 		}, evaluator.GetHit{
-			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 12, SlideTime: 5, AnimType: 2, GroundType: 1, AirType: 1,
+			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 12, SlideTime: 5, AnimType: 2, GroundType: 1, AirType: 1, Type: 1,
 			Yaccel: 0.35, FallYvel: -4.5, FallRecover: true, FallRecoverTime: 4, CtrlTime: 11,
 		}},
 		{"a falling hit reads its fall.animtype", func(a, d map[int]cns.StateDef) {
@@ -221,13 +221,13 @@ func TestTick_LandedHit_RecordsTheFallAndVelocityGetHitVars(t *testing.T) {
 			setHitDefParam(a, "fall", "1")
 			setHitDefParam(a, "fall.animtype", "Up")
 		}, evaluator.GetHit{
-			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 16, SlideTime: 5, AnimType: 4, GroundType: 1, AirType: 1,
+			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 16, SlideTime: 5, AnimType: 4, GroundType: 1, AirType: 1, Type: 1,
 			Yvel: -0.001, Yaccel: 0.35, Fall: true, FallYvel: -4.5, FallRecover: true, FallRecoverTime: 4, CtrlTime: 11,
 		}},
 		{"a falling hit defaults fall.animtype to Back", func(a, d map[int]cns.StateDef) {
 			setHitDefParam(a, "fall", "1")
 		}, evaluator.GetHit{
-			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 16, SlideTime: 5, AnimType: 3, GroundType: 1, AirType: 1,
+			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 16, SlideTime: 5, AnimType: 3, GroundType: 1, AirType: 1, Type: 1,
 			Yvel: -0.001, Yaccel: 0.35, Fall: true, FallYvel: -4.5, FallRecover: true, FallRecoverTime: 4, CtrlTime: 11,
 		}},
 		// char.go:11763-11772: an airborne defender takes air.velocity, air.fall
@@ -240,7 +240,7 @@ func TestTick_LandedHit_RecordsTheFallAndVelocityGetHitVars(t *testing.T) {
 			setHitDefParam(a, "fall", "1")
 			setHitDefParam(a, "air.fall", "0")
 		}, evaluator.GetHit{
-			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 16, SlideTime: 5, GroundType: 1, AirType: 1,
+			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 16, SlideTime: 5, GroundType: 1, AirType: 1, Type: 1,
 			Yvel: -9.25, Yaccel: 0.35, FallYvel: -4.5, FallRecover: true, FallRecoverTime: 4, CtrlTime: 15,
 			Xvel: 1, // air.velocity x -1, attacker facing right
 		}},
@@ -298,7 +298,7 @@ func evalBool(t *testing.T, expr string, ctx evaluator.Context) bool {
 func TestTick_LandedHit_MakesTheDefenderTheAttackersTargetWhileItIsInAHitState(t *testing.T) {
 	s := newHitScenario(t, nil)
 	s.step()
-	if !s.ctx(match.SideP1).HasTarget {
+	if len(s.ctx(match.SideP1).Targets) == 0 {
 		t.Fatal("the attacker has no target after landing a hit")
 	}
 	s.step() // P1 is frozen; P2 is in 5000 (movetype H)
@@ -309,7 +309,7 @@ func TestTick_LandedHit_MakesTheDefenderTheAttackersTargetWhileItIsInAHitState(t
 		s.step()
 	}
 	s.step()
-	if s.ctx(match.SideP1).HasTarget {
+	if len(s.ctx(match.SideP1).Targets) > 0 {
 		t.Errorf("the attacker still has a target after the defender left its hit states (char.go:10387-10404)")
 	}
 }

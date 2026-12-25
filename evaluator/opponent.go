@@ -40,6 +40,8 @@ type Opponent struct {
 	ScreenLeft, ScreenRight float64
 	WidthEdge               [2]float64
 	IkemenChar              bool
+	// MugenVersion is its Context.MugenVersion.
+	MugenVersion [2]int
 	// WidthPlayer is the push width its Width controllers gave (Context.WidthPlayer),
 	// which widens the size box its body distance reads.
 	WidthPlayer [2]float64
@@ -67,7 +69,8 @@ type Opponent struct {
 	// for command = "name" read through a redirection.
 	ActiveCommands map[string]bool
 	// ParentSnap and RootSnap are its parent and root as it saw them, for a helper
-	// read through a redirection (Helper(id), ParentDist X); nil for a player.
+	// read through a redirection (Helper(id), ParentDist X); nil for a player. They
+	// carry no Helpers: theirs are the helper's own.
 	ParentSnap, RootSnap *Opponent
 	// ParentIsOwner and RootIsOwner tell the helper's parent, or root, is the player whose
 	// helper list it is in: read through helper(id) they are that player as it stands now
@@ -77,6 +80,8 @@ type Opponent struct {
 	// redirections read them).
 	IsHelper bool
 	HelperID int
+	// HelperSerial is its Context.HelperSerial.
+	HelperSerial int
 	// TickStart is where it was when the tick began, which the turn toward the
 	// opponent reads (Ikemen GO turns every fighter before any acts); HasTickStart
 	// tells it was given, else the turn reads Position.
@@ -103,6 +108,30 @@ type Opponent struct {
 	// LifeMax is its life max in this match, for LifeMax through a
 	// redirection.
 	LifeMax int
+	// What follows is the Context fields of the same name, which its triggers read
+	// (HitCount, NumExplod, SysFvar, IsAsserted, Map, NumTarget...).
+	AILevel, CustomDefence, FallDefenceMul, SuperDefenceMul                                                                                                           float64
+	Asserted                                                                                                                                                          AssertFlags
+	ClsnConsts                                                                                                                                                        *Constants
+	ClsnOfMaker, ContactGuarded, CounterHit, DefenceMulOnHit, FirstAttack, HitOverridden, NoRedLife                                                                   bool
+	ComboCount, GuardCount, HitCount, HomeSide, MoveReversedTime, PauseTime, SuperTime, PauseTrigger, ReceivedDamage, ReceivedHits, RedLife, StateOwner, UniqHitCount int
+	ExplodIDs                                                                                                                                                         []int
+	ExplodOwnPal                                                                                                                                                      []bool
+	ExplodSteps                                                                                                                                                       []ExplodStep
+	ExtraVars                                                                                                                                                         map[extraVarKey]float64
+	GameMode, Trans                                                                                                                                                   string
+	Maps                                                                                                                                                              map[string]Value
+	ModifiedExplods                                                                                                                                                   []ExplodModification
+	NewExplods                                                                                                                                                        []ExplodSpawn
+	PalRemapOps                                                                                                                                                       []PalRemapOp
+	Targets                                                                                                                                                           []TargetRef
+	TargetedBy                                                                                                                                                        []TargetedBy
+	ProjContact                                                                                                                                                       ProjContact
+	RemovedExplods                                                                                                                                                    []ExplodRemoval
+	Reversal                                                                                                                                                          map[string]string
+	RoundEnd                                                                                                                                                          RoundEnd
+	SysFVars                                                                                                                                                          [maxSysFVars]float32
+	TransAlpha                                                                                                                                                        [2]int
 }
 
 // fillContext sets in c every field context carries; the others are left as
@@ -131,22 +160,25 @@ func (o *Opponent) fillContext(c *Context) {
 	c.WidthEdge = o.WidthEdge
 	c.WidthPlayer = o.WidthPlayer
 	c.IkemenChar = o.IkemenChar
+	c.MugenVersion = o.MugenVersion
 	c.NumProjectiles = o.NumProjectiles
 	c.ProjectileIDs = o.ProjectileIDs
 	c.ProjectileTotal = o.ProjectileTotal
 	c.Name = o.Name
 	c.AuthorName = o.AuthorName
 	c.IsHelper = o.IsHelper
-	c.HelperID = o.HelperID
+	c.HelperID, c.HelperSerial = o.HelperID, o.HelperSerial
 	c.Helpers = o.Helpers
 	// A scratch Context is refilled: what an earlier redirection left stays no longer.
 	if o.ParentSnap != nil {
 		c.Parent = *o.ParentSnap
+		c.Parent.Helpers = o.Helpers
 	} else if c.Parent.Valid {
 		c.Parent = Opponent{}
 	}
 	if o.RootSnap != nil {
 		c.Root = *o.RootSnap
+		c.Root.Helpers = o.Helpers
 	} else if c.Root.Valid {
 		c.Root = Opponent{}
 	}
@@ -162,6 +194,49 @@ func (o *Opponent) fillContext(c *Context) {
 	c.SysVars = o.SysVars
 	c.Team = o.Team
 	c.LifeMax = o.LifeMax
+	c.AILevel = o.AILevel
+	c.Asserted = o.Asserted
+	c.ClsnConsts = o.ClsnConsts
+	c.ClsnOfMaker = o.ClsnOfMaker
+	c.ComboCount = o.ComboCount
+	c.ContactGuarded = o.ContactGuarded
+	c.CounterHit = o.CounterHit
+	c.CustomDefence = o.CustomDefence
+	c.DefenceMulOnHit = o.DefenceMulOnHit
+	c.ExplodIDs = o.ExplodIDs
+	c.ExplodOwnPal = o.ExplodOwnPal
+	c.ExplodSteps = o.ExplodSteps
+	c.ExtraVars = o.ExtraVars
+	c.FallDefenceMul = o.FallDefenceMul
+	c.FirstAttack = o.FirstAttack
+	c.GameMode = o.GameMode
+	c.GuardCount = o.GuardCount
+	c.HitCount = o.HitCount
+	c.HitOverridden = o.HitOverridden
+	c.HomeSide = o.HomeSide
+	c.Maps = o.Maps
+	c.ModifiedExplods = o.ModifiedExplods
+	c.MoveReversedTime = o.MoveReversedTime
+	c.NewExplods = o.NewExplods
+	c.NoRedLife = o.NoRedLife
+	c.PalRemapOps = o.PalRemapOps
+	c.PauseTime = o.PauseTime
+	c.SuperTime = o.SuperTime
+	c.PauseTrigger = o.PauseTrigger
+	c.ProjContact = o.ProjContact
+	c.ReceivedDamage = o.ReceivedDamage
+	c.ReceivedHits = o.ReceivedHits
+	c.RedLife = o.RedLife
+	c.RemovedExplods = o.RemovedExplods
+	c.Reversal = o.Reversal
+	c.RoundEnd = o.RoundEnd
+	c.StateOwner = o.StateOwner
+	c.SuperDefenceMul = o.SuperDefenceMul
+	c.SysFVars = o.SysFVars
+	c.Trans = o.Trans
+	c.TransAlpha = o.TransAlpha
+	c.UniqHitCount = o.UniqHitCount
+	c.Targets, c.TargetedBy = o.Targets, o.TargetedBy
 }
 
 // redirectKinds are the redirection keywords the parser knows, true for those
@@ -306,7 +381,7 @@ func enterRedirect(target *Opponent, ctx *Context, sameP2 bool) *Context {
 	target.fillContext(redirected)
 	redirected.Round, redirected.GameTime, redirected.Players = ctx.Round, ctx.GameTime, ctx.Players
 	redirected.RoundState, redirected.RoundTimer, redirected.RoundTimerMax = ctx.RoundState, ctx.RoundTimer, ctx.RoundTimerMax
-	redirected.ReaderScl = ctx.readerScl()
+	redirected.ReaderScl, redirected.ReaderHitID = ctx.readerScl(), ctx.playerHitID()
 	if sameP2 {
 		redirected.P2 = ctx.P2
 		level.hasP2 = true
@@ -315,6 +390,14 @@ func enterRedirect(target *Opponent, ctx *Context, sameP2 bool) *Context {
 		level.hasP2 = false
 	}
 	return redirected
+}
+
+// playerHitID is the id of the hit the fighter, or a helper's player, last took.
+func (c *Context) playerHitID() int {
+	if c.IsHelper {
+		return c.Root.GetHit.HitID
+	}
+	return c.GetHit.HitID
 }
 
 // redirectContext is the Context the redirections of one nesting level read
@@ -417,54 +500,39 @@ func playerRedirectTarget(kind string, value int, ctx *Context) (target *Opponen
 	return target, self
 }
 
-// target is the fighter's target when it has hit it and the enemy is still in
-// a hit state, the only way Ikemen GO keeps a target (char.go:10387-10404);
-// and, when id is not negative, when its last hit carried that HitDef id
-// (char.go:6211-6224). In a one-on-one match the target is the opponent.
-// It is nil when there is none, and else only valid until the next call.
+// target is the fighter's first target whose last hit carried HitDef id, any when id is
+// negative (targetTrigger, char.go:5359-5382), whatever it does in the tick: the engine
+// drops those that left their hit states (char.go:10386-10438). It is nil when there is none.
 func (c *Context) target(id int) *Opponent {
-	if !c.HasTarget {
-		return nil
+	for _, ref := range c.Targets {
+		target := c.charOf(ref)
+		if target != nil && (id < 0 || target.GetHit.HitID == id) {
+			return target
+		}
 	}
-	target := &c.P2
-	if len(c.Players) > 0 {
-		target = &c.Players[c.TargetSlot]
-	}
-	if !target.Valid || (target.MoveType != 'H' && !c.TargetHeld) {
-		return nil
-	}
-	if id >= 0 && target.GetHit.HitID != id {
-		return nil
-	}
-	if c.TargetState.Set {
-		notedTarget = *target
-		target = &notedTarget
-		target.PrevStateNo, target.StateNo, target.Time = c.TargetState.Prev, c.TargetState.No, 0
-	}
-	return target
+	return nil
 }
 
-// notedTarget is the target as a TargetState of the tick left it, for the
-// redirection that reads it.
-var notedTarget Opponent
-
-// NoteTargetState is the fighter's target entering state no at the moment a
-// TargetState controller runs (stateChange1, char.go:6811-6815): its state
-// number, previous state and time are what the controllers after it read this
-// tick. The engine enters the state itself when the fighter's turn ends. In a
-// team match the note stays on the context, the match's Players being shared
-// with the fighters that act after (refreshSnapshot): target() applies it, and
-// P2 takes it when the target is the enemy P2 reads.
-func (c *Context) NoteTargetState(no int) {
-	target := c.target(-1)
-	if target == nil {
-		return
+// charOf is the char a TargetRef names as the fighter reads it, nil for none. In a
+// one-on-one match the other player is its P2.
+func (c *Context) charOf(ref TargetRef) *Opponent {
+	player, helpers := &c.P2, c.P2.Helpers
+	switch {
+	case len(c.Players) > 0:
+		player, helpers = &c.Players[ref.Slot], c.Players[ref.Slot].Helpers
+	case ref.Slot == int(c.Side):
+		player, helpers = &c.Root, c.Helpers
 	}
-	current := target.StateNo
-	c.TargetState = TargetStateNote{Set: true, No: no, Prev: current}
-	if len(c.Players) == 0 || c.TargetSlot == c.P2Slot {
-		c.P2.PrevStateNo, c.P2.StateNo, c.P2.Time = current, no, 0
+	if ref.Serial == 0 {
+		return ifValid(player)
 	}
+	for i := range helpers {
+		h := &helpers[i]
+		if h.HelperSerial == ref.Serial && !h.Destroyed {
+			return h
+		}
+	}
+	return nil
 }
 
 // facingSign is the multiplier of a facing-relative X: 1 facing right, -1 left.
@@ -575,13 +643,13 @@ func compileP2Distance(n componentNode) code {
 		return failing(fmt.Errorf("evaluator: %s Z is not supported: fighters have no depth", n.name))
 	}
 	distance := func(ctx *Context) float64 {
-		return legacyWholeDistance(ctx, facingSign(ctx.Facing)*distX(ctx))
+		return legacyWholeDistance(ctx, ctx.toReader(facingSign(ctx.Facing)*distX(ctx)))
 	}
 	switch {
 	case n.axis == 'y':
-		distance = func(ctx *Context) float64 { return legacyWholeDistance(ctx, distY(ctx)) }
+		distance = func(ctx *Context) float64 { return legacyWholeDistance(ctx, ctx.toReader(distY(ctx))) }
 	case n.name == "p2bodydist":
-		distance = func(ctx *Context) float64 { return cutBeforeMugen1(ctx, bodyDistX(ctx)) }
+		distance = func(ctx *Context) float64 { return cutBeforeMugen1(ctx, ctx.toReader(bodyDistX(ctx))) }
 	}
 	return reading(func(ctx *Context) Value {
 		if !ctx.P2.Valid {
@@ -647,7 +715,7 @@ func (c *Context) helperWithLiveParent(h *Opponent) *Opponent {
 // stays from one evaluation to the next, points to it and would keep c.
 func (c *Context) ownerOfHelpers() *Opponent {
 	if !c.IsHelper {
-		liveOwner = c.liveOpponent()
+		liveOwner = c.Snapshot()
 		return &liveOwner
 	}
 	if !c.Root.Valid {
@@ -661,20 +729,30 @@ func (c *Context) ownerOfHelpers() *Opponent {
 // it is, when they are not read where they stand.
 var readHelper, liveOwner Opponent
 
-// liveOpponent is the fighter as another reads it through a redirection: every field
+// Snapshot is the fighter as another reads it through a redirection: every field
 // fillContext carries, as it stands now (the reverse of fillContext).
-func (c *Context) liveOpponent() Opponent {
+func (c *Context) Snapshot() Opponent {
 	return Opponent{
 		Valid: true, FighterState: c.FighterState, Time: c.Time, Anim: c.Anim, PrevStateNo: c.PrevStateNo,
 		Ctrl: c.Ctrl, Standby: c.Standby, Destroyed: c.Destroyed, StateType: c.StateType, MoveType: c.MoveType,
 		GetHit: c.GetHit, MoveContactTime: c.MoveContactTime, HitDefAttr: c.HitDefAttr,
-		ScreenLeft: c.ScreenLeft, ScreenRight: c.ScreenRight, WidthEdge: c.WidthEdge, IkemenChar: c.IkemenChar,
+		ScreenLeft: c.ScreenLeft, ScreenRight: c.ScreenRight, WidthEdge: c.WidthEdge, IkemenChar: c.IkemenChar, MugenVersion: c.MugenVersion,
 		WidthPlayer: c.WidthPlayer, Camera: c.Camera, NumProjectiles: c.NumProjectiles,
 		ProjectileIDs: c.ProjectileIDs, ProjectileTotal: c.ProjectileTotal, Name: c.Name, AuthorName: c.AuthorName,
 		HitPauseTime: c.HitPauseTime, AnimElapsed: c.AnimElapsed, PalNo: c.PalNo, Anims: c.Anims, OpponentAnims: c.OpponentAnims,
 		AnimFromOpponent: c.AnimFromOpponent, Helpers: c.Helpers, ActiveCommands: c.ActiveCommands,
-		IsHelper: c.IsHelper, HelperID: c.HelperID, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
+		IsHelper: c.IsHelper, HelperID: c.HelperID, HelperSerial: c.HelperSerial, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
 		InGuardDist: c.InGuardDist, ReversalAttr: c.ReversalAttr, Vars: c.Vars, FVars: c.FVars, SysVars: c.SysVars,
 		Consts: c.Consts, Team: c.Team, LifeMax: c.LifeMax,
+		AILevel: c.AILevel, Asserted: c.Asserted, ClsnConsts: c.ClsnConsts, ClsnOfMaker: c.ClsnOfMaker, ComboCount: c.ComboCount,
+		ContactGuarded: c.ContactGuarded, CounterHit: c.CounterHit, CustomDefence: c.CustomDefence, DefenceMulOnHit: c.DefenceMulOnHit,
+		ExplodIDs: c.ExplodIDs, ExplodOwnPal: c.ExplodOwnPal, ExplodSteps: c.ExplodSteps, ExtraVars: c.ExtraVars, FallDefenceMul: c.FallDefenceMul,
+		FirstAttack: c.FirstAttack, GameMode: c.GameMode, GuardCount: c.GuardCount, HitCount: c.HitCount, HitOverridden: c.HitOverridden,
+		HomeSide: c.HomeSide, Maps: c.Maps, ModifiedExplods: c.ModifiedExplods, MoveReversedTime: c.MoveReversedTime,
+		NewExplods: c.NewExplods, NoRedLife: c.NoRedLife, PalRemapOps: c.PalRemapOps, PauseTime: c.PauseTime, SuperTime: c.SuperTime,
+		PauseTrigger: c.PauseTrigger, ProjContact: c.ProjContact, ReceivedDamage: c.ReceivedDamage, ReceivedHits: c.ReceivedHits,
+		RedLife: c.RedLife, RemovedExplods: c.RemovedExplods, Reversal: c.Reversal, RoundEnd: c.RoundEnd, StateOwner: c.StateOwner,
+		SuperDefenceMul: c.SuperDefenceMul, SysFVars: c.SysFVars, Trans: c.Trans, TransAlpha: c.TransAlpha, UniqHitCount: c.UniqHitCount,
+		Targets: c.Targets, TargetedBy: c.TargetedBy,
 	}
 }

@@ -479,10 +479,7 @@ func applyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(in
 // shortcut: the opponent's noturntarget and the stage's autoturn switch are not
 // read, as in the engine's own autoTurn.
 func TurnOnChange(ctx *evaluator.Context) {
-	ikemenStates := ctx.IkemenChar
-	if ctx.InOpponentStates {
-		ikemenStates = ctx.P2.IkemenChar
-	}
+	ikemenStates := ctx.RunsIkemenStates()
 	grounded := ctx.StateType == 'S' || ctx.StateType == 'C'
 	if ikemenStates || ctx.IsHelper || !ctx.Ctrl || !grounded || ctx.RoundState > 2 || !ctx.P2.Valid {
 		return
@@ -579,9 +576,7 @@ func applyChangeState(c *ResolvedController, ctx *evaluator.Context, exists func
 	ctx.StateNo = target
 	ctx.Time = 0
 	ctx.StateChanged = true
-	// Ikemen GO zeroes the persistent(N) counters on every state entry
-	// (char.go:6896-6903).
-	ctx.Persistent = [evaluator.MaxPersistent]int32{}
+	ctx.ChangeCounters()
 	return nil
 }
 

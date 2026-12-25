@@ -4,6 +4,7 @@ import (
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/match"
+	"math"
 	"strings"
 )
 
@@ -151,10 +152,10 @@ type Context struct {
 	// each guarded hit (13129-13130). Both start over with HitCount.
 	UniqHitCount, GuardCount int
 	// ProjectileIDs are the ids of the player's live projectiles (NumProjID);
-	// ProjContacts are its projectiles' last hit and guard, by id, for
-	// ProjHitTime, ProjGuardedTime and ProjContactTime.
+	// ProjContact is the last contact of its projectiles, for ProjHitTime, ProjGuardedTime,
+	// ProjCancelTime and ProjContactTime.
 	ProjectileIDs []int
-	ProjContacts  []ProjContact
+	ProjContact   ProjContact
 	// Name and AuthorName are the character's .def [Info] name and author,
 	// for the Name, P1Name and AuthorName triggers.
 	Name, AuthorName string
@@ -168,11 +169,7 @@ type Context struct {
 	// another one yes (hitonce is 0). The attr stays (reversal_attr is not cleared,
 	// char.go:14290-14310), so the fighter keeps its target and its push priority until its
 	// next ReversalDef, HitDef or state change without hitdefpersist (DisarmReversal).
-	ReversedSlots uint8
-	// TargetHeld is the fighter's target kept out of a hit state because a ReversalDef
-	// stood as its turn began (dropTargets keeps the list while reversal_attr is set): it
-	// stays the target through the tick, a state change that ends the ReversalDef included.
-	TargetHeld       bool
+	ReversedSlots    uint8
 	MoveReversedTime int
 	// Pause is the Pause or SuperPause controller that ran this tick, for the
 	// engine to start.
@@ -196,9 +193,9 @@ type Context struct {
 	// whose expression it is (bytecode.go's oc): the constants it reads are
 	// converted to that space. 0 outside a redirection.
 	ReaderScl float64
-	// TargetOps are the Target* controllers that ran this tick, which the
-	// engine applies to the fighter's target.
-	TargetOps []TargetOp
+	// ReaderHitID is, in such a Context, the id of the hit the reader's player last took,
+	// for the NumTarget(id) of its enemy.
+	ReaderHitID int
 	// TagOps are the TagIn and TagOut controllers that ran this tick, whose
 	// effects on the match the engine applies after the fighter's turn.
 	TagOps []TagOp
@@ -210,6 +207,9 @@ type Context struct {
 	// IsHelper is set on a helper, HelperID its helper id.
 	IsHelper bool
 	HelperID int
+	// HelperSerial tells a helper from the others of its player for life, whatever its
+	// id: the Serial of a TargetRef. 0 for a player.
+	HelperSerial int
 	// KeyCtrl is a helper's keyctrl (see HelperSpawn).
 	KeyCtrl [3]bool
 	// ClsnOfMaker is set on a helper whose Clsn boxes are scaled by the
@@ -241,9 +241,14 @@ type Context struct {
 	// the controllers that follow. Without it the controller only notes the spawn
 	// in NewHelpers.
 	SpawnHelper func(spawner *Context, s HelperSpawn)
-	// HelperMaker is what SpawnHelper needs to make it, the engine's.
-	HelperMaker any
-	Destroyed   bool
+	// ActOnTarget, when the engine sets it for a fighter's turn, does a Target*
+	// controller on the fighter's target at once, as Ikemen GO's do (bytecode.go:
+	// 10399-10775): the controllers that follow read what it did. Without it the
+	// controller does nothing, as with no target.
+	ActOnTarget func(attacker *Context, op TargetOp)
+	// Hooks is what SpawnHelper and ActOnTarget need, the engine's.
+	Hooks     any
+	Destroyed bool
 	// NewExplods, RemovedExplods and ModifiedExplods are the Explod,
 	// RemoveExplod and ModifyExplod controllers that ran this tick, and
 	// ExplodSteps the order they ran in; ExplodIDs are the ids of the
@@ -577,26 +582,39 @@ type Context struct {
 	// of the next tick (char.go:6943-6944, applied at 12529 before the current
 	// state runs).
 	StateEntryPending bool
-	// HasTarget reports that the fighter hit an enemy and that enemy has not
-	// left its hit states since: the fighter's target (NumTarget, "target,"),
-	// the opponent in a one-on-one match, in a team match the enemy of slot
-	// TargetSlot, set by the engine each tick.
-	HasTarget  bool
-	TargetSlot int
+	// Targets are the chars the fighter has hit that have not left their hit states since
+	// (NumTarget, "target,", the Target* controllers), in Ikemen GO's order; the engine
+	// drops them before anyone acts or once everyone has. TargetedBy are the chars whose
+	// target it is, the last to hit it last, with the juggle points each has left on it
+	// (ghv.targetedBy, char.go:1119, 1300-1322). Both lists are replaced, never written to.
+	Targets    []TargetRef
+	TargetedBy []TargetedBy
+	// Juggle is the juggle points the fighter's attack costs, from its StateDef's juggle: a
+	// target it no longer has as many left on cannot be hit again (char.go:11179-11190).
+	Juggle int
+	// UnhittableTime is the ticks no attack can hit the fighter, given by a throw's contact
+	// or a SuperPause and counted down before every action, a pause's included
+	// (char.go:11038-11041, 12487-12489).
+	UnhittableTime int
 	// P2Slot is the slot of the enemy P2 reads, set by the engine each tick.
 	P2Slot int
-	// TargetState is the state a TargetState controller of this tick put the
-	// target in, which the controllers after it read (NoteTargetState); the
-	// engine clears it when the fighter's next tick begins.
-	TargetState TargetStateNote
 	// Locals is the frame of local variables ($name) the expression runs
 	// in; see LocalFrame. The zero value has none.
 	Locals LocalFrame
-	// Persistent holds the counters of the current state's .zss
-	// persistent(N) blocks, one per block in source order, the way Ikemen GO
-	// keeps them in c.ss.ps (char.go:6891-6903). zssexec runs them and
-	// zeroes them on a state change; see .vibe/decisions/022.
-	Persistent [MaxPersistent]int32
+	// Persistent holds the counts of the persistent of 2 or more that have run in the
+	// current state, PersistentPlaces the place of each from 1, 0 for a free one: the place
+	// of its controller in the state, or of its persistent(N) block among those of a .zss one,
+	// as Ikemen GO keeps them in c.ss.ps (char.go:6891-6903). See CountDown.
+	Persistent       [MaxPersistent]int32
+	PersistentPlaces [MaxPersistent]uint16
+	// Spent holds, one bit each by its place in the state, the controllers persistent = 0 stops
+	// until the state is entered again. They are kept by place as Ikemen GO keeps its counters:
+	// after a change of state in a hit pause (ChangeCounters), they stop the controllers of the
+	// new state at the same places.
+	Spent [4]uint64
+	// HitStateChange is the place, from 1, of the controller that changed the state of a MUGEN
+	// character in the hit pause it is in, 0 for none (hitStateChangeIdx, char.go:6904-6908).
+	HitStateChange int
 	// ZSS reports that the expressions being evaluated come from a .zss
 	// script: EvaluateMut then short-circuits && and || as Ikemen GO's .zss
 	// compiler does (compiler.go:8410, 6042-6072), where a .cns controller
@@ -673,14 +691,23 @@ type GetHit struct {
 	// can shorten its lie-down by pressing a key (Ikemen GO ghv.down_recover).
 	DownRecover bool
 	FallTime    int
+	// XOff and YOff move the fighter once, at the end of its next action in the hit, to where
+	// the HitDef's mindist, maxdist or snap wants it (ghv.xoff, char.go:11896-11905,
+	// 12902-12912): x in world space, y down.
+	XOff, YOff float64
 	// FallCount is the times the fighter hit the ground in this combo.
 	FallCount int
 	// HitCount is the hits taken in this combo, Damage the last one's.
 	HitCount, Damage int
-	// BindTime is the ticks the fighter stays bound to its opponent
-	// (TargetBind), for GetHitVar(isbound).
-	BindTime int
-	HitID    int
+	// Bind is the TargetBind or BindToTarget holding the fighter.
+	Bind TargetBind
+	// HitID is the id of the HitDef that hit last (Ikemen GO ghv.hitid), -1 for a
+	// fighter never hit, 0 again (or still -1) out of its hit states: what a target's id
+	// is compared with. GetHitVar(chainid) reads 0 for either.
+	HitID int
+	// Type is the hit's type for the stance it met, GroundType or AirType as the HitDef
+	// wrote it (ghv._type, char.go:11630-11636, 11705-11709).
+	Type int
 	// StrikerSlot and StrikerSerial name the char that landed the hit, the
 	// player of that slot (StrikerSerial 0) or the helper of that serial, and
 	// ByProjectile that a projectile did (ghv.playerid and ghv.projid): only a
@@ -692,6 +719,37 @@ type GetHit struct {
 	// zero value reads ghv's default of -2: GetHitVar(teamside) reads it less 1
 	// (bytecode.go:3652-3653, char.go:1224).
 	TeamSide int
+}
+
+// TargetBind is a TargetBind or BindToTarget holding a fighter (Ikemen GO's
+// bindToId, bindTime and bindPos, char.go:8604-8656, 10192-10224).
+type TargetBind struct {
+	// Held is set by the bind and outlives Time until the binder has acted once
+	// more (updateBinding, char.go:10226-10237): GetHitVar(isbound).
+	Held bool
+	// Slot and Serial name the binder, the player of that slot (Serial 0) or
+	// its helper of that serial.
+	Slot, Serial int
+	// Time is the ticks left, negative for ever.
+	Time int
+	// X and Y are the place from the binder in the common space, X toward its
+	// facing, Y up.
+	X, Y float64
+}
+
+// IsBy reports a bind held by the player of slot (serial 0) or its helper of serial.
+func (b TargetBind) IsBy(slot, serial int) bool {
+	return b.Held && b.Slot == slot && b.Serial == serial
+}
+
+// TargetRef names a char that is a target: the player of Slot (Serial 0) or its helper
+// of Serial.
+type TargetRef struct{ Slot, Serial int }
+
+// TargetedBy is a char whose target the fighter is, with the juggle points it has left.
+type TargetedBy struct {
+	TargetRef
+	Juggle int
 }
 
 // SoundEvent is one PlaySnd controller execution recorded onto a fighter's
@@ -807,13 +865,6 @@ type VarOp struct {
 	Index  int
 	Value  Value
 	Add    bool
-}
-
-// TargetStateNote is a state number, the one before and time 0, given to the
-// fighter's target by a TargetState of the tick.
-type TargetStateNote struct {
-	Set      bool
-	No, Prev int
 }
 
 // PauseRequest is a Pause or SuperPause that ran (bytecode.go pause.Run,
@@ -951,3 +1002,66 @@ func (c Camera) Left() float64 { return c.Pos[0] - ScreenWidth/2/c.Zoom }
 
 // GameWidth is the width the camera shows: the screen's over the scale.
 func (c Camera) GameWidth() float64 { return ScreenWidth / c.Zoom }
+
+// CountDown takes one off the counter of the controller at place i of the state, before its
+// triggers are read, and reports whether it stops it: a persistent of N while its count lasts,
+// one of 0 that has run for good (StateBlock.Run, bytecode.go:5136-5143).
+func (c *Context) CountDown(i int) (stopped bool) {
+	if i < 64*len(c.Spent) && c.Spent[i/64]&(1<<(i%64)) != 0 {
+		return true
+	}
+	for n, place := range c.PersistentPlaces {
+		if place == 0 {
+			return false
+		}
+		if int(place) == i+1 {
+			c.Persistent[n]--
+			return c.Persistent[n] > 0
+		}
+	}
+	return false
+}
+
+// SetCounter starts the count of the controller at place i, of a persistent of n, which has just
+// run: math.MaxInt32 is a persistent of 0.
+// shortcut: past MaxPersistent counts in one state, or 256 places, the controller counts none.
+func (c *Context) SetCounter(i int, n int32) {
+	if n == math.MaxInt32 {
+		if i < 64*len(c.Spent) {
+			c.Spent[i/64] |= 1 << (i % 64)
+		}
+		return
+	}
+	for slot, place := range c.PersistentPlaces {
+		if place == 0 && n == 1 {
+			return
+		}
+		if place == 0 || int(place) == i+1 {
+			c.PersistentPlaces[slot], c.Persistent[slot] = uint16(i+1), n
+			return
+		}
+	}
+}
+
+// RunsIkemenStates reports that the states the fighter runs are of an Ikemen GO character
+// (stWgi).
+func (c *Context) RunsIkemenStates() bool {
+	if c.InOpponentStates {
+		return c.customStateOwner().IkemenChar
+	}
+	return c.IkemenChar
+}
+
+// ResetCounters zeroes the persistent counters, as entering a state does (char.go:6893-6905).
+func (c *Context) ResetCounters() {
+	c.Persistent, c.PersistentPlaces = [MaxPersistent]int32{}, [MaxPersistent]uint16{}
+	c.Spent, c.HitStateChange = [4]uint64{}, 0
+}
+
+// ChangeCounters is what a change of state does to the persistent counters: it zeroes them, but
+// in a hit pause when the states are a MUGEN character's, where they stay (char.go:6893-6908).
+func (c *Context) ChangeCounters() {
+	if c.HitPauseTime <= 0 || c.RunsIkemenStates() {
+		c.ResetCounters()
+	}
+}

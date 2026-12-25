@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
@@ -210,6 +211,74 @@ func TestTick_ABoundHelperFollowsItsParent(t *testing.T) {
 	}
 	if h.Facing == p.Facing {
 		t.Errorf("helper facing %v, want away from the player's %v (facing -1)", h.Facing, p.Facing)
+	}
+}
+
+// A helper's bind is applied once everyone has acted (Char.update, char.go:12892-12894): an attacking helper,
+// which acts before its idle player, stands where the player has walked to.
+func TestTick_ABoundHelperThatActsFirstFollowsItsPlayersMoveOfTheTick(t *testing.T) {
+	prog := spawnerProgram(nil, ctrlWith("VelSet", "1", map[string]string{"x": "3"}))
+	st := prog.States[1000]
+	st.MoveType = cns.MoveTypeAttack
+	st.Controllers = []cns.Controller{ctrlWith("BindToRoot", "1", map[string]string{"pos": "10, 0", "time": "1"})}
+	prog.States[1000] = st
+	state, progs, rts := projMatch(t, prog, 900)
+	res, _ := runProj(t, state, progs, rts, 3)
+	p, h := res.Fighters[match.SideP1].Context, res.Helpers[match.SideP1][0].Context
+	if p.Position.X != 9 || h.Position.X != 19 {
+		t.Errorf("player at %v, helper at %v, want 9 and 19", p.Position.X, h.Position.X)
+	}
+}
+
+// A helper bound to a player pushed in the tick is put back at its place before the hit detection
+// (rebindIfPushed walks every char, char.go:14905-14918).
+func TestTick_ABoundHelperFollowsItsPushedPlayerInTheSameTick(t *testing.T) {
+	prog := spawnerProgram(nil)
+	st := prog.States[1000]
+	st.Controllers = []cns.Controller{ctrlWith("BindToRoot", "1", map[string]string{"pos": "10, 0", "time": "-1"})}
+	prog.States[1000] = st
+	for i := range prog.Animations {
+		prog.Animations[i].Frames[0].Clsn2 = []air.ClsnBox{{Left: -10, Top: -50, Right: 10, Bottom: 0}}
+	}
+	state, progs, rts := projMatch(t, prog, 10)
+	res, _ := runProj(t, state, progs, rts, 1)
+	p, h := res.Fighters[match.SideP1].Context, res.Helpers[match.SideP1][0].Context
+	if p.Position.X >= 0 {
+		t.Fatalf("player at %v, want it pushed left of 0", p.Position.X)
+	}
+	if h.Position.X != p.Position.X+10 {
+		t.Errorf("helper at %v with its player at %v, want 10 before it", h.Position.X, p.Position.X)
+	}
+}
+
+// A helper has no command list in the tick it is made: it reads every command as false and its keys count from
+// the next tick, whatever its player held (Char.tick makes c.cmd, char.go:13097-13109; command, 5672): Lei-Lei's
+// helper took its player for a computer by a key it read alone. One without keyctrl never reads any.
+func TestTick_AHelperReadsNoCommandInTheTickItIsMade(t *testing.T) {
+	for _, c := range []struct {
+		keyctrl string
+		want    [3]int
+	}{{"1", [3]int{0, 1, 1}}, {"0", [3]int{}}} {
+		prog := spawnerProgram(map[string]string{"keyctrl": c.keyctrl})
+		st := prog.States[1000]
+		st.Controllers = []cns.Controller{ctrlWith("VarSet", "1", map[string]string{"var(1)": `command = "hold_a"`})}
+		prog.States[1000] = st
+		prog.Commands = cmd.CommandFile{Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1}, Commands: []cmd.Command{{Name: "hold_a", Input: "/a"}}}
+		state, progs, rts := projMatch(t, prog, 900)
+		s := *state
+		var got [3]int
+		for i := range got {
+			hold := [2]input.TickInput{{Buttons: map[string]bool{"a": true}}}
+			res, err := Tick(s, progs, rts, hold, TickConfig{Bounds: testBounds(), Tick: i + 1, ComboWindow: 60})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, rts = res.State, res.Fighters
+			got[i] = res.Helpers[match.SideP1][0].Context.Vars[1]
+		}
+		if got != c.want {
+			t.Errorf("keyctrl %s: the held key reads %v in the first ticks, want %v", c.keyctrl, got, c.want)
+		}
 	}
 }
 
@@ -464,7 +533,9 @@ func TestTick_AHelpersTargetStateLeavesTheTargetsNewAnimationAtItsStart(t *testi
 }
 
 // A HitOverride's stateno is queued as a TargetState's is (char.go:13205-13212):
-// the animation of the state entered starts at its time 0 when the fighter acts.
+// the animation the fighter shows steps with the tick's as any does (Char.tick, char.go:13049-13062),
+// and that of the state entered starts when the fighter acts. Mr X goes on to the next element of its
+// walk in the tick its armor catches a hit.
 func TestTick_AHitOverridesStateLeavesTheFightersNewAnimationAtItsStart(t *testing.T) {
 	state, progs, rts := projMatch(t, helperHitter(nil), 40)
 	defender := hurtProgram(ctrlWith("HitOverride", "1", map[string]string{"attr": "SCA, SA", "stateno": "851", "time": "10"}))
@@ -477,14 +548,18 @@ func TestTick_AHitOverridesStateLeavesTheFightersNewAnimationAtItsStart(t *testi
 	}
 	rts[1] = rt
 	_, all := runProj(t, state, progs, rts, 6)
-	for i, res := range all {
-		c := res.Fighters[match.SideP2].Context
-		if c.StateNo == 851 {
-			if c.Time == 0 && c.AnimElapsed != 0 {
-				t.Errorf("tick %d: fighter entered 851 with animation time %d, want 0", i+1, c.AnimElapsed)
-			}
-			return
+	for i, res := range all[:len(all)-1] {
+		c, next := res.Fighters[match.SideP2].Context, all[i+1].Fighters[match.SideP2].Context
+		if c.StateNo != 851 {
+			continue
 		}
+		if c.Anim != 0 || c.AnimElapsed != i+1 {
+			t.Errorf("tick %d: animation %d at time %d as the hit is caught, want 0 at %d", i+1, c.Anim, c.AnimElapsed, i+1)
+		}
+		if next.Anim != 100 || next.AnimElapsed != 1 {
+			t.Errorf("tick %d: animation %d at time %d, want 100 at 1", i+2, next.Anim, next.AnimElapsed)
+		}
+		return
 	}
 	t.Fatal("the fighter never entered 851")
 }
@@ -1112,6 +1187,60 @@ func TestTick_AHitDefThenAChangeStateIntoAHitDefPersistStateIsKept(t *testing.T)
 		rt := all[0].Fighters[match.SideP1]
 		if got := rt.HitDef.Type == "HitDef" && rt.Context.HitDefAttr != 0; got != persist {
 			t.Errorf("hitdefpersist %v: HitDef kept %v, want %v", persist, got, persist)
+		}
+	}
+}
+
+// listsHeldBy counts the helper lists o leads to, through its helpers, its parent and its root.
+func listsHeldBy(o *evaluator.Opponent, seen map[*evaluator.Opponent]bool) {
+	if len(o.Helpers) > 0 && !seen[&o.Helpers[0]] {
+		seen[&o.Helpers[0]] = true
+		for i := range o.Helpers {
+			listsHeldBy(&o.Helpers[i], seen)
+		}
+	}
+	for _, kin := range []*evaluator.Opponent{o.ParentSnap, o.RootSnap} {
+		if kin != nil {
+			listsHeldBy(kin, seen)
+		}
+	}
+}
+
+// What a fighter holds of its helpers is of the tick, not a chain back to the start of the match: a helper that acts
+// before its parent kept the parent's list of the tick before, that the one before, and a match grew without end.
+func TestTick_TheHelpersOfPastTicksAreLetGo(t *testing.T) {
+	prog := FighterProgram{States: map[int]cns.StateDef{
+		0: standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "50"}),
+			// One made in the middle of each tick, with helpers to act after it.
+			ctrlWith("Helper", "Time > 1", map[string]string{"id": "7", "stateno": "70"})),
+		50: standing(50, ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "60"})),
+		60: {Number: 60, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack},
+		70: standing(70, ctrlWith("DestroySelf", "Time = 1", nil)),
+	}, Animations: []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}}}
+	state, progs, rts := projMatch(t, prog, 300)
+	_, all := runProj(t, state, progs, rts, 40)
+	held := func(tick int) int {
+		seen := map[*evaluator.Opponent]bool{}
+		ctx := all[tick-1].Fighters[0].Context
+		snap := ctx.Snapshot()
+		listsHeldBy(&snap, seen)
+		return len(seen)
+	}
+	if early, late := held(10), held(40); late > early {
+		t.Errorf("%d lists of helpers held after 10 ticks, %d after 40", early, late)
+	}
+}
+
+// A tick leaves the helpers of the runtimes it is given as they were, so that a match saved can be played again.
+func TestTick_TheHelpersHandedInStayAsTheyWere(t *testing.T) {
+	state, progs, rts := projMatch(t, spawnerProgram(nil), 900)
+	res, _ := runProj(t, state, progs, rts, 1)
+	saved := res.Fighters
+	saved[0].Helpers[0].Context.UnhittableTime = 5
+	for range 2 {
+		again, _ := runProj(t, &res.State, progs, saved, 1)
+		if got := again.Helpers[0][0].Context.UnhittableTime; got != 4 || saved[0].Helpers[0].Context.UnhittableTime != 5 {
+			t.Fatalf("the helper's unhittable time is %d after the tick, %d in the runtime saved before it, want 4 and 5", got, saved[0].Helpers[0].Context.UnhittableTime)
 		}
 	}
 }

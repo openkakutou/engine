@@ -60,7 +60,7 @@ func checkTriggers(t *testing.T, ctx Context, want map[string]float64) {
 	}
 }
 
-// char.go:6179-6184 numPartner, 6002-6012 numEnemy, bytecode.go:2722-2736
+// char.go:6179-6184 NumPartner, 6002-6012 numEnemy, bytecode.go:2722-2736
 // teammode and teamside, char.go:6423-6443 teamLeader and teamSize,
 // bytecode.go:3883-3884 memberno, 3902-3903 playerno, char.go:6027-6040
 // numPlayer.
@@ -82,7 +82,7 @@ func TestEval_TeamTriggers_In2v2Simul_ReadTheTeam(t *testing.T) {
 }
 
 // bytecode.go:2722-2733 teammode on a Turns side, char.go:6423-6443: Turns
-// has no partner on the field (numPartner counts Simul and Tag only,
+// has no partner on the field (NumPartner counts Simul and Tag only,
 // char.go:6179-6184), TeamSize is the number of members, and the leader of a
 // Single or Turns side is the fighter itself.
 func TestEval_TeamTriggers_ByMode(t *testing.T) {
@@ -232,7 +232,7 @@ func TestEval_PartnerRedirection_In4v4_SkipsTheFighterItself(t *testing.T) {
 
 // A one-on-one fighter has no partner (partner(0) is slot 2, empty).
 func TestEval_PartnerRedirection_InOneOnOne_IsUndefined(t *testing.T) {
-	checkTriggers(t, onevone(match.SideP1), map[string]float64{"partner,life": 0, "partner,playerno": 0, `p3name = "x"`: 0, `p5name != "x"`: 0})
+	checkTriggers(t, onevone(match.SideP1), map[string]float64{"partner,life": 0, "partner,playerno": 0, `p3name = "x"`: 0, `p5name != "x"`: 1})
 }
 
 // char.go:5428-5449 enemy(n): the n-th enemy in player-number order, a
@@ -272,7 +272,7 @@ func TestEval_EnemyNearRedirection_TiesGoToTheLowerPlayerNumber(t *testing.T) {
 func TestEval_P4Name_IsTheSecondEnemyOfTheP2List(t *testing.T) {
 	// P1 at 0 facing right: P2 behind at -20 (50 with the penalty), P4 ahead at 40.
 	ctx := squad(0, [4]float64{0, -20, -50, 40})
-	checkTriggers(t, ctx, map[string]float64{`p4name = "N2"`: 1, `p4name = "N4"`: 0, `p6name = "N2"`: 0, `p8name != "N2"`: 0})
+	checkTriggers(t, ctx, map[string]float64{`p4name = "N2"`: 1, `p4name = "N4"`: 0, `p6name = "N2"`: 0, `p8name != "N2"`: 1})
 	// enemyNear without the penalty has P2 first: the two lists differ.
 	checkTriggers(t, ctx, map[string]float64{"enemynear(0),playerno": 2})
 	ctx.Players[3].StateNo = 5150
@@ -362,18 +362,18 @@ func TestEval_TeamTriggersAndRedirections_AllocateNothing(t *testing.T) {
 
 // char.go:6211-6224 numTarget and 10387-10404 getTarget: the targets are the
 // enemies the fighter hit, not the P2; the fighter's target here is the enemy
-// of its TargetSlot, which is not its P2 when it hit the farther one.
+// of its Targets, which is not its P2 when it hit the farther one.
 func TestEval_TargetTriggers_FollowTheTargetSlotNotTheP2(t *testing.T) {
 	ctx := squad(0, [4]float64{0, 100, -50, 300})
 	ctx.P2 = ctx.Players[1]
-	ctx.HasTarget, ctx.TargetSlot = true, 3
+	ctx.Targets = []TargetRef{{Slot: 3}}
 	ctx.Players[3].MoveType = 'H'
 	ctx.Players[3].GetHit = GetHit{Active: true, HitID: 4, HitTime: 6}
 	checkTriggers(t, ctx, map[string]float64{
 		"numtarget": 1, "numtarget(-1)": 1, "numtarget(4)": 1, "numtarget(5)": 0,
 		"target,playerno": 4, "target,getHitVar(hittime)": 6, "p2,playerno": 2,
 	})
-	ctx.Players[3].MoveType = 'I' // left its hit state: no longer a target
+	ctx.Targets = nil
 	checkTriggers(t, ctx, map[string]float64{"numtarget": 0, "target,playerno": 0})
 	ctx.Players[1].MoveType = 'H' // the P2 is hit, but it is not the target
 	checkTriggers(t, ctx, map[string]float64{"numtarget": 0})

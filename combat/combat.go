@@ -238,10 +238,11 @@ func advanceCombo(combo ComboState, tick, comboWindow int) ComboState {
 // ground.slidetime 0; air.hittime 20; animtype Light; ground.type High;
 // air.type = ground.type.
 const (
-	animTypeBack      = 3
-	animTypeUp        = 4
-	defaultAirHitTime = 20
-	defaultGroundType = 1
+	animTypeBack       = 3
+	animTypeUp         = 4
+	defaultAirHitTime  = 20
+	defaultDownHitTime = 20
+	defaultGroundType  = 1
 	// Ikemen GO's HitDef defaults (char.go:730-885, HitDef.reset): yaccel
 	// 0.35, fall.yvelocity -4.5, fall.recover on, fall.recovertime 4.
 	defaultYAccel          = 0.35
@@ -272,6 +273,12 @@ type HitDefParams struct {
 	// AirVelocityX their x, toward the attacker's front.
 	GroundVelocityY, AirVelocityY float64
 	GroundVelocityX, AirVelocityX float64
+	// DownVelocityX and DownVelocityY are down.velocity, air.velocity where it is not written
+	// (char.go:953-954), DownHitTime down.hittime and DownBounce down.bounce: what a hit gives a
+	// fighter lying on the ground.
+	DownVelocityX, DownVelocityY float64
+	DownHitTime                  int
+	DownBounce                   bool
 	// YAccel is the defender's gravity while it is knocked about (yaccel).
 	YAccel float64
 	// GroundFall and AirFall are fall and air.fall; air.fall follows fall when
@@ -347,6 +354,21 @@ type HitDefParams struct {
 	GuardKill bool
 	// HitID is the HitDef's id, the one NumTarget(id) filters on.
 	HitID int
+	// ChainID is chainid, the id the fighter's last hit must have, and NoChainID nochainid,
+	// the ids it must not have when this attacker gave it; -1 for none (char.go:826-828).
+	ChainID   int
+	NoChainID [8]int
+	// AirJuggle is air.juggle, the juggle points a projectile costs (char.go:1080-1086).
+	AirJuggle int
+	// UnhittableTime is unhittabletime, the ticks a hit makes the attacker and the defender
+	// unhittable, the tick of the hit counted; a value left out is Unwritten, for the engine,
+	// which reads the attr, to fill (char.go:1062-1078).
+	UnhittableTime [2]int
+	// MinDist and MaxDist are mindist and maxdist, how near and how far from the attacker the
+	// hit leaves the defender, x before it, y down, each with whether it is written; snap writes both
+	// (char.go:1046-1054).
+	MinDist, MaxDist       [2]float64
+	HasMinDist, HasMaxDist [2]bool
 	// P1StateNo and P2StateNo are the states the attacker and the defender
 	// enter on a hit, the defender in the attacker's states; -1 for none
 	// (char.go:809-810). P1Facing and P2Facing turn them: -1 turns the
@@ -493,6 +515,11 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	}
 	p.GroundVelocityX = velocityX(params["ground.velocity"])
 	p.AirVelocityX = velocityX(params["air.velocity"])
+	downX, downY, _ := strings.Cut(params["down.velocity"], ",")
+	p.DownVelocityX = parseFloatOr(downX, p.AirVelocityX)
+	p.DownVelocityY = parseFloatOr(downY, p.AirVelocityY)
+	p.DownHitTime = parseIntOr(params["down.hittime"], defaultDownHitTime)
+	p.DownBounce = parseIntOr(params["down.bounce"], 0) != 0
 	p.GroundFall = parseIntOr(params["fall"], 0) != 0
 	p.ForceStand = parseIntOr(params["forcestand"], boolInt(p.GroundVelocityY != 0)) != 0
 	p.ForceCrouch = parseIntOr(params["forcecrouch"], 0) != 0
@@ -525,6 +552,24 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.GetPower, p.HasGetPower = powerPair(params["getpower"])
 	p.GivePower, p.HasGivePower = powerPair(params["givepower"])
 	p.Kill = parseIntOr(params["kill"], 1) != 0
+	p.ChainID = parseIntOr(params["chainid"], -1)
+	raw := params["nochainid"]
+	for i := range p.NoChainID {
+		var part string
+		part, raw, _ = strings.Cut(raw, ",")
+		p.NoChainID[i] = parseIntOr(part, -1)
+	}
+	p.AirJuggle = parseIntOr(params["air.juggle"], 0)
+	p.MinDist, p.HasMinDist = distancePair(params["mindist"])
+	p.MaxDist, p.HasMaxDist = distancePair(params["maxdist"])
+	snap, hasSnap := distancePair(params["snap"])
+	for i := range snap {
+		if hasSnap[i] {
+			p.MinDist[i], p.MaxDist[i], p.HasMinDist[i], p.HasMaxDist[i] = snap[i], snap[i], true, true
+		}
+	}
+	first, second, _ := strings.Cut(params["unhittabletime"], ",")
+	p.UnhittableTime = [2]int{parseIntOr(first, Unwritten), parseIntOr(second, Unwritten)}
 	p.GuardKill = parseIntOr(params["guard.kill"], 1) != 0
 	p.AirFall = parseIntOr(params["air.fall"], boolInt(p.GroundFall)) != 0
 	for i, keys := range cornerPushKeys {
@@ -533,6 +578,18 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	}
 	return p
 }
+
+// distancePair reads the x and y of a mindist, maxdist or snap and which are written.
+func distancePair(raw string) (pair [2]float64, written [2]bool) {
+	x, rest, _ := strings.Cut(raw, ",")
+	y, _, _ := strings.Cut(rest, ",")
+	pair[0], written[0] = parseFloatWritten(x)
+	pair[1], written[1] = parseFloatWritten(y)
+	return pair, written
+}
+
+// Unwritten stands for a value of UnhittableTime the HitDef does not write.
+const Unwritten = math.MinInt
 
 // unwrittenPower stands for a getpower or givepower value that is absent or
 // not a number.

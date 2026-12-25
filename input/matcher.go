@@ -4,6 +4,7 @@ import (
 	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/engine/v2/match"
 	"math"
+	"slices"
 )
 
 // TickInput is one simulation tick's raw device input: which of the four
@@ -81,17 +82,12 @@ type State struct {
 	// commands sharing a name are alternatives, each with its own progress
 	// (Ikemen GO keeps one Command per [Command] block, input.go).
 	progress []commandProgress
-	// attempts are the completed steps of every command, ordered by command.
+	// attempts are the completed steps of every command, ordered by command. Neither list is
+	// ever written again: a Step that changes nothing in one hands it on, and a saved State
+	// replays the same.
 	attempts []attempt
-	// spare is the backing array of the previous tick's attempts, written by
-	// the next Step instead of a fresh allocation (two arrays take turns).
-	// Consequence: a State may be stepped once; stepping the same State twice
-	// would overwrite the attempts of the first result.
-	spare []attempt
-	// spareProgress is the same for progress: the array of the tick before.
-	spareProgress []commandProgress
 	// compiled are the commands of the file the State is stepped with, resolved at
-	// its first tick; file tells it from another one.
+	// its first tick and never written again; file tells it from another one.
 	compiled []*compiledCommand
 	file     *cmd.Command
 	// buffered is set while some command is recognized or is still so by its buffer
@@ -172,20 +168,20 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 			pressed[i] = true
 		}
 	}
-	next := State{spare: state.attempts, spareProgress: state.progress}
+	var next State
 	next.compiled, next.file = compiledFor(&state, cmds.Commands)
-	next.progress = state.spareProgress
-	if len(next.progress) != len(cmds.Commands) {
-		next.progress = make([]commandProgress, len(cmds.Commands))
-	}
-	next.attempts = state.spare[:0]
 	next.buf = buffers{prev: state.buf.cur, cur: state.buf.cur.next(in.resolve(facing), pressed)}
 	active := map[string]bool{}
 	// No key touched for two ticks, no command begun nor buffered: nothing changes.
 	if len(state.attempts) == 0 && !state.buffered && len(state.progress) == len(cmds.Commands) && next.buf.cur.quiet() && !beginsAlone(next.compiled) {
-		next.progress, next.spareProgress = state.progress, state.spareProgress
+		next.progress, next.attempts = state.progress, state.attempts
 		return next, active
 	}
+	// Worked on here, and kept only when they differ from the previous State's.
+	var progressBuf [256]commandProgress
+	progress := append(progressBuf[:0], make([]commandProgress, len(cmds.Commands))...)
+	var attemptsBuf [32]attempt
+	attempts := attemptsBuf[:0]
 
 	known := len(state.progress) == len(cmds.Commands)
 	var running []attempt
@@ -200,7 +196,7 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		for cursor < len(running) && running[cursor].cmd == i {
 			cursor++
 		}
-		next.progress[i] = commandProgress{matchedTick: -1}
+		progress[i] = commandProgress{matchedTick: -1}
 		compiled := next.compiled[i]
 		if len(compiled.steps) == 0 {
 			continue
@@ -214,7 +210,7 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		// tick's inputs do not begin it.
 		idle := first == cursor && p.bufferLeft == 0 && p.matchedTick != tick
 		if idle && !matches(compiled.steps[0], &next.buf) {
-			next.progress[i] = p
+			progress[i] = p
 			continue
 		}
 
@@ -222,23 +218,19 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		// Ikemen GO's default (input.go:2731). The step time is taken equal to the
 		// window, as Ikemen GO defaults it (compiler.go:8739-8742), since
 		// character/cmd does not carry "steptime": backlog item 098.
-		// A "time = 0" written out is a negative time (the loader marks it,
-		// character/cmd does not tell it from no time) and makes a window of
-		// 0: the steps done are dropped on the tick they are, so only a
-		// command of one step completes (maxtime 0: curtime 0 < 0 is false,
-		// input.go:2698).
+		// A "time = 0" written out (ZeroTime) makes a window of 0: the steps done are dropped
+		// on the tick they are, so only a command of one step completes (maxtime 0: curtime
+		// 0 < 0 is false, input.go:2698).
 		recognitionWindow := c.Time
-		if recognitionWindow == 0 {
+		if recognitionWindow == 0 && !c.ZeroTime {
 			recognitionWindow = cmds.Defaults.Time
+			if recognitionWindow == 0 && !cmds.Defaults.ZeroTime {
+				recognitionWindow = defaultCommandTime
+			}
 		}
-		if recognitionWindow == 0 {
-			recognitionWindow = defaultCommandTime
-		}
-		if recognitionWindow < 0 {
-			recognitionWindow = 0
-		}
+		recognitionWindow = max(recognitionWindow, 0)
 		bufferWindow := c.BufferTime
-		if bufferWindow == 0 {
+		if bufferWindow == 0 && !c.ZeroBufferTime {
 			bufferWindow = cmds.Defaults.BufferTime
 		}
 		if rules.Legacy && compiled.holdOnly() {
@@ -255,10 +247,10 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		if p.matchedTick == tick {
 			p.bufferLeft = max(p.bufferLeft, max(bufferWindow, 1)+rules.ExtraBuffer)
 		}
-		next.progress[i] = p
+		progress[i] = p
 		for _, a := range done {
 			a.cmd = i
-			next.attempts = append(next.attempts, a)
+			attempts = append(attempts, a)
 		}
 		// Active while the buffer time left is above 0: it is set on the
 		// completing tick and one is taken off before each later match, except
@@ -271,9 +263,17 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 	}
 
 	for i := range cmds.Commands {
-		if next.progress[i].matchedTick == tick {
-			next.attempts = clearSameName(next.attempts, next.progress, cmds.Commands, i, tick)
+		if progress[i].matchedTick == tick {
+			attempts = clearSameName(attempts, progress, cmds.Commands, i, tick)
 		}
+	}
+	next.attempts = state.attempts
+	if !slices.Equal(attempts, state.attempts) {
+		next.attempts = slices.Clone(attempts)
+	}
+	next.progress = state.progress
+	if !slices.Equal(progress, state.progress) {
+		next.progress = slices.Clone(progress)
 	}
 	return next, active
 }
@@ -417,7 +417,7 @@ func dirToButton(cur, next step) bool {
 	if next.hold || len(cur.buttons) > 0 {
 		return false
 	}
-	if cur.hasDir && next.hasDir && cur.dirs == next.dirs {
+	if cur.hasDir && next.hasDir && (cur.namesDir(next.dirs) || slices.ContainsFunc(next.moreDirs, func(d step) bool { return cur.namesDir(d.dirs) })) {
 		return false
 	}
 	for _, k := range next.buttons {
@@ -443,6 +443,12 @@ func matches(s step, b *buffers) bool {
 			return false
 		}
 	}
+	for _, d := range s.moreDirs {
+		d.hold = s.hold
+		if !matches(d, b) {
+			return false
+		}
+	}
 	for _, k := range s.buttons {
 		i := buttonIndex(k.name)
 		if i < 0 {
@@ -456,6 +462,24 @@ func matches(s step, b *buffers) bool {
 		}
 	}
 	return true
+}
+
+// namesDir reports a step one of whose direction keys is d.
+func (s step) namesDir(d directionSet) bool {
+	return s.namesDirKey(d, false) || s.namesDirKey(d, true)
+}
+
+// namesDirKey is namesDir for a key pressed, or released with tilde.
+func (s step) namesDirKey(d directionSet, tilde bool) bool {
+	if s.hasDir && s.dirs == d && s.dirTilde == tilde {
+		return true
+	}
+	for _, more := range s.moreDirs {
+		if more.dirs == d && more.dirTilde == tilde {
+			return true
+		}
+	}
+	return false
 }
 
 // keyOn reports a key's state satisfying its step: above 0 for a held step,
@@ -483,11 +507,10 @@ var strictDirections = [...]directionSet{
 // of its "~" keys.
 func greaterFails(s step, b *buffers) bool {
 	for _, d := range strictDirections {
-		namesIt := s.hasDir && s.dirs == d
-		if b.cur.strictHold(d) == 1 && !(namesIt && !s.dirTilde) {
+		if b.cur.strictHold(d) == 1 && !s.namesDirKey(d, false) {
 			return true
 		}
-		if b.releaseStrict(d) == 1 && !(namesIt && s.dirTilde) {
+		if b.releaseStrict(d) == 1 && !s.namesDirKey(d, true) {
 			return true
 		}
 	}

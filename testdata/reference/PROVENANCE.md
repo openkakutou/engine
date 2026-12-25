@@ -1,6 +1,6 @@
 # Reference fixtures provenance
 
-Unmodified third-party files, committed whatever their licence (roadmap decision 044), except chars/kfm640: Kung Fu Man with every length doubled for a 640 by 480 localcoord (item 116), made by chars/kfm640/double.py from chars/kfm; its kfm.sff and kfm.snd are unmodified copies. A test checks every SHA-256 below and that no file is unlisted.
+Unmodified third-party files, committed whatever their licence (roadmap decision 044), except chars/kfm640: Kung Fu Man with every length doubled for a 640 by 480 localcoord (item 116), made by chars/kfm640/double.py from chars/kfm; its kfm.sff and kfm.snd are unmodified copies; and chars/kfm/kfm-targets.def, .cmd and .cns: Kung Fu Man with five grabs of our own (item 117, round 19). A test checks every SHA-256 below and that no file is unlisted.
 
 - Ikemen GO: github.com/ikemen-engine/Ikemen-GO @ 54d4148a728153c2097a0fb899a06812b2d3e193
 - Ikemen GO Screenpack: github.com/ikemen-engine/Ikemen-GO-Screenpack @ c3d5059a6b70f863bda906e39d1a9c8f73c4082e (Elecbyte content under Elecbyte's non-commercial terms, see its README)
@@ -12,6 +12,9 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | chars/kfm/ending.sff | abd3b10e42d3518a86c214ee38a394c8e2f08984e165387c47fa7a1153a37484 | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/ending.sff | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/intro.def | 44172e5aa8612ffd485b8d04236339fd70b2eab480075d5937eac448bc91713e | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/intro.def | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/intro.sff | ea90366a6f85fd60e4940de3c37636c7b4c80a96c61e72edd02fd07e0d18229d | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/intro.sff | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm/kfm-targets.cmd | 478af9a2920638fbb2e24f57a61ae710b26dc46bf649aec31f48ee861f9c5c38 | chars/kfm/kfm.cmd with the ChangeStates to the grabs and the controllers of 7300 in Statedef -1 | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm/kfm-targets.cns | 6dc4bcfc96fcb6b4c903f5968db30529b9b1228f84b36f9f4ad034603f36251b | written for testdata/differential/kfm-targets | MIT, as this repository |
+| chars/kfm/kfm-targets.def | 232076eb99217f8db4273587c14a3ff4247e2cb51703e30b6f4f0781827c15b9 | chars/kfm/kfm.def with kfm-targets.cmd and st1 = kfm-targets.cns | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/kfm.air | 749c13eca8c6c550884df992615a12b9a694f42874410d470a3bcd8a4ee54a39 | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/kfm.air | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/kfm.cmd | 2c4a52e3f425d6a1a4303a44405ac060f3c122f1a4a1a5447d3dc95ee3adb88b | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/kfm.cmd | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/kfm.cns | 13aa62f6b6febab4fd02b58b5316ac080bca236c629519f25756dc8b6740a1a5 | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/kfm.cns | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |

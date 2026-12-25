@@ -167,8 +167,8 @@ func TestTick_FlaggedChangeStateInStateMinusOneWhileFrozen_EntersNewStateAndRuns
 		withFlag(ctrl("ChangeState", "value", "300"), "1"),
 	}}
 	states[300] = cns.StateDef{Number: 300, Type: cns.StateTypeStanding, Anim: 301, Controllers: []cns.Controller{
+		always(ctrl("VarSet", "v", "2", "value", "8")), // at the place of the ChangeState, skipped (bytecode.go:5107-5115)
 		withFlag(ctrl("VarSet", "v", "1", "value", "9"), "1"),
-		always(ctrl("VarSet", "v", "2", "value", "8")),
 	}}
 	ctx := tickFrozenP1(t, states).Fighters[match.SideP1].Context
 	// Ikemen GO changes the state number during the pause (stateChange1) but

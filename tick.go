@@ -13,7 +13,6 @@ import (
 	"github.com/openkakutou/character/zss"
 	"github.com/openkakutou/engine/v2/combat"
 	"github.com/openkakutou/engine/v2/evaluator"
-	"github.com/openkakutou/engine/v2/hitdetect"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/physics"
@@ -398,8 +397,8 @@ type FighterRuntime struct {
 	Input   input.State
 	Combo   combat.ComboState
 	// HitPause is the attacker's remaining frozen ticks after a landed
-	// hit (HitDef pausetime[0]); each tick copies it to Context.HitPauseTime
-	// for the HitPauseTime trigger. The defender's shake,
+	// hit (HitDef pausetime[0]), counted down as the tick ends; each tick
+	// copies it to Context.HitPauseTime for the HitPauseTime trigger. The defender's shake,
 	// Context.GetHit.HitShakeTime, freezes nothing. See .vibe/decisions/018
 	// and 039.
 	HitPause int
@@ -422,23 +421,26 @@ type FighterRuntime struct {
 	HitDef     cns.Controller
 	HitDefHits uint8
 	HitDefSide match.Side
+	// hitDefHelpers are the helpers it has hit, hitDefOwner the slot whose state it was run
+	// from (statePN), and parsedHitDef its parameters (hitParams).
+	hitDefHelpers []evaluator.TargetRef
+	hitDefOwner   int
+	parsedHitDef  *combat.HitDefParams
 	// Projectiles are the fighter's live projectiles, its helpers' included.
 	Projectiles []Projectile
 	// Helpers are the player's helpers; NextHelper numbers them.
 	Helpers    []Helper
 	NextHelper int
-	// maker makes the helpers of the player's turns and its helpers' (one for its life).
-	maker *helperMaker
+	// hooks is what the callbacks of the player's turns and its helpers' need (one for its life).
+	hooks *turnHooks
 	// Explods are the player's and its helpers' live explods.
 	Explods []Explod
 	// PauseMoveTime and SuperMoveTime are the ticks the fighter still moves
 	// during a Pause and a SuperPause it started.
 	PauseMoveTime, SuperMoveTime int
-	// targetSlot is the slot of the enemy the fighter hit last, its target
-	// while Context.HasTarget; targetMove is that target's MoveType (its P2's
-	// without one) as the tick begins, which keeps the target only while it is
-	// in a hit state.
-	targetSlot int
+	// reversed is a fighter a ReversalDef has hit since it was last in a hit
+	// state (hittmp -1, char.go:14339-14341).
+	reversed bool
 	// JamAI asks Tick to give a fighter with an AILevel the keys of Ikemen GO's
 	// button jamming (input.AIJam) in place of its input, drawing them from the
 	// match's seed in the real program's order; AIJam holds its counters.
@@ -448,12 +450,17 @@ type FighterRuntime struct {
 	// to make or change: their Explod controllers ran before DestroySelf, and
 	// Ikemen GO keeps what they made (destroySelf, char.go:7125-7138). tickExplods
 	// spends them.
-	departed   []Helper
-	targetMove byte
+	departed []Helper
+	// departedAsserted are the flags the helpers destroyed this tick had asserted in it: the
+	// global ones hold for the tick whoever set them (sys.specialFlag).
+	departedAsserted evaluator.AssertFlags
 	// gotHit is a hit taken in this tick's hit detection (CSF_gethit).
 	gotHit bool
-	// gotHitTick is CSF_gethit: set when a hit lands, reset before the next tick's hit
-	// detection (char.go:14966, 11958), which the explods of the tick read (removeongethit).
+	// gotHitTick is CSF_gethit, set when a hit lands (char.go:11958): the explods of the
+	// tick (removeongethit) and the fighter's binds read it. It is reset before the
+	// fighter next acts, or, for one held by a pause or a hit pause (its hit caught by a
+	// HitOverride keepstate), whose TargetDrop reads it too, before the next hit
+	// detection (char.go:12350, 14966).
 	gotHitTick bool
 	// prepared is the state change of the walk, jump, crouch or guard the
 	// fighter's keys give it this tick (basicActions), made known to the
@@ -461,14 +468,31 @@ type FighterRuntime struct {
 	// any acts (actionPrepare, char.go:12279-12345). Nil when there is none;
 	// set by the commands' update of each tick.
 	prepared *preparedChange
-	// startHitTmp is Ikemen GO's hittmp as the tick began, which a hit taken in
-	// the tick leaves as it was unless it was 0 (then -1).
-	startHitTmp int
+	// What the hit detection of the tick reads as it was before its first hit (hitPhase):
+	// hitTmp is Ikemen GO's hittmp, fellBefore the fall flag (prevfallflag), acts that
+	// neither a pause nor a hit pause held the fighter (acttmp > 0), hitActive that its move
+	// type was not I (char.go:12984).
+	hitTmp     int
+	fellBefore bool
+	acts       bool
+	hitActive  bool
+	// changing is a change of state waiting to be entered (stchtmp): one that waited before
+	// the hits, or a p1stateno's or p2stateno's, but not the get-hit state of a hit, which
+	// Ikemen GO asks for once all have landed.
+	changing bool
 	// startMoveType is the move type as the tick began, which a counter hit reads.
 	startMoveType byte
 	// inputStepped is set when the tick's commands were updated before anyone
 	// acted (stepCommands), for tickFighter to take as they are.
 	inputStepped bool
+	// heldByPause is a Pause or SuperPause holding the fighter this tick
+	// (pauseBool, char.go:12287-12299), set as its turn comes.
+	heldByPause bool
+	// shown is the animation frame its boxes are those of since the fighter last acted, once
+	// hasShown: in a pause or a hit pause they stay those of that tick, though the animation
+	// stepped once more at its end (curFrame, char.go:12607-12610, 13055-13061).
+	shown    air.Frame
+	hasShown bool
 	// animStep is set when the fighter acted this tick: its animation steps
 	// when the tick ends, once everyone has acted (stepAnimations).
 	animStep bool
@@ -494,8 +518,8 @@ func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) 
 	}
 	ctx.Ctrl = true
 	ctx.RedLife = fighter.Health
-	ctx.GetHit.Yaccel = combat.DefaultYAccel(originLs(&ctx))
-	return FighterRuntime{Context: ctx, maker: &helperMaker{}}, nil
+	ctx.GetHit.Yaccel, ctx.GetHit.HitID, ctx.GetHit.HitTime = combat.DefaultYAccel(originLs(&ctx)), -1, -1
+	return FighterRuntime{Context: ctx, hooks: &turnHooks{}}, nil
 }
 
 // NewRuntime is NewFighterRuntime for a fighter whose first state may be
@@ -508,6 +532,7 @@ func (p FighterProgram) NewRuntime(fighter match.FighterState) (FighterRuntime, 
 		return FighterRuntime{}, err
 	}
 	rt.Context.Ctrl = true // round start, as NewFighterRuntime
+	rt.hooks = &turnHooks{}
 	return rt, nil
 }
 
@@ -535,11 +560,11 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	// A fighter that was never hit has the get-hit gravity of a fresh HitDef (char.go:1214-1216,
 	// 3903): a state reading GetHitVar(yaccel) before any hit, like a get-hit state a
 	// custom state sent it to, falls by it.
-	ctx.GetHit.Yaccel = combat.DefaultYAccel(originLs(&ctx))
+	ctx.GetHit.Yaccel, ctx.GetHit.HitID, ctx.GetHit.HitTime = combat.DefaultYAccel(originLs(&ctx)), -1, -1
 	if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
 	}
-	return FighterRuntime{Context: ctx, maker: &helperMaker{}}, nil
+	return FighterRuntime{Context: ctx}, nil
 }
 
 // animationTable is the animations by number the evaluator reads
@@ -711,14 +736,13 @@ func Tick(
 	cfg TickConfig,
 ) (TickResult, error) {
 	// The two fighters are slots 0 and 1 of the per-tick core.
-	var slotPrograms [match.MaxPlayers]FighterProgram
-	slotRuntimes := &tickRuntimes
-	defer clear(tickRuntimes[:])
+	slotPrograms, slotRuntimes := &tickWork.programs, &tickWork.runtimes
+	defer tickWork.empty()
 	var slotInputs [match.MaxPlayers]input.TickInput
 	for i := range programs {
 		slotPrograms[i], slotRuntimes[i], slotInputs[i] = programs[i], runtimes[i], inputs[i]
 	}
-	out, err := tickSlots(teamStateOf(state), &slotPrograms, slotRuntimes, &slotInputs, cfg)
+	out, err := tickSlots(teamStateOf(state), slotPrograms, slotRuntimes, &slotInputs, cfg)
 	if err != nil {
 		return TickResult{}, err
 	}
@@ -741,11 +765,33 @@ func Tick(
 	return result, nil
 }
 
-// tickRuntimes are the runtimes of the slots while Tick runs, empty between two
-// ticks. Expressions are functions the compiler cannot see through, so an array
-// local to Tick would be made on the heap, 75 KB at every tick. Unsynchronized: the
-// simulation is single-threaded.
-var tickRuntimes [match.MaxPlayers]FighterRuntime
+// tickWork is what a tick works on, kept from one to the next and empty in between.
+// Expressions are functions the compiler cannot see through: whatever is reached with
+// a Context would be made on the heap at every tick if it were local to it, 75 KB for
+// the runtimes alone. Unsynchronized: the simulation is single-threaded.
+var tickWork tickMemory
+
+type tickMemory struct {
+	// programs and runtimes are Tick's; a team match has its own.
+	programs  [match.MaxPlayers]FighterProgram
+	runtimes  [match.MaxPlayers]FighterRuntime
+	state     match.TeamState
+	frames    [match.MaxPlayers]air.Frame
+	hitSounds [match.MaxPlayers][]evaluator.SoundEvent
+	// projectile is a fighter as seen where its projectile stands, one projectile at a time.
+	projectile evaluator.Context
+}
+
+// empty lets go of all it holds, a match that is over among it.
+func (m *tickMemory) empty() { *m = tickMemory{} }
+
+// emptyTick is empty for what tickSlots uses.
+func (m *tickMemory) emptyTick() {
+	m.state = match.TeamState{}
+	m.frames = [match.MaxPlayers]air.Frame{}
+	m.hitSounds = [match.MaxPlayers][]evaluator.SoundEvent{}
+	clearContext(&m.projectile)
+}
 
 // withoutTimeout is result, or no result when the round is untimed and result
 // is a timeout: an untimed round does not end on time.
@@ -844,17 +890,23 @@ func opponentProgramSlot(ctx *evaluator.Context, p2 int) int {
 // by one tick, in run order, with the runtimes updated in place.
 // Tick runs it for two slots.
 func tickSlots(
-	state match.TeamState,
+	start match.TeamState,
 	programs *[match.MaxPlayers]FighterProgram,
 	runtimes *[match.MaxPlayers]FighterRuntime,
 	inputs *[match.MaxPlayers]input.TickInput,
 	cfg TickConfig,
 ) (slotsTick, error) {
+	state := &tickWork.state
+	*state = start
+	frames, hitSounds := &tickWork.frames, &tickWork.hitSounds
+	defer tickWork.emptyTick()
 	var liveBuf [match.MaxPlayers]int
 	live := liveBuf[:0]
 	for i := 0; i < match.MaxPlayers; i++ {
 		if state.IsPresent(i) {
 			live = append(live, i)
+			// The helpers handed in stay as they were, for a match played again from them.
+			runtimes[i].Helpers = slices.Clone(runtimes[i].Helpers)
 		}
 	}
 	// Ikemen GO runs the fighters one after the other (char.go:14066-14090),
@@ -877,14 +929,13 @@ func tickSlots(
 	for _, i := range live {
 		// The screen and the camera are the same for every fighter, whichever
 		// acts first: the snapshots the first one reads of the others have them.
-		runtimes[i].gotHitTick = false
-		runtimes[i].startHitTmp = hitTmp(&runtimes[i].Context)
 		runtimes[i].startMoveType = runtimes[i].Context.MoveType
 		runtimes[i].Context.ScreenLeft, runtimes[i].Context.ScreenRight = screen[0], screen[1]
 		runtimes[i].Context.Camera = cfg.Camera
 		runtimes[i].Context.HomeSide = cfg.HomeSide
 		for h := range runtimes[i].Helpers {
 			helper := &runtimes[i].Helpers[h].Context
+			runtimes[i].Helpers[h].startMoveType = helper.MoveType
 			helper.ScreenLeft, helper.ScreenRight, helper.Camera = screen[0], screen[1], cfg.Camera
 			helper.HomeSide = cfg.HomeSide
 		}
@@ -892,8 +943,8 @@ func tickSlots(
 		runtimes[i].Context.ProjectileTotal = len(runtimes[i].Projectiles)
 		runtimes[i].Context.ProjectileIDs = activeProjectileIDs(runtimes[i].Projectiles)
 		runtimes[i].Context.NumProjectiles = len(runtimes[i].Context.ProjectileIDs)
-		setTeamPlace(&state, &runtimes[i], i)
-		pullPower(&state, &runtimes[i], &given[i], i)
+		setTeamPlace(state, &runtimes[i], i)
+		pullPower(state, &runtimes[i], &given[i], i)
 	}
 	// Every command is updated before anyone acts (char.go:13924-14003, 14066-
 	// 14072): a fighter that acts first reads its enemy's commands of this tick.
@@ -906,15 +957,18 @@ func tickSlots(
 		}
 	}
 	for _, i := range live {
-		drawCheatCommand(&state, &programs[i], &runtimes[i])
+		drawCheatCommand(state, &programs[i], &runtimes[i])
 		if runtimes[i].JamAI && runtimes[i].Context.AILevel > 0 {
-			jammed[i] = jamAIInput(&state, &runtimes[i])
-			jamHelpers(&state, &runtimes[i])
+			jammed[i] = jamAIInput(state, &runtimes[i])
+			jamHelpers(state, &runtimes[i])
 		}
-		stepCommands(&state, programs, runtimes, inputs, i, tickStart, cfg.Tick)
+		stepCommands(state, programs, runtimes, inputs, i, tickStart, cfg.Tick)
+		stepHelperCommands(state, &programs[i], &runtimes[i], inputs[i], cfg.Tick)
 	}
-	resetWidths(&state, runtimes, live)
-	shareSnapshots(&state, runtimes, live)
+	countDownUnhittable(runtimes, live)
+	dropTargets(runtimes, live)
+	resetForAction(state, runtimes, live)
+	shareSnapshots(state, runtimes, live)
 	paused := state.PauseTime > 0 || state.SuperTime > 0
 	var outs [match.MaxPlayers]fighterTickOutput
 	var p2 [match.MaxPlayers]int
@@ -925,36 +979,31 @@ func tickSlots(
 	runOrder := append(runOrderBuf[:0], live...)
 	sortSlots(runOrder, &runPriorities)
 	var acted [match.MaxPlayers]bool
-	var heldTarget [match.MaxPlayers]*bindHold
-	var heldBy [match.MaxPlayers]int
 	var helpers [match.MaxPlayers]helperTick
-	// A copy-on-write of what the helpers change: the runtimes handed in stay as they were.
-	for _, i := range live {
-		runtimes[i].Helpers = slices.Clone(runtimes[i].Helpers)
-	}
 	playerTurn := func(i int) error {
-		p2[i] = p2Slot(&state, runtimes, i)
+		p2[i] = p2Slot(state, runtimes, i)
 		runtimes[i].Context.P2Slot = p2[i]
 		if p2[i] < 0 {
 			return fmt.Errorf("engine: Tick: side %v: no enemy on the field", match.SideOfSlot(i))
 		}
-		pullPower(&state, &runtimes[i], &given[i], i)
+		pullPower(state, &runtimes[i], &given[i], i)
 		seen := snapshotOf(state.Fighters[p2[i]], &runtimes[p2[i]].Context)
 		if prep := runtimes[p2[i]].prepared; prep != nil && !acted[p2[i]] {
 			seen.StateNo, seen.PrevStateNo, seen.Time = prep.stateNo, prep.prevStateNo, 0
 			seen.Velocity.X = prep.velocityX
 		}
 		seen.TickStart = tickStart[p2[i]]
-		target := targetSlot(&runtimes[i], p2[i])
-		runtimes[i].targetMove = runtimes[target].Context.MoveType
 		prepareCornerPush(&runtimes[i].Context, runtimes, live, i, 0, state.SuperTime > 0, screen)
 		lifeBefore := state.Fighters[i].Health
+		runtimes[i].heldByPause = pausedFor(state, runtimes[i].SuperMoveTime, runtimes[i].PauseMoveTime)
 		runtimes[i].Context.NoRedLife = cfg.NoRedLife
-		if runtimes[i].maker == nil {
-			runtimes[i].maker = &helperMaker{}
+		if runtimes[i].hooks == nil {
+			runtimes[i].hooks = &turnHooks{}
 		}
-		runtimes[i].maker.forTurn(&runtimes[i], i, programs[i], 0, state.HelpersMade, &runtimes[i].Context)
-		out, err := tickOrFreeze(&state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, inputs[i], cfg.Tick, cfg.Bounds, screen, cfg.Camera, state.Round, state.RandSeed)
+		runtimes[i].hooks.forTurn(&runtimes[i], i, programs[i], 0, state.HelpersMade, &runtimes[i].Context)
+		runtimes[i].hooks.runnerHit = runtimes[i].gotHitTick
+		runtimes[i].hooks.lendTargets(&runtimes[i], state, runtimes)
+		out, err := tickOrFreeze(state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, inputs[i], cfg.Tick, cfg.Bounds, screen, cfg.Camera, state.Round, state.RandSeed)
 		if err != nil {
 			return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 		}
@@ -965,35 +1014,16 @@ func tickSlots(
 		outs[i] = out
 		acted[i] = true
 		runtimes[i] = out.Runtime
-		runtimes[i].Context.SpawnHelper, runtimes[i].Context.HelperMaker = nil, nil
+		runtimes[i].hooks.endTurn(&runtimes[i].Context)
+		runtimes[i].hooks.takeTargetsBack(state, runtimes)
 		holdLifeOfTheAlive(&runtimes[i].Context, lifeBefore)
 		state.Fighters[i] = runtimes[i].Context.FighterState
-		settlePower(&state, runtimes, &given, live)
-		// The fighter's Target* controllers act on its target (its P2 until it
-		// has hit someone), before the target's tick when it comes later.
-		target = targetSlot(&runtimes[i], p2[i])
-		runtimes[target].Context.FighterState = state.Fighters[target]
-		// The target's pause is what its ctx says while the ops run, put back as it was after.
-		heldBefore := runtimes[target].Context.HitPauseTime
-		runtimes[target].Context.HitPauseTime = runtimes[target].HitPause
-		runtimes[i].Context.RandSeed = state.RandSeed
-		entered, hold, err := applyTargetOps(&runtimes[i].Context, &runtimes[target].Context, programs[i], i)
-		runtimes[target].Context.HitPauseTime = heldBefore
-		state.RandSeed = runtimes[i].Context.RandSeed
-		heldTarget[i], heldBy[i] = hold, target
-		if entered {
-			runtimes[target].animStep = false
-		}
-		if err != nil {
-			return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
-		}
-		state.Fighters[target] = runtimes[target].Context.FighterState
-		settlePower(&state, runtimes, &given, live)
+		settlePower(state, runtimes, &given, live)
 		if len(runtimes[i].Context.TagOps) > 0 {
 			state.Fighters[i] = runtimes[i].Context.FighterState
-			applyTagOps(&state, programs, runtimes, i, &outs[i].Warnings)
+			applyTagOps(state, programs, runtimes, i, &outs[i].Warnings)
 			state.Fighters[i] = runtimes[i].Context.FighterState
-			syncTeamPlaces(&state, runtimes, live)
+			syncTeamPlaces(state, runtimes, live)
 		}
 		// What the controllers did to position, velocity, facing, health and
 		// power is the fighter's new match state: hit detection below and the
@@ -1012,13 +1042,8 @@ func tickSlots(
 			screenBound(&runtimes[i].Context, cfg.Screen)
 			state.Fighters[i].Position = runtimes[i].Context.Position
 		}
-		// The target it binds goes where the bind holds it from the binder as
-		// it now stands, clamped (char.go:12728, 12736-12743).
-		if heldTarget[i] != nil {
-			placeHeldTarget(&runtimes[i].Context, &runtimes[heldBy[i]].Context, heldTarget[i])
-			state.Fighters[heldBy[i]] = runtimes[heldBy[i]].Context.FighterState
-		}
-		refreshSnapshot(&state, runtimes, i)
+		updateBinding(state, runtimes, &runtimes[i], i, 0)
+		refreshSnapshot(state, runtimes, i)
 		return nil
 	}
 	// Players and helpers act in one run order, as Ikemen GO's charList does
@@ -1032,7 +1057,7 @@ func tickSlots(
 		runtimes[i].Projectiles = slices.Clone(runtimes[i].Projectiles)
 		runtimes[i].Explods = slices.Clone(runtimes[i].Explods)
 		// A fresh list: the snapshot slice of the tick before belongs to it.
-		runtimes[i].Context.Helpers = helperSnapshots(runtimes[i].Helpers)
+		showHelpers(&runtimes[i])
 	}
 	var actorsBuf [24]actor
 	actors := runOrderOf(actorsBuf[:0], runtimes, live, &runPriorities)
@@ -1045,24 +1070,31 @@ func tickSlots(
 			}
 		} else {
 			// A helper reads the power of its player's team as it stands.
-			pullPower(&state, rt, &given[a.slot], a.slot)
-			if err := tickHelper(&state, runtimes, live, a.slot, a.serial, programs[a.slot], inputs[a.slot], cfg, screen, state.Round, &state.RandSeed, &helpers[a.slot]); err != nil {
+			pullPower(state, rt, &given[a.slot], a.slot)
+			if err := tickHelper(state, runtimes, live, a.slot, a.serial, programs, inputs[a.slot], cfg, screen, state.Round, &state.RandSeed, &helpers[a.slot]); err != nil {
 				return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(a.slot), err)
 			}
 			// What the helper did to its player's power joins the pool before anyone
 			// pulls it again.
-			settlePower(&state, runtimes, &given, live)
+			settlePower(state, runtimes, &given, live)
 		}
 		// What the turn made joins the player's helpers, and acts after the others.
-		state.HelpersMade = max(state.HelpersMade, rt.maker.born)
+		state.HelpersMade = max(state.HelpersMade, rt.hooks.born)
 		before := len(rt.Helpers)
-		helpers[a.slot].warnings = append(helpers[a.slot].warnings, rt.maker.take(rt)...)
+		helpers[a.slot].warnings = append(helpers[a.slot].warnings, rt.hooks.take(rt)...)
 		for _, h := range rt.Helpers[before:] {
 			actors = append(actors, actor{slot: a.slot, serial: h.Serial})
 		}
 	}
+	letFallFromDestroyed(runtimes, live)
+	untieDestroyedHelpers(runtimes, live)
+	var departedPausing []departedHelper
 	for _, i := range live {
-		finishHelpers(&runtimes[i])
+		departedPausing = dropDestroyedHelpers(&runtimes[i], i, departedPausing)
+	}
+	bindHelpers(runtimes, actors)
+	for _, i := range live {
+		runtimes[i].Context.Helpers = helperSnapshots(nil, runtimes[i].Helpers)
 	}
 	// Explods see their player's P2 after every target op, all sides at the same
 	// instant.
@@ -1070,21 +1102,14 @@ func tickSlots(
 	for _, i := range live {
 		seen[i] = snapshotOf(state.Fighters[i], &runtimes[i].Context)
 	}
-	// Once every player and helper has acted, each fighter's update runs, in
-	// run order, before hit detection (charUpdate, system.go:2935; update,
-	// char.go:13231-13242).
-	if !paused {
-		for _, i := range runOrder {
-			state.RandSeed = fastRecoverFromLyingDown(&runtimes[i], state.RandSeed)
-		}
-	}
+	settleSnaps(runtimes, live)
+	exitTargets(runtimes, live)
 	updateActionFlags(runtimes, live, runOrder)
 	// Then the explods: the live ones update, the new ones appear.
 	for _, i := range live {
 		tickExplods(&runtimes[i], runtimes, programs[i], cfg.Camera.OrDefault(screen[0], screen[1]), paused)
 	}
 
-	var frames [match.MaxPlayers]air.Frame
 	for _, i := range live {
 		frames[i] = outs[i].Frame
 	}
@@ -1095,24 +1120,14 @@ func tickSlots(
 	// first, then HitDef, then the others (char.go:14925-14956), each against
 	// the getters in run order (char.go:14014-14057, 14938-14957). See
 	// decision 031.
-	var pushPriorities, pushers, getters [match.MaxPlayers]int
-	nLive := copy(pushers[:], live)
-	copy(getters[:], live)
-	for _, i := range live {
-		pushPriorities[i] = pushPriority(&runtimes[i].Context)
-	}
-	sortSlots(pushers[:nLive], &pushPriorities)
-	sortSlots(getters[:nLive], &runPriorities)
-	for _, a := range pushers[:nLive] {
-		for _, b := range getters[:nLive] {
-			if evaluator.IDBefore(a, b) && fights(&state, a, b) {
-				pushFighters(&runtimes[a].Context, &runtimes[b].Context, [2]air.Frame{frames[a], frames[b]}, cfg.Bounds, cfg.Screen)
-			}
-		}
-	}
-	clamp := cfg.Screen
+	phase := hitPhase{state: state, programs: programs, runtimes: runtimes, frames: frames, clock: comboClock{tick: cfg.Tick, window: cfg.ComboWindow}, sounds: hitSounds, hitLists: &phaseLists}
+	phase.gather(actors)
+	phase.push(cfg.Bounds, cfg.Screen)
+	rebindIfPushed(runtimes, live)
+	rebindPushedHelpers(runtimes, actors)
+	// What the camera follows is read before the hits (track, char.go:12815-12873, in charUpdate).
+	var targets [match.MaxPlayers]CameraTarget
 	if cfg.FollowCamera != nil {
-		var targets [match.MaxPlayers]CameraTarget
 		for _, i := range live {
 			ctx := &runtimes[i].Context
 			scl := ctx.Scl() // the camera is in the common space (char.go:12832-12873)
@@ -1129,113 +1144,83 @@ func tickSlots(
 				targets[i].VelX = 0 // a fighter that cannot move (char.go:12836-12852)
 			}
 		}
-		clamp = cfg.FollowCamera(targets)
-	}
-	if clamp[0] < clamp[1] {
-		for _, i := range live {
-			screenBound(&runtimes[i].Context, clamp)
-		}
 	}
 	for _, i := range live {
 		state.Fighters[i].Position = runtimes[i].Context.Position
 	}
-	touching := contacts(&state, live, &frames, runtimes)
-
 	for _, i := range live {
-		armHitDef(&runtimes[i], outs[i])
+		runtimes[i].gotHitTick = false // char.go:14963-14968
+		for h := range runtimes[i].Helpers {
+			runtimes[i].Helpers[h].gotHitTick = false
+		}
+	}
+	for _, i := range live {
+		armHitDef(&runtimes[i], outs[i], i)
 		// Projectiles spawned by this tick's controllers join the live ones,
 		// which all move before collisions (Ikemen GO charUpdate,
 		// system.go:2715-2718).
 		spawnProjectiles(&runtimes[i].Context, &runtimes[i])
 	}
-	// Projectiles stand still through a pause.
-	if !paused {
-		for _, i := range live {
-			updateProjectiles(&runtimes[i], programs[i], screen, cfg)
+	// A pause holds the projectiles without move time left for it, which still hit and
+	// trade: their collisions read no pause (globalCollision, system.go:2726-2734).
+	for _, i := range live {
+		updateProjectiles(state, &runtimes[i], programs[i], screen, cfg)
+	}
+	setGuardDist(state, runtimes, live)
+	for _, a := range live {
+		for _, b := range live {
+			if a < b && isEnemy(state, a, b) {
+				tradeProjectiles(programs, runtimes, a, b)
+			}
 		}
 	}
-	setGuardDist(&state, runtimes, live)
-	var hitSounds [match.MaxPlayers][]evaluator.SoundEvent
+	phase.begin()
 	// A ReversalDef beats the HitDef it reverses (char.go:11226-11240).
 	for _, a := range live {
 		for _, d := range live {
-			if !isEnemy(&state, a, d) || !fights(&state, a, d) {
+			if !isEnemy(state, a, d) || !fights(state, a, d) {
 				continue
 			}
-			if err := reverse(&state, &frames, programs, runtimes, a, d, cfg, &hitSounds); err != nil {
+			if err := reverse(state, frames, programs, runtimes, a, d, cfg, hitSounds); err != nil {
 				return slotsTick{}, err
 			}
 		}
 	}
-	// Two HitDefs that reach each other are resolved first: the loser's does
-	// not land this tick (clsnTradeCheck, char.go:11262-11300).
-	for _, a := range live {
-		for _, d := range live {
-			if a >= d || !isEnemy(&state, a, d) || !hitDefReady(&runtimes[a]) || !hitDefReady(&runtimes[d]) {
-				continue
-			}
-			if touching[a]&(1<<d) == 0 || touching[d]&(1<<a) == 0 {
-				continue
-			}
-			aHits, dHits := resolveHitTrade(runtimes[a].HitDef, runtimes[d].HitDef)
-			if !aHits {
-				touching[a] &^= 1 << d
-			}
-			if !dHits {
-				touching[d] &^= 1 << a
-			}
-		}
+	if err := phase.hits(); err != nil {
+		return slotsTick{}, err
 	}
-	// A HitDef hits every fighter it affects (affectteam, teamside) whose
-	// boxes it touches this tick, once each (hitdefTargets, char.go:869,
-	// 11193-11195).
-	for _, a := range live {
-		if !hitDefReady(&runtimes[a]) {
-			continue
-		}
-		for _, d := range live {
-			if a == d {
-				continue
-			}
-			if err := landHit(&state, touching, programs, runtimes, a, d, cfg, &hitSounds); err != nil {
-				return slotsTick{}, err
-			}
-		}
-	}
-	if !paused {
-		for _, a := range live {
-			for _, b := range live {
-				if a < b && isEnemy(&state, a, b) {
-					tradeProjectiles(programs, runtimes, a, b, cfg.Tick)
-				}
-			}
-		}
-		for _, a := range live {
-			for _, d := range live {
-				if a == d || state.IsStandby(d) {
-					continue
-				}
-				if err := hitWithProjectiles(&state, programs, runtimes, a, d, frames[d].Clsn2, cfg, &hitSounds); err != nil {
-					return slotsTick{}, err
-				}
-			}
-		}
-	}
-	for _, a := range live {
-		for _, d := range live {
-			if a == d || state.IsStandby(d) {
-				continue
-			}
-			if err := hitWithHelpers(&state, programs, runtimes, a, d, frames[d].Clsn2, cfg, &hitSounds); err != nil {
-				return slotsTick{}, err
-			}
-		}
+	if err := phase.projectileHits(); err != nil {
+		return slotsTick{}, err
 	}
 	// A fighter that is hit has no hit pause, in a trade either, whichever
 	// hit landed first (char.go:13141, 14346).
 	for _, i := range live {
-		if runtimes[i].gotHit {
-			runtimes[i].gotHit, runtimes[i].HitPause = false, 0
+		dropHitPauseOfTheHit(&runtimes[i])
+		for h := range runtimes[i].Helpers {
+			dropHitPauseOfTheHit(&runtimes[i].Helpers[h].FighterRuntime)
+		}
+	}
+	countDownHitPauses(runtimes, live)
+	stepBinds(runtimes, live)
+	stepHelperBinds(runtimes, live)
+	for _, i := range runOrder {
+		if !runtimes[i].heldByPause {
+			state.RandSeed = fastRecoverFromLyingDown(&runtimes[i], state.RandSeed)
+		}
+	}
+	// The camera moves and holds the fighters on the screen once the hits are resolved
+	// (cam.action and xScreenBound after globalCollision, system.go:2933-2974): their boxes met
+	// where the edges of the tick before had left them.
+	clamp := cfg.Screen
+	if cfg.FollowCamera != nil {
+		clamp = cfg.FollowCamera(targets)
+	}
+	if clamp[0] < clamp[1] {
+		for _, i := range live {
+			screenBound(&runtimes[i].Context, clamp)
+			for h := range runtimes[i].Helpers {
+				screenBound(&runtimes[i].Helpers[h].Context, clamp)
+			}
 		}
 	}
 	// The explods of a fighter that got hit in this tick's hit detection that were made to go
@@ -1246,16 +1231,14 @@ func tickSlots(
 			removeExplodsOnGetHit(&runtimes[i])
 		}
 	}
-	if !paused {
-		for _, i := range live {
-			tickProjectiles(&runtimes[i])
-		}
+	for _, i := range live {
+		tickProjectiles(&runtimes[i])
 	}
 	for _, i := range live {
 		stepAnimations(&runtimes[i])
 		// The snapshots of its helpers the player reads next tick are of the
 		// helpers as the step left them.
-		refreshHelperSnapshots(&runtimes[i])
+		runtimes[i].Context.Helpers = helperSnapshots(nil, runtimes[i].Helpers)
 	}
 
 	// What the hit phase did on the runtime contexts (get-hit or custom
@@ -1281,11 +1264,21 @@ func tickSlots(
 	case state.PauseTime > 0:
 		state.PauseTime--
 	}
-	settlePower(&state, runtimes, &given, live)
-	for _, i := range live {
-		startPause(&state, runtimes, i)
-		state.Fighters[i].Power = runtimes[i].Context.Power
-		settlePower(&state, runtimes, &given, live)
+	settlePower(state, runtimes, &given, live)
+	var running runningPauses
+	for _, a := range actors {
+		rt := runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
+		for _, gone := range departedPausing {
+			if gone.actor == a {
+				rt = gone.rt
+			}
+		}
+		if rt == nil {
+			continue
+		}
+		startPause(state, runtimes, a, rt, &running)
+		state.Fighters[a.slot].Power = runtimes[a.slot].Context.Power
+		settlePower(state, runtimes, &given, live)
 	}
 
 	// What the players have thrown is counted from the list as it ends the tick:
@@ -1307,7 +1300,7 @@ func tickSlots(
 	if !result.Untimed {
 		state.RoundTimer--
 	}
-	result.State = state
+	result.State = *state
 	return result, nil
 }
 
@@ -1346,12 +1339,7 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	if !held {
 		autoTurn(ctx)
 	}
-	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.IkemenChar, AI: ctx.AILevel > 0}
-	if held && endsPauseBuffered(state) {
-		rules.FreezeBuffer = true
-		rules.ExtraBuffer = max(rules.ExtraBuffer, 1)
-	}
-	next, active := input.StepWith(rt.Input, tick, ctx.Facing, inputs[i], programs[i].Commands, rules)
+	next, active := input.StepWith(rt.Input, tick, ctx.Facing, inputs[i], programs[i].Commands, commandRules(state, rt, held))
 	if cheated := rt.Context.CheatCommand; cheated != "" && rt.Context.AILevel > 0 && !ctx.Asserted.Has("noaicheat") {
 		if first, ok := firstCommandNamed(programs[i].Commands, cheated); ok && input.Cheatable(first) {
 			active[cheated] = true
@@ -1370,23 +1358,75 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 }
 
 // commandCtx is the Context stepCommands reads the commands of a fighter with, one
-// fighter at a time, empty between two: kept for the same reason as tickRuntimes.
+// fighter at a time, empty between two: kept as the memory of a tick is (tickMemory).
 var commandCtx evaluator.Context
 
 // clearContext empties a Context that is kept, so that it holds nothing of a match.
 func clearContext(ctx *evaluator.Context) { *ctx = evaluator.Context{} }
 
-// resetWidths clears the widths and heights the Width and Height controllers
-// gave, of every player not held by a pause or its hit pause, before any of
-// them acts (actionPrepare, char.go:12279, 12351, 12401-12406): the one that
-// acts first reads the others without what they gave the tick before.
-func resetWidths(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+// stepHelperCommands updates the commands of the player's helpers with keyctrl, which have
+// a command list of their own, before anyone acts, one held by a pause too
+// (commandUpdate, char.go:13967-14003). A helper made this tick has no list yet: it reads
+// every command as false and its keys count from the next tick (Char.tick, 13097-13109).
+func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime, in input.TickInput, tick int) {
+	for n := range rt.Helpers {
+		h := &rt.Helpers[n]
+		if !h.Context.KeyCtrl[0] {
+			continue
+		}
+		if rt.JamAI && rt.Context.AILevel > 0 {
+			in = input.TickInput{}
+			if h.jammed {
+				in = h.keys
+			}
+		}
+		held := pausedFor(state, h.SuperMoveTime, h.PauseMoveTime)
+		rules := commandRules(state, &h.FighterRuntime, held)
+		h.Input, h.Context.ActiveCommands = input.StepWith(h.Input, tick, h.Context.Facing, in, prog.Commands, rules)
+	}
+}
+
+// commandRules is how the commands of a player or helper buffer this tick, held telling
+// that a pause holds it.
+func commandRules(state *match.TeamState, rt *FighterRuntime, held bool) input.Rules {
+	ctx := &rt.Context
+	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.IkemenChar, AI: ctx.AILevel > 0}
+	if held && endsPauseBuffered(state) {
+		rules.FreezeBuffer = true
+		rules.ExtraBuffer = max(rules.ExtraBuffer, 1)
+	}
+	return rules
+}
+
+// countDownUnhittable takes a tick off the unhittable time of every char before anyone acts,
+// a pause or a hit pause holding it or not (actionPrepare, char.go:12483-12489).
+func countDownUnhittable(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	forEachChar(runtimes, live, func(_ evaluator.TargetRef, rt *FighterRuntime) {
+		if rt.Context.UnhittableTime > 0 {
+			rt.Context.UnhittableTime--
+		}
+	})
+}
+
+// resetForAction clears the widths and heights the Width and Height controllers
+// gave and the flag of a hit taken (specialFlag = 0, char.go:12350), of every
+// player not held by a pause or its hit pause, before any of them acts
+// (actionPrepare, char.go:12279, 12349-12406): the one that acts first reads the
+// others without what they gave the tick before.
+func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	for _, i := range live {
 		rt := &runtimes[i]
+		for h := range rt.Helpers {
+			helper := &rt.Helpers[h].FighterRuntime
+			if helper.HitPause <= 0 && !pausedFor(state, helper.SuperMoveTime, helper.PauseMoveTime) {
+				helper.gotHitTick = false
+			}
+		}
 		if rt.HitPause > 0 || pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime) {
 			continue
 		}
 		rt.Context.WidthEdge, rt.Context.WidthPlayer, rt.Context.HeightPlayer = [2]float64{}, [2]float64{}, [2]float64{}
+		rt.gotHitTick = false
 	}
 }
 
@@ -1611,7 +1651,6 @@ func setTeamPlace(state *match.TeamState, rt *FighterRuntime, slot int) {
 	rt.Context.PauseTime, rt.Context.SuperTime = state.PauseTime, state.SuperTime
 	rt.Context.PauseTrigger = pauseTrigger(state, rt)
 	rt.Context.LifeMax = state.LifeMax[slot]
-	rt.Context.TargetSlot = rt.targetSlot
 	rt.Context.Standby = state.IsStandby(slot)
 	rt.Context.Team.MemberNo = state.MemberNo[slot]
 	rt.Context.Team.Leader = state.Leader[match.SideOfSlot(slot)]
@@ -1629,15 +1668,6 @@ func pauseTrigger(state *match.TeamState, rt *FighterRuntime) int {
 		held = state.PauseTime
 	}
 	return held
-}
-
-// targetSlot is the slot the fighter's Target* controllers act on: the enemy
-// it has hit, else its P2.
-func targetSlot(rt *FighterRuntime, p2 int) int {
-	if rt.Context.HasTarget {
-		return rt.targetSlot
-	}
-	return p2
 }
 
 // shareSnapshots fills the Players of every fighter with the snapshots of all
@@ -1670,35 +1700,11 @@ func refreshSnapshot(state *match.TeamState, runtimes *[match.MaxPlayers]Fighter
 	players[slot] = snapshotOf(state.Fighters[slot], &runtimes[slot].Context)
 }
 
-// contacts reports, per attacker slot, the defender slots (one bit each)
-// whose hurt boxes the attacker's hit boxes touch this tick and whose HitBy
-// slots let the attacker's HitDef through (Ikemen GO checkHitByAllSlots,
-// char.go:10997-11042, in hit detection). Every pair is checked: whether the
-// attacker's HitDef affects the defender (affectteam, teamside) is for
-// landHit to say.
-func contacts(state *match.TeamState, live []int, frames *[match.MaxPlayers]air.Frame, runtimes *[match.MaxPlayers]FighterRuntime) [match.MaxPlayers]uint8 {
-	var touching [match.MaxPlayers]uint8
-	for _, a := range live {
-		for _, d := range live {
-			if a == d || !fights(state, a, d) {
-				continue
-			}
-			events := hitdetect.DetectPairIn(nil, state.Fighters[a], spaceOf(&runtimes[a].Context), state.Fighters[d], spaceOf(&runtimes[d].Context), frames[a], frames[d])
-			if len(events) > 0 && evaluator.HittableBy(runtimes[d].Context.HitBy, runtimes[a].Context.HitDefAttr) {
-				touching[a] |= 1 << d
-			}
-		}
-	}
-	return touching
-}
-
 // ranRuntime is the runtime after an unfrozen tick: the one that came in
-// with this tick's context, input and reports, its hit pause over; every
-// other field carries over.
+// with this tick's context, input and reports; every other field carries over.
 func ranRuntime(runtime FighterRuntime, ctx evaluator.Context, in input.State, unsupported, skippedCalls []string) FighterRuntime {
 	runtime.Context, runtime.Input = ctx, in
 	runtime.Unsupported, runtime.SkippedCalls = unsupported, skippedCalls
-	runtime.HitPause = 0
 	runtime.animStep = true
 	return runtime
 }
@@ -1843,6 +1849,7 @@ func riseFromLyingDown(ctx *evaluator.Context, prog FighterProgram, runs *stateR
 	if ctx.Time >= 1 && ctx.GetHit.DownRecoverTime <= 0 && ctx.Health > 0 && !ctx.Asserted.Has("nogetupfromliedown") && prog.hasState(5120) {
 		ctx.PrevStateNo = ctx.StateNo
 		ctx.StateNo = 5120
+		ctx.ResetCounters()
 		ctx.StateChanged = true
 		return runs.followChanges(fighterPrograms{prog, prog}, ctx, false)
 	}
@@ -1853,13 +1860,11 @@ func riseFromLyingDown(ctx *evaluator.Context, prog FighterProgram, runs *stateR
 }
 
 // fastRecoverFromLyingDown shortens the lie-down of a fighter that presses a
-// key (char.go:13231-13242): one that can recover (its HitDef's down.recover),
+// key (Char.tick, once the hits are resolved, char.go:13231-13242): one that can recover (its HitDef's down.recover),
 // has time left lying, has fallen or lies down, and has not asserted
 // nofastrecoverfromliedown, takes RandI(1, (time+1)/2) off the time, drawn
 // from the match's seed. The key is a press of the tick (a counter at 1), any
 // direction or button but the menu's.
-// shortcut: a pause that spares the fighter (the move time of a pause) is not
-// told from the pause itself.
 func fastRecoverFromLyingDown(rt *FighterRuntime, seed int32) int32 {
 	ctx := &rt.Context
 	hit := &ctx.GetHit
@@ -1998,29 +2003,6 @@ func endGuard(ctx *evaluator.Context, progs fighterPrograms, runs *stateRuns) er
 	return nil
 }
 
-// landHit lands attacker's armed HitDef (ready: see hitDefReady, checked once
-// by the caller for all the defenders) on defender when their boxes touch this
-// tick (touching, see contacts): the defender guards it when it can (guards),
-// taking the guard damage and the guard reaction, else it takes the hit.
-func landHit(state *match.TeamState, touching [match.MaxPlayers]uint8, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defender int, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
-	rt := &runtimes[attacker]
-	bit := uint8(1) << defender
-	if touching[attacker]&bit == 0 || rt.HitDefHits&bit != 0 {
-		return nil
-	}
-	if !affectsSide(rt.HitDef, rt.HitDefSide, state.Fighters[defender].Side) {
-		return nil
-	}
-	hit, guarded, params := strike(state, runtimes, attacker, defender, rt.HitDef, &rt.Context, false, cfg, hitSounds)
-	if hit.Hit {
-		rt.HitDefHits = spendHitDef(rt.HitDef, rt.HitDefHits, bit)
-	}
-	if err := applyHitReaction(state, programs, runtimes, striker{slot: attacker, rt: rt}, defender, params, hit, guarded); err != nil {
-		return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(attacker), err)
-	}
-	return nil
-}
-
 // hitSound is a HitDef's hitsound or guardsound, char.go:12100-12130: none
 // by default; "S" reads the character's own sounds, no prefix or "F" the
 // common sound file; played on the character's hit sound channel (-1).
@@ -2120,59 +2102,29 @@ func hitSpark(attacker, defender *evaluator.Context, params map[string]string, g
 // armHitDef keeps the fighter's active HitDef: a HitDef its states ran this
 // tick with a valid attr replaces it and may hit again; a cleared
 // HitDefAttr (a state change without hitdefpersist) disarms it.
-func armHitDef(rt *FighterRuntime, out fighterTickOutput) {
+func armHitDef(rt *FighterRuntime, out fighterTickOutput, slot int) {
 	if rt.Context.HitDefAttr == 0 {
-		rt.HitDef, rt.HitDefHits = cns.Controller{}, 0
+		rt.HitDef, rt.HitDefHits, rt.hitDefHelpers, rt.parsedHitDef = cns.Controller{}, 0, nil, nil
 		return
 	}
 	if out.HasHitDef && !out.Frozen {
 		rt.HitDef, rt.HitDefSide, rt.HitDefHits = out.HitDef, out.HitSide, 0
+		rt.hitDefHelpers, rt.parsedHitDef, rt.hitDefOwner = nil, nil, rt.stateOwner(slot)
 	}
 }
 
-// hitPriority is a HitDef's priority and trade type, 4 and Hit when it does
-// not write them (char.go:755-756): "priority = 3, Miss".
-func hitPriority(hitDef cns.Controller) (priority int, tradeType string) {
-	priority, tradeType = 4, "hit"
-	parts := evaluator.SplitList(hitDef.Parameters["priority"])
-	if len(parts) > 0 {
-		if n, err := strconv.Atoi(strings.TrimSpace(parts[0])); err == nil {
-			priority = n
-		}
+// dropHitPauseOfTheHit takes the hit pause off a char hit in the tick.
+func dropHitPauseOfTheHit(rt *FighterRuntime) {
+	if rt.gotHit {
+		rt.gotHit, rt.HitPause = false, 0
 	}
-	if len(parts) > 1 {
-		tradeType = strings.ToLower(strings.TrimSpace(parts[1]))
-	}
-	return priority, tradeType
-}
-
-// resolveHitTrade says which of two HitDefs that reach each other lands
-// (Ikemen GO resolveHitTrade, char.go:11222-11262): the higher priority; at
-// the same priority a Dodge lands nobody, a Miss loses to a Hit, two Misses
-// land nobody, and two Hits both land.
-// shortcut: the coin toss for a HitDef that makes its target unhittable on
-// contact (a throw, unhittabletime) and the ReversalDef case (reverse does
-// it) are not done: both land.
-func resolveHitTrade(a, b cns.Controller) (aHits, bHits bool) {
-	aPriority, aType := hitPriority(a)
-	bPriority, bType := hitPriority(b)
-	if aPriority != bPriority {
-		return aPriority > bPriority, bPriority > aPriority
-	}
-	if aType == "dodge" || bType == "dodge" {
-		return false, false
-	}
-	if aType == "miss" || bType == "miss" {
-		return bType == "miss" && aType != "miss", aType == "miss" && bType != "miss"
-	}
-	return true, true
 }
 
 // hitDefReady reports whether the fighter's HitDef can hit this tick: armed,
-// not spent on a HitOnce hit, and the fighter attacking (Ikemen GO hitActive,
-// moveType not I, char.go:12984, 11168-11171).
+// not spent on a HitOnce hit, and the fighter attacking as the hits began (hitActive,
+// char.go:12984, 11168-11171).
 func hitDefReady(rt *FighterRuntime) bool {
-	return rt.HitDef.Type != "" && rt.HitDefHits != allSlots && rt.Context.MoveType != 'I'
+	return rt.HitDef.Type != "" && rt.HitDefHits != allSlots && rt.hitActive
 }
 
 // redLifeMultiplier is damageMultiplier for the red life: AttackMulSet's redlife, not its
@@ -2343,7 +2295,6 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	ctx.ScreenLeft, ctx.ScreenRight = screen[0], screen[1]
 	ctx.Camera = camera
 	ctx.HitPauseTime = runtime.HitPause
-	ctx.TargetState = evaluator.TargetStateNote{}
 	ctx.PosFreeze = false // a PosFreeze controller holds for the tick it runs
 	ctx.PosMoved = [2]bool{}
 	ctx.Events = nil // events are reported for the tick they happen in
@@ -2353,7 +2304,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		ctx.PalFX.Age++
 	}
 	// The widths are reset by an action outside the hit pause (char.go:12349, 12401-12406):
-	// the players' before any of them acts (resetWidths), a helper's here.
+	// the players' before any of them acts (resetForAction), a helper's here.
 	if runtime.HitPause <= 0 {
 		ctx.WidthEdge, ctx.WidthPlayer, ctx.HeightPlayer = [2]float64{}, [2]float64{}, [2]float64{}
 		countDownHitOverride(ctx)
@@ -2361,13 +2312,6 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	}
 	ctx.FighterState = fighter
 	ctx.P2 = opponent
-	// A target that left its hit states is dropped before the fighter acts
-	// (Ikemen GO char.go:12490, 10387-10404).
-	// A ReversalDef, whatever it has reversed, keeps its targets (dropTargets, char.go:10387-10388).
-	ctx.TargetHeld = runtime.targetMove != 'H' && ctx.ReversalAttr != 0
-	if runtime.targetMove != 'H' && ctx.ReversalAttr == 0 {
-		ctx.HasTarget = false
-	}
 	ctx.Round = round
 	ctx.GameTime = tick
 	ctx.RandSeed = seed
@@ -2402,7 +2346,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	ctx.ActiveCommands = active
 	// A helper with keyctrl is given the computer's command, whatever it is
 	// (char.go:5693-5703).
-	if ctx.IsHelper && ctx.KeyCtrl[0] && ctx.AILevel > 0 && ctx.CheatCommand != "" && !ctx.Asserted.Has("noaicheat") {
+	if ctx.IsHelper && active != nil && ctx.AILevel > 0 && ctx.CheatCommand != "" && !ctx.Asserted.Has("noaicheat") {
 		if _, ok := firstCommandNamed(prog.Commands, ctx.CheatCommand); ok {
 			active[ctx.CheatCommand] = true
 		}
@@ -2418,6 +2362,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// recognition above keeps running. The defender's shake is not a freeze.
 	// See .vibe/decisions/018, 021 and 039.
 	frozen := runtime.HitPause > 0
+	animBefore, elapsedBefore := ctx.Anim, ctx.AnimElapsed
 
 	// Ikemen GO's actionRun (char.go): states -3, -2 then -1 run every
 	// tick, each as its own phase, before the current state. A ChangeState
@@ -2436,16 +2381,26 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// (char.go:12437-12470).
 	ctx.Shadow, ctx.Reflection = evaluator.ShadowModifiers{}, evaluator.ShadowModifiers{}
 	if !frozen {
-		ctx.PlayerPush = true
+		// Neither is a helper's unless its own controllers ask for it, nor that of a player knocked
+		// out who has a partner: it pushes nobody, and lying in 5150 is held on no screen
+		// (char.go:12350-12359).
+		counts := !ctx.IsHelper && (ctx.Health > 0 || ctx.NumPartner() == 0)
+		onScreen := counts || (!ctx.IsHelper && ctx.StateNo != koState)
+		ctx.PlayerPush = counts && ctx.RoundState > 0 && ctx.RoundState < 4
 		ctx.PushPriority = 0
 		ctx.PushAffectTeam = 1
-		ctx.ScreenBound, ctx.MoveCamera = true, [2]bool{true, true}
+		ctx.ScreenBound, ctx.MoveCamera = onScreen, [2]bool{onScreen, onScreen}
+	}
+	asserted := ctx.Asserted
+	if frozen && ctx.RunsWinMugenStates() {
+		ctx.Asserted = asserted.KeptInHitPause()
+	} else {
+		// The states assert them again (char.go:12423-12434).
+		ctx.Asserted = evaluator.AssertFlags{}
 		ctx.Trans, ctx.TransAlpha = "", [2]int{}
 		ctx.AngleDraw, ctx.AngleDrawScale = false, [2]float64{1, 1}
 		ctx.DrawOffset = [2]float64{}
 	}
-	asserted := ctx.Asserted
-	ctx.Asserted = evaluator.AssertFlags{} // the states assert them again (char.go:12430-12434)
 	if !ctx.IsHelper {
 		basicActions(ctx, prog, in.Directions(fighter.Facing), newInputState.UpPressed(), asserted)
 	}
@@ -2559,12 +2514,17 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	if frozen {
 		// The runtime as it came in, with this tick's context, input and
 		// reports: every other field carries over.
+		// A ChangeAnim of the hit pause shows its frame at once (char.go:5043).
+		changed := ctx.Anim != animBefore || ctx.AnimElapsed != elapsedBefore
+		if changed || !runtime.hasShown {
+			frame = currentFrame(findAnimation(progs.anims(ctx), ctx.Anim), ctx.AnimElapsed)
+		} else {
+			frame = runtime.shown
+		}
 		frozenRuntime := runtime
+		frozenRuntime.shown, frozenRuntime.hasShown = frame, true
 		frozenRuntime.Context, frozenRuntime.Input = *ctx, newInputState
 		frozenRuntime.Unsupported, frozenRuntime.SkippedCalls = unsupported, skippedCalls
-		if frozenRuntime.HitPause > 0 {
-			frozenRuntime.HitPause--
-		}
 		return fighterTickOutput{Runtime: frozenRuntime, Frame: frame, Frozen: true, Sounds: sounds, Warnings: warnings}, nil
 	}
 	// Ikemen GO actionRun moves the fighter after its states (posUpdate,
@@ -2595,10 +2555,10 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		moved.Position = ctx.Position
 		moved.Position.X = match.Float32(moved.Position.X + ctx.CornerDist)
 	}
-	if ctx.GetHit.BindTime > 0 {
+	if ctx.GetHit.Bind.Time != 0 {
 		// A fighter bound by its opponent's TargetBind is not moved by its
-		// velocity (nobind, char.go:10081-10084, 10108-10117); the bind
-		// placed it this tick.
+		// velocity (nobind, char.go:10081-10084, 10108-10117); its binder
+		// places it (updateBinding).
 		moved.Position = ctx.Position
 	}
 	ctx.FighterState = moved
@@ -2627,10 +2587,8 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		ctx.MoveReversedTime++
 	}
 	stepFall(ctx)
-	// A bound fighter stays bound while its opponent binds it again each
-	// tick (TargetBind's time, 1 by default).
-	if ctx.GetHit.BindTime > 0 {
-		ctx.GetHit.BindTime--
+	if ctx.MoveType != 'A' && ctx.IkemenChar {
+		ctx.Juggle = 0 // char.go:12706-12712
 	}
 	// The shake counts down while the fighter is hit and stops out of a hit
 	// state; the get-hit time counts down from the tick the shake ends on,
@@ -2645,6 +2603,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		ctx.GetHit.HitTime--
 	}
 
+	runtime.shown, runtime.hasShown = frame, true
 	return fighterTickOutput{
 		Runtime:   ranRuntime(runtime, *ctx, newInputState, unsupported, skippedCalls),
 		Frame:     frame,
@@ -2754,14 +2713,16 @@ func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context,
 				return err
 			}
 		}
-		stateNo, prevStateNo, time, persistent := ctx.StateNo, ctx.PrevStateNo, ctx.Time, ctx.Persistent
+		stateNo, prevStateNo, time := ctx.StateNo, ctx.PrevStateNo, ctx.Time
+		persistent, places, spent := ctx.Persistent, ctx.PersistentPlaces, ctx.Spent
 		effects, err := progs.states(ctx).stepIn(ctx, ctx.StateNo, frozen)
 		if err != nil {
 			return err
 		}
 		r.add(&effects, ctx, frozen)
 		if loops == maxStateLoop && ctx.StateChanged {
-			ctx.StateNo, ctx.PrevStateNo, ctx.Time, ctx.Persistent = stateNo, prevStateNo, time, persistent
+			ctx.StateNo, ctx.PrevStateNo, ctx.Time = stateNo, prevStateNo, time
+			ctx.Persistent, ctx.PersistentPlaces, ctx.Spent = persistent, places, spent
 			ctx.StateChanged = false
 		}
 	}
@@ -2826,6 +2787,7 @@ func land(ctx *evaluator.Context, prog FighterProgram, runs *stateRuns) error {
 	warnIfMissing(ctx, prog, 52)
 	ctx.PrevStateNo = ctx.StateNo
 	ctx.StateNo = 52
+	ctx.ResetCounters()
 	ctx.StateChanged = true
 	return runs.followChanges(fighterPrograms{prog, prog}, ctx, false)
 }
@@ -2945,7 +2907,7 @@ func basicChangeState(ctx *evaluator.Context, prog FighterProgram, number int) {
 	ctx.StateNo = number
 	ctx.Time = 0
 	ctx.StateChanged = true
-	ctx.Persistent = [evaluator.MaxPersistent]int32{}
+	ctx.ResetCounters()
 }
 
 // warnIfMissing warns, as Ikemen GO's changeStateEx does (char.go:6880-
@@ -2978,17 +2940,16 @@ func appendMissing(dst, src []string) []string {
 
 // enterState applies the bookkeeping of entering the state def to ctx,
 // whose StateNo is already the new state's, in Ikemen GO's order:
-// stateChange1 restarts Time and the persistent counters, StateBytecode.init
+// stateChange1 restarted the persistent counters, StateBytecode.init
 // sets the types (bytecode.go:17032-17076), then stateDef.Run runs the
 // header fields that are written, each evaluated now (bytecode.go:5444-5512;
 // compiler.go:7020-7130 makes all but the persist flags optional). It reports
 // whether the header restarted the animation: without anim, the current one
 // keeps running. Shared by tickFighter's state changes, NewRuntime and the
-// get-hit entry. Juggle points are not modelled and are not read.
+// get-hit entry.
 func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, err error) {
 	ctx.FollowStateOwner()
 	ctx.Time = 0
-	ctx.Persistent = [evaluator.MaxPersistent]int32{} // Ikemen GO char.go:6896-6903
 	// An omitted physics is N (Ikemen GO newStateBytecode); U or an unknown
 	// letter keeps the previous one (StateBytecode.init).
 	if l := physicsLetter(def.Physics); strings.IndexByte("SCAN", l) >= 0 {
@@ -3060,6 +3021,22 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 		} else if behind.Bool() {
 			ctx.Facing = match.FacingRight
 		}
+	}
+
+	// The juggle points its attack costs: none out of an attack, else what the state asks,
+	// else those of the state before (StateBytecode.init, bytecode.go:17077-17085, 5476-5477).
+	if ctx.MoveType != 'A' {
+		ctx.Juggle = 0
+	}
+	juggle, hasJuggle, err := headerExpr(ctx, def, "juggle")
+	if err != nil {
+		return false, err
+	}
+	if hasJuggle {
+		ctx.Juggle = juggle.Int()
+	}
+	if !hasJuggle && cnsWrote(def, "juggle", def.Juggle != 0) {
+		ctx.Juggle = def.Juggle
 	}
 
 	// velset: facing-relative X, Y down in Ikemen GO (bytecode.go:5493-5500).
@@ -3154,17 +3131,6 @@ func cnsWrote(def entryHeader, field string, fallback bool) bool {
 	return ok
 }
 
-// headerWritesVelSet reports whether the header writes the index-th part of its
-// velset (name for a .zss header), without evaluating it.
-func headerWritesVelSet(def entryHeader, name string, index int) bool {
-	if def.script {
-		_, ok := def.HeaderExprs[name]
-		return ok
-	}
-	parts := evaluator.SplitList(def.Written["velset"])
-	return index < len(parts) && parts[index] != ""
-}
-
 // headerVelSet is one component of the header's velset: a .zss header's
 // expression under name, or the index-th comma-separated part of a .cns
 // header's written "velset = x, y" (Ikemen GO compiler.go, commit 54d4148a),
@@ -3206,83 +3172,25 @@ func headerBool(ctx *evaluator.Context, def entryHeader, name string, literal bo
 // snapshotOf is what the other fighter's triggers read of fighter: its match
 // state as of now and the rest from its runtime context.
 func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Opponent {
-	return snapshotIn(fighter, ctx, nil, nil)
-}
-
-// snapshotIn is snapshotOf writing a helper's parent and root in the memory given,
-// in new memory for nil.
-func snapshotIn(fighter match.FighterState, ctx *evaluator.Context, parent, root *evaluator.Opponent) evaluator.Opponent {
-	o := snapshotFields(fighter, ctx)
-	// A helper's parent and root as it saw them: Helper(id), ParentDist X reads them.
+	o := ctx.Snapshot()
+	o.FighterState = fighter
+	o.TickStart, o.HasTickStart = fighter.Position, true
+	// A helper's parent and root as it saw them: Helper(id), ParentDist X reads them. Their
+	// helpers are its own player's, o.Helpers: a list kept here would lead to that of the tick
+	// before, and it to every one since the round began.
 	if ctx.Parent.Valid {
-		if parent == nil {
-			parent = new(evaluator.Opponent)
-		}
-		*parent = ctx.Parent
-		o.ParentSnap = parent
+		parent := ctx.Parent
+		parent.Helpers = nil
+		o.ParentSnap = &parent
 		o.ParentIsOwner = !parent.IsHelper
 	}
 	if ctx.Root.Valid {
-		if root == nil {
-			root = new(evaluator.Opponent)
-		}
-		*root = ctx.Root
-		o.RootSnap = root
+		root := ctx.Root
+		root.Helpers = nil
+		o.RootSnap = &root
 		o.RootIsOwner = true
 	}
 	return o
-}
-
-// snapshotFields is snapshotOf without the parent and the root.
-func snapshotFields(fighter match.FighterState, ctx *evaluator.Context) evaluator.Opponent {
-	return evaluator.Opponent{
-		Valid:            true,
-		FighterState:     fighter,
-		Time:             ctx.Time,
-		Anim:             ctx.Anim,
-		PrevStateNo:      ctx.PrevStateNo,
-		Ctrl:             ctx.Ctrl,
-		Standby:          ctx.Standby,
-		Destroyed:        ctx.Destroyed,
-		StateType:        ctx.StateType,
-		MoveType:         ctx.MoveType,
-		GetHit:           ctx.GetHit,
-		MoveContactTime:  ctx.MoveContactTime,
-		HitDefAttr:       ctx.HitDefAttr,
-		InCustomState:    ctx.InOpponentStates,
-		InGuardDist:      ctx.InGuardDist,
-		ReversalAttr:     ctx.ReversalAttr,
-		Consts:           ctx.Consts,
-		LocalScl:         ctx.LocalScl,
-		TickStart:        fighter.Position,
-		HasTickStart:     true,
-		ScreenLeft:       ctx.ScreenLeft,
-		ScreenRight:      ctx.ScreenRight,
-		Camera:           ctx.Camera,
-		WidthEdge:        ctx.WidthEdge,
-		WidthPlayer:      ctx.WidthPlayer,
-		IkemenChar:       ctx.IkemenChar,
-		NumProjectiles:   ctx.NumProjectiles,
-		ProjectileIDs:    ctx.ProjectileIDs,
-		ProjectileTotal:  ctx.ProjectileTotal,
-		Name:             ctx.Name,
-		AuthorName:       ctx.AuthorName,
-		IsHelper:         ctx.IsHelper,
-		HelperID:         ctx.HelperID,
-		Helpers:          ctx.Helpers,
-		HitPauseTime:     ctx.HitPauseTime,
-		ActiveCommands:   ctx.ActiveCommands,
-		AnimElapsed:      ctx.AnimElapsed,
-		Anims:            ctx.Anims,
-		OpponentAnims:    ctx.OpponentAnims,
-		AnimFromOpponent: ctx.AnimFromOpponent,
-		PalNo:            ctx.PalNo,
-		Vars:             ctx.Vars,
-		FVars:            ctx.FVars,
-		SysVars:          ctx.SysVars,
-		Team:             ctx.Team,
-		LifeMax:          ctx.LifeMax,
-	}
 }
 
 // stepFall is what a fighter's tick does to its fall: in a hit state the fall
@@ -3299,6 +3207,7 @@ func stepFall(ctx *evaluator.Context) {
 	case ctx.MoveType != 'H':
 		ctx.GetHit.Fall = false
 		ctx.GetHit.FallCount = 0
+		ctx.GetHit.HitID = min(ctx.GetHit.HitID, 0) // hitid >> 31, char.go:12675
 		ctx.GetHit.DownRecoverTime = ctx.Consts.Lookup("data.liedown.time").Int()
 		ctx.FallDefenceMul, ctx.SuperDefenceMul = 1, 1
 	case ctx.GetHit.Fall:
@@ -3349,6 +3258,14 @@ type striker struct {
 	serial int
 }
 
+// ref names the char that hit.
+func (s striker) ref() evaluator.TargetRef {
+	return evaluator.TargetRef{Slot: s.slot, Serial: s.serial}
+}
+
+// airJuggle is the juggle points a char has to spend on a target (data.airjuggle).
+func airJuggle(ctx *evaluator.Context) int { return ctx.Consts.Lookup("data.airjuggle").Int() }
+
 // originLs is the ratio the defaults of a HitDef's lengths are divided by:
 // the owner's localscl, or 1 for a character that asks for MUGEN's
 // legacy.fallyvelyaccel (char.go:732-740).
@@ -3384,15 +3301,39 @@ func commandExtraTime(hitPause int, c *evaluator.Context) int {
 	return 2
 }
 
-// attackerHitPause is how long a player freezes on its hit: Ikemen GO sets
-// pausetime plus 1 for an Ikemen GO character or one of Mugen 1.x (hpFix),
-// pausetime itself for the others, where "attacker hitpauses were off by 1
-// frame in WinMugen" (char.go:14262-14266, 14348, 14360).
+// attackerHitPause is the hit pause a player gets on its hit, a tick of which
+// is gone when the tick of the hit ends (countDownHitPauses): pausetime plus 1
+// for an Ikemen GO character or one of Mugen 1.x (hpFix), pausetime itself for
+// the others, where "attacker hitpauses were off by 1 frame in WinMugen", 1 at
+// least (char.go:14262-14266, 14348, 14360).
 func attackerHitPause(attacker *evaluator.Context, pause int) int {
 	if attacker.IkemenChar || attacker.MugenVersion[0] == 1 {
-		return pause
+		pause++
 	}
-	return max(pause-1, 0)
+	return max(pause, 1)
+}
+
+// countDownHitPauses takes a tick off the hit pause of every player and helper
+// no pause holds, once everyone has acted and the hits are resolved (Char.tick,
+// char.go:13211-13213): all the turns of a tick read the same value.
+func countDownHitPauses(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	for _, i := range live {
+		countDownHitPause(&runtimes[i])
+		for h := range runtimes[i].Helpers {
+			countDownHitPause(&runtimes[i].Helpers[h].FighterRuntime)
+		}
+	}
+}
+
+func countDownHitPause(rt *FighterRuntime) {
+	if rt.HitPause > 0 && !rt.heldByPause {
+		rt.HitPause--
+		if rt.HitPause == 0 && rt.Context.HitStateChange != 0 {
+			// The counters a change of state left are zeroed now (char.go:13213-13227).
+			rt.Context.ResetCounters()
+		}
+	}
+	rt.Context.HitPauseTime = rt.HitPause
 }
 
 // fallShakeAmpl is fall.envshake.ampl in the defender's space, truncated as
@@ -3465,15 +3406,14 @@ func (s striker) knockbackFacing() match.Facing {
 // state, keeps its current state (the variables still apply), no error. It
 // returns the error of a HitOverride state the defender's state entry could
 // not evaluate. See .vibe/decisions/018 and 039.
-func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, by striker, defenderSlot int, params combat.HitDefParams, hit combat.HitResult, guarded bool) error {
+func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, by striker, getter hitGetter, params combat.HitDefParams, hit combat.HitResult, guarded bool) error {
 	if !hit.Hit {
 		return nil
 	}
 	attackerCtx := &by.rt.Context
 	if by.projectile == nil {
 		// The contact counter starts at 1 on the tick of the hit (Ikemen GO
-		// char.go:14270-14271, 13125-13126), and the defender becomes a
-		// target.
+		// char.go:14270-14271, 13125-13126).
 		// A guarded hit of type none (result -2) gives no contact and no guard count
 		// (char.go:14261, 14353).
 		guardedNone := guarded && hit.TypeNone
@@ -3481,8 +3421,6 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 			attackerCtx.MoveContactTime = 1
 			attackerCtx.ContactGuarded = guarded
 		}
-		attackerCtx.HasTarget = true
-		by.rt.targetSlot = defenderSlot
 		// A hit adds its numhits to the attacker's hit count, a guard to its guard
 		// count, a hit also 1 to the unique count (char.go:13125-13130, 14353).
 		if guardedNone {
@@ -3495,15 +3433,22 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		}
 	}
 	facingAtHit := attackerCtx.Facing
-	ctx := &runtimes[defenderSlot].Context
+	ctx := &getter.rt.Context
+	// A hit of its binder frees a bound fighter, another's leaves it bound (char.go:11670-11672).
+	if !hit.TypeNone && ctx.GetHit.Bind.IsBy(by.slot, by.serial) {
+		ctx.GetHit.Bind = evaluator.TargetBind{}
+	}
 	// The HitOverride a hit meets, caught (a slot, or one an earlier hit of the
 	// tick met) or not, guarded or not.
 	override, caught := catchOverride(ctx, params, attackerCtx, by.projectile != nil)
-	// The one hit becomes a target of the owner, a projectile's hit as well
-	// (c.addTarget(getter.id), char.go:12159), unless a HitOverride caught it.
-	if by.projectile != nil && !caught {
-		attackerCtx.HasTarget = true
-		by.rt.targetSlot = defenderSlot
+	// The one hit becomes a target of the char or of the projectile's owner, unless a
+	// HitOverride caught it (char.go:12133-12161).
+	if !caught {
+		if by.projectile == nil && hitOnce(by.rt.HitDef) {
+			keepOnlyTarget(runtimes, attackerCtx, by.ref(), getter.ref)
+		}
+		addTarget(attackerCtx, getter.ref)
+		noteTargetedBy(ctx, by.ref(), airJuggle(attackerCtx))
 	}
 	if by.projectile == nil {
 		giveSprPriority(attackerCtx, params)
@@ -3526,13 +3471,17 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	// A hit that lands on a fighter in the middle of its own attack is a
 	// counter hit (char.go:12075-12077); a guarded one leaves the flag as it was.
 	if by.projectile == nil && !guarded {
-		attackerCtx.CounterHit = runtimes[defenderSlot].startMoveType == 'A'
+		attackerCtx.CounterHit = getter.rt.startMoveType == 'A'
 	}
-	// The defender's hits taken in the combo, counted while it stays hit,
-	// and the damage of this one (ghv.hitcount, ghv.damage).
-	hitCount := 1
-	if ctx.MoveType == 'H' {
-		hitCount = ctx.GetHit.HitCount + 1
+	// The defender's hits taken in the combo, counted while it stays hit and not on a
+	// guard, and the damage of this one (ghv.hitcount, ghv.damage, char.go:11464, 11813-11817).
+	hitCount := ctx.GetHit.HitCount
+	inCombo := (ctx.MoveType == 'H' || getter.rt.gotHitTick) && !ctx.GetHit.Guarded
+	if !guarded && !inCombo {
+		hitCount = 0
+	}
+	if !guarded {
+		hitCount++
 	}
 	defer func() {
 		ctx.GetHit.TeamSide = int(by.hitSide()) + 2
@@ -3543,13 +3492,14 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 			// (char.go:11621-11641): no hit count, attr or damage.
 			ctx.GetHit.HitID = params.HitID
 			ctx.GetHit.GroundType, ctx.GetHit.AirType = params.GroundType, params.AirType
+			ctx.GetHit.Type = hitTypeFor(params, ctx.StateType)
 			return
 		}
 		ctx.GetHit.HitCount = hitCount
 		ctx.GetHit.Damage = ctx.PendingHitDamage
 		ctx.GetHit.Attr = params.Attr
 	}()
-	defender := programs[defenderSlot]
+	defender := programs[getter.ref.Slot]
 	if guarded && hit.TypeNone {
 		// Guarded, type none (result -2): the attacker's guard pause and the target
 		// stay (char.go:14359-14361, 12159), the guard itself does not.
@@ -3557,7 +3507,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 			by.rt.HitPause = attackerHitPause(attackerCtx, params.GuardPauseTime[0])
 		}
 		if caught {
-			enterNoneOverrideState(runtimes, defenderSlot, defender, override)
+			enterNoneOverrideState(getter, defender, override)
 		}
 		return nil
 	}
@@ -3565,22 +3515,27 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		if by.projectile == nil {
 			by.rt.HitPause = attackerHitPause(attackerCtx, params.GuardPauseTime[0])
 		}
-		runtimes[defenderSlot].gotHit, runtimes[defenderSlot].gotHitTick = true, true
+		hitBefore := getter.rt.gotHitTick
+		if !hitBefore {
+			getter.rt.changing = false
+		}
+		getter.rt.gotHit, getter.rt.gotHitTick = true, true
 		target := guardReaction(ctx, defender, params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
-		holdsPauseMoveTime(state, &runtimes[defenderSlot])
+		snapToAttacker(by, ctx, &params, false)
+		holdsPauseMoveTime(state, getter.rt)
 		// A HitOverride forcing the guard still catches the hit: keepstate
 		// leaves the fighter as it is (char.go:13134), a stateno replaces the
 		// guard state (char.go:13205-13212).
 		if caught && override.KeepState {
+			keepState(ctx, hitBefore)
 			return nil
 		}
-		if by.projectile == nil && !caught {
+		if by.projectile == nil && !caught && getter.isPlayer() {
 			setCornerPush(attackerCtx, ctx, params, true, facingAtHit)
 		}
 		ctx.MoveType = 'H'
 		if caught && override.StateNo >= 0 {
 			leaveCustomState(ctx)
-			runtimes[defenderSlot].animStep = false
 			enterOverrideState(ctx, defender, override.StateNo, target)
 			return nil
 		}
@@ -3619,49 +3574,66 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		}
 		if params.P1StateNo >= 0 {
 			pendStateChange(programs[by.slot], attackerCtx, params.P1StateNo)
+			by.rt.changing = true
 		}
 		givePalFX(by.hitDef(), attackerCtx, ctx)
 	}
 
 	if none && caught {
-		enterNoneOverrideState(runtimes, defenderSlot, defender, override)
+		enterNoneOverrideState(getter, defender, override)
 		return nil
 	}
 	if none {
-		return enterNoneHit(programs, runtimes, by, defenderSlot, params, caught)
+		spendJuggle(by, getter, &params)
+		return enterNoneHit(programs, by, getter, params, caught)
+	}
+	// One an earlier hit of the tick sent into a custom state takes the damage of the
+	// next ones and nothing else of them (ghvset, char.go:11617, 13147).
+	if getter.rt.changing && getter.rt.gotHitTick {
+		return nil
 	}
 	ctx.GetHit = getHitFor(params, ctx, !attackerCtx.IkemenChar, by.knockbackFacing(), by.scl(), ctx.Scl())
 	swapHitTypesFromBehind(&ctx.GetHit, facingWhenHit, by.knockbackFacing())
+	snapToAttacker(by, ctx, &params, true)
 	// shortcut: the KO is decided by the hit that sets the get-hit variables,
 	// not by an earlier hit of the tick.
 	if ctx.PendingHitDamage >= ctx.Health {
 		knockOut(ctx, &ctx.GetHit, params.FallAnimType)
 	}
-	holdsPauseMoveTime(state, &runtimes[defenderSlot])
+	if params.UnhittableTime[1] >= 0 {
+		ctx.UnhittableTime = params.UnhittableTime[1]
+	}
+	if !caught {
+		spendJuggle(by, getter, &params)
+	}
+	holdsPauseMoveTime(state, getter.rt)
 	// A HitOverride catching the hit keeps the fighter as it is with keepstate
 	// (no get-hit change, hit pause and move type kept: char.go:11562, 13134),
 	// else it goes on to the get-hit change, and its stateno, when not
 	// negative, replaces the state (char.go:13205-13212); p2stateno is ignored
 	// (char.go:11540-11600).
 	if caught && override.KeepState {
+		keepState(ctx, getter.rt.gotHitTick)
 		// CSF_gethit is set by any hit that lands, keepstate or not (char.go:11958).
-		runtimes[defenderSlot].gotHitTick = true
+		getter.rt.gotHitTick = true
 		return nil
 	}
 	overrideState := -1
 	if caught {
 		overrideState = override.StateNo
 	}
-	if by.projectile == nil && !caught {
+	if by.projectile == nil && !caught && getter.isPlayer() {
 		setCornerPush(attackerCtx, ctx, params, false, facingAtHit)
 	}
-	runtimes[defenderSlot].gotHit, runtimes[defenderSlot].gotHitTick = true, true
+	if !getter.rt.gotHitTick {
+		getter.rt.changing = false // char.go:11954-11956
+	}
+	getter.rt.gotHit, getter.rt.gotHitTick = true, true
 	// Ikemen GO makes the defender's move type H before entering the get-hit
 	// state, whose StateDef may then set its own (char.go:13123-13129).
 	ctx.MoveType = 'H'
 	if overrideState >= 0 {
 		leaveCustomState(ctx)
-		runtimes[defenderSlot].animStep = false
 		enterOverrideState(ctx, defender, overrideState, getHitState(params, ctx))
 		return nil
 	}
@@ -3673,7 +3645,8 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		// stateChange1 rescales at the hit, not when the state starts a tick later
 		// (char.go:6814-6852).
 		ctx.FollowStateOwner()
-		pendState(ctx, params.P2StateNo)
+		pendGivenState(ctx, params.P2StateNo)
+		getter.rt.changing = true
 		// The get-hit change of its stance came first (char.go:13147-13162).
 		ctx.PrevStateNo = customStatePrev(ctx)
 		return nil
@@ -3687,6 +3660,15 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		pendState(ctx, target)
 	}
 	return nil
+}
+
+// keepState is a hit a HitOverride keepstate caught: the first of the tick makes the
+// fighter forget a state change that waited to be entered, the number staying
+// (stchtmp = false, char.go:11954-11956), hitBefore telling another came first.
+func keepState(ctx *evaluator.Context, hitBefore bool) {
+	if !hitBefore {
+		ctx.StateEntryPending = false
+	}
 }
 
 // leaveCustomState sends a fighter in its opponent's custom state back to its
@@ -3750,8 +3732,8 @@ func catchOverride(defender *evaluator.Context, params combat.HitDefParams, atta
 // type none, guarded or not: it is entered whatever the sign of the result
 // (char.go:13218-13223), once however many hits of the tick it caught, and no
 // get-hit change runs, so the control stays until the state's header.
-func enterNoneOverrideState(runtimes *[match.MaxPlayers]FighterRuntime, defenderSlot int, defender FighterProgram, override evaluator.HitOverride) {
-	ctx := &runtimes[defenderSlot].Context
+func enterNoneOverrideState(getter hitGetter, defender FighterProgram, override evaluator.HitOverride) {
+	ctx := &getter.rt.Context
 	if override.KeepState || override.StateNo < 0 {
 		return
 	}
@@ -3759,7 +3741,6 @@ func enterNoneOverrideState(runtimes *[match.MaxPlayers]FighterRuntime, defender
 		return
 	}
 	leaveCustomState(ctx)
-	runtimes[defenderSlot].animStep = false
 	ctrl := ctx.Ctrl
 	enterOverrideState(ctx, defender, override.StateNo, 0)
 	ctx.Ctrl = ctrl
@@ -3769,15 +3750,16 @@ func enterNoneOverrideState(runtimes *[match.MaxPlayers]FighterRuntime, defender
 // defender is no hit fighter (no get-hit variables, no shake, no get-hit state),
 // but p2stateno still sends it into the attacker's state, with its move type H and
 // no control (char.go:11597-11607), the way a throw is made.
-func enterNoneHit(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, by striker, defenderSlot int, params combat.HitDefParams, caught bool) error {
-	ctx := &runtimes[defenderSlot].Context
+func enterNoneHit(programs *[match.MaxPlayers]FighterProgram, by striker, getter hitGetter, params combat.HitDefParams, caught bool) error {
+	ctx := &getter.rt.Context
 	if caught || params.P2StateNo < 0 || !programs[by.slot].hasState(params.P2StateNo) {
 		return nil
 	}
 	ctx.MoveType = 'H'
 	ctx.InOpponentStates, ctx.StateOwner = true, by.slot
 	ctx.FollowStateOwner()
-	pendState(ctx, params.P2StateNo)
+	pendGivenState(ctx, params.P2StateNo)
+	getter.rt.changing = true
 	ctx.PrevStateNo = customStatePrev(ctx)
 	return nil
 }
@@ -3812,9 +3794,17 @@ func pendStateChange(prog FighterProgram, ctx *evaluator.Context, number int) {
 // header and controllers run, at the start of the fighter's next tick
 // (stateChange2, char.go:6943-6944), shaking or not.
 func pendState(ctx *evaluator.Context, number int) {
+	ctx.ResetCounters()
+	pendGivenState(ctx, number)
+}
+
+// pendGivenState is pendState for a state another fighter gives (p2stateno, TargetState): given
+// in a hit pause of the fighter it leaves its persistent counters, for good since Ikemen GO's
+// State +1 ran last (currentSctrlIndex -1, char.go:6893-6908, 13213-13227).
+func pendGivenState(ctx *evaluator.Context, number int) {
 	ctx.PrevStateNo, ctx.StateNo = ctx.StateNo, number
 	ctx.Time = 0
-	ctx.Persistent = [evaluator.MaxPersistent]int32{}
+	ctx.ChangeCounters()
 	ctx.Ctrl = false
 	ctx.StateEntryPending = true
 }
@@ -3852,8 +3842,13 @@ func guardReaction(ctx *evaluator.Context, defender FighterProgram, params comba
 		Active: true, Guarded: true,
 		HitShakeTime: params.GuardPauseTime[1], HitTime: hitTime, SlideTime: slideTime, CtrlTime: ctrlTime,
 		GroundType: params.GroundType, AirType: params.AirType, Yaccel: match.Rescale(params.YAccel, attackerScl, defenderScl),
+		HitID: params.HitID, Type: hitTypeFor(params, ctx.StateType),
 		DownRecoverTime: ctx.GetHit.DownRecoverTime,
 		DownRecover:     ctx.GetHit.DownRecover,
+		FallCount:       ctx.GetHit.FallCount,
+		XOff:            ctx.GetHit.XOff,
+		YOff:            ctx.GetHit.YOff,
+		Bind:            ctx.GetHit.Bind,
 		Xvel:            match.Rescale(-params.GuardVelocityX*byf, attackerScl, defenderScl),
 	}
 	target := 150
@@ -3922,6 +3917,7 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 		SlideTime:       params.GroundSlideTime,
 		GroundType:      params.GroundType,
 		AirType:         params.AirType,
+		Type:            hitTypeFor(params, defender.StateType),
 		Yaccel:          match.Rescale(params.YAccel, attackerScl, defenderScl),
 		FallYvel:        match.Rescale(params.FallYVelocity, attackerScl, defenderScl),
 		FallRecover:     params.FallRecover,
@@ -3930,6 +3926,10 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 		DownRecover:     params.DownRecover,
 		HitID:           params.HitID,
 		Fall:            defender.GetHit.Fall,
+		FallCount:       defender.GetHit.FallCount,
+		XOff:            defender.GetHit.XOff,
+		YOff:            defender.GetHit.YOff,
+		Bind:            defender.GetHit.Bind,
 		FallXvel:        match.Rescale(params.FallXVelocity, attackerScl, defenderScl),
 		HasFallXvel:     params.HasFallXVelocity,
 		FallDamage:      params.FallDamage,
@@ -3945,12 +3945,26 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 		byf = -1
 	}
 	airborne := defender.StateType == 'A'
-	if airborne {
+	switch {
+	case airborne:
 		g.Xvel = match.Rescale(-params.AirVelocityX*byf, attackerScl, defenderScl)
 		g.Yvel = match.Rescale(params.AirVelocityY, attackerScl, defenderScl)
 		g.Fall = g.Fall || params.AirFall
 		g.CtrlTime = params.AirHitTime
-	} else {
+	case defender.StateType == 'L':
+		// One above the ground takes the air velocity (char.go:11773-11792).
+		velocityX, velocityY := params.AirVelocityX, params.AirVelocityY
+		if defender.Position.Y == 0 {
+			velocityX, velocityY = params.DownVelocityX, params.DownVelocityY
+			if !params.DownBounce && velocityY != 0 {
+				g.FallXvel, g.HasFallXvel, g.FallYvel = 0, false, 0
+			}
+		}
+		g.Xvel = match.Rescale(-velocityX*byf, attackerScl, defenderScl)
+		g.Yvel = match.Rescale(velocityY, attackerScl, defenderScl)
+		g.Fall = g.Fall || params.GroundFall
+		g.CtrlTime = params.DownHitTime
+	default:
 		g.Xvel = match.Rescale(-params.GroundVelocityX*byf, attackerScl, defenderScl)
 		g.Yvel = match.Rescale(params.GroundVelocityY, attackerScl, defenderScl)
 		g.Fall = g.Fall || params.GroundFall
@@ -4039,12 +4053,16 @@ func swapHighLow(hitType, high, low int) int {
 
 // getHitTime is how long the get-hit state lasts: air.hittime for a fighter in
 // the air and for a ground hit that lifts it (a vertical velocity, the fall's
-// -0.001 included), else ground.hittime (char.go:11801-11805); never negative
+// -0.001 included), down.hittime for one lying down (11773-11774), else ground.hittime
+// (char.go:11801-11805); never negative
 // (11807-11809), and one more for the hit of a MUGEN attacker, whose fighters
 // could guard a tick later than in Ikemen GO (11811-11813).
 func getHitTime(params combat.HitDefParams, stateType byte, yvel float64, mugenAttacker bool) int {
 	hitTime := params.GroundHitTime
-	if stateType == 'A' || yvel != 0 {
+	switch {
+	case stateType == 'L':
+		hitTime = params.DownHitTime
+	case stateType == 'A' || yvel != 0:
 		hitTime = params.AirHitTime
 	}
 	hitTime = max(hitTime, 0)
@@ -4283,10 +4301,16 @@ func getHitState(params combat.HitDefParams, ctx *evaluator.Context) int {
 // the hit type trip (ghv._type, char.go:11630-11635).
 func hitTypeIsTrip(ctx *evaluator.Context) bool {
 	const trip = 3
-	if ctx.StateType == 'A' {
-		return ctx.GetHit.AirType == trip
+	return ctx.GetHit.Type == trip
+}
+
+// hitTypeFor is the hit type of a HitDef for a fighter of stateType: air.type in the
+// air, ground.type else (ghv._type, char.go:11630-11636).
+func hitTypeFor(params combat.HitDefParams, stateType byte) int {
+	if stateType == 'A' {
+		return params.AirType
 	}
-	return ctx.GetHit.GroundType == trip
+	return params.GroundType
 }
 
 // customStatePrev is the previous state a fighter hit into a custom state reads

@@ -43,13 +43,14 @@ type step struct {
 	hasDir  bool
 	dirs    directionSet
 	// dirTilde and dirCharge are the "~" (release) and charge time
-	// ("~30B": held at least 30 ticks) of the direction key. shortcut: a
-	// step joining two direction parts ("D+F") reads them as one diagonal
-	// key with the parts' flags merged, where Ikemen GO keeps two keys
-	// (never matching at once); no real command writes it.
+	// ("~30B": held at least 30 ticks) of the direction key.
 	dirTilde  bool
 	dirCharge int32
-	buttons   []stepButton
+	// moreDirs are the direction keys a step writes after its first ("/$F+D", Dabura's
+	// holddiagfwd), each a step of that direction alone: all must hold, and D, without a
+	// "$", does not while another direction is held, so that one never matches.
+	moreDirs []step
+	buttons  []stepButton
 }
 
 // stepButton is one button of a step, with its own "~" and charge time:
@@ -249,14 +250,11 @@ func parseStep(tok string) step {
 		// (input.go:2480-2503).
 		s.hold = s.hold || pre.slash
 		if dirs, ok := directionCodes[body]; ok {
-			s.hasDir = true
-			s.dirs.up = s.dirs.up || dirs.up
-			s.dirs.down = s.dirs.down || dirs.down
-			s.dirs.back = s.dirs.back || dirs.back
-			s.dirs.forward = s.dirs.forward || dirs.forward
-			s.dollar = s.dollar || pre.dollar
-			s.dirTilde = s.dirTilde || pre.tilde
-			s.dirCharge = max(s.dirCharge, pre.charge)
+			if s.hasDir {
+				s.moreDirs = append(s.moreDirs, step{hasDir: true, dirs: dirs, dollar: pre.dollar, dirTilde: pre.tilde, dirCharge: pre.charge})
+				continue
+			}
+			s.hasDir, s.dirs, s.dollar, s.dirTilde, s.dirCharge = true, dirs, pre.dollar, pre.tilde, pre.charge
 			continue
 		}
 		s.buttons = append(s.buttons, stepButton{name: strings.ToLower(body), tilde: pre.tilde, charge: pre.charge})
@@ -322,7 +320,7 @@ func expandRepeats(steps []step) []step {
 // repeatsDirection reports whether a and b are the same lone direction step
 // (IsSingleDirection and EqualSteps, input.go:2024-2028, 2078-2093).
 func repeatsDirection(a, b step) bool {
-	if !a.hasDir || !b.hasDir || len(a.buttons) > 0 || len(b.buttons) > 0 {
+	if !a.hasDir || !b.hasDir || len(a.buttons) > 0 || len(b.buttons) > 0 || len(a.moreDirs) > 0 || len(b.moreDirs) > 0 {
 		return false
 	}
 	return a.hold == b.hold && a.dollar == b.dollar && a.greater == b.greater &&

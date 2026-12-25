@@ -22,7 +22,6 @@ package zssexec
 
 import (
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/openkakutou/character/cns"
@@ -454,13 +453,8 @@ func (r *runner) block(b *blockStmt, fr frame, depth int) (bool, error) {
 	if r.hitPause && !b.ignoreHitPause {
 		return false, nil
 	}
-	if b.persistIdx >= 0 {
-		if stepCtx.Persistent[b.persistIdx] != math.MaxInt32 {
-			stepCtx.Persistent[b.persistIdx]--
-		}
-		if stepCtx.Persistent[b.persistIdx] > 0 {
-			return false, nil
-		}
+	if b.persistIdx >= 0 && stepCtx.CountDown(b.persistIdx) {
+		return false, nil
 	}
 	if b.loop {
 		return r.loop(b, fr, depth)
@@ -482,7 +476,7 @@ func (r *runner) block(b *blockStmt, fr frame, depth int) (bool, error) {
 		return changed, err
 	}
 	if b.persistIdx >= 0 {
-		stepCtx.Persistent[b.persistIdx] = b.persistN
+		stepCtx.SetCounter(b.persistIdx, b.persistN)
 	}
 	return false, nil
 }

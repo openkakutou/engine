@@ -20,9 +20,15 @@ func applyReversalDef(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if err != nil {
 		return fmt.Errorf("ReversalDef reversal.attr: %w", err)
 	}
+	// Its numbers are evaluated where it runs, their Random drawn at each run (hitDef.runSub,
+	// bytecode.go:8686-8695, 8631-8650), not when it reverses.
+	resolved, err := resolveHitDef(ctrl, ctx)
+	if err != nil {
+		return err
+	}
 	ctx.DisarmReversal()
 	if attr != 0 {
-		ctx.ReversalAttr, ctx.Reversal = attr, ctrl.Parameters
+		ctx.ReversalAttr, ctx.Reversal = attr, resolved.Parameters
 	}
 	return nil
 }

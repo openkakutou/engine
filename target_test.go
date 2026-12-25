@@ -15,24 +15,36 @@ import (
 // boundPair is an attacker at x 0 facing right with the defender, hit, as
 // its target at x 50 facing left.
 func boundPair() (attacker, defender evaluator.Context) {
-	attacker.HasTarget, attacker.Facing = true, match.FacingRight
+	attacker.Targets, attacker.Facing = []evaluator.TargetRef{{Slot: 1}}, match.FacingRight
 	defender.MoveType, defender.Facing = 'H', match.FacingLeft
 	defender.Position = match.Position{X: 50, Y: 0}
+	defender.TargetedBy = []evaluator.TargetedBy{{TargetRef: evaluator.TargetRef{Slot: 0}}}
 	return attacker, defender
 }
 
+// runOps runs ctrls as the turn of attacker (slot 0) on its target defender (slot
+// 1), the end of the binder's action included.
 func runOps(t *testing.T, attacker, defender *evaluator.Context, ctrls ...cns.Controller) {
 	t.Helper()
+	var state match.TeamState
+	var runtimes [match.MaxPlayers]FighterRuntime
+	attacker.P2Slot = 1
+	runtimes[0] = FighterRuntime{Context: *attacker}
+	runtimes[1].Context = *defender
+	state.Fighters[1] = defender.FighterState
+	hooks := &turnHooks{}
+	ctx := &runtimes[0].Context
+	hooks.forTurn(&runtimes[0], 0, FighterProgram{}, 0, 0, ctx)
+	hooks.lendTargets(&runtimes[0], &state, &runtimes)
 	for _, c := range ctrls {
-		if _, err := statemachine.ApplyController(c, attacker, nil); err != nil {
+		if _, err := statemachine.ApplyController(c, ctx, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	_, hold, err := applyTargetOps(attacker, defender, FighterProgram{}, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	placeHeldTarget(attacker, defender, hold)
+	hooks.endTurn(ctx)
+	hooks.takeTargetsBack(&state, &runtimes)
+	updateBinding(&state, &runtimes, &runtimes[0], 0, 0)
+	*attacker, *defender = runtimes[0].Context, runtimes[1].Context
 }
 
 // char.go:8618-8650: BindToTarget moves the fighter to its target plus pos,
@@ -43,8 +55,8 @@ func TestBindToTarget_MovesTheFighterToItsTarget(t *testing.T) {
 	if a.Position.X != 30 || a.Position.Y != 10 {
 		t.Errorf("fighter at %v, want 30,10 (50 - 20 toward the target's left facing; 10 up)", a.Position)
 	}
-	if d.GetHit.BindTime != 5 || d.Position.X != 50 {
-		t.Errorf("target bound %d at %v, want 5 ticks where it stands", d.GetHit.BindTime, d.Position)
+	if d.GetHit.Bind.Time != 5 || d.Position.X != 50 {
+		t.Errorf("target bound %d at %v, want 5 ticks where it stands", d.GetHit.Bind.Time, d.Position)
 	}
 }
 
@@ -63,25 +75,25 @@ func TestBindToTarget_FromTheHeadAndOnlyX(t *testing.T) {
 	if a.Position.X != 40 || a.Position.Y != 7 {
 		t.Errorf("x only: %v, want 40,7", a.Position)
 	}
-	if d.GetHit.BindTime != 1 {
-		t.Errorf("default time %d, want 1", d.GetHit.BindTime)
+	if d.GetHit.Bind.Time != 1 {
+		t.Errorf("default time %d, want 1", d.GetHit.Bind.Time)
 	}
 }
 
 func TestBindToTarget_NoTargetDoesNothing(t *testing.T) {
 	a, d := boundPair()
-	a.HasTarget = false
+	a.Targets = nil
 	runOps(t, &a, &d, cns.Controller{Type: "BindToTarget", Parameters: map[string]string{"pos": "20, 0"}})
-	if a.Position.X != 0 || d.GetHit.BindTime != 0 {
-		t.Errorf("without a target: fighter %v, bind %d", a.Position, d.GetHit.BindTime)
+	if a.Position.X != 0 || d.GetHit.Bind.Time != 0 {
+		t.Errorf("without a target: fighter %v, bind %d", a.Position, d.GetHit.Bind.Time)
 	}
 }
 
 func TestTargetBind_PutsTheTargetBeforeTheFighter(t *testing.T) {
 	a, d := boundPair()
 	runOps(t, &a, &d, cns.Controller{Type: "TargetBind", Parameters: map[string]string{"pos": "30, -20", "time": "3"}})
-	if d.Position.X != 30 || d.Position.Y != 20 || d.GetHit.BindTime != 3 {
-		t.Errorf("target at %v bound %d, want 30,20 for 3", d.Position, d.GetHit.BindTime)
+	if d.Position.X != 30 || d.Position.Y != 20 || d.GetHit.Bind.Time != 3 {
+		t.Errorf("target at %v bound %d, want 30,20 for 3", d.Position, d.GetHit.Bind.Time)
 	}
 }
 
@@ -98,29 +110,19 @@ func TestTargetBind_GivesTheTargetTheVelocityOfTheFighter(t *testing.T) {
 	}
 }
 
-// The target's own state entry comes after the binder's copy in Ikemen GO (its
-// stateChange2 at the target's turn): a header velset the new state writes
-// wins, an axis it leaves alone keeps the copy. Kira's throw sends its target
-// into state 1441, velset = 0,0, in the tick it binds it: the target stays
-// still in it that tick.
-func TestTargetBind_AfterATargetStateWhoseHeaderSetsTheVelocity_LeavesTheTargetItsVelocity(t *testing.T) {
-	a, d := boundPair()
-	a.Velocity = match.Velocity{X: 2, Y: 11.12}
-	prog := FighterProgram{States: map[int]cns.StateDef{
-		1441: {Number: 1441, Type: cns.StateTypeAir, MoveType: "H", Written: map[string]string{"velset": "0,0"}},
-	}}
-	for _, c := range []cns.Controller{
-		{Type: "TargetState", Parameters: map[string]string{"value": "1441"}},
-		{Type: "TargetBind", Parameters: map[string]string{"pos": "30, -20"}},
-	} {
-		if _, err := statemachine.ApplyController(c, &a, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, _, err := applyTargetOps(&a, &d, prog, 0); err != nil {
-		t.Fatal(err)
-	}
-	if d.StateNo != 1441 || d.Velocity.X != 0 || d.Velocity.Y != 0 {
+// The target enters the state it is sent to in its own turn, after the binder's
+// velocity was copied to it (stateChange2): a header velset the new state writes
+// wins. Kira's throw sends its target into state 1441, velset = 0,0, in the tick it
+// binds it: the target stays still in it that tick.
+func TestTick_ATargetSentToAStateWhoseHeaderSetsTheVelocityKeepsItOverTheBinders(t *testing.T) {
+	state, progs, rts := targetPair(t, []cns.Controller{
+		ctrlWith("VelSet", "1", map[string]string{"x": "2", "y": "-11"}),
+		ctrlWith("TargetState", "Time = 0", map[string]string{"value": "1441"}),
+		ctrlWith("TargetBind", "1", map[string]string{"pos": "30, -20"}),
+	}, nil)
+	progs[0].States[1441] = cns.StateDef{Number: 1441, Type: cns.StateTypeAir, MoveType: "H", Written: map[string]string{"velset": "0,0"}}
+	res, _ := runProj(t, state, progs, rts, 1)
+	if d := res.Fighters[match.SideP2].Context; d.StateNo != 1441 || d.Velocity.X != 0 || d.Velocity.Y != 0 {
 		t.Errorf("target in state %d with velocity %v, want 1441 and 0, 0 (the header's velset)", d.StateNo, d.Velocity)
 	}
 }
@@ -201,27 +203,21 @@ func TestTargetLifeAdd_InTheNoDamageWindow_LeavesTheLifeOfTheFighterAlive(t *tes
 	}
 }
 
-// TargetState puts the target in the state at once (changeStateEx, char.go:
-// 6966-6994 from targetState.Run): the controllers that follow in the same tick
-// read it there. Recorded in Felicia (Special.st state 1601) against Kung Fu
-// Man, tick 515: her ChangeState to 1610, whose trigger is
+// TargetState gives the target its state number at once: the controllers that
+// follow in the same tick read it there. Recorded in Felicia (Special.st state 1601)
+// against Kung Fu Man, tick 515: her ChangeState to 1610, whose trigger is
 // Target(1600),StateNo = 1620, follows her TargetState 1620 in the same tick.
 func TestTargetState_TheNextControllersOfTheTickReadTheTargetInItsNewState(t *testing.T) {
-	a, _ := boundPair()
-	a.P2 = evaluator.Opponent{Valid: true, MoveType: 'H', Time: 3}
-	a.P2.StateNo = 5010
-	a.P2.GetHit.HitID = 1600
-	if _, err := statemachine.ApplyController(cns.Controller{Type: "TargetState", Parameters: map[string]string{"value": "1620"}}, &a, nil); err != nil {
-		t.Fatal(err)
-	}
-	for expr, want := range map[string]float64{"Target(1600),StateNo": 1620, "Target(1600),Time": 0, "Target(1600),PrevStateNo": 5010} {
-		got, err := evaluator.Evaluate(expr, a)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.Float() != want {
-			t.Errorf("%s = %v, want %v", expr, got.Float(), want)
-		}
+	a, d := boundPair()
+	d.StateNo, d.Time, d.GetHit.HitID = 5010, 3, 1600
+	runOps(t, &a, &d,
+		cns.Controller{Type: "TargetState", Parameters: map[string]string{"value": "1620"}},
+		cns.Controller{Type: "VarSet", Parameters: map[string]string{"var(1)": "Target(1600),StateNo"}},
+		cns.Controller{Type: "VarSet", Parameters: map[string]string{"var(2)": "Target(1600),Time"}},
+		cns.Controller{Type: "VarSet", Parameters: map[string]string{"var(3)": "Target(1600),PrevStateNo"}},
+	)
+	if a.Vars[1] != 1620 || a.Vars[2] != 0 || a.Vars[3] != 5010 {
+		t.Errorf("state %d time %d previous %d, want 1620, 0, 5010", a.Vars[1], a.Vars[2], a.Vars[3])
 	}
 }
 
@@ -261,8 +257,8 @@ func TestTargetBind_ADropAfterItAndATimeOfZeroBindNothing(t *testing.T) {
 		a, d := boundPair()
 		a.Velocity.X = 4
 		runOps(t, &a, &d, ctrls...)
-		if d.Position.X != 50 || d.Velocity.X != 0 || d.GetHit.BindTime != 0 {
-			t.Errorf("%s: target at x %v with velocity %v, bound for %d; want 50, 0, 0", name, d.Position.X, d.Velocity.X, d.GetHit.BindTime)
+		if d.Position.X != 50 || d.Velocity.X != 0 || d.GetHit.Bind.Time != 0 {
+			t.Errorf("%s: target at x %v with velocity %v, bound for %d; want 50, 0, 0", name, d.Position.X, d.Velocity.X, d.GetHit.Bind.Time)
 		}
 	}
 }
@@ -295,7 +291,7 @@ func TestTick_ABoundTargetIsPlacedFromTheBinderClampedToTheScreen(t *testing.T) 
 	}
 	rts[1] = rt2
 	rts[0].Context.Position.X, state.Fighters[0].Position.X = 99, 99
-	rts[0].Context.HasTarget, rts[0].targetSlot, rts[1].Context.MoveType = true, 1, 'H'
+	rts[0].Context.Targets, rts[1].Context.MoveType = []evaluator.TargetRef{{Slot: 1}}, 'H'
 	res, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, Screen: [2]float64{-100, 100}})
 	if err != nil {
 		t.Fatal(err)
@@ -402,7 +398,7 @@ func TestTick_ATargetStateOnATargetInAHitPauseEntersTheHeaderLater(t *testing.T)
 	}
 	prog := FighterProgram{States: states, Animations: []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}, {Number: 600, Frames: []air.Frame{{Time: -1}}}}}
 	state, progs, rts := projMatch(t, prog, 20)
-	rts[0].Context.HasTarget, rts[0].targetSlot, rts[1].Context.MoveType = true, 1, 'H'
+	rts[0].Context.Targets, rts[1].Context.MoveType = []evaluator.TargetRef{{Slot: 1}}, 'H'
 	rts[1].HitPause = 5
 	_, all := runProj(t, state, progs, rts, 1)
 	d := all[0].Fighters[match.SideP2].Context
@@ -466,10 +462,10 @@ func TestTick_TargetDropKeepsTheTargetOfTheExcludedHitIDAndDrawsOnce(t *testing.
 		prog := FighterProgram{States: map[int]cns.StateDef{0: {Number: 0, Type: cns.StateTypeStanding, Ctrl: true, Controllers: []cns.Controller{ctrlWith("TargetDrop", "Time = 0", c.params)}}}}
 		state, progs, rts := projMatch(t, prog, 20)
 		state.RandSeed = 4242
-		rts[0].Context.HasTarget, rts[0].targetSlot, rts[1].Context.MoveType = true, 1, 'H'
+		rts[0].Context.Targets, rts[1].Context.MoveType = []evaluator.TargetRef{{Slot: 1}}, 'H'
 		rts[1].Context.GetHit.HitID = c.hitID
 		res, _ := runProj(t, state, progs, rts, 1)
-		if got := res.Fighters[match.SideP1].Context.HasTarget; got != c.keeps {
+		if got := len(res.Fighters[match.SideP1].Context.Targets) > 0; got != c.keeps {
 			t.Errorf("%s: HasTarget %v, want %v", c.name, got, c.keeps)
 		}
 		if drawn := res.State.RandSeed != 4242; drawn != c.wantDrawn {
@@ -497,11 +493,31 @@ func TestTick_TargetControllersChooseTheirTargetByIDAndIndex(t *testing.T) {
 			500: {Number: 500, Type: cns.StateTypeStanding},
 		}
 		state, progs, rts := projMatch(t, FighterProgram{States: states}, 20)
-		rts[0].Context.HasTarget, rts[0].targetSlot, rts[1].Context.MoveType = true, 1, 'H'
+		rts[0].Context.Targets, rts[1].Context.MoveType = []evaluator.TargetRef{{Slot: 1}}, 'H'
 		rts[1].Context.GetHit.HitID = 7
 		res, _ := runProj(t, state, progs, rts, 1)
 		if got := res.Fighters[match.SideP2].Context.StateNo == 500; got != c.want {
 			t.Errorf("%s: target sent %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// char.go:8830-8855, 8116: a TargetDrop frees a target from its bind whoever of those that hold it bound it. Slot 0
+// binds slot 1 for 50 ticks, slot 2 drops it at tick 4; so does a TargetDrop that excludes another hit id.
+func TestTickTeams_ATargetDropFreesATargetAnotherFighterBound(t *testing.T) {
+	for _, exclude := range []string{"-1", "77"} {
+		m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+			0: {timedHitProgram("Time = 0", nil, ctrlWith("TargetBind", "Time = 1", map[string]string{"time": "50", "pos": "60, 0"})), at(0, match.FacingRight)},
+			1: {hurtProgram(), at(20, match.FacingLeft)},
+			2: {timedHitProgram("Time = 0", nil, ctrlWith("TargetDrop", "Time = 4", map[string]string{"excludeid": exclude})), at(-10, match.FacingRight)},
+			3: {hurtProgram(), at(900, match.FacingLeft)},
+		})
+		m.Programs[1].States[5000] = cns.StateDef{Number: 5000, Type: cns.StateTypeStanding, MoveType: "H"}
+		for tick, want := range []bool{false, true, true, true, false, false} {
+			tickTeams(t, m, tick+1, noInput)
+			if got := m.Runtimes[1].Context.GetHit.Bind.Held; got != want {
+				t.Errorf("excludeid %s, tick %d: slot 1 bound %v, want %v", exclude, tick+1, got, want)
+			}
 		}
 	}
 }

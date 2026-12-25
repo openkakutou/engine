@@ -286,3 +286,21 @@ func TestEval_Const_ThroughARedirection_IsConvertedToTheReadersSpace(t *testing.
 		t.Errorf("a factor is not converted: %v, want 0.85", got)
 	}
 }
+
+// bytecode.go:2526-2745, 3485-3530: what a redirection reads in lengths and speeds is in the space of the fighter that
+// reads. Ash (854 wide) pushes itself back by its opponent's GetHitVar(XVel).
+func TestEval_LengthsThroughARedirection_AreInTheReadersSpace(t *testing.T) {
+	ctx := Context{Consts: constantsOfWidth(t, 320)}
+	ctx.P2 = Opponent{Valid: true, Consts: localcoordConstants(t, 640, 480, ""), LocalScl: 0.5}
+	ctx.P2.Position = match.Position{X: 40, Y: 20}
+	ctx.P2.Velocity = match.Velocity{X: 6, Y: 4}
+	ctx.P2.GetHit = GetHit{Active: true, Xvel: 8, Yvel: -10, FallYvel: -2, Yaccel: 1}
+	for expr, want := range map[string]float64{
+		"P2,Pos X": 20, "P2,Pos Y": -10, "P2,Vel X": 3, "P2,Vel Y": -2, "P2,GetHitVar(xvel)": 4, "P2,GetHitVar(yvel)": -5,
+		"P2,GetHitVar(fall.yvel)": -1, "P2,GetHitVar(yaccel)": 0.5, "P2,HitVel X": 4, "P2,GetHitVar(hittime)": 0,
+	} {
+		if got := evalFloat(t, expr, ctx); got != want {
+			t.Errorf("%s = %v, want %v", expr, got, want)
+		}
+	}
+}

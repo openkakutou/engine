@@ -22,8 +22,10 @@ func init() {
 // Its random parameter moves pos by a draw per part.
 // Its layerno starts as the fighter's own and its palfx parameters, ownpal and
 // remappal are kept for the game to draw with (readExplodColours).
+// The parameters that draw a Random are evaluated in the compiler's order, those with no
+// effect here too (drawnInOrder).
 // shortcut: the interpolation, afterimage, angle and the Ikemen GO
-// extensions are not read; the draws ignore ExplodMax (512), past which
+// extensions are not applied; the draws ignore ExplodMax (512), past which
 // Ikemen GO makes no explod and draws nothing.
 func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	e := &readSpawn
@@ -36,14 +38,22 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		reportUnsupported(ctx, "explod:gofx")
 		return nil
 	}
-	if err := readExplod(ctrl, ctx, e); err != nil {
-		return err
-	}
-	if err := readExplodColours(ctrl, ctx, e, true); err != nil {
+	ctrl, err := drawnInOrder(ctrl, ctx, explodBeforeRandom)
+	if err != nil {
 		return err
 	}
 	offset, err := drawRandomOffset(ctrl, ctx)
 	if err != nil {
+		return err
+	}
+	ctrl, err = drawnInOrder(ctrl, ctx, explodAfterRandom)
+	if err != nil {
+		return err
+	}
+	if err := readExplod(ctrl, ctx, e); err != nil {
+		return err
+	}
+	if err := readExplodColours(ctrl, ctx, e, true); err != nil {
 		return err
 	}
 	if _, ok := ctrl.Parameters["random"]; ok {

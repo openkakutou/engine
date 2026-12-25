@@ -38,36 +38,36 @@ func fighterTrigger(name string) readFunc {
 		}
 	case "backedgedist":
 		// char.go:5641-5646, pushed as an int (bytecode.go:2531-2533).
-		return func(ctx *Context) Value { return intValue(math.Trunc(edgeDist(ctx, false))) }
+		return func(ctx *Context) Value { return intValue(math.Trunc(ctx.toReader(edgeDist(ctx, false)))) }
 	case "frontedgedist":
 		// char.go:5779-5784, bytecode.go:2578-2580
-		return func(ctx *Context) Value { return intValue(math.Trunc(edgeDist(ctx, true))) }
+		return func(ctx *Context) Value { return intValue(math.Trunc(ctx.toReader(edgeDist(ctx, true)))) }
 	case "backedgebodydist":
 		// char.go:5627-5639; widthEdge is the Width controller's.
 		return func(ctx *Context) Value {
-			return intValue(math.Trunc(edgeDist(ctx, false) - ctx.WidthEdge[1] - mugenBodyOffset(ctx)))
+			return intValue(math.Trunc(ctx.toReader(edgeDist(ctx, false) - ctx.WidthEdge[1] - mugenBodyOffset(ctx))))
 		}
 	case "frontedgebodydist":
 		// char.go:5766-5777
 		return func(ctx *Context) Value {
-			return intValue(math.Trunc(edgeDist(ctx, true) - ctx.WidthEdge[0] - mugenBodyOffset(ctx)))
+			return intValue(math.Trunc(ctx.toReader(edgeDist(ctx, true) - ctx.WidthEdge[0] - mugenBodyOffset(ctx))))
 		}
 	case "frontedge", "backedge":
 		// char.go:5759-5765, 5620-5626: the view's edge the fighter faces, or
 		// its back.
 		return func(ctx *Context) Value {
 			right := (name == "frontedge") == (ctx.Facing == match.FacingRight)
-			return floatValue(viewEdge(ctx, right))
+			return floatValue(ctx.toReader(viewEdge(ctx, right)))
 		}
 	case "topedge":
 		// char.go:6585-6587
-		return func(ctx *Context) Value { return floatValue(viewTop(ctx)) }
+		return func(ctx *Context) Value { return floatValue(ctx.toReader(viewTop(ctx))) }
 	case "bottomedge":
 		// char.go:5648-5650: the top plus the game height, the screen's over
 		// the camera's scale.
 		return func(ctx *Context) Value {
 			cam := viewCamera(ctx)
-			return floatValue(viewTop(ctx) + float64(screenHeight(ctx))/cam.Zoom)
+			return floatValue(ctx.toReader(viewTop(ctx) + float64(screenHeight(ctx))/cam.Zoom))
 		}
 	case "inguarddist":
 		return func(ctx *Context) Value { return boolValue(ctx.InGuardDist) }
@@ -182,7 +182,7 @@ func fighterTrigger(name string) readFunc {
 		return func(ctx *Context) Value { return intValue(float64(int(ctx.Side) + 1)) }
 	case "numpartner":
 		// bytecode.go:2661-2662
-		return func(ctx *Context) Value { return intValue(float64(ctx.numPartner())) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.NumPartner())) }
 	case "teamsize":
 		// bytecode.go:3940-3941
 		return func(ctx *Context) Value { return intValue(float64(ctx.teamSize())) }
@@ -313,13 +313,29 @@ func opponentInt(ctx *Context, v float64) Value {
 	return intValue(v)
 }
 
-// numTarget is Char.numTarget (char.go:6211): 1 while the opponent is the
-// fighter's target (and carries HitDef id when id is not negative), else 0.
+// numTarget is Char.numTarget (char.go:6211-6224): how many targets the fighter has, or
+// whose last hit carried HitDef id when id is not negative.
 func numTarget(ctx *Context, id int) Value {
-	if ctx.target(id) == nil {
-		return intValue(0)
+	if id < 0 {
+		return intValue(float64(len(ctx.Targets)))
 	}
-	return intValue(1)
+	// The enemy an expression is redirected to, in a one-on-one match, has the reader's
+	// player for a target, which has no snapshot of its own here.
+	alone := len(ctx.Players) == 0 && !ctx.P2.Valid
+	count := 0
+	for _, ref := range ctx.Targets {
+		if alone && ref.Serial == 0 {
+			if ctx.ReaderHitID == id {
+				count++
+			}
+			continue
+		}
+		target := ctx.charOf(ref)
+		if target != nil && target.GetHit.HitID == id {
+			count++
+		}
+	}
+	return intValue(float64(count))
 }
 
 // drawRandom advances ctx.RandSeed one step of Ikemen GO's generator
@@ -374,6 +390,12 @@ func compileComponent(n componentNode) code {
 	if n.name == "p2dist" || n.name == "p2bodydist" {
 		return compileP2Distance(n)
 	}
+	if n.name == "parentdist" {
+		return compileOwnerDistance(n.axis, func(ctx *Context) *Opponent { return &ctx.Parent })
+	}
+	if n.name == "rootdist" {
+		return compileOwnerDistance(n.axis, func(ctx *Context) *Opponent { return &ctx.Root })
+	}
 	place := componentPlace(n.name)
 	if place == nil {
 		return failing(&UnknownTriggerError{Name: n.name})
@@ -382,14 +404,14 @@ func compileComponent(n componentNode) code {
 	case 'x':
 		return reading(func(ctx *Context) Value {
 			x, _ := place(ctx)
-			return floatValue(x)
+			return floatValue(ctx.toReader(x))
 		})
 	case 'y':
 		// MUGEN's Y axis points down, the engine's up (match.Position): a
 		// fighter above the ground has a negative Pos Y.
 		return reading(func(ctx *Context) Value {
 			_, y := place(ctx)
-			return floatValue(-y)
+			return floatValue(ctx.toReader(-y))
 		})
 	}
 	// shortcut: fighters have no depth, so every Z reads 0, where it is
@@ -404,10 +426,6 @@ func componentPlace(name string) func(ctx *Context) (x, y float64) {
 	case "pos":
 		// x is less the camera's (bytecode.go:2675-2676).
 		return func(ctx *Context) (x, y float64) { return ctx.Position.X - ctx.CameraPosX(), ctx.Position.Y }
-	case "parentdist":
-		return func(ctx *Context) (x, y float64) { return ownerDistance(ctx, &ctx.Parent) }
-	case "rootdist":
-		return func(ctx *Context) (x, y float64) { return ownerDistance(ctx, &ctx.Root) }
 	case "screenpos":
 		return screenPos
 	case "hitvel":
@@ -437,14 +455,28 @@ func componentPlace(name string) func(ctx *Context) (x, y float64) {
 	return nil
 }
 
-// ownerDistance is the distance to the fighter's parent or root, x toward the
-// fighter's facing, y up (char.go parentDist/rootDist); 0 without one.
-func ownerDistance(ctx *Context, other *Opponent) (x, y float64) {
-	if !other.Valid {
-		return 0, 0
+// compileOwnerDistance is the distance to the fighter's parent or root, x toward the
+// fighter's facing, y down (char.go parentDist/rootDist), cut to a whole number in the
+// reader's space (rdDistX, char.go:9318-9343); 0 without one.
+func compileOwnerDistance(axis byte, ownerOf func(ctx *Context) *Opponent) code {
+	distance := func(ctx *Context, owner *Opponent) float64 {
+		return distXTo(ctx, owner) * facingSign(ctx.Facing)
 	}
-	x = legacyWholeDistance(ctx, distXTo(ctx, other)*facingSign(ctx.Facing))
-	return x, -legacyWholeDistance(ctx, distYTo(ctx, other))
+	switch axis {
+	case 'x':
+	case 'y':
+		distance = distYTo
+	default:
+		// shortcut: fighters have no depth, so every Z reads 0.
+		return constant(floatValue(0))
+	}
+	return reading(func(ctx *Context) Value {
+		owner := ownerOf(ctx)
+		if !owner.Valid {
+			return floatValue(0)
+		}
+		return floatValue(legacyWholeDistance(ctx, ctx.toReader(distance(ctx, owner))))
+	})
 }
 
 // compileFighterCall is the function-style triggers and the math functions.

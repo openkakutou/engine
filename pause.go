@@ -40,25 +40,37 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 		takeHitPower(&runtime.Context)
 		runtime.Unsupported, runtime.SkippedCalls = runtime.Unsupported[:0], runtime.SkippedCalls[:0]
 		markOverKO(&runtime.Context)
-		frame := currentFrame(findAnimation(progs.anims(&runtime.Context), runtime.Context.Anim), runtime.Context.AnimElapsed)
+		frame := runtime.shown
+		if !runtime.hasShown {
+			frame = currentFrame(findAnimation(progs.anims(&runtime.Context), runtime.Context.Anim), runtime.Context.AnimElapsed)
+		}
 		return fighterTickOutput{Runtime: runtime, Frame: frame, Frozen: true}, nil
 	}
 	out, err := tickFighter(progs, runtime, fighter, opponent, in, tick, bounds, screen, camera, round, seed)
 	takeHitDamage(&out.Runtime.Context)
 	takeHitPower(&out.Runtime.Context)
 	markOverKO(&out.Runtime.Context)
-	endPauseMoveTime(state, &out.Runtime)
+	spendMoveTime(state, &out.Runtime)
+	if out.Runtime.Context.ProjContact.Kind != evaluator.ProjContactNone {
+		out.Runtime.Context.ProjContact.Time++ // char.go:12713-12715
+	}
+	return out, err
+}
+
+// spendMoveTime counts down the move time a char that acted has in the running pause, a helper's
+// as a player's (char.go:12393-12400).
+func spendMoveTime(state *match.TeamState, rt *FighterRuntime) {
+	endPauseMoveTime(state, rt)
 	// A Pause or SuperPause the fighter asked for sets its move time at once, which this same
 	// cancel takes back while it is in a hit state and no pause runs: the pause that
 	// starts next tick holds it (char.go:9394, 12945-12948).
-	cancelRequestedMoveTime(state, &out.Runtime)
+	cancelRequestedMoveTime(state, rt)
 	switch {
-	case state.SuperTime > 0 && out.Runtime.SuperMoveTime > 0:
-		out.Runtime.SuperMoveTime--
-	case state.PauseTime > 0 && out.Runtime.PauseMoveTime > 0:
-		out.Runtime.PauseMoveTime--
+	case state.SuperTime > 0 && rt.SuperMoveTime > 0:
+		rt.SuperMoveTime--
+	case state.PauseTime > 0 && rt.PauseMoveTime > 0:
+		rt.PauseMoveTime--
 	}
-	return out, err
 }
 
 // cancelRequestedMoveTime takes back the move time of the Pause or SuperPause an acting fighter in
@@ -109,45 +121,75 @@ func takeHitPower(ctx *evaluator.Context) {
 	ctx.PendingHitPower = 0
 }
 
-// unhittableAttr is every attack: a SuperPause's unhittable fighter is hit
-// by none of them.
-var unhittableAttr, _ = evaluator.ParseAttr("SCA, AA, AT, AP", false)
+// unhittableForItsPause makes the fighter whose SuperPause just ran unhittable for it, from
+// the hits of this tick on (setSuperPauseTime, char.go:9421-9424).
+func unhittableForItsPause(ctx *evaluator.Context) {
+	r := &ctx.Pause
+	if !r.Set || !r.Super || !r.Unhittable {
+		return
+	}
+	ctx.UnhittableTime = r.Time
+	if r.Time > 0 {
+		ctx.UnhittableTime++
+	}
+}
 
-// startPause starts the Pause or SuperPause the fighter asked for this tick,
+// runningPauses are the Pause and the SuperPause the chars asked for in a tick, so far.
+type runningPauses struct{ pause, super askedPause }
+
+type askedPause struct {
+	asked      bool
+	slot, time int
+}
+
+// takes reports whether a pause of time asked by a char of slot replaces the one asked before it
+// in the tick: a longer one, one of the same player, and one asked from another player's state
+// (char.go:9385-9393).
+func (p *askedPause) takes(slot, time int, ctx *evaluator.Context) bool {
+	if p.asked && p.slot != slot && time <= p.time && !ctx.InOpponentStates {
+		return false
+	}
+	p.asked, p.slot, p.time = true, slot, time
+	return true
+}
+
+// startPause starts the Pause or SuperPause a player or a helper asked for this tick,
 // in the next tick as Ikemen GO buffers it (setPauseTime, setSuperPauseTime,
 // char.go:9384-9440): the pause time, the fighter's move time; for a
 // SuperPause the darkening, the power it adds, its effect explod (shown
-// through the pause), its unhittable time and its p2defmul, which raises
+// through the pause) and its p2defmul, which raises
 // the defence of an opponent already being hit (char.go:9430-9440,
 // 12987-12995, issue 3814).
-func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int) {
-	rt := &runtimes[slot]
+func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, asker actor, rt *FighterRuntime, running *runningPauses) {
+	slot, root := asker.slot, &runtimes[asker.slot]
 	r := rt.Context.Pause
 	rt.Context.Pause = evaluator.PauseRequest{}
 	if !r.Set {
 		return
 	}
 	if !r.Super {
-		state.PauseTime, rt.PauseMoveTime = r.Time, r.MoveTime
-		state.PauseEndCmdBufTime = r.EndCmdBufTime
+		rt.PauseMoveTime = r.MoveTime
+		if running.pause.takes(slot, r.Time, &rt.Context) {
+			state.PauseTime, state.PauseEndCmdBufTime = r.Time, r.EndCmdBufTime
+		}
 		return
 	}
-	state.SuperTime, state.SuperDarken, rt.SuperMoveTime = r.Time, r.Darken, r.MoveTime
-	state.SuperEndCmdBufTime = r.EndCmdBufTime
+	rt.SuperMoveTime = r.MoveTime
+	if running.super.takes(slot, r.Time, &rt.Context) {
+		state.SuperTime, state.SuperDarken, state.SuperEndCmdBufTime = r.Time, r.Darken, r.EndCmdBufTime
+	}
+	// A helper's power and explods are its player's.
 	c := &rt.Context
-	c.Power = min(max(c.Power+r.PowerAdd, 0), c.PowerMax())
-	if r.Anim >= 0 && len(rt.Explods) < explodMax {
+	root.Context.Power = min(max(root.Context.Power+r.PowerAdd, 0), root.Context.PowerMax())
+	if r.Anim >= 0 && len(root.Explods) < explodMax {
 		// bytecode.go:11226-11240: layer 1, its own palette, no id.
-		effect := newExplod(0)
+		effect := newExplod(asker.serial)
 		effect.Anim, effect.Common, effect.BaseFacing = r.Anim, r.AnimCommon, c.Facing
 		effect.Moved, effect.Rel = c.Position, [2]float64{r.Pos[0] * facingSign(c.Facing), r.Pos[1]}
 		effect.RemoveTime, effect.OnTop, effect.MovesInPause, effect.PosType, effect.Space = -2, true, true, "p1", "stage"
 		effect.OwnPal, effect.LayerNo = true, 1
 		effect.place(evaluator.Camera{})
-		rt.Explods = append(rt.Explods, effect)
-	}
-	if r.Unhittable {
-		c.HitBy[len(c.HitBy)-1] = evaluator.HitBySlot{Attr: unhittableAttr, Time: r.Time + 1, Not: true}
+		root.Explods = append(root.Explods, effect)
 	}
 	// The defence rises for every enemy already being hit (char.go:9430-9440:
 	// every fighter of another team).

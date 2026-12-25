@@ -108,3 +108,15 @@ func TestResolveHitDef_EvaluatesPalFXInTheCompilersOrder(t *testing.T) {
 		}
 	}
 }
+
+// A HitDef's priority written as an expression is evaluated at each run, not once for the match.
+func TestResolveHitDef_EvaluatesItsPriorityAtEachRun(t *testing.T) {
+	hitDef := cns.Controller{Type: "HitDef", Parameters: map[string]string{"priority": "var(7), Miss"}}
+	for _, value := range []int{3, 5} {
+		var ctx evaluator.Context
+		ctx.Vars[7] = value
+		if got, kind := hitPriority(resolveHitDef(hitDef, &ctx)); got != value || kind != "miss" {
+			t.Errorf("priority with var(7) = %d: %d, %s; want %d, miss", value, got, kind, value)
+		}
+	}
+}

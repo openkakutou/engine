@@ -1,0 +1,18 @@
+package evaluator
+
+import "testing"
+
+// stWgi, char.go:6893-6908: whose states a fighter runs is the owner of the custom state, not its P2: in a team match
+// the one that threw it may be another enemy.
+func TestRunsIkemenStates_InACustomState_ReadsItsOwnerNotTheP2(t *testing.T) {
+	players := make([]Opponent, 4)
+	players[3].IkemenChar = true
+	ctx := Context{InOpponentStates: true, StateOwner: 3, Players: players}
+	if !ctx.RunsIkemenStates() {
+		t.Error("in the state of slot 3, an Ikemen GO character, with a MUGEN P2: false, want true")
+	}
+	ctx.StateOwner, ctx.P2.IkemenChar = 1, true
+	if ctx.RunsIkemenStates() {
+		t.Error("in the state of slot 1, a MUGEN character, with an Ikemen GO P2: true, want false")
+	}
+}

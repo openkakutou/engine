@@ -281,6 +281,16 @@ func TestDetectPairIn_TwoSpaces_MeetInTheCommonSpace(t *testing.T) {
 	}
 }
 
+// common.go:325-356 RectIntersectAABB: boxes that only touch overlap, by 0; 0.5 apart they do not.
+func TestBoxesOverlap_TouchingEdgesCount(t *testing.T) {
+	box := []air.ClsnBox{{Left: -10, Top: -10, Right: 10, Bottom: 0}}
+	for place, want := range map[match.Position]bool{{X: 20}: true, {X: 20.5}: false, {Y: 10}: true, {Y: 10.5}: false, {X: 20, Y: 10}: true} {
+		if got := BoxesOverlap(match.Position{}, match.FacingRight, box, place, match.FacingLeft, box); got != want {
+			t.Errorf("boxes 20 wide and 10 high at 0 and %v: overlap %v, want %v", place, got, want)
+		}
+	}
+}
+
 // size.xscale (char.go:10601-10616): Clsn boxes are scaled by the character's xscale
 // and yscale before the common space. A fighter at x 100 facing right with a hit
 // box 0..60 and xscale 1.2 holds 100..172: a hurt box at 150..170 overlaps it, and
@@ -289,11 +299,11 @@ func TestDetectPairIn_SizeXscale_ScalesTheClsnBoxes(t *testing.T) {
 	attacker := match.FighterState{Side: match.SideP1, Position: match.Position{X: 100}, Facing: match.FacingRight}
 	hit := air.Frame{Clsn1: []air.ClsnBox{{Left: 0, Top: -10, Right: 60, Bottom: 0}}}
 	hurt := air.Frame{Clsn2: []air.ClsnBox{{Left: -10, Top: -10, Right: 10, Bottom: 0}}}
-	defender := match.FighterState{Side: match.SideP2, Position: match.Position{X: 170}, Facing: match.FacingRight}
+	defender := match.FighterState{Side: match.SideP2, Position: match.Position{X: 171}, Facing: match.FacingRight}
 	if got := len(DetectPairIn(nil, attacker, Space{Pos: 1, Anim: 1, XScale: 1, YScale: 1}, defender, Unscaled, hit, hurt)); got != 0 {
-		t.Errorf("xscale 1: %d events, want 0 (box 100..160 against 160..180 only touches)", got)
+		t.Errorf("xscale 1: %d events, want 0 (box 100..160 against 161..181)", got)
 	}
 	if got := len(DetectPairIn(nil, attacker, Space{Pos: 1, Anim: 1, XScale: 1.2, YScale: 1}, defender, Unscaled, hit, hurt)); got != 1 {
-		t.Errorf("xscale 1.2: %d events, want 1 (box 100..172 against 160..180)", got)
+		t.Errorf("xscale 1.2: %d events, want 1 (box 100..172 against 161..181)", got)
 	}
 }

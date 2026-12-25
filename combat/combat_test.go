@@ -298,20 +298,20 @@ func TestParseHitDef_ReadsTheRealKfmHitDefValues(t *testing.T) {
 		"ground.type":      "High",
 		"air.type":         "High",
 	})
-	want := HitDefParams{HitFlag: HitHigh | HitLow | HitAir | HitFall, NumHits: 1, P1StateNo: -1, P2StateNo: -1, PauseTime: [2]int{8, 8}, GroundHitTime: 11, GroundSlideTime: 5, AirHitTime: 15, AnimType: 0, GroundType: 1, AirType: 1,
+	want := HitDefParams{HitFlag: HitHigh | HitLow | HitAir | HitFall, NumHits: 1, P1StateNo: -1, P2StateNo: -1, PauseTime: [2]int{8, 8}, GroundHitTime: 11, GroundSlideTime: 5, AirHitTime: 15, DownHitTime: 20, AnimType: 0, GroundType: 1, AirType: 1,
 		FallAnimType: 3, YAccel: 0.35, FallYVelocity: -4.5, FallEnvShakeFreq: 60, FallEnvShakeAmpl: -4, FallKill: true, DownRecoverTime: -1, DownRecover: true, FallRecover: true, FallRecoverTime: 4, GuardHitTime: -1, GuardSlideTime: -1, GuardCtrlTime: -1, AirGuardCtrlTime: -1, Kill: true, GuardKill: true}
 	want.GuardPauseTime = want.PauseTime
-	if got != want {
+	if got != withoutRefusals(want) {
 		t.Errorf("ParseHitDef = %+v, want %+v", got, want)
 	}
 }
 
 func TestParseHitDef_FallsBackToTheDocumentedDefaults_WhenParametersAreMissing(t *testing.T) {
 	got := ParseHitDef(nil)
-	want := HitDefParams{HitFlag: HitHigh | HitLow | HitAir | HitFall, NumHits: 1, P1StateNo: -1, P2StateNo: -1, PauseTime: [2]int{0, 0}, GroundHitTime: 0, GroundSlideTime: 0, AirHitTime: 20, AnimType: 0, GroundType: 1, AirType: 1,
+	want := HitDefParams{HitFlag: HitHigh | HitLow | HitAir | HitFall, NumHits: 1, P1StateNo: -1, P2StateNo: -1, PauseTime: [2]int{0, 0}, GroundHitTime: 0, GroundSlideTime: 0, AirHitTime: 20, DownHitTime: 20, AnimType: 0, GroundType: 1, AirType: 1,
 		FallAnimType: 3, YAccel: 0.35, FallYVelocity: -4.5, FallEnvShakeFreq: 60, FallEnvShakeAmpl: -4, FallKill: true, DownRecoverTime: -1, DownRecover: true, FallRecover: true, FallRecoverTime: 4, GuardHitTime: -1, GuardSlideTime: -1, GuardCtrlTime: -1, AirGuardCtrlTime: -1, Kill: true, GuardKill: true}
 	want.GuardPauseTime = want.PauseTime
-	if got != want {
+	if got != withoutRefusals(want) {
 		t.Errorf("ParseHitDef(nil) = %+v, want %+v", got, want)
 	}
 }
@@ -351,10 +351,10 @@ func TestParseHitDef_ExpressionValuesFallBackToTheirDefault(t *testing.T) {
 	})
 	// The literal second pausetime value survives; each non-literal one is
 	// replaced by its own default, independently.
-	want := HitDefParams{HitFlag: HitHigh | HitLow | HitAir | HitFall, NumHits: 1, P1StateNo: -1, P2StateNo: -1, PauseTime: [2]int{0, 3}, GroundHitTime: 0, AirHitTime: 20, AnimType: 0, GroundType: 1, AirType: 1,
+	want := HitDefParams{HitFlag: HitHigh | HitLow | HitAir | HitFall, NumHits: 1, P1StateNo: -1, P2StateNo: -1, PauseTime: [2]int{0, 3}, GroundHitTime: 0, AirHitTime: 20, DownHitTime: 20, AnimType: 0, GroundType: 1, AirType: 1,
 		FallAnimType: 3, YAccel: 0.35, FallYVelocity: -4.5, FallEnvShakeFreq: 60, FallEnvShakeAmpl: -4, FallKill: true, DownRecoverTime: -1, DownRecover: true, FallRecover: true, FallRecoverTime: 4, GuardHitTime: -1, GuardSlideTime: -1, GuardCtrlTime: -1, AirGuardCtrlTime: -1, Kill: true, GuardKill: true}
 	want.GuardPauseTime = want.PauseTime
-	if got != want {
+	if got != withoutRefusals(want) {
 		t.Errorf("ParseHitDef = %+v, want %+v", got, want)
 	}
 }
@@ -653,4 +653,14 @@ func TestParseHitDef_ForceStandDefaultsToAGroundVelocityInY(t *testing.T) {
 			t.Errorf("%s: ForceStand %v ForceCrouch %v, want %v %v", tc.name, got.ForceStand, got.ForceCrouch, tc.wantStand, tc.wantCrouch)
 		}
 	}
+}
+
+// withoutRefusals is p with what a HitDef that writes none of them refuses: no chain id and an unhittable time
+// left for the engine to fill.
+func withoutRefusals(p HitDefParams) HitDefParams {
+	p.ChainID, p.UnhittableTime = -1, [2]int{Unwritten, Unwritten}
+	for i := range p.NoChainID {
+		p.NoChainID[i] = -1
+	}
+	return p
 }

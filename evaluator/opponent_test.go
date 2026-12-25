@@ -251,7 +251,7 @@ func TestEval_NumTarget_CountsTheOpponentWhileItIsHitByTheFighter(t *testing.T) 
 	if got := evalFloat(t, "NumTarget", ctx); got != 0 {
 		t.Errorf("NumTarget before any hit = %v, want 0", got)
 	}
-	ctx.HasTarget = true
+	ctx.Targets = []TargetRef{{Slot: 1}}
 	ctx.P2.MoveType = 'H'
 	ctx.P2.GetHit = GetHit{Active: true, HitID: 4}
 	for expr, want := range map[string]float64{"NumTarget": 1, "NumTarget(-1)": 1, "NumTarget(4)": 1, "NumTarget(5)": 0, "target,getHitVar(hittime)": 0, "p2,getHitVar(hitshaketime)": 0} {
@@ -259,21 +259,21 @@ func TestEval_NumTarget_CountsTheOpponentWhileItIsHitByTheFighter(t *testing.T) 
 			t.Errorf("%s = %v, want %v", expr, got, want)
 		}
 	}
-	ctx.P2.MoveType = 'I' // recovered: Ikemen GO drops a target that left the hit state (char.go:10387-10404)
-	if got := evalFloat(t, "NumTarget", ctx); got != 0 {
-		t.Errorf("NumTarget once the opponent is not in a hit state = %v, want 0", got)
+	ctx.P2.MoveType = 'I' // recovered in this tick: a target until the engine drops it (char.go:12977)
+	if got := evalFloat(t, "NumTarget", ctx); got != 1 {
+		t.Errorf("NumTarget in the tick the opponent left its hit state = %v, want 1", got)
 	}
 }
 
 func TestEval_TargetRedirection_ReadsTheHitOpponent(t *testing.T) {
 	ctx := duel(t, 0, match.FacingRight, 10, match.FacingLeft)
-	ctx.HasTarget = true
+	ctx.Targets = []TargetRef{{Slot: 1}}
 	ctx.P2.MoveType = 'H'
 	ctx.P2.GetHit = GetHit{Active: true, HitTime: 6}
 	if got := evalFloat(t, "target,getHitVar(hittime)", ctx); got != 6 {
 		t.Errorf("target,getHitVar(hittime) = %v, want 6", got)
 	}
-	ctx.HasTarget = false
+	ctx.Targets = nil
 	if got := evalFloat(t, "target,getHitVar(hittime)", ctx); got != 0 {
 		t.Errorf("target,getHitVar(hittime) without a target = %v, want 0 (undefined)", got)
 	}
@@ -404,7 +404,7 @@ func TestEval_NameTriggers(t *testing.T) {
 	for expr, want := range map[string]float64{
 		`name = "kung fu man"`: 1, `P1Name = "Kung Fu Man"`: 1, `name != "Ryu"`: 1,
 		`p2name = "RYU"`: 1, `"ryu" = p2name`: 1, `p2name != "Ryu"`: 0,
-		`authorname = "elecbyte"`: 1, `p3name = "Ryu"`: 0, `p4name != "Ryu"`: 0,
+		`authorname = "elecbyte"`: 1, `p3name = "Ryu"`: 0, `p4name != "Ryu"`: 1,
 		`enemy,name = "ryu"`: 1, `enemy,authorname = "Soy Sauce"`: 1, `enemy(1),name = "Ryu"`: 0, `enemynear,name != "Ken"`: 1,
 	} {
 		if got := evalFloat(t, expr, ctx); got != want {
@@ -412,9 +412,10 @@ func TestEval_NameTriggers(t *testing.T) {
 		}
 	}
 	alone := Context{Name: "Kung Fu Man"}
-	for _, expr := range []string{`p2name = "Ryu"`, `p2name != "Ryu"`} {
-		if got := evalFloat(t, expr, alone); got != 0 {
-			t.Errorf("without an opponent %s = %v, want 0", expr, got)
+	// A name that is not there equals no text and differs from all (bytecode.go:1931-1947).
+	for expr, want := range map[string]float64{`p2name = "Ryu"`: 0, `p2name != "Ryu"`: 1} {
+		if got := evalFloat(t, expr, alone); got != want {
+			t.Errorf("without an opponent %s = %v, want %v", expr, got, want)
 		}
 	}
 }
@@ -463,7 +464,7 @@ func TestEval_SurveyTriggers(t *testing.T) {
 	ctx.Root.Position.X = -20
 	ctx.ScreenLeft = -100
 	ctx.GameTime = 50
-	ctx.ProjContacts = []ProjContact{{ID: 1000, HitTick: 47}}
+	ctx.ProjContact = ProjContact{Kind: ProjContactHit, ID: 1000, Time: 2}
 	ctx.ProjectileIDs = []int{1000, 1000, 7}
 	for expr, want := range map[string]float64{
 		"roundsexisted": 2, "ishometeam": 1, "winko": 0, "lose": 0, "matchover": 0, "matchno": 1,
@@ -565,7 +566,7 @@ func TestEval_HitDefAttrWithoutStateLettersIsFalse(t *testing.T) {
 
 // compiler.go:1285-1290: "ProjHit(1201)" is gibberish read as 0 (Hope).
 func TestEval_ProjHitWithAnIDInParenthesesIsZero(t *testing.T) {
-	ctx := Context{GameTime: 50, ProjContacts: []ProjContact{{ID: 1201, HitTick: 49}}}
+	ctx := Context{GameTime: 50, ProjContact: ProjContact{Kind: ProjContactHit, ID: 1201}}
 	for expr, want := range map[string]float64{"projhit(1201) >= 1": 0, "projhit(1201) = 0": 1, "projcontact(5)": 0} {
 		if got := evalFloat(t, expr, ctx); got != want {
 			t.Errorf("%s = %v, want %v", expr, got, want)
@@ -673,36 +674,6 @@ func TestEval_Command_ReadsTheCommandsOfTheFighterRedirectedTo(t *testing.T) {
 	} {
 		if got := evalFloat(t, expr, ctx); got != want {
 			t.Errorf("%s = %v, want %v", expr, got, want)
-		}
-	}
-}
-
-// In a team match the Players table is shared with the fighters that act after
-// (refreshSnapshot writes into it): a TargetState leaves it as it is, keeps its
-// note on the context, and the target and P2 reads (when P2 is the target) see
-// the new state; P2 does not when it is another enemy.
-func TestNoteTargetState_InATeamMatchLeavesTheSharedPlayersAlone(t *testing.T) {
-	shared := make([]Opponent, 4)
-	for i := range shared {
-		shared[i] = Opponent{Valid: true, MoveType: 'H'}
-		shared[i].StateNo = 5000 + i
-	}
-	for name, tc := range map[string]struct {
-		p2Slot   int
-		wantP2   int
-		wantNote int
-	}{"the target is P2": {1, 1620, 1620}, "P2 is another enemy": {3, 5003, 1620}} {
-		c := Context{HasTarget: true, Players: shared, TargetSlot: 1, P2Slot: tc.p2Slot, P2: shared[tc.p2Slot]}
-		c.NoteTargetState(1620)
-		if &c.Players[0] != &shared[0] || shared[1].StateNo != 5001 {
-			t.Errorf("%s: the shared Players was replaced or written", name)
-		}
-		got := c.target(-1)
-		if got == nil || got.StateNo != tc.wantNote || got.PrevStateNo != 5001 || got.Time != 0 {
-			t.Errorf("%s: target reads state %d (previous %d), want %d (5001)", name, got.StateNo, got.PrevStateNo, tc.wantNote)
-		}
-		if c.P2.StateNo != tc.wantP2 {
-			t.Errorf("%s: P2 reads state %d, want %d", name, c.P2.StateNo, tc.wantP2)
 		}
 	}
 }

@@ -346,7 +346,7 @@ func TestTick_LandedHit_ChoosesTheGetHitStateMatchingTheDefendersStanceOnTheLand
 func TestTick_LandedHit_RecordsTheKfmGetHitVars(t *testing.T) {
 	s := newHitScenario(t, nil)
 	s.step()
-	want := evaluator.GetHit{Active: true, HitShakeTime: 8, HitTime: 12, SlideTime: 5, AnimType: 0, GroundType: 1, AirType: 1,
+	want := evaluator.GetHit{Active: true, HitShakeTime: 8, HitTime: 12, SlideTime: 5, AnimType: 0, GroundType: 1, AirType: 1, Type: 1,
 		Yaccel: 0.35, FallYvel: -4.5, FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, FallRecover: true, FallRecoverTime: 4, CtrlTime: 11,
 		HitCount: 1, Damage: 23, Attr: sNA(t), TeamSide: 2} // P1's HitDef: ghv.teamside 0, plus 2
 	if got := s.ctx(match.SideP2).GetHit; got != want {
@@ -394,7 +394,7 @@ func TestTick_LandedHit_WithNoHitDefParameters_UsesTheDocumentedDefaults(t *test
 	}
 	s := newHitScenario(t, strip)
 	s.step()
-	want := evaluator.GetHit{Active: true, HitShakeTime: 0, HitTime: 0, SlideTime: 0, AnimType: 0, GroundType: 1, AirType: 1,
+	want := evaluator.GetHit{Active: true, HitShakeTime: 0, HitTime: 0, SlideTime: 0, AnimType: 0, GroundType: 1, AirType: 1, Type: 1,
 		Yaccel: 0.35, FallYvel: -4.5, FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, FallRecover: true, FallRecoverTime: 4,
 		HitCount: 1, Damage: 23, Attr: sNA(t), TeamSide: 2}
 	if got := s.ctx(match.SideP2).GetHit; got != want {
@@ -503,25 +503,28 @@ func ticksAllocs(s *hitScenario) float64 {
 	})
 }
 
+// A target hit again adds nothing to the lists of who holds whom.
 func TestApplyHitReaction_AllocatesNothingOnALandedHit(t *testing.T) {
 	s := newHitScenario(t, nil)
+	s.runtimes[match.SideP1].Context.Targets = []evaluator.TargetRef{{Slot: 1}}
+	s.runtimes[match.SideP2].Context.TargetedBy = []evaluator.TargetedBy{{Juggle: 15}}
 	params := combat.ParseHitDef(s.programs[match.SideP1].States[200].Controllers[len(s.programs[match.SideP1].States[200].Controllers)-1].Parameters)
 	hit := combatHit(match.SideP2)
 	var progs [match.MaxPlayers]FighterProgram
 	copy(progs[:], s.programs[:])
 	teamState := teamStateOf(s.state)
-	var rts [match.MaxPlayers]FighterRuntime // kept by Tick (tickRuntimes)
+	var rts [match.MaxPlayers]FighterRuntime // kept by Tick (tickMemory)
 	allocs := testing.AllocsPerRun(100, func() {
 		clear(rts[:])
 		copy(rts[:], s.runtimes[:])
-		applyHitReaction(&teamState, &progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, int(match.SideP2), params, hit, false)
+		applyHitReaction(&teamState, &progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: &rts[1]}, params, hit, false)
 	})
 	if allocs != 0 {
 		t.Errorf("applyHitReaction allocated %v times on a landed hit, want 0", allocs)
 	}
 	clear(rts[:])
 	copy(rts[:], s.runtimes[:])
-	applyHitReaction(&teamState, &progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, int(match.SideP2), params, hit, false)
+	applyHitReaction(&teamState, &progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: &rts[1]}, params, hit, false)
 	if rts[match.SideP2].Context.StateNo != 5000 {
 		t.Fatalf("test setup: the measured call did not enter the get-hit state (StateNo %d)", rts[match.SideP2].Context.StateNo)
 	}
@@ -558,8 +561,8 @@ func TestTick_AHitDefThatFiresWithoutLanding_FreezesNobodyAndChangesNoState(t *t
 	// Nothing is recorded but the idle reset of the down recover time to the
 	// character's data.liedown.time, 60 (char.go:12681), and the gravity a fighter
 	// never hit starts with (char.go:1216, 3903).
-	if got := s.ctx(match.SideP2).GetHit; got != (evaluator.GetHit{DownRecoverTime: 60, Yaccel: 0.35}) {
-		t.Errorf("defender GetHit = %+v, want only the down recover time 60 and the yaccel 0.35", got)
+	if got := s.ctx(match.SideP2).GetHit; got != (evaluator.GetHit{DownRecoverTime: 60, Yaccel: 0.35, HitID: -1, HitTime: -1}) {
+		t.Errorf("defender GetHit = %+v, want only the down recover time 60, the yaccel 0.35, no hit id and a hit time of -1", got)
 	}
 	if a, d := s.ctx(match.SideP1).StateNo, s.ctx(match.SideP2).StateNo; a != 200 || d != 0 {
 		t.Errorf("StateNo attacker/defender = %d/%d, want 200/0 (unchanged)", a, d)

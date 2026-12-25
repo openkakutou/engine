@@ -1,0 +1,611 @@
+; States of a match test of the Target* controllers (testdata/differential/kfm-targets), not Elecbyte's.
+; 7000 (x): the grabbed fighter acts after the binder: a bind that follows it for its time, and
+;           controllers that read, in the same tick, what a Target* controller before them did.
+; 7100 (y): the same with the grabbed fighter acting first (runfirst).
+; 7200 (z): the grabbed fighter hits its binder: it falls to 5050.
+; 7300 (a): the same, dropped by the binder on the tick after the hit (kfm-targets.cmd): it does not
+;           fall, the binder acting out of a hit pause.
+; 7400 (b): the binder, in the hit pause of its grab, takes the hit in a HitOverride keepstate and drops
+;           the grabbed fighter the tick after: it falls.
+
+[Statedef 7000]
+type = S
+movetype = A
+physics = S
+juggle = 1
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 7000, HitDef]
+type = HitDef
+trigger1 = AnimElem = 3
+attr = S, NA
+hitflag = MAF
+guardflag = 
+id = 77
+damage = 10,0
+pausetime = 0,0
+ground.type = High
+ground.hittime = 60
+ground.velocity = 0
+p1stateno = 7001
+p2stateno = 7005
+sparkno = -1
+
+[State 7000, ChangeState]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 0
+ctrl = 1
+
+[Statedef 7001]
+type = S
+movetype = A
+physics = N
+velset = 2,0
+ctrl = 0
+anim = 0
+
+[State 7001, TargetBind]
+type = TargetBind
+trigger1 = Time = 0
+pos = 40,-10
+time = 12
+id = 77
+
+[State 7001, PosAdd]
+type = PosAdd
+trigger1 = Time = 4
+y = -5
+
+[State 7001, TargetLifeAdd]
+type = TargetLifeAdd
+trigger1 = Time = 5
+value = -13
+
+[State 7001, LifeAdd]
+type = LifeAdd
+trigger1 = Time = 5
+value = -(target,life % 50) - 1
+absolute = 1
+
+[State 7001, TargetPowerAdd]
+type = TargetPowerAdd
+trigger1 = Time = 6
+value = 100
+
+[State 7001, PowerAdd]
+type = PowerAdd
+trigger1 = Time = 6
+value = p2,power
+
+[State 7001, TargetDrop]
+type = TargetDrop
+trigger1 = Time = 8
+excludeid = 77
+keepone = 1
+
+[State 7001, PosAdd]
+type = PosAdd
+trigger1 = Time = 8
+x = (random % 7) - 3
+
+[State 7001, TargetVelSet]
+type = TargetVelSet
+trigger1 = Time = 14
+x = -3
+y = -2
+
+[State 7001, PosAdd]
+type = PosAdd
+trigger1 = Time = 14
+x = target,vel x
+
+[State 7001, TargetFacing]
+type = TargetFacing
+trigger1 = Time = 16
+value = 1
+
+[State 7001, PosAdd]
+type = PosAdd
+trigger1 = Time = 16
+x = target,facing * 2
+
+[State 7001, TargetState]
+type = TargetState
+trigger1 = Time = 17
+value = 7006
+
+[State 7001, PosAdd]
+type = PosAdd
+trigger1 = Time = 17
+x = (target,stateno = 7006) * 4 + target,time + target,ctrl * 10
+
+[State 7001, BindToTarget]
+type = BindToTarget
+trigger1 = Time = 22
+pos = 20,-30
+time = 3
+
+[State 7001, TargetDrop]
+type = TargetDrop
+trigger1 = Time = 27
+
+[State 7001, PosAdd]
+type = PosAdd
+trigger1 = Time = 27
+x = numtarget * 5 + 1
+
+[State 7001, PosSet]
+type = PosSet
+trigger1 = Time = 31
+y = 0
+
+[State 7001, ChangeState]
+type = ChangeState
+trigger1 = Time = 32
+value = 0
+ctrl = 1
+
+[Statedef 7005]
+type = A
+movetype = H
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7005, PosAdd]
+type = PosAdd
+trigger1 = Time = 6
+x = 1
+
+[Statedef 7006]
+type = A
+movetype = H
+physics = N
+velset = -1,-2
+ctrl = 0
+anim = 5030
+
+[State 7006, SelfState]
+type = SelfState
+trigger1 = Time = 14
+value = 5050
+
+[Statedef 7100]
+type = S
+movetype = A
+physics = S
+juggle = 1
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 7100, HitDef]
+type = HitDef
+trigger1 = AnimElem = 3
+attr = S, NA
+hitflag = MAF
+guardflag = 
+id = 77
+damage = 10,0
+pausetime = 0,0
+ground.type = High
+ground.hittime = 60
+ground.velocity = 0
+p1stateno = 7101
+p2stateno = 7105
+sparkno = -1
+
+[State 7100, ChangeState]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 0
+ctrl = 1
+
+[Statedef 7101]
+type = S
+movetype = A
+physics = N
+velset = 2,0
+ctrl = 0
+anim = 0
+
+[State 7101, TargetBind]
+type = TargetBind
+trigger1 = Time = 0
+pos = 40,-10
+time = 12
+id = 77
+
+[State 7101, PosAdd]
+type = PosAdd
+trigger1 = Time = 4
+y = -5
+
+[State 7101, TargetLifeAdd]
+type = TargetLifeAdd
+trigger1 = Time = 5
+value = -13
+
+[State 7101, LifeAdd]
+type = LifeAdd
+trigger1 = Time = 5
+value = -(target,life % 50) - 1
+absolute = 1
+
+[State 7101, TargetPowerAdd]
+type = TargetPowerAdd
+trigger1 = Time = 6
+value = 100
+
+[State 7101, PowerAdd]
+type = PowerAdd
+trigger1 = Time = 6
+value = p2,power
+
+[State 7101, TargetDrop]
+type = TargetDrop
+trigger1 = Time = 8
+excludeid = 77
+keepone = 1
+
+[State 7101, PosAdd]
+type = PosAdd
+trigger1 = Time = 8
+x = (random % 7) - 3
+
+[State 7101, TargetVelSet]
+type = TargetVelSet
+trigger1 = Time = 14
+x = -3
+y = -2
+
+[State 7101, PosAdd]
+type = PosAdd
+trigger1 = Time = 14
+x = target,vel x
+
+[State 7101, TargetFacing]
+type = TargetFacing
+trigger1 = Time = 16
+value = 1
+
+[State 7101, PosAdd]
+type = PosAdd
+trigger1 = Time = 16
+x = target,facing * 2
+
+[State 7101, TargetState]
+type = TargetState
+trigger1 = Time = 17
+value = 7106
+
+[State 7101, PosAdd]
+type = PosAdd
+trigger1 = Time = 17
+x = (target,stateno = 7106) * 4 + target,time + target,ctrl * 10
+
+[State 7101, BindToTarget]
+type = BindToTarget
+trigger1 = Time = 22
+pos = 20,-30
+time = 3
+
+[State 7101, TargetDrop]
+type = TargetDrop
+trigger1 = Time = 27
+
+[State 7101, PosAdd]
+type = PosAdd
+trigger1 = Time = 27
+x = numtarget * 5 + 1
+
+[State 7101, PosSet]
+type = PosSet
+trigger1 = Time = 31
+y = 0
+
+[State 7101, ChangeState]
+type = ChangeState
+trigger1 = Time = 32
+value = 0
+ctrl = 1
+
+[Statedef 7105]
+type = A
+movetype = H
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7105, AssertSpecial]
+type = AssertSpecial
+trigger1 = 1
+flag = runfirst
+
+[State 7105, PosAdd]
+type = PosAdd
+trigger1 = Time = 6
+x = 1
+
+[Statedef 7106]
+type = A
+movetype = H
+physics = N
+velset = -1,-2
+ctrl = 0
+anim = 5030
+
+[State 7106, AssertSpecial]
+type = AssertSpecial
+trigger1 = 1
+flag = runfirst
+
+[State 7106, SelfState]
+type = SelfState
+trigger1 = Time = 14
+value = 5050
+
+[Statedef 7200]
+type = S
+movetype = A
+physics = S
+juggle = 1
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 7200, HitDef]
+type = HitDef
+trigger1 = AnimElem = 3
+attr = S, NA
+hitflag = MAF
+guardflag = 
+id = 77
+damage = 10,0
+pausetime = 0,0
+ground.type = High
+ground.hittime = 60
+ground.velocity = 0
+p1stateno = 7201
+p2stateno = 7205
+sparkno = -1
+
+[State 7200, ChangeState]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 0
+ctrl = 1
+
+[Statedef 7201]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7201, TargetBind]
+type = TargetBind
+trigger1 = Time = 0
+pos = 45,-4
+time = 40
+
+[State 7201, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+[Statedef 7205]
+type = A
+movetype = H
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7205, ChangeAnim]
+type = ChangeAnim
+trigger1 = Time = 2
+value = 200
+
+[State 7205, HitDef]
+type = HitDef
+trigger1 = Anim = 200 && AnimElem = 3
+attr = S, NA
+hitflag = MAF
+guardflag = 
+damage = 5,0
+pausetime = 3,3
+ground.type = High
+ground.hittime = 12
+ground.velocity = -3
+sparkno = -1
+
+[State 7205, SelfState]
+type = SelfState
+trigger1 = Time = 60
+value = 5050
+
+[Statedef 7300]
+type = S
+movetype = A
+physics = S
+juggle = 1
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 7300, HitDef]
+type = HitDef
+trigger1 = AnimElem = 3
+attr = S, NA
+hitflag = MAF
+guardflag = 
+id = 77
+damage = 10,0
+pausetime = 0,0
+ground.type = High
+ground.hittime = 60
+ground.velocity = 0
+p1stateno = 7301
+p2stateno = 7305
+sparkno = -1
+
+[State 7300, ChangeState]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 0
+ctrl = 1
+
+[Statedef 7301]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7301, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 21
+value = 1
+
+[State 7301, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+[Statedef 7305]
+type = A
+movetype = H
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7305, ChangeAnim]
+type = ChangeAnim
+trigger1 = Time = 2
+value = 200
+
+[State 7305, HitDef]
+type = HitDef
+trigger1 = Anim = 200 && AnimElem = 3
+attr = S, NA
+hitflag = MAF
+guardflag = 
+damage = 5,0
+pausetime = 3,3
+ground.type = High
+ground.hittime = 12
+ground.velocity = -3
+sparkno = -1
+
+[State 7305, SelfState]
+type = SelfState
+trigger1 = Time = 60
+value = 5050
+
+[Statedef 7400]
+type = S
+movetype = A
+physics = S
+juggle = 1
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 7400, HitDef]
+type = HitDef
+trigger1 = AnimElem = 3
+attr = S, NA
+hitflag = MAF
+guardflag = 
+id = 77
+damage = 10,0
+pausetime = 40,0
+ground.type = High
+ground.hittime = 60
+ground.velocity = 0
+p1stateno = 7401
+p2stateno = 7405
+sparkno = -1
+
+[State 7400, ChangeState]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 0
+ctrl = 1
+
+[Statedef 7401]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7401, HitOverride]
+type = HitOverride
+trigger1 = 1
+attr = SCA, AA, AT, AP
+stateno = -1
+keepstate = 1
+time = 2
+ignorehitpause = 1
+
+[State 7401, TargetBind]
+type = TargetBind
+trigger1 = target,movecontact = 1
+pos = 45,-4
+ignorehitpause = 1
+
+[State 7401, TargetDrop]
+type = TargetDrop
+trigger1 = target,movecontact = 1
+ignorehitpause = 1
+
+[State 7401, ChangeState]
+type = ChangeState
+trigger1 = Time = 20
+value = 0
+ctrl = 1
+
+[Statedef 7405]
+type = A
+movetype = H
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7405, ChangeAnim]
+type = ChangeAnim
+trigger1 = Time = 2
+value = 200
+
+[State 7405, HitDef]
+type = HitDef
+trigger1 = Anim = 200 && AnimElem = 3
+attr = S, NA
+hitflag = MAF
+guardflag = 
+damage = 5,0
+pausetime = 3,3
+ground.type = High
+ground.hittime = 12
+ground.velocity = -3
+sparkno = -1
+
+[State 7405, SelfState]
+type = SelfState
+trigger1 = Time = 60
+value = 5050
