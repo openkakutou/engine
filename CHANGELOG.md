@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A helper is hit, held, thrown and pushed as a player is, and holds targets of its own; its Pause and its SuperPause stop the match (Batman's slow motion).
+- An attack needs the juggle points its state costs, reads `chainID` and `noChainID`, and hits the nearest first; an attack that could not land beats nothing in a trade, and one of two throws at the same time wins by a draw.
+- `mindist`, `maxdist` and `snap` leave the fighter hit where the attack wants it (Kirby's stone).
+- A fighter keeps every target it holds, not the last one: `NumTarget`, `target(id)`, `index` and `keepone` count them all.
+- Boxes that only touch overlap, and stand where `size.draw.offset` and the Offset controller put the fighter.
+- A fighter hit in the middle of a combo keeps the count of its falls; its fall damage is divided by its final defence.
+- A state entered in a hit pause keeps the `persistent` counters of a MUGEN character, as the engines do: a projectile that comes back into its state counts a hit once (B. Jenet).
+- A projectile goes at its own bounds (`projedgebound`, `projstagebound`, `projheightbound`) and moves through a pause for its move times.
+- Lengths and speeds read through a redirection (`enemynear,Vel X`, `GetHitVar(xvel)`) are in the space of the fighter that reads them, for fighters of two localcoords.
+- What a redirection reads is all there: `root,NumTarget`, maps, `sysfvar`, hit counts and explods read 0.
+- `P3name != "..."` is true when there is no such player.
+- Two directions pressed one after the other are two keys, not a diagonal.
+- `2 ** n` in a character for WinMUGEN reads as it does there.
+- A command with `time = 0]` or `buffer.time = 0` reads as in Ikemen GO (four characters of CVS, `character` 0.43.0).
+- The camera and the edges of the screen hold the fighters after the hits, no longer before them.
+
 ## [2.108.0] - 2026-12-25
 
 What a player sees first, then what a host (the game that runs the engine) has to do.
@@ -35,23 +53,12 @@ What a player sees first, then what a host (the game that runs the engine) has t
 - An explod with `removeongethit` goes on the tick its fighter is hit, a hit that a HitOverride's `keepstate` catches included; one on a missing animation, or on one that lasts no time, goes at once.
 - An animation element of no time where the loop starts shows for one tick at each turn, and a held element in the middle restarts the animation's length.
 - A fighter in a hit state no longer moves through the Pause it asks for itself, and one that was never hit falls by the default `yaccel` in a hit state.
-- A helper is hit, held, thrown and pushed as a player is, and holds targets of its own; its Pause and its SuperPause stop the match (Batman's slow motion).
-- An attack needs the juggle points its state costs, reads `chainID` and `noChainID`, and hits the nearest first; an attack that could not land beats nothing in a trade, and one of two throws at the same time wins by a draw.
-- `mindist`, `maxdist` and `snap` leave the fighter hit where the attack wants it (Kirby's stone).
-- A fighter keeps every target it holds, not the last one: `NumTarget`, `target(id)`, `index` and `keepone` count them all.
-- Boxes that only touch overlap, and stand where `size.draw.offset` and the Offset controller put the fighter.
-- A fighter hit in the middle of a combo keeps the count of its falls; its fall damage is divided by its final defence.
-- A state entered in a hit pause keeps the `persistent` counters of a MUGEN character, as the engines do: a projectile that comes back into its state counts a hit once (B. Jenet).
-- A projectile goes at its own bounds (`projedgebound`, `projstagebound`, `projheightbound`) and moves through a pause for its move times.
-- Lengths and speeds read through a redirection (`enemynear,Vel X`, `GetHitVar(xvel)`) are in the space of the fighter that reads them, for fighters of two localcoords.
-- What a redirection reads is all there: `root,NumTarget`, maps, `sysfvar`, hit counts and explods read 0.
-- `P3name != "..."` is true when there is no such player.
-- Two directions pressed one after the other are two keys, not a diagonal.
-- `2 ** n` in a character for WinMUGEN reads as it does there.
-- A command with `time = 0]` or `buffer.time = 0` reads as in Ikemen GO (four characters of CVS, `character` 0.43.0).
-- The camera and the edges of the screen hold the fighters after the hits, no longer before them.
 - `ScreenPos Y` is measured from the ground.
 - A member who stays on for the next round of a Turns match carries its red life. A KO held by a dialogue has its slow motion when the dialogue ends.
+
+### Known
+
+- The Target controllers act after their fighter's turn, where Ikemen GO's act in the middle of it.
 
 ## [2.107.0] - 2026-12-24
 
