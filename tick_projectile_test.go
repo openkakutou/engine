@@ -425,3 +425,34 @@ func TestTick_AProjectileStandsATickAfterItsHitPause(t *testing.T) {
 		t.Errorf("x over the ticks %v, want %v (a hit on the first tick, its pause of 2, then one more)", xs, want)
 	}
 }
+
+// char.go:12713-12715, 14529-14536: the time of a projectile's contact counts the actions of its player. The tick after
+// it hits, the player reads 0, and the helper that acts after the player reads 1 through root: Ash's helper makes
+// another one at 1.
+func TestTick_AHelperReadsTheContactOfAProjectileOnceItsPlayerHasActed(t *testing.T) {
+	note := func(trigger, v string) cns.Controller {
+		return cns.Controller{Type: "VarAdd", Triggers: []string{trigger}, Parameters: map[string]string{v: "1"}}
+	}
+	prog := casterProgram(nil)
+	for number, state := range prog.States {
+		state.Controllers = append(slices.Clone(state.Controllers), note("ProjHitTime(0) = 0", "var(50)"),
+			cns.Controller{Type: "Helper", Triggers: []string{"!NumHelper(9)"}, Parameters: map[string]string{"id": "9", "stateno": "1009"}})
+		prog.States[number] = state
+	}
+	prog.States[1009] = standing(1009, note("root,ProjHitTime(0) = 0", "var(0)"), note("root,ProjHitTime(0) = 1", "var(1)"))
+	state, progs, rts := projMatch(t, prog, 40)
+	res, all := runProj(t, state, progs, rts, 30)
+	hits := 0
+	for _, r := range all {
+		if r.Fighters[1].Context.GetHit.Active {
+			hits++
+		}
+	}
+	root := res.Fighters[0]
+	if hits == 0 || root.Context.Vars[50] == 0 {
+		t.Fatalf("hits %d, the player read 0 %d times", hits, root.Context.Vars[50])
+	}
+	if h := root.Helpers[0].Context; h.Vars[0] != 0 || h.Vars[1] == 0 {
+		t.Errorf("the helper read 0 %d times and 1 %d times, want 0 and some", h.Vars[0], h.Vars[1])
+	}
+}

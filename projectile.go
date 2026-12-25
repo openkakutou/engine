@@ -8,7 +8,6 @@ import (
 	"github.com/openkakutou/engine/v2/hitdetect"
 	"github.com/openkakutou/engine/v2/match"
 	"math"
-	"slices"
 )
 
 // ProjectileStatus is a projectile's life stage, Ikemen GO's ProjActive,
@@ -502,18 +501,6 @@ func activeProjectileIDs(projectiles []Projectile) []int {
 	return ids
 }
 
-// recordProjContact is contacts with projectile id's hit (or guard) at tick,
-// in a fresh slice: the one handed in belongs to the tick before.
-func recordProjContact(contacts []evaluator.ProjContact, id, tick int, guarded bool) []evaluator.ProjContact {
-	out, i := withProjContact(contacts, id)
-	if guarded {
-		out[i].Guard = tick
-	} else {
-		out[i].HitTick = tick
-	}
-	return out
-}
-
 // tradeProjectiles makes the two players' active projectiles whose hurt
 // boxes (Clsn2) touch trade hits (Ikemen GO Projectile.tradeDetection and
 // cancelHits, char.go:2949-2966, 3080-3180): each loses a priority point
@@ -522,7 +509,7 @@ func recordProjContact(contacts []evaluator.ProjContact, id, tick int, guarded b
 // with each other, nor one with a negative id.
 // shortcut: the surviving projectile's hit pause and the team checks of
 // affectteam are not applied; only enemies trade.
-func tradeProjectiles(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slotA, slotB, tick int) {
+func tradeProjectiles(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slotA, slotB int) {
 	a, b := &runtimes[slotA], &runtimes[slotB]
 	if len(a.Projectiles) == 0 || len(b.Projectiles) == 0 {
 		return
@@ -540,8 +527,8 @@ func tradeProjectiles(programs *[match.MaxPlayers]FighterProgram, runtimes *[mat
 			if !hitdetect.BoxesOverlapIn(p.Position, p.Facing, pBoxes, p.space(), q.Position, q.Facing, qBoxes, q.space()) {
 				continue
 			}
-			cancelHits(p, q, &a.Context, tick)
-			cancelHits(q, p, &b.Context, tick)
+			cancelHits(p, q, &a.Context)
+			cancelHits(q, p, &b.Context)
 		}
 	}
 }
@@ -554,7 +541,7 @@ func canTrade(p *Projectile) bool {
 // cancelHits is p's side of a trade with opp: a priority point while p has
 // more, else a hit; out of hits p is cancelled and its owner's contact
 // recorded.
-func cancelHits(p, opp *Projectile, owner *evaluator.Context, tick int) {
+func cancelHits(p, opp *Projectile, owner *evaluator.Context) {
 	if p.Priority > opp.Priority {
 		p.Priority--
 	} else {
@@ -562,28 +549,8 @@ func cancelHits(p, opp *Projectile, owner *evaluator.Context, tick int) {
 	}
 	if p.Hits <= 0 {
 		p.Status = ProjectileCancelled
-		owner.ProjContacts = recordProjCancel(owner.ProjContacts, p.ID, tick)
+		owner.ProjContact = evaluator.ProjContact{Kind: evaluator.ProjContactCancel, ID: p.ID}
 	}
-}
-
-// recordProjCancel is contacts with projectile id's cancel at tick, in a
-// fresh slice.
-func recordProjCancel(contacts []evaluator.ProjContact, id, tick int) []evaluator.ProjContact {
-	out, i := withProjContact(contacts, id)
-	out[i].Cancel = tick
-	return out
-}
-
-// withProjContact is a fresh copy of contacts holding an entry for id, and
-// that entry's index.
-func withProjContact(contacts []evaluator.ProjContact, id int) ([]evaluator.ProjContact, int) {
-	out := slices.Clone(contacts)
-	i := slices.IndexFunc(out, func(c evaluator.ProjContact) bool { return c.ID == id })
-	if i < 0 {
-		out = append(out, evaluator.ProjContact{ID: id})
-		i = len(out) - 1
-	}
-	return out, i
 }
 
 // noteRedLife notes the red life a landed hit takes off the defender, to be taken with

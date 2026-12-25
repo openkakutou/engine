@@ -110,37 +110,48 @@ type ProjectileSpawn struct {
 	TeamSide match.Side
 }
 
-// ProjContact is when a player's projectiles with ID last hit and were last
-// guarded, in GameTime ticks; 0 is never.
+// ProjContact is the last contact of a player's projectiles, one for all of them (pctype, pcid
+// and pctime, char.go:3813-3814). The zero value is none.
 type ProjContact struct {
-	ID                     int
-	HitTick, Guard, Cancel int
+	Kind ProjContactKind
+	ID   int
+	// Time is the actions the player has ended since, a hit pause's included, a pause's not
+	// (char.go:12713-12715): whoever reads it after the player has acted reads one more.
+	Time int
 }
+
+// ProjContactKind is what the projectile did.
+type ProjContactKind uint8
+
+const (
+	ProjContactNone ProjContactKind = iota
+	ProjContactHit
+	ProjContactGuarded
+	ProjContactCancel
+)
 
 // projTime is the ticks since the player's projectile id hit (guarded for
 // "guarded", either for "contact", cancelled by another projectile for
-// "cancel"), -1 when it never did (Ikemen GO projHitTime and siblings,
-// char.go:6306-6330); the tick after the contact reads 0.
+// "cancel"), -1 when it is not the player's last contact, any id for 0 or less
+// (projTimeTrigger, char.go:6293-6330).
 func projTime(ctx *Context, kind string, id int) int {
-	lastTick, lastKind, lastID := 0, "", 0
-	for _, c := range ctx.ProjContacts {
-		events := [3]struct {
-			kind string
-			tick int
-		}{{"hit", c.HitTick}, {"guarded", c.Guard}, {"cancel", c.Cancel}}
-		for _, e := range events {
-			if e.tick > lastTick {
-				lastTick, lastKind, lastID = e.tick, e.kind, c.ID
-			}
-		}
-	}
-	// The player keeps one last contact: an id above 0 must be that projectile's,
-	// and any id the kind of that contact (projTimeTrigger, char.go:6293-6304).
-	if lastTick == 0 || id > 0 && id != lastID {
+	last := ctx.ProjContact
+	if last.Kind == ProjContactNone || id > 0 && id != last.ID {
 		return -1
 	}
-	if lastKind != kind && !(kind == "contact" && lastKind != "cancel") {
+	matches := false
+	switch kind {
+	case "hit":
+		matches = last.Kind == ProjContactHit
+	case "guarded":
+		matches = last.Kind == ProjContactGuarded
+	case "cancel":
+		matches = last.Kind == ProjContactCancel
+	case "contact":
+		matches = last.Kind != ProjContactCancel
+	}
+	if !matches {
 		return -1
 	}
-	return ctx.GameTime - lastTick - 1
+	return last.Time
 }

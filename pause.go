@@ -51,6 +51,9 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 	takeHitPower(&out.Runtime.Context)
 	markOverKO(&out.Runtime.Context)
 	spendMoveTime(state, &out.Runtime)
+	if out.Runtime.Context.ProjContact.Kind != evaluator.ProjContactNone {
+		out.Runtime.Context.ProjContact.Time++ // char.go:12713-12715
+	}
 	return out, err
 }
 

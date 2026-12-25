@@ -1151,7 +1151,7 @@ func tickSlots(
 	for _, a := range live {
 		for _, b := range live {
 			if a < b && isEnemy(&state, a, b) {
-				tradeProjectiles(programs, runtimes, a, b, cfg.Tick)
+				tradeProjectiles(programs, runtimes, a, b)
 			}
 		}
 	}

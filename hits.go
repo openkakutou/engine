@@ -438,7 +438,7 @@ func (p *hitPhase) cancelsProjectile(getter hitGetter, owner *FighterRuntime, pr
 		rt.changing = true
 	}
 	proj.Status = ProjectileCancelled
-	owner.Context.ProjContacts = recordProjCancel(owner.Context.ProjContacts, proj.ID, p.cfg.Tick)
+	owner.Context.ProjContact = evaluator.ProjContact{Kind: evaluator.ProjContactCancel, ID: proj.ID}
 	return true
 }
 
@@ -501,7 +501,10 @@ func (p *hitPhase) projectilesOn(getter hitGetter, slot int) error {
 		}
 		proj.contact = true
 		proj.HitPause = projectileHitPause(params, guarded, rt.Context.MugenVersion)
-		rt.Context.ProjContacts = recordProjContact(rt.Context.ProjContacts, proj.ID, p.cfg.Tick, guarded)
+		rt.Context.ProjContact = evaluator.ProjContact{Kind: evaluator.ProjContactHit, ID: proj.ID}
+		if guarded {
+			rt.Context.ProjContact.Kind = evaluator.ProjContactGuarded
+		}
 		by := striker{slot: slot, rt: rt, projectile: proj}
 		if err := applyHitReaction(p.state, p.programs, p.runtimes, by, getter, params, hit, guarded); err != nil {
 			return err

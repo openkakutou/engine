@@ -464,7 +464,7 @@ func TestEval_SurveyTriggers(t *testing.T) {
 	ctx.Root.Position.X = -20
 	ctx.ScreenLeft = -100
 	ctx.GameTime = 50
-	ctx.ProjContacts = []ProjContact{{ID: 1000, HitTick: 47}}
+	ctx.ProjContact = ProjContact{Kind: ProjContactHit, ID: 1000, Time: 2}
 	ctx.ProjectileIDs = []int{1000, 1000, 7}
 	for expr, want := range map[string]float64{
 		"roundsexisted": 2, "ishometeam": 1, "winko": 0, "lose": 0, "matchover": 0, "matchno": 1,
@@ -566,7 +566,7 @@ func TestEval_HitDefAttrWithoutStateLettersIsFalse(t *testing.T) {
 
 // compiler.go:1285-1290: "ProjHit(1201)" is gibberish read as 0 (Hope).
 func TestEval_ProjHitWithAnIDInParenthesesIsZero(t *testing.T) {
-	ctx := Context{GameTime: 50, ProjContacts: []ProjContact{{ID: 1201, HitTick: 49}}}
+	ctx := Context{GameTime: 50, ProjContact: ProjContact{Kind: ProjContactHit, ID: 1201}}
 	for expr, want := range map[string]float64{"projhit(1201) >= 1": 0, "projhit(1201) = 0": 1, "projcontact(5)": 0} {
 		if got := evalFloat(t, expr, ctx); got != want {
 			t.Errorf("%s = %v, want %v", expr, got, want)

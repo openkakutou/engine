@@ -125,7 +125,7 @@ type Opponent struct {
 	PalRemapOps                                                                                                                                                       []PalRemapOp
 	Targets                                                                                                                                                           []TargetRef
 	TargetedBy                                                                                                                                                        []TargetedBy
-	ProjContacts                                                                                                                                                      []ProjContact
+	ProjContact                                                                                                                                                       ProjContact
 	RemovedExplods                                                                                                                                                    []ExplodRemoval
 	Reversal                                                                                                                                                          map[string]string
 	RoundEnd                                                                                                                                                          RoundEnd
@@ -228,7 +228,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.PauseTime = o.PauseTime
 	c.SuperTime = o.SuperTime
 	c.PauseTrigger = o.PauseTrigger
-	c.ProjContacts = o.ProjContacts
+	c.ProjContact = o.ProjContact
 	c.ReceivedDamage = o.ReceivedDamage
 	c.ReceivedHits = o.ReceivedHits
 	c.RedLife = o.RedLife
@@ -694,7 +694,7 @@ func (c *Context) Snapshot() Opponent {
 		FirstAttack: c.FirstAttack, GameMode: c.GameMode, GuardCount: c.GuardCount, HitCount: c.HitCount, HitOverridden: c.HitOverridden,
 		HomeSide: c.HomeSide, Maps: c.Maps, ModifiedExplods: c.ModifiedExplods, MoveReversedTime: c.MoveReversedTime,
 		NewExplods: c.NewExplods, NoRedLife: c.NoRedLife, PalRemapOps: c.PalRemapOps, PauseTime: c.PauseTime, SuperTime: c.SuperTime,
-		PauseTrigger: c.PauseTrigger, ProjContacts: c.ProjContacts, ReceivedDamage: c.ReceivedDamage, ReceivedHits: c.ReceivedHits,
+		PauseTrigger: c.PauseTrigger, ProjContact: c.ProjContact, ReceivedDamage: c.ReceivedDamage, ReceivedHits: c.ReceivedHits,
 		RedLife: c.RedLife, RemovedExplods: c.RemovedExplods, Reversal: c.Reversal, RoundEnd: c.RoundEnd, StateOwner: c.StateOwner,
 		SuperDefenceMul: c.SuperDefenceMul, SysFVars: c.SysFVars, Trans: c.Trans, TransAlpha: c.TransAlpha, UniqHitCount: c.UniqHitCount,
 		Targets: c.Targets, TargetedBy: c.TargetedBy,

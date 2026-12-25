@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/openkakutou/engine/v2/evaluator"
 	"testing"
 
 	"github.com/openkakutou/character/air"
@@ -47,8 +48,8 @@ func TestTick_ProjectilesOfEqualPriorityCancelEachOther(t *testing.T) {
 	}
 	for side := range 2 {
 		c := all[len(all)-1].Fighters[side].Context
-		if len(c.ProjContacts) == 0 || c.ProjContacts[0].Cancel == 0 {
-			t.Errorf("side %d contacts %+v, want a cancel recorded", side, c.ProjContacts)
+		if c.ProjContact.Kind != evaluator.ProjContactCancel {
+			t.Errorf("side %d contact %+v, want a cancel recorded", side, c.ProjContact)
 		}
 	}
 }

@@ -151,10 +151,10 @@ type Context struct {
 	// each guarded hit (13129-13130). Both start over with HitCount.
 	UniqHitCount, GuardCount int
 	// ProjectileIDs are the ids of the player's live projectiles (NumProjID);
-	// ProjContacts are its projectiles' last hit and guard, by id, for
-	// ProjHitTime, ProjGuardedTime and ProjContactTime.
+	// ProjContact is the last contact of its projectiles, for ProjHitTime, ProjGuardedTime,
+	// ProjCancelTime and ProjContactTime.
 	ProjectileIDs []int
-	ProjContacts  []ProjContact
+	ProjContact   ProjContact
 	// Name and AuthorName are the character's .def [Info] name and author,
 	// for the Name, P1Name and AuthorName triggers.
 	Name, AuthorName string
