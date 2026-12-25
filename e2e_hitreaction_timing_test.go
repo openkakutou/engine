@@ -1254,7 +1254,6 @@ func TestHit_TypeNoneSetsHitIDAndTypes(t *testing.T) {
 		setHitDefParam(a, "id", "7")
 	})
 	s.step()
-	s.step()
 	if g := s.ctx(match.SideP2).GetHit; g.HitID != 7 || g.GroundType != 0 || g.AirType != 2 {
 		t.Errorf("hitid %d groundtype %d airtype %d, want 7, 0, 2", g.HitID, g.GroundType, g.AirType)
 	}
