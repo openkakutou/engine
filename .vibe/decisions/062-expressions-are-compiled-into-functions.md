@@ -31,8 +31,8 @@ flowchart TD
 
 1. **Two kinds of function.** A *read* function cannot fail, draws nothing and writes nothing. A *run* function may. Ikemen GO evaluates both operands of a CNS `&&` and `||` and the three arguments of `IfElse` (compiler.go:6042-6090, 1852-1886). Leaving out one that only reads cannot be told from evaluating it, so it is left out; one that runs is evaluated in its place, so Random draws, assignments and errors stay where they were.
 2. **Errors stay at their place.** An unknown trigger, a wrong number of arguments or a string alone compiles into a function that fails: the run fails when it gets there, not at load.
-3. **Constants** are computed when the expression is compiled. A trigger line that is always true (`trigger1 = 1`) is left out of its group (`statemachine.compileLines`).
-4. **An int of the Context** (`StateNo`, `Time`, `var(5)`...) is known by its offset (`evaluator/field.go`), so `var(5) = 1` is one call and not three. In WebAssembly a call costs about 30 ns, what it does almost nothing.
+3. **Constants** are computed when the expression is compiled, except `**`: its result depends on the version of the character whose states the fighter runs, so it always reads the Context. A trigger line that is always true (`trigger1 = 1`) is left out of its group (`statemachine.compileLines`).
+4. **An int of the Context** (`StateNo`, `Time`, `var(5)`...) is known by a number (`evaluator/field.go`), so `var(5) = 1` is one call and not three. In WebAssembly a call costs about 30 ns, what it does almost nothing.
 5. **A redirection** reads the snapshot itself for those ints, `fvar(n)`, a state type and NumHelper; any other trigger still reads a Context filled from the snapshot. The functions that find the fighter return a pointer, not a copy of 1.5 KB.
 
 Around the evaluator, for the same matches:
@@ -45,9 +45,11 @@ Around the evaluator, for the same matches:
 Measured on `var(59) != 0 && roundstate = 2` in WebAssembly under Node, best of 40 runs: functions 198 ns, a tree walked by a switch on a number 183 ns, a stack machine as Ikemen GO's bytecode 205 to 245 ns, one function that reads and compares 83 ns. The form of the dispatch does not matter; the number of steps does. Functions need the least code and keep each trigger next to its Ikemen GO reference.
 
 ## Consequences
-- The compiler cannot see what a function value does with its argument and would put every Context on the heap. `noEscape` hides it, on two conditions written there: a compiled function only passes the Context down and keeps no pointer into it, in a package variable or anything else on the heap; and what the Context points to is on the heap. Both were broken at first (a package variable pointed to the Root of a Context on a stack), which no match showed and a garbage collection at the wrong time would have turned into a crash; `TestEvalMut_AContextOnTheStack_LeavesNoPointerToIt` fails when either is.
+- The compiler cannot see what a function value does with its argument, so it puts on the heap every Context given to an expression, and with it what the same struct points to. Nothing hides them from it: the few that a tick needs are package variables, filled when needed and emptied when given back (`tickWork` and `commandCtx` in tick.go, `stepCtx` in zssexec, `evalCtx` for `Eval`), as `turnCtx`, `handlerCtx` and the Contexts of redirections already were. A new local Context, or a struct that holds one with other pointers, costs an allocation a tick and is safe: `go build -gcflags=-m . | grep 'moved to heap'` lists them, and the allocation tests of the root package and of `zssexec` fail.
+- These variables keep the engine single-threaded: two matches ticked at the same time in two goroutines would write the same ones, as they already did the parse cache.
+- A first version hid the Contexts from the compiler with `unsafe`, on conditions kept by hand. One was broken (a package variable pointed to a Context on a stack) and crashed the collector once in 15 minutes of comparison. A library that plays any community file does not rest on that, and keeping the Contexts costs the same.
 - A new trigger is a case of `fighterTrigger` (or of `compileFighterCall` with arguments) that returns its function. One that may fail, draw or write must be `running`, not `reading`; `TestExpression_Reader_OnlyForWhatCannotFailDrawOrWrite` is where to add it.
-- A field that `opponentFields` lists must mean the same in `Opponent` and in `Context`: `TestRedirect_ReadFromTheSnapshot_IsTheSameAsThroughItsContext` reads both.
+- An int that `intField.onOpponent` reads must mean the same in `Opponent` and in `Context`: `TestRedirect_ReadFromTheSnapshot_IsTheSameAsThroughItsContext` reads both.
 - `evaluator.ExplodSpawn.P2` is a `Placement`, no longer an `Opponent`.
 
 ## Proof

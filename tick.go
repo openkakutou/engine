@@ -782,8 +782,13 @@ type tickMemory struct {
 	projectile evaluator.Context
 }
 
-// empty lets go of all it holds, a match that is over among it.
-func (m *tickMemory) empty() { *m = tickMemory{} }
+// empty lets go of all it holds, a match that is over among it: only the two slots of
+// Tick are written, and 75 KB of the others would be cleared for nothing.
+func (m *tickMemory) empty() {
+	clear(m.programs[:2])
+	clear(m.runtimes[:2])
+	m.emptyTick()
+}
 
 // emptyTick is empty for what tickSlots uses.
 func (m *tickMemory) emptyTick() {
