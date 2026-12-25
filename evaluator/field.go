@@ -1,79 +1,126 @@
 package evaluator
 
-import "unsafe"
-
-// intField is the place of an int in the Context. The triggers characters test the
-// most (StateNo, Time, var(N)...) are such an int, read as it is: knowing the place
+// intField names an int of the Context. The triggers characters test the most
+// (StateNo, Time, var(N)...) are such an int, read as it is: knowing which one
 // when an expression is compiled lets "var(5) = 1" be one function that reads
 // and compares, instead of one that calls another to read.
-type intField uintptr
+//
+// The first maxVars are var(0) and on, the maxSysVars after them sysvar(0) and on.
+type intField uint8
+
+const (
+	firstSysVar intField = maxVars
+	fieldTime   intField = maxVars + maxSysVars + iota - 1
+	fieldStateNo
+	fieldPrevStateNo
+	fieldAnim
+	fieldLife
+	fieldPower
+	fieldRoundNo
+	fieldRoundState
+	fieldHitCount
+	fieldHitPauseTime
+	fieldMoveContact
+)
 
 // in reads the field in ctx.
 func (f intField) in(ctx *Context) int {
-	return *(*int)(unsafe.Add(unsafe.Pointer(ctx), uintptr(f)))
+	if int(f) < len(ctx.Vars) {
+		return ctx.Vars[f]
+	}
+	return f.pastVars(ctx)
 }
 
-const intSize = unsafe.Sizeof(int(0))
+// pastVars is in for any field but a var: a call of its own, so that in is small
+// enough for the compiler to inline.
+//
+//go:noinline
+func (f intField) pastVars(ctx *Context) int {
+	switch f {
+	case fieldTime:
+		return ctx.Time
+	case fieldStateNo:
+		return ctx.StateNo
+	case fieldPrevStateNo:
+		return ctx.PrevStateNo
+	case fieldAnim:
+		return ctx.Anim
+	case fieldLife:
+		return ctx.Health
+	case fieldPower:
+		return ctx.Power
+	case fieldRoundNo:
+		return ctx.Round
+	case fieldRoundState:
+		return ctx.RoundState
+	case fieldHitCount:
+		return ctx.HitCount
+	case fieldHitPauseTime:
+		return ctx.HitPauseTime
+	case fieldMoveContact:
+		return ctx.MoveContactTime
+	}
+	return ctx.SysVars[f-firstSysVar]
+}
 
 // intTriggers are the triggers that are an int of the Context.
 var intTriggers = map[string]intField{
-	"time":         intField(unsafe.Offsetof(Context{}.Time)),
-	"statetime":    intField(unsafe.Offsetof(Context{}.Time)), // StateTime is Time (compiler.go:4261)
-	"stateno":      intField(unsafe.Offsetof(Context{}.StateNo)),
-	"prevstateno":  intField(unsafe.Offsetof(Context{}.PrevStateNo)),
-	"anim":         intField(unsafe.Offsetof(Context{}.Anim)),
-	"life":         intField(unsafe.Offsetof(Context{}.Health)),
-	"power":        intField(unsafe.Offsetof(Context{}.Power)),
-	"roundno":      intField(unsafe.Offsetof(Context{}.Round)),
-	"roundstate":   intField(unsafe.Offsetof(Context{}.RoundState)), // sys.roundState (system.go:1908-1923), set by the engine each tick
-	"hitcount":     intField(unsafe.Offsetof(Context{}.HitCount)),
-	"hitpausetime": intField(unsafe.Offsetof(Context{}.HitPauseTime)),    // bytecode.go:2615-2616
-	"movecontact":  intField(unsafe.Offsetof(Context{}.MoveContactTime)), // char.go:5967-5973: |mctime| unless the last contact was a reversal
+	"time":         fieldTime,
+	"statetime":    fieldTime, // StateTime is Time (compiler.go:4261)
+	"stateno":      fieldStateNo,
+	"prevstateno":  fieldPrevStateNo,
+	"anim":         fieldAnim,
+	"life":         fieldLife,
+	"power":        fieldPower,
+	"roundno":      fieldRoundNo,
+	"roundstate":   fieldRoundState, // sys.roundState (system.go:1908-1923), set by the engine each tick
+	"hitcount":     fieldHitCount,
+	"hitpausetime": fieldHitPauseTime, // bytecode.go:2615-2616
+	"movecontact":  fieldMoveContact,  // char.go:5967-5973: |mctime| unless the last contact was a reversal
 }
 
-// varField is the place of var(idx) or sysvar(idx), ok false for another kind or
-// an index past the fixed slots (see Context.ExtraVars).
+// varField is var(idx) or sysvar(idx), ok false for another kind or an index past
+// the fixed slots (see Context.ExtraVars).
 func varField(kind string, idx int) (f intField, ok bool) {
 	switch {
 	case idx < 0:
 		return 0, false
 	case kind == "var" && idx < maxVars:
-		return intField(unsafe.Offsetof(Context{}.Vars) + uintptr(idx)*intSize), true
+		return intField(idx), true
 	case kind == "sysvar" && idx < maxSysVars:
-		return intField(unsafe.Offsetof(Context{}.SysVars) + uintptr(idx)*intSize), true
+		return firstSysVar + intField(idx), true
 	}
 	return 0, false
 }
 
-// opponentFields are where a snapshot of another fighter has the same ints, for
-// those it carries.
-var opponentFields = map[intField]uintptr{
-	intTriggers["time"]:         unsafe.Offsetof(Opponent{}.Time),
-	intTriggers["stateno"]:      unsafe.Offsetof(Opponent{}.StateNo),
-	intTriggers["prevstateno"]:  unsafe.Offsetof(Opponent{}.PrevStateNo),
-	intTriggers["anim"]:         unsafe.Offsetof(Opponent{}.Anim),
-	intTriggers["life"]:         unsafe.Offsetof(Opponent{}.Health),
-	intTriggers["power"]:        unsafe.Offsetof(Opponent{}.Power),
-	intTriggers["hitpausetime"]: unsafe.Offsetof(Opponent{}.HitPauseTime),
-	intTriggers["movecontact"]:  unsafe.Offsetof(Opponent{}.MoveContactTime),
-}
-
-// onOpponent reads the field in a snapshot, nil when a snapshot has no such int.
+// onOpponent reads the field in the snapshot of another fighter, nil when a
+// snapshot has no such int.
 func (f intField) onOpponent() opponentFunc {
-	offset, ok := opponentFields[f]
-	vars := intField(unsafe.Offsetof(Context{}.Vars))
-	if f >= vars && f < vars+maxVars*intField(intSize) {
-		offset, ok = unsafe.Offsetof(Opponent{}.Vars)+uintptr(f-vars), true
+	if f < maxVars {
+		return func(o *Opponent) Value { return intValue(float64(o.Vars[f])) }
 	}
-	if !ok {
-		return nil
+	switch f {
+	case fieldTime:
+		return func(o *Opponent) Value { return intValue(float64(o.Time)) }
+	case fieldStateNo:
+		return func(o *Opponent) Value { return intValue(float64(o.StateNo)) }
+	case fieldPrevStateNo:
+		return func(o *Opponent) Value { return intValue(float64(o.PrevStateNo)) }
+	case fieldAnim:
+		return func(o *Opponent) Value { return intValue(float64(o.Anim)) }
+	case fieldLife:
+		return func(o *Opponent) Value { return intValue(float64(o.Health)) }
+	case fieldPower:
+		return func(o *Opponent) Value { return intValue(float64(o.Power)) }
+	case fieldHitPauseTime:
+		return func(o *Opponent) Value { return intValue(float64(o.HitPauseTime)) }
+	case fieldMoveContact:
+		return func(o *Opponent) Value { return intValue(float64(o.MoveContactTime)) }
 	}
-	return func(o *Opponent) Value {
-		return intValue(float64(*(*int)(unsafe.Add(unsafe.Pointer(o), offset))))
-	}
+	return nil
 }
 
-// readingField is the int at f as an operand.
+// readingField is a read of the int at f, as it is.
 func readingField(f intField) code {
 	c := reading(func(ctx *Context) Value { return intValue(float64(f.in(ctx))) })
 	c.isField, c.field = true, f
