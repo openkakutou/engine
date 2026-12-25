@@ -196,23 +196,19 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		// Ikemen GO's default (input.go:2731). The step time is taken equal to the
 		// window, as Ikemen GO defaults it (compiler.go:8739-8742), since
 		// character/cmd does not carry "steptime": backlog item 098.
-		// A "time = 0" written out is a negative time (the loader marks it,
-		// character/cmd does not tell it from no time) and makes a window of
-		// 0: the steps done are dropped on the tick they are, so only a
-		// command of one step completes (maxtime 0: curtime 0 < 0 is false,
-		// input.go:2698).
+		// A "time = 0" written out (ZeroTime) makes a window of 0: the steps done are dropped
+		// on the tick they are, so only a command of one step completes (maxtime 0: curtime
+		// 0 < 0 is false, input.go:2698).
 		recognitionWindow := c.Time
-		if recognitionWindow == 0 {
+		if recognitionWindow == 0 && !c.ZeroTime {
 			recognitionWindow = cmds.Defaults.Time
+			if recognitionWindow == 0 && !cmds.Defaults.ZeroTime {
+				recognitionWindow = defaultCommandTime
+			}
 		}
-		if recognitionWindow == 0 {
-			recognitionWindow = defaultCommandTime
-		}
-		if recognitionWindow < 0 {
-			recognitionWindow = 0
-		}
+		recognitionWindow = max(recognitionWindow, 0)
 		bufferWindow := c.BufferTime
-		if bufferWindow == 0 {
+		if bufferWindow == 0 && !c.ZeroBufferTime {
 			bufferWindow = cmds.Defaults.BufferTime
 		}
 		if rules.Legacy && compiled.holdOnly() {

@@ -843,15 +843,22 @@ func TestStep_ACommandOfAnotherNameCompleted_KeepsTheProgressOfTheOthers(t *test
 // so a command of several steps never completes by hand, which is how the
 // "CPU1".."CPU50" commands of Baiken (time = 0, F, B, F) read true only when the
 // computer's cheated command gives them. With a time of 1 the next tick still
-// completes it. Command.Time is negative for the written zero (the loader marks
-// it, character/cmd does not tell it from no time).
+// completes it.
 func TestStep_AWrittenZeroTimeDropsTheStepsOnTheTickTheyAreDone(t *testing.T) {
 	ticks := []TickInput{{Down: true}, {Buttons: map[string]bool{"a": true}}}
 	for name, tc := range map[string]struct {
-		time int
-		want bool
-	}{"a time of 1": {1, true}, "no time written: the file's default of 15": {0, true}, "a zero written": {-1, false}} {
-		cmds := cmd.CommandFile{Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1}, Commands: []cmd.Command{{Name: "da", Input: "D, a", Time: tc.time}}}
+		command  cmd.Command
+		defaults cmd.CommandDefaults
+		want     bool
+	}{
+		"a time of 1": {cmd.Command{Time: 1}, cmd.CommandDefaults{Time: 15}, true},
+		"no time written: the file's default of 15": {cmd.Command{}, cmd.CommandDefaults{Time: 15}, true},
+		"a zero written":                       {cmd.Command{ZeroTime: true}, cmd.CommandDefaults{Time: 15}, false},
+		"a zero written as the file's default": {cmd.Command{}, cmd.CommandDefaults{ZeroTime: true}, false},
+		"a time over the default zero":         {cmd.Command{Time: 1}, cmd.CommandDefaults{ZeroTime: true}, true},
+	} {
+		tc.command.Name, tc.command.Input = "da", "D, a"
+		cmds := cmd.CommandFile{Defaults: tc.defaults, Commands: []cmd.Command{tc.command}}
 		s := State{}
 		seen := false
 		for i, in := range ticks {
@@ -899,6 +906,17 @@ func TestStep_TwoDirectionKeysOfAStepAreNotADiagonal(t *testing.T) {
 		state, active = Step(state, tick, match.FacingRight, TickInput{Down: true, Right: true}, cmds)
 		if active["both"] || !active["diagonal"] || !active["loose"] {
 			t.Errorf("tick %d, down and forward held: %v, want diagonal and loose only", tick, active)
+		}
+	}
+}
+
+// compiler.go:8745-8746: a "buffer.time = 0" written out is a buffer of 1, not the file's default.
+func TestStep_AWrittenZeroBufferTimeIsABufferOfOne(t *testing.T) {
+	for zero, want := range map[bool]bool{false: true, true: false} {
+		cmds := cmd.CommandFile{Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 5}, Commands: []cmd.Command{{Name: "a", Input: "a", ZeroBufferTime: zero}}}
+		s, _ := Step(State{}, 0, match.FacingRight, TickInput{Buttons: map[string]bool{"a": true}}, cmds)
+		if _, active := Step(s, 1, match.FacingRight, TickInput{}, cmds); active["a"] != want {
+			t.Errorf("zero written %v: active on the tick after %v, want %v", zero, active["a"], want)
 		}
 	}
 }
