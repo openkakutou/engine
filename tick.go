@@ -1081,14 +1081,6 @@ func tickSlots(
 	for _, i := range live {
 		seen[i] = snapshotOf(state.Fighters[i], &runtimes[i].Context)
 	}
-	// Once every player and helper has acted, each fighter's update runs, in
-	// run order, before hit detection (charUpdate, system.go:2935; update,
-	// char.go:13231-13242).
-	if !paused {
-		for _, i := range runOrder {
-			state.RandSeed = fastRecoverFromLyingDown(&runtimes[i], state.RandSeed)
-		}
-	}
 	settleSnaps(runtimes, live)
 	exitTargets(runtimes, live)
 	updateActionFlags(runtimes, live, runOrder)
@@ -1192,6 +1184,11 @@ func tickSlots(
 	countDownHitPauses(runtimes, live)
 	stepBinds(runtimes, live)
 	stepHelperBinds(runtimes, live)
+	for _, i := range runOrder {
+		if !runtimes[i].heldByPause {
+			state.RandSeed = fastRecoverFromLyingDown(&runtimes[i], state.RandSeed)
+		}
+	}
 	// The camera moves and holds the fighters on the screen once the hits are resolved
 	// (cam.action and xScreenBound after globalCollision, system.go:2933-2974): their boxes met
 	// where the edges of the tick before had left them.
@@ -1826,13 +1823,11 @@ func riseFromLyingDown(ctx *evaluator.Context, prog FighterProgram, runs *stateR
 }
 
 // fastRecoverFromLyingDown shortens the lie-down of a fighter that presses a
-// key (char.go:13231-13242): one that can recover (its HitDef's down.recover),
+// key (Char.tick, once the hits are resolved, char.go:13231-13242): one that can recover (its HitDef's down.recover),
 // has time left lying, has fallen or lies down, and has not asserted
 // nofastrecoverfromliedown, takes RandI(1, (time+1)/2) off the time, drawn
 // from the match's seed. The key is a press of the tick (a counter at 1), any
 // direction or button but the menu's.
-// shortcut: a pause that spares the fighter (the move time of a pause) is not
-// told from the pause itself.
 func fastRecoverFromLyingDown(rt *FighterRuntime, seed int32) int32 {
 	ctx := &rt.Context
 	hit := &ctx.GetHit

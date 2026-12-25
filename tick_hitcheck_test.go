@@ -3,6 +3,7 @@ package engine
 import (
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/input"
 	"slices"
 	"strings"
 	"testing"
@@ -360,5 +361,29 @@ func TestTick_ASuperPauseMakesItsFighterUnhittableInItsOwnTick(t *testing.T) {
 		if got := res.Fighters[1].Context.GetHit.Active; got != hit {
 			t.Errorf("unhittable %s: hit %v, want %v", unhittable, got, hit)
 		}
+	}
+}
+
+// char.go:13231-13242: a key shortens the lie-down once the hits of the tick are resolved: the time the hit gives, not
+// the one it replaces.
+func TestTick_AKeyShortensTheLieDownOfTheHitOfItsTick(t *testing.T) {
+	victim := hurtProgram()
+	lying := victim.States[0]
+	lying.Type, lying.MoveType = "L", "H"
+	victim.States[0] = lying
+	s, progs, rts := projMatch(t, timedHitProgram("Time = 0", map[string]string{"hitflag": "MAFD", "down.recovertime": "100"}), 20)
+	progs[1] = victim
+	rt, err := victim.NewRuntime(s.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.Context.GetHit.DownRecoverTime = 200 // one already lying down keeps the shorter of the two (char.go:11823-11830)
+	rts[1] = rt
+	res, err := Tick(*s, progs, rts, [2]input.TickInput{1: {Buttons: map[string]bool{"a": true}}}, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := res.Fighters[1].Context.GetHit; !g.Active || g.DownRecoverTime >= 100 || g.DownRecoverTime < 50 {
+		t.Errorf("hit %v, lies down %d ticks, want 50 to 99", g.Active, g.DownRecoverTime)
 	}
 }
