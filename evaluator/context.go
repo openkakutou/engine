@@ -272,8 +272,9 @@ type Context struct {
 	// Events are the visual and feedback controllers the fighter's states ran
 	// this tick, cleared by the engine at the start of each tick.
 	Events []ControllerEvent
-	// SprPriority is the fighter's draw priority and LayerNo its layer, as the
-	// SprPriority controller wrote them (bytecode.go:10303-10323); the explods
+	// SprPriority is the fighter's draw priority and LayerNo its layer, as the last
+	// SprPriority controller (bytecode.go:10303-10323) or Statedef header writing
+	// sprpriority (5469-5471) left them, 0 as a round starts; the explods
 	// and projectiles it makes start from the layer.
 	SprPriority, LayerNo int
 	// PalFX is the fighter's own colour effect, as its PalFX controller set it;

@@ -2975,8 +2975,7 @@ func appendMissing(dst, src []string) []string {
 // compiler.go:7020-7130 makes all but the persist flags optional). It reports
 // whether the header restarted the animation: without anim, the current one
 // keeps running. Shared by tickFighter's state changes, NewRuntime and the
-// get-hit entry. Juggle points, sprpriority and hitcountpersist are not
-// modelled and are not read.
+// get-hit entry. Juggle points are not modelled and are not read.
 func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, err error) {
 	ctx.FollowStateOwner()
 	ctx.Time = 0
@@ -3021,6 +3020,19 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 		ctx.HitDefAttr = 0
 		ctx.DisarmReversal()
 		ctx.HitDefGuardDist = defaultGuardDist(ctx)
+	}
+
+	// sprpriority, on layer 0 (bytecode.go:5469-5471); an omitted one leaves both.
+	priority, hasPriority, err := headerExpr(ctx, def, "sprpriority")
+	if err != nil {
+		return false, err
+	}
+	sprPriority := priority.Int()
+	if !hasPriority && cnsWrote(def, "sprpriority", def.SprPriority != 0) {
+		sprPriority, hasPriority = def.SprPriority, true
+	}
+	if hasPriority {
+		ctx.SprPriority, ctx.LayerNo = sprPriority, 0
 	}
 
 	// facep2 turns toward an opponent behind (bytecode.go:5487-5490,
