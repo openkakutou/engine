@@ -192,7 +192,7 @@ func collectTriggerNames(n node, names *[]TriggerName, seen map[TriggerName]bool
 		}
 		if tn.name == "gethitvar" {
 			// One entry per variable, named "gethitvar(<var>)", so a variable
-			// evalGetHitVar does not handle can be reported by IsKnownTrigger.
+			// getHitVariable does not read can be reported by IsKnownTrigger.
 			if len(tn.args) == 1 {
 				if id, ok := tn.args[0].(identifierNode); ok {
 					add(TriggerName{Name: "gethitvar(" + id.name + ")"})

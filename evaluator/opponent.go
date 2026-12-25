@@ -189,7 +189,7 @@ type redirectNode struct {
 	arg   node
 	inner node
 	// assigns reports a := inside inner, which writes the redirected
-	// Context (see evalRedirect).
+	// Context (see enterRedirect).
 	assigns bool
 }
 

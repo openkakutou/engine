@@ -246,8 +246,8 @@ func ikemenAtoi(raw string) int32 {
 
 // ControllerHandler computes one non-state-changing controller type's
 // effect on *ctx, in place. It must not keep ctx past its return: ctx is a
-// Context reused by the next controller, and by the next fighter. ChangeState is deliberately
-// not shaped as a ControllerHandler and is not registered through
+// Context reused by the next controller, and by the next fighter. ChangeState
+// is deliberately not shaped as a ControllerHandler and is not registered through
 // RegisterController: unlike every other controller type, it also needs the
 // exists predicate to validate its target and it terminates Step's
 // controller loop early, so it stays ApplyController's one direct,
@@ -434,18 +434,16 @@ func ApplyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(in
 	return changedState, nil
 }
 
-// handlerCtx is the Context the controllers of a caller's own run on, for the length of one
-// runState or ApplyController call (neither calls the other). A handler is
-// reached through the registry's function value, and a pointer passed to
-// one is conservatively treated as leaking: the Context of every caller
-// would move to the heap, a Context-sized allocation per fighter and tick
-// (.vibe/decisions/016 measured it). A package variable is on the heap
+// handlerCtx is the Context the controllers run on for a caller that keeps its own
+// where it is, for the length of one RunCompiled or ApplyController call (neither
+// calls the other). A handler is reached through the registry's function value,
+// and a pointer passed to one is conservatively treated as leaking: the Context
+// of every caller would move to the heap, a Context-sized allocation per fighter
+// and tick (.vibe/decisions/016 measured it). A package variable is on the heap
 // already, so the pointer handed to the handlers is this one and the callers'
-// Contexts stay where they are; the engine, which runs the most, gives
-// RunCompiledInPlace one of its own instead and copies nothing. Copying a Context in and out once per state
-// run replaces the three copies per applied controller a by-value handler
-// costs, which a state that changes hundreds of times in one tick cannot
-// afford (backlog item 108).
+// Contexts stay where they are. The engine, whose states change hundreds of times
+// in one tick (backlog item 108), copies nothing: it runs them on a Context of
+// its own (RunCompiledInPlace).
 // Unsynchronized, as the other package-level caches: the simulation is
 // single-threaded.
 var handlerCtx evaluator.Context
