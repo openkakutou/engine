@@ -11,4 +11,4 @@ status: todo
 - [ ] No behavior change: end-to-end scenarios unchanged
 
 ## Where it stands (decision 062)
-The large ones are gone: the Context of a turn, the queues of explods, the commands' progress. Kung Fu Man against himself, played by the computer, still allocates 16 times and 3 KB a tick (`BenchmarkComputerMatch_KungFuMan`): the map of active commands and the keys of the computer first. With helpers alive the largest are the copies of the helpers and of their snapshots, made each tick so that the runtimes handed to `Tick` stay as they were.
+The large ones are gone: the Context of a turn, the queues of explods, the commands' progress. Kung Fu Man against himself, played by the computer, still allocates 18 times and 6 KB a tick (`BenchmarkComputerMatch_KungFuMan`): the map of active commands and the keys of the computer first. With helpers alive the largest are the copies of the helpers and of their snapshots, made each tick so that the runtimes handed to `Tick` stay as they were.

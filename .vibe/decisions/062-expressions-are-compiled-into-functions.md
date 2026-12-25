@@ -47,15 +47,21 @@ Measured on `var(59) != 0 && roundstate = 2` in WebAssembly under Node, best of 
 ## Consequences
 - The compiler cannot see what a function value does with its argument, so it puts on the heap every Context given to an expression, and with it what the same struct points to. Nothing hides them from it: the few that a tick needs are package variables, filled when needed and emptied when given back (`tickWork` and `commandCtx` in tick.go, `stepCtx` in zssexec, `evalCtx` for `Eval`), as `turnCtx`, `handlerCtx` and the Contexts of redirections already were. A new local Context, or a struct that holds one with other pointers, costs an allocation a tick and is safe: `go build -gcflags=-m . | grep 'moved to heap'` lists them, and the allocation tests of the root package and of `zssexec` fail.
 - These variables keep the engine single-threaded: two matches ticked at the same time in two goroutines would write the same ones, as they already did the parse cache.
-- A first version hid the Contexts from the compiler with `unsafe`, on conditions kept by hand. One was broken (a package variable pointed to a Context on a stack) and crashed the collector once in 15 minutes of comparison. A library that plays any community file does not rest on that, and keeping the Contexts costs the same.
+- A first version hid the Contexts from the compiler with `unsafe`, on conditions kept by hand. One was broken (a package variable pointed to a Context on a stack) and crashed the collector once in 15 minutes of comparison. A library that plays any community file does not rest on that, and keeping the Contexts costs little (`docs/tick-cost.md`).
 - A new trigger is a case of `fighterTrigger` (or of `compileFighterCall` with arguments) that returns its function. One that may fail, draw or write must be `running`, not `reading`; `TestExpression_Reader_OnlyForWhatCannotFailDrawOrWrite` is where to add it.
 - An int that `intField.onOpponent` reads must mean the same in `Opponent` and in `Context`: `TestRedirect_ReadFromTheSnapshot_IsTheSameAsThroughItsContext` reads both.
 - `evaluator.ExplodSpawn.P2` is a `Placement`, no longer an `Opponent`.
 
 ## Proof
-How and the figures of the cost: `docs/tick-cost.md`. In WebAssembly a tick costs 2.0 (Kung Fu Man) to 3.3 (Mai XIII) times less.
+How and the figures of the cost: `docs/tick-cost.md`. In WebAssembly a tick costs 1.4 (Kung Fu Man) to 3.3 (Mai XIII) times less.
+
+On 2.108.0, when it was written:
 
 - `go test ./...`, the nineteen reference matches unchanged.
 - 129 characters of the collection against themselves, played by the computer, 1,800 ticks each: the digest of the whole state is the same after every tick, before and after (a 130th, Etna, is refused at load by both).
 - In WebAssembly, before against after: the same digests for 1,000 ticks of Kung Fu Man (`.cns` and `.zss`), C18, Ash, Mai (XIII) and Juli.
 - The evaluator before and after side by side, outside the repo: the 349,133 distinct trigger and parameter texts of 466 characters, each parsed as a `.cns` and as a `.zss` and evaluated on 24 random Contexts, 13.76 million evaluations: the same value bit for bit, error text, random seed and variables.
+
+Without `unsafe`, on 2.108.0 again: the nineteen matches unchanged, the same digests for 59 characters of 60 (Etna refused by both), and the two evaluators side by side on 595 characters, 350,491 texts, 13.8 million evaluations with `GOGC=5` (10,774 collections): 0 different; 1.2 million more under the race detector, which checks pointers too: 0 different, nothing reported.
+
+Merged with the twentieth round of random inputs, against that round without this decision: the nineteen matches, 60 characters for 1,800 ticks and six team matches (Simul and Tag, 1,800 ticks or until they end) have the same digests; the two evaluators side by side, 13.8 million evaluations: 0 different.

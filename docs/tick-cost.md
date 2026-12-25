@@ -51,17 +51,27 @@ repo; this reaches the whole collection and the computer's play.
 ## Where the time goes
 
 A character against itself, 1,200 ticks, the first 300 left out, ms of CPU a tick,
-median of 5 alternated runs, before and after decision 062 (2026-12-25, Ryzen 7
-3750H, Go 1.26.7, Node 22). On the same machine under load every figure is two to
-three times higher, before and after alike.
+median of 5 alternated runs, the same engine without and with decision 062
+(2026-12-25, Ryzen 7 3750H, Go 1.26.7, Node 22, a calm machine). On the same machine
+under load every figure is two to three times higher, both alike.
 
-| Character | WebAssembly before | after | | native before | after | |
+| Character | WebAssembly without | with | | native without | with | |
 |---|---|---|---|---|---|---|
-| Kung Fu Man | 0.38 | 0.19 | 2.0x | 0.25 | 0.12 | 2.2x |
-| Android 18 (C18) | 1.70 | 0.53 | 3.2x | 0.76 | 0.23 | 3.3x |
-| Ash | 4.13 | 1.71 | 2.4x | 4.05 | 1.29 | 3.1x |
-| Mai (XIII) test | 13.89 | 4.24 | 3.3x | 8.50 | 2.05 | 4.2x |
-| Juli | 5.09 | 1.87 | 2.7x | 4.90 | 1.34 | 3.6x |
+| Kung Fu Man | 0.38 | 0.27 | 1.4x | 0.29 | 0.13 | 2.2x |
+| Android 18 (C18) | 1.90 | 0.58 | 3.3x | 0.77 | 0.22 | 3.5x |
+| Ash | 4.63 | 2.08 | 2.2x | 4.29 | 1.62 | 2.6x |
+| Mai (XIII) test | 17.53 | 5.25 | 3.3x | 10.38 | 2.67 | 3.9x |
+| Juli | 5.56 | 2.36 | 2.4x | 4.78 | 1.71 | 2.8x |
+
+The rules added since 2.108.0 cost a part of it: before them the same five took 0.19,
+0.56, 1.81, 4.32 and 2.16 ms in WebAssembly, on the same runs. What another fighter
+reads (`evaluator.Opponent`) grew, and it is copied for each helper.
+
+The Contexts are kept and reused, and an int of the Context is read by a switch
+(decision 062). Against a version that hid the Contexts from the compiler and read the
+ints by their offset, both with `unsafe`, the same runs gave -15 % to +11 % native and
++0 to +14 % in WebAssembly except Mai's -2 %, part of it
+the noise of the machine. Contexts made anew at each tick cost Kung Fu Man 2.4 times the CPU cycles.
 
 For a character with many helpers and explods (Ash), what is left is mostly not
 its triggers: it is the copies of the helpers and of their snapshots that keep the
