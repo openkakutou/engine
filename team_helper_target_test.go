@@ -45,7 +45,7 @@ func teamTicks(t *testing.T, m *TeamMatch, n int) TeamTickResult {
 }
 
 // With PowerShare a helper's TargetPowerAdd reaches the enemy team's power,
-// as a player's does (settlePower after applyTargetOps, tick.go), and stays
+// as a player's does (settlePower after the turn, tick.go), and stays
 // there the tick after. The power a hit gives is the same without the
 // controller.
 func TestTickTeams_PowerShare_AHelpersTargetPowerAddLandsOnTheEnemyTeamPower(t *testing.T) {

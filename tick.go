@@ -525,6 +525,7 @@ func (p FighterProgram) NewRuntime(fighter match.FighterState) (FighterRuntime, 
 		return FighterRuntime{}, err
 	}
 	rt.Context.Ctrl = true // round start, as NewFighterRuntime
+	rt.hooks = &turnHooks{}
 	return rt, nil
 }
 
@@ -556,7 +557,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
 	}
-	return FighterRuntime{Context: ctx, hooks: &turnHooks{}}, nil
+	return FighterRuntime{Context: ctx}, nil
 }
 
 // animationTable is the animations by number the evaluator reads
