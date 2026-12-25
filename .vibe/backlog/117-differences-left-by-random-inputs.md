@@ -173,8 +173,24 @@ The two recordings: docs/differential.md, "A recording with projectiles is one o
 Nets: the three scans have 58 of 60 identical to their recordings (38 before), none worse. The 53 other recordings are all identical (51 before): two of Ash against Kung Fu Man, off at ticks 595 and 604, came with the time of a projectile's contact (pctime) and the space of what a redirection reads (`enemynear,GetHitVar(xvel)`). The suite fails only in samematch, its 19 references to be redone.
 
 Left, found in the source and not done:
-- a hit on a fighter lying down reads `down.velocity`, `down.hittime` and `down.bounce` (char.go:11773-11787);
-- not read: `p1getp2facing`, `p2getp1state`, `forcenofall`, `p2clsncheck`, `p2clsnrequire`, the time of `snap`, HitBy for one box, `inheritjuggle`;
-- a MUGEN character's asserted flags outlive a hit pause (char.go:12423);
-- after a change of state in a hit pause, the counters of a `persistent` of 2 or more start again when the state is another one;
-- a member's `playerpush` is on in every round state, where Ikemen GO sets it from 1 to 3 only (char.go:12356).
+- not read: `p1getp2facing`, `p2getp1state`, `forcenofall`, `p2clsncheck`, `p2clsnrequire`, the time of `snap`, HitBy for one box, `inheritjuggle`, a Helper's `standby`;
+- TagIn and TagOut run by a helper do nothing, where Ikemen GO puts the helper itself on standby (bytecode.go:5964-5968);
+- `GetHitVar(fall.xvel)` reads 0 when the hit gives none, where Ikemen GO reads -32760 (bytecode.go:3517-3522);
+- the fighters bound to what a push moved are put back before the helpers, where Ikemen GO does both in run order (char.go:14905-14918);
+- the bytes a tick with helpers allocates (`evaluator.Opponent`, 2104 bytes, three lists of them a tick and two copies for each helper's parent and root).
+
+### Round 20, the review of the branch
+
+Nine faults were found by a review of the branch, all true, each now with a test that failed before it:
+- a HitDef in recovery woke when its fighter was hit (`hitActive`, char.go:12984); the helpers of a fighter on standby no longer fought (standby is each char's own); both were new on the branch;
+- a thrown helper ran its own player's state; a helper that destroyed itself stayed a target, and its Pause was lost;
+- TargetDrop did not free a target another fighter had bound; the push read the order after the actions; the version of a custom state was P2's, not its owner's; a fighter bound to a pushed helper stayed where it was.
+
+Five rules of hit detection had no test: the nearest first, two throws drawn, the hits another one of the tick refuses, the hitflag P, the order of the ids. Each has one now, seen to fail with the rule taken out.
+
+Found on the way:
+- a match kept every list of helpers since its start when a helper acted before its parent or was made in the middle of a tick (2.108.0 too): Felicia against Baiken grew by 124 KB a tick on 2.108.0; it holds 20 MB from tick 300 to 900 now;
+- a tick wrote in the helpers and the `input.State` it was given: samematch plays four matches with a rollback of three ticks at each tick, and finds the match played straight. A `RoundRunner` also holds its `Clock` and its dialogue by pointer: a host that saves one copies the clock too, and one saved in a dialogue does not replay;
+- done from the list above: the down parameters of a hit, the flags in a hit pause, the counts of `persistent`, `playerpush` by round state. The draws of an Explod and the place of a bound helper had been done in the round (971ea93, 7e38294).
+
+Dorothy against Kung Fu Man (the corpus match of the game, 7200 ticks) no longer ends: no state is stuck. Her intro is a menu that waits 1310 ticks for a key (`dorothy.cns`, the `var(2)` of her state 3006), so the fight starts at tick 1485, in 2.108.0 too, and its clock ends at 7425. On 2.108.0 she was knocked out before; now the two are at 501 and 494 when the 7200 ticks are out, and the round ends on time at 7425, its poses over at about 7770. The match itself was not compared with the real program: no recording of it exists.

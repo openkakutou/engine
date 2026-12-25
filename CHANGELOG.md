@@ -35,6 +35,10 @@ What a player sees first, then what a host (the game that runs the engine) has t
 - Boxes that only touch overlap, and stand where `size.draw.offset` and the Offset controller put the fighter.
 - A fighter hit in the middle of a combo keeps the count of its falls; its fall damage is divided by its final defence.
 - A state entered in a hit pause keeps the `persistent` counters of a MUGEN character, as the engines do: a projectile that comes back into its state counts a hit once (B. Jenet).
+- A hit on a fighter lying down reads `down.velocity` and `down.hittime`, and lets it bounce again only with `down.bounce`.
+- The flags a character asserted, its transparency, its angle and its Offset are taken back in a hit pause too; a WinMUGEN character keeps them there, as it does in the engines.
+- A fighter knocked out next to its partner pushes nobody, and nobody pushes before the intros or in the win poses.
+- `TargetDrop` frees a target from its bind whoever of those that hold it bound it.
 - A projectile goes at its own bounds (`projedgebound`, `projstagebound`, `projheightbound`) and moves through a pause for its move times.
 - Lengths and speeds read through a redirection (`enemynear,Vel X`, `GetHitVar(xvel)`) are in the space of the fighter that reads them, for fighters of two localcoords.
 - What a redirection reads is all there: `root,NumTarget`, maps, `sysfvar`, hit counts and explods read 0.
