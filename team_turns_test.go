@@ -254,7 +254,9 @@ func TestTeamRunner_FighterAssertsRoundNotOver_TheRoundEndsLater(t *testing.T) {
 			{Team: single, Members: []TeamMember{{Program: prog, Start: at(-300, match.FacingRight)}}},
 			bodySetup(single, 300),
 		}
-		r, err := NewTeamRunner(sides, match.DefaultTeamOptions(), 600, fastTimings, 5)
+		timings := fastTimings
+		timings.FadeOut = 4
+		r, err := NewTeamRunner(sides, match.DefaultTeamOptions(), 600, timings, 5)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -266,10 +268,11 @@ func TestTeamRunner_FighterAssertsRoundNotOver_TheRoundEndsLater(t *testing.T) {
 	free := endTick("")
 	held := endTick("[Statedef -2]\nif roundState = 4 && gameTime < " + strconv.Itoa(free+24) + " {\nassertSpecial{flag: roundNotOver}\n}")
 	// The clock steps before the fighters (system.go:2862, 2935): it reads the
-	// flag of the tick before, so the round ends one tick after the first tick
-	// without the assertion (tick free+25).
-	if held != free+26 {
-		t.Errorf("the round ended at tick %d with roundNotOver asserted until tick %d, want %d (the free round ended at %d)", held, free+24, free+26, free)
+	// flag of the tick before, so the fade out starts one tick after the first tick
+	// without the assertion (tick free+25), and the round ends three ticks later with
+	// a fade out of 4 (fadeoutStart, system.go:3388; roundOver, 1977).
+	if held != free+29 {
+		t.Errorf("the round ended at tick %d with roundNotOver asserted until tick %d, want %d (the free round ended at %d)", held, free+24, free+29, free)
 	}
 }
 
@@ -277,7 +280,19 @@ func TestTeamRunner_FighterAssertsRoundNotOver_TheRoundEndsLater(t *testing.T) {
 // skipped (system.go:3545-3547): a button pressed in the poses ends the round whatever the flag.
 func TestTeamRunner_APosesSkipEndsTheRoundWhateverRoundNotOver(t *testing.T) {
 	timings := fastTimings
-	timings.FadeOut = 4
+	timings.OverTime = 300
+	for _, fadeOut := range []int{0, 4} {
+		timings.FadeOut = fadeOut
+		if over := posesSkipEndTick(t, timings); over > 200 {
+			t.Errorf("fade out %d: the round ended %d ticks after the KO with a button in the poses, want well before over.time (300)", fadeOut, over)
+		}
+	}
+}
+
+// posesSkipEndTick plays a KO with roundnotover asserted and a button held in the poses, and gives the ticks
+// from the KO to the round's end.
+func posesSkipEndTick(t *testing.T, timings round.Timings) int {
+	t.Helper()
 	prog := bodyProgram().WithScripts([]zss.Script{mustScript(t, "[Statedef -2]\nif roundState = 4 {\nassertSpecial{flag: roundNotOver}\n}")})
 	single := match.Team{Mode: match.TeamSingle, Size: 1}
 	sides := [2]TeamSetup{
@@ -292,8 +307,9 @@ func TestTeamRunner_APosesSkipEndsTheRoundWhateverRoundNotOver(t *testing.T) {
 	r.setHealth(1, 0)
 	var pressed [match.MaxPlayers]input.TickInput
 	pressed[0].Buttons = map[string]bool{"a": true}
-	for tick := 0; !r.Over; tick++ {
-		if tick > 200 {
+	tick := 0
+	for ; !r.Over; tick++ {
+		if tick > 1000 {
 			t.Fatal("the round never ended after a button in the poses")
 		}
 		in := [match.MaxPlayers]input.TickInput{}
@@ -304,4 +320,5 @@ func TestTeamRunner_APosesSkipEndsTheRoundWhateverRoundNotOver(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return tick
 }

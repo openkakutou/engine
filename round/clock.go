@@ -236,30 +236,26 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 	if c.settleWait > 0 {
 		c.settleWait--
 	}
-	if c.State() == 4 && !c.posed {
-		c.winPose--
-		if c.winPose <= 0 {
-			c.posed = true
-			return EventPoses
-		}
-	}
 	if c.posed {
 		c.poseAge++
 	}
+	posing := false
+	if c.State() == 4 && !c.posed {
+		c.winPose--
+		posing = c.winPose <= 0
+		c.posed = posing
+	}
 	// With the round not to be over, the clock turns back one tick at the fade's start
-	// (system.go:3544-3547).
-	if c.roundNotOver && !c.skipped && c.t.FadeOut > 0 && c.intro == c.fadeStart() {
+	// (system.go:3544-3547). With a fade out of 0 it never gets there, the round being over one tick before.
+	if c.roundNotOver && !c.skipped && c.intro == c.fadeStart() {
 		c.intro++
+	}
+	if posing {
+		return EventPoses
 	}
 	// shortcut: a round whose over.time is shorter than over.wintime ends at its
 	// poses, where Ikemen GO ends it before them; none of the lifebars does.
 	if c.posed && c.intro < -(c.t.OverWaitTime+c.overTime()) {
-		// shortcut: with no fade out the round has no fade start to turn back at; it is held
-		// at its end for as long as roundnotover is asserted.
-		if c.roundNotOver && c.t.FadeOut <= 0 {
-			c.intro++
-			return EventNone
-		}
 		return EventRoundOver
 	}
 	return EventNone
@@ -346,18 +342,15 @@ func (c *Clock) SetPoseSkip(anyButton, roundNotSkip, roundNotOver bool) {
 func (c *Clock) FadeFrames() int { return c.fadeAge }
 
 // fadeAndSkip is the part of stepRoundState after sys.intro counted down that skips the poses and starts the
-// fade out; with the fade 0 the round just ends (the end-of-round hold of the runners stands).
+// fade out; with a fade out of 0 the skip ends the round at once.
 func (c *Clock) fadeAndSkip() {
-	if c.t.FadeOut <= 0 {
-		return
-	}
 	// The recording of p117/dphoenix has the round end only when the skip comes three steps after the poses'
 	// step (poseAge 2 here); the source read (system.go:3411-3423) says two, and the recording is the net.
 	if !c.skipped && c.posed && c.poseAge >= 2 && c.anyButton && !c.noSkip {
 		c.intro = min(c.intro, c.fadeStart())
 		c.skipped = true
 	}
-	if c.fadeAge < 0 && c.intro == c.fadeStart() && (!c.roundNotOver || c.skipped) {
+	if c.t.FadeOut > 0 && c.fadeAge < 0 && c.intro == c.fadeStart() && (!c.roundNotOver || c.skipped) {
 		c.fadeAge = 0
 	}
 }

@@ -41,5 +41,6 @@ lasts that long after RoundState 4 begins, fightscreen.go:3558-3560), the fade s
 | Skipping the poses | a button pressed after the win poses began (two steps after they were sent) brings the clock down to the fade's start at once, unless a fighter asserts `roundnotskip`; the fade then starts even with `roundnotover` (system.go:3412-3425) |
 
 The game draws the fade from `FadeFrames` and the fade's length, and no longer counts the end of the round on its
-own. A host that gives no `FadeOut` has the clock it had: the round ends over.time ticks into RoundState 4, and
-roundnotover holds it at its end.
+own. With no `FadeOut` (0) the round ends over.time ticks into RoundState 4, or at once with a button in the
+poses, and roundnotover has no effect: the clock would turn back one tick after the round is over
+(system.go:1977, 3388, 3545), so a host that wants roundnotover gives the fade out of its fight.def.
