@@ -21,9 +21,13 @@ const (
 )
 
 // RunEngine plays the match's script through the engine's round runner (the
-// team runner for a team match) and returns one frame per tick: tick k reads
-// script frame k-1 and is compared with Ikemen GO's gameTime k. The run stops
-// early when the round ends.
+// team runner for a team match) and returns one frame per tick, compared with
+// Ikemen GO's gameTime of the same number. A replay gives one script frame to
+// each frame of the real program (ReplayFile.Update, netplay.go:1257-1280), and a
+// tick reads the one of its first frame: script frame k-1 for tick k, and further
+// on after a KO, whose slow motion takes several frames to a tick. The run stops
+// with the script, or one tick after the match's end, which the real program still
+// plays (runNextRound, system.go:4500-4504, then action before the loop ends).
 //
 // A one-on-one match plays with the camera of Ikemen GO's stage0 (xCamera): the
 // fighters stay between its screen edges, which follow them as the game's do.
@@ -68,24 +72,31 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 
 	var camera xCamera
 	frames := make([]Frame, 0, len(m.Script))
-	for tick := 1; tick <= len(m.Script); tick++ {
+	matchOver := false
+	line := 0
+	for tick := 1; line < len(m.Script) && !matchOver; tick++ {
 		if runner.Over {
 			progress = progress.RecordRoundResult(runner.Decided)
-			if decided, _ := progress.MatchOutcome(); decided {
-				break
+			matchOver, _ = progress.MatchOutcome()
+			runner.Over = false
+			if !matchOver {
+				if err := runner.NextRound(); err != nil {
+					return nil, fmt.Errorf("tick %d: %w", tick, err)
+				}
+				camera = camera.nextRound()
 			}
-			if err := runner.NextRound(); err != nil {
-				return nil, fmt.Errorf("tick %d: %w", tick, err)
-			}
-			camera = camera.nextRound()
 		}
-		inputs := [2]input.TickInput{m.Script[tick-1][0], m.Script[tick-1][1]}
+		inputs := [2]input.TickInput{m.Script[line][0], m.Script[line][1]}
 		err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds, HomeSide: 1, Screen: camera.screen(), Camera: camera.view(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
 			camera.follow(targets)
 			return camera.screen()
 		}})
 		if err != nil {
 			return nil, fmt.Errorf("tick %d: %w", tick, err)
+		}
+		line += runner.Frames
+		if line > len(m.Script) {
+			break // the replay ends inside this tick, which the recording lacks
 		}
 		frames = append(frames, snapshot(tick, runner.Clock.State(), runner.Runtimes))
 	}

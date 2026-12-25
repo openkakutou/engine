@@ -29,14 +29,22 @@ func runTeamEngine(m Match, referenceDir string) ([]Frame, error) {
 
 	var camera xCamera
 	frames := make([]Frame, 0, len(m.Script))
-	for tick := 1; tick <= len(m.Script) && !runner.Over; tick++ {
+	matchOver := false
+	line := 0
+	for tick := 1; line < len(m.Script) && !matchOver; tick++ {
+		matchOver = runner.Over
+		runner.Over = false
 		var inputs [match.MaxPlayers]input.TickInput
-		copy(inputs[:], m.Script[tick-1][:])
+		copy(inputs[:], m.Script[line][:])
 		if err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds, HomeSide: 1, Screen: camera.screen(), Camera: camera.view(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
 			camera.follow(targets)
 			return camera.screen()
 		}}); err != nil {
 			return nil, fmt.Errorf("tick %d: %w", tick, err)
+		}
+		line += runner.Frames
+		if line > len(m.Script) {
+			break // the replay ends inside this tick, which the recording lacks
 		}
 		frames = append(frames, teamSnapshot(tick, runner))
 	}
