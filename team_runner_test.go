@@ -346,9 +346,9 @@ func TestTeamRunner_TheStepAfterAKOCountsOnTheRoundTimerAndInFightAfterStepFollo
 	}
 }
 
-// The team runner counts the KO slow motion's frames as RoundRunner does: the first ticks
-// after the KO are 4 frames and the round ends sooner, in ticks, than without the slow motion.
-func TestTeamRunner_TheClockCountsFramesDuringTheKOSlowMotion(t *testing.T) {
+// The team runner's clock counts ticks during the KO slow motion, as RoundRunner's does
+// (fightscreen.go:3604-3606): the round takes the same ticks with it, the first ones after the KO being 4 frames.
+func TestTeamRunner_TheClockCountsTicksDuringTheKOSlowMotion(t *testing.T) {
 	ticksToOver := func(slow round.Slow) (frames []int, ticks int) {
 		r := simulRunner(t, 600)
 		r.timings.Slow = slow
@@ -370,8 +370,8 @@ func TestTeamRunner_TheClockCountsFramesDuringTheKOSlowMotion(t *testing.T) {
 	}
 	_, plain := ticksToOver(round.Slow{})
 	frames, slowed := ticksToOver(round.Slow{Time: 60, FadeTime: 45, Speed: 0.25})
-	if slowed >= plain {
-		t.Errorf("the round took %d ticks with the slow motion, %d without: the clock did not count frames", slowed, plain)
+	if slowed != plain {
+		t.Errorf("the round took %d ticks with the slow motion, want %d as without it", slowed, plain)
 	}
 	four := 0
 	for _, n := range frames {

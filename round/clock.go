@@ -27,8 +27,8 @@ type Timings struct {
 	// when intro reaches -over.waittime - 2 - overTime + fadeOut (system.go:3385-3438).
 	FadeOut int
 	// Slow is the KO slow motion ([Round] slow.time, slow.fadetime, slow.speed). The zero value
-	// is none: every tick is one frame. With it a runner steps the round's clock once for each
-	// frame of the slow motion, as Ikemen GO does (Pacer).
+	// is none: every tick is one frame. It gives a tick several frames to draw (Pacer) and slows
+	// neither the round's clock nor its waits, which count ticks (fightscreen.go:3604-3606).
 	Slow Slow
 	// Dialogue is the motif's [Dialogue Info]; nil is the nightly's own
 	// (DefaultDialogueInfo).
@@ -177,13 +177,12 @@ const (
 // decided; then it counts down through RoundState 3 and 4, asking for the
 // poses over.wintime ticks into RoundState 4 and ending the round
 // over.time ticks after RoundState 4 began (roundOver, system.go:1977-1979).
-// shortcut: the KO slow motion is not modelled.
 //
 // settled reports every fighter at rest (in control, idle and standing, or
 // knocked out): RoundState 4 waits for it (system.go:3441-3466), for
 // forceWinTime at most.
 func (c *Clock) Step(intro, decided, settled bool) Event {
-	// The fade steps on every frame, before the clock (FightScreenRound.act, fightscreen.go:3573-3578).
+	// The fade steps before the clock (FightScreenRound.act, fightscreen.go:3573-3578).
 	if c.fadeAge >= 0 {
 		c.fadeAge++
 	}
@@ -336,6 +335,15 @@ func (c *Clock) fadeStart() int {
 // rest of them, bringing the clock to the fade out's start at once (system.go:3412-3425).
 func (c *Clock) SetPoseSkip(anyButton, roundNotSkip, roundNotOver bool) {
 	c.anyButton, c.noSkip, c.roundNotOver = anyButton, roundNotSkip, roundNotOver
+}
+
+// CountFrames counts the frames of the last tick after its first, those of the KO slow motion: the fade out
+// steps on every frame (fadeOut.step, fightscreen.go:3573-3576), where the clock steps on the first of a tick
+// only (3604-3606).
+func (c *Clock) CountFrames(extra int) {
+	if c.fadeAge >= 0 {
+		c.fadeAge += extra
+	}
 }
 
 // FadeFrames is the number of frames since the fade out started, 0 on the frame it starts, or -1 when it has not.

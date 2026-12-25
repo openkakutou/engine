@@ -307,15 +307,10 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		}
 	}
 	r.Clock.SetPoseSkip(pressed, forbidden, notOver)
-	for range 1 + r.extra {
-		if err := r.stepClock(); err != nil {
-			return err
-		}
-		if r.Over {
-			break
-		}
+	r.Clock.CountFrames(r.extra)
+	if err := r.stepClock(); err != nil {
+		return err
 	}
-	r.extra = 0
 	r.FadeFrames = r.Clock.FadeFrames()
 	if r.Clock.InputWait() {
 		in = [match.MaxPlayers]input.TickInput{}

@@ -13,9 +13,9 @@ type Slow struct {
 
 // Pacer is Ikemen GO's frame loop for the slow motion (system.go:2651-2693, 2985-3005,
 // 4226): a tick is built up from frames at the speed picked on the last frame a tick ended,
-// so while the match is slowed one tick takes several frames. The round's own clock
-// (stepRoundState) runs on every frame, the fighters on the first frame of a tick only; this
-// says how many frames each tick has. It depends on the slow motion and the ticks alone.
+// so while the match is slowed one tick takes several frames. The fighters and, once the
+// round is decided, its clock (fightscreen.go:3604-3606) run on the first frame of a tick
+// only; this says how many frames each tick has. It depends on the slow motion and the ticks alone.
 type Pacer struct {
 	built      float32
 	count      int
@@ -47,8 +47,8 @@ func (p *Pacer) Group(slow Slow) int {
 }
 
 // Frames is Group for a runner after a tick: it begins the slow motion when the tick decided the
-// round by a KO (start), and gives the frames of the tick and those the clock has still to
-// count. Without a slow motion it is 1 and 0.
+// round by a KO (start), and gives the frames of the tick and those after its first.
+// Without a slow motion it is 1 and 0.
 func (p *Pacer) Frames(slow Slow, start, noKOSlow bool) (frames, extra int) {
 	if slow.Time <= 0 {
 		return 1, 0
