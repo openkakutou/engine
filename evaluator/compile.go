@@ -596,7 +596,7 @@ func compileComparison(op operator, left, right code) code {
 		}
 		return reading(func(ctx *Context) Value { return boolValue(compare(op, float64(field.in(ctx)), number)) })
 	}
-	if left.read != nil && right.constant {
+	if left.read != nil && !left.constant && right.constant {
 		number := right.value.Number
 		return reading(func(ctx *Context) Value { return boolValue(compare(op, left.read(ctx).Number, number)) })
 	}

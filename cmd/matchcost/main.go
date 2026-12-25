@@ -40,6 +40,9 @@ func run(args []string, out io.Writer) error {
 	if flags.NArg() == 0 {
 		return fmt.Errorf("no character .def given")
 	}
+	if !*digests && *ticks <= *warm {
+		return fmt.Errorf("%d ticks, all of them left out by -warm %d", *ticks, *warm)
+	}
 	lines := bufio.NewWriter(out)
 	defer lines.Flush()
 	for _, def := range flags.Args() {

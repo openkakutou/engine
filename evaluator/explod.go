@@ -132,6 +132,9 @@ const (
 // until the tick ends; upgrade when a character fills the 512.
 func (c *Context) QueueExplod(s ExplodSpawn) {
 	s.Owner, s.P2 = c.FighterState, placementOf(&c.P2)
+	if c.NewExplods == nil {
+		c.NewExplods = spareSpawns.take()
+	}
 	c.NewExplods = append(c.NewExplods, s)
 	c.ExplodSteps = append(c.ExplodSteps, ExplodStepMake)
 	// Full slice expression: a copy of the Context from the tick before shares
@@ -160,34 +163,47 @@ func (c *Context) QueueExplodRemoval(r ExplodRemoval) {
 func (c *Context) QueueExplodModification(m ExplodModification) {
 	m.Owner, m.P2 = c.FighterState, placementOf(&c.P2)
 	if c.ModifiedExplods == nil {
-		c.ModifiedExplods = takeSpareModifications()
+		c.ModifiedExplods = spareModifications.take()
 	}
 	c.ModifiedExplods = append(c.ModifiedExplods, m)
 	c.ExplodSteps = append(c.ExplodSteps, ExplodStepModify)
 }
 
-// spareModifications are the arrays of queues of modifications already spent, for
-// the next ones: Ash modifies dozens of explods a tick, from four fighters.
-// Unsynchronized: single-threaded engine.
-var spareModifications [][]ExplodModification
+// spareQueues are the arrays of queues already spent, for the next ones: Ash makes
+// and modifies dozens of explods a tick, from several fighters. Unsynchronized:
+// single-threaded engine.
+type spareQueues[T any] struct{ arrays [][]T }
 
-func takeSpareModifications() []ExplodModification {
-	last := len(spareModifications) - 1
+// take is an empty queue, nil when there is no array to give it.
+func (q *spareQueues[T]) take() []T {
+	last := len(q.arrays) - 1
 	if last < 0 {
 		return nil
 	}
-	spare := spareModifications[last]
-	spareModifications = spareModifications[:last]
+	spare := q.arrays[last]
+	q.arrays = q.arrays[:last]
 	return spare
 }
+
+// give takes back the array of a queue nobody reads any more.
+func (q *spareQueues[T]) give(queue []T) {
+	if cap(queue) == 0 {
+		return
+	}
+	clear(queue)
+	q.arrays = append(q.arrays, queue[:0])
+}
+
+var (
+	spareSpawns        spareQueues[ExplodSpawn]
+	spareModifications spareQueues[ExplodModification]
+)
 
 // SpendExplodSteps empties the queues of explods and palette remaps, once the
 // engine has done what they ask.
 func (c *Context) SpendExplodSteps() {
-	if cap(c.ModifiedExplods) > 0 {
-		clear(c.ModifiedExplods)
-		spareModifications = append(spareModifications, c.ModifiedExplods[:0])
-	}
+	spareSpawns.give(c.NewExplods)
+	spareModifications.give(c.ModifiedExplods)
 	c.NewExplods, c.RemovedExplods, c.ModifiedExplods, c.ExplodSteps, c.PalRemapOps = nil, nil, nil, nil, nil
 }
 
