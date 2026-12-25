@@ -648,7 +648,9 @@ type TickConfig struct {
 	// stage's bounds clamp them), where the rest is the camera's own state.
 	// The zero value gives none: see evaluator.Camera.
 	Camera evaluator.Camera
-	// HomeSide is sys.home: 0 by default, 1 for a match started from the command line.
+	// HomeSide is sys.home, the side IsHomeTeam is true for: 0 is P1's, 1 is P2's, which most
+	// of Ikemen GO's modes have (main.lua:2145); versus, training and watch have 0. See
+	// docs/home-side.md for the side of each mode.
 	HomeSide int
 	// FollowCamera, when set, is called once the fighters have moved and
 	// pushed each other, and returns the screen edges to clamp them with. Ikemen

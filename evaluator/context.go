@@ -118,8 +118,8 @@ type Context struct {
 	// Camera is the match camera of this tick, read by the camera and view
 	// triggers; the zero value is no camera (see Camera).
 	Camera Camera
-	// HomeSide is sys.home, the side IsHomeTeam is true for: 0 (P1) by default, 1 in a match started
-	// from the command line (main.lua:1027, 2145).
+	// HomeSide is sys.home, the side IsHomeTeam is true for: 0 is P1's, 1 is P2's
+	// (docs/home-side.md).
 	HomeSide int
 	// GameTime is the match's tick count, for GameTime.
 	GameTime int

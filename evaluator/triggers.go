@@ -99,7 +99,7 @@ func evalFighterTrigger(name string, ctx *Context) (v Value, ok bool, err error)
 		// round number less one for a one-on-one fighter.
 		return intValue(float64(max(ctx.Round-1, 0))), true, nil
 	case "ishometeam":
-		// teamside == sys.home, 0 by default (bytecode.go:3428-3429).
+		// teamside == sys.home (bytecode.go:3428-3429).
 		return boolValue(int(ctx.Side) == ctx.HomeSide), true, nil
 	case "win", "winko", "wintime", "winperfect", "lose", "loseko", "losetime":
 		// char.go:5952-5957, 6597-6610: the decided round's winner and how
