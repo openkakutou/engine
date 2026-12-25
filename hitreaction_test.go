@@ -516,14 +516,14 @@ func TestApplyHitReaction_AllocatesNothingOnALandedHit(t *testing.T) {
 	allocs := testing.AllocsPerRun(100, func() {
 		var rts [match.MaxPlayers]FighterRuntime
 		copy(rts[:], s.runtimes[:])
-		applyHitReaction(&teamState, &progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, int(match.SideP2), params, hit, false)
+		applyHitReaction(&teamState, &progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: &rts[1]}, params, hit, false)
 	})
 	if allocs != 0 {
 		t.Errorf("applyHitReaction allocated %v times on a landed hit, want 0", allocs)
 	}
 	var rts [match.MaxPlayers]FighterRuntime
 	copy(rts[:], s.runtimes[:])
-	applyHitReaction(&teamState, &progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, int(match.SideP2), params, hit, false)
+	applyHitReaction(&teamState, &progs, &rts, striker{slot: int(match.SideP1), rt: &rts[match.SideP1]}, hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: &rts[1]}, params, hit, false)
 	if rts[match.SideP2].Context.StateNo != 5000 {
 		t.Fatalf("test setup: the measured call did not enter the get-hit state (StateNo %d)", rts[match.SideP2].Context.StateNo)
 	}

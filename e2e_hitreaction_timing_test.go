@@ -954,7 +954,7 @@ func TestHit_LaterUncaughtHitOfTheTickKeepsTheEarlierOverride(t *testing.T) {
 	copy(programs[:], s.programs[:])
 	copy(runtimes[:], s.runtimes[:])
 	by := striker{slot: 0, rt: &runtimes[0]}
-	if err := applyHitReaction(&team, &programs, &runtimes, by, 1, second, combat.HitResult{Hit: true}, false); err != nil {
+	if err := applyHitReaction(&team, &programs, &runtimes, by, hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: &runtimes[1]}, second, combat.HitResult{Hit: true}, false); err != nil {
 		t.Fatal(err)
 	}
 	if no := runtimes[1].Context.StateNo; no != 777 {
@@ -1268,8 +1268,8 @@ func TestEnterNoneOverrideState_TwoCaughtHitsEnterItOnce(t *testing.T) {
 	ctx.StateNo = 150
 	prog := FighterProgram{States: map[int]cns.StateDef{777: {Number: 777}}}
 	override := evaluator.HitOverride{StateNo: 777}
-	enterNoneOverrideState(&runtimes, 1, prog, override)
-	enterNoneOverrideState(&runtimes, 1, prog, override)
+	enterNoneOverrideState(hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: &runtimes[1]}, prog, override)
+	enterNoneOverrideState(hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: &runtimes[1]}, prog, override)
 	if ctx.StateNo != 777 || ctx.PrevStateNo != 150 {
 		t.Errorf("state %d previous %d, want 777 and 150", ctx.StateNo, ctx.PrevStateNo)
 	}

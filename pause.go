@@ -109,15 +109,24 @@ func takeHitPower(ctx *evaluator.Context) {
 	ctx.PendingHitPower = 0
 }
 
-// unhittableAttr is every attack: a SuperPause's unhittable fighter is hit
-// by none of them.
-var unhittableAttr, _ = evaluator.ParseAttr("SCA, AA, AT, AP", false)
+// unhittableForItsPause makes the fighter whose SuperPause just ran unhittable for it, from
+// the hits of this tick on (setSuperPauseTime, char.go:9421-9424).
+func unhittableForItsPause(ctx *evaluator.Context) {
+	r := &ctx.Pause
+	if !r.Set || !r.Super || !r.Unhittable {
+		return
+	}
+	ctx.UnhittableTime = r.Time
+	if r.Time > 0 {
+		ctx.UnhittableTime++
+	}
+}
 
 // startPause starts the Pause or SuperPause the fighter asked for this tick,
 // in the next tick as Ikemen GO buffers it (setPauseTime, setSuperPauseTime,
 // char.go:9384-9440): the pause time, the fighter's move time; for a
 // SuperPause the darkening, the power it adds, its effect explod (shown
-// through the pause), its unhittable time and its p2defmul, which raises
+// through the pause) and its p2defmul, which raises
 // the defence of an opponent already being hit (char.go:9430-9440,
 // 12987-12995, issue 3814).
 func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int) {
@@ -145,9 +154,6 @@ func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		effect.OwnPal, effect.LayerNo = true, 1
 		effect.place(evaluator.Camera{})
 		rt.Explods = append(rt.Explods, effect)
-	}
-	if r.Unhittable {
-		c.HitBy[len(c.HitBy)-1] = evaluator.HitBySlot{Attr: unhittableAttr, Time: r.Time + 1, Not: true}
 	}
 	// The defence rises for every enemy already being hit (char.go:9430-9440:
 	// every fighter of another team).

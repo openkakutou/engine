@@ -33,10 +33,12 @@ func TestNoteHitPower_DefaultsFromTheConstantsOfTheAttacker(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			var attacker, defender evaluator.Context
+			var attacker evaluator.Context
+			var hit FighterRuntime
+			defender := &hit.Context
 			params := combat.ParseHitDef(nil)
 			params.Attr, _ = evaluator.ParseAttr(c.attr, true)
-			noteHitPower(&attacker, &defender, &params, c.damage, c.guarded)
+			noteHitPower(&attacker, hitGetter{rt: &hit}, &params, c.damage, c.guarded)
 			if attacker.PendingHitPower != c.wantAttacker || defender.PendingHitPower != c.wantDefender {
 				t.Errorf("attacker %d defender %d, want %d and %d", attacker.PendingHitPower, defender.PendingHitPower, c.wantAttacker, c.wantDefender)
 			}
@@ -48,8 +50,10 @@ func TestNoteHitPower_DefaultsFromTheConstantsOfTheAttacker(t *testing.T) {
 // stays the damage's, and the guard value of a written pair is its own.
 func TestNoteHitPower_WrittenValuesReplaceOnlyTheirDefault(t *testing.T) {
 	params := combat.ParseHitDef(map[string]string{"getpower": "30, 4"})
-	var attacker, defender evaluator.Context
-	noteHitPower(&attacker, &defender, &params, 23, true)
+	var attacker evaluator.Context
+	var hit FighterRuntime
+	defender := &hit.Context
+	noteHitPower(&attacker, hitGetter{rt: &hit}, &params, 23, true)
 	if attacker.PendingHitPower != 4 || defender.PendingHitPower != 6 {
 		t.Errorf("attacker %d defender %d, want 4 (written guard value) and 6 (default half of 13)", attacker.PendingHitPower, defender.PendingHitPower)
 	}
@@ -58,10 +62,12 @@ func TestNoteHitPower_WrittenValuesReplaceOnlyTheirDefault(t *testing.T) {
 // Several hits in a tick add up (an attacker with two targets, a defender hit
 // twice).
 func TestNoteHitPower_HitsOfOneTickAddUp(t *testing.T) {
-	var attacker, defender evaluator.Context
+	var attacker evaluator.Context
+	var hit FighterRuntime
+	defender := &hit.Context
 	params := combat.ParseHitDef(map[string]string{"getpower": "10", "givepower": "5"})
-	noteHitPower(&attacker, &defender, &params, 0, false)
-	noteHitPower(&attacker, &defender, &params, 0, false)
+	noteHitPower(&attacker, hitGetter{rt: &hit}, &params, 0, false)
+	noteHitPower(&attacker, hitGetter{rt: &hit}, &params, 0, false)
 	if attacker.PendingHitPower != 20 || defender.PendingHitPower != 10 {
 		t.Errorf("attacker %d defender %d, want 20 and 10", attacker.PendingHitPower, defender.PendingHitPower)
 	}

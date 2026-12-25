@@ -179,6 +179,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
 	*seed = res.Runtime.Context.RandSeed
+	takeHitDamage(&res.Runtime.Context)
 	h.FighterRuntime, h.Frame = res.Runtime, res.Frame
 	rt.hooks.endTurn(&h.Context)
 	rt.hooks.takeTargetsBack(state, runtimes)
@@ -191,7 +192,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
 	updateBinding(state, runtimes, &h.FighterRuntime, slot, h.Serial)
-	armHitDef(&h.FighterRuntime, res)
+	armHitDef(&h.FighterRuntime, res, slot)
 	out.sounds = append(out.sounds, res.Sounds...)
 	out.warnings = append(out.warnings, res.Warnings...)
 	rt.Context.Events = append(rt.Context.Events, h.Context.Events...)
@@ -444,42 +445,6 @@ func helperSnapshots(dst []evaluator.Opponent, helpers []Helper) []evaluator.Opp
 		dst = append(dst, snapshotOf(helpers[i].Context.FighterState, &helpers[i].Context))
 	}
 	return dst
-}
-
-// hitWithHelpers lands the attacker's helpers' HitDefs whose hit boxes touch
-// the defender's hurt boxes, each like the player's own, every helper that
-// touches it in the tick (hitDetectionPlayer runs for each char,
-// char.go:14122). The helper, not the player, is the striker
-// (char.go:12194-12209).
-func hitWithHelpers(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, defClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
-	rt := &runtimes[attacker]
-	defender := &runtimes[defenderSlot].Context
-	bit := uint8(1) << defenderSlot
-	for i := range rt.Helpers {
-		h := &rt.Helpers[i]
-		if !hitDefReady(&h.FighterRuntime) || h.HitDefHits&bit != 0 {
-			continue
-		}
-		if !affectsSide(h.HitDef, h.HitDefSide, state.Fighters[defenderSlot].Side) {
-			continue
-		}
-		if !hitBoxesTouch(h.Context.Position, h.Context.Facing, h.Frame.Clsn1, spaceOf(&h.Context), defender, defClsn2) {
-			continue
-		}
-		if !evaluator.HittableBy(defender.HitBy, h.Context.HitDefAttr) {
-			continue
-		}
-		hit, guarded, params := strike(state, runtimes, attacker, defenderSlot, h.HitDef, &h.Context, false, cfg, hitSounds)
-		if !hit.Hit {
-			continue
-		}
-		h.HitDefHits = spendHitDef(h.HitDef, h.HitDefHits, bit)
-		err := applyHitReaction(state, programs, runtimes, striker{slot: attacker, rt: &h.FighterRuntime, serial: h.Serial}, defenderSlot, params, hit, guarded)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // applyRootVarOps writes the helper's RootVarSet and RootVarAdd of the tick to its

@@ -127,13 +127,14 @@ func WorldBoxIn(position match.Position, facing match.Facing, box air.ClsnBox, s
 		left, right = -right, -left
 	}
 	x := match.ToCommon(position.X, sp.Pos)
-	minX, maxX = x+left, x+right
+	minX, maxX = match.Float32(x+left), match.Float32(x+right)
 	if minX > maxX {
 		minX, maxX = maxX, minX
 	}
 
 	y := match.ToCommon(position.Y, sp.Pos)
-	minY, maxY = y-boxEdge(float64(box.Bottom), sp.YScale, sp.Anim), y-boxEdge(float64(box.Top), sp.YScale, sp.Anim)
+	minY = match.Float32(y - boxEdge(float64(box.Bottom), sp.YScale, sp.Anim))
+	maxY = match.Float32(y - boxEdge(float64(box.Top), sp.YScale, sp.Anim))
 	if minY > maxY {
 		minY, maxY = maxY, minY
 	}
@@ -143,9 +144,9 @@ func WorldBoxIn(position match.Position, facing match.Facing, box air.ClsnBox, s
 
 // overlaps reports whether two axis-aligned bounding boxes, each given as
 // (minX, minY, maxX, maxY), intersect. Boxes that only touch at an edge
-// (e.g. aMaxX == bMinX) do not count as overlapping.
+// (e.g. aMaxX == bMinX) do overlap, as in Ikemen GO (RectIntersectAABB, common.go:352).
 func overlaps(aMinX, aMinY, aMaxX, aMaxY, bMinX, bMinY, bMaxX, bMaxY float64) bool {
-	return aMinX < bMaxX && bMinX < aMaxX && aMinY < bMaxY && bMinY < aMaxY
+	return aMinX <= bMaxX && bMinX <= aMaxX && aMinY <= bMaxY && bMinY <= aMaxY
 }
 
 // BoxesOverlap reports whether any attack box of an attacker at attackerPos

@@ -347,6 +347,16 @@ type HitDefParams struct {
 	GuardKill bool
 	// HitID is the HitDef's id, the one NumTarget(id) filters on.
 	HitID int
+	// ChainID is chainid, the id the fighter's last hit must have, and NoChainID nochainid,
+	// the ids it must not have when this attacker gave it; -1 for none (char.go:826-828).
+	ChainID   int
+	NoChainID []int
+	// AirJuggle is air.juggle, the juggle points a projectile costs (char.go:1080-1086).
+	AirJuggle int
+	// UnhittableTime is unhittabletime, the ticks a hit makes the attacker and the defender
+	// unhittable, the tick of the hit counted; a value left out is Unwritten, for the engine,
+	// which reads the attr, to fill (char.go:1062-1078).
+	UnhittableTime [2]int
 	// P1StateNo and P2StateNo are the states the attacker and the defender
 	// enter on a hit, the defender in the attacker's states; -1 for none
 	// (char.go:809-810). P1Facing and P2Facing turn them: -1 turns the
@@ -525,6 +535,15 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.GetPower, p.HasGetPower = powerPair(params["getpower"])
 	p.GivePower, p.HasGivePower = powerPair(params["givepower"])
 	p.Kill = parseIntOr(params["kill"], 1) != 0
+	p.ChainID = parseIntOr(params["chainid"], -1)
+	if raw, ok := params["nochainid"]; ok {
+		for part := range strings.SplitSeq(raw, ",") {
+			p.NoChainID = append(p.NoChainID, parseIntOr(part, -1))
+		}
+	}
+	p.AirJuggle = parseIntOr(params["air.juggle"], 0)
+	first, second, _ := strings.Cut(params["unhittabletime"], ",")
+	p.UnhittableTime = [2]int{parseIntOr(first, Unwritten), parseIntOr(second, Unwritten)}
 	p.GuardKill = parseIntOr(params["guard.kill"], 1) != 0
 	p.AirFall = parseIntOr(params["air.fall"], boolInt(p.GroundFall)) != 0
 	for i, keys := range cornerPushKeys {
@@ -533,6 +552,9 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	}
 	return p
 }
+
+// Unwritten stands for a value of UnhittableTime the HitDef does not write.
+const Unwritten = math.MinInt
 
 // unwrittenPower stands for a getpower or givepower value that is absent or
 // not a number.

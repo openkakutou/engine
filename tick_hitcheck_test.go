@@ -1,6 +1,9 @@
 package engine
 
 import (
+	"github.com/openkakutou/character/cns"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -56,5 +59,157 @@ func TestTick_AGuardedHitLeavesTheHitCountOfTheCombo(t *testing.T) {
 		if p2.GetHit.HitCount != c.wantHits || p2.GetHit.Guarded != c.guarding {
 			t.Errorf("%s: hit count %d (guarded %v), want %d", c.name, p2.GetHit.HitCount, p2.GetHit.Guarded, c.wantHits)
 		}
+	}
+}
+
+// The boxes stand where the fighter is drawn: size.draw.offset and the Offset controller move them (offsetX,
+// offsetY, char.go:10440-10446, 10943-10948). Dabura's draw.offset of 0, -1 lifts his by 1.
+func TestTick_TheBoxesFollowTheDrawingOffset(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		offset string
+		wants  bool
+	}{{"in reach by 1", "", true}, {"drawn 2 further", "-2, 0", false}} {
+		// The hit box reaches 60 before P1, the hurt box starts 5 before P2.
+		state, progs, rts := projMatch(t, timedHitProgram("Time = 0", nil), 64)
+		if c.offset != "" {
+			consts, err := evaluator.ParseConstantFilesAt(320, 240, strings.NewReader("[Size]\ndraw.offset = "+c.offset+"\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			rts[1].Context.Consts, progs[1].Constants = consts, consts
+		}
+		res, _ := runProj(t, state, progs, rts, 1)
+		if got := res.Fighters[match.SideP2].Context.GetHit.Active; got != c.wants {
+			t.Errorf("%s: hit %v, want %v", c.name, got, c.wants)
+		}
+	}
+}
+
+// char.go:11179-11190, 12215-12228: a MUGEN fighter hits a falling target again only with the juggle points its
+// state costs (the StateDef's juggle) left on it, out of data.airjuggle, 15; one that is no target of its is
+// hit whatever it costs. The cost is taken when the target falls before or after the hit.
+func TestTick_AJuggleCostsPointsThatRunOut(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		juggle   int
+		left     int // of a target; none when it is below 0
+		falling  bool
+		hits     bool
+		wantLeft int
+	}{
+		{"a cost it can pay", 4, 10, true, true, 6},
+		{"a cost it cannot", 11, 10, true, false, 10},
+		{"no target yet", 20, -1, true, true, -5},
+		{"a target on its feet pays nothing", 4, 10, false, true, 10},
+		{"but must be paid for", 11, 10, false, false, 10},
+	} {
+		prog := timedHitProgram("Time = 0", nil)
+		def := prog.States[0]
+		def.MoveType, def.Juggle = cns.MoveTypeAttack, c.juggle
+		prog.States[0] = def
+		state, progs, rts := projMatch(t, prog, 20)
+		ctx := &rts[1].Context
+		ctx.MoveType, ctx.GetHit.Fall = 'H', c.falling
+		if c.left >= 0 {
+			rts[0].Context.Targets = []evaluator.TargetRef{{Slot: 1}}
+			ctx.TargetedBy = []evaluator.TargetedBy{{Juggle: c.left}}
+		}
+		res, _ := runProj(t, state, progs, rts, 1)
+		p2 := res.Fighters[match.SideP2].Context
+		if hit := p2.GetHit.Active; hit != c.hits {
+			t.Errorf("%s: hit %v, want %v", c.name, hit, c.hits)
+			continue
+		}
+		if got := p2.TargetedBy[0].Juggle; got != c.wantLeft {
+			t.Errorf("%s: %d points left, want %d", c.name, got, c.wantLeft)
+		}
+	}
+}
+
+// attrCheck, char.go:11037-11065: no attack reaches a fighter in its unhittable time, a chainid needs the id of the
+// last hit, a nochainid refuses it when this attacker gave it. The time counts down each tick.
+func TestTick_UnhittableTimeAndChainIDsRefuseAHit(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		params     map[string]string
+		unhittable int
+		hits       bool
+	}{
+		{"unhittable for this tick", nil, 2, false},
+		{"its last tick is over", nil, 1, true},
+		{"chained from the last hit", map[string]string{"chainid": "7"}, 0, true},
+		{"chained from another", map[string]string{"chainid": "8"}, 0, false},
+		{"not after the last hit", map[string]string{"nochainid": "8, 7"}, 0, false},
+		{"not after another", map[string]string{"nochainid": "8"}, 0, true},
+	} {
+		p2 := hitInOneTick(t, c.params, func(attacker, defender *FighterRuntime) {
+			attacker.Context.Targets = []evaluator.TargetRef{{Slot: 1}}
+			ctx := &defender.Context
+			ctx.MoveType, ctx.TargetedBy = 'H', []evaluator.TargetedBy{{Juggle: 15}}
+			ctx.GetHit.HitID, ctx.UnhittableTime = 7, c.unhittable
+		})
+		if got := p2.GetHit.Active; got != c.hits {
+			t.Errorf("%s: hit %v, want %v", c.name, got, c.hits)
+		}
+	}
+}
+
+// char.go:1062-1078, 11746-11748, 14370-14372: a throw makes both fighters unhittable for its pausetime and a tick.
+func TestTick_AThrowMakesBothFightersUnhittable(t *testing.T) {
+	state, progs, rts := projMatch(t, timedHitProgram("Time = 0", map[string]string{"attr": "S, NT", "pausetime": "3, 5"}), 20)
+	res, _ := runProj(t, state, progs, rts, 1)
+	a, d := res.Fighters[0].Context.UnhittableTime, res.Fighters[1].Context.UnhittableTime
+	if a != 4 || d != 4 {
+		t.Errorf("unhittable for %d and %d ticks, want 4 and 4", a, d)
+	}
+}
+
+// clsnTradeCheck, char.go:11294-11300: an attack of a higher priority beats another only when it could land itself:
+// P2's, whose hitflag does not take a standing fighter, leaves P1's to hit.
+func TestTick_AHigherPriorityThatCannotLandBeatsNothing(t *testing.T) {
+	for _, c := range []struct {
+		hitflag string
+		hit     [2]bool
+	}{{"MA", [2]bool{true, false}}, {"A", [2]bool{false, true}}} {
+		progs := [2]FighterProgram{timedHitProgram("Time = 0", map[string]string{"priority": "3"}), timedHitProgram("Time = 0", map[string]string{"priority": "5", "hitflag": c.hitflag})}
+		for i := range progs {
+			progs[i].Animations[0].Frames[0].Clsn2 = progs[i].Animations[0].Frames[0].Clsn1
+		}
+		res := tickPairFor(t, progs, [2]match.FighterState{{Health: 1000}, {Side: match.SideP2, Position: match.Position{X: 40}, Facing: match.FacingLeft, Health: 1000}}, 0, 1)
+		got := [2]bool{res.Fighters[0].Context.GetHit.Active, res.Fighters[1].Context.GetHit.Active}
+		if got != c.hit {
+			t.Errorf("P2's hitflag %s: hit %v, want %v", c.hitflag, got, c.hit)
+		}
+	}
+}
+
+// Helpers are hit like players (hitDetectionPlayer takes every char for a getter, char.go:14143): they take their
+// damage and go to their get-hit state, no power given; Jill's zombie and Temari's fan are.
+func TestTick_AHelperIsHitLikeAPlayer(t *testing.T) {
+	prog := spawnerProgram(map[string]string{"pos": "40, 0"})
+	st := prog.States[1000]
+	st.Controllers = nil
+	prog.States[1000] = st
+	prog.States[5000] = cns.StateDef{Number: 5000, Type: cns.StateTypeStanding, MoveType: "H"}
+	prog.Animations[1].Frames[0].Clsn1, prog.Animations[1].Frames[0].Clsn2 = nil, projBox
+	attacker := timedHitProgram("Time = 1", map[string]string{"pausetime": "0, 4", "damage": "30"})
+	state, progs, rts := projMatch(t, prog, 80)
+	progs[1] = attacker
+	rt, err := attacker.NewRuntime(state.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt
+	res, all := runProj(t, state, progs, rts, 3)
+	if h := all[1].Helpers[match.SideP1][0].Context; h.StateNo != 5000 || h.MoveType != 'H' {
+		t.Fatalf("helper in state %d, move type %c after the hit, want 5000 and H", h.StateNo, h.MoveType)
+	}
+	h := res.Helpers[match.SideP1][0].Context
+	if h.Health != 970 || h.Power != 0 {
+		t.Errorf("helper with a life of %d and a power of %d, want 970 and 0", h.Health, h.Power)
+	}
+	if want := []evaluator.TargetRef{{Slot: 0, Serial: h.HelperSerial}}; !slices.Equal(res.Fighters[1].Context.Targets, want) {
+		t.Errorf("P2's targets %v, want %v", res.Fighters[1].Context.Targets, want)
 	}
 }

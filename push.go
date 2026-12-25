@@ -226,7 +226,7 @@ func clsn2Touch(p1, p2 *evaluator.Context, frames [2]air.Frame) bool {
 
 // clsnWorld is box in world space, Y up (decision 009).
 func clsnWorld(ctx *evaluator.Context, box air.ClsnBox) (left, right, bottom, top float64) {
-	left, bottom, right, top = hitdetect.WorldBoxIn(ctx.Position, ctx.Facing, box, spaceOf(ctx))
+	left, bottom, right, top = hitdetect.WorldBoxIn(boxPlace(ctx), ctx.Facing, box, spaceOf(ctx))
 	return left, right, bottom, top
 }
 

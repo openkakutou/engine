@@ -588,6 +588,13 @@ type Context struct {
 	// (ghv.targetedBy, char.go:1119, 1300-1322). Both lists are replaced, never written to.
 	Targets    []TargetRef
 	TargetedBy []TargetedBy
+	// Juggle is the juggle points the fighter's attack costs, from its StateDef's juggle: a
+	// target it no longer has as many left on cannot be hit again (char.go:11179-11190).
+	Juggle int
+	// UnhittableTime is the ticks no attack can hit the fighter, given by a throw's contact
+	// or a SuperPause and counted down before every action, a pause's included
+	// (char.go:11038-11041, 12487-12489).
+	UnhittableTime int
 	// P2Slot is the slot of the enemy P2 reads, set by the engine each tick.
 	P2Slot int
 	// Locals is the frame of local variables ($name) the expression runs
