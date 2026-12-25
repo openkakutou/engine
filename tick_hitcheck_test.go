@@ -439,3 +439,33 @@ func TestTick_AHitPauseKeepsTheFlagsOfAWinMugenCharacter(t *testing.T) {
 		}
 	}
 }
+
+// bytecode.go:5136-5143: so does the count of a persistent = 4: the controller at its place in the state given waits for
+// what is left of it, whatever its own persistent.
+func TestTick_AStateGivenInAHitPauseWaitsForTheCountsOfTheOneBefore(t *testing.T) {
+	always := []string{"1"}
+	add := func(v, persistent string) cns.Controller {
+		return cns.Controller{Type: "VarAdd", Triggers: always, Parameters: map[string]string{v: "1", "persistent": persistent}}
+	}
+	for _, c := range []struct {
+		pause int
+		want  [2]int32
+	}{{0, [2]int32{6, 6}}, {1, [2]int32{3, 6}}} {
+		prog := hurtProgram()
+		state := prog.States[0]
+		state.Controllers = []cns.Controller{add("var(5)", "4"), add("var(6)", "1")}
+		prog.States[0] = state
+		prog.States[40] = standing(40, add("var(0)", "1"), add("var(1)", "1"))
+		s, progs, rts := projMatch(t, prog, 20)
+		first, _ := runProj(t, s, progs, rts, 1)
+		held := first.Fighters
+		held[0].HitPause, held[0].Context.HitPauseTime = c.pause, c.pause
+		pendGivenState(&held[0].Context, 40)
+		first.State.Fighters[0] = held[0].Context.FighterState
+		res, _ := runProj(t, &first.State, progs, held, 6+c.pause)
+		vars := res.Fighters[0].Context.Vars
+		if got := [2]int32{int32(vars[0]), int32(vars[1])}; got != c.want {
+			t.Errorf("hit pause %d: var(0) and var(1) %v, want %v", c.pause, got, c.want)
+		}
+	}
+}

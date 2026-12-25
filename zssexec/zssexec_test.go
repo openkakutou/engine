@@ -393,7 +393,7 @@ func TestStepStateDuringHitPause_SkippedBlock_KeepsItsPersistentCounter(t *testi
 	// StateBlock.Run returns before touching the counter (bytecode.go:5113-5120).
 	script := mustParseScript(t, "[Statedef 0]\npersistent(3) if 1 {\n varSet{v: 0; value: 1}\n}")
 	ctx := evaluator.Context{}
-	ctx.Persistent[0] = 2
+	ctx.SetCounter(0, 2)
 
 	result, err := StepStateDuringHitPause(ctx, 0, script, allExist)
 	if err != nil {

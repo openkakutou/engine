@@ -2682,14 +2682,16 @@ func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context,
 				return err
 			}
 		}
-		stateNo, prevStateNo, time, persistent, spent := ctx.StateNo, ctx.PrevStateNo, ctx.Time, ctx.Persistent, ctx.Spent
+		stateNo, prevStateNo, time := ctx.StateNo, ctx.PrevStateNo, ctx.Time
+		persistent, places, spent := ctx.Persistent, ctx.PersistentPlaces, ctx.Spent
 		effects, err := progs.states(ctx).stepIn(ctx, ctx.StateNo, frozen)
 		if err != nil {
 			return err
 		}
 		r.add(&effects, ctx, frozen)
 		if loops == maxStateLoop && ctx.StateChanged {
-			ctx.StateNo, ctx.PrevStateNo, ctx.Time, ctx.Persistent, ctx.Spent = stateNo, prevStateNo, time, persistent, spent
+			ctx.StateNo, ctx.PrevStateNo, ctx.Time = stateNo, prevStateNo, time
+			ctx.Persistent, ctx.PersistentPlaces, ctx.Spent = persistent, places, spent
 			ctx.StateChanged = false
 		}
 	}

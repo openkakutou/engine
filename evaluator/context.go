@@ -4,6 +4,7 @@ import (
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/match"
+	"math"
 	"strings"
 )
 
@@ -600,14 +601,15 @@ type Context struct {
 	// Locals is the frame of local variables ($name) the expression runs
 	// in; see LocalFrame. The zero value has none.
 	Locals LocalFrame
-	// Persistent holds the counters of the current state's .zss
-	// persistent(N) blocks, one per block in source order, the way Ikemen GO
-	// keeps them in c.ss.ps (char.go:6891-6903). zssexec runs them and
-	// zeroes them on a state change; see .vibe/decisions/022.
-	Persistent [MaxPersistent]int32
+	// Persistent holds the counts of the persistent of 2 or more that have run in the
+	// current state, PersistentPlaces the place of each from 1, 0 for a free one: the place
+	// of its controller in the state, or of its persistent(N) block among those of a .zss one,
+	// as Ikemen GO keeps them in c.ss.ps (char.go:6891-6903). See CountDown.
+	Persistent       [MaxPersistent]int32
+	PersistentPlaces [MaxPersistent]uint16
 	// Spent holds, one bit each by its place in the state, the controllers persistent = 0 stops
 	// until the state is entered again. They are kept by place as Ikemen GO keeps its counters:
-	// after a change of state in a hit pause (KeepCounters), they stop the controllers of the
+	// after a change of state in a hit pause (ChangeCounters), they stop the controllers of the
 	// new state at the same places.
 	Spent [4]uint64
 	// HitStateChange is the place, from 1, of the controller that changed the state of a MUGEN
@@ -1001,15 +1003,43 @@ func (c Camera) Left() float64 { return c.Pos[0] - ScreenWidth/2/c.Zoom }
 // GameWidth is the width the camera shows: the screen's over the scale.
 func (c Camera) GameWidth() float64 { return ScreenWidth / c.Zoom }
 
-// IsSpent reports that the controller at place i of the state has run its only time.
-func (c *Context) IsSpent(i int) bool {
-	return i < 64*len(c.Spent) && c.Spent[i/64]&(1<<(i%64)) != 0
+// CountDown takes one off the counter of the controller at place i of the state, before its
+// triggers are read, and reports whether it stops it: a persistent of N while its count lasts,
+// one of 0 that has run for good (StateBlock.Run, bytecode.go:5136-5143).
+func (c *Context) CountDown(i int) (stopped bool) {
+	if i < 64*len(c.Spent) && c.Spent[i/64]&(1<<(i%64)) != 0 {
+		return true
+	}
+	for n, place := range c.PersistentPlaces {
+		if place == 0 {
+			return false
+		}
+		if int(place) == i+1 {
+			c.Persistent[n]--
+			return c.Persistent[n] > 0
+		}
+	}
+	return false
 }
 
-// Spend notes that the controller at place i of the state has run its only time.
-func (c *Context) Spend(i int) {
-	if i < 64*len(c.Spent) {
-		c.Spent[i/64] |= 1 << (i % 64)
+// SetCounter starts the count of the controller at place i, of a persistent of n, which has just
+// run: math.MaxInt32 is a persistent of 0.
+// shortcut: past MaxPersistent counts in one state, or 256 places, the controller counts none.
+func (c *Context) SetCounter(i int, n int32) {
+	if n == math.MaxInt32 {
+		if i < 64*len(c.Spent) {
+			c.Spent[i/64] |= 1 << (i % 64)
+		}
+		return
+	}
+	for slot, place := range c.PersistentPlaces {
+		if place == 0 && n == 1 {
+			return
+		}
+		if place == 0 || int(place) == i+1 {
+			c.PersistentPlaces[slot], c.Persistent[slot] = uint16(i+1), n
+			return
+		}
 	}
 }
 
@@ -1024,19 +1054,14 @@ func (c *Context) RunsIkemenStates() bool {
 
 // ResetCounters zeroes the persistent counters, as entering a state does (char.go:6893-6905).
 func (c *Context) ResetCounters() {
-	c.Persistent, c.Spent, c.HitStateChange = [MaxPersistent]int32{}, [4]uint64{}, 0
+	c.Persistent, c.PersistentPlaces = [MaxPersistent]int32{}, [MaxPersistent]uint16{}
+	c.Spent, c.HitStateChange = [4]uint64{}, 0
 }
 
 // ChangeCounters is what a change of state does to the persistent counters: it zeroes them, but
 // in a hit pause when the states are a MUGEN character's, where they stay (char.go:6893-6908).
-// shortcut: the counters of a persistent of 2 or more are zeroed all the same when the state is
-// another one.
 func (c *Context) ChangeCounters() {
 	if c.HitPauseTime <= 0 || c.RunsIkemenStates() {
 		c.ResetCounters()
-		return
-	}
-	if c.PrevStateNo != c.StateNo {
-		c.Persistent = [MaxPersistent]int32{}
 	}
 }
