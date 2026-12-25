@@ -499,6 +499,11 @@ type FighterRuntime struct {
 	// heldByPause is a Pause or SuperPause holding the fighter this tick
 	// (pauseBool, char.go:12287-12299), set as its turn comes.
 	heldByPause bool
+	// shown is the animation frame its boxes are those of since the fighter last acted, once
+	// hasShown: in a pause or a hit pause they stay those of that tick, though the animation
+	// stepped once more at its end (curFrame, char.go:12607-12610, 13055-13061).
+	shown    air.Frame
+	hasShown bool
 	// animStep is set when the fighter acted this tick: its animation steps
 	// when the tick ends, once everyone has acted (stepAnimations).
 	animStep bool
@@ -2326,6 +2331,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// recognition above keeps running. The defender's shake is not a freeze.
 	// See .vibe/decisions/018, 021 and 039.
 	frozen := runtime.HitPause > 0
+	animBefore, elapsedBefore := ctx.Anim, ctx.AnimElapsed
 
 	// Ikemen GO's actionRun (char.go): states -3, -2 then -1 run every
 	// tick, each as its own phase, before the current state. A ChangeState
@@ -2470,7 +2476,15 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	if frozen {
 		// The runtime as it came in, with this tick's context, input and
 		// reports: every other field carries over.
+		// A ChangeAnim of the hit pause shows its frame at once (char.go:5043).
+		changed := newCtx.Anim != animBefore || newCtx.AnimElapsed != elapsedBefore
+		if changed || !runtime.hasShown {
+			frame = currentFrame(findAnimation(progs.anims(&newCtx), newCtx.Anim), newCtx.AnimElapsed)
+		} else {
+			frame = runtime.shown
+		}
 		frozenRuntime := runtime
+		frozenRuntime.shown, frozenRuntime.hasShown = frame, true
 		frozenRuntime.Context, frozenRuntime.Input = newCtx, newInputState
 		frozenRuntime.Unsupported, frozenRuntime.SkippedCalls = unsupported, skippedCalls
 		return fighterTickOutput{Runtime: frozenRuntime, Frame: frame, Frozen: true, Sounds: sounds, Warnings: warnings}, nil
@@ -2551,6 +2565,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		newCtx.GetHit.HitTime--
 	}
 
+	runtime.shown, runtime.hasShown = frame, true
 	return fighterTickOutput{
 		Runtime:   ranRuntime(runtime, newCtx, newInputState, unsupported, skippedCalls),
 		Frame:     frame,

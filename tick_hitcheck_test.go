@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
 	"slices"
 	"strings"
@@ -235,6 +236,38 @@ func TestTick_AHitSnapsTheFighterToItsDistanceFromTheAttacker(t *testing.T) {
 		}
 		if got := all[1].Fighters[1].Context.Position; got.X != c.x || got.Y != c.y {
 			t.Errorf("%v: at %v, want %v, %v", c.params, got, c.x, c.y)
+		}
+	}
+}
+
+// char.go:12607-12610, 13055-13061: a fighter a pause or a hit pause holds keeps the boxes of the frame it last
+// acted in, though its animation stepped to the next at the end of that tick.
+func TestTick_AHeldFighterKeepsTheBoxesOfTheFrameItActedIn(t *testing.T) {
+	for _, hitPause := range []bool{false, true} {
+		victim := hurtProgram()
+		far, near := []air.ClsnBox{{Left: 500, Top: -50, Right: 510, Bottom: 0}}, []air.ClsnBox{{Left: -5, Top: -50, Right: 5, Bottom: 0}}
+		victim.Animations = []air.Animation{{Number: 0, Frames: []air.Frame{{Time: 2, Clsn2: far}, {Time: -1, Clsn2: near}}}}
+		state, progs, rts := projMatch(t, timedHitProgram("Time = 2", nil), 20)
+		progs[1] = victim
+		rt, err := victim.NewRuntime(state.Fighters[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		rts[1] = rt
+		first, _ := runProj(t, state, progs, rts, 2)
+		s, held := first.State, first.Fighters
+		held[1].HitPause = 0
+		if hitPause {
+			held[1].HitPause = 2
+		} else {
+			s.PauseTime, held[0].PauseMoveTime = 2, 9
+		}
+		res, all := runProj(t, &s, progs, held, 4)
+		if all[0].Fighters[1].Context.GetHit.Active || all[1].Fighters[1].Context.GetHit.Active {
+			t.Errorf("hit pause %v: hit while held, by a frame it has not shown", hitPause)
+		}
+		if !res.Fighters[1].Context.GetHit.Active {
+			t.Errorf("hit pause %v: never hit once free", hitPause)
 		}
 	}
 }

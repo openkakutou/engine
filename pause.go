@@ -40,7 +40,10 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 		takeHitPower(&runtime.Context)
 		runtime.Unsupported, runtime.SkippedCalls = runtime.Unsupported[:0], runtime.SkippedCalls[:0]
 		markOverKO(&runtime.Context)
-		frame := currentFrame(findAnimation(progs.anims(&runtime.Context), runtime.Context.Anim), runtime.Context.AnimElapsed)
+		frame := runtime.shown
+		if !runtime.hasShown {
+			frame = currentFrame(findAnimation(progs.anims(&runtime.Context), runtime.Context.Anim), runtime.Context.AnimElapsed)
+		}
 		return fighterTickOutput{Runtime: runtime, Frame: frame, Frozen: true}, nil
 	}
 	out, err := tickFighter(progs, runtime, fighter, opponent, in, tick, bounds, screen, camera, round, seed)
