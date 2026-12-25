@@ -465,7 +465,7 @@ func (m *turnHooks) dropTargets(attacker *evaluator.Context, op evaluator.Target
 			continue
 		}
 		// The flag is the runner's own (char.go:8851), not its player's for a helper.
-		if m.runnerHit && op.ExcludeID < 0 && target.ctx.GetHit.Bind.IsBy(m.slot, m.serial) {
+		if m.runnerHit && op.ExcludeID < 0 && isTargetBound(&target.ctx) {
 			letFall(&target.ctx)
 		}
 		m.letGo(attacker, target)
@@ -482,9 +482,15 @@ func (m *turnHooks) dropTargets(attacker *evaluator.Context, op evaluator.Target
 	attacker.Targets = stay
 }
 
-// letGo frees a target dropped by the char whose turn it is.
+// isTargetBound reports that one of the chars whose target the char is has bound it (char.go:8116).
+func isTargetBound(ctx *evaluator.Context) bool {
+	bind := &ctx.GetHit.Bind
+	return slices.ContainsFunc(ctx.TargetedBy, func(by evaluator.TargetedBy) bool { return bind.IsBy(by.Slot, by.Serial) })
+}
+
+// letGo frees a target dropped by the char whose turn it is, whoever bound it.
 func (m *turnHooks) letGo(attacker *evaluator.Context, target *lentTarget) {
-	if target.ctx.GetHit.Bind.IsBy(m.slot, m.serial) {
+	if isTargetBound(&target.ctx) {
 		target.ctx.GetHit.Bind = evaluator.TargetBind{}
 	}
 	forgetTargetedBy(&target.ctx, evaluator.TargetRef{Slot: m.slot, Serial: m.serial})

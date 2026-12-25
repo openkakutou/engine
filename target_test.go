@@ -18,6 +18,7 @@ func boundPair() (attacker, defender evaluator.Context) {
 	attacker.Targets, attacker.Facing = []evaluator.TargetRef{{Slot: 1}}, match.FacingRight
 	defender.MoveType, defender.Facing = 'H', match.FacingLeft
 	defender.Position = match.Position{X: 50, Y: 0}
+	defender.TargetedBy = []evaluator.TargetedBy{{TargetRef: evaluator.TargetRef{Slot: 0}}}
 	return attacker, defender
 }
 
@@ -497,6 +498,26 @@ func TestTick_TargetControllersChooseTheirTargetByIDAndIndex(t *testing.T) {
 		res, _ := runProj(t, state, progs, rts, 1)
 		if got := res.Fighters[match.SideP2].Context.StateNo == 500; got != c.want {
 			t.Errorf("%s: target sent %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// char.go:8830-8855, 8116: a TargetDrop frees a target from its bind whoever of those that hold it bound it. Slot 0
+// binds slot 1 for 50 ticks, slot 2 drops it at tick 4; so does a TargetDrop that excludes another hit id.
+func TestTickTeams_ATargetDropFreesATargetAnotherFighterBound(t *testing.T) {
+	for _, exclude := range []string{"-1", "77"} {
+		m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+			0: {timedHitProgram("Time = 0", nil, ctrlWith("TargetBind", "Time = 1", map[string]string{"time": "50", "pos": "60, 0"})), at(0, match.FacingRight)},
+			1: {hurtProgram(), at(20, match.FacingLeft)},
+			2: {timedHitProgram("Time = 0", nil, ctrlWith("TargetDrop", "Time = 4", map[string]string{"excludeid": exclude})), at(-10, match.FacingRight)},
+			3: {hurtProgram(), at(900, match.FacingLeft)},
+		})
+		m.Programs[1].States[5000] = cns.StateDef{Number: 5000, Type: cns.StateTypeStanding, MoveType: "H"}
+		for tick, want := range []bool{false, true, true, true, false, false} {
+			tickTeams(t, m, tick+1, noInput)
+			if got := m.Runtimes[1].Context.GetHit.Bind.Held; got != want {
+				t.Errorf("excludeid %s, tick %d: slot 1 bound %v, want %v", exclude, tick+1, got, want)
+			}
 		}
 	}
 }

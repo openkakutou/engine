@@ -576,7 +576,9 @@ func keepOnlyTarget(runtimes *[match.MaxPlayers]FighterRuntime, holder *evaluato
 		if ref == kept || rt == nil {
 			continue
 		}
-		rt.Context.GetHit.Bind = evaluator.TargetBind{}
+		if isTargetBound(&rt.Context) {
+			rt.Context.GetHit.Bind = evaluator.TargetBind{}
+		}
 		forgetTargetedBy(&rt.Context, self)
 	}
 	if slices.Contains(holder.Targets, kept) {
