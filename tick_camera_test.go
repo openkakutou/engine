@@ -272,3 +272,18 @@ func TestTick_IsHomeTeam_FollowsTheConfiguredHomeSide(t *testing.T) {
 		}
 	}
 }
+
+// system.go:2933-2974: the camera moves, and holds the fighters between its new edges, once the hits are resolved:
+// a P2 out of reach that the camera brings within reach is not hit in that tick.
+func TestTick_TheCameraMovesAfterTheHits(t *testing.T) {
+	state, progs, rts := projMatch(t, timedHitProgram("Time = 0", nil), 70)
+	follow := func([match.MaxPlayers]CameraTarget) [2]float64 { return [2]float64{-62, 62} }
+	res, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Screen: [2]float64{-160, 160}, FollowCamera: follow, Tick: 1, ComboWindow: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2 := res.Fighters[match.SideP2].Context
+	if p2.Position.X != 62 || p2.GetHit.Active {
+		t.Errorf("P2 at %v, hit %v, want it held at 62 and not hit (P1's box ends at 60, P2's starts at 65)", p2.Position.X, p2.GetHit.Active)
+	}
+}

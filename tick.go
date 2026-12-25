@@ -1116,9 +1116,9 @@ func tickSlots(
 	}
 	rebindIfPushed(runtimes, live)
 	rebindPushedHelpers(runtimes, actors)
-	clamp := cfg.Screen
+	// What the camera follows is read before the hits (track, char.go:12815-12873, in charUpdate).
+	var targets [match.MaxPlayers]CameraTarget
 	if cfg.FollowCamera != nil {
-		var targets [match.MaxPlayers]CameraTarget
 		for _, i := range live {
 			ctx := &runtimes[i].Context
 			scl := ctx.Scl() // the camera is in the common space (char.go:12832-12873)
@@ -1134,12 +1134,6 @@ func tickSlots(
 			if ctx.PosFreeze || ctx.HitPauseTime > 0 {
 				targets[i].VelX = 0 // a fighter that cannot move (char.go:12836-12852)
 			}
-		}
-		clamp = cfg.FollowCamera(targets)
-	}
-	if clamp[0] < clamp[1] {
-		for _, i := range live {
-			screenBound(&runtimes[i].Context, clamp)
 		}
 	}
 	for _, i := range live {
@@ -1203,6 +1197,18 @@ func tickSlots(
 	countDownHitPauses(runtimes, live)
 	stepBinds(runtimes, live)
 	stepHelperBinds(runtimes, live)
+	// The camera moves and holds the fighters on the screen once the hits are resolved
+	// (cam.action and xScreenBound after globalCollision, system.go:2933-2974): their boxes met
+	// where the edges of the tick before had left them.
+	clamp := cfg.Screen
+	if cfg.FollowCamera != nil {
+		clamp = cfg.FollowCamera(targets)
+	}
+	if clamp[0] < clamp[1] {
+		for _, i := range live {
+			screenBound(&runtimes[i].Context, clamp)
+		}
+	}
 	// The explods of a fighter that got hit in this tick's hit detection that were made to go
 	// with removeongethit go: Explod.update reads CSF_gethit after the hits (system.go:2976,
 	// char.go:2160-2166), a guard state excepted.
