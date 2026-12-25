@@ -213,3 +213,28 @@ func TestTick_AHelperIsHitLikeAPlayer(t *testing.T) {
 		t.Errorf("P2's targets %v, want %v", res.Fighters[1].Context.Targets, want)
 	}
 }
+
+// char.go:1046-1054, 11827-11912: a hit leaves the fighter between mindist and maxdist of its attacker, or at snap,
+// the tick after, once it has acted. Kirby's stone snaps the fighter under the ground up to 2 above it.
+func TestTick_AHitSnapsTheFighterToItsDistanceFromTheAttacker(t *testing.T) {
+	for _, c := range []struct {
+		params map[string]string
+		x, y   float64 // y up
+	}{
+		{map[string]string{"snap": "30, -2"}, 30, 2},
+		{map[string]string{"mindist": "10, 0"}, 20, 0},
+		{map[string]string{"mindist": "35"}, 35, 0},
+		{map[string]string{"maxdist": "12, -5"}, 12, 5},
+	} {
+		c.params["pausetime"], c.params["ground.velocity"] = "0, 5", "0"
+		state, progs, rts := projMatch(t, timedHitProgram("Time = 0", c.params), 20)
+		progs[1].States[5000] = cns.StateDef{Number: 5000, Type: cns.StateTypeStanding, MoveType: "H"}
+		_, all := runProj(t, state, progs, rts, 2)
+		if x := all[0].Fighters[1].Context.Position.X; x != 20 {
+			t.Errorf("%v: at %v in the tick of the hit, want 20", c.params, x)
+		}
+		if got := all[1].Fighters[1].Context.Position; got.X != c.x || got.Y != c.y {
+			t.Errorf("%v: at %v, want %v, %v", c.params, got, c.x, c.y)
+		}
+	}
+}

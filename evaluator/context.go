@@ -681,6 +681,10 @@ type GetHit struct {
 	// can shorten its lie-down by pressing a key (Ikemen GO ghv.down_recover).
 	DownRecover bool
 	FallTime    int
+	// XOff and YOff move the fighter once, at the end of its next action in the hit, to where
+	// the HitDef's mindist, maxdist or snap wants it (ghv.xoff, char.go:11896-11905,
+	// 12902-12912): x in world space, y down.
+	XOff, YOff float64
 	// FallCount is the times the fighter hit the ground in this combo.
 	FallCount int
 	// HitCount is the hits taken in this combo, Damage the last one's.

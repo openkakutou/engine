@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -609,4 +610,53 @@ func hitPriority(hitDef cns.Controller) (priority int, tradeType string) {
 		tradeType = strings.ToLower(strings.TrimSpace(parts[1]))
 	}
 	return priority, tradeType
+}
+
+// snapToAttacker notes how far the hit moves the fighter to leave it between mindist and maxdist of
+// the attacker, or of its projectile, along the way the attacker faces; y on a hit, or on a guard in
+// the air (char.go:11827-11905).
+// shortcut: snap's fourth value, the time it holds the fighter, is not read.
+func snapToAttacker(by striker, ctx *evaluator.Context, params *combat.HitDefParams, hit bool) {
+	from := by.rt.Context.Position
+	if by.projectile != nil {
+		from = by.projectile.Position
+	}
+	ratio, x, y := by.scl()/ctx.Scl(), ctx.Position.X, -ctx.Position.Y
+	dir := facingSign(by.knockbackFacing())
+	snapX, snapY := math.NaN(), math.NaN()
+	if near := from.X + dir*params.MinDist[0]; params.HasMinDist[0] && (x-near)*dir < 0 {
+		snapX = near
+	}
+	if far := from.X + dir*params.MaxDist[0]; params.HasMaxDist[0] && (x/ratio-far)*dir > 0 {
+		snapX = far
+	}
+	if hit || ctx.StateType == 'A' {
+		if near := -from.Y + params.MinDist[1]; params.HasMinDist[1] && y/ratio < near {
+			snapY = near
+		}
+		if far := -from.Y + params.MaxDist[1]; params.HasMaxDist[1] && y/ratio > far {
+			snapY = far
+		}
+	}
+	if !math.IsNaN(snapX) {
+		ctx.GetHit.XOff = snapX*ratio - x
+	}
+	if !math.IsNaN(snapY) {
+		ctx.GetHit.YOff = snapY*ratio - y
+	}
+}
+
+// settleSnaps moves the fighters whose hit asked for it once everyone has acted, those that acted in
+// their hit state (Char.update, char.go:12896-12912).
+func settleSnaps(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	forEachChar(runtimes, live, func(_ evaluator.TargetRef, rt *FighterRuntime) {
+		ctx := &rt.Context
+		g := &ctx.GetHit
+		if (g.XOff == 0 && g.YOff == 0) || ctx.MoveType != 'H' || rt.heldByPause || rt.HitPause > 0 {
+			return
+		}
+		ctx.Position = match.Position{X: ctx.Position.X + g.XOff, Y: ctx.Position.Y - g.YOff}.Float32()
+		ctx.InterPos, ctx.HeldPos = ctx.Position, ctx.Position
+		g.XOff, g.YOff = 0, 0
+	})
 }

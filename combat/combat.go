@@ -350,13 +350,18 @@ type HitDefParams struct {
 	// ChainID is chainid, the id the fighter's last hit must have, and NoChainID nochainid,
 	// the ids it must not have when this attacker gave it; -1 for none (char.go:826-828).
 	ChainID   int
-	NoChainID []int
+	NoChainID [8]int
 	// AirJuggle is air.juggle, the juggle points a projectile costs (char.go:1080-1086).
 	AirJuggle int
 	// UnhittableTime is unhittabletime, the ticks a hit makes the attacker and the defender
 	// unhittable, the tick of the hit counted; a value left out is Unwritten, for the engine,
 	// which reads the attr, to fill (char.go:1062-1078).
 	UnhittableTime [2]int
+	// MinDist and MaxDist are mindist and maxdist, how near and how far from the attacker the
+	// hit leaves the defender, x before it, y down, each with whether it is written; snap writes both
+	// (char.go:1046-1054).
+	MinDist, MaxDist       [2]float64
+	HasMinDist, HasMaxDist [2]bool
 	// P1StateNo and P2StateNo are the states the attacker and the defender
 	// enter on a hit, the defender in the attacker's states; -1 for none
 	// (char.go:809-810). P1Facing and P2Facing turn them: -1 turns the
@@ -536,12 +541,21 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.GivePower, p.HasGivePower = powerPair(params["givepower"])
 	p.Kill = parseIntOr(params["kill"], 1) != 0
 	p.ChainID = parseIntOr(params["chainid"], -1)
-	if raw, ok := params["nochainid"]; ok {
-		for part := range strings.SplitSeq(raw, ",") {
-			p.NoChainID = append(p.NoChainID, parseIntOr(part, -1))
-		}
+	raw := params["nochainid"]
+	for i := range p.NoChainID {
+		var part string
+		part, raw, _ = strings.Cut(raw, ",")
+		p.NoChainID[i] = parseIntOr(part, -1)
 	}
 	p.AirJuggle = parseIntOr(params["air.juggle"], 0)
+	p.MinDist, p.HasMinDist = distancePair(params["mindist"])
+	p.MaxDist, p.HasMaxDist = distancePair(params["maxdist"])
+	snap, hasSnap := distancePair(params["snap"])
+	for i := range snap {
+		if hasSnap[i] {
+			p.MinDist[i], p.MaxDist[i], p.HasMinDist[i], p.HasMaxDist[i] = snap[i], snap[i], true, true
+		}
+	}
 	first, second, _ := strings.Cut(params["unhittabletime"], ",")
 	p.UnhittableTime = [2]int{parseIntOr(first, Unwritten), parseIntOr(second, Unwritten)}
 	p.GuardKill = parseIntOr(params["guard.kill"], 1) != 0
@@ -551,6 +565,15 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 		p.CornerPushVelMul[i], p.HasCornerPushVelMul[i] = parseFloatWritten(params[keys[1]])
 	}
 	return p
+}
+
+// distancePair reads the x and y of a mindist, maxdist or snap and which are written.
+func distancePair(raw string) (pair [2]float64, written [2]bool) {
+	x, rest, _ := strings.Cut(raw, ",")
+	y, _, _ := strings.Cut(rest, ",")
+	pair[0], written[0] = parseFloatWritten(x)
+	pair[1], written[1] = parseFloatWritten(y)
+	return pair, written
 }
 
 // Unwritten stands for a value of UnhittableTime the HitDef does not write.

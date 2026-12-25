@@ -1084,6 +1084,7 @@ func tickSlots(
 			state.RandSeed = fastRecoverFromLyingDown(&runtimes[i], state.RandSeed)
 		}
 	}
+	settleSnaps(runtimes, live)
 	exitTargets(runtimes, live)
 	updateActionFlags(runtimes, live, runOrder)
 	// Then the explods: the live ones update, the new ones appear.
@@ -3458,6 +3459,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		}
 		getter.rt.gotHit, getter.rt.gotHitTick = true, true
 		target := guardReaction(ctx, defender, params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
+		snapToAttacker(by, ctx, &params, false)
 		holdsPauseMoveTime(state, getter.rt)
 		// A HitOverride forcing the guard still catches the hit: keepstate
 		// leaves the fighter as it is (char.go:13134), a stateno replaces the
@@ -3531,6 +3533,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	}
 	ctx.GetHit = getHitFor(params, ctx, !attackerCtx.IkemenChar, by.knockbackFacing(), by.scl(), ctx.Scl())
 	swapHitTypesFromBehind(&ctx.GetHit, facingWhenHit, by.knockbackFacing())
+	snapToAttacker(by, ctx, &params, true)
 	// shortcut: the KO is decided by the hit that sets the get-hit variables,
 	// not by an earlier hit of the tick.
 	if ctx.PendingHitDamage >= ctx.Health {
@@ -3776,6 +3779,8 @@ func guardReaction(ctx *evaluator.Context, defender FighterProgram, params comba
 		DownRecoverTime: ctx.GetHit.DownRecoverTime,
 		DownRecover:     ctx.GetHit.DownRecover,
 		FallCount:       ctx.GetHit.FallCount,
+		XOff:            ctx.GetHit.XOff,
+		YOff:            ctx.GetHit.YOff,
 		Bind:            ctx.GetHit.Bind,
 		Xvel:            match.Rescale(-params.GuardVelocityX*byf, attackerScl, defenderScl),
 	}
@@ -3855,6 +3860,8 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 		HitID:           params.HitID,
 		Fall:            defender.GetHit.Fall,
 		FallCount:       defender.GetHit.FallCount,
+		XOff:            defender.GetHit.XOff,
+		YOff:            defender.GetHit.YOff,
 		Bind:            defender.GetHit.Bind,
 		FallXvel:        match.Rescale(params.FallXVelocity, attackerScl, defenderScl),
 		HasFallXvel:     params.HasFallXVelocity,
