@@ -28,3 +28,33 @@ func TestTick_AHitKeepsTheFallCountOfTheCombo(t *testing.T) {
 		t.Errorf("hit %v, fall count %d after it, want 1", p2.GetHit.Active, p2.GetHit.FallCount)
 	}
 }
+
+// GetHitVar(hitcount) counts the hits of the combo, not a guard, which leaves it (char.go:11464, 11715-11817):
+// Donkey Kong scales his damage by the count his enemy reads.
+func TestTick_AGuardedHitLeavesTheHitCountOfTheCombo(t *testing.T) {
+	for _, c := range []struct {
+		name             string
+		guarding, inHit  bool
+		guardedBefore    bool
+		before, wantHits int
+	}{
+		{"a guard", true, false, false, 3, 3},
+		{"the first hit", false, false, false, 3, 1},
+		{"a hit of the combo", false, true, false, 3, 4},
+		{"a hit after a guard", false, true, true, 3, 1},
+	} {
+		p2 := hitInOneTick(t, map[string]string{"guardflag": "MA"}, func(_, defender *FighterRuntime) {
+			ctx := &defender.Context
+			ctx.GetHit.HitCount, ctx.GetHit.Guarded = c.before, c.guardedBefore
+			if c.guarding {
+				ctx.StateNo, ctx.Guarding = 130, true
+			}
+			if c.inHit {
+				ctx.MoveType = 'H'
+			}
+		})
+		if p2.GetHit.HitCount != c.wantHits || p2.GetHit.Guarded != c.guarding {
+			t.Errorf("%s: hit count %d (guarded %v), want %d", c.name, p2.GetHit.HitCount, p2.GetHit.Guarded, c.wantHits)
+		}
+	}
+}

@@ -3520,11 +3520,15 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	if by.projectile == nil && !guarded {
 		attackerCtx.CounterHit = runtimes[defenderSlot].startMoveType == 'A'
 	}
-	// The defender's hits taken in the combo, counted while it stays hit,
-	// and the damage of this one (ghv.hitcount, ghv.damage).
-	hitCount := 1
-	if ctx.MoveType == 'H' {
-		hitCount = ctx.GetHit.HitCount + 1
+	// The defender's hits taken in the combo, counted while it stays hit and not on a
+	// guard, and the damage of this one (ghv.hitcount, ghv.damage, char.go:11464, 11813-11817).
+	hitCount := ctx.GetHit.HitCount
+	inCombo := (ctx.MoveType == 'H' || runtimes[defenderSlot].gotHitTick) && !ctx.GetHit.Guarded
+	if !guarded && !inCombo {
+		hitCount = 0
+	}
+	if !guarded {
+		hitCount++
 	}
 	defer func() {
 		ctx.GetHit.TeamSide = int(by.hitSide()) + 2
