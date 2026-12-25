@@ -180,6 +180,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	}
 	*seed = res.Runtime.Context.RandSeed
 	takeHitDamage(&res.Runtime.Context)
+	spendMoveTime(state, &res.Runtime)
 	h.FighterRuntime, h.Frame = res.Runtime, res.Frame
 	rt.hooks.endTurn(&h.Context)
 	rt.hooks.takeTargetsBack(state, runtimes)

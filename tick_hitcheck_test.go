@@ -327,3 +327,38 @@ func TestTick_AStateGivenInAHitPauseIsStoppedByTheCountersOfTheOneBefore(t *test
 		}
 	}
 }
+
+// char.go:9384-9400, 12393-12400: a helper's Pause holds everyone but itself for its move time, as a player's
+// does. Batman's slow motion is a helper that pauses one tick in three.
+func TestTick_AHelpersPauseHoldsTheOthers(t *testing.T) {
+	maker := pushProgram(cns.Controller{Type: "Helper", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"id": "5", "stateno": "50"}},
+		cns.Controller{Type: "VarAdd", Triggers: []string{"1"}, Parameters: map[string]string{"var(0)": "1"}})
+	maker.States[50] = standing(50, cns.Controller{Type: "Pause", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"time": "3", "movetime": "1"}},
+		cns.Controller{Type: "VarAdd", Triggers: []string{"1"}, Parameters: map[string]string{"var(0)": "1"}})
+	s, progs, rts := projMatch(t, maker, 200)
+	_, all := runProj(t, s, progs, rts, 5)
+	for tick, want := range [][2]int32{{1, 1}, {1, 2}, {1, 2}, {1, 2}, {2, 3}} {
+		root := &all[tick].Fighters[0]
+		if got := [2]int32{int32(root.Context.Vars[0]), int32(root.Helpers[0].Context.Vars[0])}; got != want {
+			t.Errorf("tick %d: the player and its helper acted %v times, want %v", tick+1, got, want)
+		}
+	}
+}
+
+// char.go:9421-9424: a SuperPause makes its fighter unhittable from the tick it is asked in, one that does not
+// ask for it leaves it as it was.
+func TestTick_ASuperPauseMakesItsFighterUnhittableInItsOwnTick(t *testing.T) {
+	for unhittable, hit := range map[string]bool{"0": true, "1": false} {
+		s, progs, rts := projMatch(t, timedHitProgram("Time = 0", nil), 20)
+		progs[1] = hurtProgram(cns.Controller{Type: "SuperPause", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"time": "10", "unhittable": unhittable}})
+		rt, err := progs[1].NewRuntime(s.Fighters[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		rts[1] = rt
+		res, _ := runProj(t, s, progs, rts, 1)
+		if got := res.Fighters[1].Context.GetHit.Active; got != hit {
+			t.Errorf("unhittable %s: hit %v, want %v", unhittable, got, hit)
+		}
+	}
+}

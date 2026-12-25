@@ -1249,9 +1249,10 @@ func tickSlots(
 		state.PauseTime--
 	}
 	settlePower(&state, runtimes, &given, live)
-	for _, i := range live {
-		startPause(&state, runtimes, i)
-		state.Fighters[i].Power = runtimes[i].Context.Power
+	var running runningPauses
+	for _, a := range actors {
+		startPause(&state, runtimes, a, &running)
+		state.Fighters[a.slot].Power = runtimes[a.slot].Context.Power
 		settlePower(&state, runtimes, &given, live)
 	}
 
