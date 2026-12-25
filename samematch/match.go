@@ -98,9 +98,14 @@ func loadProgram(rel, referenceDir string, tag bool) (engine.FighterProgram, err
 	if err != nil {
 		return engine.FighterProgram{}, err
 	}
+	return loadProgramFile(path, referenceDir, tag)
+}
+
+// loadProgramFile is loadProgram for a .def given by its own path.
+func loadProgramFile(path, referenceDir string, tag bool) (engine.FighterProgram, error) {
 	ch, err := character.Load(path)
 	if err != nil {
-		return engine.FighterProgram{}, fmt.Errorf("loading %s: %w", rel, err)
+		return engine.FighterProgram{}, fmt.Errorf("loading %s: %w", path, err)
 	}
 	load := engine.LoadFighterProgram
 	if tag {
@@ -110,7 +115,7 @@ func loadProgram(rel, referenceDir string, tag bool) (engine.FighterProgram, err
 	// is the same on every run with the states it has.
 	prog, _, err := load(ch, path, referenceDir)
 	if err != nil {
-		return prog, fmt.Errorf("loading the states of %s: %w", rel, err)
+		return prog, fmt.Errorf("loading the states of %s: %w", path, err)
 	}
 	return prog, nil
 }
