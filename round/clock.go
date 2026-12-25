@@ -352,9 +352,9 @@ func (c *Clock) FadeFrames() int { return c.fadeAge }
 // fadeAndSkip is the part of stepRoundState after sys.intro counted down that skips the poses and starts the
 // fade out; with a fade out of 0 the skip ends the round at once.
 func (c *Clock) fadeAndSkip() {
-	// The recording of p117/dphoenix has the round end only when the skip comes three steps after the poses'
-	// step (poseAge 2 here); the source read (system.go:3411-3423) says two, and the recording is the net.
-	if !c.skipped && c.posed && c.poseAge >= 2 && c.anyButton && !c.noSkip {
+	// winposetime, 0 on the step of the poses, is counted down after this test (system.go:3411, 3481): it is
+	// below 0 from the second step after them.
+	if !c.skipped && c.posed && c.poseAge >= 1 && c.anyButton && !c.noSkip {
 		c.intro = min(c.intro, c.fadeStart())
 		c.skipped = true
 	}
