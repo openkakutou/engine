@@ -1,9 +1,6 @@
 package evaluator
 
-import (
-	"fmt"
-	"unsafe"
-)
+import "fmt"
 
 // An expression is parsed (parser.go) into nodes, and its nodes are compiled
 // here into functions, once: every name, operator, constant index and special
@@ -119,18 +116,6 @@ func (c code) evaluate(ctx *Context) (Value, error) {
 		return c.read(noEscape(ctx)), nil
 	}
 	return c.run(noEscape(ctx))
-}
-
-// noEscape hides ctx from the compiler's escape analysis, which moves to the
-// heap whatever is given to a function value: a Context is several kilobytes,
-// one allocation of it for each fighter's turn. It is right because no compiled
-// function keeps the Context past its return. It compiles to no instruction, as
-// strings.Builder's noescape.
-//
-//go:nosplit
-func noEscape(ctx *Context) *Context {
-	address := uintptr(unsafe.Pointer(ctx))
-	return *(**Context)(unsafe.Pointer(&address))
 }
 
 func compile(n node) code {

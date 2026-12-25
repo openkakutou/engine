@@ -154,11 +154,9 @@ func (s CompiledState) Matches(def cns.StateDef) bool {
 // the run reports besides it, its Applied only valid until the next run. When
 // it fails *ctx is left as it was.
 func RunCompiled(ctx *evaluator.Context, state CompiledState, exists func(int) bool, hitPause bool) (Effects, error) {
-	// The controllers run on handlerCtx, so that ctx itself never reaches a
-	// handler and stays off the heap (see handlerCtx).
 	working := &handlerCtx
 	*working = *ctx
-	effects, err := runControllers(working, state, exists, hitPause)
+	effects, err := RunCompiledInPlace(working, state, exists, hitPause)
 	if err != nil {
 		return Effects{}, err
 	}
@@ -166,7 +164,15 @@ func RunCompiled(ctx *evaluator.Context, state CompiledState, exists func(int) b
 	return effects, nil
 }
 
-func runControllers(working *evaluator.Context, state CompiledState, exists func(int) bool, hitPause bool) (Effects, error) {
+// RunCompiledInPlace is RunCompiled on *ctx itself, which may be partly updated when
+// it fails. ctx reaches the controllers' handlers, function values, so the
+// compiler puts it on the heap: a caller that runs states every tick gives one
+// it keeps, as the engine's turnCtx (.vibe/decisions/062).
+func RunCompiledInPlace(ctx *evaluator.Context, state CompiledState, exists func(int) bool, hitPause bool) (Effects, error) {
+	return runControllers(ctx, &state, exists, hitPause)
+}
+
+func runControllers(working *evaluator.Context, state *CompiledState, exists func(int) bool, hitPause bool) (Effects, error) {
 	// Sounds is this call's own event log, never Context's carried-forward
 	// state -- reset here so a previous tick's already-reported events
 	// (still sitting in ctx.Sounds because the caller threads Context
@@ -293,8 +299,7 @@ func allHold(lines []compiledExpression, ctx *evaluator.Context) (bool, error) {
 	return true, nil
 }
 
-// apply is applyController for a controller resolved at compile time; ctx
-// must be handlerCtx.
+// apply is applyController for a controller resolved at compile time.
 func (c *compiledController) apply(ctx *evaluator.Context, exists func(int) bool) (bool, error) {
 	if c.stateChange {
 		return true, applyChangeState(c.resolved, ctx, exists)

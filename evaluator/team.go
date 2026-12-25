@@ -85,13 +85,27 @@ func (c *Context) rootAt(slot int) (snapshot *Opponent, self, ok bool) {
 
 // presentSlots has a bit set for each slot that holds a player.
 func (c *Context) presentSlots() uint8 {
-	var present uint8
-	for slot := 0; slot < match.MaxPlayers; slot++ {
-		if _, _, ok := c.rootAt(slot); ok {
-			present |= 1 << slot
+	present := slotBit(c.selfSlot())
+	if len(c.Players) == 0 {
+		if c.P2.Valid {
+			present |= slotBit(int(c.P2.Side))
+		}
+		return present
+	}
+	for slot := range c.Players {
+		if c.Players[slot].Valid {
+			present |= slotBit(slot)
 		}
 	}
 	return present
+}
+
+// slotBit is the bit of slot, 0 for one that is no slot.
+func slotBit(slot int) uint8 {
+	if slot < 0 || slot >= match.MaxPlayers {
+		return 0
+	}
+	return 1 << slot
 }
 
 // idOf is the player id of the player in slot, which must be present.
@@ -111,10 +125,15 @@ func idOf(slot int, present uint8) int {
 // slotOfID is the slot of the player with that id, ok false for none
 // (playerID, system.go:1732-1749; the helpers' ids are not modelled).
 func slotOfID(id int, present uint8) (slot int, ok bool) {
+	next := firstPlayerID
 	for _, s := range slotsInIDOrder {
-		if present&(1<<s) != 0 && idOf(s, present) == id {
+		if present&(1<<s) == 0 {
+			continue
+		}
+		if next == id {
 			return s, true
 		}
+		next++
 	}
 	return 0, false
 }
