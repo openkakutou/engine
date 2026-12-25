@@ -24,11 +24,15 @@ func TestApplyController_AnExplodDrawsForEveryParameterInTheCompilersOrder(t *te
 		return values, ctx.RandSeed
 	}
 	ctx := evaluator.Context{RandSeed: seed}
+	// The controller runs again and again: a second Explod draws as the first one did.
+	other := evaluator.Context{RandSeed: 99}
 	ctrl := cns.Controller{Type: "Explod", Parameters: map[string]string{
 		"anim": "S10+random", "pos": "random, 0", "random": "4", "angle": "random%180", "removetime": "random",
 	}}
-	if _, err := ApplyController(ctrl, &ctx, nil); err != nil {
-		t.Fatal(err)
+	for _, c := range []*evaluator.Context{&other, &ctx} {
+		if _, err := ApplyController(ctrl, c, nil); err != nil {
+			t.Fatal(err)
+		}
 	}
 	want, last := draws(5)
 	if ctx.RandSeed != last {

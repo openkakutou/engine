@@ -2,6 +2,7 @@ package statemachine
 
 import (
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -33,7 +34,7 @@ func drawnInOrder(ctrl cns.Controller, ctx *evaluator.Context, order []string) (
 			continue
 		}
 		prefix, rest := splitAnimPrefix(raw)
-		parts := evaluator.SplitList(rest)
+		parts := slices.Clone(evaluator.SplitList(rest)) // the list is shared by every reader of the text
 		for i, part := range parts {
 			if isLiteral(part) {
 				continue

@@ -81,8 +81,8 @@ func resolveHitDef(hitDef cns.Controller, ctx *evaluator.Context) (cns.Controlle
 			if err != nil {
 				continue
 			}
-			parts[0] = strconv.Itoa(v.Int())
-			value = strings.Join(parts, ",")
+			// The list is shared by every reader of the text: it is not written to.
+			value = strings.Join(append([]string{strconv.Itoa(v.Int())}, parts[1:]...), ",")
 		case hitDefNumbers[key]:
 			parts := evaluator.SplitList(raw)
 			if allLiterals(parts) {
