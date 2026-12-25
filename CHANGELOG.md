@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.109.0] - 2026-12-25
+
 What a player sees first, then what a host (the game that runs the engine) has to do.
 
 ### Added
@@ -1233,7 +1235,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.108.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.109.0...HEAD
+[2.109.0]: https://github.com/openkakutou/engine/compare/v2.108.0...v2.109.0
 [2.108.0]: https://github.com/openkakutou/engine/compare/v2.107.0...v2.108.0
 [2.107.0]: https://github.com/openkakutou/engine/compare/v2.106.0...v2.107.0
 [2.106.0]: https://github.com/openkakutou/engine/compare/v2.105.0...v2.106.0
