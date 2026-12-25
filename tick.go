@@ -448,10 +448,11 @@ type FighterRuntime struct {
 	// during a Pause and a SuperPause it started.
 	PauseMoveTime, SuperMoveTime int
 	// targetSlot is the slot of the enemy the fighter hit last, its target
-	// while Context.HasTarget; targetMove is that target's MoveType (its P2's
-	// without one) as the tick begins, which keeps the target only while it is
-	// in a hit state.
+	// while Context.HasTarget.
 	targetSlot int
+	// reversed is a fighter a ReversalDef has hit since it was last in a hit
+	// state (hittmp -1, char.go:14339-14341).
+	reversed bool
 	// JamAI asks Tick to give a fighter with an AILevel the keys of Ikemen GO's
 	// button jamming (input.AIJam) in place of its input, drawing them from the
 	// match's seed in the real program's order; AIJam holds its counters.
@@ -461,8 +462,7 @@ type FighterRuntime struct {
 	// to make or change: their Explod controllers ran before DestroySelf, and
 	// Ikemen GO keeps what they made (destroySelf, char.go:7125-7138). tickExplods
 	// spends them.
-	departed   []Helper
-	targetMove byte
+	departed []Helper
 	// gotHit is a hit taken in this tick's hit detection (CSF_gethit).
 	gotHit bool
 	// gotHitTick is CSF_gethit: set when a hit lands, reset before the next tick's hit
@@ -920,6 +920,7 @@ func tickSlots(
 		}
 		stepCommands(&state, programs, runtimes, inputs, i, tickStart, cfg.Tick)
 	}
+	dropTargets(runtimes, live)
 	resetWidths(&state, runtimes, live)
 	shareSnapshots(&state, runtimes, live)
 	paused := state.PauseTime > 0 || state.SuperTime > 0
@@ -952,8 +953,6 @@ func tickSlots(
 			seen.Velocity.X = prep.velocityX
 		}
 		seen.TickStart = tickStart[p2[i]]
-		target := targetSlot(&runtimes[i], p2[i])
-		runtimes[i].targetMove = runtimes[target].Context.MoveType
 		prepareCornerPush(&runtimes[i].Context, runtimes, live, i, 0, state.SuperTime > 0, screen)
 		lifeBefore := state.Fighters[i].Health
 		runtimes[i].heldByPause = pausedFor(&state, runtimes[i].SuperMoveTime, runtimes[i].PauseMoveTime)
@@ -979,7 +978,7 @@ func tickSlots(
 		settlePower(&state, runtimes, &given, live)
 		// The fighter's Target* controllers act on its target (its P2 until it
 		// has hit someone), before the target's tick when it comes later.
-		target = targetSlot(&runtimes[i], p2[i])
+		target := targetSlot(&runtimes[i], p2[i])
 		runtimes[target].Context.FighterState = state.Fighters[target]
 		// The target's pause is what its ctx says while the ops run, put back as it was after.
 		heldBefore := runtimes[target].Context.HitPauseTime
@@ -1086,6 +1085,7 @@ func tickSlots(
 			state.RandSeed = fastRecoverFromLyingDown(&runtimes[i], state.RandSeed)
 		}
 	}
+	exitTargets(runtimes, live)
 	updateActionFlags(runtimes, live, runOrder)
 	// Then the explods: the live ones update, the new ones appear.
 	for _, i := range live {
@@ -2351,13 +2351,6 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	}
 	ctx.FighterState = fighter
 	ctx.P2 = opponent
-	// A target that left its hit states is dropped before the fighter acts
-	// (Ikemen GO char.go:12490, 10387-10404).
-	// A ReversalDef (spent or not) keeps its targets (dropTargets, char.go:10387-10388).
-	ctx.TargetHeld = runtime.targetMove != 'H' && ctx.ReversalAttr != 0
-	if runtime.targetMove != 'H' && ctx.ReversalAttr == 0 {
-		ctx.HasTarget = false
-	}
 	ctx.Round = round
 	ctx.GameTime = tick
 	ctx.RandSeed = seed

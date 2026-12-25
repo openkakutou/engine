@@ -68,10 +68,11 @@ func TestEvaluate_RedirectedToTheTarget_FollowsTheEnemyThatIsHit(t *testing.T) {
 	if got := evalInt(t, "Target,Var(2)", ctx); got != 11 {
 		t.Fatalf("hit target = %d, want 11", got)
 	}
-	ctx.P2.MoveType = 'I'
+	ctx.HasTarget = false
 	if got := evalInt(t, "Target,Var(2)", ctx); got != 0 {
-		t.Errorf("target out of its hit state = %d, want 0 (no target)", got)
+		t.Errorf("without a target = %d, want 0", got)
 	}
+	ctx.HasTarget = true
 	ctx.P2 = Opponent{Valid: true, MoveType: 'H'}
 	ctx.P2.Vars[2] = 6
 	if got := evalInt(t, "Target,Var(2)", ctx); got != 6 {

@@ -167,11 +167,7 @@ type Context struct {
 	// (hitdefTargets, char.go:11194) but another one yes (hitonce is 0), and its
 	// attr stays (reversal_attr is not cleared, char.go:14290-14310), so
 	// the fighter keeps its target and its push priority until the state changes.
-	ReversalSpent bool
-	// TargetHeld is the fighter's target kept out of a hit state because a ReversalDef
-	// stood as its turn began (dropTargets keeps the list while reversal_attr is set): it
-	// stays the target through the tick, a state change that ends the ReversalDef included.
-	TargetHeld       bool
+	ReversalSpent    bool
 	MoveReversedTime int
 	// Pause is the Pause or SuperPause controller that ran this tick, for the
 	// engine to start.
@@ -576,7 +572,8 @@ type Context struct {
 	// state runs).
 	StateEntryPending bool
 	// HasTarget reports that the fighter hit an enemy and that enemy has not
-	// left its hit states since: the fighter's target (NumTarget, "target,"),
+	// left its hit states since, as the engine dropped it before anyone acted
+	// or once everyone had: the fighter's target (NumTarget, "target,"),
 	// the opponent in a one-on-one match, in a team match the enemy of slot
 	// TargetSlot, set by the engine each tick.
 	HasTarget  bool

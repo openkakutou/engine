@@ -156,11 +156,11 @@ pos = 50, 0
 		// P1 binds before kfm ticks: it follows kfm as kfm stood when the
 		// tick began.
 		d := m.state.Fighters[match.SideP2]
-		if err := m.step(input.TickInput{}); err != nil {
-			t.Fatal(err)
-		}
 		n, err := evaluator.Evaluate("NumTarget", m.runtimes[match.SideP1].Context)
 		if err != nil {
+			t.Fatal(err)
+		}
+		if err := m.step(input.TickInput{}); err != nil {
 			t.Fatal(err)
 		}
 		if n.Int() == 0 {

@@ -166,7 +166,6 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		}
 		h.jammed = false
 	}
-	h.targetMove = runtimes[targetSlot(&h.FighterRuntime, p2)].Context.MoveType
 	h.Context.TargetSlot = h.targetSlot
 	h.Context.P2Slot = p2
 	prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)

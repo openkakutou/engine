@@ -259,9 +259,9 @@ func TestEval_NumTarget_CountsTheOpponentWhileItIsHitByTheFighter(t *testing.T) 
 			t.Errorf("%s = %v, want %v", expr, got, want)
 		}
 	}
-	ctx.P2.MoveType = 'I' // recovered: Ikemen GO drops a target that left the hit state (char.go:10387-10404)
-	if got := evalFloat(t, "NumTarget", ctx); got != 0 {
-		t.Errorf("NumTarget once the opponent is not in a hit state = %v, want 0", got)
+	ctx.P2.MoveType = 'I' // recovered in this tick: a target until the engine drops it (char.go:12977)
+	if got := evalFloat(t, "NumTarget", ctx); got != 1 {
+		t.Errorf("NumTarget in the tick the opponent left its hit state = %v, want 1", got)
 	}
 }
 

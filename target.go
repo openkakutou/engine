@@ -7,6 +7,55 @@ import (
 	"math"
 )
 
+// dropTargets drops the targets that are in no hit state before anyone acts, one
+// whose state change waits for its turn excepted; a ReversalDef, spent or not,
+// keeps its fighter's (Char.dropTargets, char.go:10386-10411, 12490).
+func dropTargets(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	drop := func(holder *FighterRuntime) {
+		if !holder.Context.HasTarget || holder.Context.ReversalAttr != 0 {
+			return
+		}
+		target := &runtimes[holder.targetSlot].Context
+		if target.MoveType != 'H' && !target.StateEntryPending {
+			holder.Context.HasTarget = false
+		}
+	}
+	forEachChar(runtimes, live, drop)
+}
+
+// exitTargets takes the fighters that left their hit states, or lie in 5150, off
+// everyone's targets once all have acted (exitTarget in Char.update, char.go:
+// 10421-10438, 12977-12979): they are free of a bind. A fighter hit by a
+// ReversalDef stays, as do the targets of a fighter whose ReversalDef stands.
+func exitTargets(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	for _, slot := range live {
+		target := &runtimes[slot]
+		hit := target.Context.MoveType == 'H'
+		if hit {
+			target.reversed = false
+		}
+		if (hit && target.Context.StateNo != koState) || target.reversed {
+			continue
+		}
+		target.Context.GetHit.BindTime = 0
+		forEachChar(runtimes, live, func(holder *FighterRuntime) {
+			if holder.targetSlot == slot && holder.Context.ReversalAttr == 0 {
+				holder.Context.HasTarget = false
+			}
+		})
+	}
+}
+
+// forEachChar calls do on every live player and its helpers.
+func forEachChar(runtimes *[match.MaxPlayers]FighterRuntime, live []int, do func(*FighterRuntime)) {
+	for _, i := range live {
+		do(&runtimes[i])
+		for h := range runtimes[i].Helpers {
+			do(&runtimes[i].Helpers[h].FighterRuntime)
+		}
+	}
+}
+
 // applyTargetOps applies the Target* controllers the attacker ran this tick
 // to its target, the defender while the attacker has hit it and it is still
 // being hit (Ikemen GO's getTarget, char.go:10387-10404; the controllers in
@@ -33,7 +82,7 @@ func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterP
 	// attacker (bindPos): the target goes there once the attacker has acted
 	// (updateBinding, char.go:12736-12743), not as each bind is read.
 	for _, op := range ops {
-		if !attacker.HasTarget || (defender.MoveType != 'H' && !attacker.TargetHeld) {
+		if !attacker.HasTarget {
 			break
 		}
 		// getTarget(id, index): the single target is chosen when it has that hit id and

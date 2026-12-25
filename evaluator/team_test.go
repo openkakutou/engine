@@ -373,7 +373,7 @@ func TestEval_TargetTriggers_FollowTheTargetSlotNotTheP2(t *testing.T) {
 		"numtarget": 1, "numtarget(-1)": 1, "numtarget(4)": 1, "numtarget(5)": 0,
 		"target,playerno": 4, "target,getHitVar(hittime)": 6, "p2,playerno": 2,
 	})
-	ctx.Players[3].MoveType = 'I' // left its hit state: no longer a target
+	ctx.HasTarget = false
 	checkTriggers(t, ctx, map[string]float64{"numtarget": 0, "target,playerno": 0})
 	ctx.Players[1].MoveType = 'H' // the P2 is hit, but it is not the target
 	checkTriggers(t, ctx, map[string]float64{"numtarget": 0})

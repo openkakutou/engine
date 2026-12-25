@@ -387,8 +387,8 @@ func redirectTarget(n redirectNode, ctx *Context) (target Opponent, found bool, 
 	return ctx.P2, found, nil
 }
 
-// target is the fighter's target when it has hit it and the enemy is still in
-// a hit state, the only way Ikemen GO keeps a target (char.go:10387-10404);
+// target is the fighter's target while HasTarget, whatever it does in the tick
+// (the engine drops the one that left its hit states, char.go:10386-10438);
 // and, when id is not negative, when its last hit carried that HitDef id
 // (char.go:6211-6224). In a one-on-one match the target is the opponent.
 func (c *Context) target(id int) (Opponent, bool) {
@@ -399,7 +399,7 @@ func (c *Context) target(id int) (Opponent, bool) {
 	if len(c.Players) > 0 {
 		target = c.Players[c.TargetSlot]
 	}
-	if !target.Valid || (target.MoveType != 'H' && !c.TargetHeld) {
+	if !target.Valid {
 		return Opponent{}, false
 	}
 	if c.TargetState.Set {

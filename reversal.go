@@ -41,6 +41,9 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	rev.MoveContactTime, rev.ContactGuarded = 1, false
 	rev.HasTarget = true
 	rt.targetSlot = attacker
+	if att.Context.MoveType != 'H' {
+		att.reversed = true
+	}
 	// Both sides take the reverser's version: one tick less for a WinMUGEN
 	// reverser (hpFix, char.go:14343, 14348).
 	rt.HitPause = attackerHitPause(rev, params.PauseTime[0])
