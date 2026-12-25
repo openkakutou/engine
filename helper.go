@@ -190,7 +190,6 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	if err := applyParentVarOps(rt, h); err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
-	bindHelper(rt, h)
 	updateBinding(state, runtimes, &h.FighterRuntime, slot, h.Serial)
 	armHitDef(&h.FighterRuntime, res)
 	out.sounds = append(out.sounds, res.Sounds...)
@@ -211,9 +210,9 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	return nil
 }
 
-// finishHelpers drops the destroyed helpers of rt at the end of the tick and
-// leaves the player's Helpers snapshots for NumHelper and helper(id).
-func finishHelpers(rt *FighterRuntime) {
+// dropDestroyedHelpers takes the helpers that ran DestroySelf off the player's list once
+// everyone has acted (Char.update's pruning, char.go:14099-14110).
+func dropDestroyedHelpers(rt *FighterRuntime) {
 	kept := rt.Helpers[:0]
 	for _, h := range rt.Helpers {
 		if !h.Context.Destroyed {
@@ -225,7 +224,6 @@ func finishHelpers(rt *FighterRuntime) {
 		}
 	}
 	rt.Helpers = kept
-	rt.Context.Helpers = helperSnapshots(nil, rt.Helpers)
 }
 
 // turnHooks is what the callbacks of a fighter's turn need: to make its helpers
@@ -518,29 +516,91 @@ func applyParentVarOps(rt *FighterRuntime, h *Helper) error {
 	return nil
 }
 
+// bindHelpers puts each bound helper on its parent or root once everyone has acted, in run order,
+// but one held by a pause (updateBinding in Char.update, char.go:12892-12894).
+func bindHelpers(runtimes *[match.MaxPlayers]FighterRuntime, actors []actor) {
+	for _, a := range actors {
+		if a.serial == 0 {
+			continue
+		}
+		rt := &runtimes[a.slot]
+		if h := findHelper(rt.Helpers, a.serial); h != nil && !h.heldByPause {
+			bindHelper(rt, h)
+		}
+	}
+}
+
+// rebindPushedHelpers puts a bound helper back at its place when what holds it was pushed in
+// the tick, before the hit detection (rebindIfPushed, char.go:14905-14918).
+func rebindPushedHelpers(runtimes *[match.MaxPlayers]FighterRuntime, actors []actor) {
+	for _, a := range actors {
+		if a.serial == 0 {
+			continue
+		}
+		rt := &runtimes[a.slot]
+		h := findHelper(rt.Helpers, a.serial)
+		if h == nil || h.Context.Bind.Time == 0 {
+			continue
+		}
+		if to := helperBinder(rt, h); to != nil && to.Pushed {
+			bindHelper(rt, h)
+			h.Context.Pushed = true // what is bound to it follows
+		}
+	}
+}
+
+// stepHelperBinds counts the binds of the helpers down as the tick ends (Char.tick,
+// char.go:13085-13095).
+func stepHelperBinds(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	for _, i := range live {
+		for n := range runtimes[i].Helpers {
+			h := &runtimes[i].Helpers[n]
+			if h.Context.Bind.Time > 0 && !h.heldByPause {
+				h.Context.Bind.Time--
+			}
+		}
+	}
+}
+
+// helperBinder is the char a helper is bound to, its parent or its root; nil when
+// that helper is gone.
+func helperBinder(rt *FighterRuntime, h *Helper) *evaluator.Context {
+	if h.Context.Bind.Root || h.Parent == 0 {
+		return &rt.Context
+	}
+	if p := findHelper(rt.Helpers, h.Parent); p != nil {
+		return &p.Context
+	}
+	return nil
+}
+
 // bindHelper holds a bound helper on its parent or root (bindToPlayer,
 // char.go:10262-10312): at its position plus pos, x toward its facing,
-// facing its way or away when the bind asks, then counts the bind down.
+// facing its way or away when the bind asks. One whose parent is gone is free
+// (updateBinding, char.go:10243-10248).
 func bindHelper(rt *FighterRuntime, h *Helper) {
 	b := &h.Context.Bind
 	if b.Time == 0 {
 		return
 	}
-	to := &rt.Context
-	if p := findHelper(rt.Helpers, h.Parent); p != nil && !b.Root {
-		to = &p.Context
+	to := helperBinder(rt, h)
+	if to == nil {
+		b.Time = 0
+		return
 	}
 	// The parent's place is read in the helper's space (char.go:10272-10282).
 	scl := h.Context.Scl()
 	h.Context.Position = match.Position{X: match.Rescale(to.Position.X, to.Scl(), scl) + b.Pos[0]*facingSign(to.Facing), Y: match.Rescale(to.Position.Y, to.Scl(), scl) - b.Pos[1]}.Float32()
+	h.Context.InterPos = h.Context.Position
+	h.Context.InterPos.X += to.InterPos.X - to.Position.X
+	h.Context.InterPos.Y += to.InterPos.Y - to.Position.Y
+	h.Context.InterPos = h.Context.InterPos.Float32()
+	h.Context.HeldPos = h.Context.InterPos
 	switch b.Facing {
 	case 1:
 		h.Context.Facing = to.Facing
 	case -1:
 		h.Context.Facing = to.Facing.Opposite()
-	}
-	if b.Time > 0 {
-		b.Time--
 	}
 }
 

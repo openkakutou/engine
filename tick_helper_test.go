@@ -213,6 +213,43 @@ func TestTick_ABoundHelperFollowsItsParent(t *testing.T) {
 	}
 }
 
+// A helper's bind is applied once everyone has acted (Char.update, char.go:12892-12894): an attacking helper,
+// which acts before its idle player, stands where the player has walked to.
+func TestTick_ABoundHelperThatActsFirstFollowsItsPlayersMoveOfTheTick(t *testing.T) {
+	prog := spawnerProgram(nil, ctrlWith("VelSet", "1", map[string]string{"x": "3"}))
+	st := prog.States[1000]
+	st.MoveType = cns.MoveTypeAttack
+	st.Controllers = []cns.Controller{ctrlWith("BindToRoot", "1", map[string]string{"pos": "10, 0", "time": "1"})}
+	prog.States[1000] = st
+	state, progs, rts := projMatch(t, prog, 900)
+	res, _ := runProj(t, state, progs, rts, 3)
+	p, h := res.Fighters[match.SideP1].Context, res.Helpers[match.SideP1][0].Context
+	if p.Position.X != 9 || h.Position.X != 19 {
+		t.Errorf("player at %v, helper at %v, want 9 and 19", p.Position.X, h.Position.X)
+	}
+}
+
+// A helper bound to a player pushed in the tick is put back at its place before the hit detection
+// (rebindIfPushed walks every char, char.go:14905-14918).
+func TestTick_ABoundHelperFollowsItsPushedPlayerInTheSameTick(t *testing.T) {
+	prog := spawnerProgram(nil)
+	st := prog.States[1000]
+	st.Controllers = []cns.Controller{ctrlWith("BindToRoot", "1", map[string]string{"pos": "10, 0", "time": "-1"})}
+	prog.States[1000] = st
+	for i := range prog.Animations {
+		prog.Animations[i].Frames[0].Clsn2 = []air.ClsnBox{{Left: -10, Top: -50, Right: 10, Bottom: 0}}
+	}
+	state, progs, rts := projMatch(t, prog, 10)
+	res, _ := runProj(t, state, progs, rts, 1)
+	p, h := res.Fighters[match.SideP1].Context, res.Helpers[match.SideP1][0].Context
+	if p.Position.X >= 0 {
+		t.Fatalf("player at %v, want it pushed left of 0", p.Position.X)
+	}
+	if h.Position.X != p.Position.X+10 {
+		t.Errorf("helper at %v with its player at %v, want 10 before it", h.Position.X, p.Position.X)
+	}
+}
+
 // helperHitter is spawnerProgram with a helper whose state 1000 lands a
 // HitDef with params on its first tick, and an empty state 1002.
 func helperHitter(params map[string]string) FighterProgram {

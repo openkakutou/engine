@@ -1051,7 +1051,11 @@ func tickSlots(
 	}
 	letFallFromDestroyed(runtimes, live)
 	for _, i := range live {
-		finishHelpers(&runtimes[i])
+		dropDestroyedHelpers(&runtimes[i])
+	}
+	bindHelpers(runtimes, actors)
+	for _, i := range live {
+		runtimes[i].Context.Helpers = helperSnapshots(nil, runtimes[i].Helpers)
 	}
 	// Explods see their player's P2 after every target op, all sides at the same
 	// instant.
@@ -1101,6 +1105,7 @@ func tickSlots(
 		}
 	}
 	rebindIfPushed(runtimes, live)
+	rebindPushedHelpers(runtimes, actors)
 	clamp := cfg.Screen
 	if cfg.FollowCamera != nil {
 		var targets [match.MaxPlayers]CameraTarget
@@ -1234,6 +1239,7 @@ func tickSlots(
 	}
 	countDownHitPauses(runtimes, live)
 	stepBinds(runtimes, live)
+	stepHelperBinds(runtimes, live)
 	// The explods of a fighter that got hit in this tick's hit detection that were made to go
 	// with removeongethit go: Explod.update reads CSF_gethit after the hits (system.go:2976,
 	// char.go:2160-2166), a guard state excepted.
