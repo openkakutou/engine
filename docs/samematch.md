@@ -40,6 +40,10 @@ samematch/testdata/reference.json ◄┘  compared; the first differing tick is 
 - Two runs, and two machines (amd64), give the same digests: maps are read in
   the order of their digests, floats by their bits, nothing by address.
 
+The same digests compare two versions of the engine on any character of the
+collection, both sides played by the computer: `cmd/matchcost -digests`
+(`docs/tick-cost.md`).
+
 ## Opponent
 
 `evaluator.Opponent` is the state of the other fighters, copied by hand. Two
