@@ -524,7 +524,7 @@ func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) 
 	}
 	ctx.Ctrl = true
 	ctx.RedLife = fighter.Health
-	ctx.GetHit.Yaccel, ctx.GetHit.HitID = combat.DefaultYAccel(originLs(&ctx)), -1
+	ctx.GetHit.Yaccel, ctx.GetHit.HitID, ctx.GetHit.HitTime = combat.DefaultYAccel(originLs(&ctx)), -1, -1
 	return FighterRuntime{Context: ctx, hooks: &turnHooks{}}, nil
 }
 
@@ -566,7 +566,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	// A fighter that was never hit has the get-hit gravity of a fresh HitDef (char.go:1214-1216,
 	// 3903): a state reading GetHitVar(yaccel) before any hit, like a get-hit state a
 	// custom state sent it to, falls by it.
-	ctx.GetHit.Yaccel, ctx.GetHit.HitID = combat.DefaultYAccel(originLs(&ctx)), -1
+	ctx.GetHit.Yaccel, ctx.GetHit.HitID, ctx.GetHit.HitTime = combat.DefaultYAccel(originLs(&ctx)), -1, -1
 	if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
 	}
