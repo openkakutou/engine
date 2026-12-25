@@ -1108,21 +1108,10 @@ func tickSlots(
 	// first, then HitDef, then the others (char.go:14925-14956), each against
 	// the getters in run order (char.go:14014-14057, 14938-14957). See
 	// decision 031.
-	var pushPriorities, pushers, getters [match.MaxPlayers]int
-	nLive := copy(pushers[:], live)
-	copy(getters[:], live)
-	for _, i := range live {
-		pushPriorities[i] = pushPriority(&runtimes[i].Context)
-	}
-	sortSlots(pushers[:nLive], &pushPriorities)
-	sortSlots(getters[:nLive], &runPriorities)
-	for _, a := range pushers[:nLive] {
-		for _, b := range getters[:nLive] {
-			if evaluator.IDBefore(a, b) && fights(&state, a, b) {
-				pushFighters(&runtimes[a].Context, &runtimes[b].Context, [2]air.Frame{frames[a], frames[b]}, cfg.Bounds, cfg.Screen)
-			}
-		}
-	}
+	var hitSounds [match.MaxPlayers][]evaluator.SoundEvent
+	phase := hitPhase{state: &state, programs: programs, runtimes: runtimes, frames: &frames, cfg: cfg, sounds: &hitSounds, hitLists: &phaseLists}
+	phase.gather(actors)
+	phase.push(&runPriorities)
 	rebindIfPushed(runtimes, live)
 	rebindPushedHelpers(runtimes, actors)
 	// What the camera follows is read before the hits (track, char.go:12815-12873, in charUpdate).
@@ -1167,7 +1156,6 @@ func tickSlots(
 		updateProjectiles(&state, &runtimes[i], programs[i], screen, cfg)
 	}
 	setGuardDist(&state, runtimes, live)
-	var hitSounds [match.MaxPlayers][]evaluator.SoundEvent
 	for _, a := range live {
 		for _, b := range live {
 			if a < b && isEnemy(&state, a, b) {
@@ -1175,8 +1163,6 @@ func tickSlots(
 			}
 		}
 	}
-	phase := hitPhase{state: &state, programs: programs, runtimes: runtimes, frames: &frames, cfg: cfg, sounds: &hitSounds, hitLists: &phaseLists}
-	phase.gather(actors)
 	phase.begin()
 	// A ReversalDef beats the HitDef it reverses (char.go:11226-11240).
 	for _, a := range live {
@@ -1216,6 +1202,9 @@ func tickSlots(
 	if clamp[0] < clamp[1] {
 		for _, i := range live {
 			screenBound(&runtimes[i].Context, clamp)
+			for h := range runtimes[i].Helpers {
+				screenBound(&runtimes[i].Helpers[h].Context, clamp)
+			}
 		}
 	}
 	// The explods of a fighter that got hit in this tick's hit detection that were made to go
@@ -2350,10 +2339,11 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// (char.go:12437-12470).
 	ctx.Shadow, ctx.Reflection = evaluator.ShadowModifiers{}, evaluator.ShadowModifiers{}
 	if !frozen {
-		ctx.PlayerPush = true
+		// Neither is a helper's unless its own controllers ask for it (isPlayerType, char.go:12350).
+		ctx.PlayerPush = !ctx.IsHelper
 		ctx.PushPriority = 0
 		ctx.PushAffectTeam = 1
-		ctx.ScreenBound, ctx.MoveCamera = true, [2]bool{true, true}
+		ctx.ScreenBound, ctx.MoveCamera = !ctx.IsHelper, [2]bool{true, true}
 		ctx.Trans, ctx.TransAlpha = "", [2]int{}
 		ctx.AngleDraw, ctx.AngleDrawScale = false, [2]float64{1, 1}
 		ctx.DrawOffset = [2]float64{}

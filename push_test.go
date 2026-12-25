@@ -438,3 +438,26 @@ func TestPushFighters_PlayerHeight_RaisesTheTopOfTheSizeBox(t *testing.T) {
 	x1, x2 = push(taller)
 	wantXs(t, x1, x2, -6, 26)
 }
+
+// Avdol's stand holds the enemy off: a helper pushes when its own controllers ask for it, and only then
+// (char.go:12350-12359, 14551-14566).
+func TestTick_AHelperPushesOnlyWithPlayerPush(t *testing.T) {
+	for _, c := range []struct {
+		push    []cns.Controller
+		x, want float64
+	}{
+		{nil, 200, 200},
+		{[]cns.Controller{{Type: "PlayerPush", Triggers: []string{"1"}, Parameters: map[string]string{"value": "1"}}}, 200, 206},
+	} {
+		maker := pushProgram(cns.Controller{Type: "Helper", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"id": "5", "stateno": "50", "postype": "p1", "pos": "180, 0"}})
+		helper := standing(50, c.push...)
+		maker.States[50] = helper
+		res := pushTick(t, [2]FighterProgram{maker, pushProgram()}, 0, c.x, 1)
+		if len(res.Fighters[0].Helpers) != 1 {
+			t.Fatal("no helper")
+		}
+		if got := res.State.Fighters[1].Position.X; got != c.want {
+			t.Errorf("push %v: the enemy at %v, want %v", c.push != nil, got, c.want)
+		}
+	}
+}
