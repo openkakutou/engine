@@ -3233,6 +3233,7 @@ func snapshotFields(fighter match.FighterState, ctx *evaluator.Context) evaluato
 		WidthEdge:        ctx.WidthEdge,
 		WidthPlayer:      ctx.WidthPlayer,
 		IkemenChar:       ctx.IkemenChar,
+		MugenVersion:     ctx.MugenVersion,
 		NumProjectiles:   ctx.NumProjectiles,
 		ProjectileIDs:    ctx.ProjectileIDs,
 		ProjectileTotal:  ctx.ProjectileTotal,

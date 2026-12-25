@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"math/bits"
 	"strings"
 
 	"github.com/openkakutou/engine/v2/match"
@@ -836,6 +837,9 @@ func evalBinary(n binaryNode, ctx *Context) (Value, error) {
 	if v, ok, err := evalComparisonOrLogical(n.op, left, right); ok || err != nil {
 		return v, err
 	}
+	if n.op == "**" && ctx.runsWinMugenStates() {
+		return winMugenPower(left, right), nil
+	}
 	return evalArithmetic(n.op, left, right)
 }
 
@@ -920,10 +924,6 @@ func toInt32(v Value) int32 {
 // power is Ikemen GO's pow (bytecode.go:1709-1757): a float power when an
 // operand is a float or the exponent is negative, else an int32 power by
 // squaring that wraps on overflow.
-//
-// shortcut: Ikemen GO reverses the bit order for a WinMugen character
-// (no ikemenversion, mugenversion not 1.x); not reproduced, the reference
-// characters are MUGEN 1.x or Ikemen GO ones.
 func power(base, exponent Value) Value {
 	if base.Kind == KindFloat || exponent.Kind == KindFloat || exponent.Number < 0 {
 		return floatValue(math.Pow(base.Float(), exponent.Float()))
@@ -937,6 +937,44 @@ func power(base, exponent Value) Value {
 	}
 	return intValue(float64(result))
 }
+
+// winMugenPower is power in a state of a WinMUGEN character: an int power reads the
+// bits of the exponent below its highest one in the opposite order, as WinMUGEN does
+// (bytecode.go:1725-1731), so 2 ** 12 is 512 and 2 ** 9 is 4096.
+func winMugenPower(base, exponent Value) Value {
+	if base.Kind == KindFloat || exponent.Kind == KindFloat || exponent.Number < 0 {
+		return power(base, exponent)
+	}
+	exp := uint32(toInt32(exponent))
+	highest := bits.Len32(exp) - 1
+	result, square := int32(1), toInt32(base)
+	for bit := 0; bit <= highest; bit++ {
+		read := bit
+		if bit != highest {
+			read = highest - 1 - bit
+		}
+		if exp&(1<<read) != 0 {
+			result *= square
+		}
+		square *= square
+	}
+	return intValue(float64(result))
+}
+
+// runsWinMugenStates reports a fighter in a state of a character written for WinMUGEN:
+// no ikemenversion, and a mugenversion other than 1.x, or none (stWgi, char.go).
+func (c *Context) runsWinMugenStates() bool {
+	ikemen, version := c.IkemenChar, c.MugenVersion
+	if c.InOpponentStates {
+		owner := c.customStateOwner()
+		ikemen, version = owner.IkemenChar, owner.MugenVersion
+	}
+	return !ikemen && version == winMugen
+}
+
+// winMugen is the version Ikemen GO keeps for a character whose mugenversion is not
+// 1.x (ParseMugenVersion, common.go:947-965).
+var winMugen = [2]int{0, 5}
 
 // evalInterval checks an interval comparison (Ikemen GO bytecode.go:1863
 // rangeCheck): value, then the bounds, are evaluated in order.

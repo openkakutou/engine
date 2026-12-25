@@ -40,6 +40,8 @@ type Opponent struct {
 	ScreenLeft, ScreenRight float64
 	WidthEdge               [2]float64
 	IkemenChar              bool
+	// MugenVersion is its Context.MugenVersion.
+	MugenVersion [2]int
 	// WidthPlayer is the push width its Width controllers gave (Context.WidthPlayer),
 	// which widens the size box its body distance reads.
 	WidthPlayer [2]float64
@@ -139,6 +141,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.WidthEdge = o.WidthEdge
 	c.WidthPlayer = o.WidthPlayer
 	c.IkemenChar = o.IkemenChar
+	c.MugenVersion = o.MugenVersion
 	c.NumProjectiles = o.NumProjectiles
 	c.ProjectileIDs = o.ProjectileIDs
 	c.ProjectileTotal = o.ProjectileTotal
@@ -584,7 +587,7 @@ func (c *Context) liveOpponent() Opponent {
 		Valid: true, FighterState: c.FighterState, Time: c.Time, Anim: c.Anim, PrevStateNo: c.PrevStateNo,
 		Ctrl: c.Ctrl, Standby: c.Standby, Destroyed: c.Destroyed, StateType: c.StateType, MoveType: c.MoveType,
 		GetHit: c.GetHit, MoveContactTime: c.MoveContactTime, HitDefAttr: c.HitDefAttr,
-		ScreenLeft: c.ScreenLeft, ScreenRight: c.ScreenRight, WidthEdge: c.WidthEdge, IkemenChar: c.IkemenChar,
+		ScreenLeft: c.ScreenLeft, ScreenRight: c.ScreenRight, WidthEdge: c.WidthEdge, IkemenChar: c.IkemenChar, MugenVersion: c.MugenVersion,
 		WidthPlayer: c.WidthPlayer, Camera: c.Camera, NumProjectiles: c.NumProjectiles,
 		ProjectileIDs: c.ProjectileIDs, ProjectileTotal: c.ProjectileTotal, Name: c.Name, AuthorName: c.AuthorName,
 		HitPauseTime: c.HitPauseTime, AnimElapsed: c.AnimElapsed, PalNo: c.PalNo, Anims: c.Anims, OpponentAnims: c.OpponentAnims,
