@@ -2,6 +2,7 @@ package engine
 
 import (
 	"math"
+	"slices"
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -286,9 +287,9 @@ func pushPriority(ctx *evaluator.Context) int {
 
 // push parts every two chars that push, a helper that asks for it too (PlayerPush), the one of
 // the lower id first: a ReversalDef's first, then a HitDef's, then the others, each against the
-// getters in run order (collisionDetection, char.go:14917-14960; pushDetection, 14551-14590).
-func (p *hitPhase) push(playerPriorities *[match.MaxPlayers]int) {
-	p.attackers, p.candidates = p.attackers[:0], p.candidates[:0]
+// getters in the order they ran (collisionDetection, char.go:14917-14960; pushDetection, 14551-14590).
+func (p *hitPhase) push() {
+	p.attackers = p.attackers[:0]
 	for _, ref := range p.chars {
 		c := p.char(ref)
 		if !c.isPlayer() {
@@ -296,49 +297,24 @@ func (p *hitPhase) push(playerPriorities *[match.MaxPlayers]int) {
 		}
 		if c.rt.Context.PlayerPush {
 			p.attackers = append(p.attackers, ref)
-			p.candidates = append(p.candidates, ref)
 		}
 	}
-	p.sortChars(p.attackers, nil)
-	p.sortChars(p.candidates, playerPriorities)
+	slices.SortStableFunc(p.attackers, func(a, b evaluator.TargetRef) int {
+		first, second := p.char(a), p.char(b)
+		if by := pushPriority(&second.rt.Context) - pushPriority(&first.rt.Context); by != 0 {
+			return by
+		}
+		return p.idOrder(first) - p.idOrder(second)
+	})
 	for _, a := range p.attackers {
 		pusher := p.char(a)
-		for _, b := range p.candidates {
+		for _, b := range p.chars {
 			getter := p.char(b)
-			if p.idOrder(pusher) < p.idOrder(getter) {
+			if getter.rt.Context.PlayerPush && p.idOrder(pusher) < p.idOrder(getter) {
 				pushFighters(&pusher.rt.Context, &getter.rt.Context, [2]air.Frame{p.frame(pusher), p.frame(getter)}, p.cfg.Bounds, p.cfg.Screen)
 			}
 		}
 	}
-}
-
-// sortChars orders chars by descending priority, then by id (char.go:14049-14057, 14938-14952):
-// the priority they run with when that of the players is given, the one they push with otherwise.
-func (p *hitPhase) sortChars(chars []evaluator.TargetRef, playerPriorities *[match.MaxPlayers]int) {
-	for i := 1; i < len(chars); i++ {
-		for j := i; j > 0 && p.goesFirst(chars[j], chars[j-1], playerPriorities); j-- {
-			chars[j], chars[j-1] = chars[j-1], chars[j]
-		}
-	}
-}
-
-func (p *hitPhase) goesFirst(a, b evaluator.TargetRef, playerPriorities *[match.MaxPlayers]int) bool {
-	first, second := p.char(a), p.char(b)
-	priority, other := priorityOf(first, playerPriorities), priorityOf(second, playerPriorities)
-	if priority != other {
-		return priority > other
-	}
-	return p.idOrder(first) < p.idOrder(second)
-}
-
-func priorityOf(c hitGetter, playerPriorities *[match.MaxPlayers]int) int {
-	if playerPriorities == nil {
-		return pushPriority(&c.rt.Context)
-	}
-	if c.isPlayer() {
-		return playerPriorities[c.ref.Slot]
-	}
-	return helperRunPriority(&c.rt.Context)
 }
 
 // sortSlots orders slots by descending priority, then by player id, as Ikemen

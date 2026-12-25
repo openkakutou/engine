@@ -1107,7 +1107,7 @@ func tickSlots(
 	var hitSounds [match.MaxPlayers][]evaluator.SoundEvent
 	phase := hitPhase{state: &state, programs: programs, runtimes: runtimes, frames: &frames, cfg: cfg, sounds: &hitSounds, hitLists: &phaseLists}
 	phase.gather(actors)
-	phase.push(&runPriorities)
+	phase.push()
 	rebindIfPushed(runtimes, live)
 	rebindPushedHelpers(runtimes, actors)
 	// What the camera follows is read before the hits (track, char.go:12815-12873, in charUpdate).

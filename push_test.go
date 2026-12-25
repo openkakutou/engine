@@ -461,3 +461,21 @@ func TestTick_AHelperPushesOnlyWithPlayerPush(t *testing.T) {
 		}
 	}
 }
+
+// char.go:14069, 14559: a char pushes the others in the order they ran in, sorted before anyone acted: a helper that
+// turns to movetype A in the tick is pushed at its place all the same.
+func TestTick_AHelperThatStartsToAttackKeepsItsPlaceInThePush(t *testing.T) {
+	places := func(extra ...cns.Controller) (at [3]float64) {
+		maker := pushProgram(ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "50", "pos": "100, 0"}),
+			ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "50", "pos": "106, 0"}))
+		push := ctrlWith("PlayerPush", "Time = 1", map[string]string{"value": "1"})
+		maker.States[50] = standing(50, append([]cns.Controller{push}, extra...)...)
+		res := pushTick(t, [2]FighterProgram{maker, pushProgram()}, 0, 112, 2)
+		helpers := res.Helpers[0]
+		return [3]float64{res.Fighters[1].Context.Position.X, helpers[0].Context.Position.X, helpers[1].Context.Position.X}
+	}
+	idle, attacking := places(), places(ctrlWith("StateTypeSet", "Time = 1 && IsHelper(6)", map[string]string{"movetype": "A"}))
+	if idle == [3]float64{112, 100, 106} || idle != attacking {
+		t.Errorf("P2 and the helpers at %v, at %v when the second attacks, want them pushed the same", idle, attacking)
+	}
+}
