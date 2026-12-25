@@ -62,3 +62,33 @@ func TestTick_LyingFighterShortensItsLieDownByPressingAKey(t *testing.T) {
 		})
 	}
 }
+
+// char.go:11773-11787: a hit on a fighter lying on the ground gives it down.velocity, air.velocity where it is not
+// written, for down.hittime ticks, 20 by default, one more from a MUGEN character; without down.bounce it bounces no more. One above the ground takes
+// air.velocity.
+func TestTick_AHitOnAFighterLyingDownReadsTheDownParameters(t *testing.T) {
+	for _, c := range []struct {
+		name             string
+		params           map[string]string
+		y                float64
+		xvel, yvel, fall float64
+		hitTime          int
+		keepsFallXvel    bool
+	}{
+		{"written", map[string]string{"down.velocity": "-3, -4", "down.hittime": "9"}, 0, 3, -4, 0, 10, false},
+		{"by default", nil, 0, 5, -6, 0, 21, false},
+		{"y by default", map[string]string{"down.velocity": "-3"}, 0, 3, -6, 0, 21, false},
+		{"not thrown up", map[string]string{"down.velocity": "-3, 0"}, 0, 3, 0, -7, 21, true},
+		{"bouncing", map[string]string{"down.velocity": "-3, -4", "down.bounce": "1"}, 0, 3, -4, -7, 21, true},
+		{"above the ground", map[string]string{"down.velocity": "-3, -4", "down.bounce": "1"}, 2, 5, -6, -7, 21, true},
+	} {
+		params := mergeParams(map[string]string{"hitflag": "MAFD", "ground.velocity": "-1", "ground.hittime": "5", "air.velocity": "-5, -6", "air.hittime": "7", "fall.xvelocity": "2", "fall.yvelocity": "-7"}, c.params)
+		p2 := hitInOneTick(t, params, func(_, defender *FighterRuntime) {
+			defender.Context.StateType, defender.Context.Physics, defender.Context.Position.Y = 'L', 'N', c.y
+		})
+		g := p2.GetHit
+		if !g.Active || g.Xvel != c.xvel || g.Yvel != c.yvel || g.HitTime != c.hitTime || g.FallYvel != c.fall || g.HasFallXvel != c.keepsFallXvel {
+			t.Errorf("%s: velocity %v, %v for %d ticks, fall velocity %v (x %v), want %v, %v for %d, %v (%v)", c.name, g.Xvel, g.Yvel, g.HitTime, g.FallYvel, g.HasFallXvel, c.xvel, c.yvel, c.hitTime, c.fall, c.keepsFallXvel)
+		}
+	}
+}

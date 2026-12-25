@@ -238,10 +238,11 @@ func advanceCombo(combo ComboState, tick, comboWindow int) ComboState {
 // ground.slidetime 0; air.hittime 20; animtype Light; ground.type High;
 // air.type = ground.type.
 const (
-	animTypeBack      = 3
-	animTypeUp        = 4
-	defaultAirHitTime = 20
-	defaultGroundType = 1
+	animTypeBack       = 3
+	animTypeUp         = 4
+	defaultAirHitTime  = 20
+	defaultDownHitTime = 20
+	defaultGroundType  = 1
 	// Ikemen GO's HitDef defaults (char.go:730-885, HitDef.reset): yaccel
 	// 0.35, fall.yvelocity -4.5, fall.recover on, fall.recovertime 4.
 	defaultYAccel          = 0.35
@@ -272,6 +273,12 @@ type HitDefParams struct {
 	// AirVelocityX their x, toward the attacker's front.
 	GroundVelocityY, AirVelocityY float64
 	GroundVelocityX, AirVelocityX float64
+	// DownVelocityX and DownVelocityY are down.velocity, air.velocity where it is not written
+	// (char.go:953-954), DownHitTime down.hittime and DownBounce down.bounce: what a hit gives a
+	// fighter lying on the ground.
+	DownVelocityX, DownVelocityY float64
+	DownHitTime                  int
+	DownBounce                   bool
 	// YAccel is the defender's gravity while it is knocked about (yaccel).
 	YAccel float64
 	// GroundFall and AirFall are fall and air.fall; air.fall follows fall when
@@ -508,6 +515,11 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	}
 	p.GroundVelocityX = velocityX(params["ground.velocity"])
 	p.AirVelocityX = velocityX(params["air.velocity"])
+	downX, downY, _ := strings.Cut(params["down.velocity"], ",")
+	p.DownVelocityX = parseFloatOr(downX, p.AirVelocityX)
+	p.DownVelocityY = parseFloatOr(downY, p.AirVelocityY)
+	p.DownHitTime = parseIntOr(params["down.hittime"], defaultDownHitTime)
+	p.DownBounce = parseIntOr(params["down.bounce"], 0) != 0
 	p.GroundFall = parseIntOr(params["fall"], 0) != 0
 	p.ForceStand = parseIntOr(params["forcestand"], boolInt(p.GroundVelocityY != 0)) != 0
 	p.ForceCrouch = parseIntOr(params["forcecrouch"], 0) != 0

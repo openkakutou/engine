@@ -3904,12 +3904,26 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 		byf = -1
 	}
 	airborne := defender.StateType == 'A'
-	if airborne {
+	switch {
+	case airborne:
 		g.Xvel = match.Rescale(-params.AirVelocityX*byf, attackerScl, defenderScl)
 		g.Yvel = match.Rescale(params.AirVelocityY, attackerScl, defenderScl)
 		g.Fall = g.Fall || params.AirFall
 		g.CtrlTime = params.AirHitTime
-	} else {
+	case defender.StateType == 'L':
+		// One above the ground takes the air velocity (char.go:11773-11792).
+		velocityX, velocityY := params.AirVelocityX, params.AirVelocityY
+		if defender.Position.Y == 0 {
+			velocityX, velocityY = params.DownVelocityX, params.DownVelocityY
+			if !params.DownBounce && velocityY != 0 {
+				g.FallXvel, g.HasFallXvel, g.FallYvel = 0, false, 0
+			}
+		}
+		g.Xvel = match.Rescale(-velocityX*byf, attackerScl, defenderScl)
+		g.Yvel = match.Rescale(velocityY, attackerScl, defenderScl)
+		g.Fall = g.Fall || params.GroundFall
+		g.CtrlTime = params.DownHitTime
+	default:
 		g.Xvel = match.Rescale(-params.GroundVelocityX*byf, attackerScl, defenderScl)
 		g.Yvel = match.Rescale(params.GroundVelocityY, attackerScl, defenderScl)
 		g.Fall = g.Fall || params.GroundFall
@@ -3998,12 +4012,16 @@ func swapHighLow(hitType, high, low int) int {
 
 // getHitTime is how long the get-hit state lasts: air.hittime for a fighter in
 // the air and for a ground hit that lifts it (a vertical velocity, the fall's
-// -0.001 included), else ground.hittime (char.go:11801-11805); never negative
+// -0.001 included), down.hittime for one lying down (11773-11774), else ground.hittime
+// (char.go:11801-11805); never negative
 // (11807-11809), and one more for the hit of a MUGEN attacker, whose fighters
 // could guard a tick later than in Ikemen GO (11811-11813).
 func getHitTime(params combat.HitDefParams, stateType byte, yvel float64, mugenAttacker bool) int {
 	hitTime := params.GroundHitTime
-	if stateType == 'A' || yvel != 0 {
+	switch {
+	case stateType == 'L':
+		hitTime = params.DownHitTime
+	case stateType == 'A' || yvel != 0:
 		hitTime = params.AirHitTime
 	}
 	hitTime = max(hitTime, 0)
