@@ -171,7 +171,8 @@ func (m *turnHooks) act(attacker, target *evaluator.Context, op evaluator.Target
 	case "hitadd":
 		target.GetHit.HitCount += op.Value
 	case "targetdrop":
-		dropTarget(attacker, target, op, m.rt.gotHitTick)
+		// The flag is the runner's own (char.go:8851): no helper is ever hit here.
+		dropTarget(attacker, target, op, m.serial == 0 && m.rt.gotHitTick)
 	}
 }
 

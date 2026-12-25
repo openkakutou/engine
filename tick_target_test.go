@@ -5,6 +5,7 @@ import (
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -223,6 +224,34 @@ func TestTick_ATargetDroppedInTheHitPauseOfAFighterJustHitGoesTo5050(t *testing.
 		if res.Fighters[match.SideP1].Context.HasTarget {
 			t.Errorf("hit pause %d, flagged %v: P1 still has its target", c.hitPause, c.hit)
 		}
+	}
+}
+
+// targetDrop asks the char that runs the controller whether it was hit (char.go:8851): a helper's TargetDrop
+// does not send its target to 5050 because its player, in its hit pause, was just hit.
+func TestTick_AHelpersTargetDropDoesNotReadThatItsPlayerWasHit(t *testing.T) {
+	prog := spawnerProgram(nil)
+	s := prog.States[1000]
+	s.MoveType = cns.MoveTypeAttack
+	s.Controllers = []cns.Controller{
+		ctrlWith("VelSet", "1", map[string]string{"x": "2"}),
+		ctrlWith("HitDef", "Time = 0", map[string]string{"attr": "S, NA", "damage": "0"}),
+		ctrlWith("TargetBind", "Time = 1", map[string]string{"pos": "10, 0", "time": "9"}),
+		ctrlWith("TargetDrop", "Time = 2", nil),
+	}
+	prog.States[1000] = s
+	state, progs, rts := projMatch(t, prog, 40)
+	all := runProjWith(t, state, progs, rts, make([]evaluator.Camera, 4), func(tick int, _ *match.MatchState, rts *[2]FighterRuntime) {
+		if tick > 1 { // the player makes its helper in tick 1
+			rts[0].HitPause, rts[0].gotHitTick = 3, true
+		}
+	})
+	if !all[1].Fighters[match.SideP2].Context.GetHit.Bind.Held {
+		t.Fatal("the helper never bound P2")
+	}
+	p2 := all[3].Fighters[match.SideP2].Context
+	if p2.GetHit.Bind.Held || p2.StateNo == 5050 || p2.PrevStateNo == 5050 {
+		t.Errorf("P2 in state %d from %d, held %v, want it free and never in 5050", p2.StateNo, p2.PrevStateNo, p2.GetHit.Bind.Held)
 	}
 }
 
