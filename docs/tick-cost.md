@@ -64,8 +64,9 @@ under load every figure is two to three times higher, both alike.
 | Juli | 5.56 | 2.36 | 2.4x | 4.78 | 1.71 | 2.8x |
 
 The rules added since 2.108.0 cost a part of it: before them the same five took 0.19,
-0.56, 1.81, 4.32 and 2.16 ms in WebAssembly, on the same runs. What another fighter
-reads (`evaluator.Opponent`) grew, and it is copied for each helper.
+0.56, 1.81, 4.32 and 2.16 ms in WebAssembly, on the same runs. The likely cause, not
+profiled, is what another fighter reads (`evaluator.Opponent`): it grew, and it is copied
+for each helper.
 
 The Contexts are kept and reused, and an int of the Context is read by a switch
 (decision 062). Against a version that hid the Contexts from the compiler and read the

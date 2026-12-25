@@ -6,10 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-## [2.109.0] - 2026-12-25
-
-What a player sees first, then what a host (the game that runs the engine) has to do.
-
 ### Added
 
 - `cmd/matchcost`: what a tick of a character against itself costs in CPU time, native and in WebAssembly, or the digests of every tick to compare two versions of the engine (`docs/tick-cost.md`).
@@ -19,6 +15,13 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - A tick costs up to 3 times less CPU, with the same matches: in WebAssembly, C18 against herself 0.58 ms for 1.90, Ash 2.08 for 4.63, Mai (XIII) 5.25 for 17.53, Kung Fu Man 0.27 for 0.38 (`docs/tick-cost.md`). It is for slower machines and heavier characters: a calm desktop already held 60 frames a second.
 - For a host: `evaluator.ExplodSpawn.P2` is an `evaluator.Placement` (how the opponent stood and the ratio of its space), no longer a whole `evaluator.Opponent`.
+
+## [2.109.0] - 2026-12-25
+
+What a player sees first, then what a host (the game that runs the engine) has to do.
+
+### Changed
+
 - For a host: the engine needs `character` 0.43.0. A command file built by hand writes a zero time with `cmd.Command.ZeroTime` or `ZeroBufferTime` (`cmd.CommandDefaults` has both too); a negative `Time` no longer stands for one.
 - For a host: `hitdetect.BoxesOverlap` and `BoxesOverlapIn` count boxes that only touch.
 - For a host: a tick changes nothing of the runtimes it is given: played again from a saved copy it gives the same (helpers and `input.State` did not). A copy of a `RoundRunner` still shares its `Clock` and its dialogue, which are pointers.
