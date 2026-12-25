@@ -573,11 +573,11 @@ func rebindIfPushed(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	forEachChar(runtimes, live, func(_ evaluator.TargetRef, rt *FighterRuntime) {
 		bound := &rt.Context
 		bind := &bound.GetHit.Bind
-		if !bind.Held || bind.Time == 0 || bind.Serial != 0 || bound.Pushed {
+		if !bind.Held || bind.Time == 0 || bound.Pushed {
 			return
 		}
-		if binder := &runtimes[bind.Slot].Context; binder.Pushed {
-			bindTo(binder, bound)
+		if binder := binderOf(runtimes, bind); binder != nil && binder.Context.Pushed {
+			bindTo(&binder.Context, bound)
 		}
 	})
 }
