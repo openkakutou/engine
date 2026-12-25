@@ -673,8 +673,14 @@ type GetHit struct {
 	// HitCount is the hits taken in this combo, Damage the last one's.
 	HitCount, Damage int
 	// Bind is the TargetBind or BindToTarget holding the fighter.
-	Bind  TargetBind
+	Bind TargetBind
+	// HitID is the id of the HitDef that hit last (Ikemen GO ghv.hitid), -1 for a
+	// fighter never hit, 0 again (or still -1) out of its hit states: what a target's id
+	// is compared with. GetHitVar(chainid) reads 0 for either.
 	HitID int
+	// Type is the hit's type for the stance it met, GroundType or AirType as the HitDef
+	// wrote it (ghv._type, char.go:11630-11636, 11705-11709).
+	Type int
 	// StrikerSlot and StrikerSerial name the char that landed the hit, the
 	// player of that slot (StrikerSerial 0) or the helper of that serial, and
 	// ByProjectile that a projectile did (ghv.playerid and ghv.projid): only a

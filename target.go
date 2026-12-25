@@ -9,7 +9,8 @@ import (
 
 // dropTargets drops the targets that are in no hit state before anyone acts, one
 // whose state change waits for its turn excepted; a ReversalDef, spent or not,
-// keeps its fighter's (Char.dropTargets, char.go:10386-10411, 12490).
+// keeps its fighter's. A dropped one whose hit had a type forgets the hit's id
+// (Char.dropTargets, char.go:10386-10411, 12490).
 func dropTargets(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	drop := func(holder *FighterRuntime) {
 		if !holder.Context.HasTarget || holder.Context.ReversalAttr != 0 {
@@ -18,6 +19,9 @@ func dropTargets(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 		target := &runtimes[holder.targetSlot].Context
 		if target.MoveType != 'H' && !target.StateEntryPending {
 			holder.Context.HasTarget = false
+			if target.GetHit.Type != 0 {
+				target.GetHit.HitID = -1
+			}
 		}
 	}
 	forEachChar(runtimes, live, drop)

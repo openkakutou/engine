@@ -255,6 +255,30 @@ func TestTick_AHelpersTargetDropDoesNotReadThatItsPlayerWasHit(t *testing.T) {
 	}
 }
 
+// The id of the hit is forgotten with the hit: 0 once the fighter is out of its hit states (hitid >> 31,
+// char.go:12675), -1 for a target dropped before anyone acts though it was never in one, its hit of a type
+// (10398-10400): GetHitVar(chainid) and the ids of the Target* controllers read it.
+func TestTick_TheHitIDIsForgottenWithTheHit(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		hitType  int
+		moveType byte
+		want     int
+	}{
+		{"back to idle", 1, 'H', 0},
+		{"dropped, hit of type high", 1, 'I', -1},
+		{"dropped, hit of type none", 0, 'I', 0},
+	} {
+		state, progs, rts := targetPair(t, nil, []cns.Controller{ctrlWith("ChangeState", "StateNo = 0", map[string]string{"value": "1"})})
+		rts[1].Context.GetHit.HitID, rts[1].Context.GetHit.Type = 7, c.hitType
+		rts[1].Context.MoveType = c.moveType
+		res, _ := runProj(t, state, progs, rts, 1)
+		if got := res.Fighters[match.SideP2].Context.GetHit.HitID; got != c.want {
+			t.Errorf("%s: hit id %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
 // A fighter bound to a helper that is destroyed goes to 5050 (Char.destroy, char.go:7079-7091).
 func TestTick_AFighterBoundToADestroyedHelperGoesTo5050(t *testing.T) {
 	prog := spawnerProgram(nil)

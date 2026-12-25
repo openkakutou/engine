@@ -533,7 +533,7 @@ func evalGetHitVar(n callNode, ctx *Context) (Value, error) {
 	case "recovertime", "down.recovertime":
 		return intValue(float64(g.DownRecoverTime)), nil
 	case "hitid", "chainid":
-		return intValue(float64(g.HitID)), nil
+		return intValue(float64(max(g.HitID, 0))), nil
 	case "teamside":
 		return intValue(float64(g.TeamSide - 1)), nil
 	case "guarded":

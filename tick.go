@@ -513,7 +513,7 @@ func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) 
 	}
 	ctx.Ctrl = true
 	ctx.RedLife = fighter.Health
-	ctx.GetHit.Yaccel = combat.DefaultYAccel(originLs(&ctx))
+	ctx.GetHit.Yaccel, ctx.GetHit.HitID = combat.DefaultYAccel(originLs(&ctx)), -1
 	return FighterRuntime{Context: ctx, hooks: &turnHooks{}}, nil
 }
 
@@ -555,7 +555,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	// A fighter that was never hit has the get-hit gravity of a fresh HitDef (char.go:1214-1216,
 	// 3903): a state reading GetHitVar(yaccel) before any hit, like a get-hit state a
 	// custom state sent it to, falls by it.
-	ctx.GetHit.Yaccel = combat.DefaultYAccel(originLs(&ctx))
+	ctx.GetHit.Yaccel, ctx.GetHit.HitID = combat.DefaultYAccel(originLs(&ctx)), -1
 	if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
 	}
@@ -3234,6 +3234,7 @@ func stepFall(ctx *evaluator.Context) {
 	case ctx.MoveType != 'H':
 		ctx.GetHit.Fall = false
 		ctx.GetHit.FallCount = 0
+		ctx.GetHit.HitID = min(ctx.GetHit.HitID, 0) // hitid >> 31, char.go:12675
 		ctx.GetHit.DownRecoverTime = ctx.Consts.Lookup("data.liedown.time").Int()
 		ctx.FallDefenceMul, ctx.SuperDefenceMul = 1, 1
 	case ctx.GetHit.Fall:
@@ -3502,6 +3503,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 			// (char.go:11621-11641): no hit count, attr or damage.
 			ctx.GetHit.HitID = params.HitID
 			ctx.GetHit.GroundType, ctx.GetHit.AirType = params.GroundType, params.AirType
+			ctx.GetHit.Type = hitTypeFor(params, ctx.StateType)
 			return
 		}
 		ctx.GetHit.HitCount = hitCount
@@ -3823,6 +3825,7 @@ func guardReaction(ctx *evaluator.Context, defender FighterProgram, params comba
 		Active: true, Guarded: true,
 		HitShakeTime: params.GuardPauseTime[1], HitTime: hitTime, SlideTime: slideTime, CtrlTime: ctrlTime,
 		GroundType: params.GroundType, AirType: params.AirType, Yaccel: match.Rescale(params.YAccel, attackerScl, defenderScl),
+		HitID: params.HitID, Type: hitTypeFor(params, ctx.StateType),
 		DownRecoverTime: ctx.GetHit.DownRecoverTime,
 		DownRecover:     ctx.GetHit.DownRecover,
 		Bind:            ctx.GetHit.Bind,
@@ -3894,6 +3897,7 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 		SlideTime:       params.GroundSlideTime,
 		GroundType:      params.GroundType,
 		AirType:         params.AirType,
+		Type:            hitTypeFor(params, defender.StateType),
 		Yaccel:          match.Rescale(params.YAccel, attackerScl, defenderScl),
 		FallYvel:        match.Rescale(params.FallYVelocity, attackerScl, defenderScl),
 		FallRecover:     params.FallRecover,
@@ -4256,10 +4260,16 @@ func getHitState(params combat.HitDefParams, ctx *evaluator.Context) int {
 // the hit type trip (ghv._type, char.go:11630-11635).
 func hitTypeIsTrip(ctx *evaluator.Context) bool {
 	const trip = 3
-	if ctx.StateType == 'A' {
-		return ctx.GetHit.AirType == trip
+	return ctx.GetHit.Type == trip
+}
+
+// hitTypeFor is the hit type of a HitDef for a fighter of stateType: air.type in the
+// air, ground.type else (ghv._type, char.go:11630-11636).
+func hitTypeFor(params combat.HitDefParams, stateType byte) int {
+	if stateType == 'A' {
+		return params.AirType
 	}
-	return ctx.GetHit.GroundType == trip
+	return params.GroundType
 }
 
 // customStatePrev is the previous state a fighter hit into a custom state reads
