@@ -63,6 +63,7 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	case -1:
 		att.Context.PendingFacing = pendingFacing(att.Context.Facing, rev.Facing)
 	}
+	givePalFX(hitDef, rev, &att.Context)
 	if params.P1StateNo >= 0 {
 		// stateChange1: the number changes now, the state is entered at the
 		// reverser's next tick (char.go:14490).

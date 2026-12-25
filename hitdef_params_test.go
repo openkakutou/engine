@@ -85,3 +85,26 @@ func TestResolveHitDef_EvaluatesSparkNoThenSparkXYInTheCompilersOrder(t *testing
 		}
 	}
 }
+
+// The palfx.* are evaluated where the HitDef runs, after zaccel and before envshake.time
+// (compiler_functions.go:2202), in the order of palFXSub (1460-1555): the lists before invertall.
+func TestResolveHitDef_EvaluatesPalFXInTheCompilersOrder(t *testing.T) {
+	order := []string{"zaccel", "palfx.time", "palfx.color", "palfx.hue", "palfx.add", "palfx.mul", "palfx.sinadd", "palfx.sinmul", "palfx.sincolor", "palfx.sinhue", "palfx.invertall", "palfx.invertblend", "envshake.time"}
+	hd := cns.Controller{Type: "HitDef", Parameters: map[string]string{}}
+	want := map[string]string{}
+	ref := &evaluator.Context{RandSeed: 4321}
+	for _, key := range order {
+		hd.Parameters[key] = "random"
+		v, err := evaluator.EvaluateMut("random", ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[key] = strconv.Itoa(v.Int())
+	}
+	got := resolveHitDef(hd, &evaluator.Context{RandSeed: 4321}).Parameters
+	for _, key := range order {
+		if got[key] != want[key] {
+			t.Errorf("%s = %s, want %s", key, got[key], want[key])
+		}
+	}
+}

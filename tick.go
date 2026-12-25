@@ -3400,6 +3400,21 @@ func giveSprPriority(ctx *evaluator.Context, params combat.HitDefParams) {
 	}
 }
 
+// hitDef is the HitDef that hit, its numbers resolved.
+func (s striker) hitDef() cns.Controller {
+	if s.projectile != nil {
+		return s.projectile.HitDef
+	}
+	return s.rt.HitDef
+}
+
+// givePalFX puts the palfx of a HitDef or ReversalDef on the fighter it hit (char.go:12230-12233).
+func givePalFX(hitDef cns.Controller, striker, hit *evaluator.Context) {
+	if pf, ok := statemachine.HitPalFX(hitDef, striker); ok {
+		hit.PalFX = pf
+	}
+}
+
 // knockbackFacing is the direction the defender is knocked toward (byf,
 // char.go:11644-11651, 12168-12176): the projectile's facing, else the
 // striker's own once p1facing has turned it.
@@ -3584,6 +3599,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		if params.P1StateNo >= 0 {
 			pendStateChange(programs[by.slot], attackerCtx, params.P1StateNo)
 		}
+		givePalFX(by.hitDef(), attackerCtx, ctx)
 	}
 
 	if none && caught {

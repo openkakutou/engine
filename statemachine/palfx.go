@@ -89,7 +89,7 @@ func defaultInvertBlend(ctx *evaluator.Context) int {
 var palFXParts = map[string]int{"add": 3, "mul": 3, "sinadd": 3, "sinmul": 3, "sincolor": 2, "sinhue": 2}
 
 // readPalFX reads into pf the PalFX parameters ctrl writes under prefix ("" for
-// a PalFX controller, "palfx." for an Explod's), the others staying as they are
+// a PalFX controller, "palfx." for an Explod's or a HitDef's), the others staying as they are
 // (palFX.runSub, bytecode.go:6528-6597).
 func readPalFX(ctrl cns.Controller, ctx *evaluator.Context, prefix string, pf *evaluator.PalFX) error {
 	ops, err := palFXOps(ctrl, ctx, prefix)
@@ -150,4 +150,19 @@ func palFXList(ctrl cns.Controller, ctx *evaluator.Context, key string, least in
 		return nil, nil
 	}
 	return values, nil
+}
+
+// HitPalFX is the effect a hit of hitDef puts on the fighter it lands on, its numbers resolved
+// (ResolveHitDef), ok false when it has none or one that does not evaluate: a HitDef's palfx starts from
+// a mul of 255 and needs a time over 0 (char.go:881-883, 12230-12233). It has not run yet: it shows from
+// the fighter's next tick.
+func HitPalFX(hitDef cns.Controller, ctx *evaluator.Context) (effect evaluator.PalFX, ok bool) {
+	if _, written := hitDef.Parameters["palfx.time"]; !written {
+		return evaluator.PalFX{}, false
+	}
+	pf := evaluator.PalFX{Color: 1, Mul: [3]int{255, 255, 255}, Age: -1}
+	if err := readPalFX(hitDef, ctx, "palfx.", &pf); err != nil {
+		return evaluator.PalFX{}, false
+	}
+	return pf, pf.Time > 0
 }

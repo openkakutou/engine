@@ -22,8 +22,8 @@ type PalFX struct {
 	CycleTime        [4]int
 	InvertAll        bool
 	InvertBlend      int
-	// Age is how many ticks it has run: 0 in the tick it was set. The engine
-	// counts it, the effect is the same every tick of the same Age.
+	// Age is how many ticks it has run: 0 in the tick it was set, -1 in the tick of the
+	// hit that gave it, which it does not show yet. The engine counts it, the effect is the same every tick of the same Age.
 	Age int
 }
 
@@ -37,6 +37,9 @@ func NewPalFX(invertBlend int) PalFX {
 // time other than 0 (image.go:287-290), and time counts down by one a tick
 // (image.go:340-348), a negative time never.
 func (p PalFX) Active() bool {
+	if p.Age < 0 {
+		return false
+	}
 	if p.Time < 0 {
 		return true
 	}
