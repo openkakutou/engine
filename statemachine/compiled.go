@@ -179,6 +179,11 @@ func runControllers(working *evaluator.Context, state CompiledState, exists func
 		if hitPause && !ctrl.ignoreHitPause {
 			continue
 		}
+		// The controller that changed the state in this hit pause, and the one at its place in
+		// any other state, is skipped until the pause is over (bytecode.go:5107-5115).
+		if hitPause && working.HitStateChange == i+1 && !runsIkemenStates(working) {
+			continue
+		}
 		// StateBlock.Run (bytecode.go:5136-5143): the counter counts down
 		// before the triggers and the controller is skipped while it is
 		// above 0.
@@ -204,6 +209,10 @@ func runControllers(working *evaluator.Context, state CompiledState, exists func
 			return Effects{}, fmt.Errorf("statemachine: state %d controller %d (%s): %w", state.number, i, ctrl.ctrl.Type, err)
 		}
 		if changedState {
+			working.HitStateChange = 0
+			if keepsCounters(working) {
+				working.HitStateChange = i + 1
+			}
 			break
 		}
 		// A run that kept the state sets the counter again: once for

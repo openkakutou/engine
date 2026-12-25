@@ -605,6 +605,9 @@ type Context struct {
 	// keeps them in c.ss.ps (char.go:6891-6903). zssexec runs them and
 	// zeroes them on a state change; see .vibe/decisions/022.
 	Persistent [MaxPersistent]int32
+	// HitStateChange is the place, from 1, of the controller that changed the state of a MUGEN
+	// character in the hit pause it is in, 0 for none (hitStateChangeIdx, char.go:6904-6908).
+	HitStateChange int
 	// ZSS reports that the expressions being evaluated come from a .zss
 	// script: EvaluateMut then short-circuits && and || as Ikemen GO's .zss
 	// compiler does (compiler.go:8410, 6042-6072), where a .cns controller

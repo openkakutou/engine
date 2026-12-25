@@ -3275,6 +3275,10 @@ func countDownHitPauses(runtimes *[match.MaxPlayers]FighterRuntime, live []int) 
 func countDownHitPause(rt *FighterRuntime) {
 	if rt.HitPause > 0 && !rt.heldByPause {
 		rt.HitPause--
+		if rt.HitPause == 0 && rt.Context.HitStateChange != 0 {
+			// The counters a change of state left are zeroed now (char.go:13213-13227).
+			rt.Context.Persistent, rt.Context.HitStateChange = [evaluator.MaxPersistent]int32{}, 0
+		}
 	}
 	rt.Context.HitPauseTime = rt.HitPause
 }

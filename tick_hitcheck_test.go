@@ -271,3 +271,27 @@ func TestTick_AHeldFighterKeepsTheBoxesOfTheFrameItActedIn(t *testing.T) {
 		}
 	}
 }
+
+// char.go:6893-6908, 13213-13227; bytecode.go:5107-5115: a change of state in the hit pause of a MUGEN character
+// leaves the persistent counters as they are and is made once, its controller skipped until the pause is over.
+// B. Jenet's projectile comes back into its state at each hit and counts that hit once.
+func TestTick_AStateEnteredInAHitPauseKeepsItsPersistentCounters(t *testing.T) {
+	always := []string{"1"}
+	prog := hurtProgram()
+	state := prog.States[0]
+	state.Controllers = []cns.Controller{
+		{Type: "VarAdd", Triggers: always, Parameters: map[string]string{"var(0)": "1", "persistent": "0", "ignorehitpause": "1"}},
+		{Type: "ChangeState", Triggers: append(always, "HitPauseTime > 0"), Parameters: map[string]string{"value": "0", "ignorehitpause": "1"}},
+		{Type: "VarAdd", Triggers: always, Parameters: map[string]string{"var(1)": "1", "ignorehitpause": "1"}},
+	}
+	prog.States[0] = state
+	s, progs, rts := projMatch(t, prog, 20)
+	rts[0].HitPause, rts[0].Context.HitPauseTime = 3, 3
+	_, all := runProj(t, s, progs, rts, 4)
+	for tick, want := range [][2]int32{{1, 1}, {1, 2}, {1, 3}, {2, 4}} {
+		vars := all[tick].Fighters[0].Context.Vars
+		if got := [2]int32{int32(vars[0]), int32(vars[1])}; got != want {
+			t.Errorf("tick %d: var(0) and var(1) %v, want %v", tick+1, got, want)
+		}
+	}
+}
