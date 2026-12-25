@@ -5,6 +5,7 @@ import (
 
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/character/zss"
+	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -88,4 +89,66 @@ func TestTick_AStatedefsSprPriorityIsSetByTargetStateAndOnAHelper(t *testing.T) 
 	if len(helpers) != 1 || helpers[0].Context.SprPriority != 4 {
 		t.Errorf("helpers %d, want one with SprPriority 4", len(helpers))
 	}
+}
+
+// A hit gives the fighter it lands on the HitDef's p2sprpriority, 0 when not written, and its own the
+// p1sprpriority (or DOS Mugen's sprpriority) when written; a guarded one too, and a projectile's leaves the
+// thrower's (char.go:807-808, 11637-11640; compiler_functions.go:1918-1931).
+func TestHit_GivesTheFightersTheirSprPriorities(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		params       map[string]string
+		guards       bool
+		wantA, wantD int
+	}{
+		{"nothing written", nil, false, 2, 0},
+		{"both written", map[string]string{"p1sprpriority": "3", "p2sprpriority": "-1"}, false, 3, -1},
+		{"the old name", map[string]string{"sprpriority": "4"}, false, 4, 0},
+		{"p1sprpriority over the old name", map[string]string{"sprpriority": "4", "p1sprpriority": "3"}, false, 3, 0},
+		{"guarded", map[string]string{"p1sprpriority": "3"}, true, 3, 0},
+	} {
+		s := colourHitScenario(t, c.params, c.guards)
+		s.runtimes[0].Context.SprPriority, s.runtimes[1].Context.SprPriority = 2, 2
+		s.step()
+		if d := s.ctx(match.SideP2); d.GetHit.Guarded != c.guards || !(c.guards || d.StateNo == 5000) {
+			t.Fatalf("%s: defender in state %d, guarded %v", c.name, d.StateNo, d.GetHit.Guarded)
+		}
+		a, d := s.ctx(match.SideP1).SprPriority, s.ctx(match.SideP2).SprPriority
+		if a != c.wantA || d != c.wantD {
+			t.Errorf("%s: SprPriority %d and %d, want %d and %d", c.name, a, d, c.wantA, c.wantD)
+		}
+	}
+}
+
+func TestProjectileHit_GivesOnlyTheFighterItHitsItsSprPriority(t *testing.T) {
+	state, progs, rts := projMatch(t, casterProgram(map[string]string{"p1sprpriority": "3", "p2sprpriority": "-1"}), 30)
+	rts[0].Context.SprPriority, rts[1].Context.SprPriority = 2, 2
+	res, _ := runProj(t, state, progs, rts, 4)
+	if res.State.Fighters[1].Health == 1000 {
+		t.Fatal("the projectile did not hit")
+	}
+	if a, d := res.Fighters[0].Context.SprPriority, res.Fighters[1].Context.SprPriority; a != 2 || d != -1 {
+		t.Errorf("SprPriority %d and %d, want 2 (the thrower's own) and -1", a, d)
+	}
+}
+
+// colourHitScenario is a hit scenario whose HitDef has params, the defender guarding it when guards.
+func colourHitScenario(t *testing.T, params map[string]string, guards bool) *hitScenario {
+	t.Helper()
+	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
+		for k, v := range params {
+			setHitDefParam(a, k, v)
+		}
+		if guards {
+			setHitDefParam(a, "guardflag", "MA")
+			d[150] = cns.StateDef{Number: 150, Type: cns.StateTypeStanding}
+		}
+	})
+	if guards {
+		defender := &s.runtimes[match.SideP2].Context
+		defender.StateNo, defender.Ctrl = 150, false
+		s.state.Fighters[match.SideP2].StateNo = 150
+		s.in[match.SideP2] = input.TickInput{Right: true}
+	}
+	return s
 }

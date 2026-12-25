@@ -311,9 +311,9 @@ func TestReverse_ASecondAttackerIsReversedByTheSameReversalDef(t *testing.T) {
 	}
 }
 
-// reversedAt plays a stance of P1 (its controllers given) against P2 running a new HitDef on
-// ticks 1, 21 and 41 of its state, and gives the ticks P2's move was reversed on and P1's life.
-func reversedAt(t *testing.T, stance ...cns.Controller) (reversals []int, life int) {
+// playStance plays 60 ticks of a stance of P1 (its controllers given) against P2 running a new HitDef on ticks 1,
+// 21 and 41 of its state.
+func playStance(t *testing.T, stance ...cns.Controller) []TickResult {
 	t.Helper()
 	box := []air.ClsnBox{{Left: -10, Top: -60, Right: 40, Bottom: 0}}
 	animations := []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1, Clsn1: box, Clsn2: box}}}}
@@ -335,7 +335,14 @@ func reversedAt(t *testing.T, stance ...cns.Controller) (reversals []int, life i
 		}
 		rts[i] = rt
 	}
-	last, all := runProj(t, state, progs, rts, 60)
+	_, all := runProj(t, state, progs, rts, 60)
+	return all
+}
+
+// reversedAt gives the ticks of playStance P2's move was reversed on and P1's life at the end.
+func reversedAt(t *testing.T, stance ...cns.Controller) (reversals []int, life int) {
+	t.Helper()
+	all := playStance(t, stance...)
 	previous := 0
 	for i, res := range all {
 		reversed := res.Fighters[1].Context.MoveReversedTime
@@ -344,7 +351,19 @@ func reversedAt(t *testing.T, stance ...cns.Controller) (reversals []int, life i
 		}
 		previous = reversed
 	}
-	return reversals, last.State.Fighters[0].Health
+	return reversals, all[len(all)-1].State.Fighters[0].Health
+}
+
+// reversedPair is the two fighters of playStance on the tick of the reversal.
+func reversedPair(t *testing.T, stance cns.Controller) (reverser, attacker evaluator.Context) {
+	t.Helper()
+	for _, res := range playStance(t, stance) {
+		if res.Fighters[1].Context.MoveReversedTime > 0 {
+			return res.Fighters[0].Context, res.Fighters[1].Context
+		}
+	}
+	t.Fatal("nothing was reversed")
+	return evaluator.Context{}, evaluator.Context{}
 }
 
 func reversalDef(trigger string) cns.Controller {

@@ -38,6 +38,8 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	writtenDamage, _ := combat.Damages(combat.DamageParams{Damage: hitDef.Parameters["damage"]})
 	rev.PendingHitPower += hitGetPower(rev, &params, writtenDamage)[0]
 	att.HitDefHits = allSlots
+	giveSprPriority(rev, params)
+	att.Context.SprPriority = params.P2SprPriority
 	att.Context.MoveReversedTime = 1
 	// The reversal is a hit of the reverser's: MoveContact and MoveHit read 1.
 	rev.MoveContactTime, rev.ContactGuarded = 1, false

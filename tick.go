@@ -3392,6 +3392,14 @@ func (s striker) hitSide() match.Side {
 	return s.rt.HitDefSide
 }
 
+// giveSprPriority gives the fighter whose HitDef or ReversalDef landed its p1sprpriority, when
+// written (char.go:11637-11639).
+func giveSprPriority(ctx *evaluator.Context, params combat.HitDefParams) {
+	if params.P1SprPriority != nil {
+		ctx.SprPriority = *params.P1SprPriority
+	}
+}
+
 // knockbackFacing is the direction the defender is knocked toward (byf,
 // char.go:11644-11651, 12168-12176): the projectile's facing, else the
 // striker's own once p1facing has turned it.
@@ -3461,6 +3469,10 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		attackerCtx.HasTarget = true
 		by.rt.targetSlot = defenderSlot
 	}
+	if by.projectile == nil {
+		giveSprPriority(attackerCtx, params)
+	}
+	ctx.SprPriority = params.P2SprPriority
 	// Every hit that sets the get-hit variables forgets the turn an earlier one
 	// asked, a guard and a caught hit too (getter.p1facing = 0, char.go:12168).
 	ctx.PendingFacing = 0

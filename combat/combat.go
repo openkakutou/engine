@@ -354,6 +354,11 @@ type HitDefParams struct {
 	// them.
 	P1StateNo, P2StateNo int
 	P1Facing, P2Facing   int
+	// P1SprPriority is the draw priority the hit gives the attacker, p1sprpriority or DOS
+	// Mugen's sprpriority, nil when neither is written; P2SprPriority the one it gives the
+	// defender, 0 by default (char.go:807-808, compiler_functions.go:1918-1931).
+	P1SprPriority *int
+	P2SprPriority int
 	// Attr is the HitDef's attr as the evaluator encodes it, set by the
 	// engine (ParseHitDef leaves it 0), for HitOverride.
 	Attr int32
@@ -446,6 +451,8 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 		P1StateNo:         parseIntOr(params["p1stateno"], -1),
 		P2StateNo:         parseIntOr(params["p2stateno"], -1),
 		P1Facing:          parseIntOr(params["p1facing"], 0),
+		P1SprPriority:     attackerSprPriority(params),
+		P2SprPriority:     parseIntOr(params["p2sprpriority"], 0),
 		P2Facing:          parseIntOr(params["p2facing"], 0),
 		NumHits:           parseIntOr(params["numhits"], 1),
 	}
@@ -693,6 +700,19 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// attackerSprPriority is HitDefParams.P1SprPriority.
+func attackerSprPriority(params map[string]string) *int {
+	raw, written := params["p1sprpriority"]
+	if !written {
+		raw, written = params["sprpriority"]
+	}
+	if !written {
+		return nil
+	}
+	priority := parseIntOr(raw, 0)
+	return &priority
 }
 
 // parseIntOr parses s as a decimal integer (optional sign, surrounding
