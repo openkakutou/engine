@@ -92,3 +92,48 @@ func TestTickTeams_TheHelperOfAFighterOnStandbyStillFights(t *testing.T) {
 		}
 	}
 }
+
+// inStateOf gives a program a state 700 that writes mark in var(5).
+func inStateOf(prog FighterProgram, mark string) FighterProgram {
+	prog.States[700] = standing(700, ctrlWith("VarSet", "1", map[string]string{"var(5)": mark}))
+	return prog
+}
+
+// char.go:11597-11607, 8739-8752: a helper thrown by a p2stateno or sent by a TargetState runs the state of the one
+// that throws it, not its own player's of that number.
+func TestTick_AThrownHelperRunsTheThrowersState(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		hit   map[string]string
+		extra []cns.Controller
+	}{
+		{"p2stateno", map[string]string{"p2stateno": "700"}, nil},
+		{"TargetState", nil, []cns.Controller{ctrlWith("TargetState", "NumTarget && Time = 2", map[string]string{"value": "700"})}},
+	} {
+		spawner := inStateOf(FighterProgram{States: map[int]cns.StateDef{
+			0:    standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "pos": "40, 0"})),
+			1000: standing(1000),
+		}, Animations: hurtProgram().Animations}, "222")
+		c.hit = mergeParams(map[string]string{"pausetime": "0, 0"}, c.hit)
+		thrower := inStateOf(timedHitProgram("Time = 1", c.hit, c.extra...), "111")
+		state, progs, rts := projMatch(t, spawner, 80)
+		progs[1] = thrower
+		rt, err := thrower.NewRuntime(state.Fighters[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		rts[1] = rt
+		res, _ := runProj(t, state, progs, rts, 5)
+		h := res.Helpers[0][0].Context
+		if h.StateNo != 700 || !h.InOpponentStates || h.Vars[5] != 111 {
+			t.Errorf("%s: helper in state %d (its opponent's: %v), var(5) = %v, want 700, true and 111", c.name, h.StateNo, h.InOpponentStates, h.Vars[5])
+		}
+	}
+}
+
+func mergeParams(base, over map[string]string) map[string]string {
+	for k, v := range over {
+		base[k] = v
+	}
+	return base
+}

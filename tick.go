@@ -1054,7 +1054,7 @@ func tickSlots(
 		} else {
 			// A helper reads the power of its player's team as it stands.
 			pullPower(&state, rt, &given[a.slot], a.slot)
-			if err := tickHelper(&state, runtimes, live, a.slot, a.serial, programs[a.slot], inputs[a.slot], cfg, screen, state.Round, &state.RandSeed, &helpers[a.slot]); err != nil {
+			if err := tickHelper(&state, runtimes, live, a.slot, a.serial, programs, inputs[a.slot], cfg, screen, state.Round, &state.RandSeed, &helpers[a.slot]); err != nil {
 				return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(a.slot), err)
 			}
 			// What the helper did to its player's power joins the pool before anyone
