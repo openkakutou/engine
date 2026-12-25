@@ -3834,6 +3834,7 @@ func guardReaction(ctx *evaluator.Context, defender FighterProgram, params comba
 		HitID: params.HitID, Type: hitTypeFor(params, ctx.StateType),
 		DownRecoverTime: ctx.GetHit.DownRecoverTime,
 		DownRecover:     ctx.GetHit.DownRecover,
+		FallCount:       ctx.GetHit.FallCount,
 		Bind:            ctx.GetHit.Bind,
 		Xvel:            match.Rescale(-params.GuardVelocityX*byf, attackerScl, defenderScl),
 	}
@@ -3912,6 +3913,7 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 		DownRecover:     params.DownRecover,
 		HitID:           params.HitID,
 		Fall:            defender.GetHit.Fall,
+		FallCount:       defender.GetHit.FallCount,
 		Bind:            defender.GetHit.Bind,
 		FallXvel:        match.Rescale(params.FallXVelocity, attackerScl, defenderScl),
 		HasFallXvel:     params.HasFallXVelocity,
