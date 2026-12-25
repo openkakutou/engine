@@ -1,6 +1,9 @@
 package input
 
 import (
+	"maps"
+	"math/rand"
+	"slices"
 	"testing"
 
 	"github.com/openkakutou/character/cmd"
@@ -885,6 +888,48 @@ func TestStep_ACommandOfAComputerIsNotDroppedByTheTimeOfTheWholeCommand(t *testi
 		}
 		if seen != tc.want {
 			t.Errorf("%s: recognized = %v, want %v", name, seen, tc.want)
+		}
+	}
+}
+
+// A tick on which no key has moved for a while skips the commands: the answer is the
+// one of looking at each of them, whatever they are, a held release included.
+func TestStepWith_NoKeyForTwoTicks_IsTheSameAsLookingAtEveryCommand(t *testing.T) {
+	cmds := cmd.CommandFile{Commands: []cmd.Command{
+		{Name: "press", Input: "a"}, {Name: "motion", Input: "~D, DF, F, x", Time: 20, BufferTime: 3},
+		{Name: "charge", Input: "~10$B, F, a"}, {Name: "hold", Input: "/$F"}, {Name: "release", Input: "~a"},
+		{Name: "strict", Input: "a, >~a"}, {Name: "nothing", Input: ""},
+	}}
+	heldRelease := cmd.CommandFile{Commands: append([]cmd.Command{{Name: "heldrelease", Input: "/~D"}, {Name: "heldbutton", Input: "/~a"}}, cmds.Commands...)}
+	for name, file := range map[string]cmd.CommandFile{"no held release": cmds, "held releases": heldRelease} {
+		rng := rand.New(rand.NewSource(3))
+		var skipping, looking State
+		var in TickInput
+		skipped := 0
+		for tick := 1; tick <= 4000; tick++ {
+			if rng.Intn(6) == 0 {
+				in = TickInput{}
+				if rng.Intn(3) == 0 {
+					in = TickInput{Down: rng.Intn(2) == 0, Right: rng.Intn(2) == 0, Left: rng.Intn(4) == 0, Buttons: map[string]bool{"a": rng.Intn(2) == 0, "x": rng.Intn(3) == 0}}
+				}
+			}
+			var got, want map[string]bool
+			if skipping.buf.cur.quiet() && !skipping.buffered {
+				skipped++
+			}
+			skipping, got = StepWith(skipping, tick, match.FacingRight, in, file, Rules{})
+			looking.buffered = true
+			looking, want = StepWith(looking, tick, match.FacingRight, in, file, Rules{})
+			if !maps.Equal(got, want) {
+				t.Fatalf("%s: tick %d: commands %v, looking at each %v", name, tick, got, want)
+			}
+			if !slices.Equal(skipping.progress, looking.progress) || !slices.Equal(skipping.attempts, looking.attempts) {
+				t.Fatalf("%s: tick %d: the progress differs", name, tick)
+			}
+		}
+		// A held release is recognized as long as nothing is pressed.
+		if name == "no held release" && skipped < 100 {
+			t.Errorf("%s: %d quiet ticks of 4000, want more for the test to say something", name, skipped)
 		}
 	}
 }

@@ -9,7 +9,10 @@
 // sequence.
 package input
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // directionSet is the set of directional inputs required (or, on a
 // TickInput, currently held) at one tick. A diagonal is the simultaneous
@@ -85,6 +88,9 @@ type compiledCommand struct {
 	// together (dirToButton) is listed forwards, to complete in one tick
 	// (Ikemen GO input.go:2385-2410).
 	order []int
+	// beginsAlone is set when the first step can match while no key moves: see
+	// beginsAlone.
+	beginsAlone bool
 }
 
 // holdOnly reports a command whose every step is held ("/$B"), which a
@@ -114,8 +120,25 @@ func compileCached(input string) *compiledCommand {
 	}
 	steps := parseSteps(input)
 	c := &compiledCommand{steps: steps, order: tryOrder(steps)}
+	c.beginsAlone = len(steps) > 0 && matchesQuiet(steps[0])
 	commandsCache[input] = c
 	return c
+}
+
+// matchesQuiet reports a step that can match with every key let go for two ticks or
+// more: every state of a press is then below 0 and of a release above 1, which only
+// a held step takes.
+func matchesQuiet(s step) bool {
+	if !s.hasDir && len(s.buttons) == 0 {
+		return true
+	}
+	if !s.hold {
+		return false
+	}
+	if s.hasDir && s.dirTilde {
+		return true
+	}
+	return slices.ContainsFunc(s.buttons, func(k stepButton) bool { return k.tilde })
 }
 
 // tryOrder returns the order the steps are tried in.

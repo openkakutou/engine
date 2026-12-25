@@ -305,7 +305,7 @@ func spawnExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime
 			remapped++
 		}
 	}
-	ctx.NewExplods, ctx.RemovedExplods, ctx.ModifiedExplods, ctx.ExplodSteps, ctx.PalRemapOps = nil, nil, nil, nil, nil
+	ctx.SpendExplodSteps()
 }
 
 // matchesExplod is Ikemen GO's matchId (char.go:2043-2045): an explod of the

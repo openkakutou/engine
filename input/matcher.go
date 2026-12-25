@@ -94,6 +94,9 @@ type State struct {
 	// its first tick; file tells it from another one.
 	compiled []*compiledCommand
 	file     *cmd.Command
+	// buffered is set while some command is recognized or is still so by its buffer
+	// time.
+	buffered bool
 	// buf is the input buffer: how long each direction and button has been
 	// held or released, this tick's and the previous tick's, to tell a press
 	// from a hold, and to measure a release and a charge.
@@ -178,6 +181,11 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 	next.attempts = state.spare[:0]
 	next.buf = buffers{prev: state.buf.cur, cur: state.buf.cur.next(in.resolve(facing), pressed)}
 	active := map[string]bool{}
+	// No key touched for two ticks, no command begun nor buffered: nothing changes.
+	if len(state.attempts) == 0 && !state.buffered && len(state.progress) == len(cmds.Commands) && next.buf.cur.quiet() && !beginsAlone(next.compiled) {
+		next.progress, next.spareProgress = state.progress, state.spareProgress
+		return next, active
+	}
 
 	known := len(state.progress) == len(cmds.Commands)
 	var running []attempt
@@ -258,6 +266,7 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		// least 1 (compiler.go:8745-8746).
 		if p.bufferLeft > 0 {
 			active[c.Name] = true
+			next.buffered = true
 		}
 	}
 
@@ -284,6 +293,17 @@ func compiledFor(state *State, commands []cmd.Command) ([]*compiledCommand, *cmd
 		compiled[i] = compileCached(commands[i].Input)
 	}
 	return compiled, file
+}
+
+// beginsAlone reports a command whose first step can match while no key has moved
+// for two ticks: a held release ("/~D") does, and a step of no key.
+func beginsAlone(commands []*compiledCommand) bool {
+	for _, c := range commands {
+		if c.beginsAlone {
+			return true
+		}
+	}
+	return false
 }
 
 // clearSameName drops the steps already done of the commands that share the

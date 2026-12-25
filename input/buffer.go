@@ -81,6 +81,21 @@ func (b inputBuffer) next(dirs directionSet, buttons [numButtons]bool) inputBuff
 	return b
 }
 
+// quiet reports every key let go for two ticks or more.
+func (b *inputBuffer) quiet() bool {
+	for _, n := range b.dirs {
+		if n > -2 {
+			return false
+		}
+	}
+	for _, n := range b.buttons {
+		if n > -2 {
+			return false
+		}
+	}
+	return true
+}
+
 // strictHold is the counter of exactly the directions d: the time they are
 // held and every other direction is not, negative when they are not (the
 // "simple" directions of Ikemen GO's State, input.go:770-899). A diagonal is

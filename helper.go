@@ -237,7 +237,7 @@ func finishHelpers(rt *FighterRuntime) {
 		}
 	}
 	rt.Helpers = kept
-	rt.Context.Helpers = helperSnapshots(nil, rt.Helpers)
+	rt.Context.Helpers = helperSnapshots(rt.Helpers)
 }
 
 // helperMaker is what a fighter's turn needs to make its helpers at their
@@ -280,7 +280,7 @@ func spawnFromTurn(spawner *evaluator.Context, s evaluator.HelperSpawn) {
 	m := spawner.HelperMaker.(*helperMaker)
 	if !m.started {
 		m.started = true
-		m.b = helperBatch{snaps: helperSnapshots(nil, m.rt.Helpers), nextHelper: m.rt.NextHelper}
+		m.b = helperBatch{snaps: helperSnapshots(m.rt.Helpers), nextHelper: m.rt.NextHelper}
 	}
 	made := len(m.b.helpers)
 	spawnHelper(&m.rt, &m.b, spawner, m.serial, m.prog, s)
@@ -310,7 +310,7 @@ func (m *helperMaker) take(rt *FighterRuntime) []string {
 func (b *helperBatch) takeBatch(rt *FighterRuntime) []string {
 	rt.Helpers = append(rt.Helpers, b.helpers...)
 	rt.NextHelper = b.nextHelper
-	rt.Context.Helpers = helperSnapshots(nil, rt.Helpers)
+	rt.Context.Helpers = helperSnapshots(rt.Helpers)
 	warnings := b.warnings
 	b.helpers, b.warnings = nil, nil
 	return warnings
@@ -319,7 +319,7 @@ func (b *helperBatch) takeBatch(rt *FighterRuntime) []string {
 // spawnHelpers turns spawner's Helper controllers noted in NewHelpers into the
 // player's helpers, as spawnHelper does for each.
 func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, prog FighterProgram, warnings []string, seed *int32) []string {
-	b := &helperBatch{snaps: helperSnapshots(nil, rt.Helpers), nextHelper: rt.NextHelper}
+	b := &helperBatch{snaps: helperSnapshots(rt.Helpers), nextHelper: rt.NextHelper}
 	spawner.RandSeed = *seed
 	for _, s := range spawner.NewHelpers {
 		spawnHelper(rt, b, spawner, serial, prog, s)
@@ -439,13 +439,31 @@ func findHelper(helpers []Helper, serial int) *Helper {
 	return nil
 }
 
-// helperSnapshots is the player's helpers as its triggers see them, in dst's
-// storage.
-func helperSnapshots(dst []evaluator.Opponent, helpers []Helper) []evaluator.Opponent {
-	for i := range helpers {
-		dst = append(dst, snapshotOf(helpers[i].Context.FighterState, &helpers[i].Context))
+// helperSnapshots is the player's helpers as its triggers see them, in a list of
+// its own.
+func helperSnapshots(helpers []Helper) []evaluator.Opponent {
+	if len(helpers) == 0 {
+		return nil
 	}
-	return dst
+	list := make([]evaluator.Opponent, len(helpers))
+	for i := range helpers {
+		list[i] = snapshotOf(helpers[i].Context.FighterState, &helpers[i].Context)
+	}
+	return list
+}
+
+// refreshHelperSnapshots takes the snapshots finishHelpers left again, in the same
+// memory: nothing that outlives the tick has read that list.
+func refreshHelperSnapshots(rt *FighterRuntime) {
+	list := rt.Context.Helpers
+	if len(list) != len(rt.Helpers) {
+		rt.Context.Helpers = helperSnapshots(rt.Helpers)
+		return
+	}
+	for i := range list {
+		ctx := &rt.Helpers[i].Context
+		list[i] = snapshotIn(ctx.FighterState, ctx, list[i].ParentSnap, list[i].RootSnap)
+	}
 }
 
 // hitWithHelpers lands the attacker's helpers' HitDefs whose hit boxes touch

@@ -146,6 +146,16 @@ var explodPalFXNames = func() map[string]string {
 	return names
 }()
 
+// writesPalFX reports a controller that is not a PalFX writing a PalFX parameter.
+func writesPalFX(ctrl cns.Controller) bool {
+	for _, name := range explodPalFXNames {
+		if _, written := ctrl.Parameters[name]; written {
+			return true
+		}
+	}
+	return false
+}
+
 // palFXName is the parameter key as written under prefix.
 func palFXName(prefix, key string) string {
 	if prefix == "palfx." {

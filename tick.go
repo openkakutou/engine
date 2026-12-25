@@ -1025,7 +1025,7 @@ func tickSlots(
 		runtimes[i].Projectiles = slices.Clone(runtimes[i].Projectiles)
 		runtimes[i].Explods = slices.Clone(runtimes[i].Explods)
 		// A fresh list: the snapshot slice of the tick before belongs to it.
-		runtimes[i].Context.Helpers = helperSnapshots(nil, runtimes[i].Helpers)
+		runtimes[i].Context.Helpers = helperSnapshots(runtimes[i].Helpers)
 	}
 	var actorsBuf [24]actor
 	actors := runOrderOf(actorsBuf[:0], runtimes, live, &runPriorities)
@@ -1248,7 +1248,7 @@ func tickSlots(
 		stepAnimations(&runtimes[i])
 		// The snapshots of its helpers the player reads next tick are of the
 		// helpers as the step left them.
-		runtimes[i].Context.Helpers = helperSnapshots(nil, runtimes[i].Helpers)
+		refreshHelperSnapshots(&runtimes[i])
 	}
 
 	// What the hit phase did on the runtime contexts (get-hit or custom
@@ -3183,16 +3183,28 @@ func headerBool(ctx *evaluator.Context, def entryHeader, name string, literal bo
 // snapshotOf is what the other fighter's triggers read of fighter: its match
 // state as of now and the rest from its runtime context.
 func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Opponent {
+	return snapshotIn(fighter, ctx, nil, nil)
+}
+
+// snapshotIn is snapshotOf writing a helper's parent and root in the memory given,
+// in new memory for nil.
+func snapshotIn(fighter match.FighterState, ctx *evaluator.Context, parent, root *evaluator.Opponent) evaluator.Opponent {
 	o := snapshotFields(fighter, ctx)
 	// A helper's parent and root as it saw them: Helper(id), ParentDist X reads them.
 	if ctx.Parent.Valid {
-		parent := ctx.Parent
-		o.ParentSnap = &parent
+		if parent == nil {
+			parent = new(evaluator.Opponent)
+		}
+		*parent = ctx.Parent
+		o.ParentSnap = parent
 		o.ParentIsOwner = !parent.IsHelper
 	}
 	if ctx.Root.Valid {
-		root := ctx.Root
-		o.RootSnap = &root
+		if root == nil {
+			root = new(evaluator.Opponent)
+		}
+		*root = ctx.Root
+		o.RootSnap = root
 		o.RootIsOwner = true
 	}
 	return o

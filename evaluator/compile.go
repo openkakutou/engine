@@ -14,6 +14,9 @@ import (
 // the Context.
 type readFunc func(ctx *Context) Value
 
+// opponentFunc is a readFunc for the snapshot of another fighter.
+type opponentFunc func(o *Opponent) Value
+
 // runFunc computes any other part: one that may fail, draw a random number
 // (which advances the seed) or assign a variable.
 type runFunc func(ctx *Context) (Value, error)
@@ -29,6 +32,12 @@ type code struct {
 	// this value.
 	constant bool
 	value    Value
+	// isField is set on a read of the int at field, as it is.
+	isField bool
+	field   intField
+	// onOpponent, when set, reads the same on the snapshot of another fighter: a
+	// redirection then needs no Context made from it.
+	onOpponent opponentFunc
 }
 
 func reading(f readFunc) code { return code{read: f} }
@@ -167,14 +176,10 @@ func compile(n node) code {
 }
 
 func compileIdentifier(name string) code {
+	if f, ok := intTriggers[name]; ok {
+		return readingField(f)
+	}
 	switch name {
-	case "time", "statetime":
-		// StateTime is Time (compiler.go:4261).
-		return reading(func(ctx *Context) Value { return intValue(float64(ctx.Time)) })
-	case "stateno":
-		return reading(func(ctx *Context) Value { return intValue(float64(ctx.StateNo)) })
-	case "anim":
-		return reading(func(ctx *Context) Value { return intValue(float64(ctx.Anim)) })
 	case "animtime":
 		return reading(func(ctx *Context) Value { return intValue(float64(animTime(ctx))) })
 	case "ctrl":
@@ -256,29 +261,30 @@ func compileVariable(n callNode) code {
 	}
 	index := compile(n.args[0])
 	if index.constant {
-		if read := fixedVariable(n.name, index.value.Int()); read != nil {
-			return reading(read)
+		if f, ok := varField(n.name, index.value.Int()); ok {
+			return readingField(f)
+		}
+		if c, ok := compileFloatVariable(n.name, index.value.Int()); ok {
+			return c
 		}
 	}
 	return apply(index, func(ctx *Context, idx Value) Value { return ctx.variable(n.name, idx.Int()) })
 }
 
-// fixedVariable reads variable idx of kind, nil for one past the fixed slots
-// (see Context.ExtraVars).
-func fixedVariable(kind string, idx int) readFunc {
+// compileFloatVariable is fvar(idx) or sysfvar(idx), ok false for another kind or an
+// index past the fixed slots (see Context.ExtraVars).
+func compileFloatVariable(kind string, idx int) (c code, ok bool) {
 	switch {
 	case idx < 0:
-		return nil
-	case kind == "var" && idx < maxVars:
-		return func(ctx *Context) Value { return intValue(float64(ctx.Vars[idx])) }
-	case kind == "sysvar" && idx < maxSysVars:
-		return func(ctx *Context) Value { return intValue(float64(ctx.SysVars[idx])) }
+		return code{}, false
 	case kind == "fvar" && idx < maxFVars:
-		return func(ctx *Context) Value { return floatValue(float64(ctx.FVars[idx])) }
+		c = reading(func(ctx *Context) Value { return floatValue(float64(ctx.FVars[idx])) })
+		c.onOpponent = func(o *Opponent) Value { return floatValue(float64(o.FVars[idx])) }
+		return c, true
 	case kind == "sysfvar" && idx < maxSysFVars:
-		return func(ctx *Context) Value { return floatValue(float64(ctx.SysFVars[idx])) }
+		return reading(func(ctx *Context) Value { return floatValue(float64(ctx.SysFVars[idx])) }), true
 	}
-	return nil
+	return code{}, false
 }
 
 // compileAssign runs "var(i) := v" and friends, in Ikemen GO's order (index
@@ -431,6 +437,9 @@ func compileUnaryOperator(n unaryNode) code {
 	operand := compile(n.operand)
 	switch n.op {
 	case "!":
+		if operand.isField {
+			return reading(func(ctx *Context) Value { return boolValue(operand.field.in(ctx) == 0) })
+		}
 		return apply1(operand, func(v Value) Value { return boolValue(!v.Bool()) })
 	case "-":
 		return apply1(operand, func(v Value) Value {
@@ -589,14 +598,21 @@ func compare(op operator, a, b float64) bool {
 	return a >= b
 }
 
-// compileComparison compares two values. A value compared to a number, most of
-// what a character writes, reads that number from the function itself.
+// compileComparison compares two values. An int of the Context compared to a
+// number, most of what a character writes, is read by the function itself.
 func compileComparison(op operator, left, right code) code {
-	if left.read != nil && right.constant && !left.constant {
-		number := right.value.Number
-		if op == equal {
-			return reading(func(ctx *Context) Value { return boolValue(left.read(ctx).Number == number) })
+	if left.isField && right.constant {
+		field, number := left.field, right.value.Number
+		switch op {
+		case equal:
+			return reading(func(ctx *Context) Value { return boolValue(float64(field.in(ctx)) == number) })
+		case notEqual:
+			return reading(func(ctx *Context) Value { return boolValue(float64(field.in(ctx)) != number) })
 		}
+		return reading(func(ctx *Context) Value { return boolValue(compare(op, float64(field.in(ctx)), number)) })
+	}
+	if left.read != nil && right.constant {
+		number := right.value.Number
 		return reading(func(ctx *Context) Value { return boolValue(compare(op, left.read(ctx).Number, number)) })
 	}
 	return apply2(left, right, func(a, b Value) Value { return boolValue(compare(op, a.Number, b.Number)) })
@@ -606,6 +622,12 @@ func compileComparison(op operator, left, right code) code {
 // rangeCheck): value, then the bounds, are evaluated in order.
 func compileInterval(n intervalNode) code {
 	value, lo, hi := compile(n.value), compile(n.lo), compile(n.hi)
+	if value.isField && lo.constant && hi.constant {
+		return reading(func(ctx *Context) Value {
+			v := intValue(float64(value.field.in(ctx)))
+			return boolValue(inInterval(v, lo.value, hi.value, n.loOpen, n.hiOpen) != n.not)
+		})
+	}
 	if value.read != nil && lo.read != nil && hi.read != nil {
 		return reading(func(ctx *Context) Value {
 			v := value.read(ctx)

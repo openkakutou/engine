@@ -56,6 +56,8 @@ type compiledController struct {
 type compiledExpression struct {
 	expr *evaluator.Expression
 	err  error
+	// read is expr's Reader, nil when it has none.
+	read func(ctx *evaluator.Context) evaluator.Value
 }
 
 // Compile resolves the controllers of state number. It never fails: a trigger
@@ -116,11 +118,20 @@ func compileController(number int, ctrl cns.Controller, memo *evaluator.ParseMem
 	return c
 }
 
+// compileLines resolves the lines of a condition, which all must hold: one that
+// always does ("trigger1 = 1") is left out.
 func compileLines(lines []string, memo *evaluator.ParseMemo) []compiledExpression {
-	out := make([]compiledExpression, len(lines))
-	for i, line := range lines {
+	out := make([]compiledExpression, 0, len(lines))
+	for _, line := range lines {
 		expr, err := memo.Parse(line)
-		out[i] = compiledExpression{expr: expr, err: err}
+		if err != nil {
+			out = append(out, compiledExpression{err: err})
+			continue
+		}
+		if expr.AlwaysHolds() {
+			continue
+		}
+		out = append(out, compiledExpression{expr: expr, read: expr.Reader()})
 	}
 	return out
 }
@@ -260,7 +271,14 @@ func (c *compiledController) triggersPass(ctx *evaluator.Context) (bool, error) 
 // allHold reports whether every expression in lines evaluates true,
 // stopping at the first false one; an empty list holds.
 func allHold(lines []compiledExpression, ctx *evaluator.Context) (bool, error) {
-	for _, line := range lines {
+	for i := range lines {
+		line := &lines[i]
+		if line.read != nil {
+			if !line.read(ctx).Bool() {
+				return false, nil
+			}
+			continue
+		}
 		if line.err != nil {
 			return false, line.err
 		}

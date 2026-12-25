@@ -159,8 +159,36 @@ func (c *Context) QueueExplodRemoval(r ExplodRemoval) {
 // QueueExplodModification records a ModifyExplod that ran.
 func (c *Context) QueueExplodModification(m ExplodModification) {
 	m.Owner, m.P2 = c.FighterState, placementOf(&c.P2)
+	if c.ModifiedExplods == nil {
+		c.ModifiedExplods = takeSpareModifications()
+	}
 	c.ModifiedExplods = append(c.ModifiedExplods, m)
 	c.ExplodSteps = append(c.ExplodSteps, ExplodStepModify)
+}
+
+// spareModifications are the arrays of queues of modifications already spent, for
+// the next ones: Ash modifies dozens of explods a tick, from four fighters.
+// Unsynchronized: single-threaded engine.
+var spareModifications [][]ExplodModification
+
+func takeSpareModifications() []ExplodModification {
+	last := len(spareModifications) - 1
+	if last < 0 {
+		return nil
+	}
+	spare := spareModifications[last]
+	spareModifications = spareModifications[:last]
+	return spare
+}
+
+// SpendExplodSteps empties the queues of explods and palette remaps, once the
+// engine has done what they ask.
+func (c *Context) SpendExplodSteps() {
+	if cap(c.ModifiedExplods) > 0 {
+		clear(c.ModifiedExplods)
+		spareModifications = append(spareModifications, c.ModifiedExplods[:0])
+	}
+	c.NewExplods, c.RemovedExplods, c.ModifiedExplods, c.ExplodSteps, c.PalRemapOps = nil, nil, nil, nil, nil
 }
 
 // ownPalAt is whether the i-th of ExplodIDs has a palette of its own.

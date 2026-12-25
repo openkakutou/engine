@@ -26,8 +26,8 @@ func Cheatable(c cmd.Command) bool {
 // at one index (Add, input.go:3031-3045), and the computer's cheated command is
 // drawn among these indexes (char.go:13935-13944).
 func DistinctNames(f cmd.CommandFile) []string {
-	var names []string
-	seen := map[string]bool{}
+	names := make([]string, 0, len(f.Commands))
+	seen := make(map[string]bool, len(f.Commands))
 	for _, c := range f.Commands {
 		if !seen[c.Name] {
 			seen[c.Name] = true

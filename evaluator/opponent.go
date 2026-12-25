@@ -234,6 +234,18 @@ func redirectTo(n redirectNode, inner code, missing Value, sameP2 bool) code {
 	if n.arg != nil {
 		index = compile(n.arg)
 	}
+	if index.read != nil && inner.onOpponent != nil {
+		return reading(func(ctx *Context) Value {
+			target, self := redirectTarget(n, index.read(ctx).Int(), ctx)
+			if self {
+				return inner.read(ctx)
+			}
+			if target == nil {
+				return missing
+			}
+			return inner.onOpponent(target)
+		})
+	}
 	if index.read != nil && inner.read != nil {
 		return reading(func(ctx *Context) Value {
 			target, self := redirectTarget(n, index.read(ctx).Int(), ctx)

@@ -25,10 +25,6 @@ const randomMax = 2147483647
 // OC_ex_roundno and OC_random cases.
 func fighterTrigger(name string) readFunc {
 	switch name {
-	case "life":
-		return func(ctx *Context) Value { return intValue(float64(ctx.Health)) }
-	case "power":
-		return func(ctx *Context) Value { return intValue(float64(ctx.Power)) }
 	case "alive":
 		// shortcut: Ikemen GO reads its KO flag, set when life reaches 0;
 		// health > 0 is the same until KO handling (item 026 area) exists.
@@ -40,13 +36,6 @@ func fighterTrigger(name string) readFunc {
 			}
 			return intValue(-1)
 		}
-	case "prevstateno":
-		return func(ctx *Context) Value { return intValue(float64(ctx.PrevStateNo)) }
-	case "roundno":
-		return func(ctx *Context) Value { return intValue(float64(ctx.Round)) }
-	case "roundstate":
-		// sys.roundState (system.go:1908-1923), set by the engine each tick.
-		return func(ctx *Context) Value { return intValue(float64(ctx.RoundState)) }
 	case "backedgedist":
 		// char.go:5641-5646, pushed as an int (bytecode.go:2531-2533).
 		return func(ctx *Context) Value { return intValue(math.Trunc(edgeDist(ctx, false))) }
@@ -183,8 +172,6 @@ func fighterTrigger(name string) readFunc {
 			}
 			return floatValue(float64(screenHeight(ctx)) / viewCamera(ctx).Zoom)
 		}
-	case "hitcount":
-		return func(ctx *Context) Value { return intValue(float64(ctx.HitCount)) }
 	case "uniqhitcount":
 		return func(ctx *Context) Value { return intValue(float64(ctx.UniqHitCount)) }
 	case "guardcount":
@@ -213,9 +200,6 @@ func fighterTrigger(name string) readFunc {
 	case "numproj":
 		// char.go:6186-6191 counts live projectiles.
 		return func(ctx *Context) Value { return intValue(float64(ctx.NumProjectiles)) }
-	case "hitpausetime":
-		// bytecode.go:2615-2616
-		return func(ctx *Context) Value { return intValue(float64(ctx.HitPauseTime)) }
 	case "id":
 		// The players' IDs start at HelperMax, 56, odd player numbers first
 		// (initPlayerID, system.go:2235-2262).
@@ -261,9 +245,6 @@ func fighterTrigger(name string) readFunc {
 		return func(ctx *Context) Value { return intValue(float64(ctx.numEnemy())) }
 	case "numtarget":
 		return func(ctx *Context) Value { return numTarget(ctx, -1) }
-	case "movecontact":
-		// char.go:5967-5973: |mctime| unless the last contact was a reversal.
-		return func(ctx *Context) Value { return intValue(float64(ctx.MoveContactTime)) }
 	case "movehit":
 		// char.go:5975-5980: the contact time of a contact that hit.
 		return func(ctx *Context) Value {
@@ -482,9 +463,15 @@ func compileFighterCall(n callNode) (c code, known bool) {
 	case "numhelper":
 		// numHelper (char.go:6162-6177): the player's helpers with that id, all
 		// of them for an id of 0 or less.
-		return compileOptionalID(n, 0, func(ctx *Context, id Value) Value {
+		c := compileOptionalID(n, 0, func(ctx *Context, id Value) Value {
 			return intValue(float64(liveHelpers(ctx.Helpers, id.Int())))
-		}), true
+		})
+		if len(n.args) == 1 {
+			if id := compile(n.args[0]); id.constant {
+				c.onOpponent = func(o *Opponent) Value { return intValue(float64(liveHelpers(o.Helpers, id.value.Int()))) }
+			}
+		}
+		return c, true
 	case "playeridexist", "playernoexist", "playerindexexist":
 		return compilePlayerExists(n), true
 	case "stagevar":
@@ -824,13 +811,17 @@ func compileTypeComparison(trigger string, letter byte, not bool) code {
 	}
 	switch trigger {
 	case "movetype":
-		return reading(func(ctx *Context) Value { return boolValue((ctx.MoveType == letter) != not) })
+		c := reading(func(ctx *Context) Value { return boolValue((ctx.MoveType == letter) != not) })
+		c.onOpponent = func(o *Opponent) Value { return boolValue((o.MoveType == letter) != not) }
+		return c
 	case "p2statetype":
 		return reading(func(ctx *Context) Value { return boolValue((ctx.P2.StateType == letter) != not) })
 	case "p2movetype":
 		return reading(func(ctx *Context) Value { return boolValue((ctx.P2.MoveType == letter) != not) })
 	}
-	return reading(func(ctx *Context) Value { return boolValue((ctx.StateType == letter) != not) })
+	c := reading(func(ctx *Context) Value { return boolValue((ctx.StateType == letter) != not) })
+	c.onOpponent = func(o *Opponent) Value { return boolValue((o.StateType == letter) != not) }
+	return c
 }
 
 // edgeDist is the distance from the fighter to the screen edge in front of

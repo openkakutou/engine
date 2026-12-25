@@ -278,6 +278,15 @@ func (e *Expression) EvalMut(ctx *Context) (Value, error) {
 	return e.code.evaluate(ctx)
 }
 
+// AlwaysHolds reports a trigger line that is true whatever the Context, as the
+// "trigger1 = 1" of every character.
+func (e *Expression) AlwaysHolds() bool { return e.code.constant && e.code.value.Bool() }
+
+// Reader is the function EvalMut calls when the expression cannot fail, draws no
+// random number and assigns nothing, nil for any other. Calling it is EvalMut
+// without its checks, for who runs hundreds of expressions a tick.
+func (e *Expression) Reader() func(ctx *Context) Value { return e.code.read }
+
 // compileGetHitVar reads GetHitVar(name). Like Command, its argument is a name
 // read as written, never evaluated; an unknown name is an error rather than
 // a silent 0.

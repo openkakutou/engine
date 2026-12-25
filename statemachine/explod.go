@@ -394,15 +394,17 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	// The palfx parameters are read once for each explod reached that has a palette
 	// of its own, none when there is none: what they draw or assign follows
 	// (bytecode.go:7710-7717).
-	for _, own := range ctx.ExplodsWithOwnPal(m.ID) {
-		var ops []evaluator.PalFXOp
-		if own {
-			var err error
-			if ops, err = palFXOps(ctrl, ctx, "palfx."); err != nil {
-				return err
+	if writesPalFX(ctrl) {
+		for _, own := range ctx.ExplodsWithOwnPal(m.ID) {
+			var ops []evaluator.PalFXOp
+			if own {
+				var err error
+				if ops, err = palFXOps(ctrl, ctx, "palfx."); err != nil {
+					return err
+				}
 			}
+			m.PalFXOpsEach = append(m.PalFXOpsEach, ops)
 		}
-		m.PalFXOpsEach = append(m.PalFXOpsEach, ops)
 	}
 	has := func(key string) bool {
 		_, ok := ctrl.Parameters[key]
