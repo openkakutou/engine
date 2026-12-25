@@ -192,6 +192,9 @@ type Context struct {
 	// whose expression it is (bytecode.go's oc): the constants it reads are
 	// converted to that space. 0 outside a redirection.
 	ReaderScl float64
+	// ReaderHitID is, in such a Context, the id of the hit the reader's player last took,
+	// for the NumTarget(id) of its enemy.
+	ReaderHitID int
 	// TagOps are the TagIn and TagOut controllers that ran this tick, whose
 	// effects on the match the engine applies after the fighter's turn.
 	TagOps []TagOp

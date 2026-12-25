@@ -3184,7 +3184,9 @@ func headerBool(ctx *evaluator.Context, def entryHeader, name string, literal bo
 // snapshotOf is what the other fighter's triggers read of fighter: its match
 // state as of now and the rest from its runtime context.
 func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Opponent {
-	o := snapshotFields(fighter, ctx)
+	o := ctx.Snapshot()
+	o.FighterState = fighter
+	o.TickStart, o.HasTickStart = fighter.Position, true
 	// A helper's parent and root as it saw them: Helper(id), ParentDist X reads them.
 	if ctx.Parent.Valid {
 		parent := ctx.Parent
@@ -3197,59 +3199,6 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 		o.RootIsOwner = true
 	}
 	return o
-}
-
-// snapshotFields is snapshotOf without the parent and the root.
-func snapshotFields(fighter match.FighterState, ctx *evaluator.Context) evaluator.Opponent {
-	return evaluator.Opponent{
-		Valid:            true,
-		FighterState:     fighter,
-		Time:             ctx.Time,
-		Anim:             ctx.Anim,
-		PrevStateNo:      ctx.PrevStateNo,
-		Ctrl:             ctx.Ctrl,
-		Standby:          ctx.Standby,
-		Destroyed:        ctx.Destroyed,
-		StateType:        ctx.StateType,
-		MoveType:         ctx.MoveType,
-		GetHit:           ctx.GetHit,
-		MoveContactTime:  ctx.MoveContactTime,
-		HitDefAttr:       ctx.HitDefAttr,
-		InCustomState:    ctx.InOpponentStates,
-		InGuardDist:      ctx.InGuardDist,
-		ReversalAttr:     ctx.ReversalAttr,
-		Consts:           ctx.Consts,
-		LocalScl:         ctx.LocalScl,
-		TickStart:        fighter.Position,
-		HasTickStart:     true,
-		ScreenLeft:       ctx.ScreenLeft,
-		ScreenRight:      ctx.ScreenRight,
-		Camera:           ctx.Camera,
-		WidthEdge:        ctx.WidthEdge,
-		WidthPlayer:      ctx.WidthPlayer,
-		IkemenChar:       ctx.IkemenChar,
-		MugenVersion:     ctx.MugenVersion,
-		NumProjectiles:   ctx.NumProjectiles,
-		ProjectileIDs:    ctx.ProjectileIDs,
-		ProjectileTotal:  ctx.ProjectileTotal,
-		Name:             ctx.Name,
-		AuthorName:       ctx.AuthorName,
-		IsHelper:         ctx.IsHelper,
-		HelperID:         ctx.HelperID,
-		Helpers:          ctx.Helpers,
-		HitPauseTime:     ctx.HitPauseTime,
-		ActiveCommands:   ctx.ActiveCommands,
-		AnimElapsed:      ctx.AnimElapsed,
-		Anims:            ctx.Anims,
-		OpponentAnims:    ctx.OpponentAnims,
-		AnimFromOpponent: ctx.AnimFromOpponent,
-		PalNo:            ctx.PalNo,
-		Vars:             ctx.Vars,
-		FVars:            ctx.FVars,
-		SysVars:          ctx.SysVars,
-		Team:             ctx.Team,
-		LifeMax:          ctx.LifeMax,
-	}
 }
 
 // stepFall is what a fighter's tick does to its fall: in a hit state the fall

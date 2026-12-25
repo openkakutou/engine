@@ -297,6 +297,12 @@ func numTarget(ctx *Context, id int) Value {
 	if _, ok := ctx.target(id); ok {
 		return intValue(1)
 	}
+	// The enemy an expression is redirected to, in a one-on-one match: its target is the
+	// reader's player, which has no snapshot of its own here.
+	alone := len(ctx.Players) == 0 && !ctx.P2.Valid
+	if ctx.HasTarget && alone && (id < 0 || ctx.ReaderHitID == id) {
+		return intValue(1)
+	}
 	return intValue(0)
 }
 

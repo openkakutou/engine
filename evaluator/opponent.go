@@ -105,6 +105,28 @@ type Opponent struct {
 	// LifeMax is its life max in this match, for LifeMax through a
 	// redirection.
 	LifeMax int
+	// What follows is the Context fields of the same name, which its triggers read
+	// (HitCount, NumExplod, SysFvar, IsAsserted, Map, NumTarget...).
+	AILevel, CustomDefence, FallDefenceMul, SuperDefenceMul                                                                                                                       float64
+	Asserted                                                                                                                                                                      AssertFlags
+	ClsnConsts                                                                                                                                                                    *Constants
+	ClsnOfMaker, ContactGuarded, CounterHit, DefenceMulOnHit, FirstAttack, HitOverridden, NoRedLife, HasTarget                                                                    bool
+	ComboCount, GuardCount, HitCount, HomeSide, MoveReversedTime, PauseTime, SuperTime, PauseTrigger, ReceivedDamage, ReceivedHits, RedLife, StateOwner, UniqHitCount, TargetSlot int
+	ExplodIDs                                                                                                                                                                     []int
+	ExplodOwnPal                                                                                                                                                                  []bool
+	ExplodSteps                                                                                                                                                                   []ExplodStep
+	ExtraVars                                                                                                                                                                     map[extraVarKey]float64
+	GameMode, Trans                                                                                                                                                               string
+	Maps                                                                                                                                                                          map[string]Value
+	ModifiedExplods                                                                                                                                                               []ExplodModification
+	NewExplods                                                                                                                                                                    []ExplodSpawn
+	PalRemapOps                                                                                                                                                                   []PalRemapOp
+	ProjContacts                                                                                                                                                                  []ProjContact
+	RemovedExplods                                                                                                                                                                []ExplodRemoval
+	Reversal                                                                                                                                                                      map[string]string
+	RoundEnd                                                                                                                                                                      RoundEnd
+	SysFVars                                                                                                                                                                      [maxSysFVars]float32
+	TransAlpha                                                                                                                                                                    [2]int
 }
 
 // context is the opponent as the Context an expression redirected to it
@@ -173,6 +195,50 @@ func (o *Opponent) fillContext(c *Context) {
 	c.SysVars = o.SysVars
 	c.Team = o.Team
 	c.LifeMax = o.LifeMax
+	c.AILevel = o.AILevel
+	c.Asserted = o.Asserted
+	c.ClsnConsts = o.ClsnConsts
+	c.ClsnOfMaker = o.ClsnOfMaker
+	c.ComboCount = o.ComboCount
+	c.ContactGuarded = o.ContactGuarded
+	c.CounterHit = o.CounterHit
+	c.CustomDefence = o.CustomDefence
+	c.DefenceMulOnHit = o.DefenceMulOnHit
+	c.ExplodIDs = o.ExplodIDs
+	c.ExplodOwnPal = o.ExplodOwnPal
+	c.ExplodSteps = o.ExplodSteps
+	c.ExtraVars = o.ExtraVars
+	c.FallDefenceMul = o.FallDefenceMul
+	c.FirstAttack = o.FirstAttack
+	c.GameMode = o.GameMode
+	c.GuardCount = o.GuardCount
+	c.HitCount = o.HitCount
+	c.HitOverridden = o.HitOverridden
+	c.HomeSide = o.HomeSide
+	c.Maps = o.Maps
+	c.ModifiedExplods = o.ModifiedExplods
+	c.MoveReversedTime = o.MoveReversedTime
+	c.NewExplods = o.NewExplods
+	c.NoRedLife = o.NoRedLife
+	c.PalRemapOps = o.PalRemapOps
+	c.PauseTime = o.PauseTime
+	c.SuperTime = o.SuperTime
+	c.PauseTrigger = o.PauseTrigger
+	c.ProjContacts = o.ProjContacts
+	c.ReceivedDamage = o.ReceivedDamage
+	c.ReceivedHits = o.ReceivedHits
+	c.RedLife = o.RedLife
+	c.RemovedExplods = o.RemovedExplods
+	c.Reversal = o.Reversal
+	c.RoundEnd = o.RoundEnd
+	c.StateOwner = o.StateOwner
+	c.SuperDefenceMul = o.SuperDefenceMul
+	c.SysFVars = o.SysFVars
+	c.Trans = o.Trans
+	c.TransAlpha = o.TransAlpha
+	c.UniqHitCount = o.UniqHitCount
+	c.HasTarget = o.HasTarget
+	c.TargetSlot = o.TargetSlot
 }
 
 // redirectKinds are the redirection keywords the parser knows, true for those
@@ -251,7 +317,7 @@ func evalRedirect(n redirectNode, ctx *Context) (Value, error) {
 	target.fillContext(scratch)
 	scratch.Round, scratch.GameTime, scratch.Players = ctx.Round, ctx.GameTime, ctx.Players
 	scratch.RoundState, scratch.RoundTimer, scratch.RoundTimerMax = ctx.RoundState, ctx.RoundTimer, ctx.RoundTimerMax
-	scratch.ReaderScl = ctx.readerScl()
+	scratch.ReaderScl, scratch.ReaderHitID = ctx.readerScl(), ctx.playerHitID()
 	// The fighter's own side (its root, parent or helpers) faces the same
 	// opponent in a one-on-one match.
 	if n.kind == "root" || n.kind == "parent" || n.kind == "helper" {
@@ -286,8 +352,16 @@ func redirectedTo(target Opponent, ctx *Context) Context {
 	redirected := target.context()
 	redirected.Round, redirected.GameTime, redirected.Players = ctx.Round, ctx.GameTime, ctx.Players
 	redirected.RoundState, redirected.RoundTimer, redirected.RoundTimerMax = ctx.RoundState, ctx.RoundTimer, ctx.RoundTimerMax
-	redirected.ReaderScl = ctx.readerScl()
+	redirected.ReaderScl, redirected.ReaderHitID = ctx.readerScl(), ctx.playerHitID()
 	return redirected
+}
+
+// playerHitID is the id of the hit the fighter, or a helper's player, last took.
+func (c *Context) playerHitID() int {
+	if c.IsHelper {
+		return c.Root.GetHit.HitID
+	}
+	return c.GetHit.HitID
 }
 
 // evalPlayerRedirect is player(n) (the player of that number, char.go:
@@ -561,7 +635,7 @@ func (c *Context) helperWithLiveParent(h Opponent) Opponent {
 		var live Opponent
 		known := false
 		if !c.IsHelper {
-			live, known = c.liveOpponent(), true
+			live, known = c.Snapshot(), true
 		} else if c.Root.Valid {
 			live, known = c.Root, true
 		}
@@ -580,9 +654,9 @@ func (c *Context) helperWithLiveParent(h Opponent) Opponent {
 	return h
 }
 
-// liveOpponent is the fighter as another reads it through a redirection: every field
+// Snapshot is the fighter as another reads it through a redirection: every field
 // fillContext carries, as it stands now (the reverse of fillContext).
-func (c *Context) liveOpponent() Opponent {
+func (c *Context) Snapshot() Opponent {
 	return Opponent{
 		Valid: true, FighterState: c.FighterState, Time: c.Time, Anim: c.Anim, PrevStateNo: c.PrevStateNo,
 		Ctrl: c.Ctrl, Standby: c.Standby, Destroyed: c.Destroyed, StateType: c.StateType, MoveType: c.MoveType,
@@ -595,5 +669,15 @@ func (c *Context) liveOpponent() Opponent {
 		IsHelper: c.IsHelper, HelperID: c.HelperID, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
 		InGuardDist: c.InGuardDist, ReversalAttr: c.ReversalAttr, Vars: c.Vars, FVars: c.FVars, SysVars: c.SysVars,
 		Consts: c.Consts, Team: c.Team, LifeMax: c.LifeMax,
+		AILevel: c.AILevel, Asserted: c.Asserted, ClsnConsts: c.ClsnConsts, ClsnOfMaker: c.ClsnOfMaker, ComboCount: c.ComboCount,
+		ContactGuarded: c.ContactGuarded, CounterHit: c.CounterHit, CustomDefence: c.CustomDefence, DefenceMulOnHit: c.DefenceMulOnHit,
+		ExplodIDs: c.ExplodIDs, ExplodOwnPal: c.ExplodOwnPal, ExplodSteps: c.ExplodSteps, ExtraVars: c.ExtraVars, FallDefenceMul: c.FallDefenceMul,
+		FirstAttack: c.FirstAttack, GameMode: c.GameMode, GuardCount: c.GuardCount, HitCount: c.HitCount, HitOverridden: c.HitOverridden,
+		HomeSide: c.HomeSide, Maps: c.Maps, ModifiedExplods: c.ModifiedExplods, MoveReversedTime: c.MoveReversedTime,
+		NewExplods: c.NewExplods, NoRedLife: c.NoRedLife, PalRemapOps: c.PalRemapOps, PauseTime: c.PauseTime, SuperTime: c.SuperTime,
+		PauseTrigger: c.PauseTrigger, ProjContacts: c.ProjContacts, ReceivedDamage: c.ReceivedDamage, ReceivedHits: c.ReceivedHits,
+		RedLife: c.RedLife, RemovedExplods: c.RemovedExplods, Reversal: c.Reversal, RoundEnd: c.RoundEnd, StateOwner: c.StateOwner,
+		SuperDefenceMul: c.SuperDefenceMul, SysFVars: c.SysFVars, Trans: c.Trans, TransAlpha: c.TransAlpha, UniqHitCount: c.UniqHitCount,
+		HasTarget: c.HasTarget, TargetSlot: c.TargetSlot,
 	}
 }
