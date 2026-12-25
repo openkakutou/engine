@@ -6,10 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+What a player sees first, then what a host (the game that runs the engine) has to do.
+
+### Changed
+
+- For a host: the engine needs `character` 0.43.0. A command file built by hand writes a zero time with `cmd.Command.ZeroTime` or `ZeroBufferTime` (`cmd.CommandDefaults` has both too); a negative `Time` no longer stands for one.
+- For a host: `hitdetect.BoxesOverlap` and `BoxesOverlapIn` count boxes that only touch.
+- For a host: a saved `input.State` can be stepped again; a runtime replayed from a saved one gives the same tick.
+
+### Removed
+
+- For a host that reads or builds an `evaluator.Context` by hand (one that only runs `Tick` or `TickTeams` has nothing to do):
+  - `HasTarget`, `TargetSlot` and `TargetHeld`: read `Targets`, the players and helpers the fighter holds, each a `TargetRef` (`Slot`, and `Serial`, 0 for the player). `TargetedBy` is who holds it.
+  - `GetHit.BindTime`: read `GetHit.Bind` (`Held`, `Slot`, `Serial`, `Time`).
+  - `TargetOps`: `ActOnTarget` is called with each `TargetOp` as its controller runs.
+  - `TargetState`, `NoteTargetState` and the type `TargetStateNote`: the target itself has its new state at once.
+  - `HelperMaker`: `Hooks`, which the engine sets for the turn.
+  - `ProjContacts`: `ProjContact`, the last contact of the player's projectiles; its `Kind` (`ProjContactHit`, `ProjContactGuarded`, `ProjContactCancel`) and `Time` replace `HitTick`, `Guard` and `Cancel`.
+
 ### Fixed
 
 - A helper is hit, held, thrown and pushed as a player is, and holds targets of its own; its Pause and its SuperPause stop the match (Batman's slow motion).
 - An attack needs the juggle points its state costs, reads `chainID` and `noChainID`, and hits the nearest first; an attack that could not land beats nothing in a trade, and one of two throws at the same time wins by a draw.
+- The Target controllers act where they stand in their fighter's state, no longer after its turn.
 - `mindist`, `maxdist` and `snap` leave the fighter hit where the attack wants it (Kirby's stone).
 - A fighter keeps every target it holds, not the last one: `NumTarget`, `target(id)`, `index` and `keepone` count them all.
 - Boxes that only touch overlap, and stand where `size.draw.offset` and the Offset controller put the fighter.
