@@ -73,6 +73,16 @@ A team match (decision 037, backlog item 089) puts up to four fighters on each s
 - **Who fights whom** — `teamside.go` decides it: an enemy is a fighter of the other side that is not on standby; a standby fighter neither hits, is hit nor is pushed. A HitDef's `affectteam` (E, B, F) and `teamside` parameters let a move reach friends or both sides.
 - **Round flow** — `TeamRunner` (`team_runner.go`) is `RoundRunner` for teams. It takes one `TeamSetup` per side (team, members on the field, and for Turns the queue of the next members) and the `match.TeamOptions`. Each tick it latches the outcome `TickTeams` decides with `round.CheckTeamOutcome`. In Turns it puts the next member into the side's slot after a knockout.
 - **Tag and Turns scripts** — Ikemen GO writes part of Tag and Turns in script, not in Go. `LoadTagFighterProgram(FS)` adds its `data/tag.zss` switching states, `data/common.cmd` tag commands and `data/common.const`. `LoadTurnsFighterProgram(FS)` adds `data/system.zss` (a winner's life recovery) and `data/common.const`. Both load these files after the character's own states, so a character's state of the same number wins.
+- **Targets** — a `Target*` controller (`statemachine/target.go`) calls `Context.ActOnTarget`, which the root package sets for the length of a fighter's or a helper's turn (`target.go`, `actOnTarget`): the target changes at once, on a copy the turn holds (`turnHooks.target`), and goes back to the match when the turn ends. What happens to targets and binds in a tick, in order:
+
+  ```
+  before anyone acts   dropTargets      targets in no hit state go; the flag of a hit taken goes (resetForAction)
+  each turn            actOnTarget      every Target* controller, when it runs
+       its end         updateBinding    the bound target gets the binder's velocity and its place from it
+  once all have acted  exitTargets      fighters out of their hit states, or in 5150, are nobody's target
+  after the push       rebindIfPushed   the bound target of a pushed binder is put back
+  hits resolved        countDownHitPauses, stepBinds   a binder hit in the tick lets its target fall (5050)
+  ```
 - **Tag switching** — the `TagIn` and `TagOut` controllers (`statemachine/tag.go`) record a `TagOp` on the fighter's `evaluator.Context`. The root package applies it to the `TeamState` after the fighter's tick (`tag.go`): standby on or off, state and control of the target, team order and leader (`TeamState.ChangeTagOrder`, `ChangeTagLeader`).
 - **Team reads** — `evaluator.Context.Players` holds a snapshot of every player, indexed by slot. Team triggers (`TeamMode`, `TeamSize`, `PlayerNo`, `TeamLeader`, `NumPartner`, `Standby`...) and redirections (`partner(n)`, `enemy(n)`, `enemyNear(n)`, `player(n)`, `playerID(id)`, `playerIndex(i)`) read it (`evaluator/team.go`). P2 is the nearest valid enemy.
 - **Team power** — with `TeamOptions.PowerShare` (on by default, as Ikemen GO), a side has one power, `TeamState.TeamPower`. Every member adds to it and reads it, and `Fighters[i].Power` mirrors it after each tick.
