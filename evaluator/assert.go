@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -29,15 +30,20 @@ var assertFlagNames = [...]string{
 // entry.
 type AssertFlags [2]uint64
 
+// assertFlagIndexes memoizes assertFlagIndex by the text asked for, which comes from
+// the engine's code or a character's files; -1 is no flag. Unsynchronized:
+// single-threaded engine.
+var assertFlagIndexes = map[string]int{}
+
 // assertFlagIndex is name's bit (any case), ok false for a flag Ikemen GO
 // does not know.
-func assertFlagIndex(name string) (int, bool) {
-	for i, n := range assertFlagNames {
-		if strings.EqualFold(strings.TrimSpace(name), n) {
-			return i, true
-		}
+func assertFlagIndex(name string) (index int, ok bool) {
+	index, known := assertFlagIndexes[name]
+	if !known {
+		index = slices.IndexFunc(assertFlagNames[:], func(flag string) bool { return strings.EqualFold(strings.TrimSpace(name), flag) })
+		assertFlagIndexes[name] = index
 	}
-	return 0, false
+	return index, index >= 0
 }
 
 // Set asserts the flag name (on true) or clears it; an unknown name is an

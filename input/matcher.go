@@ -88,6 +88,12 @@ type State struct {
 	// Consequence: a State may be stepped once; stepping the same State twice
 	// would overwrite the attempts of the first result.
 	spare []attempt
+	// spareProgress is the same for progress: the array of the tick before.
+	spareProgress []commandProgress
+	// compiled are the commands of the file the State is stepped with, resolved at
+	// its first tick; file tells it from another one.
+	compiled []*compiledCommand
+	file     *cmd.Command
 	// buf is the input buffer: how long each direction and button has been
 	// held or released, this tick's and the previous tick's, to tell a press
 	// from a hold, and to measure a release and a charge.
@@ -163,10 +169,15 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 			pressed[i] = true
 		}
 	}
-	next := State{progress: make([]commandProgress, len(cmds.Commands)), spare: state.attempts}
+	next := State{spare: state.attempts, spareProgress: state.progress}
+	next.compiled, next.file = compiledFor(&state, cmds.Commands)
+	next.progress = state.spareProgress
+	if len(next.progress) != len(cmds.Commands) {
+		next.progress = make([]commandProgress, len(cmds.Commands))
+	}
 	next.attempts = state.spare[:0]
 	next.buf = buffers{prev: state.buf.cur, cur: state.buf.cur.next(in.resolve(facing), pressed)}
-	active := make(map[string]bool, len(cmds.Commands))
+	active := map[string]bool{}
 
 	known := len(state.progress) == len(cmds.Commands)
 	var running []attempt
@@ -175,13 +186,14 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 	}
 	var scratch [16]attempt
 	cursor := 0
-	for i, c := range cmds.Commands {
+	for i := range cmds.Commands {
+		c := &cmds.Commands[i]
 		first := cursor
 		for cursor < len(running) && running[cursor].cmd == i {
 			cursor++
 		}
 		next.progress[i] = commandProgress{matchedTick: -1}
-		compiled := compileCached(c.Input)
+		compiled := next.compiled[i]
 		if len(compiled.steps) == 0 {
 			continue
 		}
@@ -189,6 +201,13 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		p := commandProgress{matchedTick: -1}
 		if known {
 			p = state.progress[i]
+		}
+		// Most commands on most ticks: nothing begun, nothing buffered, and this
+		// tick's inputs do not begin it.
+		idle := first == cursor && p.bufferLeft == 0 && p.matchedTick != tick
+		if idle && !matches(compiled.steps[0], &next.buf) {
+			next.progress[i] = p
+			continue
 		}
 
 		// A [Command] with no time in a file with no [Defaults] time reads 15,
@@ -248,6 +267,23 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		}
 	}
 	return next, active
+}
+
+// compiledFor is the commands resolved, kept from the tick before when the State
+// was stepped with the same ones.
+func compiledFor(state *State, commands []cmd.Command) ([]*compiledCommand, *cmd.Command) {
+	if len(commands) == 0 {
+		return nil, nil
+	}
+	file := &commands[0]
+	if state.file == file && len(state.compiled) == len(commands) {
+		return state.compiled, file
+	}
+	compiled := make([]*compiledCommand, len(commands))
+	for i := range commands {
+		compiled[i] = compileCached(commands[i].Input)
+	}
+	return compiled, file
 }
 
 // clearSameName drops the steps already done of the commands that share the
