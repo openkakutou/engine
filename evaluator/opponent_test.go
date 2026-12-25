@@ -404,7 +404,7 @@ func TestEval_NameTriggers(t *testing.T) {
 	for expr, want := range map[string]float64{
 		`name = "kung fu man"`: 1, `P1Name = "Kung Fu Man"`: 1, `name != "Ryu"`: 1,
 		`p2name = "RYU"`: 1, `"ryu" = p2name`: 1, `p2name != "Ryu"`: 0,
-		`authorname = "elecbyte"`: 1, `p3name = "Ryu"`: 0, `p4name != "Ryu"`: 0,
+		`authorname = "elecbyte"`: 1, `p3name = "Ryu"`: 0, `p4name != "Ryu"`: 1,
 		`enemy,name = "ryu"`: 1, `enemy,authorname = "Soy Sauce"`: 1, `enemy(1),name = "Ryu"`: 0, `enemynear,name != "Ken"`: 1,
 	} {
 		if got := evalFloat(t, expr, ctx); got != want {
@@ -412,9 +412,10 @@ func TestEval_NameTriggers(t *testing.T) {
 		}
 	}
 	alone := Context{Name: "Kung Fu Man"}
-	for _, expr := range []string{`p2name = "Ryu"`, `p2name != "Ryu"`} {
-		if got := evalFloat(t, expr, alone); got != 0 {
-			t.Errorf("without an opponent %s = %v, want 0", expr, got)
+	// A name that is not there equals no text and differs from all (bytecode.go:1931-1947).
+	for expr, want := range map[string]float64{`p2name = "Ryu"`: 0, `p2name != "Ryu"`: 1} {
+		if got := evalFloat(t, expr, alone); got != want {
+			t.Errorf("without an opponent %s = %v, want %v", expr, got, want)
 		}
 	}
 }

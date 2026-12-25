@@ -232,7 +232,7 @@ func TestEval_PartnerRedirection_In4v4_SkipsTheFighterItself(t *testing.T) {
 
 // A one-on-one fighter has no partner (partner(0) is slot 2, empty).
 func TestEval_PartnerRedirection_InOneOnOne_IsUndefined(t *testing.T) {
-	checkTriggers(t, onevone(match.SideP1), map[string]float64{"partner,life": 0, "partner,playerno": 0, `p3name = "x"`: 0, `p5name != "x"`: 0})
+	checkTriggers(t, onevone(match.SideP1), map[string]float64{"partner,life": 0, "partner,playerno": 0, `p3name = "x"`: 0, `p5name != "x"`: 1})
 }
 
 // char.go:5428-5449 enemy(n): the n-th enemy in player-number order, a
@@ -272,7 +272,7 @@ func TestEval_EnemyNearRedirection_TiesGoToTheLowerPlayerNumber(t *testing.T) {
 func TestEval_P4Name_IsTheSecondEnemyOfTheP2List(t *testing.T) {
 	// P1 at 0 facing right: P2 behind at -20 (50 with the penalty), P4 ahead at 40.
 	ctx := squad(0, [4]float64{0, -20, -50, 40})
-	checkTriggers(t, ctx, map[string]float64{`p4name = "N2"`: 1, `p4name = "N4"`: 0, `p6name = "N2"`: 0, `p8name != "N2"`: 0})
+	checkTriggers(t, ctx, map[string]float64{`p4name = "N2"`: 1, `p4name = "N4"`: 0, `p6name = "N2"`: 0, `p8name != "N2"`: 1})
 	// enemyNear without the penalty has P2 first: the two lists differ.
 	checkTriggers(t, ctx, map[string]float64{"enemynear(0),playerno": 2})
 	ctx.Players[3].StateNo = 5150

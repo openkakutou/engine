@@ -21,7 +21,7 @@ var notCarried = []string{
 	"CornerMul", "MoveCamera", "InterPos", "HeldPos", "PosMoved", "Pushed", "Shadow", "Reflection", "Bind", "Angle",
 	"AngleDraw", "AngleDrawScale", "DrawOffset", "ParentVarOps", "RootVarOps", "AttackMul", "HasAttackMul", "AttackMulRedLife",
 	"HasAttackMulRedLife", "PushPriority", "PushAffectTeam", "PendingFacing", "HoverSlot", "HitDefGuardDist",
-	"PendingHitDamage", "PendingRedLife", "PendingHitPower", "StateChanged", "StateEntryPending", "Persistent",
+	"PendingHitDamage", "PendingRedLife", "PendingHitPower", "StateChanged", "StateEntryPending", "Persistent", "Juggle", "UnhittableTime",
 }
 
 // setNonZero makes v something else than its zero value; false for a kind it does not know.

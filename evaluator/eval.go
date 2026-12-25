@@ -1087,14 +1087,15 @@ func stageVarComparison(n binaryNode) (string, bool) {
 }
 
 // evalNameComparison is a name comparison on the fighter, or on the one its
-// redirection names (none there: neither equal nor unequal).
+// redirection names; the name of a fighter that is not there equals no text and
+// differs from all (undefined, bytecode.go:1909-1947).
 func evalNameComparison(name, text string, redirect *redirectNode, not bool, ctx *Context) (Value, error) {
 	if redirect == nil {
 		return boolValue(compareName(name, text, not, ctx)), nil
 	}
 	target, found, err := redirectTarget(*redirect, ctx)
 	if err != nil || !found {
-		return boolValue(false), err
+		return boolValue(not), err
 	}
 	redirected := redirectedTo(target, ctx)
 	return boolValue(compareName(name, text, not, &redirected)), nil
@@ -1102,8 +1103,8 @@ func evalNameComparison(name, text string, redirect *redirectNode, not bool, ctx
 
 // compareName is a name trigger compared to text, case-insensitively as
 // Ikemen GO's string eq (bytecode.go:1909-1923); a name that does not exist
-// (no opponent, no partner) is neither equal nor unequal (bytecode.go:3107-
-// 3114).
+// (no opponent, no partner) equals no text and differs from all (bytecode.go:
+// 3107-3123, 1931-1947): Arale asks P3name != "Kid Goku" alone.
 func compareName(name, text string, not bool, ctx *Context) bool {
 	value := ctx.Name
 	switch name {
@@ -1113,13 +1114,13 @@ func compareName(name, text string, not bool, ctx *Context) bool {
 		value = ctx.GameMode
 	case "p2name":
 		if !ctx.P2.Valid {
-			return false
+			return not
 		}
 		value = ctx.P2.Name
 	case "p3name", "p4name", "p5name", "p6name", "p7name", "p8name":
 		other, found := nthPlayerName(name, ctx)
 		if !found {
-			return false
+			return not
 		}
 		value = other.Name
 	}
