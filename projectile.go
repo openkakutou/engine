@@ -161,6 +161,9 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 // every projectile moves and its velocity takes its acceleration.
 // shortcut: heightbound and depth are not read.
 func updateProjectiles(rt *FighterRuntime, prog FighterProgram, screen [2]float64, cfg TickConfig) {
+	if len(rt.Projectiles) == 0 {
+		return
+	}
 	anims := prog.animationTable()
 	kept := rt.Projectiles[:0]
 	for _, p := range rt.Projectiles {
@@ -270,6 +273,9 @@ func tickProjectiles(rt *FighterRuntime) {
 // modelled (shortcut).
 func hitWithProjectiles(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker, defenderSlot int, defFrameClsn2 []air.ClsnBox, cfg TickConfig, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) error {
 	rt := &runtimes[attacker]
+	if len(rt.Projectiles) == 0 {
+		return nil
+	}
 	defender := &runtimes[defenderSlot].Context
 	anims := programs[attacker].animationTable()
 	for i := range rt.Projectiles {
