@@ -131,6 +131,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "JamAI", reason: "asks for the computer's button jamming, set by a consumer for a fighter with an AILevel, which no match here has; what it decides, the keys, is read"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "AIJam", reason: "the counters of the computer's button jamming, unused by a fighter without an AILevel; what they decide, the keys, is read"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "hitTmp", reason: "Ikemen GO's hittmp, set as the hits of a tick begin and read by them only"},
+	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "hitActive", reason: "a move type other than I as the hits of a tick begin, read by them only; the move type itself is hashed"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "fellBefore", reason: "the fall flag as the hits of a tick begin, read by them only; the flag itself is hashed"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "acts", reason: "whether the fighter acted in the tick, set as its hits begin and read by them only"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "changing", reason: "whether the fighter is on its way to another state, set as the hits of a tick begin and read by them only; the pending change is hashed"},

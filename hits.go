@@ -76,6 +76,7 @@ func (p *hitPhase) begin() {
 		rt.fellBefore = rt.Context.GetHit.Fall
 		rt.acts = !rt.heldByPause && rt.HitPause == 0
 		rt.changing = rt.Context.StateEntryPending
+		rt.hitActive = rt.Context.MoveType != 'I'
 	}
 }
 
@@ -422,7 +423,7 @@ func parseHitDef(hitDef cns.Controller, from *evaluator.Context) combat.HitDefPa
 // entered (char.go:14481-14495).
 func (p *hitPhase) cancelsProjectile(getter hitGetter, owner *FighterRuntime, proj *Projectile, frame air.Frame) bool {
 	rt := getter.rt
-	if rt.HitDef.Type == "" || rt.Context.MoveType == 'I' || !affectsSide(rt.HitDef, rt.HitDefSide, proj.Side) {
+	if rt.HitDef.Type == "" || !rt.hitActive || !affectsSide(rt.HitDef, rt.HitDefSide, proj.Side) {
 		return false
 	}
 	params := rt.hitParams()

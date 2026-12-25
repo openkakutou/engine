@@ -48,6 +48,7 @@ func TestReverse_P2StateNo_IsPendedWithMoveTypeHAndNoControl(t *testing.T) {
 	att := &runtimes[1]
 	att.HitDef = cns.Controller{Type: "HitDef"}
 	att.Context.HitDefAttr, att.Context.MoveType, att.Context.Ctrl = hitAttr, 'A', true
+	att.hitActive = true
 	state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
 	if err != nil {
 		t.Fatal(err)
@@ -110,6 +111,7 @@ func TestReverse_HitPause_FollowsTheReversersVersionForBothSides(t *testing.T) {
 		att := &runtimes[1]
 		att.HitDef = cns.Controller{Type: "HitDef"}
 		att.Context.HitDefAttr, att.Context.MoveType, att.Context.Ctrl = hitAttr, 'A', true
+		att.hitActive = true
 		state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
 		if err != nil {
 			t.Fatal(err)
@@ -163,6 +165,7 @@ func TestReverse_GivesTheReverserItsGetPower(t *testing.T) {
 		att := &runtimes[1]
 		att.HitDef = cns.Controller{Type: "HitDef"}
 		att.Context.HitDefAttr, att.Context.MoveType, att.Context.Ctrl = hitAttr, 'A', true
+		att.hitActive = true
 		state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
 		if err != nil {
 			t.Fatal(err)
@@ -213,6 +216,7 @@ func TestReverse_FacingsAreAskedForTheNextActionAndP1FacingTurnsNobody(t *testin
 	att := &runtimes[1]
 	att.HitDef = cns.Controller{Type: "HitDef"}
 	att.Context.HitDefAttr, att.Context.MoveType, att.Context.Ctrl = hitAttr, 'A', true
+	att.hitActive = true
 	state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
 	if err != nil {
 		t.Fatal(err)
@@ -295,6 +299,7 @@ func TestReverse_ASecondAttackerIsReversedByTheSameReversalDef(t *testing.T) {
 	for slot := 1; slot <= 2; slot++ {
 		runtimes[slot].HitDef = cns.Controller{Type: "HitDef"}
 		runtimes[slot].Context.HitDefAttr, runtimes[slot].Context.MoveType, runtimes[slot].Context.Ctrl = hitAttr, 'A', true
+		runtimes[slot].hitActive = true
 	}
 	state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
 	if err != nil {

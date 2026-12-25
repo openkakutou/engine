@@ -483,10 +483,12 @@ type FighterRuntime struct {
 	prepared *preparedChange
 	// What the hit detection of the tick reads as it was before its first hit (hitPhase):
 	// hitTmp is Ikemen GO's hittmp, fellBefore the fall flag (prevfallflag), acts that
-	// neither a pause nor a hit pause held the fighter (acttmp > 0).
+	// neither a pause nor a hit pause held the fighter (acttmp > 0), hitActive that its move
+	// type was not I (char.go:12984).
 	hitTmp     int
 	fellBefore bool
 	acts       bool
+	hitActive  bool
 	// changing is a change of state waiting to be entered (stchtmp): one that waited before
 	// the hits, or a p1stateno's or p2stateno's, but not the get-hit state of a hit, which
 	// Ikemen GO asks for once all have landed.
@@ -2084,10 +2086,10 @@ func dropHitPauseOfTheHit(rt *FighterRuntime) {
 }
 
 // hitDefReady reports whether the fighter's HitDef can hit this tick: armed,
-// not spent on a HitOnce hit, and the fighter attacking (Ikemen GO hitActive,
-// moveType not I, char.go:12984, 11168-11171).
+// not spent on a HitOnce hit, and the fighter attacking as the hits began (hitActive,
+// char.go:12984, 11168-11171).
 func hitDefReady(rt *FighterRuntime) bool {
-	return rt.HitDef.Type != "" && rt.HitDefHits != allSlots && rt.Context.MoveType != 'I'
+	return rt.HitDef.Type != "" && rt.HitDefHits != allSlots && rt.hitActive
 }
 
 // redLifeMultiplier is damageMultiplier for the red life: AttackMulSet's redlife, not its
