@@ -191,9 +191,6 @@ type Context struct {
 	// whose expression it is (bytecode.go's oc): the constants it reads are
 	// converted to that space. 0 outside a redirection.
 	ReaderScl float64
-	// TargetOps are the Target* controllers that ran this tick, which the
-	// engine applies to the fighter's target.
-	TargetOps []TargetOp
 	// TagOps are the TagIn and TagOut controllers that ran this tick, whose
 	// effects on the match the engine applies after the fighter's turn.
 	TagOps []TagOp
@@ -236,9 +233,14 @@ type Context struct {
 	// the controllers that follow. Without it the controller only notes the spawn
 	// in NewHelpers.
 	SpawnHelper func(spawner *Context, s HelperSpawn)
-	// HelperMaker is what SpawnHelper needs to make it, the engine's.
-	HelperMaker any
-	Destroyed   bool
+	// ActOnTarget, when the engine sets it for a fighter's turn, does a Target*
+	// controller on the fighter's target at once, as Ikemen GO's do (bytecode.go:
+	// 10399-10775): the controllers that follow read what it did. Without it the
+	// controller does nothing, as with no target.
+	ActOnTarget func(attacker *Context, op TargetOp)
+	// Hooks is what SpawnHelper and ActOnTarget need, the engine's.
+	Hooks     any
+	Destroyed bool
 	// NewExplods, RemovedExplods and ModifiedExplods are the Explod,
 	// RemoveExplod and ModifyExplod controllers that ran this tick, and
 	// ExplodSteps the order they ran in; ExplodIDs are the ids of the
@@ -580,10 +582,6 @@ type Context struct {
 	TargetSlot int
 	// P2Slot is the slot of the enemy P2 reads, set by the engine each tick.
 	P2Slot int
-	// TargetState is the state a TargetState controller of this tick put the
-	// target in, which the controllers after it read (NoteTargetState); the
-	// engine clears it when the fighter's next tick begins.
-	TargetState TargetStateNote
 	// Locals is the frame of local variables ($name) the expression runs
 	// in; see LocalFrame. The zero value has none.
 	Locals LocalFrame
@@ -672,10 +670,9 @@ type GetHit struct {
 	FallCount int
 	// HitCount is the hits taken in this combo, Damage the last one's.
 	HitCount, Damage int
-	// BindTime is the ticks the fighter stays bound to its opponent
-	// (TargetBind), for GetHitVar(isbound).
-	BindTime int
-	HitID    int
+	// Bind is the TargetBind or BindToTarget holding the fighter.
+	Bind  TargetBind
+	HitID int
 	// StrikerSlot and StrikerSerial name the char that landed the hit, the
 	// player of that slot (StrikerSerial 0) or the helper of that serial, and
 	// ByProjectile that a projectile did (ghv.playerid and ghv.projid): only a
@@ -687,6 +684,27 @@ type GetHit struct {
 	// zero value reads ghv's default of -2: GetHitVar(teamside) reads it less 1
 	// (bytecode.go:3652-3653, char.go:1224).
 	TeamSide int
+}
+
+// TargetBind is a TargetBind or BindToTarget holding a fighter (Ikemen GO's
+// bindToId, bindTime and bindPos, char.go:8604-8656, 10192-10224).
+type TargetBind struct {
+	// Held is set by the bind and outlives Time until the binder has acted once
+	// more (updateBinding, char.go:10226-10237): GetHitVar(isbound).
+	Held bool
+	// Slot and Serial name the binder, the player of that slot (Serial 0) or
+	// its helper of that serial.
+	Slot, Serial int
+	// Time is the ticks left, negative for ever.
+	Time int
+	// X and Y are the place from the binder in the common space, X toward its
+	// facing, Y up.
+	X, Y float64
+}
+
+// IsBy reports a bind held by the player of slot (serial 0) or its helper of serial.
+func (b TargetBind) IsBy(slot, serial int) bool {
+	return b.Held && b.Slot == slot && b.Serial == serial
 }
 
 // SoundEvent is one PlaySnd controller execution recorded onto a fighter's
@@ -802,13 +820,6 @@ type VarOp struct {
 	Index  int
 	Value  Value
 	Add    bool
-}
-
-// TargetStateNote is a state number, the one before and time 0, given to the
-// fighter's target by a TargetState of the tick.
-type TargetStateNote struct {
-	Set      bool
-	No, Prev int
 }
 
 // PauseRequest is a Pause or SuperPause that ran (bytecode.go pause.Run,

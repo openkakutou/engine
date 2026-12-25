@@ -402,28 +402,7 @@ func (c *Context) target(id int) (Opponent, bool) {
 	if !target.Valid {
 		return Opponent{}, false
 	}
-	if c.TargetState.Set {
-		target.PrevStateNo, target.StateNo, target.Time = c.TargetState.Prev, c.TargetState.No, 0
-	}
 	return target, id < 0 || target.GetHit.HitID == id
-}
-
-// NoteTargetState is the fighter's target entering state no at the moment a
-// TargetState controller runs (stateChange1, char.go:6811-6815): its state
-// number, previous state and time are what the controllers after it read this
-// tick. The engine enters the state itself when the fighter's turn ends. In a
-// team match the note stays on the context, the match's Players being shared
-// with the fighters that act after (refreshSnapshot): target() applies it, and
-// P2 takes it when the target is the enemy P2 reads.
-func (c *Context) NoteTargetState(no int) {
-	current, ok := c.target(-1)
-	if !ok {
-		return
-	}
-	c.TargetState = TargetStateNote{Set: true, No: no, Prev: current.StateNo}
-	if len(c.Players) == 0 || c.TargetSlot == c.P2Slot {
-		c.P2.PrevStateNo, c.P2.StateNo, c.P2.Time = current.StateNo, no, 0
-	}
 }
 
 // facingSign is the multiplier of a facing-relative X: 1 facing right, -1 left.

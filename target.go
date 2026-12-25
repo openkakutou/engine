@@ -37,7 +37,7 @@ func exitTargets(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 		if (hit && target.Context.StateNo != koState) || target.reversed {
 			continue
 		}
-		target.Context.GetHit.BindTime = 0
+		target.Context.GetHit.Bind = evaluator.TargetBind{}
 		forEachChar(runtimes, live, func(holder *FighterRuntime) {
 			if holder.targetSlot == slot && holder.Context.ReversalAttr == 0 {
 				holder.Context.HasTarget = false
@@ -56,231 +56,335 @@ func forEachChar(runtimes *[match.MaxPlayers]FighterRuntime, live []int, do func
 	}
 }
 
-// applyTargetOps applies the Target* controllers the attacker ran this tick
-// to its target, the defender while the attacker has hit it and it is still
-// being hit (Ikemen GO's getTarget, char.go:10387-10404; the controllers in
-// bytecode.go): TargetBind places it at the attacker plus pos, x toward the
-// attacker's facing, and binds it for time ticks; TargetFacing turns it the
-// attacker's way (value > 0) or away; TargetState sends it into the
-// attacker's state value (a custom state); TargetLifeAdd adds value to its
-// life, scaled by its defence unless absolute, never killing it without
-// kill; TargetPowerAdd adds power; TargetVelSet / TargetVelAdd set or add to
-// its velocity, x toward its facing; TargetDrop lets it go. A target bound by
-// TargetBind also takes the attacker's velocity.
-func applyTargetOps(attacker, defender *evaluator.Context, attackerProg FighterProgram, attackerSlot int) (entered bool, hold *bindHold, err error) {
-	ops := attacker.TargetOps
-	attacker.TargetOps = nil
-	lifeBefore := defender.Health
-	defer func() { holdLifeOfTheAlive(defender, lifeBefore) }()
-	// entered reports a state the batch sent the target into: the engine enters
-	// it at once where Ikemen GO queues it for the target's next action, so
-	// the caller keeps the target's animation from stepping this tick.
-	// enteredDef is that state, whose header velset comes after the binder's velocity (see targetbind).
-	var enteredDef *entryHeader
-	bound := false
-	// hold is where the last bind of the batch keeps the target from the
-	// attacker (bindPos): the target goes there once the attacker has acted
-	// (updateBinding, char.go:12736-12743), not as each bind is read.
-	for _, op := range ops {
-		if !attacker.HasTarget {
-			break
-		}
-		// getTarget(id, index): the single target is chosen when it has that hit id and
-		// is the first of those; TargetDrop looks at all of them (char.go:8561-8586, 10775).
-		if op.Kind != "targetdrop" && op.Kind != "hitadd" && ((op.ID >= 0 && defender.GetHit.HitID != op.ID) || op.Index > 0) {
-			continue
-		}
-		switch op.Kind {
-		case "bindtotarget":
-			bindToTarget(attacker, defender, op)
-			bound = op.Time != 0
-			if op.Time == 0 {
-				hold = nil
-				break
-			}
-			// It holds the target where it stands, in place of an earlier bind
-			// (targetBind from bindToTarget, char.go:8651-8656).
-			attScl, defScl := attacker.Scl(), defender.Scl()
-			hold = &bindHold{
-				x: match.ToCommon(defender.Position.X, defScl) - match.ToCommon(attacker.Position.X, attScl),
-				y: match.ToCommon(defender.Position.Y, defScl) - match.ToCommon(attacker.Position.Y, attScl),
-			}
-		case "targetbind":
-			// pos is in the attacker's space, the place in the target's
-			// (char.go:8608-8612, 10272-10282); the target is placed when the
-			// ops are done.
-			attScl := attacker.Scl()
-			hold = &bindHold{x: match.ToCommon(op.X*facingSign(attacker.Facing), attScl), y: -match.ToCommon(op.Y, attScl)}
-			bound = op.Time != 0
-			defender.GetHit.BindTime = max(op.Time, 0)
-			if op.Time == 0 {
-				hold = nil
-			}
-		case "targetfacing":
-			defender.Facing = attacker.Facing
-			if op.Value < 0 {
-				defender.Facing = attacker.Facing.Opposite()
-			}
-		case "targetstate":
-			def, ok := attackerProg.stateHeader(op.Value)
-			if !ok {
-				continue
-			}
-			defender.PrevStateNo, defender.StateNo = defender.StateNo, op.Value
-			defender.InOpponentStates, defender.StateOwner = true, attackerSlot
-			if defender.HitPauseTime > 0 {
-				// A target held in a hit pause has its state number changed (stateChange1) and its
-				// header, velocity and animation run when it next acts (stateChange2).
-				defender.Time = 0
-				defender.Persistent = [evaluator.MaxPersistent]int32{}
-				defender.StateEntryPending = true
-				continue
-			}
-			if _, err := enterState(defender, def); err != nil {
-				return entered, nil, err
-			}
-			enteredDef = &def
-			entered = true
-		case "targetlifeadd":
-			// The value is a damage of the opposite sign, scaled like one: divided by the final
-			// defence unless absolute, 1 at least when it is a loss, no more than the life, one
-			// life left without kill, rounded (computeDamage, char.go:8889-8917, called with an
-			// attack multiplier of 1 from targetLifeAdd, char.go:8660).
-			if op.Value == 0 {
-				// computeDamage returns 0 at once for a damage of 0 (char.go:8892).
-				continue
-			}
-			damage := -float64(op.Value)
-			if !op.Absolute {
-				if def := defender.FinalDefence(); def != 0 {
-					damage /= def
-				}
-			}
-			if damage > 0 && damage < 1 {
-				damage = 1
-			}
-			if damage > float64(defender.Health) {
-				damage = float64(defender.Health)
-			}
-			// A MUGEN state owner's TargetLifeAdd without kill heals a target with no life to 1
-			// (computeDamage, char.go:8909-8914; stWgi is the owner of the target's state).
-			stateOwnerIsIkemen := defender.IkemenChar
-			if defender.InOpponentStates {
-				stateOwnerIsIkemen = attacker.IkemenChar
-			}
-			if !op.Kill && damage >= float64(defender.Health) && (defender.Health > 0 || !stateOwnerIsIkemen) {
-				damage = float64(defender.Health - 1)
-			}
-			taken := int(math.Round(damage))
-			life := min(max(defender.Health-taken, 0), statemachine.MaxHealth(defender))
-			if life < defender.Health {
-				defender.ReceivedDamage += defender.Health - life
-			}
-			lost := defender.Health - life
-			defender.Health = life
-			// TargetLifeAdd takes the red life too, by default.lifetoredlifemul of
-			// the life it took, unless redlife = 0, and a heal raises it the same way;
-			// noredlifedamage is not read here (char.go:8660-8671).
-			if !op.NoRedLife && lost != 0 {
-				mul := attacker.Consts.Lookup("default.lifetoredlifemul").Number
-				if evaluator.IsHyper(defender.GetHit.Attr) {
-					mul = attacker.Consts.Lookup("super.lifetoredlifemul").Number
-				}
-				statemachine.SetRedLifeTo(defender, defender.RedLife-int(math.Round(float64(lost)*mul)))
-			}
-			if defender.Health == 0 {
-				defender.RedLife = 0
-			}
-		case "targetredlifeadd":
-			// The value scaled like a damage (defence unless absolute, a loss of
-			// less than 1 counting 1, no more than the life) is added to the red
-			// life (char.go:8719-8727).
-			add := float64(op.Value)
-			if !op.Absolute {
-				// computeDamage divides by the final defence (char.go:8897).
-				if def := defender.FinalDefence(); def > 0 {
-					add /= def
-				}
-			}
-			if add > 0 && add < 1 {
-				add = 1
-			}
-			add = min(add, float64(defender.Health))
-			if !defender.Asserted.Has("noredlifedamage") {
-				statemachine.SetRedLifeTo(defender, defender.RedLife+int(math.Round(add)))
-			}
-		case "targetpoweradd":
-			defender.Power = max(defender.Power+op.Value, 0)
-		case "targetvelset", "targetveladd":
-			// The speed is in the attacker's space (char.go:8750-8805).
-			attScl, defScl := attacker.Scl(), defender.Scl()
-			x := match.Rescale(op.X, attScl, defScl) * facingSign(defender.Facing)
-			if op.Kind == "targetveladd" {
-				x += defender.Velocity.X
-			}
-			if op.HasX {
-				defender.Velocity.X = x
-			}
-			if op.HasY {
-				y := match.Rescale(-op.Y, attScl, defScl)
-				if op.Kind == "targetveladd" {
-					y += defender.Velocity.Y
-				}
-				defender.Velocity.Y = y
-			}
-		case "hitadd":
-			defender.GetHit.HitCount += op.Value
-		case "targetdrop":
-			// The targets with the hit id excludeid stay (all go when it is below 0) and with
-			// keepone one of them is picked at random, a draw even for one target
-			// (targetDrop, char.go:8820-8858).
-			stays := op.ExcludeID >= 0 && defender.GetHit.HitID == op.ExcludeID
-			if stays && op.KeepOne {
-				evaluator.RandomRange(attacker, 0, 0)
-			}
-			if !stays {
-				attacker.HasTarget = false
-				defender.GetHit.BindTime = 0
-				hold, bound = nil, false
-			}
-		}
-	}
-	// A bound target takes the velocity of its binder once the binder has
-	// acted (updateBinding, char.go:10246-10257, at the end of actionRun,
-	// 12736-12743), over a TargetVelSet of the tick: the facings multiply out in
-	// the world. The state it was sent into in this batch is entered at its own
-	// turn, after the copy, so the axes that state's header writes keep their
-	// value.
-	if bound {
-		if enteredDef == nil || !headerWritesVelSet(*enteredDef, "velset.x", 0) {
-			defender.Velocity.X = attacker.Velocity.X
-		}
-		if enteredDef == nil || !headerWritesVelSet(*enteredDef, "velset.y", 1) {
-			defender.Velocity.Y = attacker.Velocity.Y
-		}
-	}
-	return entered, hold, nil
+// lentTarget is the target of the fighter whose turn it is, which its Target*
+// controllers act on: a copy, given back when the turn ends, since what a
+// Context points to lives on the heap and the runtimes do not.
+type lentTarget struct {
+	ctx evaluator.Context
+	// lent is set for a fighter that has a target as its turn begins, changed
+	// once a controller has acted on it.
+	lent, changed bool
 }
 
-// placeHeldTarget puts the target where the last bind of the batch holds it,
-// from the binder as it stands now: once the binder has acted and been clamped
-// to the screen (xScreenBound, char.go:12728, before updateBinding, 12736-12743).
-func placeHeldTarget(attacker, defender *evaluator.Context, hold *bindHold) {
-	if hold == nil {
+// lendTarget readies the target of rt, whose turn begins.
+func (m *turnHooks) lendTarget(rt *FighterRuntime, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime) {
+	m.target.lent, m.target.changed = rt.Context.HasTarget, false
+	if !m.target.lent {
 		return
 	}
-	attScl, defScl := attacker.Scl(), defender.Scl()
-	defender.Position.X = match.Float32(match.FromCommon(match.ToCommon(attacker.Position.X, attScl)+hold.x, defScl))
-	defender.Position.Y = match.Float32(match.FromCommon(match.ToCommon(attacker.Position.Y, attScl)+hold.y, defScl))
-	defender.PosMoved = [2]bool{true, true}
+	m.target.ctx = runtimes[rt.targetSlot].Context
+	m.target.ctx.FighterState = state.Fighters[rt.targetSlot]
 }
 
-// bindHold is a target's place relative to its binder, in the common space.
-type bindHold struct{ x, y float64 }
+// takeTargetBack gives the target of slot, as the turn left it, back to the match:
+// one that acts later starts from it.
+func (m *turnHooks) takeTargetBack(slot int, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime) {
+	if !m.target.changed {
+		return
+	}
+	m.target.lent, m.target.changed = false, false
+	runtimes[slot].Context = m.target.ctx
+	state.Fighters[slot] = m.target.ctx.FighterState
+}
+
+// actOnTarget is Context.ActOnTarget: a Target* controller that attacker just
+// ran, or its HitAdd, acts on its target, and what attacker reads of it is as it
+// now stands (the targetX.Run of bytecode.go:10399-10775).
+func actOnTarget(attacker *evaluator.Context, op evaluator.TargetOp) {
+	m := attacker.Hooks.(*turnHooks)
+	if !m.target.lent || !attacker.HasTarget {
+		return
+	}
+	target := &m.target.ctx
+	if !choosesTarget(op, target) {
+		return
+	}
+	lifeBefore := target.Health
+	m.act(attacker, target, op)
+	holdLifeOfTheAlive(target, lifeBefore)
+	m.target.changed = true
+	showTarget(attacker, target)
+}
+
+// choosesTarget is getTarget(id, index) for the fighter's one target: it needs
+// the controller's hit id and to be the first of those (char.go:8561-8586).
+// TargetDrop looks at every target (bytecode.go:10775) and HitAdd at the first.
+func choosesTarget(op evaluator.TargetOp, target *evaluator.Context) bool {
+	if op.Kind == "targetdrop" || op.Kind == "hitadd" {
+		return true
+	}
+	if op.ID >= 0 && target.GetHit.HitID != op.ID {
+		return false
+	}
+	return op.Index <= 0
+}
+
+// showTarget refreshes what the attacker, and in a team match the fighters that
+// act after it, read of its target.
+func showTarget(attacker, target *evaluator.Context) {
+	seen := snapshotOf(target.FighterState, target)
+	if len(attacker.Players) > 0 {
+		attacker.Players[attacker.TargetSlot] = seen
+	}
+	if attacker.TargetSlot == attacker.P2Slot {
+		seen.TickStart, seen.HasTickStart = attacker.P2.TickStart, attacker.P2.HasTickStart
+		attacker.P2 = seen
+	}
+}
+
+// act does one controller: TargetBind and BindToTarget bind the target for time;
+// TargetFacing turns it the attacker's way (value > 0) or away; TargetState sends
+// it into the attacker's state value (a custom state); TargetLifeAdd adds value to
+// its life, scaled by its defence unless absolute, never killing it without kill;
+// TargetPowerAdd adds power; TargetVelSet and TargetVelAdd set or add to its
+// velocity, x toward its facing; TargetDrop lets it go.
+func (m *turnHooks) act(attacker, target *evaluator.Context, op evaluator.TargetOp) {
+	switch op.Kind {
+	case "bindtotarget":
+		bindToTarget(attacker, target, op)
+		// It holds the target where it stands (targetBind from bindToTarget, char.go:8651-8656).
+		attScl, tarScl := attacker.Scl(), target.Scl()
+		x := match.ToCommon(target.Position.X, tarScl) - match.ToCommon(attacker.Position.X, attScl)
+		y := match.ToCommon(target.Position.Y, tarScl) - match.ToCommon(attacker.Position.Y, attScl)
+		m.bind(attacker, target, op.Time, x*facingSign(attacker.Facing), y)
+	case "targetbind":
+		// pos is in the attacker's space (char.go:8608-8612).
+		attScl := attacker.Scl()
+		m.bind(attacker, target, op.Time, match.ToCommon(op.X, attScl), -match.ToCommon(op.Y, attScl))
+	case "targetfacing":
+		if op.Value > 0 {
+			target.Facing = attacker.Facing
+		}
+		if op.Value < 0 {
+			target.Facing = attacker.Facing.Opposite()
+		}
+	case "targetstate":
+		m.sendTarget(target, op.Value)
+	case "targetlifeadd":
+		targetLifeAdd(attacker, target, op)
+	case "targetredlifeadd":
+		targetRedLifeAdd(target, op)
+	case "targetpoweradd":
+		target.Power = min(max(target.Power+op.Value, 0), target.PowerMax())
+	case "targetvelset", "targetveladd":
+		targetVelocity(attacker, target, op)
+	case "hitadd":
+		target.GetHit.HitCount += op.Value
+	case "targetdrop":
+		dropTarget(attacker, target, op)
+	}
+}
+
+// bind is targetBind (char.go:8604-8616): the target is placed once the binder has
+// acted (updateBinding). A time of 0 binds nothing, and a binder its own target
+// held is free (setBindTime, setBindToId, char.go:10192-10223).
+func (m *turnHooks) bind(binder, target *evaluator.Context, time int, x, y float64) {
+	if binder.GetHit.Bind.IsBy(binder.TargetSlot, 0) {
+		binder.GetHit.Bind = evaluator.TargetBind{}
+	}
+	target.GetHit.Bind = evaluator.TargetBind{}
+	if time != 0 {
+		target.GetHit.Bind = evaluator.TargetBind{Held: true, Slot: m.slot, Serial: m.serial, Time: time, X: x, Y: y}
+	}
+}
+
+// sendTarget is TargetState (char.go:8739-8752): the target's state number changes
+// and its control goes (stateChange1); the state is entered, header and all, when
+// the target next acts out of a hit pause (stateChange2, char.go:6943-6945). One
+// the attacker lacks is entered empty (char.go:6880-6887).
+func (m *turnHooks) sendTarget(target *evaluator.Context, number int) {
+	if number < 0 {
+		return
+	}
+	warnIfMissing(target, m.prog, number)
+	target.InOpponentStates, target.StateOwner = true, m.slot
+	target.FollowStateOwner()
+	pendState(target, number)
+}
+
+// targetLifeAdd scales the value like a damage of the opposite sign: divided by the
+// final defence unless absolute, 1 at least when it is a loss, no more than the
+// life, one life left without kill, rounded (computeDamage, char.go:8889-8917,
+// called with an attack multiplier of 1 from targetLifeAdd, char.go:8660).
+func targetLifeAdd(attacker, target *evaluator.Context, op evaluator.TargetOp) {
+	if op.Value == 0 {
+		// computeDamage returns 0 at once for a damage of 0 (char.go:8892).
+		return
+	}
+	damage := -float64(op.Value)
+	if def := target.FinalDefence(); !op.Absolute && def != 0 {
+		damage /= def
+	}
+	if damage > 0 && damage < 1 {
+		damage = 1
+	}
+	damage = min(damage, float64(target.Health))
+	// A MUGEN state owner's TargetLifeAdd without kill heals a target with no life to 1
+	// (computeDamage, char.go:8909-8914; stWgi is the owner of the target's state).
+	stateOwnerIsIkemen := target.IkemenChar
+	if target.InOpponentStates {
+		stateOwnerIsIkemen = attacker.IkemenChar
+	}
+	if !op.Kill && damage >= float64(target.Health) && (target.Health > 0 || !stateOwnerIsIkemen) {
+		damage = float64(target.Health - 1)
+	}
+	taken := int(math.Round(damage))
+	life := min(max(target.Health-taken, 0), statemachine.MaxHealth(target))
+	lost := target.Health - life
+	if lost > 0 {
+		target.ReceivedDamage += lost
+	}
+	target.Health = life
+	// TargetLifeAdd takes the red life too, by default.lifetoredlifemul of
+	// the life it took, unless redlife = 0, and a heal raises it the same way;
+	// noredlifedamage is not read here (char.go:8660-8671).
+	if !op.NoRedLife && lost != 0 {
+		mul := attacker.Consts.Lookup("default.lifetoredlifemul").Number
+		if evaluator.IsHyper(target.GetHit.Attr) {
+			mul = attacker.Consts.Lookup("super.lifetoredlifemul").Number
+		}
+		statemachine.SetRedLifeTo(target, target.RedLife-int(math.Round(float64(lost)*mul)))
+	}
+	if target.Health == 0 {
+		target.RedLife = 0
+	}
+}
+
+// targetRedLifeAdd adds the value to the red life, scaled like a damage (defence
+// unless absolute, a value of less than 1 counting 1, no more than the life)
+// (char.go:8719-8727).
+func targetRedLifeAdd(target *evaluator.Context, op evaluator.TargetOp) {
+	add := float64(op.Value)
+	// computeDamage divides by the final defence (char.go:8897).
+	if def := target.FinalDefence(); !op.Absolute && def > 0 {
+		add /= def
+	}
+	if add > 0 && add < 1 {
+		add = 1
+	}
+	add = min(add, float64(target.Health))
+	if !target.Asserted.Has("noredlifedamage") {
+		statemachine.SetRedLifeTo(target, target.RedLife+int(math.Round(add)))
+	}
+}
+
+// targetVelocity is TargetVelSet and TargetVelAdd: the speed is in the attacker's
+// space, x toward the target's facing (char.go:8750-8805).
+func targetVelocity(attacker, target *evaluator.Context, op evaluator.TargetOp) {
+	attScl, tarScl := attacker.Scl(), target.Scl()
+	x := match.Rescale(op.X, attScl, tarScl) * facingSign(target.Facing)
+	y := match.Rescale(-op.Y, attScl, tarScl)
+	if op.Kind == "targetveladd" {
+		x += target.Velocity.X
+		y += target.Velocity.Y
+	}
+	if op.HasX {
+		target.Velocity.X = x
+	}
+	if op.HasY {
+		target.Velocity.Y = y
+	}
+}
+
+// dropTarget is TargetDrop: the target with the hit id excludeid stays (none does
+// when it is below 0) and with keepone the ones that stay are picked from at
+// random, a draw even for one (targetDrop, char.go:8820-8858).
+func dropTarget(attacker, target *evaluator.Context, op evaluator.TargetOp) {
+	stays := op.ExcludeID >= 0 && target.GetHit.HitID == op.ExcludeID
+	if stays && op.KeepOne {
+		evaluator.RandomRange(attacker, 0, 0)
+	}
+	if stays {
+		return
+	}
+	attacker.HasTarget = false
+	target.GetHit.Bind = evaluator.TargetBind{}
+}
+
+// updateBinding is what the end of a binder's action does to the target it holds
+// (updateBinding, char.go:10226-10260, from actionRun, 12736-12743): the target
+// takes the binder's velocity, the facings multiplying out in the world, over a
+// TargetVelSet of the turn, and its place from the binder, which has moved and been
+// clamped to the screen (12728); a bind whose time is over ends. A binder in its hit
+// pause does it too, one held by a pause does not.
+func updateBinding(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, binder *FighterRuntime, slot, serial int) {
+	if !binder.Context.HasTarget || binder.heldByPause {
+		return
+	}
+	target := &runtimes[binder.targetSlot].Context
+	if !target.GetHit.Bind.IsBy(slot, serial) {
+		return
+	}
+	if target.GetHit.Bind.Time == 0 {
+		target.GetHit.Bind = evaluator.TargetBind{}
+	} else {
+		target.Velocity = binder.Context.Velocity
+		bindTo(&binder.Context, target)
+		state.Fighters[binder.targetSlot] = target.FighterState
+	}
+	refreshSnapshot(state, runtimes, binder.targetSlot)
+}
+
+// bindTo puts a bound fighter at its place from its binder, the camera following it
+// as it follows the binder (bindToPlayer, char.go:10263-10290).
+func bindTo(binder, bound *evaluator.Context) {
+	bind := &bound.GetHit.Bind
+	binderScl, scl := binder.Scl(), bound.Scl()
+	x := match.ToCommon(binder.Position.X, binderScl) + bind.X*facingSign(binder.Facing)
+	y := match.ToCommon(binder.Position.Y, binderScl) + bind.Y
+	bound.Position = match.Position{X: match.FromCommon(x, scl), Y: match.FromCommon(y, scl)}.Float32()
+	bound.PosMoved = [2]bool{true, true}
+	bound.InterPos.X = match.Float32(bound.Position.X + match.Rescale(binder.InterPos.X-binder.Position.X, binderScl, scl))
+	bound.InterPos.Y = match.Float32(bound.Position.Y + match.Rescale(binder.InterPos.Y-binder.Position.Y, binderScl, scl))
+	bound.HeldPos = bound.InterPos
+}
+
+// rebindIfPushed puts a bound fighter back at its place when its binder was pushed
+// and it was not (char.go:14905-14918).
+func rebindIfPushed(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	for _, i := range live {
+		bound := &runtimes[i].Context
+		bind := &bound.GetHit.Bind
+		if !bind.Held || bind.Time == 0 || bind.Serial != 0 || bound.Pushed {
+			continue
+		}
+		if binder := &runtimes[bind.Slot].Context; binder.Pushed {
+			bindTo(binder, bound)
+		}
+	}
+}
+
+// stepBinds takes a tick off the binds once the hits are resolved, unless a pause
+// holds the binder (Char.tick, char.go:13071-13084); the bind itself stays until
+// the binder has acted (updateBinding).
+func stepBinds(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	for _, i := range live {
+		bind := &runtimes[i].Context.GetHit.Bind
+		if !bind.Held || bind.Time <= 0 {
+			continue
+		}
+		binder := binderOf(runtimes, bind)
+		if binder != nil && !binder.heldByPause {
+			bind.Time--
+		}
+	}
+}
+
+// binderOf is the fighter that holds bind, nil for a helper that is gone.
+func binderOf(runtimes *[match.MaxPlayers]FighterRuntime, bind *evaluator.TargetBind) *FighterRuntime {
+	rt := &runtimes[bind.Slot]
+	if bind.Serial == 0 {
+		return rt
+	}
+	if h := findHelper(rt.Helpers, bind.Serial); h != nil {
+		return &h.FighterRuntime
+	}
+	return nil
+}
 
 // bindToTarget is BindToTarget (char.go:8618-8650): the fighter moves to its
 // target plus pos (x toward the target's facing, from its head or middle
-// when asked), then binds the target where it stands, for time.
+// when asked).
 func bindToTarget(c, target *evaluator.Context, op evaluator.TargetOp) {
 	x, y := op.X, op.Y
 	// The target's own head and mid are in its space, the fighter's pos in the
@@ -302,5 +406,4 @@ func bindToTarget(c, target *evaluator.Context, op evaluator.TargetOp) {
 		c.Position.Y = match.Float32(match.Rescale(target.Position.Y, tScl, cScl) - y)
 		c.PosMoved[1] = true
 	}
-	target.GetHit.BindTime = max(op.Time, 0)
 }

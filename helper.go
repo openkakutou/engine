@@ -118,8 +118,8 @@ func runOrderOf(dst []actor, runtimes *[match.MaxPlayers]FighterRuntime, live []
 // helper matches the player's commands with its own buffer, from its spawn.
 func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, slot, serial int, prog FighterProgram, in input.TickInput, cfg TickConfig, screen [2]float64, round int, seed *int32, out *helperTick) error {
 	rt := &runtimes[slot]
-	if rt.maker == nil {
-		rt.maker = &helperMaker{}
+	if rt.hooks == nil {
+		rt.hooks = &turnHooks{}
 	}
 	h := findHelper(rt.Helpers, serial)
 	if h == nil || h.Context.Destroyed {
@@ -171,14 +171,17 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
 	// Its power is its player's, which a PowerAdd of its own changes.
 	h.Context.Power = rt.Context.Power
-	rt.maker.forTurn(rt, slot, prog, h.Serial, state.HelpersMade, &h.Context)
+	rt.hooks.forTurn(rt, slot, prog, h.Serial, state.HelpersMade, &h.Context)
+	target := h.targetSlot
+	rt.hooks.lendTarget(&h.FighterRuntime, state, runtimes)
 	res, err := tickFighter(fighterPrograms{prog, prog}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, cfg.Bounds, screen, cfg.Camera, round, *seed)
 	if err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
 	*seed = res.Runtime.Context.RandSeed
 	h.FighterRuntime, h.Frame = res.Runtime, res.Frame
-	h.Context.SpawnHelper, h.Context.HelperMaker = nil, nil
+	rt.hooks.endTurn(&h.Context)
+	rt.hooks.takeTargetBack(target, state, runtimes)
 	givePowerToRoot(state, rt, slot, h.Context.Power)
 	settleInterPos(&h.Context, res)
 	if err := applyRootVarOps(rt, h); err != nil {
@@ -188,22 +191,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
 	bindHelper(rt, h)
-	// getTarget (char.go:8561-8586) is any char's, helpers included.
-	target := targetSlot(&h.FighterRuntime, p2)
-	heldBefore := runtimes[target].Context.HitPauseTime
-	runtimes[target].Context.HitPauseTime = runtimes[target].HitPause
-	h.Context.RandSeed = state.RandSeed
-	entered, hold, err := applyTargetOps(&h.Context, &runtimes[target].Context, prog, slot)
-	runtimes[target].Context.HitPauseTime = heldBefore
-	state.RandSeed = h.Context.RandSeed
-	placeHeldTarget(&h.Context, &runtimes[target].Context, hold)
-	if entered {
-		runtimes[target].animStep = false
-	}
-	if err != nil {
-		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
-	}
-	state.Fighters[target] = runtimes[target].Context.FighterState
+	updateBinding(state, runtimes, &h.FighterRuntime, slot, h.Serial)
 	armHitDef(&h.FighterRuntime, res)
 	out.sounds = append(out.sounds, res.Sounds...)
 	out.warnings = append(out.warnings, res.Warnings...)
@@ -240,11 +228,12 @@ func finishHelpers(rt *FighterRuntime) {
 	rt.Context.Helpers = helperSnapshots(nil, rt.Helpers)
 }
 
-// helperMaker is what a fighter's turn needs to make its helpers at their
-// Helper controllers: the fighter, its program, whose helper makes them (0 for
-// the player), and the batch of what it made. One lives with each runtime and is
-// set again for each turn, so a turn that makes no helper allocates nothing.
-type helperMaker struct {
+// turnHooks is what the callbacks of a fighter's turn need: to make its helpers
+// at their Helper controllers, the fighter, its program, whose helper makes them
+// (0 for the player), and the batch of what it made; to act on its target at its
+// Target* controllers, the target. One lives with each player and is set again
+// for each turn, so a turn that does neither allocates nothing.
+type turnHooks struct {
 	slot int
 	// born is the creation counter of the match as the turn began, and as it ends.
 	born    int
@@ -253,6 +242,7 @@ type helperMaker struct {
 	serial  int
 	started bool
 	b       helperBatch
+	target  lentTarget
 }
 
 // helperBatch holds what a player's turn (and its helpers') made in the tick,
@@ -266,18 +256,23 @@ type helperBatch struct {
 	nextHelper int
 }
 
-// forTurn readies the maker of rt for a turn of the fighter serial (0: the
-// player itself) and gives ctx the hook.
-func (m *helperMaker) forTurn(rt *FighterRuntime, slot int, prog FighterProgram, serial int, made int, ctx *evaluator.Context) {
+// forTurn readies the hooks of rt for a turn of the fighter serial (0: the
+// player itself) and gives them to ctx.
+func (m *turnHooks) forTurn(rt *FighterRuntime, slot int, prog FighterProgram, serial int, made int, ctx *evaluator.Context) {
 	m.born = made
 	m.rt, m.slot, m.prog, m.serial, m.started = *rt, slot, prog, serial, false
-	ctx.SpawnHelper, ctx.HelperMaker = spawnFromTurn, m
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.Hooks = spawnFromTurn, actOnTarget, m
+}
+
+// endTurn takes the hooks back from ctx, whose turn is over.
+func (m *turnHooks) endTurn(ctx *evaluator.Context) {
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.Hooks = nil, nil, nil
 }
 
 // spawnFromTurn is Context.SpawnHelper: the helper of the Helper controller
 // spawner just ran, made at once.
 func spawnFromTurn(spawner *evaluator.Context, s evaluator.HelperSpawn) {
-	m := spawner.HelperMaker.(*helperMaker)
+	m := spawner.Hooks.(*turnHooks)
 	if !m.started {
 		m.started = true
 		m.b = helperBatch{snaps: helperSnapshots(nil, m.rt.Helpers), nextHelper: m.rt.NextHelper}
@@ -297,7 +292,7 @@ const firstHelperBorn = match.MaxPlayers
 
 // take moves what the turn made into rt's helpers and returns its warnings; it
 // is nothing when no helper was made.
-func (m *helperMaker) take(rt *FighterRuntime) []string {
+func (m *turnHooks) take(rt *FighterRuntime) []string {
 	if !m.started {
 		return nil
 	}

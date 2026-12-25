@@ -540,7 +540,7 @@ func evalGetHitVar(n callNode, ctx *Context) (Value, error) {
 		return boolValue(g.Guarded), nil
 	case "isbound":
 		// bytecode.go:3511: bound by the opponent's TargetBind.
-		return boolValue(g.BindTime > 0), nil
+		return boolValue(g.Bind.Held), nil
 	case "keepstate":
 		// shortcut: the HitDef parameter keepstate is not modelled, so no hit
 		// keeps the defender's state.

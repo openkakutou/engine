@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -62,5 +63,108 @@ func TestTick_AFighterInState5150IsNoTarget(t *testing.T) {
 	res, _ := runProj(t, state, progs, rts, 1)
 	if res.Fighters[match.SideP1].Context.HasTarget {
 		t.Error("the fighter in 5150 is still a target")
+	}
+}
+
+// A Target* controller acts when it runs (each targetX.Run, bytecode.go:10399-10775): the controllers after
+// it in the turn read what it did.
+func TestTick_TheControllersAfterATargetControllerReadWhatItDid(t *testing.T) {
+	for _, c := range []struct {
+		typ    string
+		params map[string]string
+		read   string
+		want   int
+	}{
+		{"TargetLifeAdd", map[string]string{"value": "-50", "absolute": "1"}, "target,Life", 950},
+		{"TargetPowerAdd", map[string]string{"value": "300"}, "p2,Power", 300},
+		{"TargetVelSet", map[string]string{"x": "4"}, "target,Vel X", 4},
+		{"TargetVelAdd", map[string]string{"y": "-6"}, "target,Vel Y", -6},
+		{"TargetFacing", map[string]string{"value": "1"}, "target,Facing", 1},
+		{"TargetFacing", map[string]string{"value": "0"}, "target,Facing", -1},
+		{"TargetState", map[string]string{"value": "1"}, "target,StateNo", 1},
+		{"TargetDrop", nil, "NumTarget", 0},
+		{"TargetBind", map[string]string{"pos": "30, 0"}, "target,GetHitVar(isbound)", 1},
+	} {
+		state, progs, rts := targetPair(t, []cns.Controller{
+			ctrlWith(c.typ, "1", c.params),
+			ctrlWith("VarSet", "1", map[string]string{"var(1)": c.read}),
+		}, nil)
+		res, _ := runProj(t, state, progs, rts, 1)
+		if got := res.Fighters[match.SideP1].Context.Vars[1]; got != c.want {
+			t.Errorf("%s %v: %s reads %d after it, want %d", c.typ, c.params, c.read, got, c.want)
+		}
+	}
+}
+
+// TargetState changes the target's number and leaves the state to be entered when the target next acts
+// (stateChange1 and stateChange2, char.go:6802-6989, 8739-8752): the next tick for one that has already acted.
+func TestTick_ATargetStateOnATargetThatHasActedIsEnteredInTheNextTick(t *testing.T) {
+	state, progs, rts := targetPair(t, []cns.Controller{
+		ctrlWith("TargetState", "Time = 1", map[string]string{"value": "500"}),
+	}, []cns.Controller{ctrlWith("AssertSpecial", "1", map[string]string{"flag": "runfirst"})})
+	progs[0].States[500] = cns.StateDef{Number: 500, Type: cns.StateTypeAir, MoveType: "H", Anim: 600}
+	progs[1].Animations = append(progs[1].Animations, air.Animation{Number: 600, Frames: []air.Frame{{Time: -1}}})
+	rts[1].Context.Anims = nil // the table of the animations it had
+	_, all := runProj(t, state, progs, rts, 3)
+	sent, entered := all[1].Fighters[match.SideP2].Context, all[2].Fighters[match.SideP2].Context
+	if sent.StateNo != 500 || sent.Anim != 0 || sent.StateType != 'S' || sent.Ctrl {
+		t.Errorf("as it is sent: state %d anim %d type %c ctrl %v, want 500, 0, S, false", sent.StateNo, sent.Anim, sent.StateType, sent.Ctrl)
+	}
+	if entered.StateNo != 500 || entered.Anim != 600 || entered.StateType != 'A' {
+		t.Errorf("a tick later: state %d anim %d type %c, want 500, 600, A", entered.StateNo, entered.Anim, entered.StateType)
+	}
+}
+
+// TargetDrop's keepone draws where the controller runs, before the draws of the controllers after it
+// (char.go:8838-8841).
+func TestTick_TargetDropDrawsInTheOrderOfTheControllers(t *testing.T) {
+	draw := func(first cns.Controller) int {
+		state, progs, rts := targetPair(t, []cns.Controller{first, ctrlWith("VarSet", "1", map[string]string{"var(1)": "Random"})}, nil)
+		rts[1].Context.GetHit.HitID = 7
+		state.RandSeed = 4242
+		res, _ := runProj(t, state, progs, rts, 1)
+		return res.Fighters[match.SideP1].Context.Vars[1]
+	}
+	want := draw(ctrlWith("VarSet", "1", map[string]string{"var(2)": "Random"}))
+	if got := draw(ctrlWith("TargetDrop", "1", map[string]string{"excludeid": "7"})); got != want {
+		t.Errorf("Random after TargetDrop = %d, want the second draw, %d", got, want)
+	}
+}
+
+// A bind holds its target from the binder for its whole time, each time the binder has acted, moved and been
+// clamped (updateBinding, char.go:12736-12743), and lets it go after.
+func TestTick_ATargetBindFollowsTheBinderForItsTime(t *testing.T) {
+	state, progs, rts := targetPair(t, []cns.Controller{
+		ctrlWith("PosAdd", "1", map[string]string{"x": "10"}),
+		ctrlWith("TargetBind", "Time = 0", map[string]string{"pos": "30, -20", "time": "3"}),
+	}, nil)
+	_, all := runProj(t, state, progs, rts, 4)
+	for i, want := range []float64{40, 50, 60, 60} {
+		if got := all[i].State.Fighters[match.SideP2].Position; got.X != want || got.Y != 20 {
+			t.Errorf("tick %d: target at %v, want %v, 20", i+1, got, want)
+		}
+	}
+}
+
+// getTarget and what acts on it are any char's (char.go:8561): a helper's controllers read their effect too,
+// and the target goes on from it in the same tick.
+func TestTick_AHelpersTargetControllersActWhenTheyRun(t *testing.T) {
+	prog := spawnerProgram(nil)
+	s := prog.States[1000]
+	s.MoveType = cns.MoveTypeAttack
+	s.Controllers = []cns.Controller{
+		ctrlWith("VelSet", "1", map[string]string{"x": "2"}),
+		ctrlWith("HitDef", "Time = 0", map[string]string{"attr": "S, NA", "damage": "0"}),
+		ctrlWith("TargetLifeAdd", "NumTarget", map[string]string{"value": "-50", "absolute": "1"}),
+		ctrlWith("VarSet", "NumTarget", map[string]string{"var(1)": "target,Life"}),
+		ctrlWith("TargetDrop", "NumTarget", nil),
+		ctrlWith("VarSet", "var(1)", map[string]string{"var(2)": "NumTarget + 10"}),
+	}
+	prog.States[1000] = s
+	state, progs, rts := projMatch(t, prog, 40)
+	_, all := runProj(t, state, progs, rts, 4)
+	h := all[3].Helpers[match.SideP1][0].Context
+	if h.Vars[1] != 950 || h.Vars[2] != 10 {
+		t.Errorf("the helper read a life of %d and NumTarget + 10 of %d, want 950 and 10", h.Vars[1], h.Vars[2])
 	}
 }

@@ -67,14 +67,15 @@ func TestAttackMulSet_MoveHitReset_AttackDist(t *testing.T) {
 }
 
 func TestHitAdd_AddsToTheHitCountAndTheTargetsCombo(t *testing.T) {
-	ctx := evaluator.Context{HitCount: 2}
+	var ops []evaluator.TargetOp
+	ctx := evaluator.Context{HitCount: 2, ActOnTarget: recordOps(&ops)}
 	run(t, &ctx, "HitAdd", map[string]string{"value": "3"})
-	if ctx.HitCount != 5 || len(ctx.TargetOps) != 1 || ctx.TargetOps[0].Kind != "hitadd" || ctx.TargetOps[0].Value != 3 {
-		t.Errorf("hit count %d, ops %+v", ctx.HitCount, ctx.TargetOps)
+	if ctx.HitCount != 5 || len(ops) != 1 || ops[0].Kind != "hitadd" || ops[0].Value != 3 {
+		t.Errorf("hit count %d, ops %+v", ctx.HitCount, ops)
 	}
 	run(t, &ctx, "HitAdd", map[string]string{"value": "0"})
-	if len(ctx.TargetOps) != 1 {
-		t.Error("HitAdd 0 queued a target op")
+	if len(ops) != 1 {
+		t.Error("HitAdd 0 acted on the target")
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 
 	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/character/zss"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 )
 
@@ -20,7 +21,7 @@ velSet{x: 3; y: -2}
 `
 	prog := NewFighterProgram(nil, nil, cmd.CommandFile{}).WithScripts([]zss.Script{mustScript(t, source)})
 	m := newE2EMatch(t, prog)
-	m.runtimes[0].Context.GetHit.BindTime = 1
+	m.runtimes[0].Context.GetHit.Bind = evaluator.TargetBind{Held: true, Slot: 1, Time: 1}
 	var xs, ys []float64
 	for i := 0; i < 2; i++ {
 		if err := m.step(input.TickInput{}); err != nil {

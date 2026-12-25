@@ -677,36 +677,6 @@ func TestEval_Command_ReadsTheCommandsOfTheFighterRedirectedTo(t *testing.T) {
 	}
 }
 
-// In a team match the Players table is shared with the fighters that act after
-// (refreshSnapshot writes into it): a TargetState leaves it as it is, keeps its
-// note on the context, and the target and P2 reads (when P2 is the target) see
-// the new state; P2 does not when it is another enemy.
-func TestNoteTargetState_InATeamMatchLeavesTheSharedPlayersAlone(t *testing.T) {
-	shared := make([]Opponent, 4)
-	for i := range shared {
-		shared[i] = Opponent{Valid: true, MoveType: 'H'}
-		shared[i].StateNo = 5000 + i
-	}
-	for name, tc := range map[string]struct {
-		p2Slot   int
-		wantP2   int
-		wantNote int
-	}{"the target is P2": {1, 1620, 1620}, "P2 is another enemy": {3, 5003, 1620}} {
-		c := Context{HasTarget: true, Players: shared, TargetSlot: 1, P2Slot: tc.p2Slot, P2: shared[tc.p2Slot]}
-		c.NoteTargetState(1620)
-		if &c.Players[0] != &shared[0] || shared[1].StateNo != 5001 {
-			t.Errorf("%s: the shared Players was replaced or written", name)
-		}
-		got, ok := c.target(-1)
-		if !ok || got.StateNo != tc.wantNote || got.PrevStateNo != 5001 || got.Time != 0 {
-			t.Errorf("%s: target reads state %d (previous %d), want %d (5001)", name, got.StateNo, got.PrevStateNo, tc.wantNote)
-		}
-		if c.P2.StateNo != tc.wantP2 {
-			t.Errorf("%s: P2 reads state %d, want %d", name, c.P2.StateNo, tc.wantP2)
-		}
-	}
-}
-
 // A helper read through helper(id) carries its parent: Capcom's flying shield is read as
 // Helper(191), ParentDist X from its player's state, 280 away from a player at -70 when the
 // shield stands at 210 facing it (char.go parentDist; scan of round 14, p10).
