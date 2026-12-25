@@ -50,13 +50,13 @@ type hitLists struct {
 // nothing: the simulation runs on one thread.
 var phaseLists hitLists
 
-// gather lists the chars that acted in the tick and can hit or be hit: none on standby
-// (char.go:14124, 14146), nor a helper that is gone.
+// gather lists the chars that acted in the tick and can hit, be hit or push: none on standby
+// itself (char.go:14124, 14146, 14553), nor a helper that is gone.
 func (p *hitPhase) gather(actors []actor) {
 	p.chars, p.won = p.chars[:0], p.won[:0]
 	for _, a := range actors {
 		ref := evaluator.TargetRef{Slot: a.slot, Serial: a.serial}
-		if runtimeOf(p.runtimes, ref) != nil && !p.state.IsStandby(a.slot) {
+		if rt := runtimeOf(p.runtimes, ref); rt != nil && !rt.Context.Standby {
 			p.chars = append(p.chars, ref)
 		}
 	}

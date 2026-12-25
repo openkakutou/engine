@@ -305,7 +305,7 @@ func (p *hitPhase) push(playerPriorities *[match.MaxPlayers]int) {
 		pusher := p.char(a)
 		for _, b := range p.candidates {
 			getter := p.char(b)
-			if p.idOrder(pusher) < p.idOrder(getter) && fights(p.state, a.Slot, b.Slot) {
+			if p.idOrder(pusher) < p.idOrder(getter) {
 				pushFighters(&pusher.rt.Context, &getter.rt.Context, [2]air.Frame{p.frame(pusher), p.frame(getter)}, p.cfg.Bounds, p.cfg.Screen)
 			}
 		}

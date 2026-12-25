@@ -55,3 +55,40 @@ func TestTick_AHitDoesNotWakeTheHitFlagPOfAFighterInRecovery(t *testing.T) {
 		t.Errorf("P2's life is %d, want 880: the helper's 20 and the projectile's 100", got)
 	}
 }
+
+// char.go:14124, 14146, 14553: standby is each char's own. TagOut puts the player on it, not its helpers, which hit,
+// are hit and push.
+func TestTickTeams_TheHelperOfAFighterOnStandbyStillFights(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		ctrl cns.Controller
+		done func(m *TeamMatch) bool
+	}{
+		{"hits", ctrlWith("HitDef", "Time = 1", map[string]string{"attr": "S, NA", "damage": "50"}),
+			func(m *TeamMatch) bool { return m.State.Fighters[1].Health == 950 }},
+		{"is hit", ctrlWith("Null", "1", nil),
+			func(m *TeamMatch) bool { return m.Runtimes[0].Helpers[0].Context.GetHit.Active }},
+		{"pushes", ctrlWith("PlayerPush", "1", map[string]string{"value": "1"}),
+			func(m *TeamMatch) bool { return m.State.Fighters[1].Position.X > 40 }},
+	} {
+		prog := FighterProgram{States: map[int]cns.StateDef{
+			0:    standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "pos": "30, 0"})),
+			1000: {Number: 1000, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Controllers: []cns.Controller{c.ctrl}},
+		}, Animations: withHurtBox(wideHitProgram()).Animations}
+		enemy := hurtProgram()
+		if c.name == "is hit" {
+			enemy = timedHitProgram("Time = 1", nil)
+		}
+		m := standbyMatch(t, prog, 0)
+		m.Programs[1] = enemy
+		rt, err := enemy.NewRuntime(m.State.Fighters[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Runtimes[1] = rt
+		teamTicks(t, m, 3)
+		if !c.done(m) {
+			t.Errorf("the helper of the standby fighter never %s", c.name)
+		}
+	}
+}
