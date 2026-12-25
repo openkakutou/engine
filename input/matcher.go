@@ -82,13 +82,10 @@ type State struct {
 	// commands sharing a name are alternatives, each with its own progress
 	// (Ikemen GO keeps one Command per [Command] block, input.go).
 	progress []commandProgress
-	// attempts are the completed steps of every command, ordered by command.
+	// attempts are the completed steps of every command, ordered by command. Neither list is
+	// ever written again: a Step that changes nothing in one hands it on, and a saved State
+	// replays the same.
 	attempts []attempt
-	// spare is the backing array of the previous tick's attempts, written by
-	// the next Step instead of a fresh allocation (two arrays take turns).
-	// Consequence: a State may be stepped once; stepping the same State twice
-	// would overwrite the attempts of the first result.
-	spare []attempt
 	// buf is the input buffer: how long each direction and button has been
 	// held or released, this tick's and the previous tick's, to tell a press
 	// from a hold, and to measure a release and a charge.
@@ -164,8 +161,12 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 			pressed[i] = true
 		}
 	}
-	next := State{progress: make([]commandProgress, len(cmds.Commands)), spare: state.attempts}
-	next.attempts = state.spare[:0]
+	var next State
+	// Worked on here, and kept only when they differ from the previous State's.
+	var progressBuf [256]commandProgress
+	progress := append(progressBuf[:0], make([]commandProgress, len(cmds.Commands))...)
+	var attemptsBuf [32]attempt
+	attempts := attemptsBuf[:0]
 	next.buf = buffers{prev: state.buf.cur, cur: state.buf.cur.next(in.resolve(facing), pressed)}
 	active := make(map[string]bool, len(cmds.Commands))
 
@@ -181,7 +182,7 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		for cursor < len(running) && running[cursor].cmd == i {
 			cursor++
 		}
-		next.progress[i] = commandProgress{matchedTick: -1}
+		progress[i] = commandProgress{matchedTick: -1}
 		compiled := compileCached(c.Input)
 		if len(compiled.steps) == 0 {
 			continue
@@ -225,10 +226,10 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		if p.matchedTick == tick {
 			p.bufferLeft = max(p.bufferLeft, max(bufferWindow, 1)+rules.ExtraBuffer)
 		}
-		next.progress[i] = p
+		progress[i] = p
 		for _, a := range done {
 			a.cmd = i
-			next.attempts = append(next.attempts, a)
+			attempts = append(attempts, a)
 		}
 		// Active while the buffer time left is above 0: it is set on the
 		// completing tick and one is taken off before each later match, except
@@ -240,9 +241,17 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 	}
 
 	for i := range cmds.Commands {
-		if next.progress[i].matchedTick == tick {
-			next.attempts = clearSameName(next.attempts, next.progress, cmds.Commands, i, tick)
+		if progress[i].matchedTick == tick {
+			attempts = clearSameName(attempts, progress, cmds.Commands, i, tick)
 		}
+	}
+	next.attempts = state.attempts
+	if !slices.Equal(attempts, state.attempts) {
+		next.attempts = slices.Clone(attempts)
+	}
+	next.progress = state.progress
+	if !slices.Equal(progress, state.progress) {
+		next.progress = slices.Clone(progress)
 	}
 	return next, active
 }

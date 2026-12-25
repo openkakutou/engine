@@ -920,3 +920,24 @@ func TestStep_AWrittenZeroBufferTimeIsABufferOfOne(t *testing.T) {
 		}
 	}
 }
+
+// A State stepped twice, as a saved one replayed is, gives the same both times: the first result does not write over
+// the steps done of the saved one.
+func TestStep_ASavedStateReplaysTheSame(t *testing.T) {
+	cmds := cmd.CommandFile{Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1}, Commands: []cmd.Command{
+		{Name: "xyz", Input: "x, y, z"},
+		{Name: "ab", Input: "a, b"},
+	}}
+	st, _ := Step(State{}, 1, match.FacingRight, btn("x"), cmds)
+	saved, _ := Step(st, 2, match.FacingRight, TickInput{}, cmds)
+	play := func(second TickInput) map[string]bool {
+		s, _ := Step(saved, 3, match.FacingRight, second, cmds)
+		s, _ = Step(s, 4, match.FacingRight, TickInput{}, cmds)
+		_, active := Step(s, 5, match.FacingRight, btn("z"), cmds)
+		return active
+	}
+	with, without := play(btn("y")), play(TickInput{})
+	if !with["xyz"] || without["xyz"] {
+		t.Errorf("x, y, z recognised with y %v, and without it from the same saved state %v, want true and false", with["xyz"], without["xyz"])
+	}
+}
