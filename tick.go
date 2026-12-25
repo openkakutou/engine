@@ -3485,7 +3485,6 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		ctx.MoveType = 'H'
 		if caught && override.StateNo >= 0 {
 			leaveCustomState(ctx)
-			getter.rt.animStep = false
 			enterOverrideState(ctx, defender, override.StateNo, target)
 			return nil
 		}
@@ -3584,7 +3583,6 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	ctx.MoveType = 'H'
 	if overrideState >= 0 {
 		leaveCustomState(ctx)
-		getter.rt.animStep = false
 		enterOverrideState(ctx, defender, overrideState, getHitState(params, ctx))
 		return nil
 	}
@@ -3692,7 +3690,6 @@ func enterNoneOverrideState(getter hitGetter, defender FighterProgram, override 
 		return
 	}
 	leaveCustomState(ctx)
-	getter.rt.animStep = false
 	ctrl := ctx.Ctrl
 	enterOverrideState(ctx, defender, override.StateNo, 0)
 	ctx.Ctrl = ctrl

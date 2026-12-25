@@ -533,7 +533,9 @@ func TestTick_AHelpersTargetStateLeavesTheTargetsNewAnimationAtItsStart(t *testi
 }
 
 // A HitOverride's stateno is queued as a TargetState's is (char.go:13205-13212):
-// the animation of the state entered starts at its time 0 when the fighter acts.
+// the animation the fighter shows steps with the tick's as any does (Char.tick, char.go:13049-13062),
+// and that of the state entered starts when the fighter acts. Mr X goes on to the next element of its
+// walk in the tick its armor catches a hit.
 func TestTick_AHitOverridesStateLeavesTheFightersNewAnimationAtItsStart(t *testing.T) {
 	state, progs, rts := projMatch(t, helperHitter(nil), 40)
 	defender := hurtProgram(ctrlWith("HitOverride", "1", map[string]string{"attr": "SCA, SA", "stateno": "851", "time": "10"}))
@@ -546,14 +548,18 @@ func TestTick_AHitOverridesStateLeavesTheFightersNewAnimationAtItsStart(t *testi
 	}
 	rts[1] = rt
 	_, all := runProj(t, state, progs, rts, 6)
-	for i, res := range all {
-		c := res.Fighters[match.SideP2].Context
-		if c.StateNo == 851 {
-			if c.Time == 0 && c.AnimElapsed != 0 {
-				t.Errorf("tick %d: fighter entered 851 with animation time %d, want 0", i+1, c.AnimElapsed)
-			}
-			return
+	for i, res := range all[:len(all)-1] {
+		c, next := res.Fighters[match.SideP2].Context, all[i+1].Fighters[match.SideP2].Context
+		if c.StateNo != 851 {
+			continue
 		}
+		if c.Anim != 0 || c.AnimElapsed != i+1 {
+			t.Errorf("tick %d: animation %d at time %d as the hit is caught, want 0 at %d", i+1, c.Anim, c.AnimElapsed, i+1)
+		}
+		if next.Anim != 100 || next.AnimElapsed != 1 {
+			t.Errorf("tick %d: animation %d at time %d, want 100 at 1", i+2, next.Anim, next.AnimElapsed)
+		}
+		return
 	}
 	t.Fatal("the fighter never entered 851")
 }
