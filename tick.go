@@ -655,7 +655,9 @@ type TickConfig struct {
 	// stage's bounds clamp them), where the rest is the camera's own state.
 	// The zero value gives none: see evaluator.Camera.
 	Camera evaluator.Camera
-	// HomeSide is sys.home: 0 by default, 1 for a match started from the command line.
+	// HomeSide is sys.home, the side IsHomeTeam is true for: 0 is P1's, 1 is P2's, which most
+	// of Ikemen GO's modes have (main.lua:2145); versus, training and watch have 0. See
+	// docs/home-side.md for the side of each mode.
 	HomeSide int
 	// FollowCamera, when set, is called once the fighters have moved and
 	// pushed each other, and returns the screen edges to clamp them with. Ikemen
@@ -2940,8 +2942,7 @@ func appendMissing(dst, src []string) []string {
 // compiler.go:7020-7130 makes all but the persist flags optional). It reports
 // whether the header restarted the animation: without anim, the current one
 // keeps running. Shared by tickFighter's state changes, NewRuntime and the
-// get-hit entry. Juggle points, sprpriority and hitcountpersist are not
-// modelled and are not read.
+// get-hit entry. Juggle points are not modelled and are not read.
 func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, err error) {
 	ctx.FollowStateOwner()
 	ctx.Time = 0
@@ -2984,8 +2985,21 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	}
 	if !persist {
 		ctx.HitDefAttr = 0
-		ctx.ReversalAttr, ctx.Reversal, ctx.ReversalSpent = 0, nil, false
+		ctx.DisarmReversal()
 		ctx.HitDefGuardDist = defaultGuardDist(ctx)
+	}
+
+	// sprpriority, on layer 0 (bytecode.go:5469-5471); an omitted one leaves both.
+	priority, hasPriority, err := headerExpr(ctx, def, "sprpriority")
+	if err != nil {
+		return false, err
+	}
+	sprPriority := priority.Int()
+	if !hasPriority && cnsWrote(def, "sprpriority", def.SprPriority != 0) {
+		sprPriority, hasPriority = def.SprPriority, true
+	}
+	if hasPriority {
+		ctx.SprPriority, ctx.LayerNo = sprPriority, 0
 	}
 
 	// facep2 turns toward an opponent behind (bytecode.go:5487-5490,
@@ -3354,6 +3368,29 @@ func (s striker) hitSide() match.Side {
 	return s.rt.HitDefSide
 }
 
+// giveSprPriority gives the fighter whose HitDef or ReversalDef landed its p1sprpriority, when
+// written (char.go:11637-11639).
+func giveSprPriority(ctx *evaluator.Context, params combat.HitDefParams) {
+	if params.P1SprPriority != nil {
+		ctx.SprPriority = *params.P1SprPriority
+	}
+}
+
+// hitDef is the HitDef that hit, its numbers resolved.
+func (s striker) hitDef() cns.Controller {
+	if s.projectile != nil {
+		return s.projectile.HitDef
+	}
+	return s.rt.HitDef
+}
+
+// givePalFX puts the palfx of a HitDef or ReversalDef on the fighter it hit (char.go:12230-12233).
+func givePalFX(hitDef cns.Controller, striker, hit *evaluator.Context) {
+	if pf, ok := statemachine.HitPalFX(hitDef, striker); ok {
+		hit.PalFX = pf
+	}
+}
+
 // knockbackFacing is the direction the defender is knocked toward (byf,
 // char.go:11644-11651, 12168-12176): the projectile's facing, else the
 // striker's own once p1facing has turned it.
@@ -3427,6 +3464,10 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		attackerCtx.HasTarget = true
 		by.rt.targetSlot = defenderSlot
 	}
+	if by.projectile == nil {
+		giveSprPriority(attackerCtx, params)
+	}
+	ctx.SprPriority = params.P2SprPriority
 	// Every hit that sets the get-hit variables forgets the turn an earlier one
 	// asked, a guard and a caught hit too (getter.p1facing = 0, char.go:12168).
 	ctx.PendingFacing = 0
@@ -3540,6 +3581,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		if params.P1StateNo >= 0 {
 			pendStateChange(programs[by.slot], attackerCtx, params.P1StateNo)
 		}
+		givePalFX(by.hitDef(), attackerCtx, ctx)
 	}
 
 	if none && caught {

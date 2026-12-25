@@ -13,9 +13,9 @@ type Slow struct {
 
 // Pacer is Ikemen GO's frame loop for the slow motion (system.go:2651-2693, 2985-3005,
 // 4226): a tick is built up from frames at the speed picked on the last frame a tick ended,
-// so while the match is slowed one tick takes several frames. The round's own clock
-// (stepRoundState) runs on every frame, the fighters on the first frame of a tick only; this
-// says how many frames each tick has. It depends on the slow motion and the ticks alone.
+// so while the match is slowed one tick takes several frames. The fighters and, once the
+// round is decided, its clock (fightscreen.go:3604-3606) run on the first frame of a tick
+// only; this says how many frames each tick has. It depends on the slow motion and the ticks alone.
 type Pacer struct {
 	built      float32
 	count      int
@@ -30,8 +30,9 @@ type Pacer struct {
 // Start begins the slow motion: slow.time ticks of it are left (the KO of a round).
 func (p *Pacer) Start(slow Slow) { p.slowLeft = slow.Time }
 
-// Stop ends the slow motion (a new round).
-func (p *Pacer) Stop() { p.slowLeft = 0 }
+// Stop ends the slow motion and starts the frame time over (a new round: resetFrameTime,
+// system.go:2499, 2695).
+func (p *Pacer) Stop() { *p = Pacer{} }
 
 // Group is the number of frames of the tick that has just begun: its own, then those in which
 // no tick steps, until the frame that begins the next one.
@@ -47,17 +48,18 @@ func (p *Pacer) Group(slow Slow) int {
 }
 
 // Frames is Group for a runner after a tick: it begins the slow motion when the tick decided the
-// round by a KO (start), and gives the frames of the tick and those the clock has still to
-// count. Without a slow motion it is 1 and 0.
+// round by a KO (start), its speed being first picked as the next tick ends (getSlowtime wants
+// sys.intro under 0, system.go:2985, 3253), so that one still takes one frame, and
+// gives the frames of the tick and those after its first. Without a slow motion it is 1 and 0.
 func (p *Pacer) Frames(slow Slow, start, noKOSlow bool) (frames, extra int) {
 	if slow.Time <= 0 {
 		return 1, 0
 	}
+	p.noKOSlow = noKOSlow
+	frames = p.Group(slow)
 	if start {
 		p.Start(slow)
 	}
-	p.noKOSlow = noKOSlow
-	frames = p.Group(slow)
 	return frames, frames - 1
 }
 

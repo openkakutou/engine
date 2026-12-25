@@ -114,7 +114,8 @@ func TestBaseline_ReadWriteAndAbsence(t *testing.T) {
 }
 
 // Every committed match folder has what the gate needs, and the script is as
-// long as the recorded trace (Ikemen GO read one replay frame per tick).
+// long as the recorded trace: Ikemen GO reads one replay frame per frame, which
+// is one per tick but for the 86 more of the nightly's KO slow motion.
 func TestCommittedMatches_AreCompleteAndConsistent(t *testing.T) {
 	dirs, err := filepath.Glob(filepath.Join("..", "testdata", "differential", "*", "match.json"))
 	if err != nil || len(dirs) < 2 {
@@ -136,8 +137,13 @@ func TestCommittedMatches_AreCompleteAndConsistent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(trace) != len(m.Script) {
-				t.Errorf("trace has %d frames, script %d", len(trace), len(m.Script))
+			wantScript, decided := len(trace), slices.ContainsFunc(trace, func(f Frame) bool { return f.RoundState == 3 })
+			if decided {
+				wantScript += 86
+			}
+			// A match the KO ends leaves the rest of its script unread.
+			if len(m.Script) < wantScript || !decided && len(m.Script) != wantScript {
+				t.Errorf("script has %d frames, want %d for a trace of %d", len(m.Script), wantScript, len(trace))
 			}
 			if _, ok, err := ReadBaseline(dir); err != nil || !ok {
 				t.Errorf("baseline: ok=%v err=%v", ok, err)

@@ -27,8 +27,8 @@ type Timings struct {
 	// when intro reaches -over.waittime - 2 - overTime + fadeOut (system.go:3385-3438).
 	FadeOut int
 	// Slow is the KO slow motion ([Round] slow.time, slow.fadetime, slow.speed). The zero value
-	// is none: every tick is one frame. With it a runner steps the round's clock once for each
-	// frame of the slow motion, as Ikemen GO does (Pacer).
+	// is none: every tick is one frame. It gives a tick several frames to draw (Pacer) and slows
+	// neither the round's clock nor its waits, which count ticks (fightscreen.go:3604-3606).
 	Slow Slow
 	// Dialogue is the motif's [Dialogue Info]; nil is the nightly's own
 	// (DefaultDialogueInfo).
@@ -177,13 +177,12 @@ const (
 // decided; then it counts down through RoundState 3 and 4, asking for the
 // poses over.wintime ticks into RoundState 4 and ending the round
 // over.time ticks after RoundState 4 began (roundOver, system.go:1977-1979).
-// shortcut: the KO slow motion is not modelled.
 //
 // settled reports every fighter at rest (in control, idle and standing, or
 // knocked out): RoundState 4 waits for it (system.go:3441-3466), for
 // forceWinTime at most.
 func (c *Clock) Step(intro, decided, settled bool) Event {
-	// The fade steps on every frame, before the clock (FightScreenRound.act, fightscreen.go:3573-3578).
+	// The fade steps before the clock (FightScreenRound.act, fightscreen.go:3573-3578).
 	if c.fadeAge >= 0 {
 		c.fadeAge++
 	}
@@ -236,30 +235,26 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 	if c.settleWait > 0 {
 		c.settleWait--
 	}
-	if c.State() == 4 && !c.posed {
-		c.winPose--
-		if c.winPose <= 0 {
-			c.posed = true
-			return EventPoses
-		}
-	}
 	if c.posed {
 		c.poseAge++
 	}
+	posing := false
+	if c.State() == 4 && !c.posed {
+		c.winPose--
+		posing = c.winPose <= 0
+		c.posed = posing
+	}
 	// With the round not to be over, the clock turns back one tick at the fade's start
-	// (system.go:3544-3547).
-	if c.roundNotOver && !c.skipped && c.t.FadeOut > 0 && c.intro == c.fadeStart() {
+	// (system.go:3544-3547). With a fade out of 0 it never gets there, the round being over one tick before.
+	if c.roundNotOver && !c.skipped && c.intro == c.fadeStart() {
 		c.intro++
+	}
+	if posing {
+		return EventPoses
 	}
 	// shortcut: a round whose over.time is shorter than over.wintime ends at its
 	// poses, where Ikemen GO ends it before them; none of the lifebars does.
 	if c.posed && c.intro < -(c.t.OverWaitTime+c.overTime()) {
-		// shortcut: with no fade out the round has no fade start to turn back at; it is held
-		// at its end for as long as roundnotover is asserted.
-		if c.roundNotOver && c.t.FadeOut <= 0 {
-			c.intro++
-			return EventNone
-		}
 		return EventRoundOver
 	}
 	return EventNone
@@ -342,22 +337,28 @@ func (c *Clock) SetPoseSkip(anyButton, roundNotSkip, roundNotOver bool) {
 	c.anyButton, c.noSkip, c.roundNotOver = anyButton, roundNotSkip, roundNotOver
 }
 
+// CountFrames counts the frames of the last tick after its first, those of the KO slow motion: the fade out
+// steps on every frame (fadeOut.step, fightscreen.go:3573-3576), where the clock steps on the first of a tick
+// only (3604-3606).
+func (c *Clock) CountFrames(extra int) {
+	if c.fadeAge >= 0 {
+		c.fadeAge += extra
+	}
+}
+
 // FadeFrames is the number of frames since the fade out started, 0 on the frame it starts, or -1 when it has not.
 func (c *Clock) FadeFrames() int { return c.fadeAge }
 
 // fadeAndSkip is the part of stepRoundState after sys.intro counted down that skips the poses and starts the
-// fade out; with the fade 0 the round just ends (the end-of-round hold of the runners stands).
+// fade out; with a fade out of 0 the skip ends the round at once.
 func (c *Clock) fadeAndSkip() {
-	if c.t.FadeOut <= 0 {
-		return
-	}
-	// The recording of p117/dphoenix has the round end only when the skip comes three steps after the poses'
-	// step (poseAge 2 here); the source read (system.go:3411-3423) says two, and the recording is the net.
-	if !c.skipped && c.posed && c.poseAge >= 2 && c.anyButton && !c.noSkip {
+	// winposetime, 0 on the step of the poses, is counted down after this test (system.go:3411, 3481): it is
+	// below 0 from the second step after them.
+	if !c.skipped && c.posed && c.poseAge >= 1 && c.anyButton && !c.noSkip {
 		c.intro = min(c.intro, c.fadeStart())
 		c.skipped = true
 	}
-	if c.fadeAge < 0 && c.intro == c.fadeStart() && (!c.roundNotOver || c.skipped) {
+	if c.t.FadeOut > 0 && c.fadeAge < 0 && c.intro == c.fadeStart() && (!c.roundNotOver || c.skipped) {
 		c.fadeAge = 0
 	}
 }

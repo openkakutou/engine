@@ -118,8 +118,8 @@ type Context struct {
 	// Camera is the match camera of this tick, read by the camera and view
 	// triggers; the zero value is no camera (see Camera).
 	Camera Camera
-	// HomeSide is sys.home, the side IsHomeTeam is true for: 0 (P1) by default, 1 in a match started
-	// from the command line (main.lua:1027, 2145).
+	// HomeSide is sys.home, the side IsHomeTeam is true for: 0 is P1's, 1 is P2's
+	// (docs/home-side.md).
 	HomeSide int
 	// GameTime is the match's tick count, for GameTime.
 	GameTime int
@@ -163,11 +163,12 @@ type Context struct {
 	// the ticks since its own move was reversed (MoveReversed).
 	ReversalAttr int32
 	Reversal     map[string]string
-	// ReversalSpent is a ReversalDef that has reversed an attack: it reverses no attacker twice
-	// (hitdefTargets, char.go:11194) but another one yes (hitonce is 0), and its
-	// attr stays (reversal_attr is not cleared, char.go:14290-14310), so
-	// the fighter keeps its target and its push priority until the state changes.
-	ReversalSpent    bool
+	// ReversedSlots has a bit set for each slot the ReversalDef has reversed: it reverses no
+	// attacker twice, not even by its next HitDef (hitdefTargets, char.go:11194, 11615), but
+	// another one yes (hitonce is 0). The attr stays (reversal_attr is not cleared,
+	// char.go:14290-14310), so the fighter keeps its target and its push priority until its
+	// next ReversalDef, HitDef or state change without hitdefpersist (DisarmReversal).
+	ReversedSlots    uint8
 	MoveReversedTime int
 	// Pause is the Pause or SuperPause controller that ran this tick, for the
 	// engine to start.
@@ -269,8 +270,9 @@ type Context struct {
 	// Events are the visual and feedback controllers the fighter's states ran
 	// this tick, cleared by the engine at the start of each tick.
 	Events []ControllerEvent
-	// SprPriority is the fighter's draw priority and LayerNo its layer, as the
-	// SprPriority controller wrote them (bytecode.go:10303-10323); the explods
+	// SprPriority is the fighter's draw priority and LayerNo its layer, as the last
+	// SprPriority controller (bytecode.go:10303-10323) or Statedef header writing
+	// sprpriority (5469-5471) left them, 0 as a round starts; the explods
 	// and projectiles it makes start from the layer.
 	SprPriority, LayerNo int
 	// PalFX is the fighter's own colour effect, as its PalFX controller set it;

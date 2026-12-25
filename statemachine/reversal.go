@@ -20,9 +20,9 @@ func applyReversalDef(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if err != nil {
 		return fmt.Errorf("ReversalDef reversal.attr: %w", err)
 	}
-	ctx.ReversalAttr, ctx.Reversal, ctx.ReversalSpent = attr, ctrl.Parameters, false
-	if attr == 0 {
-		ctx.Reversal = nil
+	ctx.DisarmReversal()
+	if attr != 0 {
+		ctx.ReversalAttr, ctx.Reversal = attr, ctrl.Parameters
 	}
 	return nil
 }

@@ -561,66 +561,97 @@ func ticksFromKOToInputWait(t *testing.T, timings round.Timings) (frames []int, 
 	return frames, wait
 }
 
-// During the KO's slow motion the round's clock runs on every frame, several to a tick, so
-// over.waittime (45) is gone in about 12 ticks: the real program, with the nightly's fight.def
-// (slow.time 60, fadetime 45, speed 0.25) and a KO at tick 405, was waiting for the inputs from
-// tick 417 (ps/shots-ikdef.stdout: 45 frames since the KO), where without a slow motion the
-// clock takes 45 ticks. The first slowed ticks are 4 frames each.
-func TestRoundRunner_TheClockCountsFramesDuringTheKOSlowMotion(t *testing.T) {
+// During the KO's slow motion the round's clock counts ticks, not the several frames of each: once the round
+// is decided FightScreenRound.act lets it step on the first frame of a tick only (fightscreen.go:3604-3606).
+// The real program, with a KO at tick 260 and the nightly's slow motion, has sys.intro at -(tick - 260) on every
+// frame of it, down to over.waittime (45) at tick 305.
+func TestRoundRunner_TheClockCountsTicksDuringTheKOSlowMotion(t *testing.T) {
 	base := round.Timings{StartWaitTime: 5, CtrlTime: 5, OverWaitTime: 45, OverWinTime: 200, OverTime: 400}
 	_, plain := ticksFromKOToInputWait(t, base)
-	if plain < 44 {
-		t.Fatalf("without a slow motion the inputs wait %d ticks after the KO, want about 45", plain)
+	if plain != 45 {
+		t.Fatalf("without a slow motion the inputs wait %d ticks after the KO, want 45", plain)
 	}
 	base.Slow = round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}
 	frames, slowed := ticksFromKOToInputWait(t, base)
-	if slowed != 12 {
-		t.Errorf("with the nightly's slow motion the inputs wait %d ticks after the KO, want 12", slowed)
+	if slowed != 45 {
+		t.Errorf("with the nightly's slow motion the inputs wait %d ticks after the KO, want 45 as without it", slowed)
 	}
-	if len(frames) < 3 || frames[0] != 1 || frames[1] != 4 || frames[2] != 4 {
-		t.Errorf("frames of the ticks from the KO: %v, want 1 then 4, 4", frames[:min(len(frames), 6)])
+	if len(frames) < 4 || frames[0] != 1 || frames[1] != 1 || frames[2] != 4 || frames[3] != 4 {
+		t.Errorf("frames of the ticks from the KO: %v, want 1, 1 then 4, 4", frames[:min(len(frames), 6)])
 	}
 }
 
-// The winner takes no new command once the round is decided and the clock has waited
-// over.waittime frames (game's film of Kung Fu Man, KO at 405: x pressed at 430 and 445 does
-// nothing in the real program). With the slow motion that is 25 and 40 ticks after the KO; a
-// clock that counts ticks lets the winner punch.
-func TestRoundRunner_TheWinnerTakesNoPressAfterTheKOSlowMotionWait(t *testing.T) {
-	for _, slowed := range []bool{true, false} {
-		timings := round.Timings{StartWaitTime: 5, CtrlTime: 5, OverWaitTime: 45, OverWinTime: 200, OverTime: 400}
-		if slowed {
-			timings.Slow = round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}
+// A fade out that starts during the slow motion steps on every frame, where the clock counts ticks
+// (fadeOut.step, fightscreen.go:3573-3576, comes before act's test of the tick).
+func TestRoundRunner_FadeFramesCountsTheFramesOfTheSlowMotion(t *testing.T) {
+	r := kfmRunner(t, round.Timings{StartWaitTime: 5, CtrlTime: 5, OverWaitTime: 2, OverWinTime: 1, OverTime: 12, FadeOut: 6,
+		Slow: round.Slow{Time: 60, FadeTime: 45, Speed: 0.25}})
+	fightStart(t, r, nil)
+	r.State.Fighters[1].Health, r.Runtimes[1].Context.Health = 0, 0
+	want := -1
+	for tick := 0; !r.Over; tick++ {
+		if tick > 300 {
+			t.Fatal("the round never ended")
 		}
-		r := kfmRunner(t, timings)
-		cfg := TickConfig{Bounds: testBounds()}
-		decidedAt, punched := 0, false
-		for tick := 1; tick <= 900 && !(decidedAt > 0 && tick > decidedAt+50); tick++ {
-			if r.Clock.State() == 2 && decidedAt == 0 && tick > 150 {
-				r.State.Fighters[match.SideP2].Health = 0
-				r.Runtimes[1].Context.Health = 0
-			}
-			in := [2]input.TickInput{}
-			if decidedAt > 0 && (tick == decidedAt+25 || tick == decidedAt+40) {
-				in[0].Buttons = map[string]bool{"x": true}
-			}
-			if err := r.Step(in, cfg); err != nil {
-				t.Fatal(err)
-			}
-			if decidedAt == 0 && r.Decided.Outcome != round.OutcomeNone {
-				decidedAt = tick
-			}
-			if decidedAt > 0 && (tick == decidedAt+25 || tick == decidedAt+26 || tick == decidedAt+40 || tick == decidedAt+41) && r.Runtimes[0].Context.StateNo == 200 {
-				punched = true
-			}
+		framesBefore := r.Frames
+		if err := r.Step([2]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+			t.Fatal(err)
 		}
-		if slowed && punched {
-			t.Error("with the slow motion the winner punched after the KO: its press was not ignored")
+		if want >= 0 {
+			want += framesBefore
+		} else if r.FadeFrames >= 0 {
+			want = 0
 		}
-		if !slowed && !punched {
-			t.Error("without it the winner never punched: the test proves nothing")
+		if r.FadeFrames != want {
+			t.Fatalf("tick %d after the KO: FadeFrames %d, want %d", tick, r.FadeFrames, want)
 		}
 	}
+	if want <= 5 {
+		t.Errorf("FadeFrames at the end %d, want more than the 5 ticks of the fade: the slow motion was over", want)
+	}
+}
+
+// The winner's inputs are read until over.waittime ticks after the decision and wait from there to the poses
+// (inputWait, char.go:9526-9539), the slow motion changing nothing to it: the real program's Kung Fu Man takes
+// a press 20 ticks after the KO and none 50 ticks after it.
+func TestRoundRunner_TheWinnersPressesWaitFromOverWaitTimeWhateverTheSlowMotion(t *testing.T) {
+	for _, slow := range []round.Slow{{}, {Time: 60, FadeTime: 45, Speed: 0.25}} {
+		for _, c := range []struct {
+			pressAt int
+			punches bool
+		}{{25, true}, {40, true}, {50, false}} {
+			timings := round.Timings{StartWaitTime: 5, CtrlTime: 5, OverWaitTime: 45, OverWinTime: 200, OverTime: 400, Slow: slow}
+			if punched := winnerPunches(t, timings, c.pressAt); punched != c.punches {
+				t.Errorf("slow.time %d, x pressed %d ticks after the KO: punched %v, want %v", slow.Time, c.pressAt, punched, c.punches)
+			}
+		}
+	}
+}
+
+// winnerPunches knocks P2 out, presses P1's x on one tick, pressAt ticks after the decision, and tells
+// whether P1 punches (state 200).
+func winnerPunches(t *testing.T, timings round.Timings, pressAt int) bool {
+	t.Helper()
+	r := kfmRunner(t, timings)
+	fightStart(t, r, nil)
+	r.State.Fighters[1].Health, r.Runtimes[1].Context.Health = 0, 0
+	sinceKO := -1
+	for sinceKO < pressAt+5 {
+		if r.Decided.Outcome != round.OutcomeNone {
+			sinceKO++
+		}
+		in := [2]input.TickInput{}
+		if sinceKO == pressAt {
+			in[0].Buttons = map[string]bool{"x": true}
+		}
+		if err := r.Step(in, TickConfig{Bounds: testBounds()}); err != nil {
+			t.Fatal(err)
+		}
+		if r.Runtimes[0].Context.StateNo == 200 {
+			return true
+		}
+	}
+	return false
 }
 
 // A KO held by a dialogue gets its slow motion when the dialogue ends and the round is

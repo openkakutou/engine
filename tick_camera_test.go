@@ -236,9 +236,9 @@ func TestTick_InterPos_OfAHeldFighterIsWhereAPushPutItInTheNextTick(t *testing.T
 	}
 }
 
-// IsHomeTeam is teamside == sys.home (bytecode.go:3428-3429). sys.home is 0 by default and 1 in a match
-// started from the command line (-p1 -p2): main.f_commandLine calls main.f_default, whose
-// setHomeTeam(2) (main.lua:2145, 1027) sets it. Haohmaru (CVS)'s `[State -2, 3]` sets its AI flag var(59)
+// IsHomeTeam is teamside == sys.home (bytecode.go:3428-3429). sys.home is 1 in most modes of the
+// menus and in a command line match with -loadmotif (setHomeTeam(2) of main.f_default, main.lua:2145, 1025), 0 in
+// versus, training and watch, which call setHomeTeam(1) after it. Haohmaru (CVS)'s `[State -2, 3]` sets its AI flag var(59)
 // on `IsHomeTeam && RoundState = 0 && Pos X > 0` (scan 1 p09, scan 2 p06).
 func TestTick_IsHomeTeam_FollowsTheConfiguredHomeSide(t *testing.T) {
 	read := map[int]cns.StateDef{0: standing(0, fvarSet("0", "IsHomeTeam"))}

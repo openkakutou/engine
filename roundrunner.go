@@ -47,8 +47,8 @@ type RoundRunner struct {
 	// FadeFrames is the number of frames since the round's fade out started, as the last Step left it: 0 on the
 	// frame it starts, -1 before it (Timings.FadeOut; the host draws the fade from it).
 	FadeFrames int
-	// pacer is the frame loop of the slow motion; extra the frames of the last tick the
-	// clock has not yet counted.
+	// pacer is the frame loop of the slow motion; extra the frames of the last tick after
+	// its first.
 	pacer round.Pacer
 	extra int
 	// roundTimer and timings are the round's, for the rounds after it.
@@ -132,19 +132,12 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	r.tick++
 	wasPlaying := r.dialogue.d.Active()
 	r.dialogue.hold(r.Clock)
-	// The clock runs on every frame (stepRoundState in action), the fighters on the first
-	// of a tick: the frames of the last tick after its first are counted before this one.
+	r.Clock.CountFrames(r.extra)
 	r.Clock.SetPoseSkip(anyButton(in), IntroSkipForbidden(&r.Runtimes[0]) || IntroSkipForbidden(&r.Runtimes[1]),
 		globalAsserted(&r.Runtimes[0], "roundnotover") || globalAsserted(&r.Runtimes[1], "roundnotover"))
-	for range 1 + r.extra {
-		if err := r.stepClock(); err != nil {
-			return err
-		}
-		if r.Over {
-			break
-		}
+	if err := r.stepClock(); err != nil {
+		return err
 	}
-	r.extra = 0
 	r.FadeFrames = r.Clock.FadeFrames()
 	if r.Clock.InputWait() {
 		in = [2]input.TickInput{}

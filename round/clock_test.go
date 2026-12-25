@@ -444,10 +444,62 @@ func TestClock_AButtonAfterThePosesSkipsToTheFadeOut(t *testing.T) {
 			}
 			continue
 		}
-		// The recording of p117/dphoenix ends its round only if the clock reaches the fade three steps after
-		// the poses (the source read, system.go:3411-3423, says two: not matched by the real program).
-		if skippedAt != poses+3 {
-			t.Errorf("a button after the poses: the clock reached the fade at step %d, poses at %d, want %d", skippedAt, poses, poses+3)
+		// The step after the poses takes winposetime to -1, the next one reads it below 0 (system.go:3411,
+		// 3481): the real program, a button held, has its poses at tick 375 and sys.intro at the fade's start
+		// at tick 377.
+		if skippedAt != poses+2 {
+			t.Errorf("a button after the poses: the clock reached the fade at step %d, poses at %d, want %d", skippedAt, poses, poses+2)
+		}
+	}
+}
+
+// stepsToRoundOver decides a round and gives the steps until it is over, with a button pressed on the
+// steps from pressFrom on (0 for none).
+func stepsToRoundOver(t *testing.T, tm Timings, pressFrom int, roundNotOver bool) int {
+	t.Helper()
+	c := toDecided(t, tm)
+	for step := 1; step <= 500; step++ {
+		c.SetPoseSkip(pressFrom > 0 && step >= pressFrom, false, roundNotOver)
+		if c.Step(false, true, true) == EventRoundOver {
+			if c.FadeFrames() != -1 {
+				t.Errorf("FadeFrames %d with no fade out, want -1", c.FadeFrames())
+			}
+			return step
+		}
+	}
+	t.Fatal("the round never ended")
+	return 0
+}
+
+// With a fade out of 0 roundnotover has no effect: the round is over (system.go:1977, 4444) one tick before
+// fadeoutStart, the only place where the clock turns back (3388, 3545).
+func TestClock_RoundNotOverDoesNotHoldARoundWithoutAFadeOut(t *testing.T) {
+	timings := fadeTimings
+	timings.FadeOut = 0
+	free := stepsToRoundOver(t, timings, 0, false)
+	if held := stepsToRoundOver(t, timings, 0, true); held != free {
+		t.Errorf("with roundnotover the round ends %d ticks after the decision, want %d as without it", held, free)
+	}
+}
+
+// The poses' skip does not depend on the fade out (system.go:3421-3424): with none, a button in the poses
+// ends the round at once.
+func TestClock_AButtonInThePosesEndsARoundWithoutAFadeOut(t *testing.T) {
+	timings := fadeTimings
+	timings.FadeOut = 0
+	if over := stepsToRoundOver(t, timings, 40, false); over != 40 {
+		t.Errorf("a button at tick 40 after the decision ends the round at tick %d, want 40", over)
+	}
+}
+
+// The clock turns back on the step of the poses too, when the fade out would start on it (system.go:3545 comes
+// after the poses, 3518).
+func TestClock_RoundNotOverHoldsAFadeOutDueOnTheStepOfThePoses(t *testing.T) {
+	c := toDecided(t, Timings{StartWaitTime: 2, CtrlTime: 3, OverWaitTime: 5, OverWinTime: 3, OverTime: 5, FadeOut: 4})
+	c.SetPoseSkip(false, false, true)
+	for step := 1; step <= 100; step++ {
+		if c.Step(false, true, true) == EventRoundOver {
+			t.Fatalf("the round ended at step %d while roundnotover was asserted", step)
 		}
 	}
 }

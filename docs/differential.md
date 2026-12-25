@@ -27,7 +27,7 @@ trace that is committed; CI only runs the engine and compares.
 |---|---|
 | `match.json` | both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ..., `overHitTime`, `overForceWinTime`; 0 is Ikemen GO's default), and for a one-on-one match `rounds` (how many rounds it plays, passed as `-rounds`: P1 must win each) and `p1life`, `p2life` (a fighter's life in round 1, passed as `-p<n>.life`) |
 | `inputs.txt` | the input script: one line per run, `<frames> <p1> <p2>` (`<frames> <p1> <p2> <p3> <p4>` in a team match; a two-player line leaves P3 and P4 at rest); a player is `-` or letters, directions `U D L R` (screen directions, not facing-relative) and buttons `a b c x y z s w` (`w` is the tag command of `data/common.cmd`); `#` starts a comment |
-| `ikemen.jsonl` | the recorded Ikemen GO trace, one JSON frame per line; as long as the script |
+| `ikemen.jsonl` | the recorded Ikemen GO trace, one JSON frame per line, one line per tick; as long as the script unless the match has a KO (see Conventions) |
 | `ikemen.commit` | provenance, two lines: `commit <sha>` of the nightly and `zip-sha256 <sha>` of the zip used |
 | `baseline.json` | `{"identicalFrames": N, "matchingFrames": M}`: the two figures the engine must keep |
 
@@ -138,8 +138,14 @@ conversion to Ikemen GO's conventions.
 
 ## Conventions and limits
 
-- Tick `k` of the engine reads script line frame `k-1` and is compared with
-  Ikemen GO's `gameTime` `k` (it reads replay frame `i` for `gameTime` `i+1`).
+- Tick `k` of the engine is compared with Ikemen GO's `gameTime` `k` and reads script frame `k-1`, until a KO:
+  a replay gives one script frame to each frame of Ikemen GO's loop (`ReplayFile.Update`,
+  `netplay.go:1257-1280`), and the KO slow motion takes several frames to a tick, of which the tick reads the first. The
+  nightly's slow motion uses up 86 script frames more than it has ticks: a script with a KO is that much longer than
+  its trace (and `record.sh`, which wants as many trace frames as script frames, stops there: extract the
+  trace from its stdout with `ikemen-trace extract` without `-frames`).
+- The match's end: the real program plays one more tick after the round is over (`runNextRound`,
+  `system.go:4500-4504`), and so does the run here.
 - Ikemen GO's conventions are kept in the trace: `y` is negative above the
   ground, `vx` is relative to the facing. `x` is the stage position (the module
   adds the camera position back to `posX`).

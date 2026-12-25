@@ -6,6 +6,67 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+What a player sees first, then what a host (the game that runs the engine) has to do.
+
+### Added
+
+- The palette effect of a hit: a HitDef's, a Projectile's or a ReversalDef's `palfx.*` colours the fighter it lands on (Sanji's kick burns its victim yellow).
+- The round fades out before it ends, and a button pressed in the win poses skips the rest of them, unless a fighter asserts `roundnotskip`.
+- For a host: `Timings.FadeOut` is the length of the fade out (`fadeout.time` of the fight.def's `[Round]`), and `RoundRunner.FadeFrames` / `TeamRunner.FadeFrames` say how many frames ago it started, -1 before it (`docs/slow-motion.md`). A host that gives no `FadeOut` has no fade, and `roundnotover` then has no effect.
+- For a host: `TickConfig.HomeSide`, the side `IsHomeTeam` is true for. It is 1 (P2) in most of Ikemen GO's modes and 0 in versus, training and watch: `docs/home-side.md` has the side of each mode. Left at 0 everywhere, characters such as Haohmaru (CVS) do not know that the computer plays them.
+- `AssertSpecial` with `nokoslow` keeps the KO at full speed.
+- The Target controllers read `id` and `index`, and TargetDrop `excludeid` and `keepone`.
+
+### Changed
+
+- During the slow motion of a KO the round's clock counts ticks, not frames: the time before the win poses, the poses and the winner's last inputs last as long as without the slow motion. 2.107.0 counted frames and cut them short; the real program, dumped frame by frame, counts ticks. The slow motion also starts one tick later than it did. A host reads `Frames` as before.
+- `roundnotover` holds the round where its fade out would start, no longer at its very end.
+- A hit gives the fighter it lands on the draw priority of its `p2sprpriority` (0 when not written), and the attacker that of its `p1sprpriority` when written.
+
+### Fixed
+
+- A state's `sprpriority` is applied when the state is entered: characters that draw a body over another (GohanZ2) no longer show the wrong one.
+- A throw lets go of the right fighter: `TargetDrop excludeID = N` keeps its victim (Fire Ken's no longer stays held for ever).
+- A parry stance reverses another attacker after the first, and no longer the next hits of the one it has already reversed. A ReversalDef keeps its target, on which the Target controllers act, and ends when its fighter runs a HitDef.
+- `TargetState` on a target in a hit pause sends it to the state when it next acts.
+- `TargetLifeAdd` divides by the defence, does nothing for 0, and without `kill` leaves 1 life to a target that has none.
+- An explod with `removeongethit` goes on the tick its fighter is hit, a hit that a HitOverride's `keepstate` catches included; one on a missing animation, or on one that lasts no time, goes at once.
+- An animation element of no time where the loop starts shows for one tick at each turn, and a held element in the middle restarts the animation's length.
+- A fighter in a hit state no longer moves through the Pause it asks for itself, and one that was never hit falls by the default `yaccel` in a hit state.
+- `ScreenPos Y` is measured from the ground.
+- A member who stays on for the next round of a Turns match carries its red life. A KO held by a dialogue has its slow motion when the dialogue ends.
+
+### Known
+
+- The Target controllers act after their fighter's turn, where Ikemen GO's act in the middle of it.
+
+## [2.107.0] - 2026-12-24
+
+### Added
+
+- Red life (`docs/red-life.md`): the share of a hit and of a guarded hit, RedLifeAdd, RedLifeSet, TargetRedLifeAdd, the part TargetLifeAdd takes, the `redlife` trigger, and `Context.RedLife` for a lifebar.
+- The slow motion of a KO (`docs/slow-motion.md`): `Timings.Slow`, and `RoundRunner.Frames` / `TeamRunner.Frames`, how many frames the tick just played lasts. The round's clock counts those frames, as Ikemen GO's does. A host that slowed the match down itself stops doing so.
+
+### Changed
+
+- The numbers of a HitDef and of a Projectile, hitsound, guardsound and the value of priority among them, are evaluated where the controller runs, in a `.cns` and a `.zss`, in the order of Ikemen GO's compiler.
+- An animation element of no time, or a held one before the last, lasts no time.
+- ChangeAnim, or a state's `anim`, that names an animation the character lacks keeps the one that plays; ChangeAnim still moves its element. A fighter just hit keeps the opponent's animation until a valid one of its state replaces it.
+- An explod of `removetime = -2` is gone the tick after its animation's last one.
+- `helper(0)` and a negative id match any helper; a helper read through `helper(id)` has its parent and root.
+
+### Fixed
+
+- A HitDef followed by a ChangeState into a state with `hitdefpersist` is kept.
+- An attack multiplier of 0 deals nothing.
+- A state's `anim` is the fighter's own after a ChangeAnim2.
+- The second bounce of a fall halves the time spent lying down, and a short one makes the fighter invulnerable.
+- ModifyShadow and ModifyReflection are reset each tick, in a hit pause too.
+
+### Known
+
+- The Target controllers read neither `id`, `index`, `excludeid` nor `keepone`: a throw that runs `TargetDrop excludeID = N` lets its own victim go, which can stay held until the time runs out (Fire Ken's state 1530; 41 controllers in 8 of the 473 folders looked at).
+
 ## [2.106.0] - 2026-12-24
 
 ### Added
@@ -1121,7 +1182,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.106.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.107.0...HEAD
+[2.107.0]: https://github.com/openkakutou/engine/compare/v2.106.0...v2.107.0
 [2.106.0]: https://github.com/openkakutou/engine/compare/v2.105.0...v2.106.0
 [2.105.0]: https://github.com/openkakutou/engine/compare/v2.104.0...v2.105.0
 [2.104.0]: https://github.com/openkakutou/engine/compare/v2.103.0...v2.104.0
