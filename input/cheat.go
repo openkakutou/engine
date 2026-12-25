@@ -14,7 +14,7 @@ func Cheatable(c cmd.Command) bool {
 		return false
 	}
 	first := steps[0]
-	keys := len(first.buttons)
+	keys := len(first.buttons) + len(first.moreDirs)
 	if first.hasDir {
 		keys++
 	}

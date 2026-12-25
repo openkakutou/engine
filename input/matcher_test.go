@@ -888,3 +888,17 @@ func TestStep_ACommandOfAComputerIsNotDroppedByTheTimeOfTheWholeCommand(t *testi
 		}
 	}
 }
+
+// Two direction keys in a step are two keys (ReadCommandSymbols, input.go:2145-2330): in "/$F+D" the D, which the
+// "/" of the step holds too, has no "$", so it is down alone, never with forward. Dabura's holddiagfwd is written so.
+func TestStep_TwoDirectionKeysOfAStepAreNotADiagonal(t *testing.T) {
+	cmds := cmd.CommandFile{Commands: []cmd.Command{{Name: "both", Input: "/$F+D", Time: 1}, {Name: "diagonal", Input: "/$DF", Time: 1}, {Name: "loose", Input: "/$F+$D", Time: 1}}}
+	var state State
+	for tick := 1; tick <= 2; tick++ {
+		var active map[string]bool
+		state, active = Step(state, tick, match.FacingRight, TickInput{Down: true, Right: true}, cmds)
+		if active["both"] || !active["diagonal"] || !active["loose"] {
+			t.Errorf("tick %d, down and forward held: %v, want diagonal and loose only", tick, active)
+		}
+	}
+}

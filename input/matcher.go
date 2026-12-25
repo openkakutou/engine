@@ -4,6 +4,7 @@ import (
 	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/engine/v2/match"
 	"math"
+	"slices"
 )
 
 // TickInput is one simulation tick's raw device input: which of the four
@@ -361,7 +362,7 @@ func dirToButton(cur, next step) bool {
 	if next.hold || len(cur.buttons) > 0 {
 		return false
 	}
-	if cur.hasDir && next.hasDir && cur.dirs == next.dirs {
+	if cur.hasDir && next.hasDir && (cur.namesDir(next.dirs) || slices.ContainsFunc(next.moreDirs, func(d step) bool { return cur.namesDir(d.dirs) })) {
 		return false
 	}
 	for _, k := range next.buttons {
@@ -387,6 +388,12 @@ func matches(s step, b *buffers) bool {
 			return false
 		}
 	}
+	for _, d := range s.moreDirs {
+		d.hold = s.hold
+		if !matches(d, b) {
+			return false
+		}
+	}
 	for _, k := range s.buttons {
 		i := buttonIndex(k.name)
 		if i < 0 {
@@ -400,6 +407,24 @@ func matches(s step, b *buffers) bool {
 		}
 	}
 	return true
+}
+
+// namesDir reports a step one of whose direction keys is d.
+func (s step) namesDir(d directionSet) bool {
+	return s.namesDirKey(d, false) || s.namesDirKey(d, true)
+}
+
+// namesDirKey is namesDir for a key pressed, or released with tilde.
+func (s step) namesDirKey(d directionSet, tilde bool) bool {
+	if s.hasDir && s.dirs == d && s.dirTilde == tilde {
+		return true
+	}
+	for _, more := range s.moreDirs {
+		if more.dirs == d && more.dirTilde == tilde {
+			return true
+		}
+	}
+	return false
 }
 
 // keyOn reports a key's state satisfying its step: above 0 for a held step,
@@ -427,11 +452,10 @@ var strictDirections = [...]directionSet{
 // of its "~" keys.
 func greaterFails(s step, b *buffers) bool {
 	for _, d := range strictDirections {
-		namesIt := s.hasDir && s.dirs == d
-		if b.cur.strictHold(d) == 1 && !(namesIt && !s.dirTilde) {
+		if b.cur.strictHold(d) == 1 && !s.namesDirKey(d, false) {
 			return true
 		}
-		if b.releaseStrict(d) == 1 && !(namesIt && s.dirTilde) {
+		if b.releaseStrict(d) == 1 && !s.namesDirKey(d, true) {
 			return true
 		}
 	}
