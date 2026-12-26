@@ -144,6 +144,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	}
 	progress := roundProgressOf(r.Clock, r.Decided, r.perfect, r.EndsMatch, r.roundTimer > 0 && r.State.RoundTimer <= 0)
 	cfg = roundTickConfig(cfg, r.tick, &progress)
+	cfg.Frames = r.pacer.Next(r.timings.Slow)
 	res, err := Tick(r.State, r.Programs, r.Runtimes, in, cfg)
 	if err != nil {
 		return err

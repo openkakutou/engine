@@ -21,6 +21,7 @@ The engine follows the last stable release of Ikemen GO, v1.0.0, no longer a dev
 
 - An attacker caught by a counter (a `ReversalDef`) falls as the counter says: it kept the fall, the recovery and the hit id of the last hit it had taken.
 - Pushed against the edge of the screen by the other fighter, a fighter stops where the edge widths of its `Width` controller say, as when it walks there.
+- In the slow motion of a KO, a fighter held past the edge of the screen by a throw pushes the other from the edge. For a host that runs `Tick` or `TickTeams` itself: `TickConfig.Frames` says how many frames the tick takes (`round.Pacer.Next`); the runners set it.
 
 ## [2.110.0] - 2026-12-25
 

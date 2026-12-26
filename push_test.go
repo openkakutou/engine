@@ -223,6 +223,42 @@ func pushTick(t *testing.T, progs [2]FighterProgram, x1, x2 float64, ticks int) 
 	return pushTickIn(t, progs, x1, x2, ticks, testBounds())
 }
 
+// In a tick of several frames, the slow motion of a KO, every frame ends by holding the fighters on the screen and
+// the last one has the push and the hits (v1.0.0, system.go:2888-2921): P1, which P2 holds 60 in front of it, past
+// the edge at -20, pushes P2 from the edge then, and does not touch it in a tick of one frame.
+func TestTick_OfSeveralFrames_PushesFromTheEdgeOfTheScreen(t *testing.T) {
+	for frames, want := range map[int]float64{0: 0, 1: 0, 3: 9} {
+		prog := pushProgram()
+		progs := [2]FighterProgram{prog, prog}
+		state := match.MatchState{Fighters: [2]match.FighterState{
+			{Side: match.SideP1, Position: match.Position{X: -20}, Facing: match.FacingRight, Health: 1000},
+			{Side: match.SideP2, Facing: match.FacingLeft, Health: 1000},
+		}}
+		var rts [2]FighterRuntime
+		for i := range rts {
+			rt, err := prog.NewRuntime(state.Fighters[i])
+			if err != nil {
+				t.Fatal(err)
+			}
+			rts[i] = rt
+		}
+		rts[0].Context.GetHit.Bind = evaluator.TargetBind{Held: true, Slot: 1, Time: -1, X: 60}
+		rts[0].Context.MoveType = 'H'
+		rts[1].Context.Targets = []evaluator.TargetRef{{Slot: 0}}
+		// P1 acts first, so P2 puts it back past the edge once its action has clamped it.
+		if err := rts[0].Context.Asserted.Set("runfirst", true); err != nil {
+			t.Fatal(err)
+		}
+		res, err := Tick(state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Screen: [2]float64{-20, 300}, Tick: 1, ComboWindow: 60, Frames: frames})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if x1, x2 := res.State.Fighters[0].Position.X, res.State.Fighters[1].Position.X; x1 != -20 || x2 != want {
+			t.Errorf("%d frames: P1 at %v, P2 at %v, want -20 and %v", frames, x1, x2, want)
+		}
+	}
+}
+
 func pushTickIn(t *testing.T, progs [2]FighterProgram, x1, x2 float64, ticks int, bounds *stage.StageBoundaries) TickResult {
 	t.Helper()
 	p1 := match.FighterState{Side: match.SideP1, Facing: match.FacingRight, Position: match.Position{X: x1}, Health: 1000}

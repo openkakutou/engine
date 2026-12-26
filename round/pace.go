@@ -63,6 +63,14 @@ func (p *Pacer) Frames(slow Slow, start, noKOSlow bool) (frames, extra int) {
 	return frames, frames - 1
 }
 
+// Next is how many frames the tick about to be played takes, the pacer left as it is.
+func (p Pacer) Next(slow Slow) int {
+	if slow.Time <= 0 {
+		return 1
+	}
+	return p.Group(slow)
+}
+
 // endFrame is the end of a frame: it picks the speed when a tick ends in the next frame
 // (tickNextFrame) and builds the frame's time up (addFrameTime).
 func (p *Pacer) endFrame(slow Slow) {

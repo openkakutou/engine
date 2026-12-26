@@ -96,3 +96,27 @@ func TestPacer_ANewRoundPacesItsKOAsTheFirst(t *testing.T) {
 		t.Errorf("round 2 paces its ticks differently:\n got %s\nwant %s", second[400:], first[400:])
 	}
 }
+
+// Next tells, before a tick, the frames Frames gives after it, and changes nothing.
+func TestPacer_Next_IsTheFramesOfTheTickAboutToBePlayed(t *testing.T) {
+	slow := Slow{Time: 60, FadeTime: 45, Speed: 0.25}
+	var p Pacer
+	several := false
+	for tick := range 120 {
+		next := p.Next(slow)
+		if again := p.Next(slow); again != next {
+			t.Fatalf("tick %d: asked twice, %d then %d", tick, next, again)
+		}
+		frames, _ := p.Frames(slow, tick == 10, false)
+		if next != frames {
+			t.Errorf("tick %d: Next %d, want %d", tick, next, frames)
+		}
+		several = several || frames > 1
+	}
+	if !several {
+		t.Error("no tick of the slow motion took several frames")
+	}
+	if got := p.Next(Slow{}); got != 1 {
+		t.Errorf("without a slow motion Next is %d, want 1", got)
+	}
+}

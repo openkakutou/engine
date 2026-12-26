@@ -677,6 +677,9 @@ type TickConfig struct {
 	Gravity     float64
 	Tick        int
 	ComboWindow int
+	// Frames is how many frames the tick takes, several in the slow motion of a KO; 0 reads as
+	// 1. The runners set it (RoundRunner.Frames gives it once the tick is played).
+	Frames int
 	// Round is where the round is (round.Clock); nil is the fight itself,
 	// RoundState 2. The round timer counts and the outcome is decided only
 	// in RoundState 2.
@@ -1124,6 +1127,13 @@ func tickSlots(
 	// decisions 031 and 063.
 	phase := hitPhase{state: state, programs: programs, runtimes: runtimes, frames: frames, clock: comboClock{tick: cfg.Tick, window: cfg.ComboWindow}, sounds: hitSounds, hitLists: &phaseLists}
 	phase.gather(actors)
+	if cfg.Frames > 1 {
+		// Every frame ends by holding the fighters on the screen, and the hits are those of the
+		// last one (v1.0.0, system.go:2888-2921): in the slow motion of a KO, one that a throw
+		// holds past the edge is back on the screen by then.
+		// shortcut: with the edges of the tick before, where Ikemen GO's camera has moved too.
+		holdOnScreen(runtimes, live, cfg.Screen)
+	}
 	phase.push(cfg.Bounds, cfg.Screen)
 	rebindIfPushed(runtimes, live)
 	rebindPushedHelpers(runtimes, actors)
@@ -1217,14 +1227,7 @@ func tickSlots(
 	if cfg.FollowCamera != nil {
 		clamp = cfg.FollowCamera(targets)
 	}
-	if clamp[0] < clamp[1] {
-		for _, i := range live {
-			screenBound(&runtimes[i].Context, clamp)
-			for h := range runtimes[i].Helpers {
-				screenBound(&runtimes[i].Helpers[h].Context, clamp)
-			}
-		}
-	}
+	holdOnScreen(runtimes, live, clamp)
 	// The explods of a fighter that got hit in this tick's hit detection that were made to go
 	// with removeongethit go: Explod.update reads CSF_gethit after the hits (system.go:2976,
 	// char.go:2160-2166), a guard state excepted.
@@ -2238,6 +2241,20 @@ func screenBound(ctx *evaluator.Context, screen [2]float64) {
 	if ctx.Position.X != before {
 		ctx.HeldPos.X = ctx.Position.X // setPosX with all (char.go:10347)
 		ctx.InterPos.X = ctx.Position.X
+	}
+}
+
+// holdOnScreen clamps every player and helper to the screen, one not set (left not below right)
+// holding nobody.
+func holdOnScreen(runtimes *[match.MaxPlayers]FighterRuntime, live []int, screen [2]float64) {
+	if screen[0] >= screen[1] {
+		return
+	}
+	for _, i := range live {
+		screenBound(&runtimes[i].Context, screen)
+		for h := range runtimes[i].Helpers {
+			screenBound(&runtimes[i].Helpers[h].Context, screen)
+		}
 	}
 }
 
