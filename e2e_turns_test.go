@@ -89,7 +89,7 @@ func playPunchRound(t *testing.T, r *TeamRunner, hurt, timeLeft int) {
 // P1's punch knocks the first member out (23 damage against 23 life). Ikemen
 // GO sends the second in at its full life with the power the first had, at
 // the starting position, while P1 recovers life during the win in RoundState 4
-// (data/system.zss:63-89): with a life max of 1000, Recovery.Base 0 and
+// (data/system.zss:49-75, v1.0.0): with a life max of 1000, Recovery.Base 0 and
 // .Bonus 27.5 (defaultConfig.ini:93-95) it recovers
 // round(1000*0/100 + 1000*27.5/100 * timeRemaining/(timeRemaining+timeElapsed)).
 // The timer is 600 ticks, set to 150 left when P1 punches; the punch lands
@@ -141,7 +141,7 @@ func TestE2E_TurnsTeamRunner_KnockedOutMemberIsReplacedAndTheSurvivorRecoversPer
 }
 
 // With its last member knocked out the Turns side has lost the match: the
-// winner's recovery needs "not matchOver" (system.zss:67), so P1 keeps the life
+// winner's recovery needs "not matchOver" (system.zss:54, v1.0.0), so P1 keeps the life
 // it has.
 func TestE2E_TurnsTeamRunner_LastMemberKnockedOut_SurvivorDoesNotRecover(t *testing.T) {
 	r := punchTurnsRunner(t, kfmLightPunchDamage)

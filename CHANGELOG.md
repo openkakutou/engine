@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+The engine follows the last stable release of Ikemen GO, v1.0.0, no longer a development version of November 2026 (decision `063`). Six rules of a fight change, and two faults of our own go.
+
+### Changed
+
+- A fighter who has just been hit acts one tick (1/60 s) later, as in Ikemen GO v1.0.0: the earliest counter-attack comes out on the tick after the hit ends, no longer on that tick. For a host: `evaluator.Context.ReversalHit` and `ReversalCtrl` are gone.
+
 ## [2.110.0] - 2026-12-25
 
 ### Added

@@ -94,7 +94,7 @@ type TeamOptions struct {
 	// TurnsRecoveryBase and TurnsRecoveryBonus are the life, as percentages
 	// of its life max, a Turns member that won a round recovers: the base, and
 	// a bonus scaled by the share of the round's time left (Options.Turns.
-	// Recovery.Base and .Bonus, read by data/system.zss:71-72).
+	// Recovery.Base and .Bonus, read by data/system.zss:55-56, v1.0.0).
 	TurnsRecoveryBase  float64 `json:"turnsRecoveryBase"`
 	TurnsRecoveryBonus float64 `json:"turnsRecoveryBonus"`
 }

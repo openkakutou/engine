@@ -318,12 +318,6 @@ type Context struct {
 	// PrevNoStandGuard is nostandguard as the states asserted it two ticks
 	// ago, which the walk reads (prevNoStandGuard, char.go:12332, 12419).
 	PrevNoStandGuard bool
-	// ReversalHit and ReversalCtrl are the flags Ikemen GO's system.zss keeps
-	// from the tick before to find the tick a fighter gets out of a hit state:
-	// it was in move type H and had no control
-	// (map _iksys_reversal_gothit and _iksys_reversal_prevctrl, system.zss:
-	// 25-37).
-	ReversalHit, ReversalCtrl bool
 	// AirJumpCount is the number of air jumps made since the fighter was
 	// last out of the air (Ikemen GO airJumpCount, char.go:12315-12317, 12347).
 	AirJumpCount int32

@@ -16,7 +16,7 @@ var notCarried = []string{
 	"YAccel", "HitBy", "PosFreeze", "RoundNoDamage", "OverKO", "ReversedSlots", "Pause", "HitOverrides", "TagOps",
 	"CommonAnims", "KeyCtrl", "NewHelpers", "RanHitDefs", "Dialogue", "DialogueForce", "DialogueHideBars", "NewProjectiles",
 	"ProjectilesSkipped", "Events", "SprPriority", "LayerNo", "PalFX", "SharesPalFX", "PalRemaps", "HeightPlayer",
-	"Guarding", "PrevNoStandGuard", "ReversalHit", "ReversalCtrl", "AirJumpCount", "CheatCommand", "Sounds",
+	"Guarding", "PrevNoStandGuard", "AirJumpCount", "CheatCommand", "Sounds",
 	"Unsupported", "Warnings", "Physics", "PlayerPush", "ScreenBound", "CornerVelOff", "CornerVelMul", "CornerDist",
 	"CornerMul", "MoveCamera", "InterPos", "HeldPos", "PosMoved", "Pushed", "Shadow", "Reflection", "Bind", "Angle",
 	"AngleDraw", "AngleDrawScale", "DrawOffset", "ParentVarOps", "RootVarOps", "AttackMul", "HasAttackMul", "AttackMulRedLife",

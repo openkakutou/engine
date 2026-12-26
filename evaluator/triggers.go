@@ -710,7 +710,7 @@ func compileRandomRange(n callNode) code {
 
 // compileGameOption is GameOption(name) for the options the engine has,
 // Options.Team.LifeShare (tag.zss:292) and Options.Turns.Recovery.Base and
-// .Bonus (system.zss:71-72); its argument is a name read as written, like
+// .Bonus (system.zss:55-56, v1.0.0); its argument is a name read as written, like
 // Const's.
 // shortcut: every other game option reads 0.
 func compileGameOption(n callNode) code {

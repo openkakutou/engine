@@ -2483,12 +2483,6 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		}
 		sounds, warnings, unsupported, skippedCalls = runs.sounds, runs.warnings, runs.unsupported, runs.skippedCalls
 	}
-	if !frozen {
-		if err := reversalFrame(ctx, prog, progs, &runs); err != nil {
-			return fighterTickOutput{}, err
-		}
-		sounds, warnings, unsupported, skippedCalls = runs.sounds, runs.warnings, runs.unsupported, runs.skippedCalls
-	}
 	// State +1 (stored as -10) runs after the current state, even in a pause
 	// (char.go:12551-12561); a state change it makes is entered and run too.
 	if prog.hasState(zssexec.RelativeState) {
@@ -2731,39 +2725,6 @@ func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context,
 			ctx.StateChanged = false
 		}
 	}
-	return nil
-}
-
-// reversalFrame is the "reversal frame handling" of Ikemen GO's data/system.zss
-// (State +1, system.zss:25-37, which runs for every player after the current
-// state, char.go:12548-12561): a fighter that has just got out of a hit state
-// (its state is at time 0, in move type I, with control, without it the tick
-// before, after a tick in move type H) runs state -1 again,
-// so that its first possible tick can start a move; a state change that makes
-// is entered and run too. Then the tick's flags are kept for the next.
-// The file assigns the flag as `moveType = H || stateNo = const(
-// StateDownedGetHit_gettingUp)`, but the value of `:=` ends at the equality
-// level (expEqne, compiler.go:5267-5270): only `moveType = H` is assigned, so
-// a fighter getting up from state 5120 has no reversal frame.
-// shortcut: a helper, a fighter in its opponent's states and a fighter held
-// by a pause are left out as the file leaves them (!isHelper, !inCustomState,
-// pauseTime = 0), the pause by the frozen tick the caller skips.
-func reversalFrame(ctx *evaluator.Context, prog FighterProgram, progs fighterPrograms, runs *stateRuns) error {
-	if ctx.IsHelper {
-		return nil
-	}
-	if !ctx.InOpponentStates && ctx.Time == 0 && ctx.Ctrl && ctx.MoveType == 'I' && !ctx.ReversalCtrl && ctx.ReversalHit && prog.hasState(-1) {
-		again, err := prog.stepIn(ctx, -1, false)
-		if err != nil {
-			return err
-		}
-		runs.add(&again, ctx, false)
-		if err := runs.followChanges(progs, ctx, false); err != nil {
-			return err
-		}
-	}
-	ctx.ReversalHit = ctx.MoveType == 'H'
-	ctx.ReversalCtrl = ctx.Ctrl
 	return nil
 }
 

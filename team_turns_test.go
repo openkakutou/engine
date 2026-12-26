@@ -171,7 +171,7 @@ func TestTeamRunner_TurnsLastMemberKnockedOut_MatchIsLost(t *testing.T) {
 		t.Errorf("members left = %d, want 0", left)
 	}
 	if !r.Match.Runtimes[0].Context.RoundEnd.MatchOver {
-		t.Errorf("the winner does not see the match over (matchOver, system.zss:67)")
+		t.Errorf("the winner does not see the match over (matchOver, system.zss:54, v1.0.0)")
 	}
 	r.stepUntil(t, 300, func() bool { return r.Over })
 	err := r.NextRound()
@@ -242,7 +242,7 @@ func TestNewTeamRunner_TurnsSide_DoesNotChangeTheCallersMembers(t *testing.T) {
 }
 
 // A fighter asserting roundNotOver keeps the round from ending
-// (system.zss:81 for the life it recovers, system.go:3545-3547).
+// (system.zss:67, v1.0.0 for the life it recovers, system.go:3545-3547).
 func TestTeamRunner_FighterAssertsRoundNotOver_TheRoundEndsLater(t *testing.T) {
 	endTick := func(source string) int {
 		prog := bodyProgram()
