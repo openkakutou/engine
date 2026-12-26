@@ -388,6 +388,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 			ctx.Consts = ctx.Consts.WithSize(s.Size)
 		}
 		ctx.IsHelper, ctx.HelperID, ctx.KeyCtrl = true, s.ID, s.KeyCtrl
+		ctx.ScreenBound, ctx.MoveCamera = false, [2]bool{}
 		ctx.HelperSerial = b.nextHelper + 1
 		ctx.LifeMax = spawner.LifeMax
 		ctx.AILevel = rt.Context.AILevel

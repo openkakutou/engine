@@ -1414,8 +1414,10 @@ func countDownUnhittable(runtimes *[match.MaxPlayers]FighterRuntime, live []int)
 }
 
 // resetForAction clears the flag of a hit taken of every player and helper not held
-// by a pause or its hit pause, before any of them acts (specialFlag = 0,
-// actionPrepare, v1.0.0, char.go:11717, 11787-11788).
+// by a pause or its hit pause, and holds the players on the screen again, the camera following
+// them, before any of them acts (actionPrepare, v1.0.0, char.go:11787-11793, 13385-13387): the
+// corner push of the first to act reads it of the others. A helper is held on no screen, nor
+// is a player knocked out who lies in 5150 and has a partner.
 func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	for _, i := range live {
 		rt := &runtimes[i]
@@ -1423,12 +1425,16 @@ func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterR
 			helper := &rt.Helpers[h].FighterRuntime
 			if helper.HitPause <= 0 && !pausedFor(state, helper.SuperMoveTime, helper.PauseMoveTime) {
 				helper.gotHitTick = false
+				helper.Context.ScreenBound, helper.Context.MoveCamera = false, [2]bool{}
 			}
 		}
 		if rt.HitPause > 0 || pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime) {
 			continue
 		}
 		rt.gotHitTick = false
+		ctx := &rt.Context
+		onScreen := state.Fighters[i].Health > 0 || ctx.StateNo != koState || ctx.NumPartner() == 0
+		ctx.ScreenBound, ctx.MoveCamera = onScreen, [2]bool{onScreen, onScreen}
 	}
 }
 
@@ -2401,14 +2407,11 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	ctx.Shadow, ctx.Reflection = evaluator.ShadowModifiers{}, evaluator.ShadowModifiers{}
 	if !frozen {
 		// Neither is a helper's unless its own controllers ask for it, nor that of a player knocked
-		// out who has a partner: it pushes nobody, and lying in 5150 is held on no screen
-		// (char.go:12350-12359).
+		// out who has a partner: it pushes nobody (v1.0.0, char.go:11790-11797).
 		counts := !ctx.IsHelper && (ctx.Health > 0 || ctx.NumPartner() == 0)
-		onScreen := counts || (!ctx.IsHelper && ctx.StateNo != koState)
 		ctx.PlayerPush = counts && ctx.RoundState > 0 && ctx.RoundState < 4
 		ctx.PushPriority = 0
 		ctx.PushAffectTeam = 1
-		ctx.ScreenBound, ctx.MoveCamera = onScreen, [2]bool{onScreen, onScreen}
 	}
 	asserted := ctx.Asserted
 	if frozen && ctx.RunsWinMugenStates() {

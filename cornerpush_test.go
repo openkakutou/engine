@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/openkakutou/character/cns"
@@ -177,6 +178,24 @@ func TestTick_CornerPushOfAHitWithP1Facing_UsesTheFacingBeforeTheTurn(t *testing
 	xs, _ := cornerScenario(t, func(a, d map[int]cns.StateDef) { setHitDefParam(a, "p1facing", "-1") }, nil)
 	if !approx(xs[3], -10) {
 		t.Errorf("attacker x at the first moving tick = %v, want -10 (all: %v)", xs[3], xs)
+	}
+}
+
+// Every player is held by the screen again before anyone acts (v1.0.0, char.go:11788-11793, 13385-13387): the
+// attacker, which acts first, is pushed even when the fighter hit asks for ScreenBound 0 at each of its turns.
+func TestTick_CornerPushOfAVictimWithoutScreenBound_WhenTheAttackerActsFirst(t *testing.T) {
+	held, _ := cornerScenario(t, nil, nil)
+	free, _ := cornerScenario(t, func(_, d map[int]cns.StateDef) {
+		for number, def := range d {
+			def.Controllers = append([]cns.Controller{{Type: "ScreenBound", Triggers: []string{"1"}, Parameters: map[string]string{"value": "0", "ignorehitpause": "1"}}}, def.Controllers...)
+			d[number] = def
+		}
+	}, nil)
+	if held[5] == held[0] {
+		t.Fatalf("no push at all: %v", held)
+	}
+	if !slices.Equal(free, held) {
+		t.Errorf("attacker x %v, want %v", free, held)
 	}
 }
 
