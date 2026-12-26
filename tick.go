@@ -3426,7 +3426,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	}
 	// The HitOverride a hit meets, caught (a slot, or one an earlier hit of the
 	// tick met) or not, guarded or not.
-	override, caught := catchOverride(ctx, params, attackerCtx, by.projectile != nil)
+	override, caught := catchOverride(getter.rt, params, attackerCtx, by.projectile != nil)
 	// The one hit becomes a target of the char or of the projectile's owner, unless a
 	// HitOverride caught it (char.go:12133-12161).
 	if !caught {
@@ -3575,7 +3575,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	}
 	// One an earlier hit of the tick sent into a custom state takes the damage of the
 	// next ones and nothing else of them (ghvset, char.go:11617, 13147).
-	if getter.rt.changing && getter.rt.gotHitTick {
+	if getter.rt.sentByAHit() {
 		return nil
 	}
 	// p2stateno sends the defender into the attacker's state of that number
@@ -3609,6 +3609,9 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	// (char.go:11540-11600).
 	if caught && override.KeepState {
 		keepState(ctx, getter.rt.gotHitTick)
+		if !getter.rt.gotHitTick {
+			getter.rt.changing = false
+		}
 		// CSF_gethit is set by any hit that lands, keepstate or not (char.go:11958).
 		getter.rt.gotHitTick = true
 		return nil
@@ -3669,10 +3672,20 @@ func leaveCustomState(ctx *evaluator.Context) {
 	ctx.InOpponentStates = false
 }
 
+// sentByAHit reports that a hit of this tick has sent the fighter into a state (stchtmp and
+// CSF_gethit, v1.0.0, char.go:10903): the later ones change nothing of where it goes.
+func (rt *FighterRuntime) sentByAHit() bool {
+	return rt.changing && rt.gotHitTick
+}
+
 // catchingOverride is the first HitOverride slot catching a hit of params on
-// the defender, whether the hit is guarded or not (char.go:11526-11568).
-func catchingOverride(defender *evaluator.Context, params combat.HitDefParams, attacker *evaluator.Context, projectile bool) (evaluator.HitOverride, int, bool) {
-	for i, o := range defender.HitOverrides {
+// the defender, whether the hit is guarded or not; none does once an earlier hit of the tick has
+// sent the defender into a state (v1.0.0, char.go:10903-10945).
+func catchingOverride(defender *FighterRuntime, params combat.HitDefParams, attacker *evaluator.Context, projectile bool) (evaluator.HitOverride, int, bool) {
+	if defender.sentByAHit() {
+		return evaluator.HitOverride{}, 0, false
+	}
+	for i, o := range defender.Context.HitOverrides {
 		if o.Time != 0 && evaluator.OverrideMatches(o.Attr, params.Attr, attacker.StateType, projectile) && overrideGuardFlagsAllow(o, params, attacker) {
 			return o, i + 1, true
 		}
@@ -3706,14 +3719,14 @@ func heldOverride(defender *evaluator.Context) (evaluator.HitOverride, bool) {
 
 // catchOverride is the HitOverride a hit meets: the slot that catches it, else
 // the one an earlier hit of the tick was caught by. It is remembered for the tick.
-func catchOverride(defender *evaluator.Context, params combat.HitDefParams, attacker *evaluator.Context, projectile bool) (evaluator.HitOverride, bool) {
+func catchOverride(defender *FighterRuntime, params combat.HitDefParams, attacker *evaluator.Context, projectile bool) (evaluator.HitOverride, bool) {
 	override, slot, caught := catchingOverride(defender, params, attacker, projectile)
 	if caught {
-		defender.HoverSlot = slot
-		defender.HitOverridden = true
+		defender.Context.HoverSlot = slot
+		defender.Context.HitOverridden = true
 		return override, true
 	}
-	return heldOverride(defender)
+	return heldOverride(&defender.Context)
 }
 
 // enterNoneOverrideState enters the stateno of the HitOverride that caught a hit of
@@ -3740,7 +3753,7 @@ func enterNoneOverrideState(getter hitGetter, defender FighterProgram, override 
 // no control (char.go:11597-11607), the way a throw is made.
 func enterNoneHit(programs *[match.MaxPlayers]FighterProgram, by striker, getter hitGetter, params combat.HitDefParams, caught bool) error {
 	ctx := &getter.rt.Context
-	if caught || params.P2StateNo < 0 || !programs[by.slot].hasState(params.P2StateNo) {
+	if caught || getter.rt.sentByAHit() || params.P2StateNo < 0 || !programs[by.slot].hasState(params.P2StateNo) {
 		return nil
 	}
 	ctx.MoveType = 'H'

@@ -350,7 +350,7 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 	// forceair it puts the defender in the air when the hit was not guarded and
 	// turns the sign of a result by the air and ground types; with forceguard it
 	// makes a positive result a guard, a plain hit without it (v1.0.0, char.go:10902-10966).
-	if override, _, caught := catchingOverride(defender, params, from, projectile); caught {
+	if override, _, caught := catchingOverride(getter.rt, params, from, projectile); caught {
 		if params.MissesOverride(projectile) {
 			return combat.HitResult{}, false, params
 		}

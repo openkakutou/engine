@@ -305,3 +305,45 @@ func TestTickTeams_AttacksLandInTheOrderOfTheIDs(t *testing.T) {
 		t.Errorf("slot 1 held by %v, last hit by slot %d, want slots 0 then 2", ctx.TargetedBy, ctx.GetHit.StrikerSlot)
 	}
 }
+
+// A fighter an earlier hit of the tick sent into another state (p2stateno) goes through the later ones without its
+// HitOverrides (v1.0.0, char.go:10903: neither changing state and hit already): they neither catch the hit nor
+// make it miss, and it goes to no other state.
+func TestHit_AfterOneThatSentIntoAState_MeetsNoHitOverride(t *testing.T) {
+	attr, err := evaluator.ParseAttr("SCA, AA", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sent := range []bool{true, false} {
+		s := newHitScenario(t, nil)
+		var programs [match.MaxPlayers]FighterProgram
+		var runtimes [match.MaxPlayers]FighterRuntime
+		copy(programs[:], s.programs[:])
+		copy(runtimes[:], s.runtimes[:])
+		rt := &runtimes[1]
+		rt.gotHitTick, rt.changing = true, sent
+		rt.Context.HitOverrides[0] = evaluator.HitOverride{Attr: attr, StateNo: 777, Time: 20}
+		getter := hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: rt}
+		var sounds [match.MaxPlayers][]evaluator.SoundEvent
+		land := func(missOnOverride string) bool {
+			hitDef := cns.Controller{Type: "HitDef", Parameters: map[string]string{"attr": "S, NA", "damage": "30", "missonoverride": missOnOverride}}
+			hit, guarded, params := strike(&runtimes, 0, getter, hitDef, &runtimes[0].Context, false, comboClock{tick: 1, window: 60}, &sounds)
+			team := teamStateOf(s.state)
+			if err := applyHitReaction(&team, &programs, &runtimes, striker{slot: 0, rt: &runtimes[0]}, getter, params, hit, guarded); err != nil {
+				t.Fatal(err)
+			}
+			return hit.Hit
+		}
+		stateBefore := rt.Context.StateNo
+		if got := land("1"); got != sent {
+			t.Errorf("sent into a state %v: a hit with missonoverride lands %v, want %v", sent, got, sent)
+		}
+		land("0")
+		if rt.Context.HitOverridden == sent {
+			t.Errorf("sent into a state %v: caught %v", sent, rt.Context.HitOverridden)
+		}
+		if changed := rt.Context.StateNo != stateBefore; changed == sent {
+			t.Errorf("sent into a state %v: now in state %d, was in %d", sent, rt.Context.StateNo, stateBefore)
+		}
+	}
+}
