@@ -436,7 +436,7 @@ func TestPushPriority_ReversalBeforeHitDefBeforeNeither(t *testing.T) {
 }
 
 // Ikemen GO runs the getters of a pair in run order (v1.0.0, char.go:13322-13368,
-// 14938-14957): a getter asserting runfirst is pushed against before the
+// 14155-14200): a getter asserting runfirst is pushed against before the
 // others. P1, 20 away from both P2 and P4, is pushed by each in turn: the
 // overlap is 12 for the first (6 each), then 6 for the second (3 each).
 func TestTickTeams_GetterAssertingRunfirst_IsPushedAgainstFirst(t *testing.T) {
