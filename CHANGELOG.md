@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.111.0] - 2026-12-27
+
 The engine follows the last stable release of Ikemen GO, v1.0.0, no longer a development version of November 2026 (decision `063`). Six rules of a fight change, and the faults of our own found on the way go.
 
 ### Changed
@@ -1262,7 +1264,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.110.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.111.0...HEAD
+[2.111.0]: https://github.com/openkakutou/engine/compare/v2.110.0...v2.111.0
 [2.110.0]: https://github.com/openkakutou/engine/compare/v2.109.0...v2.110.0
 [2.109.0]: https://github.com/openkakutou/engine/compare/v2.108.0...v2.109.0
 [2.108.0]: https://github.com/openkakutou/engine/compare/v2.107.0...v2.108.0
