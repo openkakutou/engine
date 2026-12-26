@@ -587,7 +587,7 @@ func distYTo(ctx *Context, other *Opponent) float64 {
 	return match.FromCommon(d, ctx.Scl())
 }
 
-// bodyDistX is Char.p2BodyDistX over bodyDistX (char.go:9244-9276, 9354-9363),
+// bodyDistX is Char.p2BodyDistX over bodyDistX (v1.0.0, char.go:9021-9052, 9125-9135),
 // in the fighter's facing: the gap between the two size boxes. The fighter's
 // reference edge is always its front, the opponent's is its front or back
 // depending on which side of the fighter it stands and which way it faces.
@@ -602,7 +602,7 @@ func bodyDistX(ctx *Context) float64 {
 	} else {
 		oppEdge = -oppBack * oppFacing
 	}
-	// The opponent's box is in its space: char.go:9263-9272.
+	// The opponent's box is in its space: char.go:9041-9048.
 	oppEdge = match.FromCommon(match.ToCommon(oppEdge, ctx.P2.Scl()), ctx.Scl())
 	return facing * (dist - front*facing + oppEdge)
 }

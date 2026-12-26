@@ -75,11 +75,21 @@ func (b *Body) Widths(consts *Constants, scl float64) (front, back float64) {
 	base := float64(consts.RawLocalScl())
 	front = match.Rescale(consts.Lookup(frontName).Float(), base, scl) + b.Width[0]
 	back = match.Rescale(consts.Lookup(backName).Float(), base, scl) + b.Width[1]
-	return front, back
+	return rightWayOut(front, back)
 }
 
 // Heights are how far the push box goes above and below the fighter's feet, as Widths.
 func (b *Body) Heights(consts *Constants, scl float64) (above, below float64) {
 	base := float64(consts.RawLocalScl())
-	return match.Rescale(consts.Lookup("size.height").Float(), base, scl) + b.Height[0], b.Height[1]
+	above = match.Rescale(consts.Lookup("size.height").Float(), base, scl) + b.Height[0]
+	return rightWayOut(above, b.Height[1])
+}
+
+// rightWayOut gives the two sides of a box, each how far it goes its own way, swapped when their
+// controllers turned it inside out (sizeToBox, v1.0.0, char.go:10185-10198).
+func rightWayOut(ahead, behind float64) (float64, float64) {
+	if -behind > ahead {
+		return -behind, -ahead
+	}
+	return ahead, behind
 }

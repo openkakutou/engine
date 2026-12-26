@@ -96,3 +96,27 @@ func TestEval_P2BodyDistX_ReadsTheBodyNotTheStateType(t *testing.T) {
 		t.Errorf("P2BodyDist X = %v, want 73 (their front in the air is 7)", got)
 	}
 }
+
+// A box turned inside out by a Width of negative numbers has its sides swapped, for the push and for the body
+// distances alike (sizeToBox, v1.0.0, char.go:10185-10198, read at 9026-9047).
+func TestBody_WidthsAndHeights_OfABoxInsideOut_AreSwapped(t *testing.T) {
+	b := Body{StateType: 'S', Width: [2]float64{-50, -50}, Height: [2]float64{-70, 3}}
+	front, back := b.Widths(sizeConsts(t), 1)
+	// 20 - 50 = -30 in front and 10 - 50 = -40 behind: from 40 to -30, put right from -30 to 40.
+	if front != 40 || back != 30 {
+		t.Errorf("widths %v and %v, want 40 and 30", front, back)
+	}
+	// 60 - 70 = -10 above and 3 below: the top is 10 under the feet, the bottom 3 under them.
+	above, below := b.Heights(sizeConsts(t), 1)
+	if above != -3 || below != 10 {
+		t.Errorf("heights %v and %v, want -3 and 10", above, below)
+	}
+}
+
+func TestEval_P2BodyDistX_OfABoxInsideOut_ReadsItsSwappedFront(t *testing.T) {
+	ctx := duel(t, 0, match.FacingRight, 100, match.FacingLeft)
+	ctx.Body.Width = [2]float64{-50, -50}
+	if got := evalFloat(t, "P2BodyDist X", ctx); got != 100-40-20 {
+		t.Errorf("P2BodyDist X = %v, want 40", got)
+	}
+}
