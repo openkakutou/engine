@@ -289,7 +289,8 @@ type HitDefParams struct {
 	// forcestand defaults to whether ground.velocity has a y component,
 	// forcecrouch to false (char.go:972-973).
 	ForceStand, ForceCrouch bool
-	// MissOnOverride is missonoverride, -1 when absent: see MissesOverride.
+	// MissOnOverride is missonoverride: 1 for any value but 0, 0, or -1 when not written.
+	// See MissesOverride.
 	MissOnOverride int
 	// NumHits is numhits: the hits the HitDef counts for the combo and the
 	// hits received (1 by default, char.go:820, 12084-12085).
@@ -531,7 +532,10 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.GroundFall = parseIntOr(params["fall"], 0) != 0
 	p.ForceStand = parseIntOr(params["forcestand"], boolInt(p.GroundVelocityY != 0)) != 0
 	p.ForceCrouch = parseIntOr(params["forcecrouch"], 0) != 0
-	p.MissOnOverride = parseIntOr(params["missonoverride"], -1)
+	p.MissOnOverride = -1
+	if value, written := parseFloatWritten(params["missonoverride"]); written {
+		p.MissOnOverride = boolInt(value != 0) // evalB, v1.0.0, bytecode.go:7669-7670
+	}
 	p.GuardFlag = ParseGuardFlag(params["guardflag"])
 	rawHitFlag, hasHitFlag := params["hitflag"]
 	p.HitFlag = hitFlag(rawHitFlag, hasHitFlag)

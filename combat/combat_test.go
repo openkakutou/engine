@@ -328,7 +328,9 @@ func TestHitDefParams_MissesOverride(t *testing.T) {
 		{map[string]string{"p2stateno": "820"}, false, true},
 		{map[string]string{"p2stateno": "820"}, true, false},
 		{map[string]string{"p2stateno": "820", "missonoverride": "0"}, false, false},
-		{map[string]string{"p2stateno": "820", "missonoverride": "2"}, false, false},
+		{map[string]string{"p2stateno": "820", "missonoverride": "2"}, false, true},
+		{map[string]string{"missonoverride": "-1"}, false, true},
+		{map[string]string{"missonoverride": "0.5"}, true, true},
 		{map[string]string{"missonoverride": "1"}, true, true},
 	} {
 		if got := ParseHitDef(tc.params).MissesOverride(tc.projectile); got != tc.want {
