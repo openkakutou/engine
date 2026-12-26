@@ -129,3 +129,17 @@ func TestReverse_TheFallIsInTheAttackersSpace(t *testing.T) {
 		t.Errorf("down recover time %d, want %d", g.DownRecoverTime, want)
 	}
 }
+
+// Sent into the reverser's states (p2stateno), the attacker is in their space before the fall is given (the change
+// of localscl of stateChange1, v1.0.0, char.go:10969-10976, before scaleratio, 13556): its lengths are the
+// ReversalDef's own.
+func TestReverse_TheFallOfAnAttackerSentIntoAStateIsInThatSpace(t *testing.T) {
+	c := reversedAttacker(t, map[string]string{"p2stateno": "0", "fall.xvelocity": "3", "fall.yvelocity": "-6", "fall.envshake.time": "8", "fall.envshake.ampl": "-5"}, true, nil)
+	g := c.GetHit
+	if c.Scl() != 1 {
+		t.Fatalf("space %v, want the reverser's, 1", c.Scl())
+	}
+	if g.FallXvel != 3 || g.FallYvel != -6 || g.FallEnvShake.Ampl != -5 || g.Yaccel != 0.35 {
+		t.Errorf("fall velocity %v, %v, shake %v, yaccel %v, want 3, -6, -5 and 0.35", g.FallXvel, g.FallYvel, g.FallEnvShake.Ampl, g.Yaccel)
+	}
+}

@@ -3575,6 +3575,15 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	if getter.rt.changing && getter.rt.gotHitTick {
 		return nil
 	}
+	// p2stateno sends the defender into the attacker's state of that number
+	// instead of its get-hit state. The change of space comes first, so what the hit gives is in
+	// the lengths of the attacker's states (stateChange1, v1.0.0, char.go:10969-10976, before
+	// scaleratio, 11053).
+	sentIntoState := !caught && params.P2StateNo >= 0 && programs[by.slot].hasState(params.P2StateNo)
+	if sentIntoState {
+		ctx.InOpponentStates, ctx.StateOwner = true, by.slot
+		ctx.FollowStateOwner()
+	}
 	ctx.GetHit = getHitFor(params, ctx, !attackerCtx.IkemenChar, by.knockbackFacing(), by.scl(), ctx.Scl())
 	swapHitTypesFromBehind(&ctx.GetHit, facingWhenHit, by.knockbackFacing())
 	snapToAttacker(by, ctx, &params, true)
@@ -3620,14 +3629,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		enterOverrideState(ctx, defender, overrideState, getHitState(params, ctx))
 		return nil
 	}
-	// p2stateno sends the defender into the attacker's state of that number
-	// instead of its get-hit state, a change made at the hit too
-	// (stateChange1, char.go:11597-11607).
-	if !caught && params.P2StateNo >= 0 && programs[by.slot].hasState(params.P2StateNo) {
-		ctx.InOpponentStates, ctx.StateOwner = true, by.slot
-		// stateChange1 rescales at the hit, not when the state starts a tick later
-		// (char.go:6814-6852).
-		ctx.FollowStateOwner()
+	if sentIntoState {
 		pendGivenState(ctx, params.P2StateNo)
 		getter.rt.changing = true
 		// The get-hit change of its stance came first (char.go:13147-13162).

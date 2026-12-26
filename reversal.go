@@ -45,9 +45,6 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	rev.MoveContactTime, rev.ContactGuarded = 1, false
 	addTarget(rev, evaluator.TargetRef{Slot: attacker})
 	noteTargetedBy(&att.Context, evaluator.TargetRef{Slot: reverser}, airJuggle(rev))
-	att.Context.GetHit = reversedGetHit(params, &att.Context, rev.Scl())
-	att.Context.GetHit.StrikerSlot = reverser
-	att.Context.GetHit.TeamSide = int(hitDefSide(hitDef, rev)) + 2
 	if att.Context.MoveType != 'H' {
 		att.reversed = true
 	}
@@ -85,6 +82,10 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 		pendGivenState(c, params.P2StateNo)
 		c.MoveType = 'H'
 	}
+	// After the change of space (v1.0.0, char.go:10969-10976, then 13556).
+	att.Context.GetHit = reversedGetHit(params, &att.Context, rev.Scl())
+	att.Context.GetHit.StrikerSlot = reverser
+	att.Context.GetHit.TeamSide = int(hitDefSide(hitDef, rev)) + 2
 	state.Fighters[reverser] = rev.FighterState
 	state.Fighters[attacker] = att.Context.FighterState
 	return nil

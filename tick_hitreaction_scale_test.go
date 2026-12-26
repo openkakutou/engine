@@ -68,3 +68,34 @@ func TestHitSpark_AttackerOf320OnDefenderOf640_IsPlacedInTheCommonSpace(t *testi
 		t.Errorf("spark at %v, %v, want 24, 20", x, y)
 	}
 }
+
+// Sent into a state of the attacker (p2stateno), the fighter hit is in its space before the get-hit variables are
+// given (v1.0.0, char.go:10969-10976, before scaleratio, 11053): the shake of its fall and the move a snap asks
+// for are in the attacker's lengths.
+func TestTick_AHitThatSendsIntoAState_GivesItsLengthsInThatSpace(t *testing.T) {
+	attacker := timedHitProgram("Time = 0", map[string]string{"p2stateno": "0", "snap": "30, 0", "fall.envshake.time": "8", "fall.envshake.ampl": "-5"})
+	wide, err := evaluator.ParseConstantFilesAt(640, 480)
+	if err != nil {
+		t.Fatal(err)
+	}
+	victim := pushProgram()
+	victim.Constants = wide
+	state, progs, rts := projMatch(t, attacker, 20)
+	state.Fighters[1].Position.X = 40 // 20 in the common space
+	progs[1] = victim
+	rts[1], err = victim.NewRuntime(state.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, _ := runProj(t, state, progs, rts, 1)
+	c := res.Fighters[1].Context
+	if c.Scl() != 1 || !c.InOpponentStates {
+		t.Fatalf("space %v, in the attacker's states %v: the hit did not send it there", c.Scl(), c.InOpponentStates)
+	}
+	if got := c.GetHit.FallEnvShake.Ampl; got != -5 {
+		t.Errorf("fall shake %v, want -5", got)
+	}
+	if want := 30 - c.Position.X; c.GetHit.XOff != want {
+		t.Errorf("snap moves it by %v, want %v", c.GetHit.XOff, want)
+	}
+}
