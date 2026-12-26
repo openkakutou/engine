@@ -14,6 +14,7 @@ The engine follows the last stable release of Ikemen GO, v1.0.0, no longer a dev
 - A hit that puts either fighter in a state of its own (a throw, most often) misses a fighter whose `HitOverride` catches it: it used to go through.
 - Hit against the edge of the screen, the attacker is pushed back the whole distance as soon as the victim reaches the edge: they end a few pixels farther apart.
 - A fighter who stands against the edge of the screen lets the other out over several ticks (three quarters of what they overlap in the first), no longer at once.
+- A MUGEN character sent into another state while it is frozen by a hit runs the controllers of that state which a `persistent = 0` of the state before used to stop: some of its moves, sounds and effects were missing.
 - The room a fighter takes, which pushes the others and gives `P2BodyDist`, is the one its last action left: a fighter who lands is as narrow as in the air for that tick, and the widths of a `Width` or `Height` controller hold until its fighter's next action has ended. For a host: `evaluator.Context.Body` replaces `WidthEdge`, `WidthPlayer` and `HeightPlayer`.
 
 ## [2.110.0] - 2026-12-25

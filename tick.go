@@ -2708,7 +2708,7 @@ func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context,
 			}
 		}
 		stateNo, prevStateNo, time := ctx.StateNo, ctx.PrevStateNo, ctx.Time
-		persistent, places, spent := ctx.Persistent, ctx.PersistentPlaces, ctx.Spent
+		persistent, places, spent, carried := ctx.Persistent, ctx.PersistentPlaces, ctx.Spent, ctx.CountersCarried
 		effects, err := progs.states(ctx).stepIn(ctx, ctx.StateNo, frozen)
 		if err != nil {
 			return err
@@ -2716,7 +2716,7 @@ func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context,
 		r.add(&effects, ctx, frozen)
 		if loops == maxStateLoop && ctx.StateChanged {
 			ctx.StateNo, ctx.PrevStateNo, ctx.Time = stateNo, prevStateNo, time
-			ctx.Persistent, ctx.PersistentPlaces, ctx.Spent = persistent, places, spent
+			ctx.Persistent, ctx.PersistentPlaces, ctx.Spent, ctx.CountersCarried = persistent, places, spent, carried
 			ctx.StateChanged = false
 		}
 	}
@@ -3290,7 +3290,7 @@ func countDownHitPause(rt *FighterRuntime) {
 	if rt.HitPause > 0 && !rt.heldByPause {
 		rt.HitPause--
 		if rt.HitPause == 0 && rt.Context.HitStateChange != 0 {
-			// The counters a change of state left are zeroed now (char.go:13213-13227).
+			// The counters a change of state carried are zeroed now (v1.0.0, char.go:12643-12655).
 			rt.Context.ResetCounters()
 		}
 	}
@@ -3760,8 +3760,8 @@ func pendState(ctx *evaluator.Context, number int) {
 }
 
 // pendGivenState is pendState for a state another fighter gives (p2stateno, TargetState): given
-// in a hit pause of the fighter it leaves its persistent counters, for good since Ikemen GO's
-// State +1 ran last (currentSctrlIndex -1, char.go:6893-6908, 13213-13227).
+// in a hit pause of the fighter it carries its persistent counters into the state, for good since
+// Ikemen GO's State +1 ran last (currentSctrlIndex -1, v1.0.0, char.go:6643-6668, 12643-12655).
 func pendGivenState(ctx *evaluator.Context, number int) {
 	ctx.PrevStateNo, ctx.StateNo = ctx.StateNo, number
 	ctx.Time = 0

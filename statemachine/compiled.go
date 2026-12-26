@@ -182,13 +182,16 @@ func runControllers(working *evaluator.Context, state *CompiledState, exists fun
 	working.Unsupported = working.Unsupported[:0]
 	applied := appliedBuf[:0]
 
+	if working.CountersCarried && state.number >= 0 {
+		correctCounters(working, state.controllers)
+	}
 	for i := range state.controllers {
 		ctrl := &state.controllers[i]
 		if hitPause && !ctrl.ignoreHitPause {
 			continue
 		}
 		// The controller that changed the state in this hit pause, and the one at its place in
-		// any other state, is skipped until the pause is over (bytecode.go:5107-5115).
+		// any other state, is skipped until the pause is over (v1.0.0, bytecode.go:4576-4583).
 		if hitPause && working.HitStateChange == i+1 && !working.RunsIkemenStates() {
 			continue
 		}
@@ -232,6 +235,17 @@ func runControllers(working *evaluator.Context, state *CompiledState, exists fun
 		applied = nil
 	}
 	return Effects{Applied: applied, Sounds: sounds, Unsupported: unsupported, Warnings: warnings}, nil
+}
+
+// correctCounters makes the counters carried in a hit pause those of the state's controllers.
+// shortcut: Ikemen GO does it at the change itself, so two changes before the state runs are corrected
+// twice there, once here; a .zss state of a MUGEN character keeps them as they were.
+func correctCounters(ctx *evaluator.Context, controllers []compiledController) {
+	ctx.CountersCarried = false
+	ctx.DropCounters(len(controllers))
+	for i := range controllers {
+		ctx.CarryCounter(i, controllers[i].persist)
+	}
 }
 
 // triggersPass reports whether the controller's trigger condition holds, in

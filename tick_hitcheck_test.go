@@ -297,34 +297,92 @@ func TestTick_AStateEnteredInAHitPauseKeepsItsPersistentCounters(t *testing.T) {
 	}
 }
 
-// char.go:6893-6908, 13213-13227: the state an opponent gives (TargetState) in the fighter's own hit pause finds the
-// counters of the one before it, by place, and keeps them: the controller where a persistent = 0 one ran never runs.
-// So does Marisa, sent by Anubis into a fall that never ends.
-func TestTick_AStateGivenInAHitPauseIsStoppedByTheCountersOfTheOneBefore(t *testing.T) {
+// The state an opponent gives (TargetState) in the fighter's own hit pause finds the counters of the one before
+// it, by place, corrected for its own controllers (v1.0.0, char.go:6632-6672, 6680-6702): where a persistent = 0
+// one ran, one of another persistent runs as if it had not, and where one still waited for its persistent, one of
+// persistent = 0 never runs.
+func TestTick_AStateGivenInAHitPauseHasTheCountersOfTheOneBeforeCorrected(t *testing.T) {
 	always := []string{"1"}
 	add := func(v, persistent string) cns.Controller {
 		return cns.Controller{Type: "VarAdd", Triggers: always, Parameters: map[string]string{v: "1", "persistent": persistent}}
 	}
 	for _, c := range []struct {
-		pause int
-		want  [2]int32
-	}{{0, [2]int32{2, 2}}, {1, [2]int32{0, 2}}} {
-		prog := hurtProgram()
-		state := prog.States[0]
-		state.Controllers = []cns.Controller{add("var(5)", "0"), add("var(6)", "1")}
-		prog.States[0] = state
-		given := standing(40, add("var(0)", "1"), add("var(1)", "1"))
-		prog.States[40] = given
-		s, progs, rts := projMatch(t, prog, 20)
-		first, _ := runProj(t, s, progs, rts, 1)
-		held := first.Fighters
-		held[0].HitPause, held[0].Context.HitPauseTime = c.pause, c.pause
-		pendGivenState(&held[0].Context, 40)
-		first.State.Fighters[0] = held[0].Context.FighterState
-		res, _ := runProj(t, &first.State, progs, held, 2+c.pause)
-		vars := res.Fighters[0].Context.Vars
-		if got := [2]int32{int32(vars[0]), int32(vars[1])}; got != c.want {
-			t.Errorf("hit pause %d: var(0) and var(1) %v, want %v", c.pause, got, c.want)
+		name          string
+		pause         int
+		before, given string
+		want          [2]int32
+	}{
+		{"persistent 0 then 1, no hit pause", 0, "0", "1", [2]int32{6, 6}},
+		{"persistent 0 then 1", 1, "0", "1", [2]int32{6, 6}},
+		{"persistent 0 then 2", 1, "0", "2", [2]int32{3, 6}},
+		{"persistent 4 then 0, no hit pause", 0, "4", "0", [2]int32{1, 6}},
+		{"persistent 4 then 0", 1, "4", "0", [2]int32{0, 6}},
+		{"persistent 0 then 0", 1, "0", "0", [2]int32{0, 6}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			prog := hurtProgram()
+			state := prog.States[0]
+			state.Controllers = []cns.Controller{add("var(5)", c.before), add("var(6)", "1")}
+			prog.States[0] = state
+			prog.States[40] = standing(40, add("var(0)", c.given), add("var(1)", "1"))
+			s, progs, rts := projMatch(t, prog, 20)
+			first, _ := runProj(t, s, progs, rts, 1)
+			held := first.Fighters
+			held[0].HitPause, held[0].Context.HitPauseTime = c.pause, c.pause
+			pendGivenState(&held[0].Context, 40)
+			first.State.Fighters[0] = held[0].Context.FighterState
+			res, _ := runProj(t, &first.State, progs, held, 6+c.pause)
+			vars := res.Fighters[0].Context.Vars
+			if got := [2]int32{int32(vars[0]), int32(vars[1])}; got != c.want {
+				t.Errorf("var(0) and var(1) %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// The counters past the last controller of the state given are gone, for the states after it too (the copy into
+// a table of the state's own length, v1.0.0, char.go:6654-6655).
+func TestTick_AShorterStateGivenInAHitPauseDropsTheCountersPastItsEnd(t *testing.T) {
+	once := map[string]string{"var(0)": "1", "persistent": "0", "ignorehitpause": "1"}
+	null := cns.Controller{Type: "Null", Triggers: []string{"1"}, Parameters: map[string]string{"ignorehitpause": "1"}}
+	prog := hurtProgram()
+	state := prog.States[0]
+	state.Controllers = []cns.Controller{null, {Type: "VarAdd", Triggers: []string{"1"}, Parameters: once}}
+	prog.States[0] = state
+	prog.States[40] = standing(40, null)
+	s, progs, rts := projMatch(t, prog, 20)
+	rts[0].HitPause, rts[0].Context.HitPauseTime = 9, 9
+	res, _ := runProj(t, s, progs, rts, 1)
+	for _, number := range []int{40, 0} {
+		held := res.Fighters
+		pendGivenState(&held[0].Context, number)
+		res.State.Fighters[0] = held[0].Context.FighterState
+		res, _ = runProj(t, &res.State, progs, held, 1)
+	}
+	if got := res.Fighters[0].Context.Vars[0]; got != 2 {
+		t.Errorf("the persistent = 0 controller ran %d times, want 2: state 40, of one controller, dropped its counter", got)
+	}
+}
+
+// Played again from the state kept before the change, the tick corrects the counters again: the correction is
+// not left in the runtime it was given.
+func TestTick_CountersCorrectedInAHitPause_PlayedAgainFromAKeptState(t *testing.T) {
+	prog := hurtProgram()
+	state := prog.States[0]
+	state.Controllers = []cns.Controller{{Type: "VarAdd", Triggers: []string{"1"}, Parameters: map[string]string{"var(5)": "1", "persistent": "0"}}}
+	prog.States[0] = state
+	prog.States[40] = standing(40, cns.Controller{Type: "VarAdd", Triggers: []string{"1"}, Parameters: map[string]string{"var(0)": "1"}})
+	s, progs, rts := projMatch(t, prog, 20)
+	first, _ := runProj(t, s, progs, rts, 1)
+	kept := first.Fighters
+	kept[0].HitPause, kept[0].Context.HitPauseTime = 2, 2
+	pendGivenState(&kept[0].Context, 40)
+	first.State.Fighters[0] = kept[0].Context.FighterState
+	for range 2 {
+		start := first.State
+		res, _ := runProj(t, &start, progs, kept, 4)
+		if got := res.Fighters[0].Context.Vars[0]; got != 2 {
+			t.Errorf("var(0) %d, want 2", got)
 		}
 	}
 }

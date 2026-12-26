@@ -592,16 +592,19 @@ type Context struct {
 	// Persistent holds the counts of the persistent of 2 or more that have run in the
 	// current state, PersistentPlaces the place of each from 1, 0 for a free one: the place
 	// of its controller in the state, or of its persistent(N) block among those of a .zss one,
-	// as Ikemen GO keeps them in c.ss.ps (char.go:6891-6903). See CountDown.
+	// as Ikemen GO keeps them in ctrlsps (v1.0.0, char.go:6643-6661). See CountDown.
 	Persistent       [MaxPersistent]int32
 	PersistentPlaces [MaxPersistent]uint16
 	// Spent holds, one bit each by its place in the state, the controllers persistent = 0 stops
 	// until the state is entered again. They are kept by place as Ikemen GO keeps its counters:
-	// after a change of state in a hit pause (ChangeCounters), they stop the controllers of the
-	// new state at the same places.
+	// after a change of state in a hit pause (ChangeCounters), they are those of the controllers
+	// of the new state at the same places, corrected (CarryCounter).
 	Spent [4]uint64
+	// CountersCarried is that the counters are those of the state before, not corrected yet for
+	// the controllers of this one: its first run does it.
+	CountersCarried bool
 	// HitStateChange is the place, from 1, of the controller that changed the state of a MUGEN
-	// character in the hit pause it is in, 0 for none (hitStateChangeIdx, char.go:6904-6908).
+	// character in the hit pause it is in, 0 for none (hitStateChangeIdx, v1.0.0, char.go:6662-6668).
 	HitStateChange int
 	// ZSS reports that the expressions being evaluated come from a .zss
 	// script: EvaluateMut then short-circuits && and || as Ikemen GO's .zss
@@ -993,7 +996,7 @@ func (c Camera) GameWidth() float64 { return ScreenWidth / c.Zoom }
 
 // CountDown takes one off the counter of the controller at place i of the state, before its
 // triggers are read, and reports whether it stops it: a persistent of N while its count lasts,
-// one of 0 that has run for good (StateBlock.Run, bytecode.go:5136-5143).
+// one of 0 that has run for good (StateBlock.Run, v1.0.0, bytecode.go:4604-4611).
 func (c *Context) CountDown(i int) (stopped bool) {
 	if i < 64*len(c.Spent) && c.Spent[i/64]&(1<<(i%64)) != 0 {
 		return true
@@ -1040,16 +1043,62 @@ func (c *Context) RunsIkemenStates() bool {
 	return c.IkemenChar
 }
 
-// ResetCounters zeroes the persistent counters, as entering a state does (char.go:6893-6905).
+// ResetCounters zeroes the persistent counters, as entering a state does (v1.0.0, char.go:6643-6661).
 func (c *Context) ResetCounters() {
 	c.Persistent, c.PersistentPlaces = [MaxPersistent]int32{}, [MaxPersistent]uint16{}
-	c.Spent, c.HitStateChange = [4]uint64{}, 0
+	c.Spent, c.CountersCarried, c.HitStateChange = [4]uint64{}, false, 0
 }
 
 // ChangeCounters is what a change of state does to the persistent counters: it zeroes them, but
-// in a hit pause when the states are a MUGEN character's, where they stay (char.go:6893-6908).
+// in a hit pause when the states are a MUGEN character's, where they are carried into the new state
+// (v1.0.0, char.go:6643-6663).
 func (c *Context) ChangeCounters() {
 	if c.HitPauseTime <= 0 || c.RunsIkemenStates() {
 		c.ResetCounters()
+		return
+	}
+	c.CountersCarried = true
+}
+
+// CarryCounter corrects the counter carried to place i of the state for the controller that is there, of
+// this persistent, math.MaxInt32 for one of 0 (persistentChangeStateHitpauseCorrection, v1.0.0,
+// char.go:6680-6702): one that still waited stops a persistent of 0 for good, and one of a persistent of 0
+// that had run starts another persistent afresh.
+func (c *Context) CarryCounter(i int, persistent int32) {
+	if i >= 64*len(c.Spent) {
+		return
+	}
+	word, bit := i/64, uint64(1)<<(i%64)
+	if persistent == math.MaxInt32 {
+		if c.count(i) > 1 {
+			c.Spent[word] |= bit
+		}
+		return
+	}
+	if c.Spent[word]&bit != 0 {
+		c.Spent[word] &^= bit
+		c.SetCounter(i, persistent)
+	}
+}
+
+// count is what is left of the count of the controller at place i, 0 without one.
+func (c *Context) count(i int) int32 {
+	for n, place := range c.PersistentPlaces {
+		if int(place) == i+1 {
+			return c.Persistent[n]
+		}
+	}
+	return 0
+}
+
+// DropCounters zeroes the counters from place n on, those a state of n controllers has not.
+func (c *Context) DropCounters(n int) {
+	for i, place := range c.PersistentPlaces {
+		if int(place) > n {
+			c.Persistent[i] = 0
+		}
+	}
+	for i := n; i < 64*len(c.Spent); i++ {
+		c.Spent[i/64] &^= 1 << (i % 64)
 	}
 }
