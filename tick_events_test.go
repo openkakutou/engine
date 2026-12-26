@@ -22,7 +22,7 @@ func TestTick_ReportsTheVisualEventsOfTheTick(t *testing.T) {
 	if len(ev) != 1 || ev[0].Type != "PalFX" || len(result.Events[match.SideP2]) != 0 {
 		t.Fatalf("events = %+v, want P1's PalFX", result.Events)
 	}
-	if w := result.Fighters[match.SideP1].Context.WidthEdge; w != [2]float64{12, 3} {
+	if w := result.Fighters[match.SideP1].Context.Body.Edge; w != [2]float64{12, 3} {
 		t.Errorf("width edge = %v, want 12 3", w)
 	}
 	next, err := Tick(result.State, [2]FighterProgram{prog, {States: idleStates()}}, result.Fighters, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: 2, ComboWindow: 60})
@@ -32,7 +32,7 @@ func TestTick_ReportsTheVisualEventsOfTheTick(t *testing.T) {
 	if len(next.Events[match.SideP1]) != 0 {
 		t.Errorf("next tick events = %+v, want none: events last one tick", next.Events)
 	}
-	if w := next.Fighters[match.SideP1].Context.WidthEdge; w != ([2]float64{}) {
+	if w := next.Fighters[match.SideP1].Context.Body.Edge; w != ([2]float64{}) {
 		t.Errorf("next tick width edge = %v, want reset", w)
 	}
 }

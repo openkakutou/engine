@@ -1136,7 +1136,7 @@ func tickSlots(
 			pos := match.Position{X: match.ToCommon(ctx.InterPos.X, scl), Y: match.ToCommon(ctx.InterPos.Y, scl)}
 			// The camera follows the body, not the point: its width edges in front of
 			// and behind it count (char.go:12826-12835).
-			edgeLeft, edgeRight := -ctx.WidthEdge[1], ctx.WidthEdge[0]
+			edgeLeft, edgeRight := -ctx.Body.Edge[1], ctx.Body.Edge[0]
 			if ctx.Facing == match.FacingLeft {
 				edgeLeft, edgeRight = -edgeRight, -edgeLeft
 			}
@@ -1410,11 +1410,9 @@ func countDownUnhittable(runtimes *[match.MaxPlayers]FighterRuntime, live []int)
 	})
 }
 
-// resetForAction clears the widths and heights the Width and Height controllers
-// gave and the flag of a hit taken (specialFlag = 0, char.go:12350), of every
-// player not held by a pause or its hit pause, before any of them acts
-// (actionPrepare, char.go:12279, 12349-12406): the one that acts first reads the
-// others without what they gave the tick before.
+// resetForAction clears the flag of a hit taken of every player and helper not held
+// by a pause or its hit pause, before any of them acts (specialFlag = 0,
+// actionPrepare, v1.0.0, char.go:11717, 11787-11788).
 func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	for _, i := range live {
 		rt := &runtimes[i]
@@ -1427,7 +1425,6 @@ func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterR
 		if rt.HitPause > 0 || pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime) {
 			continue
 		}
-		rt.Context.WidthEdge, rt.Context.WidthPlayer, rt.Context.HeightPlayer = [2]float64{}, [2]float64{}, [2]float64{}
 		rt.gotHitTick = false
 	}
 }
@@ -2240,7 +2237,7 @@ func screenBound(ctx *evaluator.Context, screen [2]float64) {
 	// The Width controller's edge widths keep the fighter's body inside the screen:
 	// the front one on the side it faces, the back one behind it (xScreenBound,
 	// char.go:10323-10337).
-	low, high := ctx.WidthEdge[0], -ctx.WidthEdge[1]
+	low, high := ctx.Body.Edge[0], -ctx.Body.Edge[1]
 	if ctx.Facing == match.FacingRight {
 		low, high = -high, -low
 	}
@@ -2305,10 +2302,8 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	if ctx.PalFX.Time != 0 {
 		ctx.PalFX.Age++
 	}
-	// The widths are reset by an action outside the hit pause (char.go:12349, 12401-12406):
-	// the players' before any of them acts (resetForAction), a helper's here.
 	if runtime.HitPause <= 0 {
-		ctx.WidthEdge, ctx.WidthPlayer, ctx.HeightPlayer = [2]float64{}, [2]float64{}, [2]float64{}
+		ctx.Body.Begin()
 		countDownHitOverride(ctx)
 		countDownHitBy(ctx)
 	}
@@ -2523,6 +2518,9 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		frozenRuntime.Unsupported, frozenRuntime.SkippedCalls = unsupported, skippedCalls
 		return fighterTickOutput{Runtime: frozenRuntime, Frame: frame, Frozen: true, Sounds: sounds, Warnings: warnings}, nil
 	}
+	// The body is settled between the states and the movement (v1.0.0,
+	// char.go:11997-12015): a landing changes it at the next action only.
+	ctx.Body.Settle(ctx.StateType)
 	// Ikemen GO actionRun moves the fighter after its states (posUpdate,
 	// char.go:12583), then lands it (char.go:12584-12590).
 	start := ctx.Position

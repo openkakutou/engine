@@ -83,7 +83,7 @@ func (c *Context) FollowStateOwner() {
 	c.GetHit.Yaccel = scaled(c.GetHit.Yaccel, ratio)
 	c.GetHit.FallXvel = scaled(c.GetHit.FallXvel, ratio)
 	c.GetHit.FallYvel = scaled(c.GetHit.FallYvel, ratio)
-	c.WidthEdge = [2]float64{scaled(c.WidthEdge[0], ratio), scaled(c.WidthEdge[1], ratio)}
+	c.Body.rescale(ratio)
 	c.LocalScl = next
 }
 

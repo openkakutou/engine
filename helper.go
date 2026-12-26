@@ -137,6 +137,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	// A helper without move time stands frozen through a pause.
 	h.heldByPause = pausedFor(state, h.SuperMoveTime, h.PauseMoveTime)
 	if h.heldByPause {
+		settleBodyInPause(&h.FighterRuntime)
 		return nil
 	}
 	h.Context.Root = snapshotOf(rt.Context.FighterState, &rt.Context)

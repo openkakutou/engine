@@ -35,16 +35,13 @@ type Opponent struct {
 	GetHit              GetHit
 	MoveContactTime     int
 	HitDefAttr          int32
-	// ScreenLeft, ScreenRight, WidthEdge and IkemenChar are what its edge
+	// ScreenLeft, ScreenRight, Body and IkemenChar are what its edge
 	// distances read.
 	ScreenLeft, ScreenRight float64
-	WidthEdge               [2]float64
+	Body                    Body
 	IkemenChar              bool
 	// MugenVersion is its Context.MugenVersion.
 	MugenVersion [2]int
-	// WidthPlayer is the push width its Width controllers gave (Context.WidthPlayer),
-	// which widens the size box its body distance reads.
-	WidthPlayer [2]float64
 	// Camera is the match camera, for the camera and view triggers read
 	// through a redirection.
 	Camera         Camera
@@ -157,8 +154,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.ScreenLeft = o.ScreenLeft
 	c.ScreenRight = o.ScreenRight
 	c.Camera = o.Camera
-	c.WidthEdge = o.WidthEdge
-	c.WidthPlayer = o.WidthPlayer
+	c.Body = o.Body
 	c.IkemenChar = o.IkemenChar
 	c.MugenVersion = o.MugenVersion
 	c.NumProjectiles = o.NumProjectiles
@@ -591,26 +587,6 @@ func distYTo(ctx *Context, other *Opponent) float64 {
 	return match.FromCommon(d, ctx.Scl())
 }
 
-// sizeFrontBack is a fighter's size box edges, front and back as positive
-// widths: the air box in state type A, the stand box otherwise (Ikemen GO's
-// baseSizeBox, char.go:10484-10495), widened by what its Width controllers
-// gave this tick: widthPlayer is added to the front and to the back
-// (sizeToBox, char.go:10503-10522).
-//
-// shortcut: the crouch and down boxes (crouch.sizebox, down.sizebox) are not
-// read by Constants, so C and L use the stand box. Ikemen GO's defaults give
-// all of C and L the stand box too.
-func sizeFrontBack(consts *Constants, stateType byte, widthPlayer [2]float64) (front, back float64) {
-	if stateType == 'A' {
-		front = consts.Lookup("size.air.front").Number
-		back = consts.Lookup("size.air.back").Number
-	} else {
-		front = consts.Lookup("size.ground.front").Number
-		back = consts.Lookup("size.ground.back").Number
-	}
-	return front + widthPlayer[0], back + widthPlayer[1]
-}
-
 // bodyDistX is Char.p2BodyDistX over bodyDistX (char.go:9244-9276, 9354-9363),
 // in the fighter's facing: the gap between the two size boxes. The fighter's
 // reference edge is always its front, the opponent's is its front or back
@@ -618,8 +594,8 @@ func sizeFrontBack(consts *Constants, stateType byte, widthPlayer [2]float64) (f
 func bodyDistX(ctx *Context) float64 {
 	dist := distX(ctx)
 	facing, oppFacing := facingSign(ctx.Facing), facingSign(ctx.P2.Facing)
-	front, _ := sizeFrontBack(ctx.Consts, ctx.StateType, ctx.WidthPlayer)
-	oppFront, oppBack := sizeFrontBack(ctx.P2.Consts, ctx.P2.StateType, ctx.P2.WidthPlayer)
+	front, _ := ctx.Body.Widths(ctx.Consts, ctx.Scl())
+	oppFront, oppBack := ctx.P2.Body.Widths(ctx.P2.Consts, ctx.P2.Scl())
 	var oppEdge float64
 	if (dist*facing >= 0) == (facing != oppFacing) {
 		oppEdge = oppFront * oppFacing
@@ -736,8 +712,8 @@ func (c *Context) Snapshot() Opponent {
 		Valid: true, FighterState: c.FighterState, Time: c.Time, Anim: c.Anim, PrevStateNo: c.PrevStateNo,
 		Ctrl: c.Ctrl, Standby: c.Standby, Destroyed: c.Destroyed, StateType: c.StateType, MoveType: c.MoveType,
 		GetHit: c.GetHit, MoveContactTime: c.MoveContactTime, HitDefAttr: c.HitDefAttr,
-		ScreenLeft: c.ScreenLeft, ScreenRight: c.ScreenRight, WidthEdge: c.WidthEdge, IkemenChar: c.IkemenChar, MugenVersion: c.MugenVersion,
-		WidthPlayer: c.WidthPlayer, Camera: c.Camera, NumProjectiles: c.NumProjectiles,
+		ScreenLeft: c.ScreenLeft, ScreenRight: c.ScreenRight, Body: c.Body, IkemenChar: c.IkemenChar, MugenVersion: c.MugenVersion,
+		Camera: c.Camera, NumProjectiles: c.NumProjectiles,
 		ProjectileIDs: c.ProjectileIDs, ProjectileTotal: c.ProjectileTotal, Name: c.Name, AuthorName: c.AuthorName,
 		HitPauseTime: c.HitPauseTime, AnimElapsed: c.AnimElapsed, PalNo: c.PalNo, Anims: c.Anims, OpponentAnims: c.OpponentAnims,
 		AnimFromOpponent: c.AnimFromOpponent, Helpers: c.Helpers, ActiveCommands: c.ActiveCommands,

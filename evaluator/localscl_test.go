@@ -186,7 +186,7 @@ func TestEval_EdgeDist_OfAFighterOf640_IsInItsSpace(t *testing.T) {
 func TestEval_FrontEdgeBodyDist_InTheAirOf640_ScalesTheMugenOffset(t *testing.T) {
 	ctx := edges640(t)
 	ctx.StateType = 'A'
-	ctx.WidthEdge = [2]float64{10, 10}
+	ctx.Body.Edge = [2]float64{10, 10}
 	// 220 - 10 - 1 = 209
 	if got := evalFloat(t, "frontedgebodydist", ctx); got != 209 {
 		t.Errorf("frontedgebodydist = %v, want 209", got)

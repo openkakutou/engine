@@ -120,14 +120,14 @@ func applyWidth(c *ResolvedController, ctx *evaluator.Context) error {
 		if err != nil {
 			return err
 		}
-		ctx.WidthEdge = widths
+		ctx.Body.SetEdge(widths)
 	}
 	if player.present {
 		widths, err := widthPair(c, player, ctx)
 		if err != nil {
 			return err
 		}
-		ctx.WidthPlayer = widths
+		ctx.Body.SetWidth(ctx.StateType, widths)
 	}
 	return nil
 }
@@ -143,7 +143,7 @@ func applyHeight(c *ResolvedController, ctx *evaluator.Context) error {
 	if err != nil {
 		return err
 	}
-	ctx.HeightPlayer = heights
+	ctx.Body.SetHeight(heights)
 	return nil
 }
 

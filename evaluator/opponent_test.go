@@ -94,18 +94,17 @@ func TestEval_P2BodyDistX_IsTheGapBetweenSizeBoxesLikeIkemenGO(t *testing.T) {
 	}
 }
 
-// The size box a Width controller widens (sizeToBox adds widthPlayer to the
-// front and takes it off the back, char.go:10503-10522) is the one bodyDistX
-// reads (getClsnLocal(3), char.go:9244-9276): recorded in two computers of
+// The size box a Width controller widens (setWidth, v1.0.0, char.go:7786-7794)
+// is the one bodyDistX reads (getAnySizeBox, char.go:9021-9052): recorded in two computers of
 // Kung Fu Man at tick 915, where the opponent in state 1110 (Width value =
 // 5,0) put the gap under the 40 his attacker's HitDef asks for.
 func TestEval_P2BodyDistX_ReadsTheWidthsWidenedByWidthControllers(t *testing.T) {
 	own := duel(t, -70, match.FacingRight, -10, match.FacingLeft)
-	own.WidthPlayer = [2]float64{5, 0}
+	own.Body.Width = [2]float64{5, 0}
 	opponentFront := duel(t, -70, match.FacingRight, -10, match.FacingLeft)
-	opponentFront.P2.WidthPlayer = [2]float64{3, 0}
+	opponentFront.P2.Body.Width = [2]float64{3, 0}
 	opponentBack := duel(t, 0, match.FacingRight, 100, match.FacingRight)
-	opponentBack.P2.WidthPlayer = [2]float64{0, 4}
+	opponentBack.P2.Body.Width = [2]float64{0, 4}
 	cases := []struct {
 		name string
 		ctx  Context
@@ -124,13 +123,13 @@ func TestEval_P2BodyDistX_ReadsTheWidthsWidenedByWidthControllers(t *testing.T) 
 
 func TestEval_P2BodyDistX_AirborneOpponentUsesItsAirWidths(t *testing.T) {
 	ctx := duel(t, 0, match.FacingRight, 100, match.FacingRight)
-	ctx.P2.StateType = 'A'
+	ctx.P2.Body.StateType = 'A'
 	// Their back edge is air.back = 5 wide: 100 - 20 (my front) - 5.
 	if got := evalFloat(t, "P2BodyDist X", ctx); got != 75 {
 		t.Errorf("P2BodyDist X against an airborne opponent = %v, want 75", got)
 	}
 	// And mine: an airborne fighter's front is air.front = 7.
-	ctx.StateType = 'A'
+	ctx.Body.StateType = 'A'
 	if got := evalFloat(t, "P2BodyDist X", ctx); got != 100-7-5 {
 		t.Errorf("P2BodyDist X with both airborne = %v, want 88", got)
 	}

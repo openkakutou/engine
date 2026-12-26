@@ -54,8 +54,8 @@ func TestApplyController_SprPriorityAndWidth(t *testing.T) {
 	if err := applyCtrl(t, &ctx, "Width", map[string]string{"edge": "20, 5"}); err != nil {
 		t.Fatal(err)
 	}
-	if ctx.WidthEdge != [2]float64{20, 5} {
-		t.Errorf("WidthEdge = %v, want 20 5", ctx.WidthEdge)
+	if ctx.Body.Edge != [2]float64{20, 5} {
+		t.Errorf("edge widths = %v, want 20 5", ctx.Body.Edge)
 	}
 }
 
@@ -141,13 +141,13 @@ func TestApplyController_WidthEdgeReadsLikeIkemen(t *testing.T) {
 		{"two values", "20, 5", [2]float64{}, [2]float64{20, 5}},
 	}
 	for _, tc := range cases {
-		ctx := evaluator.Context{WidthEdge: tc.start}
+		ctx := evaluator.Context{Body: evaluator.Body{Edge: tc.start}}
 		if err := applyCtrl(t, &ctx, "Width", map[string]string{"edge": tc.edge}); err != nil {
 			t.Errorf("%s: %v", tc.name, err)
 			continue
 		}
-		if ctx.WidthEdge != tc.want {
-			t.Errorf("%s: WidthEdge = %v, want %v", tc.name, ctx.WidthEdge, tc.want)
+		if ctx.Body.Edge != tc.want {
+			t.Errorf("%s: edge widths = %v, want %v", tc.name, ctx.Body.Edge, tc.want)
 		}
 	}
 }
@@ -180,20 +180,20 @@ func TestApplyController_WidthValueSetsTheEdgeWidth(t *testing.T) {
 		{"empty value is ignored", map[string]string{"value": " "}, [2]float64{1, 2}, [2]float64{1, 2}},
 	}
 	for _, tc := range cases {
-		ctx := evaluator.Context{WidthEdge: tc.start}
+		ctx := evaluator.Context{Body: evaluator.Body{Edge: tc.start}}
 		if err := applyCtrl(t, &ctx, "Width", tc.params); err != nil {
 			t.Errorf("%s: %v", tc.name, err)
 			continue
 		}
-		if ctx.WidthEdge != tc.want {
-			t.Errorf("%s: WidthEdge = %v, want %v", tc.name, ctx.WidthEdge, tc.want)
+		if ctx.Body.Edge != tc.want {
+			t.Errorf("%s: edge widths = %v, want %v", tc.name, ctx.Body.Edge, tc.want)
 		}
 	}
 }
 
-// width.Run (bytecode.go:10256-10293): player and value set the push width,
+// width.Run (v1.0.0, bytecode.go:9546-9585): player and value set the push width,
 // edge and value the screen edge width; value sets both, and a Height's value
-// sets the push height (bytecode.go:15735-15757).
+// sets the push height (14505-14526).
 func TestApplyController_WidthPlayerAndHeightSetThePushBox(t *testing.T) {
 	cases := []struct {
 		name                           string
@@ -213,8 +213,8 @@ func TestApplyController_WidthPlayerAndHeightSetThePushBox(t *testing.T) {
 			t.Errorf("%s: %v", tc.name, err)
 			continue
 		}
-		if ctx.WidthPlayer != tc.wantPlayer || ctx.WidthEdge != tc.wantEdge || ctx.HeightPlayer != tc.wantHigh {
-			t.Errorf("%s: WidthPlayer %v, WidthEdge %v, HeightPlayer %v, want %v, %v, %v", tc.name, ctx.WidthPlayer, ctx.WidthEdge, ctx.HeightPlayer, tc.wantPlayer, tc.wantEdge, tc.wantHigh)
+		if ctx.Body.Width != tc.wantPlayer || ctx.Body.Edge != tc.wantEdge || ctx.Body.Height != tc.wantHigh {
+			t.Errorf("%s: widths %v, edge widths %v, heights %v, want %v, %v, %v", tc.name, ctx.Body.Width, ctx.Body.Edge, ctx.Body.Height, tc.wantPlayer, tc.wantEdge, tc.wantHigh)
 		}
 	}
 }

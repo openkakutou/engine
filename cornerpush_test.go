@@ -214,8 +214,8 @@ func TestTick_NoCornerPushAssertedInTheTickOfThePush_RemovesIt(t *testing.T) {
 	}
 }
 
-// Width and Height last through the hit pause, which resets nothing
-// (char.go:12349, 12401-12406).
+// Width and Height last through the hit pause, which settles nothing
+// (v1.0.0, char.go:11997-11999).
 func TestTick_WidthOfThePlayerSurvivesTheHitPause(t *testing.T) {
 	// ticks 1 (the hit) and 2 (frozen): look at the width after the second one
 	s2 := newHitScenario(t, func(a, d map[int]cns.StateDef) {
@@ -226,7 +226,7 @@ func TestTick_WidthOfThePlayerSurvivesTheHitPause(t *testing.T) {
 	})
 	s2.step()
 	s2.step()
-	if got := s2.ctx(match.SideP1).WidthPlayer; got != [2]float64{7, 0} {
-		t.Errorf("WidthPlayer after a tick of hit pause = %v, want [7 0]", got)
+	if got := s2.ctx(match.SideP1).Body.Width; got != [2]float64{7, 0} {
+		t.Errorf("width after a tick of hit pause = %v, want [7 0]", got)
 	}
 }

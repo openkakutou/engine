@@ -45,12 +45,12 @@ func fighterTrigger(name string) readFunc {
 	case "backedgebodydist":
 		// char.go:5627-5639; widthEdge is the Width controller's.
 		return func(ctx *Context) Value {
-			return intValue(math.Trunc(ctx.toReader(edgeDist(ctx, false) - ctx.WidthEdge[1] - mugenBodyOffset(ctx))))
+			return intValue(math.Trunc(ctx.toReader(edgeDist(ctx, false) - ctx.Body.Edge[1] - mugenBodyOffset(ctx))))
 		}
 	case "frontedgebodydist":
 		// char.go:5766-5777
 		return func(ctx *Context) Value {
-			return intValue(math.Trunc(ctx.toReader(edgeDist(ctx, true) - ctx.WidthEdge[0] - mugenBodyOffset(ctx))))
+			return intValue(math.Trunc(ctx.toReader(edgeDist(ctx, true) - ctx.Body.Edge[0] - mugenBodyOffset(ctx))))
 		}
 	case "frontedge", "backedge":
 		// char.go:5759-5765, 5620-5626: the view's edge the fighter faces, or

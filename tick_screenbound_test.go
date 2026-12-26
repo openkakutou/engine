@@ -253,7 +253,7 @@ func TestScreenBound_TheEdgeWidthsKeepTheBodyInsideTheScreen(t *testing.T) {
 		{match.FacingRight, 300, 270 - 25, "right, the front 25 against the right edge"},
 	} {
 		ctx := evaluator.Context{ScreenBound: true}
-		ctx.Facing, ctx.Position.X, ctx.WidthEdge = tc.facing, tc.x, [2]float64{25, 0}
+		ctx.Facing, ctx.Position.X, ctx.Body.Edge = tc.facing, tc.x, [2]float64{25, 0}
 		screenBound(&ctx, [2]float64{-270, 270})
 		if ctx.Position.X != tc.want {
 			t.Errorf("%s: x %v, want %v", tc.describe, ctx.Position.X, tc.want)

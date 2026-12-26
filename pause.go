@@ -29,6 +29,7 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 	if pausedFor(state, runtime.SuperMoveTime, runtime.PauseMoveTime) {
 		runtime.Context.FighterState = fighter
 		runtime.Context.Events = nil
+		settleBodyInPause(&runtime)
 		// Its commands were updated for the tick (stepCommands).
 		runtime.inputStepped = false
 		// A frozen fighter draws nothing, and hands on the match's seed as it is.
@@ -55,6 +56,14 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 		out.Runtime.Context.ProjContact.Time++ // char.go:12713-12715
 	}
 	return out, err
+}
+
+// settleBodyInPause ends the action of a char that a pause holds: only a hit pause keeps
+// its body from being settled (v1.0.0, char.go:11997-11999).
+func settleBodyInPause(rt *FighterRuntime) {
+	if rt.HitPause <= 0 {
+		rt.Context.Body.Settle(rt.Context.StateType)
+	}
 }
 
 // spendMoveTime counts down the move time a char that acted has in the running pause, a helper's

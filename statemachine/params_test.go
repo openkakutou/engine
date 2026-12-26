@@ -98,7 +98,7 @@ func TestRunCompiled_MovedControllers_GiveWhatApplyControllerGivesForTheSameText
 		if viaCompile.Vars != viaText.Vars || viaCompile.FVars != viaText.FVars {
 			t.Errorf("%s: compiled Vars/FVars differ from ApplyController's", name)
 		}
-		if viaCompile.FighterState != viaText.FighterState || viaCompile.Anim != viaText.Anim || viaCompile.WidthEdge != viaText.WidthEdge || viaCompile.SprPriority != viaText.SprPriority {
+		if viaCompile.FighterState != viaText.FighterState || viaCompile.Anim != viaText.Anim || viaCompile.Body != viaText.Body || viaCompile.SprPriority != viaText.SprPriority {
 			t.Errorf("%s: the compiled fighter differs from ApplyController's", name)
 		}
 	}

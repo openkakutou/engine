@@ -15,7 +15,7 @@ var notCarried = []string{
 	// Only the engine and the fighter's own controllers read these.
 	"YAccel", "HitBy", "PosFreeze", "RoundNoDamage", "OverKO", "ReversedSlots", "Pause", "HitOverrides", "TagOps",
 	"CommonAnims", "KeyCtrl", "NewHelpers", "RanHitDefs", "Dialogue", "DialogueForce", "DialogueHideBars", "NewProjectiles",
-	"ProjectilesSkipped", "Events", "SprPriority", "LayerNo", "PalFX", "SharesPalFX", "PalRemaps", "HeightPlayer",
+	"ProjectilesSkipped", "Events", "SprPriority", "LayerNo", "PalFX", "SharesPalFX", "PalRemaps",
 	"Guarding", "PrevNoStandGuard", "AirJumpCount", "CheatCommand", "Sounds",
 	"Unsupported", "Warnings", "Physics", "PlayerPush", "ScreenBound", "CornerVelOff", "CornerVelMul", "CornerDist",
 	"CornerMul", "MoveCamera", "InterPos", "HeldPos", "PosMoved", "Pushed", "Shadow", "Reflection", "Bind", "Angle",

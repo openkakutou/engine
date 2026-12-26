@@ -296,15 +296,9 @@ type Context struct {
 	// controllers that ran this tick, applied by the engine with the explods.
 	PalRemaps   PalRemaps
 	PalRemapOps []PalRemapOp
-	// WidthEdge is the front and back width the Width controller gives the
-	// fighter against the screen edges this tick (Ikemen GO widthEdge, reset
-	// each tick, char.go:12401-12406).
-	WidthEdge [2]float64
-	// WidthPlayer and HeightPlayer are the widths the Width controller (player,
-	// value) and the Height controller give the fighter's push box this tick
-	// (Ikemen GO widthPlayer and heightPlayer, reset each tick, char.go:
-	// 12401-12406): its front and back, its top and bottom.
-	WidthPlayer, HeightPlayer [2]float64
+	// Body is how much room the fighter takes: its push box and its widths against the
+	// screen, as its last action left them.
+	Body Body
 	// Guarding is Ikemen GO's SCF_guard: the fighter can guard this tick
 	// (char.go:12535-12543), computed by the engine after its states run.
 	Guarding bool

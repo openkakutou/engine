@@ -144,32 +144,21 @@ func facingSign(f match.Facing) float64 {
 	return 1
 }
 
-// sizeBox is ctx's size box in world space, Y up: left, right, bottom, top.
-// The air box for state type A, the ground box otherwise, both as tall as
-// size.height (Ikemen GO baseSizeBox, sizeToBox, char.go:4444-4459,
-// 10484-10522).
-func sizeBox(ctx *evaluator.Context) (left, right, bottom, top float64) { // in the common space
-	back, front := "size.ground.back", "size.ground.front"
-	if ctx.StateType == 'A' {
-		back, front = "size.air.back", "size.air.front"
-	}
-	// The Width and Height controllers add to the box in front and behind, above
-	// and below, and a box turned inside out is put right again (sizeToBox,
-	// v1.0.0, char.go:10184-10200).
-	l := -ctx.Consts.Lookup(back).Float() - ctx.WidthPlayer[1]
-	r := ctx.Consts.Lookup(front).Float() + ctx.WidthPlayer[0]
+// sizeBox is ctx's size box in the common space, Y up: left, right, bottom, top, from the body its
+// last action left; a box turned inside out is put right again (sizeToBox, v1.0.0, char.go:10184-10200).
+func sizeBox(ctx *evaluator.Context) (left, right, bottom, top float64) {
+	scl := ctx.Scl()
+	front, back := ctx.Body.Widths(ctx.Consts, scl)
+	above, below := ctx.Body.Heights(ctx.Consts, scl)
+	l, r := -back, front
 	if l > r {
 		l, r = r, l
 	}
 	if ctx.Facing == match.FacingLeft {
 		l, r = -r, -l
 	}
-	height := ctx.Consts.Lookup("size.height").Float() + ctx.HeightPlayer[0]
-	lowered := -ctx.HeightPlayer[1]
-	// The place is in localscl, the box in the character's own base (char.go:8099).
-	scl, base := ctx.Scl(), float64(ctx.Consts.RawLocalScl())
 	x, y := match.ToCommon(ctx.Position.X, scl), match.ToCommon(ctx.Position.Y, scl)
-	return ordered(x+match.ToCommon(l, base), x+match.ToCommon(r, base), y+match.ToCommon(lowered, base), y+match.ToCommon(height, base))
+	return ordered(x+match.ToCommon(l, scl), x+match.ToCommon(r, scl), y-match.ToCommon(below, scl), y+match.ToCommon(above, scl))
 }
 
 // clsn2Touch reports whether any Clsn2 box of p1 overlaps one of p2's, by
