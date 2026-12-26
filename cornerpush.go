@@ -11,12 +11,13 @@ import (
 // A char that hits a fighter standing at the screen's edge is pushed back, by
 // the HitDef's cornerpush.veloff of the fighter's stance (guard. and airguard.
 // when the hit is guarded), each tick it moves, times velmul each time
-// (Ikemen GO's mhv.cornerpush_veloff and _velmul, set at char.go:12247-12273,
-// checked and moved by checkCornerPush and posUpdate, 9982-10147).
+// (Ikemen GO v1.0.0's mhv.cornerpush_veloff, set at char.go:11690-11712, checked
+// and moved by checkCornerPush and posUpdate, 9718-9866).
 
 // legacyCornerPush reports that the HitDef's corner push defaults are MUGEN's
 // for this character: no ikemenversion, or the constant
-// legacy.cornerpushdefaults above 0; not for a constant of 0 (char.go:977-985).
+// legacy.cornerpushdefaults above 0; not for a constant of 0. v1.0.0 has not the
+// constant, only the version of the character (char.go:919-928).
 func legacyCornerPush(c *evaluator.Context) bool {
 	legacy := c.Consts.Lookup("legacy.cornerpushdefaults").Float()
 	if legacy < 0 {
@@ -46,10 +47,10 @@ func cornerPushGroup(stateType byte, guarded bool) int {
 }
 
 // setCornerPush gives the striker the corner push of a hit that lands on the
-// defender, as it stands when hit (char.go:12247-12273): the distance goes
+// defender, as it stands when hit (v1.0.0, char.go:11690-11712): the distance goes
 // along the striker's facing at the hit, p1facing turning it only afterwards
-// (12194-12197, 12591). It is not set by a projectile, nor by a hit a HitOverride
-// of the fighter hit catches (hoverIdx, char.go:12187-12190); the caller sees to it.
+// (11639-11649, 12037). It is not set by a projectile, nor by a hit a HitOverride
+// of the fighter hit catches (hoverIdx, 11632-11634); the caller sees to it.
 func setCornerPush(striker, defender *evaluator.Context, params combat.HitDefParams, guarded bool, facingAtHit match.Facing) {
 	group := cornerPushGroup(defender.StateType, guarded)
 	if group < 0 {
@@ -66,16 +67,16 @@ func setCornerPush(striker, defender *evaluator.Context, params combat.HitDefPar
 }
 
 // checkCornerPush is how far the char c is pushed this tick and what its
-// distance is multiplied by afterwards (char.go:9982-10070): the whole
-// distance when a fighter it hit stands at the edge of the screen, less what
-// that fighter moves to reach it. A multiplier of 0 ends the push, as when
-// nobody it hit is left; 1 changes nothing. getters are the fighters c hit.
+// distance is multiplied by afterwards (v1.0.0, char.go:9718-9789): the whole
+// distance when a fighter it hit is at the edge of the screen, or gets there
+// with its next step. A multiplier of 0 ends the push, as when nobody it hit is
+// left; 1 changes nothing. getters are the fighters c hit.
 func checkCornerPush(c *evaluator.Context, getters []*evaluator.Context, screen [2]float64, superPause bool) (dist, mul float64) {
-	dist, mul = 0, 1
 	// In Mugen the push stops during a SuperPause, not during a Pause.
 	if c.CornerVelOff == 0 || superPause {
-		return dist, mul
+		return 0, 1
 	}
+	mul = 1
 	anyFound := false
 	for _, getter := range getters {
 		if getter.MoveType != 'H' {
@@ -93,33 +94,18 @@ func checkCornerPush(c *evaluator.Context, getters []*evaluator.Context, screen 
 		if !cornered || !getter.ScreenBound {
 			continue
 		}
-		dist = c.CornerVelOff
-		// The fighter that is close to the edge keeps the total distance: what
-		// it moves to reach it is taken off. Its move is in the common space
-		// and the distance in the char's, as in Ikemen GO.
-		pos := match.ToCommon(getter.Position.X, scl)
-		move := nextPos - pos
-		if nextPos > screen[1] {
-			move = screen[1] - pos
-		} else if nextPos < screen[0] {
-			move = screen[0] - pos
-		}
-		if math.Abs(move) < math.Abs(dist) {
-			dist = match.Float32(dist - math.Copysign(1, dist)*math.Abs(move))
-		} else {
-			dist = 0
-		}
-		return dist, mul
+		return c.CornerVelOff, mul
 	}
 	if !anyFound {
 		return 0, 0
 	}
-	return dist, mul
+	return 0, mul
 }
 
 // cornerPushMul is the multiplier the distance takes after this tick: the
-// HitDef's, or for a negative one the friction of the fighter hit
-// (char.go:10015-10024, getStandFriction and getCrouchFriction).
+// HitDef's, or for a negative one the friction of the fighter hit. v1.0.0 has
+// not the parameter, only its two defaults: 0.7 for a MUGEN character, the
+// friction for an Ikemen GO one (char.go:9750-9761).
 func cornerPushMul(c, getter *evaluator.Context) float64 {
 	if c.CornerVelMul >= 0 {
 		return c.CornerVelMul
@@ -131,7 +117,7 @@ func cornerPushMul(c, getter *evaluator.Context) float64 {
 }
 
 // fadeCornerPush multiplies the distance by what checkCornerPush gave once
-// the char moved, ending it under 1 in the common space (char.go:10142-10146).
+// the char moved, ending it under 1 in the common space (v1.0.0, char.go:9858-9864).
 func fadeCornerPush(c *evaluator.Context) {
 	if c.CornerVelOff == 0 {
 		return

@@ -10,7 +10,7 @@ import (
 )
 
 // Item 117: the corner push of the attacker, Ikemen GO's checkCornerPush
-// (char.go:9982-10070, commit 54d4148a). The screen's right edge is 100 in
+// (v1.0.0, char.go:9718-9789). The screen's right edge is 100 in
 // these tests.
 var cornerScreen = [2]float64{-100, 100}
 
@@ -34,7 +34,7 @@ func wantCornerPush(t *testing.T, gotDist, gotMul, wantDist, wantMul float64) {
 }
 
 // The fighter hit stands on the edge: the attacker is pushed by the whole
-// distance, and keeps the HitDef's multiplier (char.go:10028-10066).
+// distance, and keeps the HitDef's multiplier (char.go:9764-9780).
 func TestCheckCornerPush_GetterAtTheScreenEdge_PushesTheAttackerTheWholeDistance(t *testing.T) {
 	dist, mul := checkCornerPush(cornerAttacker(-6, 0.7), []*evaluator.Context{cornerGetter(100, 0)}, cornerScreen, false)
 	wantCornerPush(t, dist, mul, -6, 0.7)
@@ -47,24 +47,17 @@ func TestCheckCornerPush_GetterAwayFromTheEdge_PushesNothing(t *testing.T) {
 	wantCornerPush(t, dist, mul, 0, 0.7)
 }
 
-// A getter that reaches the edge this tick takes what it moved off the
-// distance, its move capped to the edge (char.go:10042-10062): the total push
-// is kept.
-func TestCheckCornerPush_GetterReachingTheEdge_LosesItsOwnMoveFromTheDistance(t *testing.T) {
-	dist, _ := checkCornerPush(cornerAttacker(-6, 0.7), []*evaluator.Context{cornerGetter(98, 2)}, cornerScreen, false)
-	wantCornerPush(t, dist, 0.7, -4, 0.7)
-	dist, _ = checkCornerPush(cornerAttacker(-6, 0.7), []*evaluator.Context{cornerGetter(98, 5)}, cornerScreen, false)
-	wantCornerPush(t, dist, 0.7, -4, 0.7)
-}
-
-// A getter that moves farther than the distance leaves nothing to push.
-func TestCheckCornerPush_GetterMovingMoreThanTheDistance_PushesNothing(t *testing.T) {
-	dist, _ := checkCornerPush(cornerAttacker(-1, 0.7), []*evaluator.Context{cornerGetter(98, 2)}, cornerScreen, false)
-	wantCornerPush(t, dist, 0.7, 0, 0.7)
+// A getter whose next step reaches the edge counts as cornered: the attacker takes the
+// whole distance, whatever the getter still moves (v1.0.0, char.go:9764-9777).
+func TestCheckCornerPush_GetterReachingTheEdge_PushesTheAttackerTheWholeDistance(t *testing.T) {
+	for _, step := range []float64{2, 5, 20} {
+		dist, mul := checkCornerPush(cornerAttacker(-6, 0.7), []*evaluator.Context{cornerGetter(98, step)}, cornerScreen, false)
+		wantCornerPush(t, dist, mul, -6, 0.7)
+	}
 }
 
 // A negative multiplier is the friction of the fighter hit: stand.friction
-// standing, crouch.friction crouching (char.go:10015-10024; defaults 0.85 and
+// standing, crouch.friction crouching (char.go:9750-9761; defaults 0.85 and
 // 0.82).
 func TestCheckCornerPush_NegativeMultiplier_IsTheFrictionOfTheGetter(t *testing.T) {
 	standing := cornerGetter(100, 0)
@@ -78,7 +71,7 @@ func TestCheckCornerPush_NegativeMultiplier_IsTheFrictionOfTheGetter(t *testing.
 }
 
 // An Ikemen GO attacker waits for the getter's shake to end; a MUGEN one does
-// not (char.go:10004-10009).
+// not (char.go:9743-9748).
 func TestCheckCornerPush_IkemenAttackerWaitsForTheGettersShake(t *testing.T) {
 	getter := cornerGetter(100, 0)
 	getter.GetHit.HitShakeTime = 3
@@ -92,13 +85,13 @@ func TestCheckCornerPush_IkemenAttackerWaitsForTheGettersShake(t *testing.T) {
 }
 
 // Nobody hit by the attacker ends the push: a multiplier of 0 clears it
-// (char.go:10064-10068).
+// (char.go:9783-9787).
 func TestCheckCornerPush_NoGetter_ResetsTheMultiplier(t *testing.T) {
 	dist, mul := checkCornerPush(cornerAttacker(-6, 0.7), nil, cornerScreen, false)
 	wantCornerPush(t, dist, mul, 0, 0)
 }
 
-// A SuperPause stops the corner push, a Pause does not (char.go:9988).
+// A SuperPause stops the corner push, a Pause does not (char.go:9723-9726).
 func TestCheckCornerPush_DuringASuperPause_DoesNothing(t *testing.T) {
 	dist, mul := checkCornerPush(cornerAttacker(-6, 0.7), []*evaluator.Context{cornerGetter(100, 0)}, cornerScreen, true)
 	wantCornerPush(t, dist, mul, 0, 1)
@@ -121,7 +114,7 @@ func TestCheckCornerPush_WithoutDistance_ChangesNothing(t *testing.T) {
 // The kfm of the hit scenario, standing still, hits the defender standing on
 // the right edge of the screen: after its hit pause the attacker is pushed back
 // by the HitDef's ground.cornerpush.veloff, then by that distance times the
-// multiplier of a MUGEN character, 0.7, each tick it moves (char.go:10076-10147).
+// multiplier of a MUGEN character, 0.7, each tick it moves (v1.0.0, char.go:9793-9866).
 func TestTick_AttackerHittingAFighterAtTheScreenEdge_IsPushedBack(t *testing.T) {
 	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
 		setHitDefParam(a, "pausetime", "2, 2")
@@ -179,7 +172,7 @@ func cornerScenario(t *testing.T, tweak func(a, d map[int]cns.StateDef), prepare
 }
 
 // The push goes along the facing the attacker had when it hit: p1facing = -1
-// turns it only afterwards (char.go:12194-12197, 12253, 12591).
+// turns it only afterwards (v1.0.0, char.go:11639-11649, 11696, 12037).
 func TestTick_CornerPushOfAHitWithP1Facing_UsesTheFacingBeforeTheTurn(t *testing.T) {
 	xs, _ := cornerScenario(t, func(a, d map[int]cns.StateDef) { setHitDefParam(a, "p1facing", "-1") }, nil)
 	if !approx(xs[3], -10) {
@@ -187,7 +180,7 @@ func TestTick_CornerPushOfAHitWithP1Facing_UsesTheFacingBeforeTheTurn(t *testing
 	}
 }
 
-// A hit caught by any HitOverride gives no push (char.go:12187-12190).
+// A hit caught by any HitOverride gives no push (v1.0.0, char.go:11632-11634).
 func TestTick_CornerPushOfAHitCaughtByAHitOverride_IsNotSet(t *testing.T) {
 	attr, err := evaluator.ParseAttr("SCA, NA, SA, HA, NP, SP, HP, NT, ST, HT", false)
 	if err != nil {
@@ -207,7 +200,7 @@ func TestTick_CornerPushOfAHitCaughtByAHitOverride_IsNotSet(t *testing.T) {
 }
 
 // NoCornerPush is read from the tick the push is applied in, after the states
-// ran (char.go:10039, 12430-12434).
+// ran (v1.0.0, char.go:9774-9777).
 func TestTick_NoCornerPushAssertedInTheTickOfThePush_RemovesIt(t *testing.T) {
 	xs, _ := cornerScenario(t, func(a, d map[int]cns.StateDef) {
 		def := a[200]

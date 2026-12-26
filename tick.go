@@ -2531,7 +2531,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	start := ctx.Position
 	ctx.PosMoved = [2]bool{} // what moves it from here on moves the start too
 	// NoCornerPush is read as the tick's states left it: it removes the distance,
-	// not the friction (char.go:10039).
+	// not the friction (v1.0.0, char.go:9774-9777).
 	if ctx.Asserted.Has("nocornerpush") {
 		ctx.CornerDist = 0
 	}
