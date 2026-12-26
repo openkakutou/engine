@@ -6,15 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-The engine follows the last stable release of Ikemen GO, v1.0.0, no longer a development version of November 2026 (decision `063`). Six rules of a fight change, and two faults of our own go.
+The engine follows the last stable release of Ikemen GO, v1.0.0, no longer a development version of November 2026 (decision `063`). Six rules of a fight change, and three faults of our own go.
 
 ### Changed
 
 - A fighter who has just been hit acts one tick (1/60 s) later, as in Ikemen GO v1.0.0: the earliest counter-attack comes out on the tick after the hit ends, no longer on that tick. For a host: `evaluator.Context.ReversalHit` and `ReversalCtrl` are gone.
-- A hit that puts either fighter in a state of its own (a throw, most often) misses a fighter whose `HitOverride` catches it: it used to go through.
+- A hit that puts either fighter in a state of its own (a throw, most often) misses a fighter whose `HitOverride` catches it: it used to go through. For a host: `combat.HitDefParams.MissOnOverride` is a number, -1 when not written; ask `MissesOverride`.
 - Hit against the edge of the screen, the attacker is pushed back the whole distance as soon as the victim reaches the edge: they end a few pixels farther apart.
 - A fighter who stands against the edge of the screen lets the other out over several ticks (three quarters of what they overlap in the first), no longer at once.
-- A MUGEN character sent into another state while it is frozen by a hit runs the controllers of that state which a `persistent = 0` of the state before used to stop: some of its moves, sounds and effects were missing.
+- A MUGEN character sent into another state while it is frozen by a hit runs the controllers of that state which a `persistent = 0` of the state before used to stop: some of its moves, sounds or effects could be missing.
 - The room a fighter takes, which pushes the others and gives `P2BodyDist`, is the one its last action left: a fighter who lands is as narrow as in the air for that tick, and the widths of a `Width` or `Height` controller hold until its fighter's next action has ended. For a host: `evaluator.Context.Body` replaces `WidthEdge`, `WidthPlayer` and `HeightPlayer`.
 
 ### Fixed
