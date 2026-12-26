@@ -169,6 +169,30 @@ func TestTick_FighterHeldByTheEdge_IsLeftByThreeQuartersOfTheOverlapATick(t *tes
 	}
 }
 
+// The edge widths of a Width controller count there too, the front one against the edge the fighter faces and
+// the back one against the other (v1.0.0, char.go:10035-10041), for one the screen holds.
+func TestPushFighters_TheEdgeWidthsStopThePushShortOfTheScreen(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		facing      match.Facing
+		screenBound bool
+		want        float64
+	}{
+		{"facing the edge, the front width", match.FacingRight, true, 30 - 8},
+		{"back to the edge, the back width", match.FacingLeft, true, 30 - 6},
+		{"not held by the screen", match.FacingRight, false, 26},
+	} {
+		a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, tc.facing, 'S')
+		a.ScreenBound, b.ScreenBound = tc.screenBound, tc.screenBound
+		a.Side, b.Side = match.SideP1, match.SideP2
+		b.Body.Edge = [2]float64{8, 6}
+		pushFighters(&a, &b, [2]air.Frame{pushBody, pushBody}, testBounds(), [2]float64{-200, 30})
+		if b.Position.X != tc.want {
+			t.Errorf("%s: P2 at %v, want %v", tc.name, b.Position.X, tc.want)
+		}
+	}
+}
+
 // An airborne fighter uses the air box (12 back and front, v1.0.0,
 // char.go:4064-4075): [8, 32] at 20 against [-16, 16] overlaps by 8. Above the other's
 // height (60) the boxes miss.

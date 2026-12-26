@@ -2233,19 +2233,24 @@ func screenBound(ctx *evaluator.Context, screen [2]float64) {
 		return
 	}
 	before := ctx.Position.X
-	scl := ctx.Scl()
-	// The Width controller's edge widths keep the fighter's body inside the screen:
-	// the front one on the side it faces, the back one behind it (xScreenBound,
-	// char.go:10323-10337).
-	low, high := ctx.Body.Edge[0], -ctx.Body.Edge[1]
-	if ctx.Facing == match.FacingRight {
-		low, high = -high, -low
-	}
-	ctx.Position.X = match.Float32(min(max(ctx.Position.X, low+match.FromCommon(screen[0], scl)), high+match.FromCommon(screen[1], scl)))
+	left, right := screenSpan(ctx, screen)
+	ctx.Position.X = match.Float32(min(max(ctx.Position.X, left), right))
 	if ctx.Position.X != before {
 		ctx.HeldPos.X = ctx.Position.X // setPosX with all (char.go:10347)
 		ctx.InterPos.X = ctx.Position.X
 	}
+}
+
+// screenSpan is where the screen lets a fighter stand, in its own space: the edge widths
+// its Width controllers gave keep its body inside, the front one on the side it faces,
+// the back one behind it (xScreenBound, v1.0.0, char.go:10035-10041).
+func screenSpan(ctx *evaluator.Context, screen [2]float64) (left, right float64) {
+	scl := ctx.Scl()
+	low, high := ctx.Body.Edge[0], -ctx.Body.Edge[1]
+	if ctx.Facing == match.FacingRight {
+		low, high = -high, -low
+	}
+	return low + match.FromCommon(screen[0], scl), high + match.FromCommon(screen[1], scl)
 }
 
 // CameraTarget is what one fighter gives the camera for a tick (Ikemen GO

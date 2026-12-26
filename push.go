@@ -72,14 +72,14 @@ func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.
 
 // pushLimits is where xScreenBound lets a fighter stand after a push, in its
 // own space: the stage's limits (v1.0.0, char.go:10043) and, for a fighter held by the
-// screen, the screen edges of the tick before (char.go:10035-10041). An unset
+// screen, the span of the tick before (screenSpan). An unset
 // screen (Left not below Right) holds nobody.
 func pushLimits(ctx *evaluator.Context, bounds *stage.StageBoundaries, screen [2]float64) (left, right float64) {
 	scl := ctx.Scl()
 	left, right = match.FromCommon(float64(bounds.Left), scl), match.FromCommon(float64(bounds.Right), scl)
 	if ctx.ScreenBound && screen[0] < screen[1] {
-		left = math.Max(left, match.FromCommon(screen[0], scl))
-		right = math.Min(right, match.FromCommon(screen[1], scl))
+		screenLeft, screenRight := screenSpan(ctx, screen)
+		left, right = math.Max(left, screenLeft), math.Min(right, screenRight)
 	}
 	return left, right
 }

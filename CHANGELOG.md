@@ -20,6 +20,7 @@ The engine follows the last stable release of Ikemen GO, v1.0.0, no longer a dev
 ### Fixed
 
 - An attacker caught by a counter (a `ReversalDef`) falls as the counter says: it kept the fall, the recovery and the hit id of the last hit it had taken.
+- Pushed against the edge of the screen by the other fighter, a fighter stops where the edge widths of its `Width` controller say, as when it walks there.
 
 ## [2.110.0] - 2026-12-25
 
