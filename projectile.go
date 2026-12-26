@@ -344,14 +344,14 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 	_, guardDamage := combat.Damages(damage)
 	damage.Guarded = guards(from, defender, params, guardDamage)
 	// The hit result is negative when its type is none for the defender's stance
-	// (char.go:11507-11516): -1 for a hit, -2 for a guarded one.
+	// (Ikemen GO v1.0.0, char.go:10883-10894): -1 for a hit, -2 for a guarded one.
 	typeNone := hitTypeNone(params, defender.StateType)
-	// A HitOverride catching the attack makes the hit miss with missonoverride; with
+	// A HitOverride catching the attack may make the hit miss; with
 	// forceair it puts the defender in the air when the hit was not guarded and
 	// turns the sign of a result by the air and ground types; with forceguard it
-	// makes a positive result a guard, a plain hit without it (char.go:11526-11589).
+	// makes a positive result a guard, a plain hit without it (v1.0.0, char.go:10902-10966).
 	if override, _, caught := catchingOverride(defender, params, from, projectile); caught {
-		if params.MissOnOverride {
+		if params.MissesOverride(projectile) {
 			return combat.HitResult{}, false, params
 		}
 		if override.ForceAir {

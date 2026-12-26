@@ -298,7 +298,7 @@ func TestParseHitDef_ReadsTheRealKfmHitDefValues(t *testing.T) {
 		"ground.type":      "High",
 		"air.type":         "High",
 	})
-	want := HitDefParams{HitFlag: HitHigh | HitLow | HitAir | HitFall, NumHits: 1, P1StateNo: -1, P2StateNo: -1, PauseTime: [2]int{8, 8}, GroundHitTime: 11, GroundSlideTime: 5, AirHitTime: 15, DownHitTime: 20, AnimType: 0, GroundType: 1, AirType: 1,
+	want := HitDefParams{HitFlag: HitHigh | HitLow | HitAir | HitFall, NumHits: 1, P1StateNo: -1, P2StateNo: -1, MissOnOverride: -1, PauseTime: [2]int{8, 8}, GroundHitTime: 11, GroundSlideTime: 5, AirHitTime: 15, DownHitTime: 20, AnimType: 0, GroundType: 1, AirType: 1,
 		FallAnimType: 3, YAccel: 0.35, FallYVelocity: -4.5, FallEnvShakeFreq: 60, FallEnvShakeAmpl: -4, FallKill: true, DownRecoverTime: -1, DownRecover: true, FallRecover: true, FallRecoverTime: 4, GuardHitTime: -1, GuardSlideTime: -1, GuardCtrlTime: -1, AirGuardCtrlTime: -1, Kill: true, GuardKill: true}
 	want.GuardPauseTime = want.PauseTime
 	if got != withoutRefusals(want) {
@@ -308,11 +308,32 @@ func TestParseHitDef_ReadsTheRealKfmHitDefValues(t *testing.T) {
 
 func TestParseHitDef_FallsBackToTheDocumentedDefaults_WhenParametersAreMissing(t *testing.T) {
 	got := ParseHitDef(nil)
-	want := HitDefParams{HitFlag: HitHigh | HitLow | HitAir | HitFall, NumHits: 1, P1StateNo: -1, P2StateNo: -1, PauseTime: [2]int{0, 0}, GroundHitTime: 0, GroundSlideTime: 0, AirHitTime: 20, DownHitTime: 20, AnimType: 0, GroundType: 1, AirType: 1,
+	want := HitDefParams{HitFlag: HitHigh | HitLow | HitAir | HitFall, NumHits: 1, P1StateNo: -1, P2StateNo: -1, MissOnOverride: -1, PauseTime: [2]int{0, 0}, GroundHitTime: 0, GroundSlideTime: 0, AirHitTime: 20, DownHitTime: 20, AnimType: 0, GroundType: 1, AirType: 1,
 		FallAnimType: 3, YAccel: 0.35, FallYVelocity: -4.5, FallEnvShakeFreq: 60, FallEnvShakeAmpl: -4, FallKill: true, DownRecoverTime: -1, DownRecover: true, FallRecover: true, FallRecoverTime: 4, GuardHitTime: -1, GuardSlideTime: -1, GuardCtrlTime: -1, AirGuardCtrlTime: -1, Kill: true, GuardKill: true}
 	want.GuardPauseTime = want.PauseTime
 	if got != withoutRefusals(want) {
 		t.Errorf("ParseHitDef(nil) = %+v, want %+v", got, want)
+	}
+}
+
+// Ikemen GO v1.0.0, char.go:756, 10930-10935.
+func TestHitDefParams_MissesOverride(t *testing.T) {
+	for _, tc := range []struct {
+		params     map[string]string
+		projectile bool
+		want       bool
+	}{
+		{nil, false, false},
+		{map[string]string{"p1stateno": "0"}, false, true},
+		{map[string]string{"p2stateno": "820"}, false, true},
+		{map[string]string{"p2stateno": "820"}, true, false},
+		{map[string]string{"p2stateno": "820", "missonoverride": "0"}, false, false},
+		{map[string]string{"p2stateno": "820", "missonoverride": "2"}, false, false},
+		{map[string]string{"missonoverride": "1"}, true, true},
+	} {
+		if got := ParseHitDef(tc.params).MissesOverride(tc.projectile); got != tc.want {
+			t.Errorf("%v, projectile %v: misses %v, want %v", tc.params, tc.projectile, got, tc.want)
+		}
 	}
 }
 
@@ -351,7 +372,7 @@ func TestParseHitDef_ExpressionValuesFallBackToTheirDefault(t *testing.T) {
 	})
 	// The literal second pausetime value survives; each non-literal one is
 	// replaced by its own default, independently.
-	want := HitDefParams{HitFlag: HitHigh | HitLow | HitAir | HitFall, NumHits: 1, P1StateNo: -1, P2StateNo: -1, PauseTime: [2]int{0, 3}, GroundHitTime: 0, AirHitTime: 20, DownHitTime: 20, AnimType: 0, GroundType: 1, AirType: 1,
+	want := HitDefParams{HitFlag: HitHigh | HitLow | HitAir | HitFall, NumHits: 1, P1StateNo: -1, P2StateNo: -1, MissOnOverride: -1, PauseTime: [2]int{0, 3}, GroundHitTime: 0, AirHitTime: 20, DownHitTime: 20, AnimType: 0, GroundType: 1, AirType: 1,
 		FallAnimType: 3, YAccel: 0.35, FallYVelocity: -4.5, FallEnvShakeFreq: 60, FallEnvShakeAmpl: -4, FallKill: true, DownRecoverTime: -1, DownRecover: true, FallRecover: true, FallRecoverTime: 4, GuardHitTime: -1, GuardSlideTime: -1, GuardCtrlTime: -1, AirGuardCtrlTime: -1, Kill: true, GuardKill: true}
 	want.GuardPauseTime = want.PauseTime
 	if got != withoutRefusals(want) {

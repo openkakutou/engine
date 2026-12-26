@@ -289,10 +289,8 @@ type HitDefParams struct {
 	// forcestand defaults to whether ground.velocity has a y component,
 	// forcecrouch to false (char.go:972-973).
 	ForceStand, ForceCrouch bool
-	// MissOnOverride is missonoverride: the hit misses a fighter whose
-	// HitOverride catches it (char.go:11555-11558; absent, Ikemen GO makes only
-	// a ReversalDef's grab miss, which this field does not cover).
-	MissOnOverride bool
+	// MissOnOverride is missonoverride, -1 when absent: see MissesOverride.
+	MissOnOverride int
 	// NumHits is numhits: the hits the HitDef counts for the combo and the
 	// hits received (1 by default, char.go:820, 12084-12085).
 	NumHits int
@@ -428,6 +426,16 @@ func (p HitDefParams) CornerPush(legacy, airAttr bool) (off, mul [5]float64) {
 	return off, mul
 }
 
+// MissesOverride reports whether the hit misses a fighter whose HitOverride catches it: with
+// missonoverride 1, and by default when the HitDef, not a projectile's, puts either fighter in a
+// state of its own (Ikemen GO v1.0.0, char.go:10930-10935).
+func (p HitDefParams) MissesOverride(projectile bool) bool {
+	if p.MissOnOverride != -1 {
+		return p.MissOnOverride == 1
+	}
+	return !projectile && (p.P1StateNo >= 0 || p.P2StateNo >= 0)
+}
+
 // cornerPushKeys are the parameters of the corner push groups, in the order of
 // HitDefParams.CornerPushVelOff: the distance, then the multiplier.
 var cornerPushKeys = [5][2]string{
@@ -523,7 +531,7 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.GroundFall = parseIntOr(params["fall"], 0) != 0
 	p.ForceStand = parseIntOr(params["forcestand"], boolInt(p.GroundVelocityY != 0)) != 0
 	p.ForceCrouch = parseIntOr(params["forcecrouch"], 0) != 0
-	p.MissOnOverride = parseIntOr(params["missonoverride"], 0) != 0
+	p.MissOnOverride = parseIntOr(params["missonoverride"], -1)
 	p.GuardFlag = ParseGuardFlag(params["guardflag"])
 	rawHitFlag, hasHitFlag := params["hitflag"]
 	p.HitFlag = hitFlag(rawHitFlag, hasHitFlag)

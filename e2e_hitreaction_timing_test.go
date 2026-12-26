@@ -1003,16 +1003,36 @@ func TestHit_HitOverrideGuardFlagsChooseTheHitsItCatches(t *testing.T) {
 	}
 }
 
-// missonoverride 1 makes the hit miss a fighter whose HitOverride catches it
-// (char.go:11555-11558): no life lost, no get-hit state, the HitDef still armed.
-func TestHit_MissOnOverrideMakesTheHitMissWhatTheOverrideCatches(t *testing.T) {
-	s := scenarioWithOverride(t, "SCA, AA", evaluator.HitOverride{StateNo: 777}, func(a, d map[int]cns.StateDef) {
-		setHitDefParam(a, "missonoverride", "1")
-	})
-	s.step()
-	d := s.ctx(match.SideP2)
-	if d.StateNo != 0 || d.Health != 1000 || d.GetHit.Active {
-		t.Errorf("state %d life %d hit %v, want the hit to have missed (0, 1000, none)", d.StateNo, d.Health, d.GetHit.Active)
+// A HitOverride that catches a hit makes it miss (Ikemen GO v1.0.0, char.go:10930-10935) with missonoverride
+// 1, and without missonoverride, or with -1, when the HitDef puts either fighter in a state of its own
+// (p1stateno, p2stateno): no life lost, no get-hit state, the attacker left as it was.
+func TestHit_AHitOverrideMakesTheHitOfAStateOfItsOwnMiss(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		params map[string]string
+		misses bool
+	}{
+		{"no state of its own", nil, false},
+		{"missonoverride 1", map[string]string{"missonoverride": "1"}, true},
+		{"p1stateno", map[string]string{"p1stateno": "777"}, true},
+		{"p2stateno", map[string]string{"p2stateno": "777"}, true},
+		{"p2stateno, missonoverride -1", map[string]string{"p2stateno": "777", "missonoverride": "-1"}, true},
+		{"p2stateno, missonoverride 0", map[string]string{"p2stateno": "777", "missonoverride": "0"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := scenarioWithOverride(t, "SCA, AA", evaluator.HitOverride{StateNo: 777}, func(a, d map[int]cns.StateDef) {
+				a[777] = cns.StateDef{Number: 777, Type: cns.StateTypeStanding}
+				for key, value := range tc.params {
+					setHitDefParam(a, key, value)
+				}
+			})
+			s.step()
+			attacker, defender := s.ctx(match.SideP1), s.ctx(match.SideP2)
+			missed := attacker.StateNo == 200 && attacker.MoveContactTime == 0 && defender.StateNo == 0 && defender.PendingHitDamage == 0 && !defender.GetHit.Active
+			if missed != tc.misses {
+				t.Errorf("missed %v, want %v (attacker in %d, contact %d; defender in %d, hit %v)", missed, tc.misses, attacker.StateNo, attacker.MoveContactTime, defender.StateNo, defender.GetHit.Active)
+			}
+		})
 	}
 }
 
