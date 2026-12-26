@@ -33,7 +33,7 @@ func pushCtx(x, y float64, facing match.Facing, stateType byte) evaluator.Contex
 	return evaluator.Context{
 		FighterState: match.FighterState{Side: side, Position: match.Position{X: x, Y: y}, Facing: facing, Health: 1000},
 		Body:         evaluator.Body{StateType: stateType},
-		StateType:    stateType, MoveType: 'I', PlayerPush: true, PushAffectTeam: 1,
+		StateType:    stateType, MoveType: 'I', PlayerPush: true, PushAffectTeam: 1, StageBound: true,
 	}
 }
 

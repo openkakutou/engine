@@ -512,7 +512,7 @@ func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) 
 		return FighterRuntime{}, fmt.Errorf("engine: NewFighterRuntime: state %d not found in loaded character", fighter.StateNo)
 	}
 
-	ctx := evaluator.Context{FighterState: fighter}
+	ctx := evaluator.Context{FighterState: fighter, StageBound: true}
 	if _, err := enterState(&ctx, entryHeader{StateDef: def}); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewFighterRuntime: %w", err)
 	}
@@ -544,7 +544,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	if !ok {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: state %d not found in loaded character", fighter.StateNo)
 	}
-	ctx := evaluator.Context{FighterState: fighter, InterPos: fighter.Position, HeldPos: fighter.Position, Consts: p.Constants, Anims: p.animationTable(), ScreenBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}}
+	ctx := evaluator.Context{FighterState: fighter, InterPos: fighter.Position, HeldPos: fighter.Position, Consts: p.Constants, Anims: p.animationTable(), ScreenBound: true, StageBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}}
 	ctx.IkemenChar = p.IkemenVersion[0] != 0 || p.IkemenVersion[1] != 0
 	ctx.Name, ctx.AuthorName = p.Name, p.Author
 	ctx.CommonAnims = p.CommonAnims
@@ -904,6 +904,9 @@ func tickSlots(
 	inputs *[match.MaxPlayers]input.TickInput,
 	cfg TickConfig,
 ) (slotsTick, error) {
+	if err := physics.CheckBounds(cfg.Bounds); err != nil {
+		return slotsTick{}, fmt.Errorf("engine: Tick: %w", err)
+	}
 	state := &tickWork.state
 	*state = start
 	frames, hitSounds := &tickWork.frames, &tickWork.hitSounds
@@ -1011,7 +1014,7 @@ func tickSlots(
 		runtimes[i].hooks.forTurn(&runtimes[i], i, programs[i], 0, state.HelpersMade, &runtimes[i].Context)
 		runtimes[i].hooks.runnerHit = runtimes[i].gotHitTick
 		runtimes[i].hooks.lendTargets(&runtimes[i], state, runtimes)
-		out, err := tickOrFreeze(state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, inputs[i], cfg.Tick, cfg.Bounds, screen, cfg.Camera, state.Round, state.RandSeed)
+		out, err := tickOrFreeze(state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, inputs[i], cfg.Tick, screen, cfg.Camera, state.Round, state.RandSeed)
 		if err != nil {
 			return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 		}
@@ -1041,15 +1044,13 @@ func tickSlots(
 		// The camera follows the fighter from where its movement ended, which
 		// the explods bound to it read as well (char.go:13004-13016, 2181-2186).
 		settleInterPos(&runtimes[i].Context, outs[i])
-		// The fighter is clamped to the screen when its own actions end, with
-		// the edges of the tick before (the end of actionRun, char.go:12728):
+		// The fighter is clamped to the screen and the stage when its own actions end, with
+		// the edges of the tick before (the end of actionRun, v1.0.0, char.go:12170):
 		// the fighters that act after it, the helpers bound to it and its
-		// explods read its position clamped (char.go:12892, 12893). It is
-		// clamped again once the camera has moved (system.go:2974).
-		if cfg.Screen[0] < cfg.Screen[1] {
-			screenBound(&runtimes[i].Context, cfg.Screen)
-			state.Fighters[i].Position = runtimes[i].Context.Position
-		}
+		// explods read its position clamped. It is
+		// clamped again once the camera has moved (system.go:2918).
+		holdInside(&runtimes[i].Context, cfg.Bounds, cfg.Screen)
+		state.Fighters[i].Position = runtimes[i].Context.Position
 		updateBinding(state, runtimes, &runtimes[i], i, 0)
 		refreshSnapshot(state, runtimes, i)
 		return nil
@@ -1132,7 +1133,7 @@ func tickSlots(
 		// last one (v1.0.0, system.go:2888-2921): in the slow motion of a KO, one that a throw
 		// holds past the edge is back on the screen by then.
 		// shortcut: with the edges of the tick before, where Ikemen GO's camera has moved too.
-		holdOnScreen(runtimes, live, cfg.Screen)
+		holdAllInside(runtimes, live, cfg.Bounds, cfg.Screen)
 	}
 	phase.push(cfg.Bounds, cfg.Screen)
 	rebindIfPushed(runtimes, live)
@@ -1221,13 +1222,13 @@ func tickSlots(
 		}
 	}
 	// The camera moves and holds the fighters on the screen once the hits are resolved
-	// (cam.action and xScreenBound after globalCollision, system.go:2933-2974): their boxes met
+	// (cam.action and xScreenBound after globalCollision, v1.0.0, system.go:2889-2918): their boxes met
 	// where the edges of the tick before had left them.
 	clamp := cfg.Screen
 	if cfg.FollowCamera != nil {
 		clamp = cfg.FollowCamera(targets)
 	}
-	holdOnScreen(runtimes, live, clamp)
+	holdAllInside(runtimes, live, cfg.Bounds, clamp)
 	// The explods of a fighter that got hit in this tick's hit detection that were made to go
 	// with removeongethit go: Explod.update reads CSF_gethit after the hits (system.go:2976,
 	// char.go:2160-2166), a guard state excepted.
@@ -1426,6 +1427,7 @@ func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterR
 			if helper.HitPause <= 0 && !pausedFor(state, helper.SuperMoveTime, helper.PauseMoveTime) {
 				helper.gotHitTick = false
 				helper.Context.ScreenBound, helper.Context.MoveCamera = false, [2]bool{}
+				helper.Context.StageBound = true
 			}
 		}
 		if rt.HitPause > 0 || pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime) {
@@ -1435,6 +1437,7 @@ func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterR
 		ctx := &rt.Context
 		onScreen := state.Fighters[i].Health > 0 || ctx.StateNo != koState || ctx.NumPartner() == 0
 		ctx.ScreenBound, ctx.MoveCamera = onScreen, [2]bool{onScreen, onScreen}
+		ctx.StageBound = true
 	}
 }
 
@@ -2234,32 +2237,38 @@ func settleInterPos(ctx *evaluator.Context, out fighterTickOutput) {
 	ctx.HeldPos = ctx.InterPos
 }
 
-// screenBound keeps a fighter between the screen edges unless a ScreenBound
-// controller lifted it this tick, Ikemen GO's xScreenBound
-// (char.go:10322-10336) with widthEdge 0, its default.
-func screenBound(ctx *evaluator.Context, screen [2]float64) {
-	if !ctx.ScreenBound {
+// holdInside brings a fighter back inside the screen and the stage, the camera following it there
+// (xScreenBound, v1.0.0, char.go:10031-10051): at the end of its action and of every frame.
+func holdInside(ctx *evaluator.Context, bounds *stage.StageBoundaries, screen [2]float64) {
+	x := heldX(ctx, bounds, screen)
+	if x == ctx.Position.X {
 		return
 	}
-	before := ctx.Position.X
-	left, right := screenSpan(ctx, screen)
-	ctx.Position.X = match.Float32(min(max(ctx.Position.X, left), right))
-	if ctx.Position.X != before {
-		ctx.HeldPos.X = ctx.Position.X // setPosX with all (char.go:10347)
-		ctx.InterPos.X = ctx.Position.X
-	}
+	ctx.Position.X, ctx.HeldPos.X, ctx.InterPos.X = x, x, x // setPosX with all (char.go:10049)
 }
 
-// holdOnScreen clamps every player and helper to the screen, one not set (left not below right)
-// holding nobody.
-func holdOnScreen(runtimes *[match.MaxPlayers]FighterRuntime, live []int, screen [2]float64) {
-	if screen[0] >= screen[1] {
-		return
+// heldX is where the screen, then the stage, let the fighter stand: the screen unless a ScreenBound
+// controller lifted it this tick, the fighter is on standby or no screen is set (left not
+// below right), the stage unless the controller's stagebound did.
+func heldX(ctx *evaluator.Context, bounds *stage.StageBoundaries, screen [2]float64) float64 {
+	x := ctx.Position.X
+	if ctx.ScreenBound && !ctx.Standby && screen[0] < screen[1] {
+		left, right := screenSpan(ctx, screen)
+		x = clampX(x, left, right)
 	}
+	if ctx.StageBound {
+		scl := ctx.Scl()
+		x = clampX(x, match.FromCommon(float64(bounds.Left), scl), match.FromCommon(float64(bounds.Right), scl))
+	}
+	return match.Float32(x)
+}
+
+// holdAllInside is holdInside for every player and helper.
+func holdAllInside(runtimes *[match.MaxPlayers]FighterRuntime, live []int, bounds *stage.StageBoundaries, screen [2]float64) {
 	for _, i := range live {
-		screenBound(&runtimes[i].Context, screen)
+		holdInside(&runtimes[i].Context, bounds, screen)
 		for h := range runtimes[i].Helpers {
-			screenBound(&runtimes[i].Helpers[h].Context, screen)
+			holdInside(&runtimes[i].Helpers[h].Context, bounds, screen)
 		}
 	}
 }
@@ -2316,7 +2325,7 @@ var turnCtx evaluator.Context
 // of this tick (position/facing/health, sourced from match.MatchState, the
 // single source of truth Tick reconciles runtime.Context against every
 // call).
-func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.FighterState, opponent evaluator.Opponent, in input.TickInput, tick int, bounds *stage.StageBoundaries, screen [2]float64, camera evaluator.Camera, round int, seed int32) (fighterTickOutput, error) {
+func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.FighterState, opponent evaluator.Opponent, in input.TickInput, tick int, screen [2]float64, camera evaluator.Camera, round int, seed int32) (fighterTickOutput, error) {
 	ctx := &turnCtx
 	*ctx = runtime.Context
 	ctx.ScreenLeft, ctx.ScreenRight = screen[0], screen[1]
@@ -2546,8 +2555,8 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// The body is settled between the states and the movement (v1.0.0,
 	// char.go:11997-12015): a landing changes it at the next action only.
 	ctx.Body.Settle(ctx.StateType)
-	// Ikemen GO actionRun moves the fighter after its states (posUpdate,
-	// char.go:12583), then lands it (char.go:12584-12590).
+	// Ikemen GO actionRun moves the fighter after its states (posUpdate, v1.0.0,
+	// char.go:12029), then lands it (char.go:12030-12036).
 	start := ctx.Position
 	ctx.PosMoved = [2]bool{} // what moves it from here on moves the start too
 	// NoCornerPush is read as the tick's states left it: it removes the distance,
@@ -2555,10 +2564,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	if ctx.Asserted.Has("nocornerpush") {
 		ctx.CornerDist = 0
 	}
-	moved, err := physics.StepPushed(ctx.FighterState, bounds, gravityFor(ctx), ctx.Scl(), ctx.CornerDist)
-	if err != nil {
-		return fighterTickOutput{}, fmt.Errorf("physics: %w", err)
-	}
+	moved := physics.Move(ctx.FighterState, gravityFor(ctx), ctx.CornerDist)
 	// The facing a hit asked for is taken after the movement (char.go:12591-12592).
 	if ctx.PendingFacing != 0 {
 		moved.Facing = match.FacingRight

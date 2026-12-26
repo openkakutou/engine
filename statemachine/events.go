@@ -179,7 +179,8 @@ func applyFallEnvShake(_ cns.Controller, ctx *evaluator.Context) error {
 }
 
 // applyScreenBound is screenBound.Run (bytecode.go): value and movecamera
-// (x, y), each false when not given, as MUGEN does, hold for this tick.
+// (x, y), each false when not given, as MUGEN does, and stagebound, left as it is when not
+// given, hold for this tick.
 func applyScreenBound(ctrl cns.Controller, ctx *evaluator.Context) error {
 	v, _, err := evalOptional(ctrl, "value", ctx)
 	if err != nil {
@@ -198,6 +199,13 @@ func applyScreenBound(ctrl cns.Controller, ctx *evaluator.Context) error {
 			}
 			ctx.MoveCamera[i] = m.Bool()
 		}
+	}
+	stageBound, written, err := evalOptional(ctrl, "stagebound", ctx)
+	if err != nil {
+		return err
+	}
+	if written {
+		ctx.StageBound = stageBound != 0
 	}
 	return nil
 }

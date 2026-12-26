@@ -138,6 +138,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.heldByPause = pausedFor(state, h.SuperMoveTime, h.PauseMoveTime)
 	if h.heldByPause {
 		settleBodyInPause(&h.FighterRuntime)
+		holdInside(&h.Context, cfg.Bounds, cfg.Screen)
 		return nil
 	}
 	h.Context.Root = snapshotOf(rt.Context.FighterState, &rt.Context)
@@ -175,7 +176,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	rt.hooks.forTurn(rt, slot, prog, h.Serial, state.HelpersMade, &h.Context)
 	rt.hooks.runnerHit = h.gotHitTick
 	rt.hooks.lendTargets(&h.FighterRuntime, state, runtimes)
-	res, err := tickFighter(fighterPrograms{prog, programs[opponentProgramSlot(&h.Context, p2)]}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, cfg.Bounds, screen, cfg.Camera, round, *seed)
+	res, err := tickFighter(fighterPrograms{prog, programs[opponentProgramSlot(&h.Context, p2)]}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, screen, cfg.Camera, round, *seed)
 	if err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
@@ -187,6 +188,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	rt.hooks.takeTargetsBack(state, runtimes)
 	givePowerToRoot(state, rt, slot, h.Context.Power)
 	settleInterPos(&h.Context, res)
+	holdInside(&h.Context, cfg.Bounds, cfg.Screen)
 	if err := applyRootVarOps(rt, h); err != nil {
 		return err
 	}

@@ -7,6 +7,7 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/stage"
 )
 
 // char.go:10322-10336 xScreenBound: with the screen edges the game gives,
@@ -57,7 +58,7 @@ func TestScreenBound_FighterOf640_IsKeptBetweenTheEdgesOverItsLocalScl(t *testin
 	for x, want := range map[float64]float64{400: 320, -400: -320, 100: 100} {
 		ctx := evaluator.Context{Consts: consts, ScreenBound: true}
 		ctx.Position.X = x
-		screenBound(&ctx, [2]float64{-160, 160})
+		holdInside(&ctx, testBounds(), [2]float64{-160, 160})
 		if ctx.Position.X != want {
 			t.Errorf("x %v -> %v, want %v", x, ctx.Position.X, want)
 		}
@@ -254,7 +255,7 @@ func TestScreenBound_TheEdgeWidthsKeepTheBodyInsideTheScreen(t *testing.T) {
 	} {
 		ctx := evaluator.Context{ScreenBound: true}
 		ctx.Facing, ctx.Position.X, ctx.Body.Edge = tc.facing, tc.x, [2]float64{25, 0}
-		screenBound(&ctx, [2]float64{-270, 270})
+		holdInside(&ctx, testBounds(), [2]float64{-270, 270})
 		if ctx.Position.X != tc.want {
 			t.Errorf("%s: x %v, want %v", tc.describe, ctx.Position.X, tc.want)
 		}
@@ -282,5 +283,106 @@ func TestTick_TheCameraTargetHasTheFightersWidthEdges(t *testing.T) {
 	}
 	if got[1].Left != got[1].InterPos.X || got[1].Right != got[1].InterPos.X {
 		t.Errorf("P2 without a Width: edges %v to %v, want its position %v", got[1].Left, got[1].Right, got[1].InterPos.X)
+	}
+}
+
+// The stage's limits hold a fighter whatever ScreenBound says, unless ScreenBound's own stagebound lets it out for the
+// tick (v1.0.0, char.go:10043-10045, 11789; bytecode.go:10252-10257): the clamp of the screen and the one of the
+// stage are two.
+func TestTick_TheStageHoldsAFighter_UnlessItsStageBoundIsZero(t *testing.T) {
+	walk := ctrlWith("VelSet", "1", map[string]string{"x": "-20"}) // it faces P2, on its left
+	for _, tc := range []struct {
+		name   string
+		params map[string]string
+		want   float64
+	}{
+		{"held by both", nil, 160},
+		{"value 0", map[string]string{"value": "0"}, 160},
+		{"value 0, stagebound 1", map[string]string{"value": "0", "stagebound": "1"}, 160},
+		{"value 0, stagebound 0", map[string]string{"value": "0", "stagebound": "0"}, 170},
+	} {
+		ctrls := []cns.Controller{walk}
+		if tc.params != nil {
+			ctrls = append(ctrls, ctrlWith("ScreenBound", "1", tc.params))
+		}
+		state, progs, rts := projMatch(t, pushProgram(ctrls...), 0)
+		state.Fighters[0].Position.X = 150
+		cfg := TickConfig{Bounds: &stage.StageBoundaries{Left: -160, Right: 160}, Screen: [2]float64{-100, 220}, Tick: 1, ComboWindow: 60}
+		res, err := Tick(*state, progs, rts, [2]input.TickInput{}, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := res.State.Fighters[0].Position.X; got != tc.want {
+			t.Errorf("%s: at %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// stagebound 0 lasts the tick it is asked in: the next one starts held again (v1.0.0, char.go:11789).
+func TestTick_AFighterThatLeftTheStage_IsBroughtBackOnceItNoLongerAsksForIt(t *testing.T) {
+	prog := pushProgram(ctrlWith("VelSet", "1", map[string]string{"x": "-5"}), // it faces P2, on its left
+
+		ctrlWith("ScreenBound", "Time < 2", map[string]string{"value": "0", "stagebound": "0"}))
+	state, progs, rts := projMatch(t, prog, 0)
+	state.Fighters[0].Position.X = 200
+	for tick, want := range []float64{205, 210, 200} {
+		res, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: &stage.StageBoundaries{Left: -200, Right: 200}, Tick: tick + 1, ComboWindow: 60})
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, rts = &res.State, res.Fighters
+		if got := state.Fighters[0].Position.X; got != want {
+			t.Errorf("tick %d: at %v, want %v", tick+1, got, want)
+		}
+	}
+}
+
+// A fighter bound past the stage is brought back when the tick ends (v1.0.0, system.go:2918), not held by the
+// screen or not.
+func TestTick_AFighterBoundPastTheStage_EndsTheTickInsideIt(t *testing.T) {
+	bound := pushProgram(ctrlWith("ScreenBound", "1", map[string]string{"value": "0"}), ctrlWith("PlayerPush", "1", map[string]string{"value": "0"}))
+	state, progs, rts := projMatch(t, bound, 140)
+	progs[1] = pushProgram()
+	state.Fighters[0].Position.X, state.Fighters[1].Facing = 150, match.FacingRight
+	rt, err := progs[1].NewRuntime(state.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt
+	rts[0].Context.GetHit.Bind = evaluator.TargetBind{Held: true, Slot: 1, Time: -1, X: 60}
+	rts[0].Context.MoveType = 'H'
+	rts[1].Context.Targets = []evaluator.TargetRef{{Slot: 0}}
+	res, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: &stage.StageBoundaries{Left: -160, Right: 160}, Screen: [2]float64{-100, 220}, Tick: 1, ComboWindow: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.State.Fighters[0].Position.X; got != 160 {
+		t.Errorf("the bound fighter at %v, want 160", got)
+	}
+}
+
+// The two clamps as xScreenBound makes them (v1.0.0, char.go:10031-10051): a fighter on standby is not held by the
+// screen, and the stage's clamp comes second.
+func TestHeldX_TheScreenThenTheStage(t *testing.T) {
+	bounds := &stage.StageBoundaries{Left: -100, Right: 100}
+	for _, tc := range []struct {
+		name string
+		ctx  evaluator.Context
+		want float64
+	}{
+		{"both", evaluator.Context{ScreenBound: true, StageBound: true}, 50},
+		{"on standby", evaluator.Context{ScreenBound: true, StageBound: true, Standby: true}, 100},
+		{"the screen alone", evaluator.Context{ScreenBound: true}, 50},
+		{"the stage alone", evaluator.Context{StageBound: true}, 100},
+		{"neither", evaluator.Context{}, 130},
+	} {
+		tc.ctx.Position.X = 130
+		if got := heldX(&tc.ctx, bounds, [2]float64{-50, 50}); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	far := evaluator.Context{ScreenBound: true, StageBound: true}
+	if got := heldX(&far, bounds, [2]float64{120, 200}); got != 100 {
+		t.Errorf("a screen past the stage: %v, want the stage's 100", got)
 	}
 }

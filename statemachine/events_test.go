@@ -109,6 +109,29 @@ func TestAfterImage_IsReportedWithItsParameters(t *testing.T) {
 }
 
 // screenBound.Run: value and movecamera are false unless given, as MUGEN.
+// stagebound changes its flag only when written, value and movecamera whether they are or not (v1.0.0,
+// compiler_functions.go:3281-3305, bytecode.go:10252-10257).
+func TestScreenBound_StageBoundIsLeftAsItIsWhenNotWritten(t *testing.T) {
+	for _, tc := range []struct {
+		before bool
+		params map[string]string
+		want   bool
+	}{
+		{true, nil, true},
+		{false, nil, false},
+		{true, map[string]string{"stagebound": "0"}, false},
+		{false, map[string]string{"stagebound": "1"}, true},
+	} {
+		ctx := evaluator.Context{StageBound: tc.before}
+		if err := applyCtrl(t, &ctx, "ScreenBound", tc.params); err != nil {
+			t.Fatal(err)
+		}
+		if ctx.StageBound != tc.want {
+			t.Errorf("%v with %v: %v, want %v", tc.before, tc.params, ctx.StageBound, tc.want)
+		}
+	}
+}
+
 func TestScreenBound_DefaultsToFalse(t *testing.T) {
 	ctx := evaluator.Context{ScreenBound: true, MoveCamera: [2]bool{true, true}}
 	if err := applyCtrl(t, &ctx, "ScreenBound", nil); err != nil {

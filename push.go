@@ -20,7 +20,7 @@ const samePlace = 0.0001
 // overlap (on X by more than 0) and their Clsn2 boxes in frames overlap too, they
 // are pushed apart along X by the size-box overlap. p1 is Ikemen GO's c, p2 its
 // getter; push gives each pair both ways. Positions are clamped to
-// pushLimits (xScreenBound).
+// heldX (xScreenBound).
 //
 // shortcut: no Z axis, no AssertSpecial sizepushonly (item 050), no
 // crouch/down sizebox constants (the Width and Height controllers' player
@@ -61,27 +61,10 @@ func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.
 	if p1.PushPriority <= p2.PushPriority {
 		p1.Position.X = match.Float32(p1.Position.X + dir*match.FromCommon(overlapX*f1, p1.Scl()))
 	}
-	left1, right1 := pushLimits(p1, bounds, screen)
-	left2, right2 := pushLimits(p2, bounds, screen)
-	p1.Position.X = clampX(p1.Position.X, left1, right1)
-	p2.Position.X = clampX(p2.Position.X, left2, right2)
+	p1.Position.X, p2.Position.X = heldX(p1, bounds, screen), heldX(p2, bounds, screen)
 	// The push ends by setting the fighters' interpolation to where they are
 	// (char.go:14112-14113).
 	p1.HeldPos.X, p2.HeldPos.X = p1.Position.X, p2.Position.X
-}
-
-// pushLimits is where xScreenBound lets a fighter stand after a push, in its
-// own space: the stage's limits (v1.0.0, char.go:10043) and, for a fighter held by the
-// screen, the span of the tick before (screenSpan). An unset
-// screen (Left not below Right) holds nobody.
-func pushLimits(ctx *evaluator.Context, bounds *stage.StageBoundaries, screen [2]float64) (left, right float64) {
-	scl := ctx.Scl()
-	left, right = match.FromCommon(float64(bounds.Left), scl), match.FromCommon(float64(bounds.Right), scl)
-	if ctx.ScreenBound && screen[0] < screen[1] {
-		screenLeft, screenRight := screenSpan(ctx, screen)
-		left, right = math.Max(left, screenLeft), math.Min(right, screenRight)
-	}
-	return left, right
 }
 
 // pushFactors is how much of the overlap each fighter takes (char.go:14005-
@@ -191,7 +174,10 @@ func axisOverlap(min1, max1, min2, max2 float64) float64 {
 }
 
 func clampX(x, left, right float64) float64 {
-	return match.Float32(math.Max(left, math.Min(right, x)))
+	if x < left {
+		return left
+	}
+	return math.Min(x, right)
 }
 
 // runPriority is the priority Ikemen GO gives a player when it orders the

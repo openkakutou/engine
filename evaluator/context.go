@@ -396,6 +396,10 @@ type Context struct {
 	// ScreenBound controller changes them for that tick (Ikemen GO
 	// CSF_screenbound, CSF_movecamera_x / _y).
 	ScreenBound bool
+	// StageBound keeps the fighter inside the stage's limits, on the screen or not: on at each
+	// unfrozen tick, a ScreenBound controller's stagebound changes it for that tick
+	// (CSF_stagebound, v1.0.0, char.go:11789).
+	StageBound bool
 	// CornerVelOff and CornerVelMul are the corner push the fighter's last hit
 	// or guarded hit left it, Ikemen GO's mhv.cornerpush_veloff (signed, along
 	// the world x axis) and mhv.cornerpush_velmul (negative: the friction of

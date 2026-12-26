@@ -1,7 +1,7 @@
 // Package physics implements Ikemen GO's per-tick position update for a
-// fighter (char.go posUpdate, 10102-10139): velocity integrates into
-// position, the horizontal position is clamped to the stage's boundaries,
-// then gravity is subtracted from the vertical velocity. Position.Y follows an
+// fighter (v1.0.0, char.go posUpdate, 9793-9870): velocity integrates into
+// position, then gravity is subtracted from the vertical velocity. Step
+// clamps the horizontal position to the stage's boundaries too, Move does not. Position.Y follows an
 // "upward is positive" convention, 0 being ground level.
 //
 // Like Ikemen GO's posUpdate, Step knows no ground: landing is the caller's
@@ -35,33 +35,40 @@ func Step(f match.FighterState, bounds *stage.StageBoundaries, gravity float64) 
 
 // StepIn is Step for a fighter written in a space of ratio scl to the common
 // one (localscl, decision 045): the stage's limits are in the common space, so
-// the fighter is clamped to them over scl (char.go:10343), its velocity and
+// the fighter is clamped to them over scl (v1.0.0, char.go:10044), its velocity and
 // gravity being its own. A scl of 1 is Step.
 func StepIn(f match.FighterState, bounds *stage.StageBoundaries, gravity, scl float64) (match.FighterState, error) {
-	return StepPushed(f, bounds, gravity, scl, 0)
+	if err := CheckBounds(bounds); err != nil {
+		return match.FighterState{}, err
+	}
+	out := Move(f, gravity, 0)
+	out.Position.X = clamp(out.Position.X, match.FromCommon(float64(bounds.Left), scl), match.FromCommon(float64(bounds.Right), scl))
+	return out, nil
 }
 
-// StepPushed is StepIn for a fighter that its last hit also pushes along x by
-// push this tick, after its velocity (corner push, char.go:10107-10112); a push
-// of 0 is StepIn.
-func StepPushed(f match.FighterState, bounds *stage.StageBoundaries, gravity, scl, push float64) (match.FighterState, error) {
+// CheckBounds is the error of a stage's limits that are missing or no usable range.
+func CheckBounds(bounds *stage.StageBoundaries) error {
 	if bounds == nil {
-		return match.FighterState{}, fmt.Errorf("physics: Step requires stage boundary data, got nil")
+		return fmt.Errorf("physics: Step requires stage boundary data, got nil")
 	}
 	if bounds.Left >= bounds.Right {
-		return match.FighterState{}, fmt.Errorf("physics: Step received an invalid stage boundary (left %d, right %d)", bounds.Left, bounds.Right)
+		return fmt.Errorf("physics: Step received an invalid stage boundary (left %d, right %d)", bounds.Left, bounds.Right)
 	}
+	return nil
+}
 
+// Move is Step without the stage's limits, as Ikemen GO's posUpdate has none (v1.0.0,
+// char.go:9793-9870): push is what the fighter's last hit moves it by along x this tick, after
+// its velocity (the corner push).
+func Move(f match.FighterState, gravity, push float64) match.FighterState {
 	out := f
-	// Ikemen GO's positions are float32: each addition rounds (char.go posUpdate,
-	// 10086-10112), which the camera's quarter-pixel rounding of x reads at a tie.
+	// Ikemen GO's positions are float32: each addition rounds, which the camera's
+	// quarter-pixel rounding of x reads at a tie.
 	out.Position.X = match.Float32(out.Position.X + match.Float32(out.Velocity.X))
 	out.Position.X = match.Float32(out.Position.X + push)
 	out.Position.Y = match.Float32(out.Position.Y + match.Float32(out.Velocity.Y))
-	out.Position.X = clamp(out.Position.X, match.FromCommon(float64(bounds.Left), scl), match.FromCommon(float64(bounds.Right), scl))
 	out.Velocity.Y = match.Float32(out.Velocity.Y - gravity)
-
-	return out, nil
+	return out
 }
 
 // clamp restricts x to the inclusive range [min, max].
