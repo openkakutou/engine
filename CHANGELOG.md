@@ -6,12 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-The engine follows the last stable release of Ikemen GO, v1.0.0, no longer a development version of November 2026 (decision `063`). Six rules of a fight change, and three faults of our own go.
+The engine follows the last stable release of Ikemen GO, v1.0.0, no longer a development version of November 2026 (decision `063`). Six rules of a fight change, and the faults of our own found on the way go.
 
 ### Changed
 
 - A fighter who has just been hit acts one tick (1/60 s) later, as in Ikemen GO v1.0.0: the earliest counter-attack comes out on the tick after the hit ends, no longer on that tick. For a host: `evaluator.Context.ReversalHit` and `ReversalCtrl` are gone.
-- A hit that puts either fighter in a state of its own (a throw, most often) misses a fighter whose `HitOverride` catches it: it used to go through. For a host: `combat.HitDefParams.MissOnOverride` is a number, -1 when not written; ask `MissesOverride`.
+- A hit that puts either fighter in a state of its own (a throw, most often) misses a fighter whose `HitOverride` catches it: it used to go through. For a host: `combat.HitDefParams.MissOnOverride` is a number, -1 when not written; ask `MissesOverride`. Any `missonoverride` but 0 makes the hit miss.
 - Hit against the edge of the screen, the attacker is pushed back the whole distance as soon as the victim reaches the edge: they end a few pixels farther apart.
 - A fighter who stands against the edge of the screen lets the other out over several ticks (three quarters of what they overlap in the first), no longer at once.
 - A MUGEN character sent into another state while it is frozen by a hit runs the controllers of that state which a `persistent = 0` of the state before used to stop: some of its moves, sounds or effects could be missing.
@@ -22,6 +22,11 @@ The engine follows the last stable release of Ikemen GO, v1.0.0, no longer a dev
 - An attacker caught by a counter (a `ReversalDef`) falls as the counter says: it kept the fall, the recovery and the hit id of the last hit it had taken.
 - Pushed against the edge of the screen by the other fighter, a fighter stops where the edge widths of its `Width` controller say, as when it walks there.
 - In the slow motion of a KO, a fighter held past the edge of the screen by a throw pushes the other from the edge. For a host that runs `Tick` or `TickTeams` itself: `TickConfig.Frames` says how many frames the tick takes (`round.Pacer.Next`); the runners set it.
+- `ScreenBound` with `value = 0` lets a fighter out of the screen but no longer lets a throw or a bind leave it outside the stage, and its `stagebound = 0`, which was not read, lets it out of the stage for the tick. For a host: `evaluator.Context.StageBound`; `physics.Move` replaces `physics.StepPushed` and has no stage limits.
+- Hit against the edge of the screen, a fighter whose state asks for `ScreenBound` 0 pushes the attacker back all the same when the attacker acts first.
+- Between characters drawn for different resolutions, a hit or a counter that sends into a state gives its fall shake, its `snap` and the speed of a KO at the scale of that state.
+- A fighter thrown into a state in this tick by one hit is no longer caught by its own `HitOverride` at the next hits of the same tick.
+- `P2BodyDist X` is right for a fighter whose `Width` numbers turn its box inside out.
 
 ## [2.110.0] - 2026-12-25
 

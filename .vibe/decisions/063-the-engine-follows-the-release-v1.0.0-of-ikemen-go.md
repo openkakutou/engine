@@ -27,7 +27,15 @@ flowchart LR
 
 The diagram shows, inside one tick, when the body is settled and who reads it.
 
-The faults, the same in both versions of Ikemen GO: the attacker a ReversalDef catches kept the get-hit variables of an older hit (`char.go:13571-13616`); a push ignored the edge widths (`char.go:10031-10048`); in the slow motion of a KO the push and the hits read positions not yet held on the screen (`system.go:2888-2921`).
+The faults, where the two versions of Ikemen GO agree and the engine did not: the attacker a ReversalDef catches kept the get-hit variables of an older hit (`char.go:13571-13616`); a push ignored the edge widths (`char.go:10035-10041`); in the slow motion of a KO the push and the hits read positions not yet held on the screen (`system.go:2888-2921`).
+
+The review of these found more places that were not as v1.0.0, corrected with a test each:
+- The stage's limits are a clamp of their own (`char.go:10043-10045`): they hold a fighter without `ScreenBound`, unless its `stagebound` is 0. In `54d4148a` one flag governs both (`char.go:10326-10343` there). `Context.StageBound`; the clamp is made at the end of an action, after each push and at the end of each frame, no longer in `physics`.
+- The players are held by the screen again before anyone acts, not each at its turn (`char.go:11787-11793`): the corner push reads it of the fighter hit.
+- A hit that sends into a state gives its lengths in the space of that state (`char.go:10969-10976`).
+- A fighter a hit of the tick already sent into a state meets the later ones without its HitOverrides (`char.go:10903`).
+- A body turned inside out by `Width` or `Height` has its sides swapped for everyone who reads it (`char.go:10185-10198`).
+- Any `missonoverride` but 0 makes the hit miss (`bytecode.go:7669-7670`).
 
 **Consequences**
 - With the rules the engine plays the 113 matches as v1.0.0 to the last frame, the 15 committed ones among them.

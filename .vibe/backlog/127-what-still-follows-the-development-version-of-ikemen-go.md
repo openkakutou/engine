@@ -24,10 +24,16 @@ Rules of a ReversalDef, the same block in both versions, that the engine does no
 - a ReversalDef against a fighter whose HitOverride would catch it;
 - `forcenofall`, which drops the fall flag (`13583`), not read for a HitDef either (`11076`).
 
+Found by the review of decision 063, read in v1.0.0 and not seen in a match:
+- a Turns member that joins takes an id above every other (`system.go:2171-2176, 2203-2213`), so from then on the other side acts first at equal priority; the engine keeps the order of the slots;
+- 5110 to 5120 (getting up) and the end of the guard 140 change the state after the body is settled and before the movement (`char.go:11999, 12021-12028`): where the engine makes them, against the body, is to be compared;
+- the speed under which a standing fighter and a corner push stop is 1 over the scale times 320 / `gameWidth` (`char.go:9836-9864`): the engine leaves out the screen's width;
+- `P2BodyDist Y` for the states of an Ikemen GO character is the gap between the two bodies (`char.go:9137-9145`); the engine gives `P2Dist Y` to all.
+
 Shortcuts of decision 063:
 - two changes of state in a hit pause before the second state runs: the counters are corrected at each change in Ikemen GO (`char.go:6656`), once in the engine;
 - a `.zss` state of a MUGEN character keeps the counters it is given as they are;
-- a fighter with `PlayerPush` whose push affects its own team is marked as pushed by itself in v1.0.0 (`char.go:13846-14003`), which only stops the smoothing of its position between two frames;
+- a fighter with `PlayerPush` whose push affects its own team is marked as pushed by itself in v1.0.0 (`char.go:13846-14003`), and so keeps its place when it is bound to a fighter that is pushed: `rebindIfPushed` puts back only a bound one that was not (`char.go:14146-14155`); the smoothing of its position between two frames stops too;
 - in a tick of several frames (the slow motion of a KO) the fighters are held by the edges of the tick before, where Ikemen GO's camera has moved at each frame (`system.go:2893-2921`).
 
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO v1.0.0 (roadmap decision 038, item 056).
