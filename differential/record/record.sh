@@ -1,23 +1,29 @@
 #!/usr/bin/env bash
 # Records the Ikemen GO reference trace of match folders (docs/differential.md).
 #
-#   differential/record/record.sh -w WORKDIR MATCHDIR...
+#   differential/record/record.sh -w WORKDIR [-r RELEASE] [-o OUTDIR] MATCHDIR...
 #
 # Run it from the engine repository root. It needs gh (logged in), docker, go,
-# unzip and sha256sum. For each match folder it writes ikemen.jsonl and
-# ikemen.commit (two lines: the nightly's commit, and the SHA-256 of the zip
-# used). It touches nothing else of the folder.
+# unzip and sha256sum. RELEASE is a release of Ikemen GO by its tag: "nightly",
+# the default, or a stable one such as "v1.0.0". For each match folder it
+# writes ikemen.jsonl and ikemen.commit (the release's commit, its tag when it
+# is a stable one, and the SHA-256 of the zip used), in the folder, or in
+# OUTDIR/<match> with -o. It touches nothing else of the folder.
 set -euo pipefail
 
 usage() {
-	echo "usage: $0 -w WORKDIR MATCHDIR..." >&2
+	echo "usage: $0 -w WORKDIR [-r RELEASE] [-o OUTDIR] MATCHDIR..." >&2
 	exit 2
 }
 
 work=""
-while getopts "w:" opt; do
+release="nightly"
+outdir=""
+while getopts "w:r:o:" opt; do
 	case "$opt" in
 	w) work="$OPTARG" ;;
+	r) release="$OPTARG" ;;
+	o) outdir="$OPTARG" ;;
 	*) usage ;;
 	esac
 done
@@ -30,25 +36,38 @@ reference="$repo/testdata/reference"
 image="ikemen-record"
 mkdir -p "$work"
 work="$(cd "$work" && pwd)"
+if [ -n "$outdir" ]; then
+	mkdir -p "$outdir"
+	outdir="$(cd "$outdir" && pwd)"
+fi
 
-# Which commit the nightly is, read before the download so that a nightly
+# A nightly has the option -debugdump, which prints what the module returns; a
+# stable release has not, and the module prints the frames itself.
+zip="Ikemen_GO-$release-linux.zip"
+dump="module"
+if [ "$release" = "nightly" ]; then
+	zip="Ikemen_GO-dev-linux.zip"
+	dump="program"
+fi
+
+# Which commit the release is, read before the download so that a nightly
 # published in between shows as a mismatch of the checksums, not as a wrong
 # commit.
-commit="$(gh release view nightly -R ikemen-engine/Ikemen-GO --json targetCommitish --jq .targetCommitish)"
+commit="$(gh release view "$release" -R ikemen-engine/Ikemen-GO --json targetCommitish --jq .targetCommitish)"
 
-# Download the nightly build and check it against the release's checksums.
-download="$work/download"
+# Download the build and check it against the release's checksums.
+download="$work/download/$release"
 mkdir -p "$download"
-gh release download nightly -R ikemen-engine/Ikemen-GO --clobber --dir "$download" \
-	-p Ikemen_GO-dev-linux.zip -p SHA256SUMS.txt
-(cd "$download" && grep ' \*\?Ikemen_GO-dev-linux.zip$' SHA256SUMS.txt | sha256sum --check -)
-zip_sha="$(sha256sum "$download/Ikemen_GO-dev-linux.zip" | cut -d' ' -f1)"
+gh release download "$release" -R ikemen-engine/Ikemen-GO --clobber --dir "$download" \
+	-p "$zip" -p SHA256SUMS.txt
+(cd "$download" && grep -E "[ *]${zip//./\\.}\$" SHA256SUMS.txt | sha256sum --check -)
+zip_sha="$(sha256sum "$download/$zip" | cut -d' ' -f1)"
 
 # Unpack a fresh copy of Ikemen GO.
 ikemen="$work/ikemen"
 rm -rf "$ikemen"
 mkdir -p "$ikemen"
-unzip -q "$download/Ikemen_GO-dev-linux.zip" -d "$ikemen"
+unzip -q "$download/$zip" -d "$ikemen"
 chmod +x "$ikemen/Ikemen_GO_Linux"
 
 # The characters, and the common data: the states kfm.def's stcommon names,
@@ -63,6 +82,15 @@ mkdir -p "$ikemen/external/mods"
 cp "$record_dir/okdiff.lua" "$ikemen/external/mods/okdiff.lua"
 
 docker build -q -t "$image" "$record_dir" >/dev/null
+
+# skipped_frames STDOUT: how many frames of the match the program skipped, those
+# of the first ticks left out: no projectile exists while the match settles.
+skipped_frames() {
+	awk -F: '
+		/^OKDIFF_TURN:/ { if (tick > 10) skipped++; tick = $2 }
+		/^OKDIFF_DRAWN:/ { tick = 0 }
+		END { print skipped + 0 }' "$1"
+}
 
 for match in "$@"; do
 	match="$(cd "$match" && pwd)"
@@ -87,21 +115,38 @@ for match in "$@"; do
 	frames="$(cd "$repo" && go run ./cmd/ikemen-trace replay -match "$match" -out "$work/match.replay")"
 
 	stdout="$work/$(basename "$match").stdout"
-	# Xvfb is started by hand: xvfb-run hung in this image. A build that
-	# cannot start (a missing library, an error dialog) would wait forever:
-	# the run is capped inside the container, where the timeout reaches it.
-	docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-		-v "$ikemen:/ikemen" -v "$work/match.replay:/match.replay:ro" \
-		-w /ikemen \
-		-e OK_REPLAY=/match.replay -e LIBGL_ALWAYS_SOFTWARE=1 -e SDL_AUDIODRIVER=dummy -e LD_LIBRARY_PATH=lib \
-		-e DISPLAY=:99 \
-		"$image" \
-		bash -c 'Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; exec timeout 600 ./Ikemen_GO_Linux "$@"' ikemen \
-		-p1 "$p1" -p2 "$p2" ${team[@]+"${team[@]}"} -p2.color 2 -s "$stage" \
-		-rounds 1 -debugdump -nosound -windowed -loadmotif 1 >"$stdout"
-	grep -q '^IKEMEN_DUMP:' "$stdout" || { echo "$match: Ikemen GO printed no frame, see $stdout" >&2; exit 1; }
+	# A machine that is busy for a moment makes the program skip a frame: the
+	# match is played again, three times at most.
+	for try in 1 2 3; do
+		# Xvfb is started by hand: xvfb-run hung in this image. A build that
+		# cannot start (a missing library, an error dialog) would wait forever:
+		# the run is capped inside the container, where the timeout reaches it.
+		docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+			-v "$ikemen:/ikemen" -v "$work/match.replay:/match.replay:ro" \
+			-w /ikemen \
+			-e OK_REPLAY=/match.replay -e OK_DUMP="$dump" -e LD_PRELOAD=/usr/local/lib/nodraw.so -e LIBGL_ALWAYS_SOFTWARE=1 -e SDL_AUDIODRIVER=dummy -e LD_LIBRARY_PATH=lib \
+			-e DISPLAY=:99 \
+			"$image" \
+			bash -c 'Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; exec timeout 600 ./Ikemen_GO_Linux "$@"' ikemen \
+			-p1 "$p1" -p2 "$p2" ${team[@]+"${team[@]}"} -p2.color 2 -s "$stage" \
+			-rounds 1 -debugdump -nosound -windowed -loadmotif 1 >"$stdout"
+		grep -q '^IKEMEN_DUMP:' "$stdout" || { echo "$match: Ikemen GO printed no frame, see $stdout" >&2; exit 1; }
+		skipped="$(skipped_frames "$stdout")"
+		[ "$skipped" -eq 0 ] && break
+		echo "$match: $skipped frames skipped (try $try)" >&2
+	done
+	[ "$skipped" -eq 0 ] || { echo "$match: Ikemen GO skipped frames three times: the trace would depend on the machine" >&2; exit 1; }
 
-	(cd "$repo" && go run ./cmd/ikemen-trace extract -in "$stdout" -out "$match/ikemen.jsonl" -frames "$frames")
-	printf 'commit %s\nzip-sha256 %s\n' "$commit" "$zip_sha" >"$match/ikemen.commit"
-	echo "recorded $match (Ikemen GO $commit)"
+	target="$match"
+	if [ -n "$outdir" ]; then
+		target="$outdir/$(basename "$match")"
+		mkdir -p "$target"
+	fi
+	(cd "$repo" && go run ./cmd/ikemen-trace extract -in "$stdout" -out "$target/ikemen.jsonl" -frames "$frames")
+	{
+		printf 'commit %s\n' "$commit"
+		[ "$release" = "nightly" ] || printf 'release %s\n' "$release"
+		printf 'zip-sha256 %s\n' "$zip_sha"
+	} >"$target/ikemen.commit"
+	echo "recorded $target (Ikemen GO $release $commit)"
 done

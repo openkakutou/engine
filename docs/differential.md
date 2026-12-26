@@ -28,7 +28,7 @@ trace that is committed; CI only runs the engine and compares.
 | `match.json` | both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ..., `overHitTime`, `overForceWinTime`; 0 is Ikemen GO's default), and for a one-on-one match `rounds` (how many rounds it plays, passed as `-rounds`: P1 must win each) and `p1life`, `p2life` (a fighter's life in round 1, passed as `-p<n>.life`) |
 | `inputs.txt` | the input script: one line per run, `<frames> <p1> <p2>` (`<frames> <p1> <p2> <p3> <p4>` in a team match; a two-player line leaves P3 and P4 at rest); a player is `-` or letters, directions `U D L R` (screen directions, not facing-relative) and buttons `a b c x y z s w` (`w` is the tag command of `data/common.cmd`); `#` starts a comment |
 | `ikemen.jsonl` | the recorded Ikemen GO trace, one JSON frame per line, one line per tick; as long as the script unless the match has a KO (see Conventions) |
-| `ikemen.commit` | provenance, two lines: `commit <sha>` of the nightly and `zip-sha256 <sha>` of the zip used |
+| `ikemen.commit` | provenance: `commit <sha>` of the build, `release <tag>` when it is a stable release, `zip-sha256 <sha>` of the zip used |
 | `baseline.json` | `{"identicalFrames": N, "matchingFrames": M}`: the two figures the engine must keep |
 
 Every match folder must hold all of these: a folder without trace or baseline
@@ -46,7 +46,7 @@ differential/record/record.sh -w /tmp/ikemen-work testdata/differential/kfm-mirr
 go run ./cmd/ikemen-trace compare -update-baseline testdata/differential/kfm-mirror testdata/differential/kfm_zss-mirror
 ```
 
-`record.sh` reads the nightly's commit, downloads it and checks its SHA-256
+Without `-r`, `record.sh` takes the nightly (see Which version for a stable release). It reads the build's commit, downloads it and checks its SHA-256
 against `SHA256SUMS.txt`, installs `differential/record/okdiff.lua` as an
 Ikemen GO module, and copies both `common1.cns` and `common1.cns.zss` from
 `testdata/reference` over the build's, and `tag.zss`, `common.cmd` and `common.const`,
@@ -69,6 +69,53 @@ prints (`-debugdump`) into `ikemen.jsonl`, failing unless there is one per
 script frame. The module dumps every player present (P1 to P4). The module's keys are the JSON names of `differential.Frame` and
 `differential.Fighter` (a test checks it). Commit `ikemen.jsonl`,
 `ikemen.commit` and `baseline.json`.
+
+## Which version
+
+```
+differential/record/record.sh -w /tmp/ikemen-work -r v1.0.0 -o /tmp/traces-v1.0.0 testdata/differential/kfm-mirror
+```
+
+`-r` takes a release of Ikemen GO by its tag, `-o` writes the traces somewhere else than in the
+match folders. The committed traces are those of nightlies of November 2026 (`ikemen.commit` says
+which); the reference is to become v1.0.0 (81c6da71, roadmap decision `056`), and until it does its
+traces are recorded aside, to be compared.
+
+The program is the published one, never a rebuild. What v1.0.0 needs that a nightly does not
+(read in both sources, and seen by running both):
+
+- no `-debugdump`: it is newer than v1.0.0. The module prints the frames itself (`OK_DUMP=module`),
+  from the hook `loop`, which `uiAction` runs (v1.0.0 `system.go:3000-3008`) at the point of the main loop where a
+  nightly dumps, and from the debug status, which is asked for each frame drawn. The second is
+  needed in the KO slow motion only, where a tick ends on a frame that `loop` does not see;
+- three more libraries in the container: libXss, libgbm, libdecor;
+- the replay file, the module's folder (`external/mods`), the Lua names the module reads, `-loadmotif`, `-p<n>` and `-s` are the same.
+
+The recorder puts five files of `testdata/reference` over the build's `data/` for any version.
+v1.0.0 ships four of them (not `common1.cns`), three being the same; `common.const` differs by the names of three constants
+(`Default.LegacyGameDistanceSpec` and `Default.LegacyFallYVelYAccel` became `Legacy.*`,
+`Legacy.CornerPushDefaults` is new), so v1.0.0 does not know the names of ours and takes 0 where its own file
+gives 1 to the first. That one only counts on a stage that zooms (`GameWidth`, `GameHeight`). The other files of `data/` are the
+build's own: `system.zss`, `functions.zss` and `guardbreak.zss` are not the same in the two
+versions, and `system.zss` changes the play (the first tick after a hit).
+
+## No frame skipped
+
+Ikemen GO skips the drawing of a frame when it is late, and the animation of a projectile only moves on with
+a frame that is drawn (see "A recording with projectiles is one of several"). Under Mesa's
+software OpenGL a frame of 1280x720 takes 22 ms where 16.7 are allowed: four frames in ten
+were skipped in a match of Kung Fu Man against himself, on a machine that did nothing else. So:
+
+- the container loads `nodraw.so` (`nodraw.c`, `LD_PRELOAD`), which makes the OpenGL calls that draw do
+  nothing. The program is unchanged and nothing it plays with reads the picture. A frame then costs next to nothing;
+- the module prints a line for each turn of the main loop and one for each frame drawn;
+  `record.sh` counts the turns that were not drawn, plays the match again when there is one, and
+  gives up after three times. The first ten ticks are left out: the first frame after the loading
+  is always late, and no projectile exists yet.
+
+Checked: the same match recorded twice gives the same bytes, and the committed `kfm-mirror` trace comes back
+byte for byte from the nightly fbc481fa (2026-11-18) under the new recorder. It does not from a nightly
+of today (4aa65050, 2026-12-26: a velocity from tick 234 on): a nightly moves, a release does not.
 
 ## Team matches
 
@@ -187,6 +234,8 @@ does not model.
 Ikemen GO moves a projectile's animation on in `Projectile.cueDraw` (`char.go:3273-3275`), which `System.cueDraw` does not call for a frame it skips (`system.go:2821-2825`), and it skips frames when the machine is late (`await`, `system.go:949-958`). So on a loaded machine a projectile's animation, and the boxes its hits read, run late by the frames skipped: the same match, same seed and same keys, hits on another tick.
 
 Seen on two pairs: the recording, and two or three more runs of the same program, each hit on a tick of their own. With the skip taken out of the program (`s.frameSkip = false` in `await`) both matches are the engine's, frame for frame. The engine moves every projectile's animation on at each tick, which is what a machine that keeps up does.
+
+The recorder no longer does this (see No frame skipped); recordings made before it may.
 
 Before looking for the cause of a difference that starts at a projectile's hit: record the match again, or compare the tick the projectile's animation changed element.
 
