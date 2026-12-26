@@ -16,7 +16,7 @@ import (
 
 // Item 063: player push, Ikemen GO's CharList.pushDetection (v1.0.0, char.go:
 // 13846-14146). Fighters without Constants read Ikemen GO's
-// default size (char.go:411-418): ground front/back 16, air 12, height 60,
+// default size (v1.0.0, char.go:352-357): ground front/back 16, air 12, height 60,
 // weight 100, pushfactor 1.
 
 // pushBody is a Clsn2 wide enough for any two fighters 40 apart to touch:
@@ -351,7 +351,8 @@ func TestPushFighters_EnemiesWhereOneAsksForBoth_StillPush(t *testing.T) {
 }
 
 // The first push of a pair has the fighter of the lower id as its getter and the other as its c
-// (v1.0.0, char.go:14176-14200), and the ids go P1, P3, P5, P7 then P2, P4, P6, P8 (system.go:2185-2193): P2 is c against P3, so on a tie it is P2's facing that picks the
+// (v1.0.0, char.go:14176-14200), and the ids go P1, P3, P5, P7 then P2, P4, P6, P8
+// (system.go:2185-2193): P2 is c against P3, so on a tie it is P2's facing that picks the
 // direction (char.go:14081-14083).
 func TestTickTeams_PushPairOfP2AndP3_IsOrderedByPlayerIDNotBySlot(t *testing.T) {
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
@@ -370,7 +371,7 @@ func TestTickTeams_PushPairOfP2AndP3_IsOrderedByPlayerIDNotBySlot(t *testing.T) 
 func TestSortSlots_EqualPriorities_FollowPlayerIDs(t *testing.T) {
 	slots := []int{0, 1, 2, 3}
 	sortSlots(slots, &[match.MaxPlayers]int{})
-	// Ids run P1, P3, P2, P4 (initPlayerID, system.go:2235-2262).
+	// Ids run P1, P3, P2, P4 (initPlayerID, v1.0.0, system.go:2162-2194).
 	if want := []int{0, 2, 1, 3}; !slices.Equal(slots, want) {
 		t.Errorf("order = %v, want %v", slots, want)
 	}
@@ -434,7 +435,7 @@ func TestPushPriority_ReversalBeforeHitDefBeforeNeither(t *testing.T) {
 	}
 }
 
-// Ikemen GO runs the getters of a pair in run order (char.go:14014-14057,
+// Ikemen GO runs the getters of a pair in run order (v1.0.0, char.go:13322-13368,
 // 14938-14957): a getter asserting runfirst is pushed against before the
 // others. P1, 20 away from both P2 and P4, is pushed by each in turn: the
 // overlap is 12 for the first (6 each), then 6 for the second (3 each).
@@ -517,7 +518,7 @@ func TestPushFighters_PlayerHeight_RaisesTheTopOfTheSizeBox(t *testing.T) {
 }
 
 // Avdol's stand holds the enemy off: a helper pushes when its own controllers ask for it, and only then
-// (char.go:12350-12359, 14551-14566).
+// (v1.0.0, char.go:11787-11797, 13846-13856).
 func TestTick_AHelperPushesOnlyWithPlayerPush(t *testing.T) {
 	for _, c := range []struct {
 		push    []cns.Controller
@@ -539,7 +540,7 @@ func TestTick_AHelperPushesOnlyWithPlayerPush(t *testing.T) {
 	}
 }
 
-// char.go:14069, 14559: a char pushes the others in the order they ran in, sorted before anyone acted: a helper that
+// v1.0.0, char.go:13853: a char pushes the others in the order they ran in, sorted before anyone acted: a helper that
 // turns to movetype A in the tick is pushed at its place all the same.
 func TestTick_AHelperThatStartsToAttackKeepsItsPlaceInThePush(t *testing.T) {
 	places := func(extra ...cns.Controller) (at [3]float64) {
@@ -557,7 +558,7 @@ func TestTick_AHelperThatStartsToAttackKeepsItsPlaceInThePush(t *testing.T) {
 	}
 }
 
-// char.go:12350-12359: a player pushes in the round states 1 to 3, one knocked out with a partner never; that one, lying
+// v1.0.0, char.go:11787-11797: a player pushes in the round states 1 to 3, one knocked out with a partner never; that one, lying
 // in 5150, is not held on the screen either.
 func TestTick_WhoPushesFollowsTheRoundAndTheKO(t *testing.T) {
 	single := [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}

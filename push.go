@@ -202,7 +202,7 @@ func clampX(x, left, right float64) float64 {
 }
 
 // runPriority is the priority Ikemen GO gives a player when it orders the
-// characters to run (updateRunOrder getPriority, char.go:14014-14040): runfirst
+// characters to run (updateRunOrder, v1.0.0, char.go:13322-13353): runfirst
 // 100, runlast -100, attacking 5, idle 4, any other 3 (a helper: helperRunPriority).
 func runPriority(ctx *evaluator.Context) int {
 	if ctx.Asserted != (evaluator.AssertFlags{}) {
@@ -273,7 +273,7 @@ func (p *hitPhase) push(bounds *stage.StageBoundaries, screen [2]float64) {
 }
 
 // sortSlots orders slots by descending priority, then by player id, as Ikemen
-// GO sorts its characters (char.go:14049-14057).
+// GO sorts its characters (v1.0.0, char.go:13355-13368).
 func sortSlots(slots []int, priority *[match.MaxPlayers]int) {
 	for i := 1; i < len(slots); i++ {
 		for j := i; j > 0 && slotFirst(slots[j], slots[j-1], priority); j-- {

@@ -6,6 +6,7 @@ During the KO slow motion (`slow.time`, `slow.fadetime`, `slow.speed` of the fig
 | Runs on | What |
 |---|---|
 | The first frame of a tick | the fighters, and the round's clock once the round is decided (`FightScreenRound.act` returns false on the other frames, `fightscreen.go:3604-3606`, and `stepRoundState` then does nothing, `system.go:3334-3337`): `over.waittime`, `over.wintime`, `over.time`, the inputs' wait (`inputWait`, `char.go:9526-9539`), the poses and their skip all count **ticks**, the same as without a slow motion |
+| The last frame of a tick | the push of the fighters and the hits (v1.0.0, `system.go:2888-2891`). Every frame before it has ended by holding the fighters on the screen (`2909-2921`), so one a throw holds past the edge is back on it by then: `TickConfig.Frames`, which the runners set from `round.Pacer.Next` |
 | Every frame | the fade out (`fightscreen.go:3573-3576`), the drawing, and a replay's inputs (`netplay.go:1257-1280`), of which a tick reads the ones of its first frame |
 
 The engine owns that model (item 117, rounds 15 and 18).
