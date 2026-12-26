@@ -87,8 +87,9 @@ func runReplay(args []string, stdout io.Writer) error {
 
 // runSetup checks an unpacked Ikemen GO against the match (its stage and
 // round timings) and prints what the recorder passes to it, key=value lines:
-// p1 to p4 (the players the match has), stage, and tmode1 and tmode2 for a
-// team match.
+// p1 to p4 (the players the match has), stage, tmode1 and tmode2 for a team
+// match, rounds when it plays several, and life1, life2, ai1 and ai2 for the
+// fighters that have one.
 func runSetup(args []string, stdout io.Writer) error {
 	flags := newFlags("setup")
 	matchDir := flags.String("match", "", "match folder (match.json, inputs.txt)")
@@ -115,6 +116,19 @@ func runSetup(args []string, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "stage=%s\n", setup.Stage)
 	if m.IsTeam() {
 		fmt.Fprintf(stdout, "tmode1=%d\ntmode2=%d\n", setup.TMode[0], setup.TMode[1])
+	}
+	if m.Rounds > 1 {
+		fmt.Fprintf(stdout, "rounds=%d\n", m.Rounds)
+	}
+	for player, life := range [2]int{m.P1Life, m.P2Life} {
+		if life > 0 {
+			fmt.Fprintf(stdout, "life%d=%d\n", player+1, life)
+		}
+	}
+	for player, level := range m.AI {
+		if level > 0 {
+			fmt.Fprintf(stdout, "ai%d=%d\n", player+1, level)
+		}
 	}
 	return nil
 }

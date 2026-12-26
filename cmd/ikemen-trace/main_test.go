@@ -209,6 +209,33 @@ func TestSetup_TeamMatchPrintsEveryPlayerAndTheTeamModes(t *testing.T) {
 	}
 }
 
+func TestSetup_PrintsTheLivesTheRoundsAndTheComputersOfTheMatch(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(matches, "kfm-doubleko")
+	inputs, err := os.ReadFile(filepath.Join(source, "inputs.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	match, err := os.ReadFile(filepath.Join(source, "match.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	withMore := strings.Replace(string(match), `"p1life": 23`, `"rounds": 2, "ai": [0, 8], "p1life": 23`, 1)
+	if err := os.WriteFile(filepath.Join(dir, "inputs.txt"), inputs, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "match.json"), []byte(withMore), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCmd("setup", "-match", dir, "-ikemen", writeIkemen(t, "300"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "rounds=2\nlife1=23\nlife2=23\nai2=8\n"; !strings.HasSuffix(out, want) {
+		t.Errorf("output = %q, want it to end with %q", out, want)
+	}
+}
+
 func TestReplay_TeamMatchPutsThePartnersOnTheirOwnControllers(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "m.replay")
 	if _, err := runCmd("replay", "-match", filepath.Join(matches, "kfm-simul"), "-out", out); err != nil {

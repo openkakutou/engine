@@ -4,11 +4,11 @@
 #   differential/record/record.sh -w WORKDIR [-r RELEASE] [-o OUTDIR] MATCHDIR...
 #
 # Run it from the engine repository root. It needs gh (logged in), docker, go,
-# unzip and sha256sum. RELEASE is a release of Ikemen GO by its tag: "nightly",
-# the default, or a stable one such as "v1.0.0". For each match folder it
-# writes ikemen.jsonl and ikemen.commit (the release's commit, its tag when it
-# is a stable one, and the SHA-256 of the zip used), in the folder, or in
-# OUTDIR/<match> with -o. It touches nothing else of the folder.
+# unzip and sha256sum. RELEASE is a release of Ikemen GO by its tag: "v1.0.0",
+# the reference and the default, another stable one, or "nightly". For each
+# match folder it writes ikemen.jsonl and ikemen.commit (the release's commit,
+# its tag when it is a stable one, and the SHA-256 of the zip used), in the
+# folder, or in OUTDIR/<match> with -o. It touches nothing else of the folder.
 set -euo pipefail
 
 usage() {
@@ -17,7 +17,7 @@ usage() {
 }
 
 work=""
-release="nightly"
+release="v1.0.0"
 outdir=""
 while getopts "w:r:o:" opt; do
 	case "$opt" in
@@ -96,23 +96,31 @@ for match in "$@"; do
 	match="$(cd "$match" && pwd)"
 	# The characters and stage to run, after checking that the stage's bounds
 	# and start positions and the fight.def's round timings are the match's.
-	# A team match also has p3, p4, tmode1 and tmode2: each of its partners
+	# A team match also has p3, p4, tmode1 and tmode2 (and any match a life, a
+	# computer or rounds of its own): each of its partners
 	# reads its own replay controller (-pN.input N), where Ikemen GO's default
 	# is the pad of the partner's side (main.lua:1074-1080).
-	p1="" p2="" stage=""
-	team=()
+	p1="" p2="" stage="" rounds=1
+	options=()
+	# A match whose fighters are given a life, or that plays several rounds,
+	# ends before its script does (docs/differential.md, Conventions).
+	ends_early=""
 	while IFS== read -r key value; do
 		case "$key" in
 		p1) p1="$value" ;;
 		p2) p2="$value" ;;
-		p3 | p4) team+=("-$key" "$value" "-$key.input" "${key#p}") ;;
-		tmode1 | tmode2) team+=("-$key" "$value") ;;
+		p3 | p4) options+=("-$key" "$value" "-$key.input" "${key#p}") ;;
+		tmode1 | tmode2) options+=("-$key" "$value") ;;
+		life1 | life2) options+=("-p${key#life}.life" "$value") ends_early=1 ;;
+		ai1 | ai2) options+=("-p${key#ai}.ai" "$value") ;;
+		rounds) rounds="$value" ends_early=1 ;;
 		stage) stage="$value" ;;
 		esac
 	done < <(cd "$repo" && go run ./cmd/ikemen-trace setup -match "$match" -ikemen "$ikemen")
 	[ -n "$p1" ] && [ -n "$p2" ] && [ -n "$stage" ] || { echo "$match: ikemen-trace setup gave no p1, p2 and stage" >&2; exit 1; }
 
 	frames="$(cd "$repo" && go run ./cmd/ikemen-trace replay -match "$match" -out "$work/match.replay")"
+	[ -z "$ends_early" ] || frames=0 # any number
 
 	stdout="$work/$(basename "$match").stdout"
 	# A machine that is busy for a moment makes the program skip a frame: the
@@ -128,8 +136,8 @@ for match in "$@"; do
 			-e DISPLAY=:99 \
 			"$image" \
 			bash -c 'Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; exec timeout 600 ./Ikemen_GO_Linux "$@"' ikemen \
-			-p1 "$p1" -p2 "$p2" ${team[@]+"${team[@]}"} -p2.color 2 -s "$stage" \
-			-rounds 1 -debugdump -nosound -windowed -loadmotif 1 >"$stdout"
+			-p1 "$p1" -p2 "$p2" ${options[@]+"${options[@]}"} -p2.color 2 -s "$stage" \
+			-rounds "$rounds" -debugdump -nosound -windowed -loadmotif 1 >"$stdout"
 		grep -q '^IKEMEN_DUMP:' "$stdout" || { echo "$match: Ikemen GO printed no frame, see $stdout" >&2; exit 1; }
 		skipped="$(skipped_frames "$stdout")"
 		[ "$skipped" -eq 0 ] && break

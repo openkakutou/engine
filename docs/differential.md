@@ -1,7 +1,8 @@
 # Differential conformance against Ikemen GO
 
 Backlog item 036, decisions `036` (traces) and roadmap `038` (Ikemen GO is the
-reference). The engine and an Ikemen GO nightly play the same scripted match;
+reference; decision `056`: its last stable release, v1.0.0). The engine and the published
+Ikemen GO v1.0.0 play the same scripted match;
 the `differential` package compares their state frame by frame and reports
 the first frame where they differ.
 
@@ -46,7 +47,7 @@ differential/record/record.sh -w /tmp/ikemen-work testdata/differential/kfm-mirr
 go run ./cmd/ikemen-trace compare -update-baseline testdata/differential/kfm-mirror testdata/differential/kfm_zss-mirror
 ```
 
-Without `-r`, `record.sh` takes the nightly (see Which version for a stable release). It reads the build's commit, downloads it and checks its SHA-256
+`record.sh` takes the release v1.0.0 (`-r` for another, see Which version). It reads the build's commit, downloads it and checks its SHA-256
 against `SHA256SUMS.txt`, installs `differential/record/okdiff.lua` as an
 Ikemen GO module, and copies both `common1.cns` and `common1.cns.zss` from
 `testdata/reference` over the build's, and `tag.zss`, `common.cmd` and `common.const`,
@@ -57,29 +58,28 @@ both values and the file, unless the stage named in `match.json` has the same
 `data/fight.def` has the same `[Round]` timings (`start.waittime`, `ctrl.time`,
 `over.waittime`, `over.wintime`, `over.time`, `callfight.time`, `over.hittime`, `over.forcewintime`); a key the file
 leaves out is Ikemen GO's code default (`fightscreen.go:3301-3312`), and a 0 in
-`match.json` is the engine's `round.DefaultTimings`, the nightly's own
+`match.json` is the engine's `round.DefaultTimings`, the release's own
 `data/fight.def` (ctrl.time 50, over.time 300, callfight.time 60). On success it
-prints `p1=` to `p4=`, `stage=` and, in a team match, `tmode1=` and `tmode2=` lines, which
-the script runs Ikemen GO with (`-p3 ... -p3.input 3`, `-tmode1 N`: a partner reads its own
+prints `p1=` to `p4=`, `stage=`, in a team match `tmode1=` and `tmode2=`, and what the match writes
+of `rounds=`, `life1=`, `life2=`, `ai1=` and `ai2=` lines, which the script runs Ikemen GO with (`-p3 ... -p3.input 3`, `-tmode1 N`: a partner reads its own
 replay controller, Ikemen GO's default being the pad of its side, main.lua:1074-1080).
 It then writes the `.replay`
 file (`ikemen-trace replay`, which prints the frame count), runs Ikemen GO
 under Xvfb with software OpenGL, and extracts the `IKEMEN_DUMP:` lines it
-prints (`-debugdump`) into `ikemen.jsonl`, failing unless there is one per
-script frame. The module dumps every player present (P1 to P4). The module's keys are the JSON names of `differential.Frame` and
+prints into `ikemen.jsonl`, failing unless there is one per
+script frame (a match with a life or several rounds ends before its script: any number is taken). The module dumps every player present (P1 to P4). The module's keys are the JSON names of `differential.Frame` and
 `differential.Fighter` (a test checks it). Commit `ikemen.jsonl`,
 `ikemen.commit` and `baseline.json`.
 
 ## Which version
 
 ```
-differential/record/record.sh -w /tmp/ikemen-work -r v1.0.0 -o /tmp/traces-v1.0.0 testdata/differential/kfm-mirror
+differential/record/record.sh -w /tmp/ikemen-work -r nightly -o /tmp/traces-nightly testdata/differential/kfm-mirror
 ```
 
-`-r` takes a release of Ikemen GO by its tag, `-o` writes the traces somewhere else than in the
-match folders. The committed traces are those of nightlies of November 2026 (`ikemen.commit` says
-which); the reference is to become v1.0.0 (81c6da71, roadmap decision `056`), and until it does its
-traces are recorded aside, to be compared.
+The reference is v1.0.0 (81c6da71, roadmap decision `056`): it is the default, and the committed
+traces are recorded on it. `-r` takes another release of Ikemen GO by its tag, `-o` writes the traces
+somewhere else than in the match folders, to compare two versions.
 
 The program is the published one, never a rebuild. What v1.0.0 needs that a nightly does not
 (read in both sources, and seen by running both):
@@ -113,8 +113,8 @@ were skipped in a match of Kung Fu Man against himself, on a machine that did no
   gives up after three times. The first ten ticks are left out: the first frame after the loading
   is always late, and no projectile exists yet.
 
-Checked: the same match recorded twice gives the same bytes, and the committed `kfm-mirror` trace comes back
-byte for byte from the nightly fbc481fa (2026-11-18) under the new recorder. It does not from a nightly
+Checked: the same match recorded twice gives the same bytes, and the `kfm-mirror` trace that was committed before,
+recorded on a nightly, comes back byte for byte from the nightly fbc481fa (2026-11-18) under the new recorder. It does not from a nightly
 of today (4aa65050, 2026-12-26: a velocity from tick 234 on): a nightly moves, a release does not.
 
 ## Team matches
@@ -188,9 +188,8 @@ conversion to Ikemen GO's conventions.
 - Tick `k` of the engine is compared with Ikemen GO's `gameTime` `k` and reads script frame `k-1`, until a KO:
   a replay gives one script frame to each frame of Ikemen GO's loop (`ReplayFile.Update`,
   `netplay.go:1257-1280`), and the KO slow motion takes several frames to a tick, of which the tick reads the first. The
-  nightly's slow motion uses up 86 script frames more than it has ticks: a script with a KO is that much longer than
-  its trace (and `record.sh`, which wants as many trace frames as script frames, stops there: extract the
-  trace from its stdout with `ikemen-trace extract` without `-frames`).
+  slow motion uses up 86 script frames more than it has ticks: a script with a KO is that much longer than
+  its trace.
 - The match's end: the real program plays one more tick after the round is over (`runNextRound`,
   `system.go:4500-4504`), and so does the run here.
 - Ikemen GO's conventions are kept in the trace: `y` is negative above the
@@ -246,7 +245,7 @@ length doubled and `localcoord = 640,480`, made by `chars/kfm640/double.py`) aga
 `chars/kfm`: the kfm mirror's script (1015 frames, identical), and a throw each way (880 frames,
 identical: the difference at tick 312, x 143 against 145.8, was the thrown fighter moving by its
 velocity of 2.8 while bound, which Ikemen GO does not do; the one at tick 364 was a screen edge, which
-the run now has through the stage0 camera. Neither was a localcoord difference). The traces were recorded with a nightly that gives the committed `kfm-mirror` trace byte for byte.
+the run now has through the stage0 camera. Neither was a localcoord difference).
 
 ## The Target* controllers (item 117, round 19)
 
