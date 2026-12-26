@@ -3880,9 +3880,6 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 		AirType:         params.AirType,
 		Type:            hitTypeFor(params, defender.StateType),
 		Yaccel:          match.Rescale(params.YAccel, attackerScl, defenderScl),
-		FallYvel:        match.Rescale(params.FallYVelocity, attackerScl, defenderScl),
-		FallRecover:     params.FallRecover,
-		FallRecoverTime: params.FallRecoverTime,
 		DownRecoverTime: downRecoverTime(params, defender),
 		DownRecover:     params.DownRecover,
 		HitID:           params.HitID,
@@ -3891,15 +3888,8 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 		XOff:            defender.GetHit.XOff,
 		YOff:            defender.GetHit.YOff,
 		Bind:            defender.GetHit.Bind,
-		FallXvel:        match.Rescale(params.FallXVelocity, attackerScl, defenderScl),
-		HasFallXvel:     params.HasFallXVelocity,
-		FallDamage:      params.FallDamage,
-		FallKill:        params.FallKill,
-		FallEnvShake: evaluator.EnvShake{
-			Time: params.FallEnvShakeTime, Freq: params.FallEnvShakeFreq,
-			Ampl: fallShakeAmpl(params.FallEnvShakeAmpl, attackerScl, defenderScl), Phase: params.FallEnvShakePhase,
-		},
 	}
+	giveFall(&g, params, attackerScl, defenderScl)
 	// ghv.xvel = velocity x * -attacker facing (char.go:11690-11793).
 	byf := 1.0
 	if attackerFacing == match.FacingLeft {
@@ -3947,6 +3937,19 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 	}
 	g.HitTime = getHitTime(params, defender.StateType, g.Yvel, mugenAttacker)
 	return g
+}
+
+// giveFall gives g the fall of the HitDef or the ReversalDef of params, its lengths in the defender's
+// space (v1.0.0, char.go:11119-11134, 13594-13608).
+func giveFall(g *evaluator.GetHit, params combat.HitDefParams, attackerScl, defenderScl float64) {
+	g.FallXvel, g.HasFallXvel = match.Rescale(params.FallXVelocity, attackerScl, defenderScl), params.HasFallXVelocity
+	g.FallYvel = match.Rescale(params.FallYVelocity, attackerScl, defenderScl)
+	g.FallRecover, g.FallRecoverTime = params.FallRecover, params.FallRecoverTime
+	g.FallDamage, g.FallKill = params.FallDamage, params.FallKill
+	g.FallEnvShake = evaluator.EnvShake{
+		Time: params.FallEnvShakeTime, Freq: params.FallEnvShakeFreq,
+		Ampl: fallShakeAmpl(params.FallEnvShakeAmpl, attackerScl, defenderScl), Phase: params.FallEnvShakePhase,
+	}
 }
 
 // knockOut makes the get-hit variables g of a hit that takes the defender's

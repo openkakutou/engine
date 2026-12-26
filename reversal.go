@@ -45,6 +45,9 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	rev.MoveContactTime, rev.ContactGuarded = 1, false
 	addTarget(rev, evaluator.TargetRef{Slot: attacker})
 	noteTargetedBy(&att.Context, evaluator.TargetRef{Slot: reverser}, airJuggle(rev))
+	att.Context.GetHit = reversedGetHit(params, &att.Context, rev.Scl())
+	att.Context.GetHit.StrikerSlot = reverser
+	att.Context.GetHit.TeamSide = int(hitDefSide(hitDef, rev)) + 2
 	if att.Context.MoveType != 'H' {
 		att.reversed = true
 	}
@@ -85,4 +88,41 @@ func reverse(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, progra
 	state.Fighters[reverser] = rev.FighterState
 	state.Fighters[attacker] = att.Context.FighterState
 	return nil
+}
+
+// reversedGetHit is the get-hit variables of the attacker a ReversalDef of params reverses, its reverser's
+// space of ratio reverserScl: those of a fighter that was never hit, but for the ReversalDef's attr, id and
+// fall, and for what adds up from hit to hit: the damage, the hits and falls counted, the fall flag (v1.0.0,
+// char.go:13571-13616; selectiveReset, 1138-1195).
+// shortcut: forcenofall, which drops the fall flag, is not read, as for a HitDef.
+func reversedGetHit(params combat.HitDefParams, attacker *evaluator.Context, reverserScl float64) evaluator.GetHit {
+	old := &attacker.GetHit
+	g := evaluator.GetHit{
+		Active:          true,
+		HitTime:         -1,
+		Yaccel:          combat.DefaultYAccel(originLs(attacker)),
+		Attr:            params.Attr,
+		HitID:           params.HitID,
+		Damage:          old.Damage,
+		HitCount:        old.HitCount,
+		FallCount:       old.FallCount,
+		XOff:            old.XOff,
+		YOff:            old.YOff,
+		Bind:            old.Bind,
+		DownRecover:     params.DownRecover,
+		DownRecoverTime: params.DownRecoverTime,
+	}
+	if g.DownRecoverTime < 0 {
+		g.DownRecoverTime = attacker.Consts.Lookup("data.liedown.time").Int()
+	}
+	falls := params.GroundFall
+	if attacker.StateType == 'A' {
+		falls = params.AirFall
+	}
+	g.Fall = old.Fall || falls
+	if g.Fall {
+		g.AnimType = params.FallAnimType
+	}
+	giveFall(&g, params, reverserScl, attacker.Scl())
+	return g
 }

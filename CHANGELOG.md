@@ -17,6 +17,10 @@ The engine follows the last stable release of Ikemen GO, v1.0.0, no longer a dev
 - A MUGEN character sent into another state while it is frozen by a hit runs the controllers of that state which a `persistent = 0` of the state before used to stop: some of its moves, sounds and effects were missing.
 - The room a fighter takes, which pushes the others and gives `P2BodyDist`, is the one its last action left: a fighter who lands is as narrow as in the air for that tick, and the widths of a `Width` or `Height` controller hold until its fighter's next action has ended. For a host: `evaluator.Context.Body` replaces `WidthEdge`, `WidthPlayer` and `HeightPlayer`.
 
+### Fixed
+
+- An attacker caught by a counter (a `ReversalDef`) falls as the counter says: it kept the fall, the recovery and the hit id of the last hit it had taken.
+
 ## [2.110.0] - 2026-12-25
 
 ### Added
