@@ -1119,12 +1119,9 @@ func tickSlots(
 		frames[i] = outs[i].Frame
 	}
 	// Ikemen GO pushes the fighters apart before hit detection, in
-	// collisionDetection (char.go:14954-14960); every pair, the teammates
-	// too unless both push enemies only (char.go:3921, 14570-14580), the one
-	// of the lower player id first (char.go:14559). The pushers go ReversalDef
-	// first, then HitDef, then the others (char.go:14925-14956), each against
-	// the getters in run order (char.go:14014-14057, 14938-14957). See
-	// decision 031.
+	// collisionDetection (v1.0.0, char.go:14193-14205); every pair twice, the
+	// teammates too unless both push enemies only (hitPhase.push). See
+	// decisions 031 and 063.
 	phase := hitPhase{state: state, programs: programs, runtimes: runtimes, frames: frames, clock: comboClock{tick: cfg.Tick, window: cfg.ComboWindow}, sounds: hitSounds, hitLists: &phaseLists}
 	phase.gather(actors)
 	phase.push(cfg.Bounds, cfg.Screen)

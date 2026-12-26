@@ -14,13 +14,13 @@ import (
 	"github.com/openkakutou/stage"
 )
 
-// Item 063: player push, Ikemen GO's CharList.pushDetection (char.go:14551-
-// 14779, commit 54d4148a). Fighters without Constants read Ikemen GO's
+// Item 063: player push, Ikemen GO's CharList.pushDetection (v1.0.0, char.go:
+// 13846-14146). Fighters without Constants read Ikemen GO's
 // default size (char.go:411-418): ground front/back 16, air 12, height 60,
 // weight 100, pushfactor 1.
 
 // pushBody is a Clsn2 wide enough for any two fighters 40 apart to touch:
-// Ikemen GO pushes only when the Clsn2 boxes overlap too (char.go:14641-14645).
+// Ikemen GO pushes only when the Clsn2 boxes overlap too (char.go:14000).
 var pushBody = air.Frame{Clsn2: []air.ClsnBox{{Left: -20, Top: -60, Right: 20, Bottom: 0}}}
 
 // pushCtx is a fighter on P1's side when it faces right, P2's when it faces
@@ -49,21 +49,21 @@ func wantXs(t *testing.T, gotP1, gotP2, wantP1, wantP2 float64) {
 }
 
 // Size boxes [-16, 16] at 0 and [4, 36] at 20 overlap by 12; equal weights
-// and pushfactors split it: each moves 6 away (char.go:14685-14691, 14760-14779).
+// and pushfactors split it: each moves 6 away (char.go:14013-14021, 14087-14104).
 func TestPushFighters_OverlappingStandingFighters_SplitTheOverlap(t *testing.T) {
 	p1, p2 := runPush(pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S'), testBounds())
 	wantXs(t, p1, p2, -6, 26)
 }
 
 // P1 on the right of P2: the push goes the other way (distX sign,
-// char.go:14731-14779).
+// char.go:14055, 14087-14104).
 func TestPushFighters_FirstFighterOnTheRight_IsPushedRight(t *testing.T) {
 	p1, p2 := runPush(pushCtx(20, 0, match.FacingLeft, 'S'), pushCtx(0, 0, match.FacingRight, 'S'), testBounds())
 	wantXs(t, p1, p2, 26, -6)
 }
 
 // Ground front 16 + front 16 = 32: at 32 the boxes only touch (overlap 0),
-// a no-op (char.go:14636-14639); further apart nothing happens either.
+// a no-op (char.go:13994-13997); further apart nothing happens either.
 func TestPushFighters_TouchingOrApart_DoesNotMove(t *testing.T) {
 	for _, x := range []float64{32, 50} {
 		p1, p2 := runPush(pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(x, 0, match.FacingLeft, 'S'), testBounds())
@@ -85,7 +85,7 @@ func TestPushFighters_EitherWithoutPlayerPush_DoesNotMove(t *testing.T) {
 }
 
 // Enemies are skipped when either pushes only its team (affectteam F, -1;
-// char.go:14576-14580).
+// char.go:13864-13869).
 func TestPushFighters_AffectTeamFriendOnly_DoesNotPushTheEnemy(t *testing.T) {
 	a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S')
 	b.PushAffectTeam = -1
@@ -94,7 +94,7 @@ func TestPushFighters_AffectTeamFriendOnly_DoesNotPushTheEnemy(t *testing.T) {
 }
 
 // Size boxes overlap but the Clsn2 boxes do not: MUGEN-style, no push
-// (char.go:14641-14645).
+// (char.go:13999-14000).
 func TestPushFighters_ClsnTwoApart_DoesNotMove(t *testing.T) {
 	a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S')
 	thin := air.Frame{Clsn2: []air.ClsnBox{{Left: -2, Top: -60, Right: 2, Bottom: 0}}}
@@ -105,7 +105,7 @@ func TestPushFighters_ClsnTwoApart_DoesNotMove(t *testing.T) {
 }
 
 // The higher priority stays; the other takes the overlap times its own
-// pushfactor (char.go:14678-14683, 14765-14779).
+// pushfactor (char.go:14006-14012, 14087-14104).
 func TestPushFighters_HigherPriority_StaysPut(t *testing.T) {
 	a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S')
 	a.PushPriority = 1
@@ -117,7 +117,7 @@ func TestPushFighters_HigherPriority_StaysPut(t *testing.T) {
 }
 
 // Weights decide the split, the average pushfactor the amount
-// (char.go:14684-14691): P1 weighs 300, P2 100, pushfactor (0.5 + 1) / 2:
+// (char.go:14013-14021): P1 weighs 300, P2 100, pushfactor (0.5 + 1) / 2:
 // P1 moves 12 * .75 * 100/400 = 2.25, P2 12 * .75 * 300/400 = 6.75.
 func TestPushFighters_WeightAndPushFactor_ShareTheOverlap(t *testing.T) {
 	heavy, err := evaluator.ParseConstants(strings.NewReader("[Size]\nweight = 300\npushfactor = 0.5\n"))
@@ -130,30 +130,42 @@ func TestPushFighters_WeightAndPushFactor_ShareTheOverlap(t *testing.T) {
 	wantXs(t, p1, p2, -2.25, 26.75)
 }
 
-// P2 against the right bound cannot move: P1 takes the whole overlap times
-// its own pushfactor (char.go:14787-14820).
-func TestPushFighters_OneCornered_TheOtherTakesTheWholeOverlap(t *testing.T) {
-	bounds := &stage.StageBoundaries{Left: -100, Right: 20}
-	p1, p2 := runPush(pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S'), bounds)
-	wantXs(t, p1, p2, -12, 20)
+// A fighter the stage's bound or the screen's edge holds does not move, the other takes its own
+// half: xScreenBound clamps both after the push (v1.0.0, char.go:14104-14106, 10031-10052). One that
+// asserted ScreenBound 0 is not held by the screen.
+func TestPushFighters_OneHeldByTheEdge_TheOtherTakesItsOwnHalf(t *testing.T) {
+	free := testBounds()
+	narrow := &stage.StageBoundaries{Left: -100, Right: 20}
+	for _, tc := range []struct {
+		name         string
+		bounds       *stage.StageBoundaries
+		screen       [2]float64
+		screenBound  bool
+		wantX, other float64
+	}{
+		{"the stage's bound", narrow, [2]float64{}, false, -6, 20},
+		{"the screen's edge", free, [2]float64{-200, 20}, true, -6, 20},
+		{"the screen's edge, ScreenBound 0", free, [2]float64{-200, 20}, false, -6, 26},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S')
+			a.ScreenBound, b.ScreenBound = tc.screenBound, tc.screenBound
+			pushFighters(&a, &b, [2]air.Frame{pushBody, pushBody}, tc.bounds, tc.screen)
+			wantXs(t, a.Position.X, b.Position.X, tc.wantX, tc.other)
+		})
+	}
 }
 
-// The screen's edge corners a fighter as the stage's bound does: xScreenBound
-// clamps both fighters after the push (char.go:14778-14779, 10322-10345), so
-// P2 on the edge 20 cannot move and P1 takes the whole overlap (Aino pushing
-// a fighter in the corner, seed 12 tick 486). A fighter that asserted
-// ScreenBound 0 is not held by it.
-func TestPushFighters_OneOnTheScreenEdge_TheOtherTakesTheWholeOverlap(t *testing.T) {
-	run := func(screenBound bool) (float64, float64) {
-		a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S')
-		a.ScreenBound, b.ScreenBound = screenBound, screenBound
-		pushFighters(&a, &b, [2]air.Frame{pushBody, pushBody}, testBounds(), [2]float64{-200, 20})
-		return a.Position.X, b.Position.X
+// Each pair is pushed twice a tick, once from each side (v1.0.0, char.go:13846-13856, 14196-14200):
+// against a fighter the edge holds, the free one leaves half of the overlap of 12, then half of the 6
+// that are left; what remains, 3, goes the same way at the next tick. Two free fighters have
+// parted at the first push.
+func TestTick_FighterHeldByTheEdge_IsLeftByThreeQuartersOfTheOverlapATick(t *testing.T) {
+	narrow := &stage.StageBoundaries{Left: -100, Right: 20}
+	for ticks, wantX := range map[int]float64{1: -9, 2: -11.25} {
+		res := pushTickIn(t, [2]FighterProgram{pushProgram(), pushProgram()}, 0, 20, ticks, narrow)
+		wantXs(t, res.State.Fighters[match.SideP1].Position.X, res.State.Fighters[match.SideP2].Position.X, wantX, 20)
 	}
-	p1, p2 := run(true)
-	wantXs(t, p1, p2, -12, 20)
-	p1, p2 = run(false)
-	wantXs(t, p1, p2, -6, 26)
 }
 
 // An airborne fighter uses the air box (12 back and front, char.go:4449-
@@ -167,7 +179,7 @@ func TestPushFighters_AirborneFighter_UsesTheAirBoxAndTheHeight(t *testing.T) {
 }
 
 // Same X: the tie-break pushes a hit fighter back along its facing
-// (char.go:14700-14722).
+// (char.go:14057-14083).
 func TestPushFighters_SamePosition_TieBreakOnMoveType(t *testing.T) {
 	a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(0, 0, match.FacingLeft, 'S')
 	a.MoveType = 'H' // tmp = -c.facing = -1: P1 goes left
@@ -182,6 +194,11 @@ func pushProgram(ctrls ...cns.Controller) FighterProgram {
 }
 
 func pushTick(t *testing.T, progs [2]FighterProgram, x1, x2 float64, ticks int) TickResult {
+	t.Helper()
+	return pushTickIn(t, progs, x1, x2, ticks, testBounds())
+}
+
+func pushTickIn(t *testing.T, progs [2]FighterProgram, x1, x2 float64, ticks int, bounds *stage.StageBoundaries) TickResult {
 	t.Helper()
 	p1 := match.FighterState{Side: match.SideP1, Facing: match.FacingRight, Position: match.Position{X: x1}, Health: 1000}
 	p2 := match.FighterState{Side: match.SideP2, Facing: match.FacingLeft, Position: match.Position{X: x2}, Health: 1000}
@@ -200,7 +217,7 @@ func pushTick(t *testing.T, progs [2]FighterProgram, x1, x2 float64, ticks int) 
 	runtimes := [2]FighterRuntime{rt1, rt2}
 	var res TickResult
 	for tick := 1; tick <= ticks; tick++ {
-		res, err = Tick(*st, progs, runtimes, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60})
+		res, err = Tick(*st, progs, runtimes, [2]input.TickInput{}, TickConfig{Bounds: bounds, Tick: tick, ComboWindow: 60})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -210,7 +227,7 @@ func pushTick(t *testing.T, progs [2]FighterProgram, x1, x2 float64, ticks int) 
 }
 
 // Tick pushes after both fighters moved, before hit detection
-// (system.go:2734, char.go:14954-14960), on the match state and the runtimes.
+// (v1.0.0, system.go:2681-2685, char.go:14193-14201), on the match state and the runtimes.
 func TestTick_OverlappingFighters_ArePushedApart(t *testing.T) {
 	res := pushTick(t, [2]FighterProgram{pushProgram(), pushProgram()}, 0, 20, 1)
 	wantXs(t, res.State.Fighters[match.SideP1].Position.X, res.State.Fighters[match.SideP2].Position.X, -6, 26)
@@ -218,7 +235,7 @@ func TestTick_OverlappingFighters_ArePushedApart(t *testing.T) {
 }
 
 // PlayerPush value = 0 lasts the tick it runs in: Ikemen GO sets playerpush
-// again before every unfrozen tick's states (char.go:12350-12361).
+// again before every unfrozen tick's states (v1.0.0, char.go:11787-11797).
 func TestTick_PlayerPushZero_LetsThemOverlapOnlyWhileItRuns(t *testing.T) {
 	off := cns.Controller{Type: "PlayerPush", Triggers: []string{"Time < 2"}, Parameters: map[string]string{"value": "0"}}
 	progs := [2]FighterProgram{pushProgram(off), pushProgram()}
@@ -240,7 +257,7 @@ func withoutPush(states map[int]cns.StateDef) {
 }
 
 // Partners are skipped only if both push enemies only (affectteam 1, the
-// default; char.go:14570-14574): one asking for both (0) or its own team
+// default; char.go:13858-13863): one asking for both (0) or its own team
 // (-1) is enough.
 func TestPushFighters_Partners_PushOnlyIfOneAffectsItsTeam(t *testing.T) {
 	cases := []struct {
@@ -264,7 +281,7 @@ func TestPushFighters_Partners_PushOnlyIfOneAffectsItsTeam(t *testing.T) {
 }
 
 // Enemies are skipped when either pushes its own team only, whatever the
-// other asks (char.go:14575-14580).
+// other asks (char.go:13864-13869).
 func TestPushFighters_EnemiesWhereOneAsksForBoth_StillPush(t *testing.T) {
 	a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S')
 	a.PushAffectTeam = 0
@@ -272,10 +289,9 @@ func TestPushFighters_EnemiesWhereOneAsksForBoth_StillPush(t *testing.T) {
 	wantXs(t, p1, p2, -6, 26)
 }
 
-// Ikemen GO runs each pair with the lower player id as c (char.go:14559,
-// getter.id <= c.id), and the ids go P1, P3, P5, P7 then P2, P4, P6, P8
-// (system.go:2259-2264): P3 is c against P2, so on a tie it is P3's facing
-// that picks the direction (char.go:14722-14725).
+// The first push of a pair has the fighter of the lower id as its getter and the other as its c
+// (v1.0.0, char.go:14176-14200), and the ids go P1, P3, P5, P7 then P2, P4, P6, P8 (system.go:2185-2193): P2 is c against P3, so on a tie it is P2's facing that picks the
+// direction (char.go:14081-14083).
 func TestTickTeams_PushPairOfP2AndP3_IsOrderedByPlayerIDNotBySlot(t *testing.T) {
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
 		0: {bodyProgram(), at(-300, match.FacingRight)},
@@ -285,8 +301,8 @@ func TestTickTeams_PushPairOfP2AndP3_IsOrderedByPlayerIDNotBySlot(t *testing.T) 
 	})
 	res := tickTeams(t, m, 1, noInput)
 	p2, p3 := res.State.Fighters[1].Position.X, res.State.Fighters[2].Position.X
-	if p3 >= 0 || p2 <= 0 {
-		t.Errorf("P2 at %v, P3 at %v, want P3 pushed left and P2 right (P3 is the pair's c, facing right)", p2, p3)
+	if p3 <= 0 || p2 >= 0 {
+		t.Errorf("P2 at %v, P3 at %v, want P2 pushed left and P3 right (P2 is the first push's c, facing right)", p2, p3)
 	}
 }
 

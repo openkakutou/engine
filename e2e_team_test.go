@@ -377,10 +377,10 @@ func TestE2E_TeamRunnerSimul_KOWinReadsWinPerfectOnlyWhenTheWholeTeamIsAtFullLif
 	}
 }
 
-// P2 and P3, standing on the same spot, are pushed apart by the pair Ikemen
-// GO runs with P3 as c, the lower player id (char.go:14559; ids P1, P3, P2, P4,
-// system.go:2259-2264): on the tie it is P3's facing that picks the direction
-// (char.go:14722-14725), so P3, facing right, goes left and P2 right.
+// P2 and P3, standing on the same spot, are pushed apart by the first push of their pair, which has P3,
+// the lower id, as its getter and P2 as its c (v1.0.0, char.go:14176-14200; ids P1, P3, P2, P4,
+// system.go:2185-2193): on the tie it is P2's facing that picks the direction (char.go:14081-14083),
+// so P2, facing right, goes left and P3 right.
 func TestE2E_Simul2v2_OverlappingP2AndP3ArePushedApartAsIkemenOrdersTheirPair(t *testing.T) {
 	zss := loadReferenceProgram(t, kfmZssDef)
 	kfm := loadReferenceProgram(t, kfmCnsDef)
@@ -393,7 +393,7 @@ func TestE2E_Simul2v2_OverlappingP2AndP3ArePushedApartAsIkemenOrdersTheirPair(t 
 	m.State.RandSeed = 1
 	tickTeams(t, m, 1, noInput)
 	p2, p3 := m.State.Fighters[1].Position.X, m.State.Fighters[2].Position.X
-	if p3 >= 0 || p2 <= 0 || p2 != -p3 {
-		t.Errorf("P2 at %v, P3 at %v, want P3 pushed left and P2 right by the same amount", p2, p3)
+	if p2 >= 0 || p3 <= 0 || p2 != -p3 {
+		t.Errorf("P2 at %v, P3 at %v, want P2 pushed left and P3 right by the same amount", p2, p3)
 	}
 }

@@ -11,30 +11,28 @@ import (
 	"github.com/openkakutou/stage"
 )
 
-// cornerEpsilon is Ikemen GO's tolerance for "could not move the whole way"
-// (char.go:14792).
-const cornerEpsilon = 0.0001
+// samePlace is under what distance two fighters are at the same place for the
+// push (distX, v1.0.0, char.go:8993-8997).
+const samePlace = 0.0001
 
-// pushFighters is Ikemen GO's CharList.pushDetection for one pair of fighters
-// (char.go:14551-14779, commit 54d4148a), run by Tick after
-// both fighters moved and before hit detection (char.go:14954-14960): when
-// both have playerpush, their size boxes overlap (on X by more than 0) and
-// their Clsn2 boxes in frames overlap too, they are pushed apart along X by
-// the size-box overlap. p1 is Ikemen GO's c (the lower player id: P1, P3, P5,
-// P7 come before P2, P4, P6, P8), p2 its getter. Positions are clamped to bounds, the stage limits physics.Step
-// clamps to (Ikemen GO xScreenBound).
+// pushFighters is one turn of the inner loop of CharList.pushDetection (Ikemen GO
+// v1.0.0, char.go:13852-14117): when both have playerpush, their size boxes
+// overlap (on X by more than 0) and their Clsn2 boxes in frames overlap too, they
+// are pushed apart along X by the size-box overlap. p1 is Ikemen GO's c, p2 its
+// getter; push gives each pair both ways. Positions are clamped to
+// pushLimits (xScreenBound).
 //
 // shortcut: no Z axis, no AssertSpecial sizepushonly (item 050), no
 // crouch/down sizebox constants (the Width and Height controllers' player
 // widths are read): a
 // crouching or lying fighter uses the ground box, as Ikemen GO does by
-// default (char.go:4456-4459). See .vibe/decisions/031.
+// default (v1.0.0, char.go:4072-4090). See decisions 031 and 063.
 func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.StageBoundaries, screen [2]float64) {
 	if !p1.PlayerPush || !p2.PlayerPush {
 		return
 	}
 	// Teammates push unless both push only enemies, enemies are skipped when
-	// either pushes only its own team (char.go:14570-14580).
+	// either pushes only its own team (char.go:13858-13870).
 	if p1.Side == p2.Side && p1.PushAffectTeam > 0 && p2.PushAffectTeam > 0 {
 		return
 	}
@@ -51,51 +49,30 @@ func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.
 		return
 	}
 
-	// Both are marked as pushed even when neither moves (char.go:14673).
+	// Both are marked as pushed even when neither moves (char.go:14003).
 	p1.Pushed, p2.Pushed = true, true
-	// The push ends by setting the fighters' interpolation to where they are
-	// (char.go:14825-14826).
-	defer func() {
-		p1.HeldPos.X, p2.HeldPos.X = p1.Position.X, p2.Position.X
-	}()
 	f1, f2 := pushFactors(p1, p2)
 	dir := pushDirection(p1, p2)
 	// The overlap and the moves are in the common space; each fighter moves by
-	// its share over its own localscl (char.go:14767-14817).
-	scl1, scl2 := p1.Scl(), p2.Scl()
-	old1, old2 := p1.Position.X, p2.Position.X
-	move1, move2 := overlapX*f1, overlapX*f2
+	// its share over its own localscl (char.go:14087-14104).
 	if p1.PushPriority >= p2.PushPriority {
-		p2.Position.X = match.Float32(p2.Position.X - dir*match.FromCommon(move2, scl2))
+		p2.Position.X = match.Float32(p2.Position.X - dir*match.FromCommon(overlapX*f2, p2.Scl()))
 	}
 	if p1.PushPriority <= p2.PushPriority {
-		p1.Position.X = match.Float32(p1.Position.X + dir*match.FromCommon(move1, scl1))
+		p1.Position.X = match.Float32(p1.Position.X + dir*match.FromCommon(overlapX*f1, p1.Scl()))
 	}
 	left1, right1 := pushLimits(p1, bounds, screen)
 	left2, right2 := pushLimits(p2, bounds, screen)
 	p1.Position.X = clampX(p1.Position.X, left1, right1)
 	p2.Position.X = clampX(p2.Position.X, left2, right2)
-
-	// A cornered fighter: the other takes the whole overlap times its own
-	// pushfactor (char.go:14787-14820).
-	if p1.PushPriority != p2.PushPriority {
-		return
-	}
-	moved1 := match.ToCommon(math.Abs(p1.Position.X-old1), scl1)
-	moved2 := match.ToCommon(math.Abs(p2.Position.X-old2), scl2)
-	cornered1 := moved1+cornerEpsilon < move1
-	cornered2 := moved2+cornerEpsilon < move2
-	if cornered1 && !cornered2 {
-		extend(p2, old2, overlapX*pushFactor(p2)-moved2, left2, right2)
-	}
-	if cornered2 && !cornered1 {
-		extend(p1, old1, overlapX*pushFactor(p1)-moved1, left1, right1)
-	}
+	// The push ends by setting the fighters' interpolation to where they are
+	// (char.go:14112-14113).
+	p1.HeldPos.X, p2.HeldPos.X = p1.Position.X, p2.Position.X
 }
 
 // pushLimits is where xScreenBound lets a fighter stand after a push, in its
-// own space: the stage's limits (char.go:10343) and, for a fighter held by the
-// screen, the screen edges of the tick before (char.go:10333-10340). An unset
+// own space: the stage's limits (v1.0.0, char.go:10043) and, for a fighter held by the
+// screen, the screen edges of the tick before (char.go:10035-10041). An unset
 // screen (Left not below Right) holds nobody.
 func pushLimits(ctx *evaluator.Context, bounds *stage.StageBoundaries, screen [2]float64) (left, right float64) {
 	scl := ctx.Scl()
@@ -107,23 +84,8 @@ func pushLimits(ctx *evaluator.Context, bounds *stage.StageBoundaries, screen [2
 	return left, right
 }
 
-// extend moves ctx a further extra (in the common space) in the direction it
-// was already pushed from old, clamped to its limits.
-func extend(ctx *evaluator.Context, old, extra, left, right float64) {
-	if extra <= 0 {
-		return
-	}
-	extra = match.FromCommon(extra, ctx.Scl())
-	if ctx.Position.X > old {
-		ctx.Position.X = clampX(ctx.Position.X+extra, left, right)
-	}
-	if ctx.Position.X < old {
-		ctx.Position.X = clampX(ctx.Position.X-extra, left, right)
-	}
-}
-
-// pushFactors is how much of the overlap each fighter takes (char.go:14676-
-// 14692): none for the higher priority, its own pushfactor for the lower,
+// pushFactors is how much of the overlap each fighter takes (char.go:14005-
+// 14022): none for the higher priority, its own pushfactor for the lower,
 // otherwise the average pushfactor split by the other's share of the weight.
 func pushFactors(p1, p2 *evaluator.Context) (float64, float64) {
 	if p1.PushPriority > p2.PushPriority {
@@ -143,10 +105,10 @@ func pushFactor(ctx *evaluator.Context) float64 {
 }
 
 // pushDirection is +1 when p1 goes right and p2 left, -1 otherwise: the
-// side p1 is on, or on a tie Ikemen GO's tie-break (char.go:14697-14725).
+// side p1 is on, or on a tie Ikemen GO's tie-break (v1.0.0, char.go:14052-14083).
 func pushDirection(p1, p2 *evaluator.Context) float64 {
 	dist := match.ToCommon(p1.Position.X, p1.Scl()) - match.ToCommon(p2.Position.X, p2.Scl())
-	if math.Abs(dist) >= cornerEpsilon {
+	if math.Abs(dist) >= samePlace {
 		return math.Copysign(1, dist)
 	}
 	switch {
@@ -193,7 +155,7 @@ func sizeBox(ctx *evaluator.Context) (left, right, bottom, top float64) { // in 
 	}
 	// The Width and Height controllers add to the box in front and behind, above
 	// and below, and a box turned inside out is put right again (sizeToBox,
-	// char.go:10503-10522).
+	// v1.0.0, char.go:10184-10200).
 	l := -ctx.Consts.Lookup(back).Float() - ctx.WidthPlayer[1]
 	r := ctx.Consts.Lookup(front).Float() + ctx.WidthPlayer[0]
 	if l > r {
@@ -211,7 +173,7 @@ func sizeBox(ctx *evaluator.Context) (left, right, bottom, top float64) { // in 
 }
 
 // clsn2Touch reports whether any Clsn2 box of p1 overlaps one of p2's, by
-// Ikemen GO's rule where touching counts (clsnCheck, char.go:10848-10945).
+// Ikemen GO's rule where touching counts (clsnCheck, v1.0.0, char.go:10417-10520).
 func clsn2Touch(p1, p2 *evaluator.Context, frames [2]air.Frame) bool {
 	for _, a := range frames[match.SideP1].Clsn2 {
 		al, ar, ab, at := clsnWorld(p1, a)
@@ -273,7 +235,7 @@ func runPriority(ctx *evaluator.Context) int {
 }
 
 // pushPriority is the priority of a player as the first of a pushing pair
-// (collisionDetection getPr, char.go:14925-14934): a ReversalDef 2, a HitDef
+// (collisionDetection getPr, v1.0.0, char.go:14165-14174): a ReversalDef 2, a HitDef
 // 1, neither 0.
 func pushPriority(ctx *evaluator.Context) int {
 	if ctx.ReversalAttr != 0 {
@@ -285,34 +247,38 @@ func pushPriority(ctx *evaluator.Context) int {
 	return 0
 }
 
-// push parts every two chars that push, a helper that asks for it too (PlayerPush), the one of
-// the lower id first: a ReversalDef's first, then a HitDef's, then the others, each against the
-// getters in the order they ran (collisionDetection, char.go:14917-14960; pushDetection, 14551-14590).
+// push parts every two chars that push, a helper that asks for it too (PlayerPush). Each pair is
+// pushed twice, once from each side: the getters go a ReversalDef's first, then a HitDef's, then the
+// others, by id, each with all the others in the order they ran (v1.0.0, collisionDetection,
+// char.go:14155-14200; pushDetection, 13846-13856). So when one of the two is held by the edge, the
+// other has left three quarters of the overlap in the tick, and the rest goes in the next ones.
 func (p *hitPhase) push(bounds *stage.StageBoundaries, screen [2]float64) {
-	p.attackers = p.attackers[:0]
+	getters := p.attackers[:0]
 	for _, ref := range p.chars {
 		c := p.char(ref)
 		if !c.isPlayer() {
 			c.rt.Context.Pushed = false
 		}
 		if c.rt.Context.PlayerPush {
-			p.attackers = append(p.attackers, ref)
+			getters = append(getters, ref)
 		}
 	}
-	slices.SortStableFunc(p.attackers, func(a, b evaluator.TargetRef) int {
+	p.attackers = getters
+	slices.SortStableFunc(getters, func(a, b evaluator.TargetRef) int {
 		first, second := p.char(a), p.char(b)
 		if by := pushPriority(&second.rt.Context) - pushPriority(&first.rt.Context); by != 0 {
 			return by
 		}
 		return p.idOrder(first) - p.idOrder(second)
 	})
-	for _, a := range p.attackers {
-		pusher := p.char(a)
-		for _, b := range p.chars {
-			getter := p.char(b)
-			if getter.rt.Context.PlayerPush && p.idOrder(pusher) < p.idOrder(getter) {
-				pushFighters(&pusher.rt.Context, &getter.rt.Context, [2]air.Frame{p.frame(pusher), p.frame(getter)}, bounds, screen)
+	for _, ref := range getters {
+		getter := p.char(ref)
+		for _, other := range p.chars {
+			if other == ref {
+				continue
 			}
+			c := p.char(other)
+			pushFighters(&c.rt.Context, &getter.rt.Context, [2]air.Frame{p.frame(c), p.frame(getter)}, bounds, screen)
 		}
 	}
 }
