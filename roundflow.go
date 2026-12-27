@@ -123,13 +123,10 @@ func giveWinKind(end *evaluator.RoundEnd, p *RoundProgress) {
 }
 
 // NewRoundRuntime is a fighter's runtime at a round's start, as Ikemen GO
-// starts it (system.go:2580-2595): in state 5900 with animation 0 and no
-// control, when its character has that state; else as NewRuntime. Its
+// starts it (v1.0.0, system.go:2536-2554): in state 5900 with animation 0 and no
+// control. A character without that state stays in it, empty, until the fight starts. Its
 // Context.FighterState is the fighter's match state for the round.
 func (p FighterProgram) NewRoundRuntime(fighter match.FighterState) (FighterRuntime, error) {
-	if !p.hasState(roundStartState) {
-		return p.NewRuntime(fighter)
-	}
 	fighter.StateNo = roundStartState
 	rt, err := p.NewRuntime(fighter)
 	if err != nil {

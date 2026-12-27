@@ -544,7 +544,8 @@ func resetGetHit(ctx *evaluator.Context) {
 // NewRuntime is NewFighterRuntime for a fighter whose first state may be
 // defined in .zss as well as .cns: the fighter enters fighter.StateNo with
 // the Statedef header of whichever format defines it. It returns a
-// descriptive error if neither does.
+// descriptive error if neither does, but for the state a round starts in,
+// which a character may lack (see NewRoundRuntime).
 func (p FighterProgram) NewRuntime(fighter match.FighterState) (FighterRuntime, error) {
 	rt, err := p.newRuntime(fighter, nil)
 	if err != nil {
@@ -562,7 +563,9 @@ func (p FighterProgram) NewRuntime(fighter match.FighterState) (FighterRuntime, 
 // waiting, v1.0.0, char.go:3497, 6746, 6939).
 func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*evaluator.Context)) (FighterRuntime, error) {
 	def, ok := p.stateHeader(fighter.StateNo)
-	if !ok {
+	// One without a state 0 either was given no states at all: the caller's mistake.
+	startsEmpty := fighter.StateNo == roundStartState && p.hasState(0)
+	if !ok && !startsEmpty {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: state %d not found in loaded character", fighter.StateNo)
 	}
 	ctx := evaluator.Context{FighterState: fighter, InterPos: fighter.Position, HeldPos: fighter.Position, Consts: p.Constants, Anims: p.animationTable(), ScreenBound: true, StageBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}}
@@ -582,8 +585,8 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 		prepare(&ctx)
 	}
 	resetGetHit(&ctx)
+	ctx.StateType, ctx.MoveType, ctx.Physics = 'S', 'I', 'N'
 	if ctx.IsHelper {
-		ctx.StateType, ctx.MoveType, ctx.Physics = 'S', 'I', 'N'
 		ctx.FollowStateOwner()
 		ctx.StateEntryPending = true
 		return FighterRuntime{Context: ctx}, nil

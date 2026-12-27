@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
@@ -713,5 +714,33 @@ func TestRoundRunner_FadeFramesCountsTheFadeOutOfTheRound(t *testing.T) {
 	}
 	if r.FadeFrames != 29 {
 		t.Errorf("FadeFrames at the end %d, want 29", r.FadeFrames)
+	}
+}
+
+// A round starts everyone in state 5900, a character that lacks it too: it stays there, empty and
+// without control, until the fight starts (v1.0.0, system.go:2536-2554; invisible-vs-link of the
+// collection).
+func TestRoundRunner_ACharacterWithoutState5900WaitsInIt(t *testing.T) {
+	prog := FighterProgram{States: map[int]cns.StateDef{0: standing(0)}}
+	starts := [2]match.FighterState{
+		{Side: match.SideP1, Health: 1000, Facing: match.FacingRight},
+		{Side: match.SideP2, Health: 1000, Facing: match.FacingLeft, Position: match.Position{X: 70}},
+	}
+	r, err := NewRoundRunner([2]FighterProgram{prog, prog}, starts, 99*60, round.DefaultTimings, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := TickConfig{Bounds: testBounds(), HomeSide: 1}
+	for tick := 0; tick < 1000 && r.Clock.State() < 2; tick++ {
+		ctx := &r.Runtimes[0].Context
+		if ctx.StateNo != 5900 || ctx.Ctrl || ctx.StateType != 'S' {
+			t.Fatalf("tick %d: state %d, control %v, type %c, want 5900, none, S", tick, ctx.StateNo, ctx.Ctrl, ctx.StateType)
+		}
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ctx := &r.Runtimes[0].Context; ctx.StateNo != 0 || !ctx.Ctrl {
+		t.Errorf("at the fight: state %d, control %v, want 0 with control", ctx.StateNo, ctx.Ctrl)
 	}
 }
