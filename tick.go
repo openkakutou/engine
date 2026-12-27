@@ -695,6 +695,12 @@ type TickConfig struct {
 	// stage's bounds clamp them), where the rest is the camera's own state.
 	// The zero value gives none: see evaluator.Camera.
 	Camera evaluator.Camera
+	// ViewLimits is how far the edges of the camera's view can ever go, left and right, in the
+	// common space (sys.cam.XMin and XMax, v1.0.0, camera.go:122-123: [Camera] boundleft and
+	// boundright, half a view farther): a projectile that flies on past one by its
+	// projstagebound is over. Left not below Right means unset: Bounds stands in, which is wider
+	// on most stages.
+	ViewLimits [2]float64
 	// HomeSide is sys.home, the side IsHomeTeam is true for: 0 is P1's, 1 is P2's, which most
 	// of Ikemen GO's modes have (main.lua:2145); versus, training and watch have 0. See
 	// docs/home-side.md for the side of each mode.

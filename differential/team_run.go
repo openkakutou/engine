@@ -57,7 +57,7 @@ func runTeamEngine(m Match, referenceDir string) ([]Frame, error) {
 		if !waitsForSync {
 			copy(inputs[:], m.Script[line][:])
 		}
-		if err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds, HomeSide: 1, Screen: camera.screen(), Camera: camera.view(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
+		if err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds, HomeSide: 1, ViewLimits: camera.limits(), Screen: camera.screen(), Camera: camera.view(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
 			camera.follow(targets)
 			return camera.screen()
 		}}); err != nil {

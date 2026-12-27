@@ -456,3 +456,22 @@ func TestTick_AHelperReadsTheContactOfAProjectileOnceItsPlayerHasActed(t *testin
 		t.Errorf("the helper read 0 %d times and 1 %d times, want 0 and some", h.Vars[0], h.Vars[1])
 	}
 }
+
+// projstagebound is counted from where the camera's view can go, not from the stage's leftbound
+// and rightbound (v1.0.0, char.go:2595-2596): eko-vs-ruby of the collection finds the wall with it.
+func TestProjectileOut_TheStageBoundIsCountedFromTheViewsLimits(t *testing.T) {
+	cfg := TickConfig{Bounds: testBounds(), ViewLimits: [2]float64{-150, 150}}
+	screen := [2]float64{-160, 160}
+	right := Projectile{RemoveTime: -1, EdgeBound: 9999, StageBound: 10, Facing: match.FacingRight, Velocity: [2]float64{5, 0}}
+	for _, c := range []struct {
+		x    float64
+		face match.Facing
+		want bool
+	}{{160, match.FacingRight, false}, {161, match.FacingRight, true}, {-161, match.FacingRight, false}, {-161, match.FacingLeft, true}} {
+		p := right
+		p.Position.X, p.Facing = c.x, c.face
+		if got := projectileOut(p, -1, screen, cfg); got != c.want {
+			t.Errorf("at %v facing %v: out = %v, want %v", c.x, c.face, got, c.want)
+		}
+	}
+}

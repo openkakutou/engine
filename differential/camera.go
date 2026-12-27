@@ -88,6 +88,12 @@ func (c *matchCamera) screen() [2]float64 {
 	return [2]float64{float64(c.x - cameraHalfWidth + margin), float64(c.x + cameraHalfWidth - margin)}
 }
 
+// limits is how far the edges of the view can go on the stage.
+func (c *matchCamera) limits() [2]float64 {
+	stage := c.bounds()
+	return [2]float64{float64(stage.minLeft()), float64(stage.maxRight())}
+}
+
 // view is the camera the fighters' camera triggers read (ScreenPos, CameraPos):
 // where it looks, without zoom, the ground at the stage's row.
 func (c *matchCamera) view() evaluator.Camera {

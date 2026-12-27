@@ -264,14 +264,27 @@ func projectileOut(p Projectile, length int, screen [2]float64, cfg TickConfig) 
 	if p.Velocity[1] < 0 && y < float64(p.HeightBound[0]) {
 		return true
 	}
-	if cfg.Bounds == nil {
+	limits, limited := flightLimits(cfg)
+	if !limited {
 		return false
 	}
 	dir, stage := p.Velocity[0]*facingSign(p.Facing), float64(p.StageBound)
-	if dir < 0 && x < match.FromCommon(float64(cfg.Bounds.Left), scl)-stage {
+	if dir < 0 && x < match.FromCommon(limits[0], scl)-stage {
 		return true
 	}
-	return dir > 0 && x > match.FromCommon(float64(cfg.Bounds.Right), scl)+stage
+	return dir > 0 && x > match.FromCommon(limits[1], scl)+stage
+}
+
+// flightLimits is what projstagebound is counted from: the limits of the camera's view (v1.0.0,
+// char.go:2595-2596), or the stage's for a caller that gives none.
+func flightLimits(cfg TickConfig) (limits [2]float64, ok bool) {
+	if cfg.ViewLimits[0] < cfg.ViewLimits[1] {
+		return cfg.ViewLimits, true
+	}
+	if cfg.Bounds == nil {
+		return limits, false
+	}
+	return [2]float64{float64(cfg.Bounds.Left), float64(cfg.Bounds.Right)}, true
 }
 
 // tickProjectiles is Ikemen GO's Projectile.tick (char.go:3182-3215): a
