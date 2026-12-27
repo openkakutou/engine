@@ -101,3 +101,29 @@ func TestTick_AHelperOfAHugeMoveTimeMovesInThePause(t *testing.T) {
 		}
 	}
 }
+
+// A helper made during a pause acts once before the pause holds it (v1.0.0, char.go:11717-11731,
+// 12524-12536; drill-born-in-pause, tick 230).
+func TestTick_AHelperMadeInAPauseActsOnce(t *testing.T) {
+	prog := spawnerProgram(nil)
+	maker := prog.States[0]
+	maker.Controllers = []cns.Controller{
+		ctrlWith("SuperPause", "Time = 0", map[string]string{"time": "20", "movetime": "20", "darken": "0"}),
+		ctrlWith("Helper", "Time = 3", map[string]string{"id": "5", "stateno": "1000", "pos": "30, 0"}),
+	}
+	prog.States[0] = maker
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 23)
+	made := 0
+	for i, r := range all {
+		for _, h := range r.Helpers[0] {
+			made++
+			if r.State.SuperTime > 0 && (h.Context.Time != 1 || h.Context.Anim != 100) {
+				t.Fatalf("tick %d, in the pause: helper at time %d in animation %d, want 1 and 100", i+1, h.Context.Time, h.Context.Anim)
+			}
+		}
+	}
+	if last := all[len(all)-1].Helpers[0][0].Context.Time; made == 0 || last <= 1 {
+		t.Errorf("after the pause the helper is at time %d, want it to go on", last)
+	}
+}

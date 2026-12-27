@@ -470,6 +470,9 @@ type FighterRuntime struct {
 	// any acts (actionPrepare, char.go:12279-12345). Nil when there is none;
 	// set by the commands' update of each tick.
 	prepared *preparedChange
+	// unborn is a helper that has not acted yet: no pause holds its first action (its cmd is nil,
+	// v1.0.0, char.go:11717-11731, 12524-12536).
+	unborn bool
 	// What the hit detection of the tick reads as it was before its first hit (hitPhase):
 	// hitTmp is Ikemen GO's hittmp, fellBefore the fall flag (prevfallflag), acts that
 	// neither a pause nor a hit pause held the fighter (acttmp > 0), hitActive that its move
@@ -589,7 +592,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	if ctx.IsHelper {
 		ctx.FollowStateOwner()
 		ctx.StateEntryPending = true
-		return FighterRuntime{Context: ctx}, nil
+		return FighterRuntime{Context: ctx, unborn: true}, nil
 	}
 	if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
