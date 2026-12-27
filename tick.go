@@ -1718,7 +1718,10 @@ func setTeamPlace(state *match.TeamState, rt *FighterRuntime, slot int) {
 	rt.Context.RoundTimer = state.RoundTimer
 	rt.Context.PauseTime, rt.Context.SuperTime = state.PauseTime, state.SuperTime
 	rt.Context.PauseTrigger = pauseTrigger(state, rt)
-	rt.Context.LifeMax = state.LifeMax[slot]
+	if state.LifeMax[slot] > 0 {
+		// A match without teams tells none: a fighter keeps the one its host gave it.
+		rt.Context.LifeMax = state.LifeMax[slot]
+	}
 	rt.Context.Standby = state.IsStandby(slot)
 	rt.Context.Team.MemberNo = state.MemberNo[slot]
 	rt.Context.Team.Leader = state.Leader[match.SideOfSlot(slot)]

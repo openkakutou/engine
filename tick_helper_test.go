@@ -1269,3 +1269,17 @@ func TestTick_AHelperHasAPlayerIDOfItsOwn(t *testing.T) {
 		t.Errorf("tick 6: ids found %d, want 10: the first helper is destroyed", last[3])
 	}
 }
+
+// A match of two gives no life max: a fighter keeps the one its host gave it, and its helpers have it too
+// (helperInit, v1.0.0, char.go:6900).
+func TestTick_KeepsTheLifeMaxItsHostGave(t *testing.T) {
+	state, progs, rts := projMatch(t, spawnerProgram(nil), 900)
+	rts[match.SideP1].Context.LifeMax = 20000
+	_, all := runProj(t, state, progs, rts, 2)
+	if got := all[1].Fighters[match.SideP1].Context.LifeMax; got != 20000 {
+		t.Errorf("life max = %d, want 20000", got)
+	}
+	if got := all[1].Helpers[match.SideP1][0].Context.Health; got != 20000 {
+		t.Errorf("the helper's life = %d, want 20000", got)
+	}
+}
