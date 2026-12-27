@@ -28,5 +28,12 @@ status: accepted
 | The least speed of a fall, -0.001, is in the attacker's space | `char.go:11166-11169` | ash-xiii-moves-2 (1982) | in the space of the one hit |
 | `ScreenWidth` and `ScreenHeight` are decimal numbers | `bytecode.go:2336, 2342` | ash-xiii-moves-ko (609) | whole: half of 641 was 320 |
 | The variables from `IntPersistIndex` and `FloatPersistIndex` on, and `map()`, go on to the next round | `system.go:2516-2526`, `char.go:3619` | ash-xiii-moves-ko (1491) | all started again at 0 |
+| `bindid` binds an explod to whom it names; one with bind time stays where it is bound, or was made, whatever its velocity | `char.go:1759-2002` | homer-vs-computer-riesz (462) | `bindid` not read, moved by its velocity |
+| A HitDef is the fighter's from the next controller on: `HitDefAttr` | `bytecode.go:7966-8000` | homer-vs-computer-riesz (710) | from the end of the state |
+| `GameMakeAnim` makes an explod | `bytecode.go:7214-7271` | homer-vs-computer-riesz (805) | an event nobody drew |
+| `HitAdd` adds to the hits received by the first target | `char.go:7521-7540` | kenshiro-moves-2 (1107) | to the `GetHitVar(hitcount)` of all |
+| An explod held since it was made does not end with its animation | `char.go:1955-1962` | kenshiro-moves-1 (3296) | it ended |
 
-One gap was the comparison's own: the lengths of the common animations (`fightfx.air`) were not given to the engine, so an effect of `removetime = -2` never ended.
+**Followed in part, for want of a match that shows the rest:** the echo of the KO sound (`ko.echo`, `char.go:12445-12460`), whose volume a `SoundEvent` cannot tell; `HitAdd` without a target, which gives its hits to the enemies being hit (`char.go:7541-7552`).
+
+Two gaps were the comparison's own: the lengths of the common animations (`fightfx.air`) were not given to the engine, so an effect of `removetime = -2` never ended; and a match lost its settings (computer, most life, full power) in its second round.
