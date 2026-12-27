@@ -244,10 +244,10 @@ func (c *CharacterCoverage) Count(kept func(state int) bool) CoverageCount {
 	return count
 }
 
-// Every keeps every attack, Special those numbered 1000 and more.
-func Every(int) bool { return true }
+// Usual keeps the attacks numbered 200 to 4999, Special those of them numbered 1000 and more.
+func Usual(state int) bool { return state < firstHitState }
 
-func Special(state int) bool { return state >= 1000 }
+func Special(state int) bool { return state >= 1000 && Usual(state) }
 
 // ByPlayer keeps the attacks the player's own controllers lead to.
 func (c *CharacterCoverage) ByPlayer(state int) bool {
@@ -297,26 +297,26 @@ func (c *Coverage) Write(w io.Writer) error {
 	report := &strings.Builder{}
 	defs := slices.Collect(maps.Keys(c.Characters))
 	slices.SortFunc(defs, func(a, b string) int {
-		return cmp.Or(cmp.Compare(c.Characters[a].Count(Every).Percent(), c.Characters[b].Count(Every).Percent()), cmp.Compare(a, b))
+		return cmp.Or(cmp.Compare(c.Characters[a].Count(Usual).Percent(), c.Characters[b].Count(Usual).Percent()), cmp.Compare(a, b))
 	})
-	fmt.Fprintln(report, "attacks entered/defined | by the player's own commands: entered, touching/defined | character")
+	fmt.Fprintln(report, "attacks 200 to 4999 entered/defined | all those the player's own controllers lead to: entered, touching/defined | character")
 	for _, def := range defs {
 		character := c.Characters[def]
-		every, own := character.Count(Every), character.Count(character.ByPlayer)
+		every, own := character.Count(Usual), character.Count(character.ByPlayer)
 		fmt.Fprintf(report, "%4d/%-4d %3.0f%% | %4d, %4d/%-4d %3.0f%% | %s\n", every.Entered, every.Attacks, every.Percent(), own.Entered, own.Touched, own.Attacks, own.Percent(), def)
 	}
 	unseen := 0
 	for _, character := range c.Characters {
-		if character.Count(Every).Entered == 0 {
+		if character.Count(Usual).Entered == 0 {
 			unseen++
 		}
 	}
-	every := c.Total(func(one *CharacterCoverage) CoverageCount { return one.Count(Every) })
+	every := c.Total(func(one *CharacterCoverage) CoverageCount { return one.Count(Usual) })
 	special := c.Total(func(one *CharacterCoverage) CoverageCount { return one.Count(Special) })
 	own := c.Total(func(one *CharacterCoverage) CoverageCount { return one.Count(one.ByPlayer) })
 	fmt.Fprintf(report, "%d matches, %d characters, %d with no attack entered\n", c.Matches, len(defs), unseen)
-	fmt.Fprintf(report, "attacks: %d of %d (%.0f%%), those numbered 1000 and more: %d of %d (%.0f%%)\n", every.Entered, every.Attacks, every.Percent(), special.Entered, special.Attacks, special.Percent())
-	fmt.Fprintf(report, "attacks the player's own controllers lead to: %d of %d (%.0f%%), %d of them touching\n", own.Entered, own.Attacks, own.Percent(), own.Touched)
+	fmt.Fprintf(report, "attacks 200 to 4999: %d of %d (%.0f%%), 1000 to 4999: %d of %d (%.0f%%)\n", every.Entered, every.Attacks, every.Percent(), special.Entered, special.Attacks, special.Percent())
+	fmt.Fprintf(report, "all the attacks the player's own controllers lead to: %d of %d (%.0f%%), %d of them touching\n", own.Entered, own.Attacks, own.Percent(), own.Touched)
 	for _, access := range []Access{AccessHelper, AccessVictim, AccessComputer, AccessNone} {
 		others := c.Total(func(one *CharacterCoverage) CoverageCount {
 			return one.Count(func(state int) bool { return one.Moves.Access[state] == access })

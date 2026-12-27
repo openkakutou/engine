@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in-progress
 depends_on: []
 ---
 # Reference matches built to show every move, not drawn at random
@@ -20,3 +20,9 @@ The Product Owner (2026-12-27): the quality of the matches counts, not their num
 - [ ] The trace also compares helpers, projectiles, explods and sounds, as far as v1.0.0 lets them be read; what cannot be is written down
 - [ ] Ten characters of different makes are recorded, each divergence has its cause and is corrected or listed
 - [ ] Only the matches that add something are kept
+
+## Progress (2026-12-28)
+- `ikemen-trace coverage` reproduces the measure of the need: 191 characters of the collection, 2714 attack states entered of 13186 (the need said 13180; the 6 more are not explained). The four characters of the repository are counted too: 2754 of 13334.
+- A trace also holds helpers, projectiles, explods and sounds (docs/differential.md, What a trace holds). Two matches of the store recorded again give the same fighters.
+- `ikemen-trace build` makes matches from a character's `.cmd` on the engine.
+- The matches recorded so far showed what decision 070 lists, each corrected with a test.

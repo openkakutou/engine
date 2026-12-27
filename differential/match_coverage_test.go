@@ -49,7 +49,7 @@ func TestMeasureCoverage_CountsAttacksAndSituations(t *testing.T) {
 	if kfm == nil {
 		t.Fatalf("characters = %v, want kfm among them", coverage.Characters)
 	}
-	count := kfm.Count(Every)
+	count := kfm.Count(Usual)
 	if count.Entered != 2 || count.Touched != 1 || count.Attacks != 37 {
 		t.Errorf("kfm = %+v, want 2 entered and 1 touching of 37", count)
 	}

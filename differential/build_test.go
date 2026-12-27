@@ -45,7 +45,7 @@ func TestBuildMatches_ShowTheMovesOfACharacter(t *testing.T) {
 		t.Fatal(err)
 	}
 	const leastEntered, leastTouching = 32, 25
-	count := coverage.Characters["chars/kfm/kfm.def"].Count(Every)
+	count := coverage.Characters["chars/kfm/kfm.def"].Count(Usual)
 	if count.Entered < leastEntered || count.Touched < leastTouching {
 		t.Errorf("%+v, want at least %d entered and %d touching", count, leastEntered, leastTouching)
 	}

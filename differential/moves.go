@@ -14,12 +14,18 @@ import (
 	"github.com/openkakutou/engine/v2"
 )
 
-// The attack states a character's moves are numbered in: below are the stances
-// and the guard, above the common states of a fighter that is hit.
+// The states a character's moves are numbered in: below firstMoveState are the stances and the
+// guard, from firstHitState to lastHitState the common states of a fighter that is hit.
+// Moves are usually under firstHitState; some characters have a whole mode above lastHitState.
 const (
 	firstMoveState = 200
-	lastMoveState  = 4999
+	firstHitState  = 5000
+	lastHitState   = 5999
 )
+
+func isMoveState(state int) bool {
+	return state >= firstMoveState && (state < firstHitState || state > lastHitState)
+}
 
 // Access is how a fight gets into a state, as far as the character's files tell.
 type Access int
@@ -69,7 +75,7 @@ type lead struct {
 
 // Moves are the attack states of a character and how each is entered.
 type Moves struct {
-	// Attacks are the states of movetype A numbered 200 to 4999, in order.
+	// Attacks are the states of movetype A among those of isMoveState, in order.
 	Attacks []int
 	Access  map[int]Access
 	// leads are the ways of the player into each state that a command opens.
@@ -100,7 +106,7 @@ func movesOf(ch *character.Character, prog engine.FighterProgram) Moves {
 	}
 	moves := Moves{Access: accessOf(calls), leads: leadsOf(calls), commands: commandsOf(calls)}
 	for _, number := range slices.Sorted(maps.Keys(attacks)) {
-		if attacks[number] && number >= firstMoveState && number <= lastMoveState {
+		if attacks[number] && isMoveState(number) {
 			moves.Attacks = append(moves.Attacks, number)
 		}
 	}
@@ -255,7 +261,7 @@ func accessOf(calls map[int][]controllerCall) map[int]Access {
 		}
 	}
 	for state := range calls {
-		if state < firstMoveState || state >= 5000 {
+		if !isMoveState(state) {
 			enter(state, AccessPlayer)
 		}
 	}

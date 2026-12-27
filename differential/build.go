@@ -342,22 +342,17 @@ func (b *builder) follow(places []place, state int, way lead, left *int) bool {
 		if !known {
 			continue
 		}
-		for _, name := range way.commands {
-			for _, commandInput := range b.commands[name] {
-				if !hasButtonOrMotion(commandInput) {
-					continue
+		for _, commandInput := range b.inputsOf(way) {
+			for _, delay := range []int{0, 5, 10, 16, 24, 34, 46} {
+				if *left == 0 {
+					return false
 				}
-				for _, delay := range []int{0, 5, 10, 16, 24, 34, 46} {
-					if *left == 0 {
-						return false
-					}
-					*left--
-					next := link{command: commandInput, delay: delay, with: b.heldWith(way)}
-					links := append(slices.Clone(first.links), next)
-					one := b.tryFor(state, from, attempt{stance: first.stance, opponent: first.opponent, links: links})
-					if one != nil {
-						return true
-					}
+				*left--
+				next := link{command: commandInput, delay: delay, with: b.heldWith(way)}
+				links := append(slices.Clone(first.links), next)
+				one := b.tryFor(state, from, attempt{stance: first.stance, opponent: first.opponent, links: links})
+				if one != nil {
+					return true
 				}
 			}
 		}
@@ -391,6 +386,42 @@ func (b *builder) tryModes(start *rehearsal, places []place) {
 	}
 }
 
+// inputsOf are what to give for a way: the buttons it asks for together, then each of its commands
+// but the directions held (heldWith).
+func (b *builder) inputsOf(way lead) []string {
+	var inputs []string
+	together := b.buttonsTogether(way)
+	if together != "" {
+		inputs = append(inputs, together)
+	}
+	for _, name := range way.commands {
+		for _, commandInput := range b.commands[name] {
+			if hasButtonOrMotion(commandInput) && !slices.Contains(inputs, commandInput) {
+				inputs = append(inputs, commandInput)
+			}
+		}
+	}
+	return inputs
+}
+
+// buttonsTogether is the buttons of a way that asks for several ("y" and "b") as one input, "y+b"; ""
+// for one that does not.
+func (b *builder) buttonsTogether(way lead) string {
+	var buttons []string
+	for _, name := range way.commands {
+		for _, commandInput := range b.commands[name] {
+			isButton := len(commandInput) == 1 && hasButtonOrMotion(commandInput)
+			if isButton && !slices.Contains(buttons, commandInput) {
+				buttons = append(buttons, commandInput)
+			}
+		}
+	}
+	if len(buttons) < 2 {
+		return ""
+	}
+	return strings.Join(buttons, "+")
+}
+
 // heldWith are the directions a way asks for next to its command ("holddown" and "x"), forward
 // rather than back when it takes either.
 func (b *builder) heldWith(way lead) string {
@@ -417,22 +448,17 @@ func (b *builder) tryWithDirections(places []place) {
 		for _, way := range b.moves.leads[state] {
 			with := b.heldWith(way)
 			duringGuard := slices.ContainsFunc(way.during, func(s stateRange) bool { return s.first <= lastGuardHitState && s.last >= firstGuardHitState })
-			if with == "" && !duringGuard {
+			if with == "" && !duringGuard && b.buttonsTogether(way) == "" {
 				continue
 			}
-			for _, name := range way.commands {
-				for _, commandInput := range b.commands[name] {
-					if !hasButtonOrMotion(commandInput) {
-						continue
-					}
-					links := []link{{command: commandInput, with: with}}
-					if duringGuard {
-						b.tryFor(state, atNear, attempt{links: links, stance: stanceGuards, opponent: opponentAttacks})
-						continue
-					}
-					b.tryFor(state, atNear, attempt{links: links})
-					b.tryFor(state, atJump, attempt{links: links, stance: stanceRises})
+			for _, commandInput := range b.inputsOf(way) {
+				links := []link{{command: commandInput, with: with}}
+				if duringGuard {
+					b.tryFor(state, atNear, attempt{links: links, stance: stanceGuards, opponent: opponentAttacks})
+					continue
 				}
+				b.tryFor(state, atNear, attempt{links: links})
+				b.tryFor(state, atJump, attempt{links: links, stance: stanceRises})
 			}
 		}
 	}
@@ -443,11 +469,8 @@ func (b *builder) tryMissing(places []place) {
 	given := map[string]bool{}
 	for _, state := range b.missing() {
 		for _, way := range b.moves.leads[state] {
-			for _, name := range way.commands {
-				for _, commandInput := range b.commands[name] {
-					if given[commandInput] || !hasButtonOrMotion(commandInput) {
-						continue
-					}
+			for _, commandInput := range b.inputsOf(way) {
+				if !given[commandInput] {
 					given[commandInput] = true
 					b.tryEverywhere(places, commandInput)
 				}
