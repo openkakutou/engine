@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""Plays a drill match in MUGEN 1.1 beta 1 and compares its state with the one recorded on Ikemen GO.
+
+    witness.py play    -m <MUGEN folder> -w <work folder> <match folder>...
+    witness.py compare -w <work folder> <match folder>...
+
+See docs/mugen-witness.md. MUGEN and what is copied from it stay in the work folder.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REFERENCE = os.path.join(HERE, "..", "..", "testdata", "reference")
+IMAGE = "mugen-wine"
+RECORDER = 7777
+FIRST_ID = 56
+CLOCK = 59
+TAG = 29
+PLACE = 7900
+RUNS = 2
+# Time for the player to choose what the debug text shows, before the first fight.
+WAIT_BEFORE_INTRO = 400
+MAX_RUNS = 8
+
+# What each fighter notes at the start of its turn, which is the state the tick before ended in.
+# name, expression, the variable that holds it, the format it is printed in
+NOTES = [
+    ("st", "StateNo", "var(30)", "%d"),
+    ("time", "Time", "var(31)", "%d"),
+    ("an", "Anim", "var(32)", "%d"),
+    ("x", "Pos X + CameraPos X", "fvar(30)", "%.3f"),
+    ("y", "Pos Y", "fvar(31)", "%.3f"),
+    ("vx", "Vel X", "fvar(32)", "%.3f"),
+    ("vy", "Vel Y", "fvar(33)", "%.3f"),
+    ("life", "Life", "var(33)", "%d"),
+    ("pow", "Power", "var(34)", "%d"),
+    ("flags", "ctrl * 100 + (movetype = A) * 10 + (movetype = H) * 20 + (statetype = C) + (statetype = A) * 2"
+              " + (statetype = L) * 3", "var(35)", "%d"),
+    ("mc", "MoveContact", "var(36)", "%d"),
+    ("mh", "MoveHit", "var(37)", "%d"),
+    ("mg", "MoveGuarded", "var(38)", "%d"),
+]
+NOT_PRINTED_FOR_FOUR = {"time", "an", "mg"}
+
+KEYS = [
+    {"U": "Up", "D": "Down", "L": "Left", "R": "Right", "a": "comma", "b": "period", "c": "slash",
+     "x": "l", "y": "semicolon", "z": "apostrophe"},
+    {"U": "w", "D": "s", "L": "a", "R": "d", "a": "f", "b": "g", "c": "h", "x": "r", "y": "t", "z": "y"},
+]
+
+# Triggers of Ikemen GO alone that MUGEN's own triggers can say. PLAYER is the number of the copy's player.
+TRANSLATIONS = [
+    (r"\bPlayerNo\b", "PLAYER"),
+    (r"\bTimeRemaining\b", "(TIMELIMIT - var(58))"),
+    (r" \+ 64 \* WinClutch", ""),
+    (r"\(EnemyNear, EnemyNear, StateNo\)", "0"),
+]
+# Controllers that hold one of these are left out of the copy.
+IKEMEN_ONLY = re.compile(r"\bmap\s*\(|= *MapSet|= *ModifyPlayer|\bRunOrder\b|\bScreenWidth\b", re.IGNORECASE)
+
+
+def read(path):
+    with open(path, encoding="latin-1", newline="") as source:
+        return source.read().replace("\r\n", "\n")
+
+
+def write(path, text):
+    with open(path, "w", encoding="latin-1", newline="") as out:
+        out.write(text.replace("\n", "\r\n"))
+
+
+def controller(kind, lines, trigger="1"):
+    head = ["[State -2, Witness]", f"type = {kind}", f"trigger1 = {trigger}"]
+    return "\n".join(head + lines + ["ignorehitpause = 1", "", ""])
+
+
+class Script:
+    """inputs.txt: who enters which state in which tick, and the keys that only keys can give."""
+
+    def __init__(self, folder):
+        self.actions, self.holds = [], []
+        text = read(os.path.join(folder, "inputs.txt"))
+        for tick, rest in re.findall(r"^# tick (\d+): (.*)$", text, re.MULTILINE):
+            for player, state in re.findall(r"\bP(\d) (\d+)", re.sub(r"\([^()]*(\([^()]*\)[^()]*)*\)", "", rest)):
+                self.actions.append((int(tick), int(player), int(state)))
+        acting = {(t + d, p) for t, p, _ in self.actions for d in (0, 1)}
+        self.length = 0
+        before = {}
+        for line in text.splitlines():
+            if not line or line.startswith("#") or line == "sync":
+                continue
+            frames, *players = line.split()
+            for player, keys in enumerate(players, 1):
+                self.read_keys(player, keys, (self.length + 1, self.length + int(frames)), acting, before)
+            self.length += int(frames)
+        self.actions.sort()
+
+    def read_keys(self, player, keys, ticks, acting, before):
+        if "s" in keys and "s" not in before.get(player, ""):
+            self.actions.append((ticks[0], player, PLACE))
+        before[player] = keys
+        if (ticks[0], player) in acting or player > 2:
+            keys = ""
+        for key in keys:
+            if key in KEYS[player - 1]:
+                self.holds.append((ticks[0], ticks[1], player, key))
+
+    def key_events(self):
+        events = []
+        for first, last, player, key in self.holds:
+            name = KEYS[player - 1][key]
+            joined = any(h[0] == last + 1 and h[2:] == (player, key) for h in self.holds)
+            joins = any(h[1] == first - 1 and h[2:] == (player, key) for h in self.holds)
+            if not joins:
+                events.append((first, name, True))
+            if not joined:
+                events.append((last + 1, name, False))
+        return sorted(events)
+
+
+class Match:
+    def __init__(self, folder):
+        self.folder = folder.rstrip("/")
+        self.name = os.path.basename(self.folder)
+        self.settings = json.loads(read(os.path.join(folder, "match.json")))
+        self.script = Script(folder)
+        self.players = [self.settings[f"p{n}"] for n in range(1, 5) if f"p{n}" in self.settings]
+        with open(os.path.join(folder, "ikemen.jsonl")) as trace:
+            self.ikemen = [json.loads(line) for line in trace]
+        self.fight = next(f["t"] for f in self.ikemen if f["rs"] == 2)
+
+    def notes(self):
+        if len(self.players) == 4:
+            return [n for n in NOTES if n[0] not in NOT_PRINTED_FOR_FOUR]
+        return NOTES
+
+
+def notes_of_a_fighter(match):
+    """The clock counts as the recording does: its value in the first tick of the fight is the recording's."""
+    text = controller("VarSet", [f"var({CLOCK}) = GameTime - {match.fight}"], "RoundState < 2 && RoundNo = 1")
+    text = text.replace(f"GameTime - {match.fight}", f"GameTime - {match.fight - 1}")
+    text += controller("VarSet", ["var(58) = 0"], "RoundState < 2")
+    text += controller("VarAdd", ["var(58) = 1"], "RoundState = 2")
+    for _, expression, variable, _ in match.notes():
+        text += controller("VarSet", [f"{variable} = {expression}"])
+    return text + controller("VarSet", [f"var({TAG}) = GameTime"])
+
+
+def recorder(match):
+    """The helper that prints the notes. It moves in every pause; a fighter that did not act this tick is read directly."""
+    text = f"""[State -2, Witness]
+type = Helper
+triggerall = PLAYER = 1
+trigger1 = NumHelper({RECORDER}) = 0
+name = "witness"
+id = {RECORDER}
+stateno = {RECORDER}
+pos = 0,0
+postype = p1
+pausemovetime = 99999999
+supermovetime = 99999999
+ignorehitpause = 1
+
+"""
+    return text
+
+
+def recorder_state(match):
+    head = ["[Statedef %d]" % RECORDER, "type = S", "movetype = I", "physics = N", "anim = %d" % RECORDER, "ctrl = 0", "", ""]
+    text = "\n".join(head)
+    text += controller("ScreenBound", ["value = 0", "movecamera = 0,0"])
+    text += controller("NotHitBy", ["value = SCA", "time = 1"])
+    clock = f"GameTime - (PlayerID({FIRST_ID}), var({CLOCK}))"
+    text += controller("DisplayToClipboard", ['text = "%d %d %d %d "', f"params = Time, {clock}, RoundState, RoundNo"])
+    half = len(match.players) // 2
+    for player in range(len(match.players)):
+        text += notes_printed(match, FIRST_ID + player)
+        if player == half - 1:
+            text += controller("AppendToClipboard", ['text = "\\n"'])
+    text += controller("AppendToClipboard", ['text = "%d"', "params = Time"])
+    return text
+
+
+def notes_printed(match, player):
+    acted = f"(PlayerID({player}), var({TAG})) = GameTime"
+    text = controller("AppendToClipboard", ['text = "%d "', f"params = {acted}"])
+    for _, expression, variable, form in match.notes():
+        names = re.sub(r"\b(CameraPos X|MoveContact|MoveHit|MoveGuarded|StateNo|Time|Anim|Pos X|Pos Y|Vel X|Vel Y|Life"
+                       r"|Power|ctrl|movetype = \w|statetype = \w)", rf"(PlayerID({player}), \1)", expression)
+        value = f"ifelse({acted}, (PlayerID({player}), {variable}), {names})"
+        text += controller("AppendToClipboard", [f'text = "{form} "', f"params = {value}"])
+    return text
+
+
+def actions_of(match, player):
+    text = "[Statedef -1]\n\n"
+    for tick, who, state in match.script.actions:
+        if who == player:
+            text += (f"[State -1, tick {tick}]\ntype = ChangeState\nvalue = {state}\ntriggerall = ctrl\n"
+                     f"trigger1 = GameTime - var({CLOCK}) = {tick}\n\n")
+    return text
+
+
+def without_ikemen(text, player, match):
+    blocks = re.split(r"(?m)^(?=\[)", text)
+    text = "".join(b for b in blocks if not IKEMEN_ONLY.search(re.sub(r";.*", "", b)))
+    for pattern, replacement in TRANSLATIONS:
+        text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
+    text = text.replace("TIMELIMIT", str(match.settings.get("time", 99) * 60))
+    return text.replace("PLAYER", str(player))
+
+
+def write_character(match, number, mugen):
+    """A copy of the player's character whose actions are triggered by the time of the match, and that notes its state."""
+    source = os.path.join(REFERENCE, match.players[number - 1])
+    folder = os.path.join(mugen, "chars", f"witness{number}")
+    os.makedirs(folder)
+    definition = read(source)
+    files = dict(re.findall(r"(?m)^(\w+)\s*=\s*([^;\n]*?)\s*(?:;.*)?$", definition))
+    origin = os.path.dirname(source)
+    for kind in ("cns", "sprite", "sound"):
+        shutil.copy(os.path.join(origin, files[kind]), folder)
+    commands = read(os.path.join(origin, files["cmd"])).split("[Statedef -1]")[0]
+    write(os.path.join(folder, files["cmd"]), commands + actions_of(match, number))
+    states = without_ikemen(read(os.path.join(origin, files["st"])), number, match)
+    if "[Statedef -2]" not in states:
+        states += "\n[Statedef -2]\n"
+    notes = notes_of_a_fighter(match) + recorder(match)
+    states = states.replace("[Statedef -2]", "[Statedef -2]\n\n" + notes.replace("PLAYER", str(number)), 1)
+    write(os.path.join(folder, files["st"]), states + "\n" + recorder_state(match))
+    animations = read(os.path.join(origin, files["anim"])) + f"\n[Begin Action {RECORDER}]\n0,99, 0,0, -1\n"
+    write(os.path.join(folder, files["anim"]), animations)
+    write(os.path.join(folder, f"witness{number}.def"), definition)
+
+
+def set_options(mugen, match, speed):
+    config = os.path.join(mugen, "data", "mugen.cfg")
+    text = read(config)
+    before, config_part = text.split("[Config]", 1)
+    before = re.sub(r"(?m)^Time *=.*", f"Time = {match.settings.get('time', 99)}", before)
+    before = re.sub(r"(?m)^motif *=.*", "motif = data/mugen1/system.def", before)
+    for key, value in {"GameSpeed": speed, "GameWidth": 640, "GameHeight": 480}.items():
+        config_part = re.sub(rf"(?m)^{key} *=.*", f"{key} = {value}", config_part, count=1)
+    write(config, before + "[Config]" + config_part)
+    fight = os.path.join(mugen, "data", "mugen1", "fight.def")
+    timings = {"start.waittime": WAIT_BEFORE_INTRO,
+               "ctrl.time": match.settings["timings"]["ctrlTime"], "over.time": match.settings["timings"]["overTime"]}
+    text = read(fight)
+    for key, value in timings.items():
+        text = re.sub(rf"(?m)^{re.escape(key)} *=.*", f"{key} = {value}", text)
+    write(fight, text)
+
+
+def arguments(match, options):
+    names = [f"witness{n}" for n in range(1, len(match.players) + 1)]
+    command = names[:2]
+    for number, name in enumerate(names[2:], 3):
+        command += [f"-p{number}", name]
+    command += ["-s", "stage0", "-rounds", str(match.settings.get("rounds", 1))]
+    for side in (1, 2):
+        if f"p{side}life" in match.settings:
+            command += [f"-p{side}.life", str(match.settings[f"p{side}life"])]
+    return command + ["-nosound", "-nojoy", "-sessionseed", str(options.seed or match.settings["seed"])]
+
+
+def play(match, options):
+    work = os.path.join(os.path.abspath(options.work), match.name)
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    mugen = os.path.join(work, "m")
+    shutil.copytree(options.mugen, mugen)
+    for number in range(1, len(match.players) + 1):
+        write_character(match, number, mugen)
+    speed = options.speed or (20 if match.script.holds else 60)
+    set_options(mugen, match, speed)
+    runs = []
+    for number in range(1, MAX_RUNS + 1):
+        runs.append(run(match, options, work, number))
+        lines = agreed(runs)
+        if lines is not None:
+            break
+    if lines is None:
+        sys.exit(f"{match.name}: no two runs agree on every tick")
+    keep(match, lines, work)
+    print(f"{match.name}: {len(lines)} ticks, the same in two runs of {len(runs)}")
+    shutil.rmtree(mugen)
+
+
+def run(match, options, work, number):
+    plan = {"arguments": arguments(match, options), "keys": match.script.key_events(), "out": f"/r/run{number}",
+            "last": options.last or (0 if match.settings.get("rounds", 1) > 1 else match.script.length),
+            "patience": options.patience, "shots": options.shot}
+    with open(os.path.join(work, "plan.json"), "w") as out:
+        json.dump(plan, out)
+    home = os.path.abspath(options.home)
+    mounts = [f"{work}/m:/m", f"{work}:/r", f"{home}:/h", f"{HERE}/player.py:/player.py:ro"]
+    command = ["docker", "run", "--rm", "--init", "--name", f"mugen-witness-{os.getpid()}", "--user", f"{os.getuid()}:{os.getgid()}"]
+    for mount in mounts:
+        command += ["-v", mount]
+    subprocess.run(command + [IMAGE, "python3", "/player.py", "/r/plan.json"], check=True)
+    lines = read(os.path.join(work, f"run{number}.txt")).splitlines()
+    first = next(line.split() for line in lines if line.split()[2] == "2")
+    if int(first[1]) != match.fight:
+        sys.exit(f"{match.name}: run {number} was read from tick {first[1]} only")
+    # The helper's own time runs in the pauses too, but a button can skip the intro, and then it starts later.
+    offset = int(first[1]) - int(first[0])
+    ticks = {}
+    for line in lines:
+        tick, *fields, _ = line.split()
+        tick = int(tick) + offset
+        ticks[int(fields[2]), tick] = " ".join([str(tick), *fields])
+    return ticks
+
+
+def agreed(runs):
+    """The ticks from the start of the fight, each read alike in two runs; None when a tick lacks its second run.
+
+    A run misses the ticks MUGEN does not draw when the machine is late, so it takes more than two on a busy one.
+    """
+    keys = sorted(set().union(*runs))
+    lines = []
+    for key in keys:
+        values = [r[key] for r in runs if key in r]
+        if len(set(values)) > 1:
+            sys.exit(f"tick {key}: two runs do not agree\n" + "\n".join(sorted(set(values))))
+        if len(values) >= RUNS:
+            lines.append(values[0])
+    fight = [clock_of(line) for line in lines if clock_of(line) is not None]
+    whole = fight and all(b == a + 1 for a, b in zip(fight, fight[1:]))
+    wanted = max(clock_of(r[key]) or 0 for r in runs for key in list(r)[-1:])
+    if not whole or fight[-1] < wanted - 1:
+        return None
+    return lines
+
+
+def clock_of(line):
+    """The recorder's own count of ticks, once the first fight has started: it runs in the pauses too."""
+    tick, _, round_state, round_number = (int(n) for n in line.split()[:4])
+    if round_number == 1 and round_state < 2:
+        return None
+    return tick
+
+
+def keep(match, lines, work):
+    """One JSON object per tick, with the names of ikemen.jsonl. A note is the state the tick before ended in."""
+    names = [n[0] for n in match.notes()]
+    with open(os.path.join(work, "mugen.jsonl"), "w") as out:
+        for line in lines:
+            numbers = [float(n) for n in line.split()]
+            frame = {"t": int(numbers[0]) - 1, "rs": int(numbers[2]), "round": int(numbers[3]), "p": []}
+            width = len(names) + 1
+            for player in range(len(match.players)):
+                values = numbers[4 + player * width:4 + (player + 1) * width]
+                fighter = dict(zip(["acted"] + names, values))
+                flags = int(fighter.pop("flags"))
+                fighter.update(ctrl=flags >= 100, mt="IAH"[flags // 10 % 10], sty="SCAL"[flags % 10])
+                frame["p"].append(fighter)
+            out.write(json.dumps(frame) + "\n")
+
+
+COMPARED = ["st", "x", "y", "vx", "vy", "life", "pow", "ctrl", "mt", "sty", "mc", "mh", "mg"]
+
+
+def same(ours, theirs):
+    if isinstance(ours, float) and not isinstance(theirs, (bool, str)):
+        return abs(ours - theirs) < 0.0051
+    return ours == theirs
+
+
+def compare(match, options):
+    """The first ticks where a field differs, scene by scene: a scene goes from an action to the next placing."""
+    path = os.path.join(options.work, match.name, "mugen.jsonl")
+    mugen = {f["t"]: f for f in map(json.loads, open(path)) if f["round"] == 1}
+    ikemen = {f["t"]: f for f in match.ikemen}
+    starts = sorted({t for t, _, state in match.script.actions if state != PLACE and t >= match.fight})
+    places = sorted({t for t, _, state in match.script.actions if state == PLACE}) + [match.script.length]
+    end = 0
+    for start in starts:
+        if start < end:
+            continue
+        end = min([p for p in places if p > start] or [match.script.length])
+        actors = ", ".join(f"P{p} {s} at {t}" for t, p, s in match.script.actions if start <= t < end)
+        print(f"{match.name} {start}-{end}: {actors}")
+        for player in range(len(match.players)):
+            compare_player(mugen, ikemen, player, range(start, end), options)
+
+
+def compare_player(mugen, ikemen, player, ticks, options):
+    for field in COMPARED:
+        ranges = []
+        for t in ticks:
+            if t not in mugen or t not in ikemen or field not in mugen[t]["p"][player]:
+                continue
+            ours, theirs = mugen[t]["p"][player][field], ikemen[t]["p"][player][field]
+            if same(ours, theirs):
+                continue
+            if ranges and ranges[-1][1] == t - 1:
+                ranges[-1][1] = t
+            else:
+                ranges.append([t, t, ours, theirs])
+        if ranges:
+            shown = "; ".join(f"{a}-{b} MUGEN {m} Ikemen {i}" for a, b, m, i in ranges[:options.ranges])
+            print(f"    P{player + 1} {field}: {shown}" + (" ..." if len(ranges) > options.ranges else ""))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=["play", "compare"])
+    parser.add_argument("matches", nargs="+")
+    parser.add_argument("-m", "--mugen", help="a folder with MUGEN 1.1 beta 1, only read")
+    parser.add_argument("-w", "--work", required=True, help="where the copies and the traces go")
+    parser.add_argument("--home", help="the home folder of Wine (by default <work>/home)")
+    parser.add_argument("--speed", type=int, help="ticks a second; 20 when keys are held, else 60")
+    parser.add_argument("--seed", type=int, help="another seed than the match's")
+    parser.add_argument("--last", type=int, help="stop at this tick")
+    parser.add_argument("--patience", type=int, default=12, help="seconds without a new tick that end a match")
+    parser.add_argument("--shot", type=int, action="append", default=[], help="keep a picture of this tick")
+    parser.add_argument("--ranges", type=int, default=3, help="differences shown for each field")
+    options = parser.parse_args()
+    options.home = options.home or os.path.join(options.work, "home")
+    for folder in options.matches:
+        match = Match(folder)
+        if options.command == "play":
+            play(match, options)
+        compare(match, options)
+
+
+main()
