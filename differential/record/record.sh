@@ -159,7 +159,8 @@ for match in "$@"; do
 			echo "$match: $skipped frames skipped (try $try)" >&2
 			continue
 		fi
-		played="$(grep '^IKEMEN_DUMP:' "$stdout" | sha256sum | cut -d' ' -f1)"
+		# A tick is printed once a frame, twice or once as the machine goes: its state counts once.
+		played="$(grep '^IKEMEN_DUMP:' "$stdout" | uniq | sha256sum | cut -d' ' -f1)"
 		runs[$played]=$((${runs[$played]:-0} + 1))
 		total=$((total + 1))
 		if [ $((2 * runs[$played] - total)) -ge 2 ]; then
