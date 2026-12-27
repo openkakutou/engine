@@ -142,3 +142,19 @@ func TestRevive_PutsAFighterBackOnItsFeet(t *testing.T) {
 		})
 	}
 }
+
+// NoKO of a MUGEN character spares everyone, as MUGEN's does; in the states of an Ikemen GO one, the fighter alone
+// (assertSpecial.Run, v1.0.0, bytecode.go:5059-5077; the matches saitama-by-boyboyz-vs-emolga, tick 1296, and
+// akainu-vs-saitama-by-boyboyz of the store).
+func TestTick_NoKOOfAMugenCharacterSparesItsEnemy(t *testing.T) {
+	for _, ikemen := range []bool{false, true} {
+		m := lifeless(t, "")
+		asserting := hurtProgramWith(ctrlWith("AssertSpecial", "1", map[string]string{"flag": "NoKO"}))
+		m.Programs[0] = asserting
+		m.Runtimes[0].Context.IkemenChar = ikemen
+		tickTeams(t, m, 1, noInput)
+		if ko := m.State.Fighters[1].KnockedOut; ko != ikemen {
+			t.Errorf("Ikemen GO character %v: its enemy knocked out %v, want %v", ikemen, ko, ikemen)
+		}
+	}
+}

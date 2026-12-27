@@ -2,6 +2,7 @@ package statemachine
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -230,6 +231,10 @@ func applyAssertSpecial(ctrl cns.Controller, ctx *evaluator.Context) error {
 			continue
 		}
 		named = true
+		// NoKO is for everyone in MUGEN (v1.0.0, bytecode.go:5059-5077).
+		if strings.EqualFold(strings.TrimSpace(name), "noko") && !ctx.RunsIkemenStates() {
+			name = "globalnoko"
+		}
 		if err := ctx.Asserted.Set(name, on); err != nil {
 			return fmt.Errorf("AssertSpecial %s: %w", key, err)
 		}
