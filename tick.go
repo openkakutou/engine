@@ -1151,7 +1151,7 @@ func tickSlots(
 	for _, i := range live {
 		departedPausing = dropDestroyedHelpers(&runtimes[i], i, departedPausing)
 	}
-	finishActions(state, runtimes, live, cfg.NoKO)
+	finishActions(state, runtimes, live, cfg.NoKO, hitSounds)
 	bindHelpers(runtimes, actors)
 	for _, i := range live {
 		runtimes[i].Context.Helpers = helperSnapshots(nil, runtimes[i].Helpers)

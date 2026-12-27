@@ -273,22 +273,32 @@ func Settled(rt *FighterRuntime) bool {
 // koState is the state a knocked out fighter ends in (SCF_over_ko).
 const koState = 5150
 
+// koSound is the sound of a KO (actionFinish, v1.0.0, char.go:12221-12231).
+// shortcut: its echo, 60 and 120 ticks later for a character with ko.echo, is not asked for: a
+// SoundEvent has no volume, and the echo is at half then a quarter of it (char.go:12445-12460).
+var koSound = evaluator.SoundEvent{Group: 11, Channel: -1}
+
 // finishActions is the end of the action of every player and helper, once all have acted (actionFinish, v1.0.0,
 // char.go:12194-12255, 13396-13399): who has no life left is knocked out, unless a NoKO spares it. noKO is
-// TickConfig.NoKO.
-func finishActions(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, noKO bool) {
-	spared := noKO
+// TickConfig.NoKO. A KO asks for the sound of its char, added to sounds.
+func finishActions(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, noKO bool, sounds *[match.MaxPlayers][]evaluator.SoundEvent) {
+	spared, silent := noKO, false
 	for _, i := range live {
 		spared = spared || globalAssertedNow(&runtimes[i], "globalnoko")
+		silent = silent || globalAssertedNow(&runtimes[i], "nokosnd")
 	}
-	finish := func(_ evaluator.TargetRef, rt *FighterRuntime) {
+	finish := func(ref evaluator.TargetRef, rt *FighterRuntime) {
 		ctx := &rt.Context
 		if noKO {
 			ctx.Asserted = ctx.Asserted.With(trainingFlags)
 		}
 		ctx.NoKO = spared || ctx.Asserted.Has("noko")
 		if rt.HitPause <= 0 && !rt.heldByPause {
+			before := ctx.KnockedOut
 			knockOutLifeless(ctx)
+			if ctx.KnockedOut && !before && !silent {
+				sounds[ref.Slot] = append(sounds[ref.Slot], koSound)
+			}
 		}
 		markOverKO(ctx)
 	}
