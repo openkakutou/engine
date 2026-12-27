@@ -14,6 +14,7 @@ The rules that still followed the development version of Ikemen GO, each shown b
 - `AssertSpecial` `timerfreeze` stops the round's time.
 - A `ReversalDef` can reverse a helper's attack, a helper can have one, and `reversal.guardflag`, `reversal.guardflag.not`, `forcenofall` and a `HitDef`'s `ignorereversaldef` are read. A `HitOverride` can catch a `ReversalDef` that has an `attr`.
 - `forcenofall` of a `HitDef`: the fighter hit forgets that it was falling.
+- For a host: `CameraTarget.Helpers`, the helpers the camera must follow too (`ScreenBound` with `movecamera`): a camera that does not read them stays behind.
 - For a host: `TeamState.Joined`, the order in which the members of Turns sides joined.
 - For a host: `TickConfig.NoKO`, nobody is knocked out, for training; `FighterProgram.Revive`, which puts a fighter back on its feet with a life; `match.FighterState.KnockedOut`, the KO flag.
 
@@ -53,6 +54,18 @@ The rules that still followed the development version of Ikemen GO, each shown b
 - A fighter hit under a `HitOverride` with `keepstate` before its own attack lands in the tick is not stopped by it.
 - The spark of a reversal is on the fighter that reverses, at the height of the attacker.
 - Getting up and the end of the guard come after the body of the tick is settled.
+- `EnemyNear, P2Dist X`, `Enemy, P2StateNo` and the like read the nearest enemy of the fighter they name; they were always 0.
+- A helper with `keyctrl` walks, jumps, crouches and guards from its player's keys, unless the computer plays it, and everyone sees it in its new state before anyone acts: a player that waits on its stand no longer lags behind it.
+- A character without state 5900 waits for the fight in it, without control, instead of standing ready from the first tick.
+- A helper enters its first state when its turn comes, and is idle until then.
+- Attack, defence and the push between two bodies are computed with Ikemen GO's precision: a guard damage of 2 on a defence of 80 is 2, no longer 3.
+- `airguard.velocity` without a y keeps the default one, half of `air.velocity`'s.
+- A `Pause` and a `SuperPause` of the same tick both start.
+- `guard.dist` of a `ReversalDef` is read.
+- The end of a guard turns the fighter toward its opponent.
+- A lying fighter that a hit throws up starts lower, by `movement.down.gethit.offset`.
+- A hit that takes a fighter out of another's states gives it its own resolution back at once.
+- `NoKO` of a MUGEN character spares everyone, as in Ikemen GO.
 
 ## [2.112.0] - 2026-12-27
 
