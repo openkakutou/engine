@@ -2022,7 +2022,7 @@ func projGuardDist(hitDef cns.Controller, ctx *evaluator.Context) [2]float64 {
 
 // endGuard is the engine's own end of the guard end state (char.go:
 // 12579-12583): once its animation is over, state 140 goes to 0 standing, 11
-// crouching or 51 in the air.
+// crouching or 51 in the air, turning as any change of state does (TurnOnChange).
 func endGuard(ctx *evaluator.Context, progs fighterPrograms, runs *stateRuns) error {
 	for ctx.StateNo == 140 && ctx.Time >= animationLength(findAnimation(progs.anims(ctx), ctx.Anim)) {
 		next := 0
@@ -2032,6 +2032,7 @@ func endGuard(ctx *evaluator.Context, progs fighterPrograms, runs *stateRuns) er
 		case 'A':
 			next = 51
 		}
+		statemachine.TurnOnChange(ctx)
 		basicChangeState(ctx, progs.states(ctx), next)
 		if err := runs.followChanges(progs, ctx, false); err != nil {
 			return err

@@ -3,6 +3,8 @@ package engine
 import (
 	"testing"
 
+	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -46,5 +48,26 @@ func TestTick_APauseAndASuperPauseOfOneTickBothRun(t *testing.T) {
 	}
 	if held != 5 {
 		t.Errorf("the others are held for %d ticks, want 5", held)
+	}
+}
+
+// The end of the guard is a change of state in the fighter's action: with control, a MUGEN character turns toward an
+// opponent that is behind it (changeStateEx, v1.0.0, char.go:6732-6735, 12024-12028; the match blaque-vs-athena-98 of
+// the store, tick 500).
+func TestTick_TheEndOfTheGuardTurnsTheFighter(t *testing.T) {
+	prog := hurtProgram()
+	prog.States[140] = cns.StateDef{Number: 140, Type: cns.StateTypeStanding, Anim: 141, Ctrl: true}
+	prog.Animations = append(prog.Animations, air.Animation{Number: 141, Frames: []air.Frame{{Time: 1}}})
+	guard := at(0, match.FacingRight)
+	guard.StateNo = 140
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {prog, guard}, 1: {hurtProgram(), at(-30, match.FacingRight)},
+		2: {hurtProgram(), at(-900, match.FacingRight)}, 3: {hurtProgram(), at(-900, match.FacingRight)},
+	})
+	for tick := 1; tick < 6 && m.State.Fighters[0].StateNo == 140; tick++ {
+		tickTeams(t, m, tick, noInput)
+	}
+	if f := m.State.Fighters[0]; f.StateNo != 0 || f.Facing != match.FacingLeft {
+		t.Errorf("state %d, facing %v, want 0 and turned", f.StateNo, f.Facing)
 	}
 }
