@@ -550,7 +550,7 @@ func TestSetPos_PostypeP2OfAnotherSpace_IsConvertedToTheExplodsSpace(t *testing.
 	}{{nil, 1, 60}, {wide, 0.5, 110}} {
 		e := Explod{PosType: "p2", Rel: [2]float64{10, 0}, Scl: tc.scl, RelFacing: match.FacingRight}
 		owner := &evaluator.Context{Consts: tc.owner}
-		setPos(&e, owner.FighterState, owner.Scl(), seen, camera)
+		setPos(&e, owner.FighterState, 0, owner.Scl(), seen, camera)
 		if e.Position.X != tc.want {
 			t.Errorf("owner of localscl %v: explod x = %v, want %v", tc.scl, e.Position.X, tc.want)
 		}
@@ -565,7 +565,7 @@ func TestUpdateExplods_BoundExplodOfAnotherSpaceThanItsOwner_FollowsTheOwnerConv
 	rt := &FighterRuntime{}
 	rt.Context.LocalScl = 0.5
 	rt.Context.InterPos = match.Position{X: 100, Y: -40}
-	rt.Explods = []Explod{{PosType: "p1", BindTime: 2, RemoveTime: -1, Scl: 1}}
+	rt.Explods = []Explod{{PosType: "p1", isBoundTo: true, BindTime: 2, RemoveTime: -1, Scl: 1}}
 	updateExplods(rt, nil, FighterProgram{}, noPause, evaluator.Camera{}.OrDefault(-160, 160))
 	if got := rt.Explods[0].Moved; got.X != 50 || got.Y != -20 {
 		t.Errorf("bound explod at %v, want 50, -20", got)

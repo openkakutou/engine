@@ -170,6 +170,22 @@ func lastPlayerID(present uint8, joined JoinOrder) int {
 	return last
 }
 
+// RefOfID is the player or the helper with that id, ok false for none; the fighter itself for -1.
+func (c *Context) RefOfID(id int) (ref TargetRef, ok bool) {
+	if id == -1 || id == c.playerID() {
+		return TargetRef{Slot: c.selfSlot(), Serial: c.HelperSerial}, true
+	}
+	slot, ok := slotOfID(id, c.presentSlots(), c.Team.Joined)
+	if ok {
+		return TargetRef{Slot: slot}, true
+	}
+	helper, _ := c.helperOfID(id)
+	if helper == nil {
+		return TargetRef{}, false
+	}
+	return TargetRef{Slot: helper.Team.Slot, Serial: helper.HelperSerial}, true
+}
+
 // helperOfID is the helper with that id, of any player; self when it is the fighter. One that ran
 // DestroySelf has none any more (playerID, v1.0.0, system.go:1643-1662).
 func (c *Context) helperOfID(id int) (helper *Opponent, self bool) {

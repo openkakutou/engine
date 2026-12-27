@@ -178,3 +178,20 @@ func TestTick_ABoundExplodIsWhereThePushLeavesItsFighter(t *testing.T) {
 		t.Errorf("explods = %+v, want one at P1's x %v", es, x)
 	}
 }
+
+// A bindid binds an explod to whom it names, wherever its postype placed it; while it has bind time it is there, or
+// where it was made when it names nobody, whatever its velocity (setBind and Explod.update, v1.0.0, char.go:1759-2002;
+// the match homer-vs-computer-riesz, tick 462).
+func TestTick_AnExplodsBindID(t *testing.T) {
+	for _, tc := range []struct {
+		bindID string
+		want   float64
+	}{{"-1", 5}, {"57", 905}, {"90", 5}} {
+		prog := explodProgram(map[string]string{"postype": "none", "pos": "5, 0", "vel": "3, 0", "bindtime": "-1", "bindid": tc.bindID})
+		state, progs, rts := projMatch(t, prog, 900)
+		final, _ := runProj(t, state, progs, rts, 4)
+		if es := final.Explods[match.SideP1]; len(es) != 1 || es[0].Position.X != tc.want {
+			t.Errorf("bindid %s: explods = %+v, want one at x %v", tc.bindID, es, tc.want)
+		}
+	}
+}

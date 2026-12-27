@@ -62,8 +62,11 @@ type Explod struct {
 	// postype gives, both y up (Anchor y of an explod from the screen's edge
 	// is the ground line, from where Rel y counts down).
 	Moved, Anchor match.Position
-	// boundSlot is the player a p2 explod is bound to; a p1 one is to its owner.
-	boundSlot int
+	// bound is the fighter it follows while it has bind time: the one a p1 or p2 postype placed it on, or the
+	// one its bindid names; nobody without either.
+	bound evaluator.TargetRef
+	// isBoundTo tells that bound is somebody.
+	isBoundTo bool
 	// PosType is the postype, front and back already turned into the left or
 	// right edge they stand for (Ikemen GO setPos, char.go:2012-2042).
 	PosType string
@@ -192,7 +195,7 @@ func updateExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntim
 		// A p1 or p2 explod with bind time follows the interPos of the fighter it was placed
 		// on, in the stage and, by the same rule, on the screen (char.go:2181-2186).
 		switch {
-		case e.isBound():
+		case e.keepsPlace(rt):
 			follow(e, boundFighter(rt, runtimes, e))
 			e.followed = true
 		case !e.unstarted && !e.stalled:
@@ -263,22 +266,38 @@ func heldByHitPause(e *Explod, owner *evaluator.Context) bool {
 	return e.HoldsInHitPause && owner != nil && owner.HitPauseTime > 0
 }
 
-// isBound reports an explod with bind time that was placed on a fighter (bindId, set by setPos,
-// v1.0.0, char.go:1768-1769).
-func (e *Explod) isBound() bool {
-	return e.BindTime != 0 && (e.PosType == "p1" || e.PosType == "p2")
+// keepsPlace reports an explod with bind time, which its velocity does not move: it is where the
+// fighter it is bound to is, or where it was made when it is bound to nobody. One of a MUGEN 1.1
+// character on the screen that no fighter placed there is never held (Explod.update, v1.0.0, char.go:1983-2002).
+func (e *Explod) keepsPlace(rt *FighterRuntime) bool {
+	isMugen11 := rt.Context.MugenVersion == [2]int{1, 1}
+	return e.BindTime != 0 && (e.Space != "screen" || e.isOnFighter() || !isMugen11)
 }
 
-// boundFighter is the fighter a bound explod follows: its owner, or the opponent it was placed on;
-// nil for one that is gone. runtimes are the players' of the match.
-func boundFighter(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, e *Explod) *evaluator.Context {
-	if e.PosType == "p1" {
-		return explodOwner(rt, e.Owner)
+// isOnFighter is a postype p1 or p2.
+func (e *Explod) isOnFighter() bool { return e.PosType == "p1" || e.PosType == "p2" }
+
+// bindTo is the bindid of an Explod or a ModifyExplod, exists telling whether it names somebody. It changes
+// nothing for one that a fighter placed on the screen (setBind, v1.0.0, char.go:1759-1764).
+func (e *Explod) bindTo(fighter evaluator.TargetRef, exists bool) {
+	if e.Space == "screen" && e.isOnFighter() {
+		return
 	}
-	if runtimes == nil {
+	e.bound, e.isBoundTo = fighter, exists
+}
+
+// boundFighter is the fighter a bound explod follows, nil for nobody or one that is gone. rt is
+// its player's, runtimes those of the match.
+func boundFighter(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, e *Explod) *evaluator.Context {
+	if !e.isBoundTo {
 		return nil
 	}
-	return &runtimes[e.boundSlot].Context
+	player := rt
+	isOwn := e.bound.Slot == rt.Context.SelfSlot()
+	if !isOwn {
+		player = &runtimes[e.bound.Slot]
+	}
+	return explodOwner(player, e.bound.Serial)
 }
 
 // follow puts a bound explod where a fighter is drawn; one that is gone leaves it where it is
@@ -526,7 +545,10 @@ func makeExplod(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, 
 	if s.Facing < 0 {
 		e.RelFacing = match.FacingLeft
 	}
-	setPos(&e, s.Owner, ctx.Scl(), s.P2, camera)
+	if s.HasBind {
+		e.bindTo(s.Bind, s.BindExists)
+	}
+	setPos(&e, s.Owner, ctx.SelfSlot(), ctx.Scl(), s.P2, camera)
 	e.movedBefore, e.bindBefore = e.Moved, e.BindTime
 	if heldExplod(&e, 0, ctx, pause) {
 		// Its first update waits for the end of the pause (char.go:1981-1992, 2099-2107).
@@ -541,7 +563,7 @@ func makeExplod(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, 
 // after the controllers, in that very tick, puts a bound explod on its fighter and counts one tick
 // of its bindtime (v1.0.0, char.go:1987-1992, 2099-2107).
 func bindFirst(e *Explod, fighter *evaluator.Context, camera evaluator.Camera) {
-	if e.isBound() {
+	if e.BindTime != 0 {
 		follow(e, fighter)
 		e.followed = true
 		e.place(camera)
@@ -553,17 +575,18 @@ func bindFirst(e *Explod, fighter *evaluator.Context, camera evaluator.Camera) {
 
 // setPos is Ikemen GO's Explod.setPos (char.go:1960-2043) for the explod of
 // owner: it sets what the postype and space decide, and the Position.
-func setPos(e *Explod, owner match.FighterState, ownerScl float64, opponent evaluator.Placement, camera evaluator.Camera) {
+func setPos(e *Explod, owner match.FighterState, ownerSlot int, ownerScl float64, opponent evaluator.Placement, camera evaluator.Camera) {
 	if e.Space == "" {
 		e.Space = spaceOfPosType(e.PosType)
 	}
 	switch e.PosType {
 	case "p1":
 		placeOnFighter(e, owner, ownerScl, camera)
+		e.bound, e.isBoundTo = evaluator.TargetRef{Slot: ownerSlot, Serial: e.Owner}, true
 	case "p2":
 		if opponent.Valid {
 			placeOnFighter(e, opponent.FighterState, opponent.Scl, camera)
-			e.boundSlot = opponent.Slot
+			e.bound, e.isBoundTo = evaluator.TargetRef{Slot: opponent.Slot}, true
 		}
 	case "front", "back", "left", "right":
 		if e.PosType == "back" {
@@ -658,7 +681,7 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 	}
 	// Ikemen GO modifies before the tick's update: the bind time it changes is the one that
 	// update has not counted yet.
-	rebinds = e.aged && (m.ResetPlacement || m.SetBindTime || m.SetPosType)
+	rebinds = e.aged && (m.ResetPlacement || m.SetBindTime || m.SetPosType || m.HasBind)
 	if rebinds {
 		e.BindTime = e.bindBefore
 	}
@@ -705,11 +728,14 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 	if m.SetVFacing && (m.Relative || !e.VFlip) {
 		e.VFlip = m.VFacing < 0
 	}
+	if m.HasBind {
+		e.bindTo(m.Bind, m.BindExists)
+	}
 	if m.SetBindTime {
 		e.BindTime = relativeTime(e, m.BindTime, m.Relative)
 		// Ikemen GO modifies before it updates: with no bind time left the update
 		// does not bind it this tick (char.go:2181-2186).
-		if e.BindTime == 0 && e.aged && (e.PosType == "p1" || e.PosType == "p2") {
+		if e.BindTime == 0 && e.aged && e.isBoundTo {
 			e.Moved, e.followed = e.movedBefore, false
 			e.place(camera)
 		}
@@ -757,7 +783,7 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 		e.HoldsInHitPause = m.HoldsInHitPause
 	}
 	if m.SetPosType {
-		setPos(e, m.Owner, owner.Scl(), m.P2, camera)
+		setPos(e, m.Owner, owner.SelfSlot(), owner.Scl(), m.P2, camera)
 	} else {
 		e.place(camera)
 	}

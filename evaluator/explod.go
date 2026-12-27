@@ -39,6 +39,9 @@ type ExplodSpawn struct {
 	SetReflection   bool
 	Facing, VFacing int
 	BindTime        int
+	// Bind is the fighter its bindid names, when it has one (HasBind) and it names somebody (BindExists).
+	Bind                TargetRef
+	HasBind, BindExists bool
 	RemoveTime      int
 	SprPriority     int
 	OnTop           bool

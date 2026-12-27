@@ -262,6 +262,14 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 	} else if ok {
 		e.HoldsInHitPause = v == 0
 	}
+	bindID, hasBind, err := evalOptional(ctrl, "bindid", ctx)
+	if err != nil {
+		return err
+	}
+	if hasBind {
+		e.HasBind = true
+		e.Bind, e.BindExists = ctx.RefOfID(int(bindID))
+	}
 	superMove, hasSuperMove, err := evalOptional(ctrl, "supermove", ctx)
 	if err != nil {
 		return err
