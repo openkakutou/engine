@@ -15,6 +15,7 @@ The rules that still followed the development version of Ikemen GO, each shown b
 - A `ReversalDef` can reverse a helper's attack, a helper can have one, and `reversal.guardflag`, `reversal.guardflag.not`, `forcenofall` and a `HitDef`'s `ignorereversaldef` are read. A `HitOverride` can catch a `ReversalDef` that has an `attr`.
 - `forcenofall` of a `HitDef`: the fighter hit forgets that it was falling.
 - For a host: `CameraTarget.Helpers`, the helpers the camera must follow too (`ScreenBound` with `movecamera`): a camera that does not read them stays behind.
+- For a host: `TickConfig.ViewLimits`, how far the edges of the camera's view can ever go (`sys.cam.XMin` and `XMax`).
 - For a host: `TeamState.Joined`, the order in which the members of Turns sides joined.
 - For a host: `TickConfig.NoKO`, nobody is knocked out, for training; `FighterProgram.Revive`, which puts a fighter back on its feet with a life; `match.FighterState.KnockedOut`, the KO flag.
 
@@ -66,6 +67,10 @@ The rules that still followed the development version of Ikemen GO, each shown b
 - A lying fighter that a hit throws up starts lower, by `movement.down.gethit.offset`.
 - A hit that takes a fighter out of another's states gives it its own resolution back at once.
 - `NoKO` of a MUGEN character spares everyone, as in Ikemen GO.
+- The `[Remap]` section of a `.cmd` file is applied: a character that gives its commands other buttons (Eko, Koichi Hirose, Rohan Kishibe) answered to the wrong ones.
+- `projstagebound` is counted from where the camera can go, for a host that gives `TickConfig.ViewLimits`: a projectile thrown to find the wall flew past it.
+- A projectile that is over keeps its opponent within guard distance while its last animation plays, when it has a hit left.
+- A fighter in the states of another follows the version of their owner everywhere Ikemen GO does (the distances cut to whole numbers, the explods, `LifeAdd`, `DefenceMulSet`...), and `guard.hittime` left out follows the attacker's version.
 
 ## [2.112.0] - 2026-12-27
 

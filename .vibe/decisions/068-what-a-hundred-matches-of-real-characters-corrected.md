@@ -20,9 +20,13 @@
 | `movement.down.gethit.offset` | `char.go:9807-9817, 12627-12630` | mai-vs-bomberman (1289) | not read |
 | A fighter taken out of another's states is in its own space at once | `char.go:6572-6614` | akainu-vs-saitama-by-boyboyz (1040) | from its next action |
 | `NoKO` of a MUGEN character is `GlobalNoKO` | `bytecode.go:5059-5077` | akainu-vs-saitama-by-boyboyz (1042), saitama-by-boyboyz-vs-emolga (1296) | its own only |
+| `[Remap]` gives the buttons of the commands | `compiler.go:8217-8268`, `input.go:2233-2262` | bonus-kun-kofa-vs-eko (391), eko-vs-ruby (539) | read by `character/cmd`, never applied |
+| `projstagebound` is counted from the limits of the camera's view | `char.go:2595-2596`, `camera.go:122-123` | eko-vs-ruby (632) | from the stage's `leftbound` and `rightbound` |
+| A projectile that is over, with a hit left, still has its guard distance | `char.go:13680-13741` | green-arrow-vs-donovan (929) | only a live one |
+| The version of the states' owner decides (`stWgi`): distances cut to whole numbers, and nine other rules read with it | `char.go:9096, 9130, 880, 5303, 9746, 12648, 13265, 13294`, `bytecode.go:2226, 6036, 6208, 10098, 11070` | galka-monk-vs-ggx-jam (1059) for the distances; the others by reading | the fighter's own version |
 
 One gap was the comparison's own: its camera had no height, which `ScreenPos Y` reads (rayman-vs-nool, 850). `differential/camera.go` now follows the highest fighter as `Camera.action` does (`camera.go:389-417`), and puts the ground on the stage's row.
 
 **Reason:** two readings of the rules (decisions 065 and 067) had not found these; real characters combine them in ways no drill was written for.
 
-**Consequences:** a host's camera must read `CameraTarget.Helpers`, or Bardock leaves its view.
+**Consequences:** a host's camera must read `CameraTarget.Helpers`, or Bardock leaves its view, and the host gives `TickConfig.ViewLimits`.
