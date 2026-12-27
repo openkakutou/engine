@@ -4158,7 +4158,7 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 		g.Fall = g.Fall || params.GroundFall
 		g.CtrlTime = params.GroundHitTime
 		if g.Fall && g.Yvel == 0 {
-			g.Yvel = -0.001 // char.go:11796-11799, "some form of internal workaround"
+			g.Yvel = match.Rescale(-0.001, attackerScl, defenderScl) // v1.0.0, char.go:11166-11169, "some form of internal workaround"
 		}
 	}
 	const animTypeBack = 3
