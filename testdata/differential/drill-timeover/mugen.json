@@ -12,7 +12,7 @@
       "at": "549, 440",
       "verdict": "not known",
       "seen": "The count 0 lasts its second like the others: the fight goes on 60 ticks under a clock that shows 0. In Ikemen GO it ends as 0 shows",
-      "source": "`system.go:3316-3330`; no comment says why, and the later version was not looked at",
+      "source": "`system.go:3316-3330`; no comment says why, and the nightly 4aa65050 counts the same way (its `system.go:3721-3726, 4035`)",
       "visible": true
     }
   ]
