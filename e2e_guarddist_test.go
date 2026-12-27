@@ -575,6 +575,27 @@ func TestBasicActions_ThePlayerSeesThoseOfItsHelperBeforeItActs(t *testing.T) {
 	}
 }
 
+// Two fighters a hair apart are at one place, 0 from each other, out of a reach with nothing behind
+// (v1.0.0, char.go:8993-8997, 13466; luigi-vs-cavendish of the collection, tick 647).
+func TestGuardDist_AHairApartIsAtOnePlace(t *testing.T) {
+	g := newGuardRig(t, attackerStates(nil), 300, 100, 0)
+	attacker := &g.runtimes[match.SideP1]
+	attacker.Context.MoveType, attacker.Context.HitDefGuardDist = 'A', [2]float64{160, 0}
+	team := match.TeamState{}
+	team.Fighters[0], team.Fighters[1] = g.state.Fighters[0], g.state.Fighters[1]
+	var runtimes [match.MaxPlayers]FighterRuntime
+	runtimes[0], runtimes[1] = g.runtimes[0], g.runtimes[1]
+	for _, c := range []struct {
+		apart float64
+		want  bool
+	}{{0.00001, false}, {0.01, true}} {
+		getter := guardGetter{slot: 1, self: &runtimes[1], side: match.SideP2, x: runtimes[0].Context.Position.X + c.apart}
+		if got := inGuardDist(&team, &runtimes, []int{0, 1}, getter); got != c.want {
+			t.Errorf("%v ahead: within = %v, want %v", c.apart, got, c.want)
+		}
+	}
+}
+
 // A projectile that is over counts as long as its last animation plays, when it has a hit left
 // (v1.0.0, char.go:13680-13741; green-arrow-vs-donovan of the collection, tick 929).
 func TestGuardDist_AProjectilePlayingItsLastAnimationCounts(t *testing.T) {

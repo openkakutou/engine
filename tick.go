@@ -1964,11 +1964,11 @@ func inGuardDist(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 	}
 	// The distance is the attacker's, in its own space (char.go:14160, 14421).
 	getterScl := getter.self.Context.Scl()
-	reaches := func(from match.Position, fromScl float64, facing match.Facing, dist [2]float64) bool {
+	distance := func(from match.Position, fromScl float64, facing match.Facing) float64 {
 		gap := match.ToCommon(getter.x, getterScl) - match.ToCommon(from.X, fromScl)
-		d := match.FromCommon(gap, fromScl) * facingSign(facing)
-		return d < dist[0] && d > -dist[1]
+		return match.FromCommon(gap, fromScl) * facingSign(facing)
 	}
+	within := func(d float64, dist [2]float64) bool { return d < dist[0] && d > -dist[1] }
 	attacks := func(rt *FighterRuntime) bool {
 		if rt == getter.self || rt.Context.MoveType != 'A' {
 			return false
@@ -1981,7 +1981,13 @@ func inGuardDist(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		if !affectsSide(rt.HitDef, hitSide, getter.side) {
 			return false
 		}
-		return reaches(rt.Context.Position, rt.Context.Scl(), rt.Context.Facing, rt.Context.HitDefGuardDist)
+		d := distance(rt.Context.Position, rt.Context.Scl(), rt.Context.Facing)
+		// Two fighters at one place are 0 apart, which no reach takes in when it has nothing
+		// behind (distX, v1.0.0, char.go:8993-8997, 13466).
+		if math.Abs(d) < samePlace {
+			d = 0
+		}
+		return within(d, rt.Context.HitDefGuardDist)
 	}
 	for _, i := range live {
 		if !state.IsStandby(i) && attacks(&runtimes[i]) {
@@ -2004,7 +2010,7 @@ func inGuardDist(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 			if i == getter.slot && proj.Side == getter.side {
 				continue
 			}
-			if affectsTeam(proj.AffectTeam, proj.Side, getter.side) && reaches(proj.Position, proj.LocalScl(), proj.Facing, proj.GuardDist) {
+			if affectsTeam(proj.AffectTeam, proj.Side, getter.side) && within(distance(proj.Position, proj.LocalScl(), proj.Facing), proj.GuardDist) {
 				return true
 			}
 		}

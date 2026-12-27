@@ -11,8 +11,8 @@ import (
 	"github.com/openkakutou/stage"
 )
 
-// samePlace is under what distance two fighters are at the same place for the
-// push (distX, v1.0.0, char.go:8993-8997).
+// samePlace is under what distance two fighters are at the same place, for the
+// push and the guard distance (distX, v1.0.0, char.go:8993-8997).
 const samePlace = 0.0001
 
 // pushFighters is one turn of the inner loop of CharList.pushDetection (Ikemen GO
