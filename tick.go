@@ -3469,8 +3469,8 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		noteTargetedBy(ctx, by.ref(), airJuggle(attackerCtx))
 	}
 	// One an earlier hit of the tick sent into a state takes nothing of this one but its damage
-	// (ghvset, v1.0.0, char.go:10993, 11606-11609); a guarded hit shakes the screen too.
-	if !caught && !getter.rt.sentByAHit() {
+	// (ghvset, v1.0.0, char.go:10993, 11606-11609). A guarded hit does not shake the screen (char.go:11637-11690).
+	if !caught && !guarded && !getter.rt.sentByAHit() {
 		shakeScreen(&runtimes[by.slot].Context, attackerCtx, params.EnvShake)
 	}
 	if by.projectile == nil {

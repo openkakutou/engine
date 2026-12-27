@@ -92,3 +92,42 @@ func TestTick_AModifyExplodsBindTimeOneBindsInThatTickAlone(t *testing.T) {
 		t.Errorf("explod x %v then %v, want it left where the modification bound it", x2, x3)
 	}
 }
+
+// An explod made while a pause holds it has its first update after the pause: it is bound then, to where its
+// owner is by then, and nothing of its time or its bindtime has gone (v1.0.0, char.go:1912-1920, 1981-1992,
+// 2099-2107).
+func TestUpdateExplods_OneMadeInAPauseStartsAfterIt(t *testing.T) {
+	camera := evaluator.Camera{}.OrDefault(-160, 160)
+	rt := &FighterRuntime{}
+	spawn := evaluator.ExplodSpawn{PosType: "p1", BindTime: 1, RemoveTime: -1, Facing: 1, VFacing: 1, Vel: [2]float64{4, 0}, Accel: [2]float64{1, 0}}
+	makeExplod(rt, 0, 0, spawn, &rt.Context, camera, true)
+	updateExplods(rt, FighterProgram{}, true, camera)
+	if e := rt.Explods[0]; e.Time != 0 || e.BindTime != 1 || e.Moved.X != 0 {
+		t.Fatalf("held: time %d, bindtime %d, x %v, want 0, 1, 0", e.Time, e.BindTime, e.Moved.X)
+	}
+	rt.Context.InterPos.X = 30
+	for tick, want := range []struct{ x, time, anim float64 }{{30, 1, 0}, {34, 2, 1}, {39, 3, 2}} {
+		updateExplods(rt, FighterProgram{}, false, camera)
+		e := rt.Explods[0]
+		if e.Moved.X != want.x || float64(e.Time) != want.time || float64(e.AnimTime) != want.anim {
+			t.Errorf("free tick %d: x %v, time %d, animation %d, want %+v", tick, e.Moved.X, e.Time, e.AnimTime, want)
+		}
+	}
+}
+
+// A hold makes an explod lose the step it had prepared: it stays one tick more where it was, its velocity
+// having grown (v1.0.0, char.go:2109-2123, 2149-2154).
+func TestUpdateExplods_AHoldCostsOneStep(t *testing.T) {
+	camera := evaluator.Camera{}.OrDefault(-160, 160)
+	rt := &FighterRuntime{}
+	rt.Explods = []Explod{{Time: 1, RemoveTime: -1, Vel: [2]float64{4, 0}, Accel: [2]float64{1, 0}, BaseFacing: match.FacingRight}}
+	for tick, step := range []struct {
+		paused bool
+		want   float64
+	}{{false, 4}, {true, 4}, {true, 4}, {false, 4}, {false, 10}} {
+		updateExplods(rt, FighterProgram{}, step.paused, camera)
+		if got := rt.Explods[0].Moved.X; got != step.want {
+			t.Errorf("tick %d: x %v, want %v", tick, got, step.want)
+		}
+	}
+}

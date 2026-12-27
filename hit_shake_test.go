@@ -47,8 +47,8 @@ func TestHit_EnvShakeOfTheHitDefIsReported(t *testing.T) {
 	}
 }
 
-// Everything under ghvset is for a guarded hit too, and not for one a HitOverride catches
-// (v1.0.0, char.go:11606-11609, 11575).
+// Neither a guarded hit nor one a HitOverride catches shakes the screen: the block is under
+// Abs(hitResult) == 1, a guard being 2 (v1.0.0, char.go:11637-11690, 11606-11609).
 func TestHit_EnvShakeOfAGuardedOrCaughtHit(t *testing.T) {
 	shaking := func(a, d map[int]cns.StateDef) {
 		setHitDefParam(a, "envshake.time", "15")
@@ -70,8 +70,8 @@ func TestHit_EnvShakeOfAGuardedOrCaughtHit(t *testing.T) {
 	if !guarded.ctx(match.SideP2).GetHit.Guarded {
 		t.Fatal("the hit was not guarded")
 	}
-	if n := len(hitShakes(res.Events[match.SideP1])); n != 1 {
-		t.Errorf("guarded: %d shakes, want 1", n)
+	if n := len(hitShakes(res.Events[match.SideP1])); n != 0 {
+		t.Errorf("guarded: %d shakes, want none", n)
 	}
 }
 

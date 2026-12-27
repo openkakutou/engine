@@ -10,7 +10,7 @@ What a film of eight fights still showed next to Ikemen GO v1.0.0 (decision `064
 
 ### Added
 
-- A hit whose `HitDef` or `ReversalDef` has an `envshake.time` shakes the screen, guarded or not. For a host: the event `HitEnvShake` (`time`, `freq`, `ampl`, `mul`, `dir`, `decay` and, when written, `phase`), whose shake moves the screen from the next tick on.
+- A hit whose `HitDef` or `ReversalDef` has an `envshake.time` shakes the screen when it is not guarded. For a host: the event `HitEnvShake` (`time`, `freq`, `ampl`, `mul`, `dir`, `decay` and, when written, `phase`), whose shake moves the screen from the next tick on.
 - The triggers `WinClutch`, `WinSpecial` and `WinHyper`, always false until now: the lifebar's "Clutch" message can show. For a host: `RoundRunner.ClutchThreshold` and `TeamRunner.ClutchThreshold` are the lifebar's `clutch.threshold`, 10 by default.
 - `Context.Drawn` is the animation a fighter or a helper is drawn with: the one of its last step, or the element a ChangeAnim gave during a hit pause, as Ikemen GO v1.0.0 draws it. A host that worked it out from `AnimElapsed` alone held an attacker on the wrong picture for the whole hit pause.
 
@@ -22,6 +22,7 @@ What a film of eight fights still showed next to Ikemen GO v1.0.0 (decision `064
 
 - An effect with `ignorehitpause = 0` stands still while the fighter that made it is stopped by its own hit, instead of going on and being over: the slashes of a sword vanished as they touched.
 - An effect tied to its owner for one tick (`bindtime = 1`, the default) stays tied for one tick, no longer two: it moved a tick late, or began in the wrong place. The bind time a `ModifyExplod` gives counts from its own tick.
+- An effect made during a pause that holds it starts after the pause, where its owner is by then, with all its time left. One a pause holds loses the step it had prepared, as in Ikemen GO, and the velocity of one tied to its owner grows meanwhile.
 - `MoveCountered`, and the lifebar's "Counter hit", are right when the fighter hit has just begun its attack, or just ended it, in that very tick; a projectile can counter too.
 
 ## [2.111.0] - 2026-12-27

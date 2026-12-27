@@ -118,6 +118,10 @@ type Explod struct {
 	// bindBefore is BindTime as that update found it, which a ModifyExplod of the tick
 	// changes.
 	bindBefore int
+	// unstarted is an explod made while something held it: its first update is still to come, so
+	// its time is 0. stalled is one a pause or its owner's hit pause has just held: Ikemen GO
+	// forgets the step it had prepared (v1.0.0, char.go:2149-2154).
+	unstarted, stalled bool
 }
 
 // PlacedAt is the explod's Position with camera as the camera: the same
@@ -175,33 +179,48 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		}
 		// A pause holds every explod but those that move in it; the camera's
 		// scale reaches them all (char.go:2252-2271).
-		if (paused && !e.MovesInPause) || heldByHitPause(e, owner) {
+		if heldExplod(e, owner, paused) {
+			e.stalled = !e.unstarted
 			e.place(camera)
 			kept = append(kept, *e)
 			continue
 		}
 		// A p1 explod with bind time follows its owner's interPos, in the
 		// stage and, by the same rule, on the screen (char.go:2181-2186).
-		if e.BindTime != 0 && e.PosType == "p1" {
+		switch {
+		case e.BindTime != 0 && e.PosType == "p1":
 			followOwner(e, owner)
-		} else {
+		case !e.unstarted && !e.stalled:
 			e.Moved.X += e.Vel[0] * facingSign(e.BaseFacing)
 			e.Moved.Y -= e.Vel[1]
-			e.Vel[0] += e.Accel[0]
-			e.Vel[1] += e.Accel[1]
 		}
 		e.place(camera)
 		if e.BindTime > 0 {
 			e.BindTime--
 		}
 		e.Time++
-		e.AnimTime++
+		if !e.unstarted {
+			// The velocity grows while the explod is bound too (char.go:2117-2123).
+			e.Vel[0] += e.Accel[0]
+			e.Vel[1] += e.Accel[1]
+			e.AnimTime++
+		}
+		e.unstarted, e.stalled = false, false
 		e.aged = true
 		// Its PalFX steps with its time (char.go:2304-2306).
 		e.PalFX.Age++
 		kept = append(kept, *e)
 	}
 	rt.Explods = kept
+}
+
+// heldExplod is Explod.pauseStatus (v1.0.0, char.go:1911-1933): a pause holds the explods that do
+// not move in it, a hit pause of the owner those with ignorehitpause = 0.
+func heldExplod(e *Explod, owner *evaluator.Context, paused bool) bool {
+	if paused && !e.MovesInPause {
+		return true
+	}
+	return heldByHitPause(e, owner)
 }
 
 // heldByHitPause reports an explod with ignorehitpause = 0 whose owner did not act in the
@@ -306,12 +325,12 @@ func edgeRelX(right bool, rel float64, camera evaluator.Camera) float64 {
 // keeps the left edge it was made at while the camera moves, as Ikemen GO's
 // offset does; binding to the opponent (p2) and the explod's interpolation,
 // friction and shake are not modelled.
-func spawnExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, serial int, ctx *evaluator.Context, holder int, camera evaluator.Camera) {
+func spawnExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, serial int, ctx *evaluator.Context, holder int, camera evaluator.Camera, paused bool) {
 	made, removed, modified, remapped := 0, 0, 0, 0
 	for _, step := range ctx.ExplodSteps {
 		switch step {
 		case evaluator.ExplodStepMake:
-			makeExplod(rt, serial, holder, ctx.NewExplods[made], ctx, camera)
+			makeExplod(rt, serial, holder, ctx.NewExplods[made], ctx, camera, paused)
 			made++
 		case evaluator.ExplodStepRemove:
 			removeExplods(rt, serial, ctx.RemovedExplods[removed])
@@ -412,7 +431,7 @@ func remapPalFX(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, 
 
 // makeExplod appends the explod an Explod controller of the owner asked for,
 // unless the player has ExplodMax of them.
-func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn, ctx *evaluator.Context, camera evaluator.Camera) {
+func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn, ctx *evaluator.Context, camera evaluator.Camera, paused bool) {
 	if len(rt.Explods) >= explodMax {
 		return
 	}
@@ -435,15 +454,18 @@ func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn,
 	}
 	setPos(&e, s.Owner, ctx.Scl(), s.P2, camera)
 	e.movedBefore, e.bindBefore = e.Moved, e.BindTime
-	bindFirst(&e, ctx, camera)
+	if heldExplod(&e, ctx, paused) {
+		// Its first update waits for the end of the pause (char.go:1981-1992, 2099-2107).
+		e.unstarted, e.aged, e.Time = true, false, 0
+	} else {
+		bindFirst(&e, ctx, camera)
+	}
 	rt.Explods = append(rt.Explods, e)
 }
 
 // bindFirst is the bind of an explod made or modified in the tick: Ikemen GO's update comes
 // after the controllers, in that very tick, puts a bound explod on its owner and counts one tick
 // of its bindtime (v1.0.0, char.go:1987-1992, 2099-2107).
-// shortcut: an explod made with ignorehitpause = 0 while its owner is in a hit pause (a .zss
-// ignorehitpause block alone can) is bound and aged at once, where Ikemen GO waits for the end of the pause.
 func bindFirst(e *Explod, owner *evaluator.Context, camera evaluator.Camera) {
 	if e.BindTime != 0 && e.PosType == "p1" {
 		followOwner(e, owner)
@@ -723,14 +745,14 @@ func tickExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime,
 		return
 	}
 	updateExplods(rt, prog, paused, camera)
-	spawnExplods(rt, runtimes, 0, &rt.Context, 0, camera)
+	spawnExplods(rt, runtimes, 0, &rt.Context, 0, camera, paused)
 	for i := range rt.Helpers {
 		h := &rt.Helpers[i]
-		spawnExplods(rt, runtimes, h.Serial, &h.Context, h.PalFXOwner, camera)
+		spawnExplods(rt, runtimes, h.Serial, &h.Context, h.PalFXOwner, camera, paused)
 	}
 	for i := range rt.departed {
 		h := &rt.departed[i]
-		spawnExplods(rt, runtimes, h.Serial, &h.Context, h.PalFXOwner, camera)
+		spawnExplods(rt, runtimes, h.Serial, &h.Context, h.PalFXOwner, camera, paused)
 	}
 	rt.departed = nil
 	removeEndedExplods(rt, prog.animationTable())
@@ -755,7 +777,11 @@ func removeEndedExplods(rt *FighterRuntime, anims map[int]air.Animation) {
 		if _, present := anims[e.Anim]; !e.Common && len(anims) > 0 && !present {
 			continue
 		}
-		if e.aged && e.RemoveTime >= 0 && e.Time-1 >= e.RemoveTime {
+		timeBefore := e.Time
+		if e.aged {
+			timeBefore--
+		}
+		if e.RemoveTime >= 0 && timeBefore >= e.RemoveTime {
 			continue
 		}
 		kept = append(kept, *e)

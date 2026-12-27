@@ -11,7 +11,7 @@ status: accepted
 |---|---|---|
 | `ignorehitpause = 0` of an Explod | its update does nothing while its owner did not act for its own hit pause: `acttmp` is worked out in the action, before the hits (`char.go:1925-1931, 12189`) | the parameter was not read |
 | Bind of an Explod | the update of the tick it is made in binds it and counts one tick (`char.go:1987-1992, 2099-2107`); a `ModifyExplod` comes before the update of its tick | the first tick was not counted |
-| `envshake.*` of a HitDef | set as the hit lands, a guarded one too, one a HitOverride catches excepted (`char.go:11677-11690`) | only `fall.envshake.*` was read |
+| `envshake.*` of a HitDef | set as the hit lands, neither for a guarded one nor for one a HitOverride catches (`char.go:11637-11690`) | only `fall.envshake.*` was read |
 | Counter hit | the move type of the fighter hit once it has acted; H when the hit sends it into a custom state (`char.go:10979, 11444-11446`); a projectile's hit counts | the move type it began the tick with (decision 059, a review's reading that no recording showed) |
 | `WinClutch`, `WinSpecial`, `WinHyper` | the winners' life and the attack that last hit their targets (`system.go:3510-3630`) | always false |
 
