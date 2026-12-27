@@ -575,6 +575,20 @@ func TestBasicActions_ThePlayerSeesThoseOfItsHelperBeforeItActs(t *testing.T) {
 	}
 }
 
+// A HitDef without guard.dist keeps the reach an AttackDist gave (v1.0.0, char.go:760,
+// bytecode.go:10986-10991; lee-rekka-vs-lilith of the collection, tick 627).
+func TestGuardDist_AHitDefKeepsTheReachOfAnAttackDist(t *testing.T) {
+	states := attackerStates(nil)
+	attack := states[300]
+	attack.Controllers = append([]cns.Controller{ctrlWith("AttackDist", "1", map[string]string{"value": "50"})}, attack.Controllers...)
+	states[300] = attack
+	g := newGuardRig(t, states, 300, 100, 0)
+	g.step(input.TickInput{})
+	if g.inGuardDist() {
+		t.Error("100 ahead of an attack whose AttackDist is 50: in guard distance")
+	}
+}
+
 // Two fighters a hair apart are at one place, 0 from each other, out of a reach with nothing behind
 // (v1.0.0, char.go:8993-8997, 13466; luigi-vs-cavendish of the collection, tick 647).
 func TestGuardDist_AHairApartIsAtOnePlace(t *testing.T) {

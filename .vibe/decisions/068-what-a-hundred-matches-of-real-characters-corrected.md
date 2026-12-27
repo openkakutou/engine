@@ -26,8 +26,11 @@
 | The version of the states' owner decides (`stWgi`): distances cut to whole numbers, and nine other rules read with it | `char.go:9096, 9130, 880, 5303, 9746, 12648, 13265, 13294`, `bytecode.go:2226, 6036, 6208, 10098, 11070` | galka-monk-vs-ggx-jam (1059) for the distances; the others by reading | the fighter's own version |
 | Two fighters less than 0.0001 apart are at one place, 0 from each other | `char.go:8993-8997, 13466` | luigi-vs-cavendish (647) | a hair ahead, within guard distance |
 | Only a move time of 0 is held by a pause: a helper's below 0 moves for ever | `char.go:11725-11730, 5700-5703` | cavendish-vs-pikachu (744: its `pausemovetime` of 30 nines wraps below 0) | held |
+| A HitDef or a ReversalDef without `guard.dist` keeps the reach of an AttackDist | `char.go:760`, `bytecode.go:4902-4909, 10986-10991` | lee-rekka-vs-lilith (627) | the constants again |
 
 One gap was the comparison's own: its camera had no height, which `ScreenPos Y` reads (rayman-vs-nool, 850). `differential/camera.go` now follows the highest fighter as `Camera.action` does (`camera.go:389-417`), and puts the ground on the stage's row.
+
+Five of the hundred are not kept, for the real program gives no trace of them: Yiori 1 and Yiori 2 have a `.def` that names an `iori.cmd` which is not there, so it stops as it loads them (mina-cvs-vs-yiori1, yiori1-vs-riesz-maab, nakoruru-cvs-vs-yiori2, yiori2-vs-riesz), and beerus-vs-galka-monk is not played twice the same (two traces in five runs).
 
 **Reason:** two readings of the rules (decisions 065 and 067) had not found these; real characters combine them in ways no drill was written for.
 

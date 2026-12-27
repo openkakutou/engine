@@ -5,11 +5,11 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 )
 
-// GuardDist is a HitDef's guard.dist x reach, front and back: its values,
-// else the constants size.attack.dist.width front and back (Ikemen GO's
-// HitDef defaults).
+// GuardDist is the guard.dist x reach, front and back, of a HitDef or a ReversalDef the fighter
+// gives itself: its values, else the reach the fighter has already, the one of an AttackDist of the
+// state or the default it was entered with (v1.0.0, char.go:760, bytecode.go:4902-4909).
 func GuardDist(hitDef cns.Controller, ctx *evaluator.Context) [2]float64 {
-	return OverrideGuardDist(DefaultGuardDist(ctx), hitDef, ctx)
+	return OverrideGuardDist(ctx.HitDefGuardDist, hitDef, ctx)
 }
 
 // DefaultGuardDist is the reach of an attack with no guard.dist: the
