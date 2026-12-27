@@ -1,0 +1,92 @@
+# Which projectiles meet: one against two, those of one fighter, one with no hit left.
+214 - -
+1 s s
+8 - -
+14 L R
+# tick 238: P1 8000 (one projectile), P2 8100 (two projectiles in the same place)
+2 x y
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 338: P1 8100, P2 8000
+2 y x
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 438: P1 8100, P2 8100
+2 y y
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 538: P1 8200 (two of its own that meet and hit both sides)
+2 z -
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 638: P1 8300 (a projectile made with no hit left), P2 8000
+2 a x
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 738: P1 8000, P2 8300
+2 x a
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 838: P1 8400 (two of its own that meet, only the second hits both sides)
+2 b -
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 938: P1 8500 (two of its own that meet and hit the enemies only)
+2 c -
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 1038: P1 8600 (a projectile made with no hit left, at the height of the fighters)
+2 Dx -
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 1138: P1 8700 (one projectile of priority 2), P2 8100
+2 Dy y
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 1238: P1 8100, P2 8700
+2 y Dy
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 1338: P1 8800 (one projectile of two hits), P2 8100
+2 Dz y
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 1438: P1 8100, P2 8800
+2 y Dz
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 1538: P1 8200, P2 8000
+2 z x
+75 - -
+1 s s
+8 - -
+14 L R
+# tick 1638: P2 8200
+2 - z
+75 - -

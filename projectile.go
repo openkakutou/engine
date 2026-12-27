@@ -507,34 +507,40 @@ func activeProjectileIDs(projectiles []Projectile) []int {
 // ProjCancelTime reads, and one that has some left stops for its pausetime. Two of one side leave each other
 // alone when both hit enemies only, two of different sides when both hit friends only.
 func tradeProjectiles(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
-	for at, slotA := range live {
-		a := &runtimes[slotA]
-		withItself := tradesWithItself(a.Projectiles)
-		for i := range a.Projectiles {
-			for _, slotB := range live[at:] {
-				b := &runtimes[slotB]
-				from := 0
-				if slotB == slotA {
-					if !withItself {
-						continue
-					}
-					from = i + 1
-				}
-				for j := from; j < len(b.Projectiles); j++ {
-					p, q := &a.Projectiles[i], &b.Projectiles[j]
-					if !canTrade(p) || !canTrade(q) || q.ID < 0 || leaveEachOther(p, q) {
-						continue
-					}
-					pBoxes := currentFrame(programs[slotA].animationTable()[p.Anim], p.AnimTime).Clsn2
-					qBoxes := currentFrame(programs[slotB].animationTable()[q.Anim], q.AnimTime).Clsn2
-					if !hitdetect.BoxesOverlapIn(p.Position, p.Facing, pBoxes, p.space(), q.Position, q.Facing, qBoxes, q.space()) {
-						continue
-					}
-					cancelHits(p, q, &a.Context)
-					cancelHits(q, p, &b.Context)
-				}
+	for at, slot := range live {
+		projectiles := runtimes[slot].Projectiles
+		withItself := tradesWithItself(projectiles)
+		for i := range projectiles {
+			if projectiles[i].Status != ProjectileActive {
+				continue
+			}
+			if withItself {
+				tradeWith(programs, runtimes, slot, i, slot, i+1)
+			}
+			for _, other := range live[at+1:] {
+				tradeWith(programs, runtimes, slot, i, other, 0)
 			}
 		}
+	}
+}
+
+// tradeWith trades the projectile i of slot with those of other, from its projectile first on. One that this very
+// turn has cancelled goes on, until it is below 0 hits.
+func tradeWith(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slot, i, other, first int) {
+	p := &runtimes[slot].Projectiles[i]
+	opponents := runtimes[other].Projectiles
+	for j := first; j < len(opponents) && p.Hits >= 0; j++ {
+		q := &opponents[j]
+		if q.Status != ProjectileActive || q.Hits < 0 || q.ID < 0 || leaveEachOther(p, q) {
+			continue
+		}
+		pBoxes := currentFrame(programs[slot].animationTable()[p.Anim], p.AnimTime).Clsn2
+		qBoxes := currentFrame(programs[other].animationTable()[q.Anim], q.AnimTime).Clsn2
+		if !hitdetect.BoxesOverlapIn(p.Position, p.Facing, pBoxes, p.space(), q.Position, q.Facing, qBoxes, q.space()) {
+			continue
+		}
+		cancelHits(p, q, &runtimes[slot].Context)
+		cancelHits(q, p, &runtimes[other].Context)
 	}
 }
 
@@ -550,11 +556,6 @@ func tradesWithItself(projectiles []Projectile) bool {
 		}
 	}
 	return false
-}
-
-// canTrade reports a projectile still able to trade, one made with no hit included.
-func canTrade(p *Projectile) bool {
-	return p.Status == ProjectileActive && p.Hits >= 0
 }
 
 // leaveEachOther is the teamside check of a trade.

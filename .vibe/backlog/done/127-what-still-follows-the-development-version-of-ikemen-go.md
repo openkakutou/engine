@@ -44,7 +44,7 @@ Shortcuts of decision 063:
 - [x] The rules of a ReversalDef above are in the engine, each with a test
 
 ## Result (2026-12-27, decision 065)
-Every point of the table, the rules of a ReversalDef and the points of the review are settled, on 24 matches recorded on v1.0.0 with characters of our own (`testdata/differential/drill-*`); one was a wrong reading (the screen's width), two cannot be recorded (the spark, the lifebar's message).
+Every point of the table, the rules of a ReversalDef and the points of the review are settled, on 25 matches recorded on v1.0.0 with characters of our own (`testdata/differential/drill-*`); one was a wrong reading (the screen's width), two cannot be recorded (the spark, the lifebar's message).
 
 Left, all rare, none seen in a match:
 - two changes of state in a hit pause before the second state runs correct the persistent counters once here, at each change there; a `.zss` state of a MUGEN character keeps the counters it is given;

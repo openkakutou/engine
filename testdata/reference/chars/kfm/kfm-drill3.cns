@@ -1,0 +1,531 @@
+; States of the third drill character (kfm-drill3.def, commands in kfm-drill.cmd), written for the match
+; testdata/differential/drill-projectile-trades: projectiles that meet, above the fighters unless said otherwise. The
+; power says, each tick, how many there are: 100 for each of id 1, 10 for each of id 2, and 1 and 2 as each id is cancelled.
+; MIT, as this repository.
+
+; Back to 25 from the centre, on its own side (a partner at 50 on the left, at 15 on the right), with all its life and nothing left of the last drill.
+[Statedef 7900]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7900, PosSet]
+type = PosSet
+trigger1 = Time = 0
+x = ifelse(TeamSide = 1, -25 - 25 * (PlayerNo = 3), 25 - 10 * (PlayerNo = 4))
+y = 0
+
+[State 7900, LifeSet]
+type = LifeSet
+trigger1 = Time = 0
+value = 1000
+
+[State 7900, PowerSet]
+type = PowerSet
+trigger1 = Time = 0
+value = 0
+
+[State 7900, ChangeState]
+type = ChangeState
+trigger1 = Time = 3
+value = 0
+ctrl = 1
+
+; x: one projectile.
+[Statedef 8000]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8000, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 1
+projanim = 200
+projhits = 1
+projpriority = 1
+projremove = 1
+projremovetime = 40
+velocity = 3
+offset = 20,-150
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+
+[State 8000, PowerSet]
+type = PowerSet
+trigger1 = Time > 4
+value = 100 * NumProjID(1) + 10 * NumProjID(2) + (ProjCancelTime(1) = 1) + 2 * (ProjCancelTime(2) = 1)
+
+[State 8000, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+; y: two projectiles in the same place.
+[Statedef 8100]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8100, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 1
+projanim = 200
+projhits = 1
+projpriority = 1
+projremove = 1
+projremovetime = 40
+velocity = 3
+offset = 20,-150
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+
+[State 8100, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 2
+projanim = 200
+projhits = 1
+projpriority = 1
+projremove = 1
+projremovetime = 40
+velocity = 3
+offset = 20,-150
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+
+[State 8100, PowerSet]
+type = PowerSet
+trigger1 = Time > 4
+value = 100 * NumProjID(1) + 10 * NumProjID(2) + (ProjCancelTime(1) = 1) + 2 * (ProjCancelTime(2) = 1)
+
+[State 8100, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+; z: two of its own that meet and hit both sides.
+[Statedef 8200]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8200, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 1
+projanim = 200
+projhits = 1
+projpriority = 1
+projremove = 1
+projremovetime = 40
+velocity = 3
+offset = 20,-150
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+affectteam = B
+
+[State 8200, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 2
+projanim = 200
+projhits = 1
+projpriority = 1
+projremove = 1
+projremovetime = 40
+velocity = -3
+offset = 140,-150
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+affectteam = B
+
+[State 8200, PowerSet]
+type = PowerSet
+trigger1 = Time > 4
+value = 100 * NumProjID(1) + 10 * NumProjID(2) + (ProjCancelTime(1) = 1) + 2 * (ProjCancelTime(2) = 1)
+
+[State 8200, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+; a: a projectile made with no hit left.
+[Statedef 8300]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8300, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 1
+projanim = 200
+projhits = 0
+projpriority = 1
+projremove = 1
+projremovetime = 40
+velocity = 3
+offset = 20,-150
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+
+[State 8300, PowerSet]
+type = PowerSet
+trigger1 = Time > 4
+value = 100 * NumProjID(1) + 10 * NumProjID(2) + (ProjCancelTime(1) = 1) + 2 * (ProjCancelTime(2) = 1)
+
+[State 8300, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+; b: two of its own that meet, only the second hits both sides.
+[Statedef 8400]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8400, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 1
+projanim = 200
+projhits = 1
+projpriority = 1
+projremove = 1
+projremovetime = 40
+velocity = 3
+offset = 20,-150
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+
+[State 8400, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 2
+projanim = 200
+projhits = 1
+projpriority = 1
+projremove = 1
+projremovetime = 40
+velocity = -3
+offset = 140,-150
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+affectteam = B
+
+[State 8400, PowerSet]
+type = PowerSet
+trigger1 = Time > 4
+value = 100 * NumProjID(1) + 10 * NumProjID(2) + (ProjCancelTime(1) = 1) + 2 * (ProjCancelTime(2) = 1)
+
+[State 8400, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+; c: two of its own that meet and hit the enemies only.
+[Statedef 8500]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8500, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 1
+projanim = 200
+projhits = 1
+projpriority = 1
+projremove = 1
+projremovetime = 40
+velocity = 3
+offset = 20,-150
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+
+[State 8500, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 2
+projanim = 200
+projhits = 1
+projpriority = 1
+projremove = 1
+projremovetime = 40
+velocity = -3
+offset = 140,-150
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+
+[State 8500, PowerSet]
+type = PowerSet
+trigger1 = Time > 4
+value = 100 * NumProjID(1) + 10 * NumProjID(2) + (ProjCancelTime(1) = 1) + 2 * (ProjCancelTime(2) = 1)
+
+[State 8500, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+; down x: a projectile made with no hit left, at the height of the fighters.
+[Statedef 8600]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8600, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 1
+projanim = 200
+projhits = 0
+projpriority = 1
+projremove = 1
+projremovetime = 40
+velocity = 3
+offset = 20,0
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+
+[State 8600, PowerSet]
+type = PowerSet
+trigger1 = Time > 4
+value = 100 * NumProjID(1) + 10 * NumProjID(2) + (ProjCancelTime(1) = 1) + 2 * (ProjCancelTime(2) = 1)
+
+[State 8600, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+; down y: one projectile of priority 2.
+[Statedef 8700]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8700, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 1
+projanim = 200
+projhits = 1
+projpriority = 2
+projremove = 1
+projremovetime = 40
+velocity = 3
+offset = 20,-150
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+
+[State 8700, PowerSet]
+type = PowerSet
+trigger1 = Time > 4
+value = 100 * NumProjID(1) + 10 * NumProjID(2) + (ProjCancelTime(1) = 1) + 2 * (ProjCancelTime(2) = 1)
+
+[State 8700, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+; down z: one projectile of two hits.
+[Statedef 8800]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8800, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 1
+projanim = 200
+projhits = 2
+projpriority = 1
+projremove = 1
+projremovetime = 40
+velocity = 3
+offset = 20,-150
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+
+[State 8800, PowerSet]
+type = PowerSet
+trigger1 = Time > 4
+value = 100 * NumProjID(1) + 10 * NumProjID(2) + (ProjCancelTime(1) = 1) + 2 * (ProjCancelTime(2) = 1)
+
+[State 8800, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+

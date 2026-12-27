@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-The rules that still followed the development version of Ikemen GO, each shown by a match recorded on v1.0.0 (decision `065`). 24 recorded matches are added, played by characters of our own: from now on every one of them must be played tick for tick.
+The rules that still followed the development version of Ikemen GO, each shown by a match recorded on v1.0.0 (decision `065`). 25 recorded matches are added, played by characters of our own: from now on every one of them must be played tick for tick.
 
 ### Added
 
@@ -33,7 +33,7 @@ The rules that still followed the development version of Ikemen GO, each shown b
 - A fighter that moves in a `SuperPause` or a `Pause` keeps its time to move while its own hit stops it, and a `movetime` longer than the pause gives none.
 - A state entered in a hit pause runs its `ignorehitpause` controllers twice a tick until the pause ends, as in Ikemen GO: a counter kept there was half of what it should be.
 - A `HitDef` that a controller with `ignorehitpause` gives in a hit pause can hit in it.
-- Two projectiles that meet: the one that survives stops for its `pausetime` and hits nobody meanwhile; projectiles made with no hit left meet too, and those of one side or one player do when their `affectteam` says so.
+- Two projectiles that meet: the one that survives stops for its `pausetime` and hits nobody meanwhile; projectiles with no hit left meet too, one that has just been cancelled included, and those of one side or one player do when their `affectteam` says so.
 - `ProjHit(1201) = 1`, an id in parentheses, is any projectile's hit; it was never true.
 - `EnemyNear, ID` and the like gave the wrong id to player 1 in a match of two.
 - The nearest enemy of a character of another resolution counts one behind it 30 of its own units farther, and compares the distances in its own space.

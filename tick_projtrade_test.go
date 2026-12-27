@@ -2,6 +2,7 @@ package engine
 
 import (
 	"github.com/openkakutou/engine/v2/evaluator"
+	"reflect"
 	"testing"
 
 	"github.com/openkakutou/character/air"
@@ -99,5 +100,52 @@ func TestTick_ProjRemoveZeroKeepsTheProjectile(t *testing.T) {
 	}
 	if h := all[len(all)-1].State.Fighters[1].Health; h != 960 {
 		t.Errorf("defender health %d, want one hit", h)
+	}
+}
+
+// tradeOnce puts projectiles of the two players in one place and makes them meet once: it returns whether each is
+// still active, P1's then P2's.
+func tradeOnce(t *testing.T, p1, p2 []Projectile) [2][]bool {
+	t.Helper()
+	_, progs, rts := tradeMatch(t, nil, nil)
+	var programs [match.MaxPlayers]FighterProgram
+	var runtimes [match.MaxPlayers]FighterRuntime
+	copy(programs[:], progs[:])
+	copy(runtimes[:], rts[:])
+	for side, projectiles := range [2][]Projectile{p1, p2} {
+		for i := range projectiles {
+			projectiles[i].Anim, projectiles[i].Status, projectiles[i].Side = 100, ProjectileActive, match.Side(side)
+		}
+		runtimes[side].Projectiles = projectiles
+	}
+	tradeProjectiles(&programs, &runtimes, []int{0, 1})
+	var active [2][]bool
+	for side := range active {
+		for _, p := range runtimes[side].Projectiles {
+			active[side] = append(active[side], p.Status == ProjectileActive)
+		}
+	}
+	return active
+}
+
+// The match drill-projectile-trades: a projectile out of hits still trades with the next one it touches in its own
+// turn, which begins only for an active one and stops below 0 hits (tradeDetection, v1.0.0, char.go:2749-2824).
+func TestTradeProjectiles_OneOutOfHitsStillTradesWithTheNext(t *testing.T) {
+	plain := Projectile{ID: 1, Hits: 1, Priority: 1}
+	tests := []struct {
+		name   string
+		p1, p2 []Projectile
+		want   [2][]bool
+	}{
+		{"one against two", []Projectile{plain}, []Projectile{plain, plain}, [2][]bool{{false}, {false, false}}},
+		{"one against three", []Projectile{plain}, []Projectile{plain, plain, plain}, [2][]bool{{false}, {false, false, true}}},
+		{"two against one", []Projectile{plain, plain}, []Projectile{plain}, [2][]bool{{false, true}, {false}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tradeOnce(t, tt.p1, tt.p2); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("still active = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
