@@ -17,8 +17,8 @@ func init() {
 // applyExplod is the Explod controller (bytecode.go:6773-7074, defaults
 // char.go:1885-1930): it records an explod for the engine to make. anim
 // defaults to 0, F names a common fightfx animation; postype p1, bindtime 1,
-// removetime -2 (until the animation ends), facing and vfacing 1. A MUGEN
-// 1.1 character's postype defaults to none.
+// removetime -2 (until the animation ends), facing and vfacing 1. The postype of a
+// MUGEN 1.1 or an Ikemen GO character defaults to none.
 // Its random parameter moves pos by a draw per part.
 // Its layerno starts as the fighter's own and its palfx parameters, ownpal and
 // remappal are kept for the game to draw with (readExplodColours).
@@ -31,7 +31,9 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	e := &readSpawn
 	*e = evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1},
 		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, LayerNo: ctx.LayerNo, Reflection: -1}
-	if ctx.RunsMugen11States() {
+	// Those of an Ikemen GO character too, whose mugenversion is 1.1 whatever it writes (v1.0.0,
+	// bytecode.go:6202-6205, compiler.go:8152-8156).
+	if ctx.StatesMugenVersion() == [2]int{1, 1} {
 		e.PosType = ""
 	}
 	if usesGoFx(ctrl) {

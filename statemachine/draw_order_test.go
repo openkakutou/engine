@@ -47,3 +47,22 @@ func TestApplyController_AnExplodDrawsForEveryParameterInTheCompilersOrder(t *te
 		t.Errorf("removetime %d and anim %d, want %v and %v", e.RemoveTime, e.Anim, want[2], 10+want[3])
 	}
 }
+
+// Without a postype an Explod is placed on the screen for an Ikemen GO character as for a MUGEN 1.1 one, by
+// its character for one before: seen in v1.0.0 with ExplodVar, x 30 against -40 for a pos of 30 from a
+// character at -70 (bytecode.go:6202-6205, compiler.go:8152-8156).
+func TestExplod_TheDefaultPosType(t *testing.T) {
+	for _, c := range []struct {
+		ikemen  bool
+		version [2]int
+		want    string
+	}{{false, [2]int{0, 5}, "p1"}, {false, [2]int{1, 0}, "p1"}, {false, [2]int{1, 1}, ""}, {true, [2]int{1, 1}, ""}} {
+		ctx := &evaluator.Context{IkemenChar: c.ikemen, MugenVersion: c.version}
+		if err := applyExplod(cns.Controller{Type: "Explod", Parameters: map[string]string{"anim": "1", "pos": "30, 0"}}, ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := ctx.NewExplods[0].PosType; got != c.want {
+			t.Errorf("Ikemen GO %v, version %v: postype %q, want %q", c.ikemen, c.version, got, c.want)
+		}
+	}
+}
