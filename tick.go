@@ -456,6 +456,8 @@ type FighterRuntime struct {
 	departedAsserted evaluator.AssertFlags
 	// gotHit is a hit taken in this tick's hit detection (CSF_gethit).
 	gotHit bool
+	// downHitOffset is a hit that throws up the fighter, lying on the ground: its next movement lowers it.
+	downHitOffset bool
 	// gotHitTick is CSF_gethit, set when a hit lands (char.go:11958): the explods of the
 	// tick (removeongethit) and the fighter's binds read it. It is reset before the
 	// fighter next acts, or, for one held by a pause or a hit pause (its hit caught by a
@@ -2150,10 +2152,25 @@ func armHitDef(rt *FighterRuntime, out fighterTickOutput, slot int) {
 	}
 }
 
+// lowerThrownUp moves a fighter that a hit throws up from the ground by its movement.down.gethit.offset (posUpdate,
+// v1.0.0, char.go:9807-9817).
+func lowerThrownUp(ctx *evaluator.Context) {
+	own := float64(ctx.Consts.RawLocalScl())
+	x := match.Rescale(ctx.Consts.Lookup("movement.down.gethit.offset.x").Float(), own, ctx.Scl())
+	y := match.Rescale(ctx.Consts.Lookup("movement.down.gethit.offset.y").Float(), own, ctx.Scl())
+	ctx.Position = match.Position{X: ctx.Position.X + x*facingSign(ctx.Facing), Y: ctx.Position.Y - y}.Float32()
+}
+
 // dropHitPauseOfTheHit takes the hit pause off a char hit in the tick.
 func dropHitPauseOfTheHit(rt *FighterRuntime) {
-	if rt.gotHit {
-		rt.gotHit, rt.HitPause = false, 0
+	if !rt.gotHit {
+		return
+	}
+	rt.gotHit, rt.HitPause = false, 0
+	// (v1.0.0, char.go:12627-12630)
+	ctx := &rt.Context
+	if ctx.StateType == 'L' && ctx.Position.Y == 0 && ctx.GetHit.Yvel != 0 {
+		rt.downHitOffset = true
 	}
 }
 
@@ -2608,6 +2625,10 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	if ctx.Asserted.Has("nocornerpush") {
 		ctx.CornerDist = 0
 	}
+	if runtime.downHitOffset && !ctx.PosFreeze && ctx.GetHit.Bind.Time == 0 {
+		lowerThrownUp(ctx)
+	}
+	runtime.downHitOffset = false
 	moved := physics.Move(ctx.FighterState, gravityFor(ctx), ctx.CornerDist)
 	// The facing a hit asked for is taken after the movement (char.go:12591-12592).
 	if ctx.PendingFacing != 0 {
