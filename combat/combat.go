@@ -566,12 +566,10 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.GuardCtrlTime = parseIntOr(params["guard.ctrltime"], -1)
 	p.AirGuardCtrlTime = parseIntOr(params["airguard.ctrltime"], -1)
 	p.GuardVelocityX = parseFloatOr(velocityXRaw(params["guard.velocity"]), p.GroundVelocityX)
-	p.AirGuardVelocityX = p.AirVelocityX * 1.5
-	p.AirGuardVelocityY = p.AirVelocityY * 0.5
-	if raw, ok := params["airguard.velocity"]; ok {
-		p.AirGuardVelocityX = velocityX(raw)
-		p.AirGuardVelocityY = velocityY(raw)
-	}
+	// Each part not written keeps its own default (v1.0.0, char.go:892-893).
+	airGuardX, airGuardY, _ := strings.Cut(params["airguard.velocity"], ",")
+	p.AirGuardVelocityX = parseFloatOr(airGuardX, p.AirVelocityX*1.5)
+	p.AirGuardVelocityY = parseFloatOr(airGuardY, p.AirVelocityY*0.5)
 	p.RedLife, p.HasRedLife = redLifePair(params["redlife"])
 	p.GetPower, p.HasGetPower = powerPair(params["getpower"])
 	p.GivePower, p.HasGivePower = powerPair(params["givepower"])

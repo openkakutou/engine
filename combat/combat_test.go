@@ -687,3 +687,12 @@ func withoutRefusals(p HitDefParams) HitDefParams {
 	}
 	return p
 }
+
+// airguard.velocity = -4 writes the x alone: the y keeps its default, half of air.velocity's
+// (v1.0.0, char.go:893, bytecode.go:7823-7830; maria-vs-bison-cvs2 of the collection, tick 1306).
+func TestParseHitDef_AirGuardVelocityXAloneKeepsTheDefaultY(t *testing.T) {
+	p := ParseHitDef(map[string]string{"air.velocity": "-5, -6", "airguard.velocity": "-4"})
+	if p.AirGuardVelocityX != -4 || p.AirGuardVelocityY != -3 {
+		t.Errorf("airguard.velocity = %v, %v, want -4, -3", p.AirGuardVelocityX, p.AirGuardVelocityY)
+	}
+}
