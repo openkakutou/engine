@@ -86,8 +86,8 @@ func spendMoveTime(state *match.TeamState, rt *FighterRuntime, inHitPause bool) 
 // cancelRequestedMoveTime takes back the move time of the Pause or SuperPause an acting fighter in
 // move type H has asked for when no pause runs (char.go:9394, 12945-12948).
 func cancelRequestedMoveTime(state *match.TeamState, rt *FighterRuntime) {
-	if rt.Context.Pause.Set && rt.Context.MoveType == 'H' && state.SuperTime <= 0 && state.PauseTime <= 0 {
-		rt.Context.Pause.MoveTime = 0
+	if rt.Context.MoveType == 'H' && state.SuperTime <= 0 && state.PauseTime <= 0 {
+		rt.Context.Pause.MoveTime, rt.Context.SuperPause.MoveTime = 0, 0
 	}
 }
 
@@ -134,8 +134,8 @@ func takeHitPower(ctx *evaluator.Context) {
 // unhittableForItsPause makes the fighter whose SuperPause just ran unhittable for it, from
 // the hits of this tick on (setSuperPauseTime, char.go:9421-9424).
 func unhittableForItsPause(ctx *evaluator.Context) {
-	r := &ctx.Pause
-	if !r.Set || !r.Super || !r.Unhittable {
+	r := &ctx.SuperPause
+	if !r.Set || !r.Unhittable {
 		return
 	}
 	ctx.UnhittableTime = r.Time
@@ -176,7 +176,8 @@ func (p *askedPause) takes(slot, time int, ctx *evaluator.Context) bool {
 	return true
 }
 
-// startPause starts the Pause or SuperPause a player or a helper asked for this tick,
+// startPause starts the Pause and the SuperPause a player or a helper asked for this tick: both, the
+// second running first (the match athena-98-vs-ant-man of the store, tick 958),
 // in the next tick as Ikemen GO buffers it (setPauseTime, setSuperPauseTime,
 // char.go:9384-9440): the pause time, the fighter's move time; for a
 // SuperPause the darkening, the power it adds, its effect explod (shown
@@ -185,16 +186,15 @@ func (p *askedPause) takes(slot, time int, ctx *evaluator.Context) bool {
 // 12987-12995, issue 3814).
 func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, asker actor, rt *FighterRuntime, running *runningPauses) {
 	slot, root := asker.slot, &runtimes[asker.slot]
-	r := rt.Context.Pause
-	rt.Context.Pause = evaluator.PauseRequest{}
-	if !r.Set {
-		return
-	}
-	if !r.Super {
-		rt.PauseMoveTime = moveTimeInside(r.MoveTime, running.inPause)
-		if running.pause.takes(slot, r.Time, &rt.Context) {
-			state.PauseTime, state.PauseEndCmdBufTime = r.Time, r.EndCmdBufTime
+	pause, r := rt.Context.Pause, rt.Context.SuperPause
+	rt.Context.Pause, rt.Context.SuperPause = evaluator.PauseRequest{}, evaluator.PauseRequest{}
+	if pause.Set {
+		rt.PauseMoveTime = moveTimeInside(pause.MoveTime, running.inPause)
+		if running.pause.takes(slot, pause.Time, &rt.Context) {
+			state.PauseTime, state.PauseEndCmdBufTime = pause.Time, pause.EndCmdBufTime
 		}
+	}
+	if !r.Set {
 		return
 	}
 	rt.SuperMoveTime = moveTimeInside(r.MoveTime, running.inSuper)

@@ -236,7 +236,7 @@ func dropDestroyedHelpers(rt *FighterRuntime, slot int, pausing []departedHelper
 		if len(h.Context.ExplodSteps) > 0 {
 			rt.departed = append(rt.departed, h)
 		}
-		if h.Context.Pause.Set {
+		if h.Context.Pause.Set || h.Context.SuperPause.Set {
 			left := h.FighterRuntime // a copy of its own: h would go to the heap for every helper
 			pausing = append(pausing, departedHelper{actor: actor{slot: slot, serial: h.Serial}, rt: &left})
 		}

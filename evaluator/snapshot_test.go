@@ -13,7 +13,7 @@ var notCarried = []string{
 	"P2", "P2Slot", "Parent", "Root", "Players", "ReaderScl", "ReaderHitID",
 	"Round", "RoundState", "RoundTimer", "RoundTimerMax", "GameTime", "RandSeed", "Zoom", "ZSS", "Locals",
 	// Only the engine and the fighter's own controllers read these.
-	"YAccel", "HitBy", "PosFreeze", "RoundNoDamage", "OverKO", "ReversedSlots", "Pause", "HitOverrides", "TagOps",
+	"YAccel", "HitBy", "PosFreeze", "RoundNoDamage", "OverKO", "ReversedSlots", "Pause", "SuperPause", "HitOverrides", "TagOps",
 	"CommonAnims", "KeyCtrl", "NewHelpers", "RanHitDefs", "Dialogue", "DialogueForce", "DialogueHideBars", "NewProjectiles",
 	"ProjectilesSkipped", "Events", "SprPriority", "LayerNo", "PalFX", "SharesPalFX", "PalRemaps",
 	"Guarding", "PrevNoStandGuard", "AirJumpCount", "CheatCommand", "Sounds",

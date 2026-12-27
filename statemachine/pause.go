@@ -29,7 +29,7 @@ func init() {
 // shortcut: pausebg, brightness and sound are checked for Ikemen GO's
 // compile errors but their value is not evaluated or applied; upgrade when the engine models them.
 func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
-	r := evaluator.PauseRequest{Set: true, Super: super, Darken: super, Unhittable: super, Anim: -1}
+	r := evaluator.PauseRequest{Set: true, Darken: super, Unhittable: super, Anim: -1}
 	if super {
 		r.Time, r.Anim, r.AnimCommon = 30, 100, true
 		r.P2DefMul = ctx.Consts.Lookup("super.targetdefencemul").Number
@@ -113,7 +113,11 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 	if r.EndCmdBufTime < 0 || r.EndCmdBufTime > r.Time {
 		r.EndCmdBufTime = 0
 	}
-	ctx.Pause = r
+	if super {
+		ctx.SuperPause = r
+	} else {
+		ctx.Pause = r
+	}
 	return nil
 }
 

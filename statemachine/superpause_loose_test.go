@@ -16,8 +16,8 @@ func TestApplyController_SuperPauseLooseParameter_KeepsDefaultAndWarns(t *testin
 	for _, param := range []string{"movetime", "pausebg", "endcmdbuftime"} {
 		for _, bad := range []string{"abc", "unknowntrigger(1)", "1 +"} {
 			ctx := apply(t, controller("SuperPause", "time", "20", param, bad), fighterCtx(match.FacingRight, match.Position{}, match.Velocity{}))
-			if ctx.Pause.Time != 20 || ctx.Pause.MoveTime != 0 {
-				t.Errorf("SuperPause %s = %q: time %d movetime %d, want 20 and the default 0", param, bad, ctx.Pause.Time, ctx.Pause.MoveTime)
+			if ctx.SuperPause.Time != 20 || ctx.SuperPause.MoveTime != 0 {
+				t.Errorf("SuperPause %s = %q: time %d movetime %d, want 20 and the default 0", param, bad, ctx.SuperPause.Time, ctx.SuperPause.MoveTime)
 			}
 			want := []string{param + " = " + bad + ", ignored"}
 			if !slices.Equal(ctx.Warnings, want) {
@@ -29,8 +29,8 @@ func TestApplyController_SuperPauseLooseParameter_KeepsDefaultAndWarns(t *testin
 
 func TestApplyController_SuperPauseValidLooseParameter_DoesNotWarn(t *testing.T) {
 	ctx := apply(t, controller("SuperPause", "time", "20", "movetime", "5", "pausebg", "1", "endcmdbuftime", "2"), fighterCtx(match.FacingRight, match.Position{}, match.Velocity{}))
-	if ctx.Pause.MoveTime != 5 || len(ctx.Warnings) != 0 {
-		t.Errorf("movetime %d warnings %q, want 5 and none", ctx.Pause.MoveTime, ctx.Warnings)
+	if ctx.SuperPause.MoveTime != 5 || len(ctx.Warnings) != 0 {
+		t.Errorf("movetime %d warnings %q, want 5 and none", ctx.SuperPause.MoveTime, ctx.Warnings)
 	}
 }
 
@@ -74,8 +74,8 @@ func TestApplyController_SuperPauseLooseParameterBareStateType_KeepsDefaultAndWa
 	for _, param := range []string{"movetime", "pausebg", "endcmdbuftime"} {
 		ctx := apply(t, controller("SuperPause", "time", "20", param, "StateType"), fighterCtx(match.FacingRight, match.Position{}, match.Velocity{}))
 		want := []string{param + " = StateType, ignored"}
-		if ctx.Pause.Time != 20 || ctx.Pause.MoveTime != 0 || !slices.Equal(ctx.Warnings, want) {
-			t.Errorf("SuperPause %s = StateType: time %d movetime %d warnings %q, want 20, 0 and %q", param, ctx.Pause.Time, ctx.Pause.MoveTime, ctx.Warnings, want)
+		if ctx.SuperPause.Time != 20 || ctx.SuperPause.MoveTime != 0 || !slices.Equal(ctx.Warnings, want) {
+			t.Errorf("SuperPause %s = StateType: time %d movetime %d warnings %q, want 20, 0 and %q", param, ctx.SuperPause.Time, ctx.SuperPause.MoveTime, ctx.Warnings, want)
 		}
 	}
 }
@@ -99,8 +99,8 @@ func TestApplyController_SuperPauseMovetimeWithEngineGap_StillFailsAndIsReported
 func TestApplyController_SuperPauseUnusedLooseParameterFailingAtRunTime_DoesNotFail(t *testing.T) {
 	for _, param := range []string{"pausebg", "endcmdbuftime"} {
 		ctx := apply(t, controller("SuperPause", "time", "20", param, "ln(0)"), fighterCtx(match.FacingRight, match.Position{}, match.Velocity{}))
-		if ctx.Pause.Time != 20 || len(ctx.Warnings) != 0 {
-			t.Errorf("SuperPause %s = ln(0): time %d warnings %q, want 20 and none", param, ctx.Pause.Time, ctx.Warnings)
+		if ctx.SuperPause.Time != 20 || len(ctx.Warnings) != 0 {
+			t.Errorf("SuperPause %s = ln(0): time %d warnings %q, want 20 and none", param, ctx.SuperPause.Time, ctx.Warnings)
 		}
 	}
 }
@@ -109,8 +109,8 @@ func TestApplyController_SuperPauseUnusedLooseParameterFailingAtRunTime_DoesNotF
 func TestApplyController_SuperPauseEmptyLooseParameter_IsIgnoredWithoutWarning(t *testing.T) {
 	for _, param := range []string{"movetime", "pausebg", "endcmdbuftime"} {
 		ctx := apply(t, controller("SuperPause", "time", "20", param, " "), fighterCtx(match.FacingRight, match.Position{}, match.Velocity{}))
-		if ctx.Pause.MoveTime != 0 || len(ctx.Warnings) != 0 {
-			t.Errorf("SuperPause %s empty: movetime %d warnings %q, want 0 and none", param, ctx.Pause.MoveTime, ctx.Warnings)
+		if ctx.SuperPause.MoveTime != 0 || len(ctx.Warnings) != 0 {
+			t.Errorf("SuperPause %s empty: movetime %d warnings %q, want 0 and none", param, ctx.SuperPause.MoveTime, ctx.Warnings)
 		}
 	}
 }

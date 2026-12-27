@@ -184,9 +184,9 @@ type Context struct {
 	ReversalOwner    int
 	ReversalSpent    bool
 	MoveReversedTime int
-	// Pause is the Pause or SuperPause controller that ran this tick, for the
-	// engine to start.
-	Pause PauseRequest
+	// Pause and SuperPause are the controllers of that name that ran this tick, for the
+	// engine to start: one of each can (sys.pausetimebuffer, supertimebuffer).
+	Pause, SuperPause PauseRequest
 	// HitOverrides are the fighter's HitOverride slots (bytecode.go:11047-
 	// 11100).
 	HitOverrides [8]HitOverride
@@ -888,7 +888,7 @@ type VarOp struct {
 // adds, its effect animation (100 of the common fightfx unless anim, -1 for
 // none) at pos, and whether the fighter is unhittable during it.
 type PauseRequest struct {
-	Set, Super     bool
+	Set            bool
 	Time, MoveTime int
 	// EndCmdBufTime is endcmdbuftime: the last ticks of the pause in which
 	// the commands of the fighters it holds are buffered through it.
