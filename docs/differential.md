@@ -99,6 +99,8 @@ rule, add a state to one of them and a few lines to a script: no sprite nor anim
 the light punch (animation 200) is shown for the whole attack and its boxes reach 61 in front. What the trace does not
 hold is written into what it holds: state 8000 of `kfm-drill2.cns` gives its `power` the value of a trigger.
 
+They are played in MUGEN 1.1 too, and `mugen.json` beside each says what was seen there (`docs/mugen-witness.md`).
+
 ## A match folder
 
 `testdata/differential/<name>/`:

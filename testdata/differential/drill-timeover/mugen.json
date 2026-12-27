@@ -8,11 +8,11 @@
       "verdict": "both agree"
     },
     {
-      "rule": "When the round's clock starts",
+      "rule": "When the time is over",
       "at": "549, 440",
       "verdict": "not known",
-      "seen": "It runs out 359 ticks after the fighters get control for a time of 5, 299 in Ikemen GO: a second more",
-      "source": "not found; the `fight.def` of the two programs are not the same file",
+      "seen": "The count 0 lasts its second like the others: the fight goes on 60 ticks under a clock that shows 0. In Ikemen GO it ends as 0 shows",
+      "source": "`system.go:3316-3330`; no comment says why, and the later version was not looked at",
       "visible": true
     }
   ]

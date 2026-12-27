@@ -26,11 +26,11 @@ CLOCK = 59
 TAG = 29
 PLACE = 7900
 RUNS = 2
-# The clock of a round starts in the 109th tick of RoundState 2 (seen on drill-timeover, with a ctrl.time of 50).
+# RoundState 2 lasts the time and 108 ticks more, seen on drill-timeover: 49 before the fighters get control and the
+# clock starts, and the 60 of the count 0.
 TIME_BEFORE_CLOCK = 109
 # Time for the player to choose what the debug text shows, before the first fight.
 WAIT_BEFORE_INTRO = 400
-MAX_RUNS = 8
 
 # What each fighter notes at the start of its turn, which is the state the tick before ended in.
 # name, expression, the variable that holds it, the format it is printed in
@@ -296,7 +296,7 @@ def play(match, options):
     speed = options.speed or (20 if match.script.holds else 60)
     set_options(mugen, match, speed, options)
     runs = []
-    for number in range(1, MAX_RUNS + 1):
+    for number in range(1, options.most_runs + 1):
         runs.append(run(match, options, work, number))
         lines = agreed(runs)
         if lines is not None:
@@ -542,6 +542,7 @@ def main():
     parser.add_argument("--later", type=int, default=0,
                         help="start the fight this many ticks later: who wins some clashes changes with it")
     parser.add_argument("--last", type=int, help="stop at this tick")
+    parser.add_argument("--most-runs", type=int, default=8, help="give up when no two of this many runs agree")
     parser.add_argument("--patience", type=int, default=12, help="seconds without a new tick that end a match")
     parser.add_argument("--shot", type=int, action="append", default=[], help="keep a picture of this tick")
     options = parser.parse_args()
