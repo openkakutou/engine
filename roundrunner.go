@@ -104,7 +104,7 @@ func (r *RoundRunner) NextRound() error {
 	if err != nil {
 		return err
 	}
-	state.RandSeed = last.RandSeed
+	state.RandSeed, state.HelpersMade = last.RandSeed, last.HelpersMade
 	var runtimes [2]FighterRuntime
 	for i := range runtimes {
 		runtimes[i], err = r.Programs[i].NewRoundRuntime(starts[i])

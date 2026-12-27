@@ -230,6 +230,9 @@ type Context struct {
 	// HelperSerial tells a helper from the others of its player for life, whatever its
 	// id: the Serial of a TargetRef. 0 for a player.
 	HelperSerial int
+	// MadeOrder is a helper's place, from 1, among those made (MatchState.HelpersMade), whoever made
+	// them, which gives its player id; 0 for a player.
+	MadeOrder int
 	// KeyCtrl is a helper's keyctrl (see HelperSpawn).
 	KeyCtrl [3]bool
 	// ClsnOfMaker is set on a helper whose Clsn boxes are scaled by the

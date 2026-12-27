@@ -200,6 +200,9 @@ func (r *TeamRunner) NextRound() error {
 	}
 	r.Match.State.Standby, r.Match.State.MemberNo, r.Match.State.Leader = last.Standby, last.MemberNo, last.Leader
 	r.Match.State.TeamPower = last.TeamPower
+	if !changeover {
+		r.Match.State.HelpersMade = last.HelpersMade
+	}
 	for slot := range power {
 		if !r.Match.State.IsPresent(slot) {
 			continue

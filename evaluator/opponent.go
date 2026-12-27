@@ -79,6 +79,8 @@ type Opponent struct {
 	HelperID int
 	// HelperSerial is its Context.HelperSerial.
 	HelperSerial int
+	// MadeOrder is its Context.MadeOrder.
+	MadeOrder int
 	// TickStart is where it was when the tick began, which the turn toward the
 	// opponent reads (Ikemen GO turns every fighter before any acts); HasTickStart
 	// tells it was given, else the turn reads Position.
@@ -164,7 +166,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.Name = o.Name
 	c.AuthorName = o.AuthorName
 	c.IsHelper = o.IsHelper
-	c.HelperID, c.HelperSerial = o.HelperID, o.HelperSerial
+	c.HelperID, c.HelperSerial, c.MadeOrder = o.HelperID, o.HelperSerial, o.MadeOrder
 	c.Helpers = o.Helpers
 	// A scratch Context is refilled: what an earlier redirection left stays no longer.
 	if o.ParentSnap != nil {
@@ -530,8 +532,7 @@ func ifValid(o *Opponent) *Opponent {
 // playerRedirectTarget is player(n) (the player of that number, char.go:
 // 5496-5503), playerid(id) (system.go:1732-1749) and playerindex(i)
 // (system.go:1760-1780): the fighter itself (self), its root for a helper, or
-// another player, nil for any other.
-// shortcut: helpers have no id of their own yet.
+// another player, nil for any other. playerid also names a helper, of any player.
 func playerRedirectTarget(kind string, value int, ctx *Context) (target *Opponent, self bool) {
 	found := false
 	switch kind {
@@ -542,7 +543,7 @@ func playerRedirectTarget(kind string, value int, ctx *Context) (target *Opponen
 	default:
 		slot, ok := slotOfID(value, ctx.presentSlots(), ctx.Team.Joined)
 		if !ok {
-			return nil, false
+			return ctx.helperOfID(value)
 		}
 		target, self, found = ctx.rootAt(slot)
 	}
@@ -794,7 +795,7 @@ func (c *Context) Snapshot() Opponent {
 		ProjectileIDs: c.ProjectileIDs, ProjectileTotal: c.ProjectileTotal, Name: c.Name, AuthorName: c.AuthorName,
 		HitPauseTime: c.HitPauseTime, AnimElapsed: c.AnimElapsed, PalNo: c.PalNo, Anims: c.Anims, OpponentAnims: c.OpponentAnims,
 		AnimFromOpponent: c.AnimFromOpponent, Helpers: c.Helpers, ActiveCommands: c.ActiveCommands,
-		IsHelper: c.IsHelper, HelperID: c.HelperID, HelperSerial: c.HelperSerial, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
+		IsHelper: c.IsHelper, HelperID: c.HelperID, HelperSerial: c.HelperSerial, MadeOrder: c.MadeOrder, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
 		InGuardDist: c.InGuardDist, ReversalAttr: c.ReversalAttr, Vars: c.Vars, FVars: c.FVars, SysVars: c.SysVars,
 		Consts: c.Consts, Team: c.Team, LifeMax: c.LifeMax,
 		AILevel: c.AILevel, Asserted: c.Asserted, ClsnConsts: c.ClsnConsts, ClsnOfMaker: c.ClsnOfMaker, ComboCount: c.ComboCount,

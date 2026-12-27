@@ -201,7 +201,7 @@ func fighterTrigger(name string) readFunc {
 		return func(ctx *Context) Value { return intValue(float64(ctx.NumProjectiles)) }
 	case "id":
 		// The players' IDs start at HelperMax, 56, odd player numbers first
-		// (initPlayerID, system.go:2235-2262).
+		// (initPlayerID, system.go:2235-2262), then the helpers'.
 		return func(ctx *Context) Value { return intValue(float64(ctx.playerID())) }
 	case "standby":
 		// bytecode.go:3936-3937 reads SCF_standby, which only Tag mode sets
