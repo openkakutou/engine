@@ -641,7 +641,8 @@ func (c *Context) PowerMax() int {
 }
 
 // FinalDefence is the fighter's defence over 100, Ikemen GO's finalDefense
-// (char.go:12997-13001): [Data] defence times its DefenceMulSet multiplier,
+// (v1.0.0, char.go:12428), in float32 as there, which decides how a half rounds: a damage of 2
+// over a defence of 80 is a little under 2.5. It is [Data] defence times its DefenceMulSet multiplier,
 // unless that waits for a hit and the fighter is not in one, times the
 // SuperPause and fall multipliers.
 func (c *Context) FinalDefence() float64 {
@@ -649,7 +650,9 @@ func (c *Context) FinalDefence() float64 {
 	if custom == 0 || (c.DefenceMulOnHit && c.MoveType != 'H') {
 		custom = 1
 	}
-	return c.Consts.Lookup("data.defence").Number / 100 * custom * multiplier(c.SuperDefenceMul) * multiplier(c.FallDefenceMul)
+	defence := float32(c.Consts.Lookup("data.defence").Number) * float32(custom)
+	defence *= float32(multiplier(c.SuperDefenceMul)) * float32(multiplier(c.FallDefenceMul))
+	return float64(defence / 100)
 }
 
 // multiplier reads a defence multiplier left at 0 as 1.

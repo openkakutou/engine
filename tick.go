@@ -2190,13 +2190,20 @@ func hitDefReady(rt *FighterRuntime) bool {
 	return rt.HitDef.Type != "" && rt.HitDefHits != allSlots && rt.hitActive
 }
 
+// attackOver100 is [Data] attack over 100, times an AttackMulSet's multiplier when it has one, in
+// float32 as Ikemen GO (v1.0.0, char.go:11360).
+func attackOver100(attacker *evaluator.Context, hasMul bool, mul float64) float64 {
+	attack := float32(attacker.Consts.Lookup("data.attack").Number) / 100
+	if hasMul {
+		attack *= float32(mul)
+	}
+	return float64(attack)
+}
+
 // redLifeMultiplier is damageMultiplier for the red life: AttackMulSet's redlife, not its
 // damage (attackMul[1], bytecode.go:11828-11831), over the defender's final defence.
 func redLifeMultiplier(attacker, defender *evaluator.Context) float64 {
-	attack := attacker.Consts.Lookup("data.attack").Number / 100
-	if attacker.HasAttackMulRedLife {
-		attack *= attacker.AttackMulRedLife
-	}
+	attack := attackOver100(attacker, attacker.HasAttackMulRedLife, attacker.AttackMulRedLife)
 	defence := defender.FinalDefence()
 	if defence == 0 {
 		return attack
@@ -2209,10 +2216,7 @@ func redLifeMultiplier(attacker, defender *evaluator.Context) float64 {
 // [Data] attack and defence over 100, the defence times its DefenceMulSet
 // multiplier unless that waits for a hit and the defender is not in one.
 func damageMultiplier(attacker, defender *evaluator.Context) float64 {
-	attack := attacker.Consts.Lookup("data.attack").Number / 100
-	if attacker.HasAttackMul {
-		attack *= attacker.AttackMul
-	}
+	attack := attackOver100(attacker, attacker.HasAttackMul, attacker.AttackMul)
 	defence := defender.FinalDefence()
 	if defence == 0 {
 		return attack
