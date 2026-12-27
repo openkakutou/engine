@@ -11,40 +11,55 @@ import (
 // cameraHalfWidth is half the view, in the 320-wide space of the fighters.
 const cameraHalfWidth = 160
 
-// StageCamera is what the horizontal camera reads of a stage that does not
-// zoom, in a 320-wide space: boundleft, boundright and tension of [Camera],
-// screenleft and screenright of [Bound], one value for both.
+// pixelsPerUnit is how many pixels of the window one unit of the fighters' height takes
+// (sys.heightScale): 720 over 240, the window record.sh plays in.
+const pixelsPerUnit = 3
+
+// StageCamera is what the camera reads of a stage that does not zoom, in a
+// 320-wide space: boundleft, boundright, tension, boundhigh, boundlow,
+// verticalfollow, floortension and zoffset (the row of the screen the ground is on)
+// of [Camera], screenleft and screenright of [Bound], one value for both.
 type StageCamera struct {
-	BoundLeft    float32 `json:"boundLeft"`
-	BoundRight   float32 `json:"boundRight"`
-	Tension      float32 `json:"tension"`
-	ScreenMargin float32 `json:"screenMargin"`
+	BoundLeft      float32 `json:"boundLeft"`
+	BoundRight     float32 `json:"boundRight"`
+	Tension        float32 `json:"tension"`
+	ScreenMargin   float32 `json:"screenMargin"`
+	BoundHigh      float32 `json:"boundHigh"`
+	BoundLow       float32 `json:"boundLow"`
+	VerticalFollow float32 `json:"verticalFollow"`
+	FloorTension   float32 `json:"floorTension"`
+	GroundLevel    float32 `json:"groundLevel"`
 }
 
 // stage0Camera is the camera of Ikemen GO's stage0, the stage a match plays on
 // unless match.json says otherwise (data/stages/stage0.def, the screen margins
 // left at their default).
-var stage0Camera = StageCamera{BoundLeft: -125, BoundRight: 125, Tension: 50, ScreenMargin: 15}
+var stage0Camera = StageCamera{BoundLeft: -125, BoundRight: 125, Tension: 50, ScreenMargin: 15,
+	BoundHigh: -25, VerticalFollow: 0.2, GroundLevel: 190}
 
 // minLeft and maxRight are how far the edges of the view may go.
 func (s StageCamera) minLeft() float32  { return s.BoundLeft - cameraHalfWidth }
 func (s StageCamera) maxRight() float32 { return s.BoundRight + cameraHalfWidth }
 
-// xCamera is the horizontal camera of a stage that does not zoom: where it
-// looks (x, the middle of its view) and the extremes of the fighters it last
-// followed. The game's StageCamera (game/native/internal/game/camera.go) is the
-// whole of it, with the zoom and the height; this is its x of a stage without
-// zoom, Ikemen GO's Camera.action (camera.go:340-625) and Update.
+// matchCamera is the camera of a stage that does not zoom: where it looks (x, the
+// middle of its view, and y, negative above the ground) and the extremes of the
+// fighters it last followed. The game's StageCamera
+// (game/native/internal/game/camera.go) is the whole of it, with the zoom; this is
+// Ikemen GO's Camera.action and Update without it (v1.0.0, camera.go:281-508).
 //
 // It reckons in float32 as Ikemen GO does: the quarter its x is rounded to reads the difference.
 //
-// shortcut: no zoom, no height, and the camerafreeze flag is not read; upgrade
-// when a recorded match plays on a stage that zooms.
-type xCamera struct {
+// shortcut: no zoom, and the camerafreeze flag is not read; upgrade when a recorded
+// match plays on a stage that zooms.
+type matchCamera struct {
 	// stage is the match's, nil for stage0's.
 	stage                *StageCamera
 	x, leftest, rightest float32
-	stepped              bool
+	// y is the camera's height, and freeY the one it would have without the stage's bounds
+	// nor its speed limit (ywithoutbound). highest is the y of the highest fighter it follows,
+	// kept from a round to the next (prevHighest, camera.go:220-224).
+	y, freeY, highest float32
+	stepped           bool
 	// groundSet is true once the match's first camera step has run: Camera.Update sets
 	// zoff then (camera.go:279-280) and no reset clears it, so the ground level is 0 only
 	// before that step, in round 1.
@@ -52,7 +67,7 @@ type xCamera struct {
 }
 
 // bounds is what the camera reads of its stage.
-func (c *xCamera) bounds() StageCamera {
+func (c *matchCamera) bounds() StageCamera {
 	if c.stage == nil {
 		return stage0Camera
 	}
@@ -61,29 +76,31 @@ func (c *xCamera) bounds() StageCamera {
 
 // nextRound is the camera of the next round: where it looks starts again, the ground
 // level stays set.
-func (c xCamera) nextRound() xCamera { return xCamera{stage: c.stage, groundSet: c.groundSet} }
+func (c matchCamera) nextRound() matchCamera {
+	return matchCamera{stage: c.stage, groundSet: c.groundSet, highest: c.highest}
+}
 
 // screen is the left and right edges the fighters stay between with the
 // camera where it is: its view less the stage's margins (sys.xmin and
 // sys.xmax, system.go:2871-2876).
-func (c *xCamera) screen() [2]float64 {
+func (c *matchCamera) screen() [2]float64 {
 	margin := c.bounds().ScreenMargin
 	return [2]float64{float64(c.x - cameraHalfWidth + margin), float64(c.x + cameraHalfWidth - margin)}
 }
 
 // view is the camera the fighters' camera triggers read (ScreenPos, CameraPos):
-// where it looks, without zoom, the ground at its usual height.
-func (c *xCamera) view() evaluator.Camera {
+// where it looks, without zoom, the ground at the stage's row.
+func (c *matchCamera) view() evaluator.Camera {
 	ground := 0.0
 	if c.groundSet {
-		ground = evaluator.DefaultGroundLevel
+		ground = float64(c.bounds().GroundLevel)
 	}
-	return evaluator.Camera{Pos: [2]float64{float64(c.x)}, Zoom: 1, GroundLevel: ground}
+	return evaluator.Camera{Pos: [2]float64{float64(c.x), float64(c.y)}, Zoom: 1, GroundLevel: ground}
 }
 
 // follow moves the camera toward the fighters of runtimes the camera follows
 // (ScreenBound off the camera: movecamera x), the first call snapping to them.
-func (c *xCamera) follow(targets [match.MaxPlayers]engine.CameraTarget) {
+func (c *matchCamera) follow(targets [match.MaxPlayers]engine.CameraTarget) {
 	var left, right, leftVel, rightVel float32
 	follows := false
 	for _, t := range targets {
@@ -108,15 +125,72 @@ func (c *xCamera) follow(targets [match.MaxPlayers]engine.CameraTarget) {
 	if c.stepped {
 		newLeft, newRight = easeEdges(oldLeft, oldRight, targetLeft, targetRight, leftVel, rightVel)
 	}
+	c.followHeight(targets)
 	c.stepped = true
 	c.groundSet = true
 	// Ikemen GO lowers the precision of x to prevent errors (system.go:2957-2960).
 	c.x = float32(math.Ceil(float64((newLeft+newRight)/2)*4-0.5) / 4)
 }
 
+// followHeight moves the camera's y toward verticalfollow times the height of the highest
+// fighter it follows (movecamera y), in three passes, then keeps it within the stage; the
+// first call snaps to it (camera.go:389-417, 494, 12304 of char.go).
+func (c *matchCamera) followHeight(targets [match.MaxPlayers]engine.CameraTarget) {
+	stage := c.bounds()
+	c.highest = highestFollowed(targets, c.highest)
+	follow := max(stage.VerticalFollow, 0)
+	target := (c.highest + stage.FloorTension) * follow
+	if c.stepped {
+		for range 3 {
+			c.freeY = c.freeY*0.85 + target*0.15
+			if float32(math.Abs(float64(target-c.freeY)))*pixelsPerUnit < 1 {
+				c.freeY = target
+			}
+			c.y = easeHeight(c.y, c.freeY, follow)
+		}
+	} else {
+		c.freeY = target
+		c.y = target
+	}
+	lowest := max(stage.BoundHigh, stage.BoundLow)
+	c.y = min(max(c.y, stage.BoundHigh), lowest)
+}
+
+// highestFollowed is the least y, downward, of the fighters the camera follows in height,
+// before when it follows none.
+func highestFollowed(targets [match.MaxPlayers]engine.CameraTarget, before float32) float32 {
+	highest, follows := before, false
+	for _, t := range targets {
+		if !t.Present || !t.MoveCamera[1] || math.IsInf(t.InterPos.Y, 0) {
+			continue
+		}
+		y := float32(-t.InterPos.Y)
+		if !follows || y < highest {
+			highest = y
+		}
+		follows = true
+	}
+	return highest
+}
+
+// easeHeight moves y onto target when it is near, or half a unit and a part of the way.
+func easeHeight(y, target, follow float32) float32 {
+	const near = 5.5
+	const step = 0.5
+	if float32(math.Abs(float64(y-target))) < near {
+		return target
+	}
+	if y > target {
+		y -= step
+		return y - (y-target)*follow/10
+	}
+	y += step
+	return y + (target-y)*follow/10
+}
+
 // followEdges moves the view's edges once a fighter comes within tension of
 // one, within the stage (camera.go:385-396).
-func (c *xCamera) followEdges(left, right float32) (float32, float32) {
+func (c *matchCamera) followEdges(left, right float32) (float32, float32) {
 	stage := c.bounds()
 	oldLeft, oldRight := left, right
 	if c.leftest < left+stage.Tension {
@@ -134,7 +208,7 @@ func (c *xCamera) followEdges(left, right float32) (float32, float32) {
 // fitEdges narrows edges wider than the view allows, taking the excess from
 // the side whose fighter is farther from its tension, then keeps the fighters
 // their screen margins (camera.go:398-431).
-func (c *xCamera) fitEdges(left, right float32) (float32, float32) {
+func (c *matchCamera) fitEdges(left, right float32) (float32, float32) {
 	if cameraHalfWidth*2/(right-left) >= 1 {
 		return left, right
 	}

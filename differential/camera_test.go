@@ -1,26 +1,57 @@
 package differential
 
 import (
+	"math"
 	"testing"
 
 	"github.com/openkakutou/engine/v2"
-	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
 
 // Camera.Update sets zoff on every step (camera.go:279-280) and nothing clears it: the
 // ground level (camera.go:336-338) is 0 only before the match's very first camera step.
-func TestXCamera_GroundLevelIsZeroOnlyBeforeTheMatchsFirstStep(t *testing.T) {
-	var camera xCamera
+func TestMatchCamera_GroundLevelIsZeroOnlyBeforeTheMatchsFirstStep(t *testing.T) {
+	var camera matchCamera
 	if got := camera.view().GroundLevel; got != 0 {
 		t.Errorf("tick 1 ground level = %v, want 0", got)
 	}
 	camera.follow([match.MaxPlayers]engine.CameraTarget{})
-	if got := camera.view().GroundLevel; got != evaluator.DefaultGroundLevel {
-		t.Errorf("tick 2 ground level = %v, want %v", got, evaluator.DefaultGroundLevel)
+	if got := camera.view().GroundLevel; got != float64(stage0Camera.GroundLevel) {
+		t.Errorf("tick 2 ground level = %v, want %v", got, float64(stage0Camera.GroundLevel))
 	}
 	camera = camera.nextRound()
-	if got := camera.view().GroundLevel; got != evaluator.DefaultGroundLevel {
-		t.Errorf("round 2 ground level = %v, want %v", got, evaluator.DefaultGroundLevel)
+	if got := camera.view().GroundLevel; got != float64(stage0Camera.GroundLevel) {
+		t.Errorf("round 2 ground level = %v, want %v", got, float64(stage0Camera.GroundLevel))
+	}
+}
+
+// Camera.action (v1.0.0, camera.go:389-417, 602-612): rayman-vs-nool of the collection reads
+// this height through a ScreenPos Y.
+func TestMatchCamera_FollowsTheHighestFighterThenIsHeldByTheStage(t *testing.T) {
+	jump := func(height float64) [match.MaxPlayers]engine.CameraTarget {
+		var targets [match.MaxPlayers]engine.CameraTarget
+		targets[0] = engine.CameraTarget{Present: true, MoveCamera: [2]bool{true, true}, InterPos: match.Position{Y: height}}
+		targets[1] = engine.CameraTarget{Present: true, MoveCamera: [2]bool{true, true}}
+		return targets
+	}
+	var camera matchCamera
+	camera.follow(jump(0))
+	camera.follow(jump(20))
+	// Three passes of 15% of the way to 20 * 0.2: -4 * (1 - 0.85^3).
+	if got := camera.view().Pos[1]; math.Abs(got+1.5435) > 0.0001 {
+		t.Errorf("height after a tick = %v, want -1.5435", got)
+	}
+	for range 100 {
+		camera.follow(jump(400))
+	}
+	if got := camera.view().Pos[1]; got != -25 {
+		t.Errorf("height under a fighter at 400 = %v, want boundhigh, -25", got)
+	}
+	frozen := jump(0)
+	frozen[0].MoveCamera[1] = false
+	frozen[1].MoveCamera[1] = false
+	camera.follow(frozen)
+	if got := camera.view().Pos[1]; got != -25 {
+		t.Errorf("height with nobody to follow = %v, want -25 still", got)
 	}
 }

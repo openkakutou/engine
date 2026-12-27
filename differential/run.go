@@ -30,7 +30,7 @@ const (
 // with the script, or one tick after the match's end, which the real program still
 // plays (runNextRound, system.go:4500-4504, then action before the loop ends).
 //
-// A one-on-one match plays with the horizontal camera of its stage (xCamera): the
+// A one-on-one match plays with the horizontal camera of its stage (matchCamera): the
 // fighters stay between its screen edges, which follow them as the game's do.
 //
 // A team match plays the camera as a one-on-one one does.
@@ -72,7 +72,7 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 	bounds := stage.StageBoundaries{Left: m.LeftBound, Right: m.RightBound}
 	drawForMusic(m, &runner.State.RandSeed)
 
-	camera := xCamera{stage: m.Camera}
+	camera := matchCamera{stage: m.Camera}
 	frames := make([]Frame, 0, len(m.Script))
 	matchOver := false
 	line := 0

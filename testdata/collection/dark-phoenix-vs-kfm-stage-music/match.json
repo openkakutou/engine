@@ -17,6 +17,11 @@
     "boundLeft": -272,
     "boundRight": 272,
     "tension": 70,
-    "screenMargin": 20
+    "screenMargin": 20,
+    "boundHigh": -144,
+    "boundLow": 0,
+    "verticalFollow": 0.95,
+    "floorTension": 70,
+    "groundLevel": 226
   }
 }

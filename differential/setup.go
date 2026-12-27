@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -99,15 +100,18 @@ func checkValues(values map[string]string, wanted []stageValueWanted, path strin
 // checkCamera checks the camera of match.json, or stage0's when it gives none,
 // against the stage. The keys a stage leaves out have Ikemen GO's defaults.
 func checkCamera(m Match, path string) error {
-	camera := xCamera{stage: m.Camera}
+	camera := matchCamera{stage: m.Camera}
 	want := camera.bounds()
 	sections := []struct {
 		name     string
 		defaults map[string]string
 		wanted   []stageValueWanted
 	}{
-		{"Camera", map[string]string{"boundleft": "0", "boundright": "0", "tension": "50"}, []stageValueWanted{
-			{"boundleft", float64(want.BoundLeft)}, {"boundright", float64(want.BoundRight)}, {"tension", float64(want.Tension)}}},
+		{"Camera", map[string]string{"boundleft": "0", "boundright": "0", "tension": "50",
+			"boundhigh": "0", "boundlow": "0", "verticalfollow": "0.2", "floortension": "0", "zoffset": "0"}, []stageValueWanted{
+			{"boundleft", float64(want.BoundLeft)}, {"boundright", float64(want.BoundRight)}, {"tension", float64(want.Tension)},
+			{"boundhigh", float64(want.BoundHigh)}, {"boundlow", float64(want.BoundLow)}, {"verticalfollow", roundedFloat32(want.VerticalFollow)},
+			{"floortension", float64(want.FloorTension)}, {"zoffset", float64(want.GroundLevel)}}},
 		{"Bound", map[string]string{"screenleft": "15", "screenright": "15"}, []stageValueWanted{
 			{"screenleft", float64(want.ScreenMargin)}, {"screenright", float64(want.ScreenMargin)}}},
 	}
@@ -122,6 +126,11 @@ func checkCamera(m Match, path string) error {
 		}
 	}
 	return nil
+}
+
+// roundedFloat32 is v as it is written: 0.2, not the 0.20000000298 of a float32.
+func roundedFloat32(v float32) float64 {
+	return math.Round(float64(v)*1e6) / 1e6
 }
 
 // stageValue reads a number of [PlayerInfo]. A partner's start x that the

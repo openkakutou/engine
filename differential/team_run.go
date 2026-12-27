@@ -29,7 +29,7 @@ func runTeamEngine(m Match, referenceDir string) ([]Frame, error) {
 	runner.EndsMatch = func(round.RoundResult) bool { return !turns }
 	bounds := stage.StageBoundaries{Left: m.LeftBound, Right: m.RightBound}
 
-	camera := xCamera{stage: m.Camera}
+	camera := matchCamera{stage: m.Camera}
 	drawForMusic(m, &runner.Match.State.RandSeed)
 	frames := make([]Frame, 0, len(m.Script))
 	matchOver := false

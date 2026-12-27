@@ -25,6 +25,9 @@ rightbound =  1000 ;Right bound
 boundleft = -125
 boundright = 125
 tension = 50
+boundhigh = -25
+verticalfollow = .2
+zoffset = 190
 [Bound]
 rightbound = 5
 `
@@ -179,7 +182,7 @@ func TestCheckSetup_TheCameraIsTheStages(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "boundleft") {
 		t.Errorf("a stage wider than stage0 with no camera in the match: %v", err)
 	}
-	m.Camera = &StageCamera{BoundLeft: -272, BoundRight: 272, Tension: 50, ScreenMargin: 15}
+	m.Camera = &StageCamera{BoundLeft: -272, BoundRight: 272, Tension: 50, ScreenMargin: 15, BoundHigh: -25, VerticalFollow: 0.2, GroundLevel: 190}
 	_, err = CheckSetup(m, fakeIkemen(t, wide, fakeFightDef))
 	if err != nil {
 		t.Errorf("the stage's own camera: %v", err)
@@ -188,6 +191,11 @@ func TestCheckSetup_TheCameraIsTheStages(t *testing.T) {
 	_, err = CheckSetup(m, fakeIkemen(t, wide, fakeFightDef))
 	if err == nil || !strings.Contains(err.Error(), "screenleft") {
 		t.Errorf("another margin: %v", err)
+	}
+	m.Camera.ScreenMargin, m.Camera.VerticalFollow = 15, 0.95
+	_, err = CheckSetup(m, fakeIkemen(t, wide, fakeFightDef))
+	if err == nil || !strings.Contains(err.Error(), "verticalfollow") {
+		t.Errorf("another vertical follow: %v", err)
 	}
 }
 
