@@ -339,6 +339,10 @@ func explodAnimEnded(e *Explod, anims map[int]air.Animation, commonLengths map[i
 	// The animation has had one tick of Action in the tick the explod is made, which
 	// AnimTime does not count (the picture drawn is the one before the update).
 	played := e.AnimTime + 1
+	if e.unstarted {
+		// Held since it was made: its animation has not moved yet (kenshiro-moves-1, tick 3296).
+		played = 0
+	}
 	if !e.Common {
 		return animationEnded(anims[e.Anim], played)
 	}

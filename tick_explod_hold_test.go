@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/character/cmd"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -193,5 +195,19 @@ func TestTick_AnExplodsBindID(t *testing.T) {
 		if es := final.Explods[match.SideP1]; len(es) != 1 || es[0].Position.X != tc.want {
 			t.Errorf("bindid %s: explods = %+v, want one at x %v", tc.bindID, es, tc.want)
 		}
+	}
+}
+
+// An explod held since it was made has not played its animation: it does not end with it (removetime -2), however
+// short it is (Explod.update, v1.0.0, char.go:1955-1962; the match kenshiro-moves-1, tick 3296).
+func TestUpdateExplods_OneHeldSinceItWasMadeDoesNotEndWithItsAnimation(t *testing.T) {
+	prog := NewFighterProgram(nil, []air.Animation{{Number: 1, Frames: []air.Frame{{Time: 1}}}}, cmd.CommandFile{})
+	rt := &FighterRuntime{}
+	rt.Explods = []Explod{{Anim: 1, RemoveTime: -2, unstarted: true}}
+	for range 3 {
+		updateExplods(rt, nil, prog, inPause, evaluator.Camera{}.OrDefault(-160, 160))
+	}
+	if len(rt.Explods) != 1 {
+		t.Error("the explod is gone")
 	}
 }
