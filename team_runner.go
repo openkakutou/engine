@@ -177,11 +177,9 @@ func (r *TeamRunner) NextRound() error {
 		redLife[slot] = r.Match.Runtimes[slot].Context.RedLife
 	}
 	last := r.Match.State
-	// The fighters that stay keep their palette remaps: the palfx is cleared
-	// but not made anew after round 1 (char.go:4056-4062).
-	var remaps [match.MaxPlayers]evaluator.PalRemaps
-	for slot := range remaps {
-		remaps[slot] = r.Match.Runtimes[slot].Context.PalRemaps
+	var before [match.MaxPlayers]evaluator.Context
+	for slot := range before {
+		before[slot] = r.Match.Runtimes[slot].Context
 	}
 	var entering [2]bool
 	changeover := false
@@ -210,7 +208,7 @@ func (r *TeamRunner) NextRound() error {
 		rt := &r.Match.Runtimes[slot]
 		fighter := &r.Match.State.Fighters[slot]
 		if !entering[match.SideOfSlot(slot)] {
-			rt.Context.PalRemaps = remaps[slot]
+			keepBetweenRounds(&rt.Context, &before[slot])
 		}
 		fighter.Power = power[slot]
 		if entering[match.SideOfSlot(slot)] {

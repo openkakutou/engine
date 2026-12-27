@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
@@ -93,7 +94,7 @@ func NewRoundRunner(programs [2]FighterProgram, starts [2]match.FighterState, ro
 // starts with their life and, as in Ikemen GO, the power they ended the round
 // with (reset in round 1 only, system.go:4425-4435), up to their power max;
 // the clock starts over, the round's result is forgotten and the random seed
-// goes on. The fighters keep their palette remaps (char.go:4056-4062).
+// goes on. The fighters keep what keepBetweenRounds says.
 func (r *RoundRunner) NextRound() error {
 	last := r.State
 	starts := r.starts
@@ -111,7 +112,7 @@ func (r *RoundRunner) NextRound() error {
 		if err != nil {
 			return &SideError{Side: match.Side(i), Err: err}
 		}
-		runtimes[i].Context.PalRemaps = r.Runtimes[i].Context.PalRemaps
+		keepBetweenRounds(&runtimes[i].Context, &r.Runtimes[i].Context)
 		state.Fighters[i].StateNo = runtimes[i].Context.StateNo
 	}
 	r.State, r.Runtimes = *state, runtimes
@@ -119,6 +120,21 @@ func (r *RoundRunner) NextRound() error {
 	r.pacer.Stop()
 	r.extra, r.Frames, r.FadeFrames = 0, 0, -1
 	return nil
+}
+
+// keepBetweenRounds gives a fighter what it keeps of the round before: its palette remaps, its
+// named variables, and its variables from intpersistindex and floatpersistindex on, which its [Data] gives,
+// none without them (resetRoundState, v1.0.0, system.go:2516-2526; prepareNextRound, char.go:3619-3660).
+func keepBetweenRounds(next, last *evaluator.Context) {
+	next.PalRemaps, next.Maps = last.PalRemaps, last.Maps
+	firstVar := max(last.Consts.Lookup("data.intpersistindex").Int(), 0)
+	for i := firstVar; i < len(last.Vars); i++ {
+		next.Vars[i] = last.Vars[i]
+	}
+	firstFVar := max(last.Consts.Lookup("data.floatpersistindex").Int(), 0)
+	for i := firstFVar; i < len(last.FVars); i++ {
+		next.FVars[i] = last.FVars[i]
+	}
 }
 
 // Step plays one tick in Ikemen GO's order (stepRoundState before charUpdate,
