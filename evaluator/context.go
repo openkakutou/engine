@@ -61,6 +61,9 @@ type Context struct {
 	// AnimElapsed is the number of simulation ticks elapsed since Anim
 	// started playing.
 	AnimElapsed int
+	// Drawn is the animation the fighter is drawn with, which is not always the
+	// one it plays (see DrawnAnim).
+	Drawn DrawnAnim
 	// Anims is the character's own animations by number, read by
 	// SelfAnimExist, and by AnimElem, AnimElemTime, AnimElemNo and AnimExist
 	// unless AnimFromOpponent (ShownAnims). Like Consts it is set once per

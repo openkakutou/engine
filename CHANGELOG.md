@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- `Context.Drawn` is the animation a fighter or a helper is drawn with: the one of its last step, or the element a ChangeAnim gave during a hit pause, as Ikemen GO v1.0.0 draws it. A host that worked it out from `AnimElapsed` alone held an attacker on the wrong picture for the whole hit pause.
+
 ## [2.111.0] - 2026-12-27
 
 The engine follows the last stable release of Ikemen GO, v1.0.0, no longer a development version of November 2026 (decision `063`). Six rules of a fight change, and the faults of our own found on the way go.

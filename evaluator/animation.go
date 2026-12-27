@@ -246,6 +246,28 @@ func compileAnimElem(n animElemNode) code {
 	})
 }
 
+// DrawnAnim is the animation a fighter is drawn with: animation No, Time ticks
+// into it, FromOpponent when it is from the opponent's table.
+//
+// Ikemen GO chooses the element to draw at two moments only (Animation.
+// UpdateSprite, v1.0.0): when the animation steps, before it steps
+// (Animation.Action, anim.go:784-792), and when a ChangeAnim gives an element
+// (Animation.SetAnimElem, anim.go:587-618). A fighter in a hit pause does not
+// step: it stays drawn as it was, unless a ChangeAnim with ignorehitpause gives
+// an element, drawn at once; one that gives none has nothing to draw before its
+// first step, and the animation of the last step stays (animBackup,
+// char.go:12962-12966).
+type DrawnAnim struct {
+	No, Time     int
+	FromOpponent bool
+}
+
+// DrawAnim makes the animation the fighter plays, at the time it is at, the one
+// it is drawn with.
+func (c *Context) DrawAnim() {
+	c.Drawn = DrawnAnim{No: c.Anim, Time: c.AnimElapsed, FromOpponent: c.AnimFromOpponent}
+}
+
 // SetAnimElem moves the animation the fighter shows, just restarted, to
 // element elem (1-based), elemTime ticks into it, as Ikemen GO's setAnimElem
 // (char.go) does the moment a ChangeAnim with "elem" or "elemtime" runs: an
@@ -269,4 +291,5 @@ func (c *Context) SetAnimElem(elem, elemTime int) {
 		start += max(frame.Time, 0)
 	}
 	c.AnimElapsed = start + elemTime
+	c.DrawAnim()
 }
