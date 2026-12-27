@@ -220,7 +220,7 @@ func TestSetup_PrintsTheLivesTheRoundsAndTheComputersOfTheMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	withMore := strings.Replace(string(match), `"p1life": 23`, `"rounds": 2, "ai": [0, 8], "p1life": 23`, 1)
+	withMore := strings.Replace(string(match), `"p1life": 23`, `"rounds": 2, "time": 7, "ai": [0, 8], "p1life": 23`, 1)
 	if err := os.WriteFile(filepath.Join(dir, "inputs.txt"), inputs, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestSetup_PrintsTheLivesTheRoundsAndTheComputersOfTheMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "rounds=2\nlife1=23\nlife2=23\nai2=8\n"; !strings.HasSuffix(out, want) {
+	if want := "rounds=2\ntime=7\nlife1=23\nlife2=23\nai2=8\n"; !strings.HasSuffix(out, want) {
 		t.Errorf("output = %q, want it to end with %q", out, want)
 	}
 }

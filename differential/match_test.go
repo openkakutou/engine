@@ -115,7 +115,7 @@ func TestBaseline_ReadWriteAndAbsence(t *testing.T) {
 
 // Every committed match folder has what the gate needs, and the script is as
 // long as the recorded trace: Ikemen GO reads one replay frame per frame, which
-// is one per tick but for the 86 more of the nightly's KO slow motion.
+// is one per tick but for the 86 more of the KO slow motion.
 func TestCommittedMatches_AreCompleteAndConsistent(t *testing.T) {
 	dirs, err := filepath.Glob(filepath.Join("..", "testdata", "differential", "*", "match.json"))
 	if err != nil || len(dirs) < 2 {
@@ -128,18 +128,22 @@ func TestCommittedMatches_AreCompleteAndConsistent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// The fight starts at tick 208; the script must outlast it by a real play
-			// (a round ending by KO, whose real program stops at its end, by 400).
-			if len(m.Script) < 208+400 {
-				t.Errorf("script has %d frames, want at least 608", len(m.Script))
+			// The fight starts at tick 208, 141 for the drill characters, which have no intro; the script must
+			// outlast it by a real play (a round ending by KO, whose real program stops at its end, by 400).
+			shortest := 208 + 400
+			if strings.HasPrefix(filepath.Base(dir), "drill-") {
+				shortest = 141 + 100
+			}
+			if len(m.Script) < shortest {
+				t.Errorf("script has %d frames, want at least %d", len(m.Script), shortest)
 			}
 			trace, err := readTraceFile(filepath.Join(dir, traceFile))
 			if err != nil {
 				t.Fatal(err)
 			}
 			wantScript, decided := len(trace), slices.ContainsFunc(trace, func(f Frame) bool { return f.RoundState == 3 })
-			if decided {
-				wantScript += 86
+			if decided && m.Time == 0 {
+				wantScript += 86 // the slow motion, which a round that ends on time has not
 			}
 			// A match the KO ends leaves the rest of its script unread.
 			if len(m.Script) < wantScript || !decided && len(m.Script) != wantScript {

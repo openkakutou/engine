@@ -127,3 +127,23 @@ func TestParseScript_RejectsAnUnknownLetterOfAThirdPlayer(t *testing.T) {
 		t.Errorf("error = %v, want one naming the letter Q", err)
 	}
 }
+
+// A line "sync" is where a Turns match loads the next member: no frame, its place kept for the replay, whose
+// sync chunk the real program looks for (v1.0.0, netplay.go:1102-1125).
+func TestParseSyncedScript_KeepsThePlacesOfTheSyncLines(t *testing.T) {
+	src := "2 R -\nsync\n1 x -\n"
+	frames, syncs, err := parseSyncedScript(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) != 3 || len(syncs) != 1 || syncs[0] != 2 {
+		t.Fatalf("%d frames, syncs %v, want 3 and one at 2", len(frames), syncs)
+	}
+	plain, synced := EncodeReplay(frames, 7), EncodeReplay(frames, 7, syncs...)
+	if got := strings.Count(string(synced), "IKRPLSYN"); got != 2 || len(synced) != len(plain)+16 {
+		t.Errorf("%d sync chunks in %d bytes, want 2 in %d", got, len(synced), len(plain)+16)
+	}
+	if _, err := ParseScript(strings.NewReader(src)); err == nil {
+		t.Error("ParseScript takes a sync line, which its result cannot tell")
+	}
+}
