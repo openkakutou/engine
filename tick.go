@@ -556,8 +556,10 @@ func (p FighterProgram) NewRuntime(fighter match.FighterState) (FighterRuntime, 
 }
 
 // newRuntime is NewRuntime for any char, a helper too: it enters its first
-// state in control, which the state's header may take away (helperInit's
-// changeStateEx(st, pn, 0, 1), then the header's ctrl).
+// state in control, which the state's header may take away. A helper only enters it as
+// its turn comes, later in the tick: until then it stands idle, with animation 0
+// (helperInit's changeStateEx(st, pn, 0, 1), which a char out of its turn leaves
+// waiting, v1.0.0, char.go:3497, 6746, 6939).
 func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*evaluator.Context)) (FighterRuntime, error) {
 	def, ok := p.stateHeader(fighter.StateNo)
 	if !ok {
@@ -580,6 +582,12 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 		prepare(&ctx)
 	}
 	resetGetHit(&ctx)
+	if ctx.IsHelper {
+		ctx.StateType, ctx.MoveType, ctx.Physics = 'S', 'I', 'N'
+		ctx.FollowStateOwner()
+		ctx.StateEntryPending = true
+		return FighterRuntime{Context: ctx}, nil
+	}
 	if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
 	}

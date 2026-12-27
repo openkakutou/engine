@@ -6,6 +6,27 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 )
 
+// A helper enters its first state at its own turn, later in the tick: the poweradd of its header is not taken yet from
+// the player that has just made it (helperInit, v1.0.0, char.go:3497, 6746, 6939; the match erza-vs-vivi of the store,
+// tick 1002).
+func TestTick_AHelperEntersItsFirstStateAtItsOwnTurn(t *testing.T) {
+	prog := spawnerProgram(nil, ctrlWith("VarSet", "Time = 0", map[string]string{"var(2)": "Power"}))
+	def := prog.States[1000]
+	def.PowerAdd = -300
+	prog.States[1000] = def
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {prog, at(0, match.FacingRight)}, 1: {hurtProgram(), at(300, match.FacingLeft)},
+		2: {hurtProgram(), at(-900, match.FacingRight)}, 3: {hurtProgram(), at(900, match.FacingLeft)},
+	})
+	m.State.Options.PowerShare = false
+	m.State.Fighters[0].Power = 500
+	tickTeams(t, m, 1, noInput)
+	c := &m.Runtimes[0].Context
+	if c.Vars[2] != 500 || c.Power != 200 {
+		t.Errorf("power %v once the helper is made, %d at the end of the tick, want 500 and 200", c.Vars[2], c.Power)
+	}
+}
+
 // A Pause and a SuperPause of one tick both start, the second running first (sys.pausetimebuffer and
 // supertimebuffer, v1.0.0, char.go:9150-9195, system.go:2833-2853; the match athena-98-vs-ant-man of the store, tick
 // 958).
