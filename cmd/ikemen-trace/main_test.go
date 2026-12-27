@@ -252,3 +252,51 @@ func TestReplay_TeamMatchPutsThePartnersOnTheirOwnControllers(t *testing.T) {
 		t.Errorf("controller bits of frame 229 = %d %d %d %d, want 8 0 8 0", frame[0], frame[8], frame[16], frame[24])
 	}
 }
+
+func TestSetup_PrintsTheLifeAndThePowerOfAMatch(t *testing.T) {
+	dir := copyMatch(t, "kfm-mirror")
+	file := filepath.Join(dir, "match.json")
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := strings.Replace(string(raw), "{", `{"p1lifeMax": 20000, "p2power": 3000, "maxPower": true,`, 1)
+	if err := os.WriteFile(file, []byte(settings), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCmd("setup", "-match", dir, "-ikemen", writeIkemen(t, "300"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"lifemax1=20000\n", "power2=3000\n", "maxpower=1\n"} {
+		if !strings.Contains(out, line) {
+			t.Errorf("setup printed %q, want %q in it", out, line)
+		}
+	}
+}
+
+func TestCoverage_PrintsWhatTheMatchesShow(t *testing.T) {
+	out, err := runCmd("coverage", "-ref", reference, matches)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "chars/kfm/kfm.def") || !strings.Contains(out, "KO: ") {
+		t.Errorf("coverage printed:\n%s", out)
+	}
+	out, err = runCmd("coverage", "-ref", reference, "-adds", "kfm_zss-tag", matches)
+	if err != nil || !strings.Contains(out, "situation: tag") {
+		t.Errorf("-adds printed %q (%v), want the only Tag match", out, err)
+	}
+	out, err = runCmd("coverage", "-ref", reference, "-character", "chars/kfm/kfm.def", matches)
+	if err != nil || !strings.Contains(out, "1000: the player") {
+		t.Errorf("-character printed %q (%v)", out, err)
+	}
+}
+
+func TestCoverageAndBuild_FailWithoutTheirArguments(t *testing.T) {
+	for _, args := range [][]string{{"coverage"}, {"build", "-name", "x"}, {"coverage", "-ref", reference, "-character", "nobody", matches}} {
+		if _, err := runCmd(args...); err == nil {
+			t.Errorf("%v must fail", args)
+		}
+	}
+}

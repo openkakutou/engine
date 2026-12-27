@@ -9,6 +9,8 @@
 //	ikemen-trace new -match DIR -p1 DEF -p2 DEF [-seed N] [-idle N] [-frames N]
 //	ikemen-trace install -match DIR -ikemen DIR
 //	ikemen-trace checksums -match DIR -out DIR
+//	ikemen-trace build -store DIR -name NAME -p1 DEF [-p2 DEF] [-matches N] [-ticks N] [-seed N]
+//	ikemen-trace coverage [-ref DIR] [-adds MATCH] [-character DEF] STOREDIR...
 package main
 
 import (
@@ -30,7 +32,9 @@ const usage = `usage:
   ikemen-trace check [-ref DIR] STOREDIR
   ikemen-trace new -match DIR -p1 DEF -p2 DEF [-seed N] [-idle N] [-frames N]
   ikemen-trace install -match DIR -ikemen DIR
-  ikemen-trace checksums -match DIR -out DIR`
+  ikemen-trace checksums -match DIR -out DIR
+  ikemen-trace build -store DIR -name NAME -p1 DEF [-p2 DEF] [-matches N] [-ticks N] [-seed N]
+  ikemen-trace coverage [-ref DIR] [-adds MATCH] [-character DEF] STOREDIR...`
 
 var errUsage = errors.New(usage)
 
@@ -68,6 +72,10 @@ func run(args []string, stdout io.Writer) error {
 		return runInstall(args[1:])
 	case "checksums":
 		return runChecksums(args[1:])
+	case "build":
+		return runBuild(args[1:], stdout)
+	case "coverage":
+		return runCoverage(args[1:], stdout)
 	}
 	return errUsage
 }
