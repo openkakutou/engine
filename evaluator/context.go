@@ -214,6 +214,8 @@ type Context struct {
 	// ReaderHitID is, in such a Context, the id of the hit the reader's player last took,
 	// for the NumTarget(id) of its enemy.
 	ReaderHitID int
+	// ReaderIsIkemen is, in such a Context, whether what the reader runs is of an Ikemen GO character.
+	ReaderIsIkemen bool
 	// TagOps are the TagIn and TagOut controllers that ran this tick, whose
 	// effects on the match the engine applies after the fighter's turn.
 	TagOps []TagOp

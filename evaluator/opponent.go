@@ -264,8 +264,8 @@ type redirectNode struct {
 	// assigns reports a := inside inner, which writes the redirected
 	// Context (see enterRedirect).
 	assigns bool
-	// readsP2 reports that inner reads the P2 of the fighter it is redirected to.
-	readsP2 bool
+	// reads is what inner reads of the enemies of the fighter it is redirected to.
+	reads redirectedP2
 }
 
 func (redirectNode) isNode() {}
@@ -305,16 +305,15 @@ const (
 	readersP2
 	// ownP2 is the enemy nearest to it, looked for from it (p2, v1.0.0, char.go:5136-5146).
 	ownP2
+	// ownEnemy is the same, KO or not (enemyNear, char.go:14290-14293).
+	ownEnemy
 )
 
 func (n redirectNode) p2Kind() redirectedP2 {
 	if n.kind == "root" || n.kind == "parent" || n.kind == "helper" {
 		return readersP2
 	}
-	if n.readsP2 {
-		return ownP2
-	}
-	return noP2
+	return n.reads
 }
 
 // namesPlayer reports a redirection to a player by its number, id or index.
@@ -402,11 +401,12 @@ func enterRedirect(target *Opponent, ctx *Context, p2 redirectedP2) *Context {
 	redirected.Round, redirected.GameTime, redirected.Players = ctx.Round, ctx.GameTime, ctx.Players
 	redirected.RoundState, redirected.RoundTimer, redirected.RoundTimerMax = ctx.RoundState, ctx.RoundTimer, ctx.RoundTimerMax
 	redirected.ReaderScl, redirected.ReaderHitID = ctx.readerScl(), ctx.playerHitID()
+	redirected.ReaderIsIkemen = ctx.readerIsIkemen()
 	switch {
 	case p2 == readersP2:
 		redirected.P2 = ctx.P2
-	case p2 == ownP2:
-		redirected.P2 = p2Of(redirected, ctx)
+	case p2 != noP2:
+		redirected.P2 = enemyOf(redirected, ctx, p2 == ownP2)
 	case level.hasP2:
 		redirected.P2 = Opponent{}
 	}
@@ -414,34 +414,34 @@ func enterRedirect(target *Opponent, ctx *Context, p2 redirectedP2) *Context {
 	return redirected
 }
 
-// p2Of is the P2 of redirected, a fighter reader looks at: the nearest of its enemies that is not
-// KO, the player of the reader itself in a one-on-one match seen from the other side; none
-// without such an enemy.
-func p2Of(redirected, reader *Context) Opponent {
+// enemyOf is the enemy nearest to redirected, a fighter reader looks at: the player of the reader itself
+// in a one-on-one match seen from the other side. With standing one that is KO does not count, as for
+// the P2; none without such an enemy.
+func enemyOf(redirected, reader *Context, standing bool) Opponent {
 	if len(reader.Players) == 0 {
 		if redirected.Side == reader.Side {
 			return reader.P2
 		}
-		return standingPlayer(reader)
+		return playerOf(reader, standing)
 	}
-	slots, count := redirected.sortedEnemies(true)
+	slots, count := redirected.sortedEnemies(standing)
 	if count == 0 {
 		return Opponent{}
 	}
 	if slots[0] == reader.selfSlot() {
-		return standingPlayer(reader)
+		return playerOf(reader, standing)
 	}
 	return reader.Players[slots[0]]
 }
 
-// standingPlayer is the player of the reader, its root for a helper, as it stands now; none
+// playerOf is the player of the reader, its root for a helper, as it stands now; with standing, none
 // once it is KO, which leaves it out of the P2 of its enemies.
-func standingPlayer(reader *Context) Opponent {
+func playerOf(reader *Context, standing bool) Opponent {
 	player := reader.Root
 	if !reader.IsHelper {
 		player = reader.Snapshot()
 	}
-	if player.StateNo == knockedOutState {
+	if standing && player.StateNo == knockedOutState {
 		return Opponent{}
 	}
 	return player
@@ -698,7 +698,7 @@ func compileP2Distance(n componentNode) code {
 	switch {
 	case n.axis == 'y':
 		distance = func(ctx *Context) float64 {
-			if n.name == "p2bodydist" && ctx.RunsIkemenStates() {
+			if n.name == "p2bodydist" && ctx.readerIsIkemen() {
 				return ctx.toReader(bodyDistY(ctx))
 			}
 			return legacyWholeDistance(ctx, ctx.toReader(distY(ctx)))

@@ -257,3 +257,36 @@ func TestEvaluate_RedirectedP2_IsItsNearestEnemyInATeam(t *testing.T) {
 		t.Errorf("enemy(0),P2Dist X = %d, want 40, to the reader's partner", got)
 	}
 }
+
+// Seen from the other side, the reader is the enemy: Enemy, EnemyNear and NumEnemy find it, KO or not, where
+// the P2 leaves it out (v1.0.0, char.go:14281-14293; drill-versions, tick 366).
+func TestEvaluate_RedirectedEnemies_AreTheReader(t *testing.T) {
+	ctx := &Context{}
+	ctx.Side, ctx.StateNo = match.SideP2, 1050
+	ctx.P2 = Opponent{Valid: true}
+	ctx.P2.Side = match.SideP1
+	for _, stateNo := range []int{1050, knockedOutState} {
+		ctx.StateNo = stateNo
+		if got := evalInt(t, "EnemyNear, NumEnemy", ctx); got != 1 {
+			t.Errorf("in state %d: EnemyNear, NumEnemy = %d, want 1", stateNo, got)
+		}
+		if got := evalInt(t, "EnemyNear, Enemy, StateNo", ctx); got != stateNo {
+			t.Errorf("EnemyNear, Enemy, StateNo = %d, want %d", got, stateNo)
+		}
+	}
+}
+
+// P2BodyDist Y is the gap between the bodies when an Ikemen GO character reads it, of another too
+// (v1.0.0, char.go:9137-9145; drill-versions-ik, tick 372).
+func TestEvaluate_RedirectedP2BodyDistY_FollowsTheReadersVersion(t *testing.T) {
+	ctx := &Context{IkemenChar: true, MugenVersion: [2]int{1, 1}}
+	ctx.Side, ctx.Position = match.SideP1, match.Position{Y: 200}
+	ctx.P2 = Opponent{Valid: true, MugenVersion: [2]int{1, 0}}
+	ctx.P2.Side = match.SideP2
+	bodies := evalInt(t, "EnemyNear, P2BodyDist Y", ctx)
+	ctx.IkemenChar, ctx.MugenVersion = false, [2]int{1, 0}
+	points := evalInt(t, "EnemyNear, P2BodyDist Y", ctx)
+	if points != -200 || bodies == points {
+		t.Errorf("read by a MUGEN character %d, by an Ikemen GO one %d, want -200 and the gap between the bodies", points, bodies)
+	}
+}

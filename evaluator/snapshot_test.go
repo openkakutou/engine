@@ -10,7 +10,7 @@ import (
 // reader or the match, what only the fighter's own turn uses, and what no trigger reads.
 var notCarried = []string{
 	"FighterState", // compared field by field below
-	"P2", "P2Slot", "Parent", "Root", "Players", "ReaderScl", "ReaderHitID",
+	"P2", "P2Slot", "Parent", "Root", "Players", "ReaderScl", "ReaderHitID", "ReaderIsIkemen",
 	"Round", "RoundState", "RoundTimer", "RoundTimerMax", "GameTime", "RandSeed", "Zoom", "ZSS", "Locals",
 	// Only the engine and the fighter's own controllers read these.
 	"YAccel", "HitBy", "PosFreeze", "RoundNoDamage", "OverKO", "ReversedSlots", "Pause", "SuperPause", "HitOverrides", "TagOps",

@@ -804,7 +804,7 @@ func (p *parser) parseRedirect(kind string) (node, error) {
 	if err != nil {
 		return nil, err
 	}
-	readsP2 := namesP2(p.toks[innerStart:p.pos])
+	reads := enemiesNamed(p.toks[innerStart:p.pos])
 	if id, ok := inner.(identifierNode); ok && (id.name == "statetype" || id.name == "movetype") && p.peekIsOp("=", "!=") {
 		op := p.next().text
 		letter := p.next()
@@ -815,18 +815,27 @@ func (p *parser) parseRedirect(kind string) (node, error) {
 	}
 	assigns := p.hasAssign
 	p.hasAssign = outerAssign || assigns
-	return redirectNode{kind: kind, arg: arg, inner: inner, assigns: assigns, readsP2: readsP2}, nil
+	return redirectNode{kind: kind, arg: arg, inner: inner, assigns: assigns, reads: reads}, nil
 }
 
-// namesP2 reports a word that reads the P2: the P2 redirection, P2Dist, P2BodyDist, P2StateNo
-// and the others of its name.
-func namesP2(tokens []token) bool {
+// enemiesNamed is what the words of a redirected expression read of the enemies of the fighter it is
+// redirected to: ownEnemy for Enemy, EnemyNear and NumEnemy, which count one that is KO, ownP2 for the
+// P2 redirection, P2Dist, P2StateNo and the others of its name, which do not, noP2 for neither.
+func enemiesNamed(tokens []token) redirectedP2 {
+	reads := noP2
 	for _, tok := range tokens {
-		if tok.kind == tokIdent && strings.HasPrefix(strings.ToLower(tok.text), "p2") {
-			return true
+		if tok.kind != tokIdent {
+			continue
+		}
+		word := strings.ToLower(tok.text)
+		if word == "enemy" || word == "enemynear" || word == "numenemy" {
+			return ownEnemy
+		}
+		if strings.HasPrefix(word, "p2") {
+			reads = ownP2
 		}
 	}
-	return false
+	return reads
 }
 
 // unsupportedRedirectError is a redirection Ikemen GO compiles and this

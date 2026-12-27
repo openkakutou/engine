@@ -26,6 +26,15 @@ func (c *Context) readerScl() float64 {
 	return c.Scl()
 }
 
+// readerIsIkemen is RunsIkemenStates of the fighter whose expression is being read (oc.stWgi, v1.0.0,
+// char.go:9137-9145).
+func (c *Context) readerIsIkemen() bool {
+	if c.ReaderScl != 0 {
+		return c.ReaderIsIkemen
+	}
+	return c.RunsIkemenStates()
+}
+
 // toReader converts v, a length or a speed in the fighter's space, to the space of the fighter
 // whose expression is being read, when it redirected to this Context (c.localscl/oc.localscl,
 // bytecode.go:2526-2745, 3485-3530).
