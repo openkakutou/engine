@@ -93,7 +93,8 @@ func newDuel(m Match, players [2]loaded) (*duel, error) {
 	}
 	runner.EndsMatch = d.endsMatch
 	for i := range runner.Runtimes {
-		d.applySettings(i)
+		d.startRound(i)
+		d.startMatch(i)
 	}
 	drawForMusic(m, &runner.State.RandSeed)
 	return d, nil
@@ -104,10 +105,11 @@ func (d *duel) endsMatch(result round.RoundResult) bool {
 	return decided
 }
 
-// applySettings gives a fighter what match.json sets of it: the computer's level, its life
-// and its power.
-func (d *duel) applySettings(i int) {
+// startRound gives a fighter what match.json sets of it for every round: the computer's level,
+// its most life and the max power mode (v1.0.0, system.go:4190-4303).
+func (d *duel) startRound(i int) {
 	context := &d.runner.Runtimes[i].Context
+	context.MaxPowerMode = d.match.MaxPower
 	if d.match.AI[i] > 0 {
 		context.AILevel = float64(d.match.AI[i])
 		d.runner.Runtimes[i].JamAI = true
@@ -117,11 +119,16 @@ func (d *duel) applySettings(i int) {
 		context.LifeMax = lifeMax
 		d.setLife(i, lifeMax)
 	}
+}
+
+// startMatch gives a fighter what match.json sets of it for the first round: its life and its
+// power (system.go:4321-4341).
+func (d *duel) startMatch(i int) {
+	context := &d.runner.Runtimes[i].Context
 	life := [2]int{d.match.P1Life, d.match.P2Life}[i]
 	if life > 0 {
 		d.setLife(i, life)
 	}
-	context.MaxPowerMode = d.match.MaxPower
 	context.Power = context.ClampPower([2]int{d.match.P1Power, d.match.P2Power}[i])
 	d.runner.State.Fighters[i].Power = context.Power
 }
@@ -141,6 +148,9 @@ func (d *duel) step(inputs [2]input.TickInput) error {
 		if !d.over {
 			if err := d.runner.NextRound(); err != nil {
 				return fmt.Errorf("tick %d: %w", d.tick, err)
+			}
+			for i := range d.runner.Runtimes {
+				d.startRound(i)
 			}
 			d.camera = d.camera.nextRound()
 			drawForMusic(d.match, &d.runner.State.RandSeed)
