@@ -123,6 +123,10 @@ func TestEval_ScreenWidthAndHeight_AreTheCharactersOwn(t *testing.T) {
 		if got := evalFloat(t, "screenheight", ctx); got != tc.wantH {
 			t.Errorf("width %d: screenheight = %v, want %v", tc.width, got, tc.wantH)
 		}
+		// Decimal numbers: Ash's explod at ceil(ScreenHeight / 2) is at 321 (ash-xiii-moves-ko, tick 609).
+		if got := evalFloat(t, "screenheight / 2", ctx); got != tc.wantH/2 {
+			t.Errorf("width %d: screenheight / 2 = %v, want %v", tc.width, got, tc.wantH/2)
+		}
 	}
 }
 
