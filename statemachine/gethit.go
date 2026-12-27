@@ -184,8 +184,9 @@ func applyDefenceMulSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if !hasValue {
 		value = 1
 	}
-	onHit, mulType := !ctx.IkemenChar, 0.0
-	if ctx.IkemenChar {
+	ikemenStates := ctx.RunsIkemenStates()
+	onHit, mulType := !ikemenStates, 0.0
+	if ikemenStates {
 		mulType = 1
 	}
 	onHitValue, hasOnHit, err := evalOptional(ctrl, "onhit", ctx)

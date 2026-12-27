@@ -72,7 +72,7 @@ func checkCornerPush(c *evaluator.Context, getters []*evaluator.Context, screen 
 		}
 		anyFound = true
 		// An Ikemen GO attacker waits for the shake of the fighter hit.
-		if c.IkemenChar && getter.GetHit.HitShakeTime > 0 {
+		if c.RunsIkemenStates() && getter.GetHit.HitShakeTime > 0 {
 			continue
 		}
 		mul = cornerPushMul(c, getter)

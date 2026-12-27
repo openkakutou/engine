@@ -750,3 +750,23 @@ func TestEval_HelperRedirectionReadsTheLiveParentsVariables(t *testing.T) {
 		}
 	}
 }
+
+// The version that cuts a distance is that of the states' owner (stWgi, v1.0.0, char.go:9096,
+// 9130): galka-monk-vs-ggx-jam of the collection throws a 1.0 character with a WinMUGEN one's
+// states, tick 1059.
+func TestP2Dist_IsCutByTheVersionOfTheStatesOwner(t *testing.T) {
+	for _, c := range []struct {
+		own, owner [2]int
+		want       float64
+	}{{[2]int{1, 0}, [2]int{0, 5}, 87}, {[2]int{0, 5}, [2]int{1, 0}, 87.75}} {
+		ctx := Context{MugenVersion: c.own, InOpponentStates: true, P2: Opponent{Valid: true, MugenVersion: c.owner}}
+		ctx.P2.Position.X = 87.75
+		v, err := Evaluate("P2Dist X", ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v.Number != c.want {
+			t.Errorf("version %v in states of %v: %v, want %v", c.own, c.owner, v.Number, c.want)
+		}
+	}
+}

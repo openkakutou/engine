@@ -77,7 +77,7 @@ func palettePair(p evaluator.EventParam) [2]int {
 // defaultInvertBlend is the invertblend a PalFX of the fighter starts with:
 // -2 for a MUGEN 1.1 character (bytecode.go:6615-6619), else 0.
 func defaultInvertBlend(ctx *evaluator.Context) int {
-	if ctx.MugenVersion == [2]int{1, 1} && !ctx.IkemenChar {
+	if ctx.RunsMugen11States() {
 		return -2
 	}
 	return 0

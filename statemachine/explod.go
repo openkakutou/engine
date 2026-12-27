@@ -31,7 +31,7 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	e := &readSpawn
 	*e = evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1},
 		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, LayerNo: ctx.LayerNo, Reflection: -1}
-	if ctx.MugenVersion == [2]int{1, 1} && !ctx.IkemenChar {
+	if ctx.RunsMugen11States() {
 		e.PosType = ""
 	}
 	if usesGoFx(ctrl) {
@@ -397,7 +397,7 @@ func applyRemoveExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 // ignored.
 func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m := &readModification
-	*m = evaluator.ExplodModification{Relative: ctx.IkemenChar}
+	*m = evaluator.ExplodModification{Relative: ctx.RunsIkemenStates()}
 	m.ID, m.Facing, m.VFacing, m.Scale = -1, 1, 1, [2]float64{1, 1}
 	m.RemapPal = [2]int{-1, 0}
 	if err := readExplod(ctrl, ctx, &m.ExplodSpawn); err != nil {
@@ -428,7 +428,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	// A MUGEN character changes these only along with a postype
 	// (bytecode.go:7172-7176).
 	m.SetPosType = has("postype")
-	unlocked := ctx.IkemenChar || m.SetPosType
+	unlocked := ctx.RunsIkemenStates() || m.SetPosType
 	m.SetPos = unlocked && has("pos")
 	m.SetVel = unlocked && (has("vel") || has("velocity"))
 	m.SetAccel = unlocked && has("accel")
@@ -437,7 +437,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m.SetBindTime, m.SetRemoveTime, m.SetSprPriority = has("bindtime"), has("removetime"), has("sprpriority")
 	m.SetOnTop, m.SetRemoveOnGetHit = has("ontop"), has("removeongethit")
 	// A MUGEN character could not modify the anim (bytecode.go:7498-7502).
-	m.SetAnim = ctx.IkemenChar && has("anim")
+	m.SetAnim = ctx.RunsIkemenStates() && has("anim")
 	m.SetScale = has("scale")
 	m.SetRemapPal = has("remappal")
 	m.SetReflection = has("reflection")
@@ -453,7 +453,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		}
 		m.PosOffset = offset
 	}
-	m.ResetPlacement = !ctx.IkemenChar && m.SetPosType
+	m.ResetPlacement = !ctx.RunsIkemenStates() && m.SetPosType
 	m.SetTrans = m.Trans != ""
 	m.SetHoldsInHitPause = has("ignorehitpause")
 	m.SetMovesInPause = has("supermove") || has("supermovetime") || has("pausemovetime")

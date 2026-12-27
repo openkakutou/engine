@@ -715,11 +715,9 @@ func compileP2Distance(n componentNode) code {
 
 // legacyWholeDistance is rdDistX and rdDistY's rounding (char.go:9318-9343):
 // before Mugen 1.0 the distance is cut to a whole number toward zero, unless
-// the character is an Ikemen GO one.
-// shortcut: the version read is the fighter's own; in a state of the
-// opponent's the owner's counts (stWgi), as TurnOnChange has for IkemenChar.
+// the character is an Ikemen GO one. The version is that of the states' owner.
 func legacyWholeDistance(ctx *Context, dist float64) float64 {
-	if ctx.IkemenChar {
+	if ctx.RunsIkemenStates() {
 		return dist
 	}
 	return cutBeforeMugen1(ctx, dist)
@@ -729,7 +727,7 @@ func legacyWholeDistance(ctx *Context, dist float64) float64 {
 // whose mugenversion is not 1.x (p2BodyDistX, char.go:9354-9366, which does it
 // to an Ikemen GO character without one as well).
 func cutBeforeMugen1(ctx *Context, dist float64) float64 {
-	if ctx.MugenVersion[0] == 1 {
+	if ctx.StatesMugenVersion()[0] == 1 {
 		return dist
 	}
 	// Ikemen GO's distance is a float32: one the engine's float64 leaves a

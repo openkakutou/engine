@@ -361,7 +361,7 @@ func applyLifeAdd(c *ResolvedController, ctx *evaluator.Context) error {
 		return nil
 	}
 	add := float64(int(value))
-	addLife(ctx, add, absolute == 0 && (ctx.IkemenChar || add < 0), canKill)
+	addLife(ctx, add, absolute == 0 && (ctx.RunsIkemenStates() || add < 0), canKill)
 	return nil
 }
 

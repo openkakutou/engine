@@ -869,7 +869,7 @@ func edgeDist(ctx *Context, front bool) float64 {
 // the air (0.5) or lying down (1), an undocumented MUGEN quirk Ikemen GO
 // keeps for characters without an ikemenversion (char.go:5628-5637).
 func mugenBodyOffset(ctx *Context) float64 {
-	if ctx.IkemenChar {
+	if ctx.RunsIkemenStates() {
 		return 0
 	}
 	switch ctx.StateType {
@@ -984,7 +984,7 @@ func viewTop(ctx *Context) float64 {
 // of the camera's zoom: a MUGEN 1.0 character with default.legacygamedistancespec
 // (v1.0.0, bytecode.go:2225-2240).
 func legacyGameDistance(ctx *Context) bool {
-	return ctx.MugenVersion == [2]int{1, 0} && ctx.Consts.Lookup("default.legacygamedistancespec").Float() == 1
+	return ctx.StatesMugenVersion() == [2]int{1, 0} && ctx.Consts.Lookup("default.legacygamedistancespec").Float() == 1
 }
 
 // liveHelpers counts the helpers with that id (all for an id of 0 or less) that have

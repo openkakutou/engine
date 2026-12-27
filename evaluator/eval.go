@@ -638,12 +638,21 @@ func winMugenPower(base, exponent Value) Value {
 // RunsWinMugenStates reports a fighter in a state of a character written for WinMUGEN:
 // no ikemenversion, and a mugenversion other than 1.x, or none (stWgi, char.go).
 func (c *Context) RunsWinMugenStates() bool {
-	ikemen, version := c.IkemenChar, c.MugenVersion
+	return !c.RunsIkemenStates() && c.StatesMugenVersion() == winMugen
+}
+
+// StatesMugenVersion is the mugenversion of the character whose states the fighter runs (stWgi):
+// its own, or in a state of another's the one of its owner.
+func (c *Context) StatesMugenVersion() [2]int {
 	if c.InOpponentStates {
-		owner := c.customStateOwner()
-		ikemen, version = owner.IkemenChar, owner.MugenVersion
+		return c.customStateOwner().MugenVersion
 	}
-	return !ikemen && version == winMugen
+	return c.MugenVersion
+}
+
+// RunsMugen11States reports that those states are of a MUGEN 1.1 character with no ikemenversion.
+func (c *Context) RunsMugen11States() bool {
+	return !c.RunsIkemenStates() && c.StatesMugenVersion() == [2]int{1, 1}
 }
 
 // winMugen is the version Ikemen GO keeps for a character whose mugenversion is not

@@ -99,3 +99,15 @@ func TestTick_AHitThatSendsIntoAState_GivesItsLengthsInThatSpace(t *testing.T) {
 		t.Errorf("snap moves it by %v, want %v", c.GetHit.XOff, want)
 	}
 }
+
+// The default of guard.hittime follows the attacker's version, not the defender's (v1.0.0,
+// char.go:878-884).
+func TestGuardHitTime_TheDefaultIsTheAttackersVersion(t *testing.T) {
+	params := combat.HitDefParams{GuardHitTime: -1, GroundSlideTime: 7, GroundHitTime: 12}
+	if got := guardHitTime(&params, &evaluator.Context{}); got != 7 {
+		t.Errorf("MUGEN attacker = %d, want ground.slidetime, 7", got)
+	}
+	if got := guardHitTime(&params, &evaluator.Context{IkemenChar: true}); got != 12 {
+		t.Errorf("Ikemen GO attacker = %d, want ground.hittime, 12", got)
+	}
+}

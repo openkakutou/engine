@@ -1442,7 +1442,7 @@ func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *Fighte
 // that a pause holds it.
 func commandRules(state *match.TeamState, rt *FighterRuntime, held bool) input.Rules {
 	ctx := &rt.Context
-	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.IkemenChar, AI: ctx.AILevel > 0}
+	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.RunsIkemenStates(), AI: ctx.AILevel > 0}
 	if held && endsPauseBuffered(state) {
 		rules.FreezeBuffer = true
 		rules.ExtraBuffer = max(rules.ExtraBuffer, 1)
@@ -2493,7 +2493,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	fighter.Facing = ctx.Facing
 	newInputState, active := runtime.Input, ctx.ActiveCommands
 	if !runtime.inputStepped {
-		newInputState, active = input.StepWith(runtime.Input, tick, fighter.Facing, in, prog.Commands, input.Rules{ExtraBuffer: commandExtraTime(runtime.HitPause, ctx), FreezeBuffer: runtime.HitPause > 0, Legacy: !ctx.IkemenChar, AI: ctx.AILevel > 0})
+		newInputState, active = input.StepWith(runtime.Input, tick, fighter.Facing, in, prog.Commands, input.Rules{ExtraBuffer: commandExtraTime(runtime.HitPause, ctx), FreezeBuffer: runtime.HitPause > 0, Legacy: !ctx.RunsIkemenStates(), AI: ctx.AILevel > 0})
 	}
 	runtime.inputStepped = false
 	ctx.ActiveCommands = active
@@ -2753,7 +2753,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		ctx.MoveReversedTime++
 	}
 	stepFall(ctx)
-	if ctx.MoveType != 'A' && ctx.IkemenChar {
+	if ctx.MoveType != 'A' && ctx.RunsIkemenStates() {
 		ctx.Juggle = 0 // char.go:12706-12712
 	}
 	// The shake counts down while the fighter is hit and stops out of a hit
@@ -2905,7 +2905,7 @@ func autoTurn(ctx *evaluator.Context) {
 	switch ctx.StateNo {
 	case 0, 11, 20:
 	case 52:
-		if !ctx.IkemenChar {
+		if !ctx.RunsIkemenStates() {
 			if t, err := evaluator.EvaluateMut("animtime", ctx); err != nil || t.Int() != 0 {
 				return
 			}
@@ -3402,7 +3402,7 @@ func commandExtraTime(hitPause int, c *evaluator.Context) int {
 	if hitPause <= 0 {
 		return 0
 	}
-	if c.IkemenChar || c.MugenVersion[0] == 1 {
+	if c.RunsIkemenStates() || c.StatesMugenVersion()[0] == 1 {
 		return 1
 	}
 	return 2
@@ -3670,6 +3670,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 			getter.rt.changing = false
 		}
 		getter.rt.gotHit, getter.rt.gotHitTick = true, true
+		params.GuardHitTime = guardHitTime(&params, &by.rt.Context)
 		target := guardReaction(ctx, defender, params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
 		snapToAttacker(by, ctx, &params, false)
 		holdsPauseMoveTime(state, getter.rt)
@@ -3973,6 +3974,18 @@ func pendGivenState(ctx *evaluator.Context, number int) {
 	ctx.StateEntryPending = true
 }
 
+// guardHitTime is guard.hittime, by default ground.slidetime for an attacker in the states of a
+// MUGEN character, ground.hittime in those of an Ikemen GO one (v1.0.0, char.go:878-884).
+func guardHitTime(params *combat.HitDefParams, attacker *evaluator.Context) int {
+	if params.GuardHitTime >= 0 {
+		return params.GuardHitTime
+	}
+	if attacker.RunsIkemenStates() {
+		return params.GroundHitTime
+	}
+	return params.GroundSlideTime
+}
+
 // guardReaction is a guarded hit's effect on the defender, Ikemen GO
 // char.go:11710-11729 and 13163-13173: the guard pause, hit, slide and
 // control times (chained by character version, char.go:935-946), the guard
@@ -3984,12 +3997,6 @@ func pendGivenState(ctx *evaluator.Context, number int) {
 // caller enters it.
 func guardReaction(ctx *evaluator.Context, defender FighterProgram, params combat.HitDefParams, attackerFacing match.Facing, ko bool, attackerScl, defenderScl float64) int {
 	hitTime := params.GuardHitTime
-	if hitTime < 0 {
-		hitTime = params.GroundSlideTime // MUGEN characters (char.go:937-938)
-		if ctx.IkemenChar {
-			hitTime = params.GroundHitTime
-		}
-	}
 	slideTime := params.GuardSlideTime
 	if slideTime < 0 {
 		slideTime = hitTime
