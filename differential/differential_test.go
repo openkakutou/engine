@@ -22,19 +22,24 @@ func jsonTags(t *testing.T, typ reflect.Type) []string {
 		if tag == "" {
 			t.Fatalf("%s.%s has no json tag", typ.Name(), typ.Field(i).Name)
 		}
-		tags = append(tags, tag)
+		name, _, _ := strings.Cut(tag, ",")
+		tags = append(tags, name)
 	}
 	return tags
 }
 
 // The Lua module writes the dump the Go side parses: every JSON field of
-// Frame and Fighter must be a key of the table okdiff.lua builds.
+// Frame, Fighter and what a Detail holds must be a key of the table okdiff.lua
+// builds.
 func TestOkdiffLua_DefinesEveryTraceField(t *testing.T) {
 	lua, err := os.ReadFile(filepath.Join("record", "okdiff.lua"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	tags := append(jsonTags(t, reflect.TypeOf(Frame{})), jsonTags(t, reflect.TypeOf(Fighter{}))...)
+	var tags []string
+	for _, one := range []any{Frame{}, Fighter{}, Detail{}, Helper{}, Projectile{}, Explod{}, Sound{}} {
+		tags = append(tags, jsonTags(t, reflect.TypeOf(one))...)
+	}
 	for _, tag := range tags {
 		key := regexp.MustCompile(`\b` + regexp.QuoteMeta(tag) + `\s*=`)
 		if !key.Match(lua) {

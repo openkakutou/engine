@@ -203,8 +203,16 @@ func readChecksums(file string) (map[string]string, error) {
 
 // InstallContent copies into an unpacked Ikemen GO what the match plays and
 // the program does not have: the folder of each character of the collection,
-// and of the stage when the collection has it.
+// and of the stage when the collection has it. Then it silences every sound.
 func InstallContent(m Match, ikemenDir string) error {
+	err := installFolders(m, ikemenDir)
+	if err != nil {
+		return err
+	}
+	return silenceSounds(ikemenDir)
+}
+
+func installFolders(m Match, ikemenDir string) error {
 	for _, def := range m.CollectionCharacters() {
 		file, err := m.characterPath(def, "")
 		if err != nil {
@@ -229,7 +237,7 @@ func InstallContent(m Match, ikemenDir string) error {
 
 // copyFolder copies a folder. A file that is there already must be the same: the folder of
 // another match's copy is, another character or stage of the same name is not, and the
-// program would play that one.
+// program would play that one. Sounds, silenced by the match before, are not compared.
 func copyFolder(from, to string) error {
 	return filepath.WalkDir(from, func(file string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
@@ -250,7 +258,8 @@ func copyFile(from, to string) error {
 	}
 	there, err := os.ReadFile(to)
 	if err == nil {
-		if !bytes.Equal(there, data) {
+		isSound := strings.EqualFold(filepath.Ext(to), soundExtension)
+		if !isSound && !bytes.Equal(there, data) {
 			return fmt.Errorf("%s is there already and is not %s: two characters or stages of the same name", to, from)
 		}
 		return nil

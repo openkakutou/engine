@@ -36,10 +36,77 @@ type Fighter struct {
 // Frame is the state of the match after one tick: Tick is Ikemen GO's
 // gameTime (1 for the first tick), RoundState its roundState, P the fighters
 // in player order, P1 first: two, or four in a team match.
+//
+// Detail is what else was in the match; nil in a trace recorded before it was read.
 type Frame struct {
 	Tick       int       `json:"t"`
 	RoundState int       `json:"rs"`
 	P          []Fighter `json:"p"`
+	Detail     *Detail   `json:"d,omitempty"`
+}
+
+// Detail is what the fighters made and still have after a tick, and the sounds of
+// that tick. What Ikemen GO does not let be read is not in it: an explod without an
+// id, and a projectile that is over (docs/differential.md, What a trace holds).
+type Detail struct {
+	Helpers     []Helper     `json:"h"`
+	Projectiles []Projectile `json:"pr"`
+	Explods     []Explod     `json:"ex"`
+	Sounds      []Sound      `json:"snd"`
+}
+
+// Sound is a sound asked for in the tick, of a character or of the common ones. The first of
+// a player and its helpers has the Channel -1, then comes that of each channel, 0 or more, of
+// the player: Ikemen GO shows no others.
+type Sound struct {
+	P       int `json:"p"`
+	Channel int `json:"c"`
+	Group   int `json:"g"`
+	Number  int `json:"n"`
+}
+
+// Helper is one helper: P its player, 1 for P1, ID its helper id. The rest is as in Fighter.
+type Helper struct {
+	P         int     `json:"p"`
+	ID        int     `json:"id"`
+	StateNo   int     `json:"st"`
+	Anim      int     `json:"an"`
+	X         float64 `json:"x"`
+	Y         float64 `json:"y"`
+	VelX      float64 `json:"vx"`
+	VelY      float64 `json:"vy"`
+	Life      int     `json:"life"`
+	MoveType  string  `json:"mt"`
+	StateType string  `json:"sty"`
+}
+
+// Projectile is one projectile that can still hit: P its player, Owner who threw it,
+// 0 for the player and n for its nth helper. Its place and speed are in the space of
+// who threw it.
+type Projectile struct {
+	P      int     `json:"p"`
+	Owner  int     `json:"o"`
+	ID     int     `json:"id"`
+	Anim   int     `json:"an"`
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	VelX   float64 `json:"vx"`
+	VelY   float64 `json:"vy"`
+	Facing int     `json:"f"`
+	Hits   int     `json:"hits"`
+}
+
+// Explod is one explod that has an id, its player and owner told as a projectile's.
+// Its place is in the space of who made it: that of the stage, or of the screen.
+type Explod struct {
+	P      int     `json:"p"`
+	Owner  int     `json:"o"`
+	ID     int     `json:"id"`
+	Anim   int     `json:"an"`
+	X      float64 `json:"x"`
+	Y      float64 `json:"y"`
+	Facing int     `json:"f"`
+	Time   int     `json:"time"`
 }
 
 // dumpPrefix starts each line Ikemen GO's -debugdump prints.
@@ -55,7 +122,7 @@ const dumpPrefix = "IKEMEN_DUMP:"
 func ParseStdout(r io.Reader) ([]Frame, error) {
 	var frames []Frame
 	scanner := bufio.NewScanner(r)
-	scanner.Buffer(nil, 1<<20)
+	scanner.Buffer(nil, 1<<22)
 	for lineNo := 1; scanner.Scan(); lineNo++ {
 		payload, ok := strings.CutPrefix(scanner.Text(), dumpPrefix)
 		if !ok {
@@ -121,7 +188,7 @@ func WriteTraceFile(path string, frames []Frame) (err error) {
 func ReadTrace(r io.Reader) ([]Frame, error) {
 	var frames []Frame
 	scanner := bufio.NewScanner(r)
-	scanner.Buffer(nil, 1<<20)
+	scanner.Buffer(nil, 1<<22)
 	for lineNo := 1; scanner.Scan(); lineNo++ {
 		line := bytes.TrimSpace(scanner.Bytes())
 		if len(line) == 0 {

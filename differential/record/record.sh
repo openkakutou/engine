@@ -53,6 +53,8 @@ fi
 # stable release has not, and the module prints the frames itself.
 zip="Ikemen_GO-$release-linux.zip"
 dump="module"
+# OK_DETAIL=0 in the environment leaves the helpers, projectiles, explods and sounds out of the trace.
+detail="${OK_DETAIL:-1}"
 if [ "$release" = "nightly" ]; then
 	zip="Ikemen_GO-dev-linux.zip"
 	dump="program"
@@ -123,6 +125,9 @@ for match in "$@"; do
 		p3 | p4) options+=("-$key" "$value" "-$key.input" "${key#p}") ;;
 		tmode1 | tmode2) options+=("-$key" "$value") ;;
 		life1 | life2) options+=("-p${key#life}.life" "$value") ;;
+		lifemax1 | lifemax2) options+=("-p${key#lifemax}.lifeMax" "$value") ;;
+		power1 | power2) options+=("-p${key#power}.power" "$value") ;;
+		maxpower) options+=("-maxpowermode") ;;
 		ai1 | ai2) options+=("-p${key#ai}.ai" "$value") ;;
 		rounds) rounds="$value" ;;
 		time) options+=("-time" "$value") ;;
@@ -136,23 +141,25 @@ for match in "$@"; do
 	stdout="$work/$(basename "$match").stdout"
 	# A machine that is busy for a moment makes the program skip a frame, and now and
 	# then a run has keys nobody pressed (docs/differential.md, No frame skipped): the
-	# match is played until one trace has two runs more than all the others together,
-	# seven times at most: two runs that agree, or three once one was different.
+	# match is played until one trace has two runs more than all the others together: two
+	# runs that agree, or three once one was different. It gives up after seven runs, or
+	# fifteen with those that skipped a frame.
 	declare -A runs=()
 	total=0 confirmed=""
-	for try in 1 2 3 4 5 6 7; do
+	for try in {1..15}; do
+		[ "$total" -lt 7 ] || break
 		# Xvfb is started by hand: xvfb-run hung in this image. A build that
 		# cannot start (a missing library, an error dialog) would wait forever:
 		# the run is capped inside the container, where the timeout reaches it.
 		docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
 			-v "$ikemen:/ikemen" -v "$work/match.replay:/match.replay:ro" \
 			-w /ikemen \
-			-e OK_REPLAY=/match.replay -e OK_DUMP="$dump" -e LD_PRELOAD=/usr/local/lib/nodraw.so -e LIBGL_ALWAYS_SOFTWARE=1 -e SDL_AUDIODRIVER=dummy -e LD_LIBRARY_PATH=lib \
+			-e OK_REPLAY=/match.replay -e OK_DUMP="$dump" -e OK_DETAIL="$detail" -e LD_PRELOAD=/usr/local/lib/nodraw.so -e LIBGL_ALWAYS_SOFTWARE=1 -e SDL_AUDIODRIVER=dummy -e LD_LIBRARY_PATH=lib \
 			-e DISPLAY=:99 \
 			"$image" \
 			bash -c 'Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 & sleep 1; exec timeout 600 ./Ikemen_GO_Linux "$@"' ikemen \
 			-p1 "$p1" -p2 "$p2" ${options[@]+"${options[@]}"} -p2.color 2 -s "$stage" \
-			-rounds "$rounds" -debugdump -nosound -windowed -loadmotif 1 >"$stdout"
+			-rounds "$rounds" -debugdump -setvolume 0 -windowed -loadmotif 1 >"$stdout"
 		grep -q '^IKEMEN_DUMP:' "$stdout" || { echo "$match: Ikemen GO printed no frame, see $stdout" >&2; exit 1; }
 		skipped="$(skipped_frames "$stdout")"
 		if [ "$skipped" -ne 0 ]; then
