@@ -89,6 +89,51 @@ go run ./cmd/ikemen-trace new -match testdata/collection/<name> -p1 "Series/Figh
 `new` writes `match.json` and random inputs (`-idle` for a character whose intro is longer than 210 frames); write them by hand for a scene of your own. The recorder writes the trace, the
 checksums and, when the engine plays the match tick for tick, the baseline: one that is not identical shows a gap to look into, and gets a baseline only with `-g`. A character whose folder has the name of one that Ikemen GO or the repository has is refused.
 
+## What the matches cover
+
+```
+go run ./cmd/ikemen-trace coverage testdata/collection
+go run ./cmd/ikemen-trace coverage -adds <match> testdata/collection
+go run ./cmd/ikemen-trace coverage -character "Series/Fighter/Fighter.def" testdata/collection
+```
+
+The first reads the traces and prints, for each character, how many of its attack states (`movetype = A`, 200 to 4999) a player was in,
+then the situations met: KO, several rounds, time over, team modes, computer, stance of the fighter hit or guarding, helpers, projectiles,
+explods and sounds. The second prints what no other match shows, the third each attack of one character. No engine runs.
+
+Next to the attacks a character's files define stand those its player can enter, followed from the files alone (`differential/moves.go`):
+from the states a fighter is always in, through `ChangeState`, `p1stateno` and the like. The others are entered by a helper only, by the fighter
+that is hit (`TargetState`, `p2stateno`), by the computer only (`AILevel`), or no controller names them. A computed number whose value no literal shows is taken for unnamed, and an attack
+that lasts no whole tick (Kung Fu Man's 800, whose throw enters 810 at once) is in no trace.
+
+## Matches built on purpose
+
+```
+go run ./cmd/ikemen-trace build -name <name> -p1 "Series/Fighter/Fighter.def"
+differential/record/record.sh -w /tmp/ikemen-work testdata/collection/<name>-1 ...
+```
+
+`new` draws keys by chance, `build` looks for the ones that show something. It gives each command of the character's `.cmd` on the engine, and writes the scripts of what worked:
+
+```mermaid
+flowchart TD
+  cmd["each command its controllers ask for"] --> alone["given near, far, crouching, rising, falling,<br/>with forward or back held"]
+  alone --> kept{"does an attack start,<br/>or touch in a new way?"}
+  kept -- no --> dropped["dropped"]
+  kept -- yes --> follow["the commands that ask for that state,<br/>0 to 46 ticks later"]
+  follow --> modes["the missing ones again, after a move that<br/>changes the character's variables, then with 15 % of life"]
+  modes --> others["the shortest attempt of each attack against P2<br/>crouching, jumping, guarding high and low, attacking"]
+  others --> script["scripts: what adds the most for its length first,<br/>both fighters back to a stand between two moves"]
+```
+
+The diagram shows the search: each box makes attempts from a copy of the match, and only those that show something new are written.
+
+- **Power.** The first match gives both the full power at its start (`p1power`, `p2power`) and lets them spend it; the next ones keep it full (`maxPower`). Both are options of the real program
+  (`-p1.power`, `-maxpowermode`), no rule is changed.
+- **Life.** `p1lifeMax` and `p2lifeMax` (`-p1.lifeMax`) are 20000, so that no attack ends the match. One match gives P1 little life, and `<name>-ko` is two rounds won by a KO with the characters' own life.
+- **What is not found** is printed with the commands that lead to it (`not entered: 920 (holdfwd+z)`): a mode chosen before the fight, a condition on the opponent, a distance the search does not try. A script written by hand can show it.
+- Before each move, the script says in which tick it starts, what it is and what P2 does.
+
 ## The drill matches
 
 `drill-*` are played by characters of our own (`testdata/reference/chars/kfm/kfm-drill*.def`, decision `065`): Kung Fu
@@ -105,10 +150,8 @@ hold is written into what it holds: state 8000 of `kfm-drill2.cns` gives its `po
 
 | file | content |
 |---|---|
-| `match.json` | both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ..., `overHitTime`, `overForceWinTime`; 0 is Ikemen GO's default), and for a one-on-one match `rounds` (how many rounds it plays, passed as `-rounds`: P1 must win each) and `p1life`, `p2life` (a fighter's life in round 1, passed as `-p<n>.life`); `time`, the round's time in seconds (passed as `-time`; without it no script is long enough for the 99 of the program to run out) |
 | `inputs.txt` | (a line `sync` stands where a Turns match loads the next member, see Turns) the input script: one line per run, `<frames> <p1> <p2>` (`<frames> <p1> <p2> <p3> <p4>` in a team match; a two-player line leaves P3 and P4 at rest); a player is `-` or letters, directions `U D L R` (screen directions, not facing-relative) and buttons `a b c x y z s w` (`w` is the tag command of `data/common.cmd`); `#` starts a comment |
-| `match.json` | both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ..., `overHitTime`, `overForceWinTime`; 0 is Ikemen GO's default), and for a one-on-one match `rounds` (how many rounds it plays, passed as `-rounds`: P1 must win each) and `p1life`, `p2life` (a fighter's life in round 1, passed as `-p<n>.life`), `time` (the round's seconds, passed as `-time`), and for a stage other than stage0 `camera` (`boundLeft`, `boundRight`, `tension`, `screenMargin`, `boundHigh`, `boundLow`, `verticalFollow`, `floorTension`, `groundLevel`, checked against the stage) and `stageMusic` (the stage names a music: Ikemen GO draws one of the match's random numbers each time a round starts, `music.go:390-466`) |
-| `inputs.txt` | the input script: one line per run, `<frames> <p1> <p2>` (`<frames> <p1> <p2> <p3> <p4>` in a team match; a two-player line leaves P3 and P4 at rest); a player is `-` or letters, directions `U D L R` (screen directions, not facing-relative) and buttons `a b c x y z s w` (`w` is the tag command of `data/common.cmd`); `#` starts a comment |
+| `match.json` | both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ..., `overHitTime`, `overForceWinTime`; 0 is Ikemen GO's default), and for a one-on-one match `rounds` (how many rounds it plays, passed as `-rounds`: P1 must win each) and `p1life`, `p2life` (a fighter's life in round 1, passed as `-p<n>.life`), `p1lifeMax`, `p2lifeMax` (its most life, `-p<n>.lifeMax`), `p1power`, `p2power` (its power at the start, `-p<n>.power`), `maxPower` (the power always full, `-maxpowermode`), `ai` (the level of each computer, `-p<n>.ai`), `time` (the round's seconds, passed as `-time`; without it no script is long enough for the 99 of the program to run out), and for a stage other than stage0 `camera` (`boundLeft`, `boundRight`, `tension`, `screenMargin`, `boundHigh`, `boundLow`, `verticalFollow`, `floorTension`, `groundLevel`, checked against the stage) and `stageMusic` (the stage names a music: Ikemen GO draws one of the match's random numbers each time a round starts, `music.go:390-466`) |
 | `ikemen.jsonl` | the recorded Ikemen GO trace, one JSON frame per line, one line per tick; as long as the script unless the match has a KO (see Conventions) |
 | `ikemen.commit` | provenance: `commit <sha>` of the build, `release <tag>` when it is a stable release, `zip-sha256 <sha>` of the zip used |
 | `baseline.json` | `{"identicalFrames": N, "matchingFrames": M}`: the two figures the engine must keep |
@@ -116,7 +159,7 @@ hold is written into what it holds: state 8000 of `kfm-drill2.cns` gives its `po
 Every match folder must hold all of these: a folder without trace or baseline
 fails the tests.
 
-Every player is scripted, there is no CPU, and the seed is fixed. The first
+Every player is scripted, or a computer (`ai`) whose keys and cheated commands both programs draw from the seed, which is fixed. The first
 210 frames of a one-on-one script are the intro (the fight starts at tick 208).
 
 ## Recording a trace
@@ -151,6 +194,25 @@ prints into `ikemen.jsonl`, failing unless there is one per
 script frame (a match with a life or several rounds ends before its script: any number is taken). The module dumps every player present (P1 to P4). The module's keys are the JSON names of `differential.Frame` and
 `differential.Fighter` (a test checks it). Commit `ikemen.jsonl`,
 `ikemen.commit` and `baseline.json`.
+
+## What a trace holds
+
+A line is a tick: `t` the tick, `rs` the round state, `p` the fighters (`differential.Fighter`), and since 2026-12-27 `d`, what else is in the match (`differential.Detail`). Traces recorded before have no `d` and are compared on the rest.
+
+| in `d` | holds | read by | not there |
+|---|---|---|---|
+| `h`, helpers | player, helper id, state, animation, place, speed, life, move and state type | `helper(-1, n)` | its variables |
+| `pr`, projectiles | player, id, animation, place, speed, facing, hits left | `projVar` | one that has hit or is being removed (`isActive`, v1.0.0, `char.go:2559, 7679`) |
+| `ex`, explods | player, which of its fighters made it, id, animation, place, facing, age | `explodVar` | one without an id, hit sparks included (`matchId`, `char.go:1849`); one whose helper is gone |
+| `snd`, sounds | player, group, number, channel | `soundVar` | below |
+
+- The place of a projectile or an explod is in the space of who made it, as the program keeps it.
+- **Sounds.** `soundVar` tells the first sound of a player and its helpers, and the one of each channel 0 to 15 of the player. The recorder stops them all once read, so that the next tick's are told apart. So the
+  comparison asks that each sound of the trace is one the engine asks for in that tick, and that the engine asks for none when the trace has none. A second sound without a channel in one tick is not seen; whether it is of the character or common is not told; a sound the file does not hold is never played.
+- The recorder replaces the sounds of its copies by a tenth of a second of silence under the same numbers: mixing the real ones made the program late, and a late frame is skipped. No rule reads a sound but the trigger `SoundVar`, which no character of the collection has (`grep`, 2026-12-27).
+- The tick after the match's end has no `d` on the engine's side: the real program has taken the helpers and explods away before it plays it (`chaka-moves-ko`).
+- The reading changes nothing: `sagat-cvs2-vs-kfm` (helpers, projectiles and explods all along) and the Simul match of the store recorded again with it have, on every tick, the fighters of the traces recorded without it. `OK_DETAIL=0` in the recorder's environment leaves it out.
+- Not read, for the program does not show it: hit sparks, the place of a spark, afterimages, palette effects, the camera's shake, texts of the lifebar.
 
 ## Which version
 
@@ -187,8 +249,8 @@ were skipped in a match of Kung Fu Man against himself, on a machine that did no
 - the container loads `nodraw.so` (`nodraw.c`, `LD_PRELOAD`), which makes the OpenGL calls that draw do
   nothing. The program is unchanged and nothing it plays with reads the picture. A frame then costs next to nothing;
 - the module prints a line for each turn of the main loop and one for each frame drawn;
-  `record.sh` counts the turns that were not drawn and throws away a run that has one. A trace is kept once
-  it has two runs more than all the others together: two runs that agree, or three when one was different, and so on; the recorder gives up after seven. The first ten ticks are left out: the first frame after the loading
+  `record.sh` counts the turns that were not drawn and throws away a run that has one while a projectile exists or in the 90 ticks after one, whose animation alone depends on it. A trace is kept once
+  it has two runs more than all the others together: two runs that agree, or three when one was different, and so on; the recorder gives up after seven, or after fifteen with those thrown away. The first ten ticks are left out: the first frame after the loading
   is always late, and no projectile exists yet.
 
 Two runs, because one can be wrong without a frame skipped: of four recordings of `kfm-time-over-low-life` on 2026-12-27,
@@ -300,8 +362,7 @@ conversion to Ikemen GO's conventions.
   identical on all its 1015 frames.
 - The camera, backlog item 094: the engine has none, so a team match's positions of the fighters
   waiting outside, entering and leaving in Tag differ from Ikemen GO's by the camera's offset.
-- Not compared yet: anything else than the fields of `differential.Fighter`
-  (helpers, projectiles, explods, sounds).
+- Not compared: what Ikemen GO does not let be read (see What a trace holds).
 
 ## Round flow order
 
