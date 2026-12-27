@@ -147,6 +147,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.MoveContactTime = o.MoveContactTime
 	c.HitDefAttr = o.HitDefAttr
 	c.InOpponentStates = o.InCustomState
+	c.OutOfState = true
 	c.InGuardDist = o.InGuardDist
 	c.ReversalAttr = o.ReversalAttr
 	c.Consts = o.Consts

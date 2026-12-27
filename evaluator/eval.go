@@ -641,10 +641,9 @@ func (c *Context) RunsWinMugenStates() bool {
 	return !c.RunsIkemenStates() && c.StatesMugenVersion() == winMugen
 }
 
-// StatesMugenVersion is the mugenversion of the character whose states the fighter runs (stWgi):
-// its own, or in a state of another's the one of its owner.
+// StatesMugenVersion is the mugenversion of the character RunsIkemenStates tells of.
 func (c *Context) StatesMugenVersion() [2]int {
-	if c.InOpponentStates {
+	if c.InOpponentStates && !c.OutOfState {
 		return c.customStateOwner().MugenVersion
 	}
 	return c.MugenVersion

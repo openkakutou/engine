@@ -1355,6 +1355,7 @@ func (p *preparedChange) showOn(seen *evaluator.Opponent) {
 func prepareBasicActions(ctx *evaluator.Context, prog FighterProgram, held input.Directions, upPressed bool) *preparedChange {
 	preview := *ctx
 	preview.Warnings, preview.StateChanged = nil, false
+	preview.OutOfState = true
 	basicActions(&preview, prog, held, upPressed, ctx.Asserted)
 	if !preview.StateChanged {
 		return nil
@@ -1384,6 +1385,7 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	ctx.FighterState = state.Fighters[i]
 	ctx.P2 = snapshotOf(state.Fighters[p2], &runtimes[p2].Context)
 	ctx.P2.TickStart = tickStart[p2]
+	ctx.OutOfState = true
 	if !held {
 		autoTurn(ctx)
 	}
@@ -1442,7 +1444,7 @@ func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *Fighte
 // that a pause holds it.
 func commandRules(state *match.TeamState, rt *FighterRuntime, held bool) input.Rules {
 	ctx := &rt.Context
-	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.RunsIkemenStates(), AI: ctx.AILevel > 0}
+	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.IkemenChar, AI: ctx.AILevel > 0}
 	if held && endsPauseBuffered(state) {
 		rules.FreezeBuffer = true
 		rules.ExtraBuffer = max(rules.ExtraBuffer, 1)
@@ -2471,6 +2473,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	}
 	ctx.FighterState = fighter
 	ctx.P2 = opponent
+	ctx.OutOfState = true // until its current state runs
 	ctx.Round = round
 	ctx.GameTime = tick
 	ctx.RandSeed = seed
@@ -2607,6 +2610,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		frame = currentFrame(findAnimation(progs.anims(ctx), ctx.Anim), ctx.AnimElapsed)
 	}
 
+	ctx.OutOfState = false
 	result, err := progs.states(ctx).stepIn(ctx, ctx.StateNo, frozen)
 	if err != nil {
 		return fighterTickOutput{}, err
@@ -2636,7 +2640,9 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// State +1 (stored as -10) runs after the current state, even in a pause
 	// (char.go:12551-12561); a state change it makes is entered and run too.
 	if prog.hasState(zssexec.RelativeState) {
+		ctx.OutOfState = true
 		after, err := prog.stepIn(ctx, zssexec.RelativeState, frozen)
+		ctx.OutOfState = false
 		if err != nil {
 			return fighterTickOutput{}, err
 		}
@@ -3408,7 +3414,7 @@ func commandExtraTime(hitPause int, c *evaluator.Context) int {
 	if hitPause <= 0 {
 		return 0
 	}
-	if c.RunsIkemenStates() || c.StatesMugenVersion()[0] == 1 {
+	if c.IkemenChar || c.MugenVersion[0] == 1 {
 		return 1
 	}
 	return 2

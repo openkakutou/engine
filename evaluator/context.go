@@ -195,6 +195,11 @@ type Context struct {
 	// AnimFromOpponent its opponent's animation (ChangeAnim2), until
 	// SelfState and ChangeAnim.
 	InOpponentStates, AnimFromOpponent bool
+	// OutOfState is that what reads the fighter now is not the state it is in: its commands and
+	// basic actions, a negative state of its own, or another fighter through a redirection (minus
+	// other than 0, v1.0.0, char.go:3679-3685). The version that decides is then its own, in
+	// another's states too.
+	OutOfState bool
 	// StateOwner is the slot whose character's states and animations a custom
 	// state is (while InOpponentStates): the one that sent the fighter there.
 	StateOwner int
@@ -1058,10 +1063,11 @@ func (c *Context) SetCounter(i int, n int32) {
 	}
 }
 
-// RunsIkemenStates reports that the states the fighter runs are of an Ikemen GO character
-// (stWgi).
+// RunsIkemenStates reports that what runs now is of an Ikemen GO character (stWgi, v1.0.0,
+// char.go:3679-3685): the owner of the state the fighter is in, the fighter itself out of it
+// (OutOfState).
 func (c *Context) RunsIkemenStates() bool {
-	if c.InOpponentStates {
+	if c.InOpponentStates && !c.OutOfState {
 		return c.customStateOwner().IkemenChar
 	}
 	return c.IkemenChar

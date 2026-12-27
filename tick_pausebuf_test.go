@@ -7,6 +7,7 @@ import (
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -83,5 +84,18 @@ func TestTick_ACommandCompletedInTheLastTicksOfAPauseSurvivesIt(t *testing.T) {
 	states = pauseBufStates(t, 0, func(tick int) bool { return tick == 11 })
 	if tick := firstTickIn200(states); tick != 0 {
 		t.Errorf("without endcmdbuftime the press of the last pause tick started the move on tick %d (states %v), want none", tick, states)
+	}
+}
+
+// The commands of a fighter follow its own version, in another's states too (commandUpdate runs at
+// minus 3, v1.0.0, char.go:3679-3685, 13294, 13311).
+func TestCommandRules_AreOfTheFightersOwnVersion(t *testing.T) {
+	rt := FighterRuntime{Context: evaluator.Context{MugenVersion: [2]int{0, 5}, InOpponentStates: true,
+		P2: evaluator.Opponent{Valid: true, IkemenChar: true, MugenVersion: [2]int{1, 1}}}}
+	if rules := commandRules(&match.TeamState{}, &rt, false); !rules.Legacy {
+		t.Error("a MUGEN character in the states of an Ikemen GO one buffers as an Ikemen GO one")
+	}
+	if got := commandExtraTime(5, &rt.Context); got != 2 {
+		t.Errorf("extra time in a hit pause = %d, want WinMUGEN's 2", got)
 	}
 }

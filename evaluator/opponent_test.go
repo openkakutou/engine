@@ -770,3 +770,33 @@ func TestP2Dist_IsCutByTheVersionOfTheStatesOwner(t *testing.T) {
 		}
 	}
 }
+
+// Out of the state it is in, a fighter follows its own version (stWgi, v1.0.0, char.go:3679-3685): in
+// its own state -2 while another's states hold it (drill-versions, tick 228), and read by another
+// fighter (drill-versions-ik, tick 235: its body is half a unit nearer the edge in the air for a MUGEN
+// character only).
+func TestVersion_IsTheFightersOwnOutOfTheStateItIsIn(t *testing.T) {
+	win, one := [2]int{0, 5}, [2]int{1, 0}
+	held := Context{MugenVersion: win, InOpponentStates: true, P2: Opponent{Valid: true, MugenVersion: one}}
+	held.P2.Position.X = 50.5
+	for outOfState, want := range map[bool]float64{true: 50, false: 50.5} {
+		held.OutOfState = outOfState
+		v, err := Evaluate("P2Dist X", held)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v.Number != want {
+			t.Errorf("out of its state %v: P2Dist X = %v, want %v", outOfState, v.Number, want)
+		}
+	}
+	reader := Context{MugenVersion: one}
+	reader.P2 = Opponent{Valid: true, IkemenChar: true, MugenVersion: [2]int{1, 1}, InCustomState: true, StateType: 'A', ScreenLeft: -100, ScreenRight: 200}
+	reader.P2.Facing = match.FacingRight
+	v, err := Evaluate("EnemyNear, BackEdgeBodyDist", reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Number != 100 {
+		t.Errorf("EnemyNear, BackEdgeBodyDist of an Ikemen GO character held in the air = %v, want 100", v.Number)
+	}
+}
