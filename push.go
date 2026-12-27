@@ -41,7 +41,7 @@ func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.
 	}
 	l1, r1, b1, t1 := sizeBox(p1)
 	l2, r2, b2, t2 := sizeBox(p2)
-	overlapX := axisOverlap(l1, r1, l2, r2)
+	overlapX := match.Float32(axisOverlap(l1, r1, l2, r2))
 	if overlapX <= 0 || axisOverlap(b1, t1, b2, t2) < 0 {
 		return
 	}
@@ -138,7 +138,9 @@ func sizeBox(ctx *evaluator.Context) (left, right, bottom, top float64) {
 		l, r = -r, -l
 	}
 	x, y := match.ToCommon(ctx.Position.X, scl), match.ToCommon(ctx.Position.Y, scl)
-	return x + match.ToCommon(l, scl), x + match.ToCommon(r, scl), y - match.ToCommon(below, scl), y + match.ToCommon(above, scl)
+	// Each edge is a float32, as its sum is stored.
+	left, right = match.Float32(x+match.ToCommon(l, scl)), match.Float32(x+match.ToCommon(r, scl))
+	return left, right, match.Float32(y - match.ToCommon(below, scl)), match.Float32(y + match.ToCommon(above, scl))
 }
 
 // clsn2Touch reports whether any Clsn2 box of p1 overlaps one of p2's, by

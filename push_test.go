@@ -597,3 +597,13 @@ func TestTick_WhoPushesFollowsTheRoundAndTheKO(t *testing.T) {
 		t.Errorf("the fighter knocked out at 400 is brought to %v, want left there", got)
 	}
 }
+
+// The edges of the bodies are float32, whose step doubles at 256: two bodies that overlap by less than that step touch
+// and are not pushed (v1.0.0, char.go:13893-13916; the match babidiz2-vs-erza of the store, tick 710).
+func TestPushFighters_AnOverlapUnderTheStepOfAFloat32IsNone(t *testing.T) {
+	const x = 242.00001525878906
+	p1, p2 := runPush(pushCtx(x, 0, match.FacingRight, 'S'), pushCtx(274, 0, match.FacingLeft, 'S'), testBounds())
+	if p1 != x || p2 != 274 {
+		t.Errorf("positions %v and %v, want %v and 274", p1, p2, x)
+	}
+}
