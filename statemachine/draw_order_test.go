@@ -66,3 +66,19 @@ func TestExplod_TheDefaultPosType(t *testing.T) {
 		}
 	}
 }
+
+// The letter of the file goes before a trigger too (getDataPrefix, v1.0.0, compiler.go:6071-6115): the
+// "sIfElse(...), 10 + Random" of a projectile's hitsound draws when it is thrown (ash-xiii-moves-1, tick 1361).
+func TestResolveHitDef_APrefixBeforeATriggerIsAFile(t *testing.T) {
+	ctx := evaluator.Context{RandSeed: 1234}
+	resolved := ResolveHitDef(controller("HitDef", "hitsound", "sIfElse(1, 310, 300), 10 + 0 * Random", "sparkno", "FAbs(-2)"), &ctx)
+	if got := resolved.Parameters["hitsound"]; got != "s310,10" {
+		t.Errorf("hitsound = %q, want s310,10", got)
+	}
+	if got := resolved.Parameters["sparkno"]; got != "F2" {
+		t.Errorf("sparkno = %q, want F2", got)
+	}
+	if ctx.RandSeed == 1234 {
+		t.Error("Random was not drawn")
+	}
+}
