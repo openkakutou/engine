@@ -1,0 +1,23 @@
+{
+  "played": "part",
+  "leftOut": "The nested redirection `(EnemyNear, EnemyNear, StateNo)` (366 to 371) is Ikemen GO's.",
+  "rules": [
+    {
+      "rule": "`BackEdgeBodyDist` is half a unit less in the air",
+      "at": "235, 305",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "`P2BodyDist Y` read through a redirection is `P2Dist Y`",
+      "at": "372, 455",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "`P2Dist X` of a character of WinMUGEN is a whole number",
+      "at": "227-251, 297-322",
+      "verdict": "a choice of Ikemen GO",
+      "seen": "MUGEN 1.1 keeps the decimals for it too: it does not go back to WinMUGEN's reading",
+      "source": "`char.go:9095`: \"Before Mugen 1.0, rounding down to the nearest whole number was performed\": Ikemen GO follows WinMUGEN there"
+    }
+  ]
+}

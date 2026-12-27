@@ -1,0 +1,30 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "A helper with a `ReversalDef` sends the attacker into its states",
+      "at": "241",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A helper's attack against a helper's reversal, and against a player's",
+      "at": "329, 410, 491",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A `HitOverride` catches a `ReversalDef` that has an `attr`",
+      "at": "568",
+      "verdict": "a choice of Ikemen GO",
+      "seen": "Not caught: the attack is reversed. Without an `attr` neither program lets it be caught (drill-reversals, 1121)",
+      "source": "MUGEN's documentation (sctrls, ReversalDef) gives it no `attr`: only content made for Ikemen GO has one"
+    },
+    {
+      "rule": "Who gets the power of a helper's hit",
+      "at": "330",
+      "verdict": "not known",
+      "seen": "Now the player that owns the helper, now nobody, now the one that is hit: the recorder is itself a helper of P1, which may be the cause, so this is no proof",
+      "source": "`char.go:12160-12170` gives it to the helper's player"
+    }
+  ]
+}

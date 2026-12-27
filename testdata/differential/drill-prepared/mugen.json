@@ -1,0 +1,29 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "A helper that acts before an enemy sees the state its keys have just moved it to",
+      "at": "232, 342, 458",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A `TargetState` finds it there: that state is its `PrevStateNo`",
+      "at": "574",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "Of a `HitDef`'s `guard.dist` and an `AttackDist` in one tick, the last decides",
+      "at": "687",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "The speed of a fighter that walks back when its guard starts",
+      "at": "687",
+      "verdict": "not known",
+      "seen": "Gone at once, so that the attack reaches it: the six attacks of drill-guard on one that has walked back land, on its guard or through it. In Ikemen GO it slides on for four ticks, 6 units, and none of the six touches it",
+      "source": "`char.go:11745, 11976` change to state 120 and leave the speed; the nightly slides on too",
+      "visible": true
+    }
+  ]
+}

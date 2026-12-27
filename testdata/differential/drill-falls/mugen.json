@@ -1,0 +1,24 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "A fall, the bounce, the time on the ground and getting up, alone and under a body",
+      "at": "415-537, 727-1068",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "The recovery in the air: when it is allowed, its flight, when it gives control",
+      "at": "252-275",
+      "verdict": "both agree",
+      "seen": "The same to a hundredth of a unit"
+    },
+    {
+      "rule": "The tick a fighter gets up",
+      "at": "550",
+      "verdict": "not known",
+      "seen": "A tick later here, the same tick in the two other falls (841, 1022)",
+      "source": "not found"
+    }
+  ]
+}

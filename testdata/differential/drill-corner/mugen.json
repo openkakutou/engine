@@ -1,0 +1,23 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "The corner push of a hit on the ground: 9.1, then 0.7 of it each tick",
+      "at": "334, 692",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "An attack in the air is not pushed back by a hit on a fighter in the corner",
+      "at": "513",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "When that push stops",
+      "at": "350, 699",
+      "verdict": "a choice of Ikemen GO",
+      "seen": "It goes on for two or three ticks, 1.3 more in all (190.89, 192.16 in Ikemen GO)",
+      "source": "`char.go:9859-9863`: \"In Mugen 1.1 this is actually 0.3333, but that would be different from normal friction\"; the later version is the same"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "A helper's attack lands ten ticks after it is made, on a fighter and in a trade",
+      "at": "236, 317, 389, 479, 560, 732",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "How long a guard holds when the attack does not say (`guard.hittime`)",
+      "at": "650",
+      "verdict": "a bug of v1.0.0",
+      "seen": "The `ground.hittime`, 14 ticks, as MUGEN's documentation says. v1.0.0 takes the `ground.slidetime`, 6",
+      "source": "`char.go:878-884` says MUGEN \"acts different from the documentation\": MUGEN 1.1 beta 1 does not. Corrected later: the nightly 4aa65050 takes `ground.hittime` for all (its `char.go:982`) and holds as long as MUGEN (seen on drill-projectiles, 993)",
+      "visible": true
+    },
+    {
+      "rule": "Who gets the power of a helper's hit",
+      "at": "237, 480, 561",
+      "verdict": "not known",
+      "seen": "See drill-helper-reversals: no proof",
+      "source": "see drill-helper-reversals"
+    }
+  ]
+}

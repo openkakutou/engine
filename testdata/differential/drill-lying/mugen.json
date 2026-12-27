@@ -1,0 +1,17 @@
+{
+  "played": "part",
+  "leftOut": "`movement.down.gethit.offset` is a constant of Ikemen GO: MUGEN does not read the 12, 20 of these characters.",
+  "rules": [
+    {
+      "rule": "A lying fighter thrown up again is moved first, by 0 and 15 when nothing says otherwise",
+      "at": "302, 473",
+      "verdict": "both agree",
+      "seen": "Moved by 0, 15, Ikemen GO's default (`char.go:514`)"
+    },
+    {
+      "rule": "A `PosFreeze` does not hold that move",
+      "at": "644, 815",
+      "verdict": "both agree"
+    }
+  ]
+}
