@@ -2,7 +2,6 @@ package differential
 
 import (
 	"fmt"
-	"path/filepath"
 
 	"github.com/openkakutou/character"
 	"github.com/openkakutou/engine/v2"
@@ -18,6 +17,8 @@ const (
 	defaultLife = 1000
 	// unlimitedTimer is a round timer that never runs out.
 	unlimitedTimer = 999_999
+	// ticksPerSecond is the ticks of a second of the round clock.
+	ticksPerSecond = 60
 )
 
 // RunEngine plays the match's script through the engine's round runner (the
@@ -29,7 +30,7 @@ const (
 // with the script, or one tick after the match's end, which the real program still
 // plays (runNextRound, system.go:4500-4504, then action before the loop ends).
 //
-// A one-on-one match plays with the camera of Ikemen GO's stage0 (xCamera): the
+// A one-on-one match plays with the horizontal camera of its stage (xCamera): the
 // fighters stay between its screen edges, which follow them as the game's do.
 //
 // A team match plays the camera as a one-on-one one does.
@@ -69,8 +70,9 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 		}
 	}
 	bounds := stage.StageBoundaries{Left: m.LeftBound, Right: m.RightBound}
+	drawForMusic(m, &runner.State.RandSeed)
 
-	var camera xCamera
+	camera := xCamera{stage: m.Camera}
 	frames := make([]Frame, 0, len(m.Script))
 	matchOver := false
 	line := 0
@@ -84,6 +86,7 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 					return nil, fmt.Errorf("tick %d: %w", tick, err)
 				}
 				camera = camera.nextRound()
+				drawForMusic(m, &runner.State.RandSeed)
 			}
 		}
 		inputs := [2]input.TickInput{m.Script[line][0], m.Script[line][1]}
@@ -103,21 +106,29 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 	return frames, nil
 }
 
-// framesPerCount is the ticks of a second of the round's timer (time.framespercount).
-const framesPerCount = 60
-
-// roundTimer is the round's time in ticks.
+// roundTimer is the ticks of the match's round clock.
 func roundTimer(m Match) int {
-	if m.Time > 0 {
-		return m.Time * framesPerCount
+	if m.Time == 0 {
+		return unlimitedTimer
 	}
-	return unlimitedTimer
+	return m.Time * ticksPerSecond
+}
+
+// drawForMusic takes the random number Ikemen GO draws as it starts the
+// stage's music at the beginning of a round (Match.StageMusic).
+func drawForMusic(m Match, seed *int32) {
+	if !m.StageMusic {
+		return
+	}
+	draw := evaluator.Context{RandSeed: *seed}
+	evaluator.RandomRange(&draw, 0, 0)
+	*seed = draw.RandSeed
 }
 
 func loadPrograms(m Match, referenceDir string) ([2]engine.FighterProgram, error) {
 	var programs [2]engine.FighterProgram
 	for i, def := range [2]string{m.P1, m.P2} {
-		prog, err := loadProgram(def, referenceDir, engine.LoadFighterProgram)
+		prog, err := loadProgram(m, def, referenceDir, engine.LoadFighterProgram)
 		if err != nil {
 			return programs, err
 		}
@@ -130,8 +141,11 @@ func loadPrograms(m Match, referenceDir string) ([2]engine.FighterProgram, error
 // LoadFighterProgram, LoadTagFighterProgram...
 type programLoader func(ch *character.Character, defPath string, searchDirs ...string) (engine.FighterProgram, []string, error)
 
-func loadProgram(def, referenceDir string, load programLoader) (engine.FighterProgram, error) {
-	path := filepath.Join(referenceDir, def)
+func loadProgram(m Match, def, referenceDir string, load programLoader) (engine.FighterProgram, error) {
+	path, err := m.characterPath(def, referenceDir)
+	if err != nil {
+		return engine.FighterProgram{}, err
+	}
 	ch, err := character.Load(path)
 	if err != nil {
 		return engine.FighterProgram{}, fmt.Errorf("loading %s: %w", def, err)

@@ -390,7 +390,7 @@ func TestFighterOf_AnimElemIsTheElementOfTheTickBefore(t *testing.T) {
 // whose actions are the only F animations an Explod can make (commitExplod,
 // char.go:7385-7394): 60 is a hit dust of it, 701 is not there.
 func TestLoadProgram_KnowsTheAnimationsOfIkemenGOsStockFightFx(t *testing.T) {
-	prog, err := loadProgram("chars/kfm/kfm.def", referenceDir, engine.LoadFighterProgram)
+	prog, err := loadProgram(Match{}, "chars/kfm/kfm.def", referenceDir, engine.LoadFighterProgram)
 	if err != nil {
 		t.Fatal(err)
 	}

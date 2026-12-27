@@ -3,9 +3,12 @@ package differential
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 )
 
@@ -90,6 +93,27 @@ func WriteTrace(w io.Writer, frames []Frame) error {
 		}
 	}
 	return nil
+}
+
+// WriteTraceFile writes the frames to path, compressed when its name ends in
+// ".gz". The same frames give the same bytes.
+func WriteTraceFile(path string, frames []Frame) (err error) {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	if !strings.HasSuffix(path, compressedSuffix) {
+		return WriteTrace(f, frames)
+	}
+	packed, err := gzip.NewWriterLevel(f, gzip.BestCompression)
+	if err != nil {
+		return err
+	}
+	if err := WriteTrace(packed, frames); err != nil {
+		return err
+	}
+	return packed.Close()
 }
 
 // ReadTrace reads a trace written by WriteTrace; a blank line is skipped, an

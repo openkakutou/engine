@@ -5,6 +5,10 @@
 //	ikemen-trace extract -in STDOUT -out ikemen.jsonl [-frames N]
 //	ikemen-trace setup -match DIR -ikemen DIR
 //	ikemen-trace compare [-ref DIR] [-update-baseline [-allow-lower]] MATCHDIR...
+//	ikemen-trace check [-ref DIR] STOREDIR
+//	ikemen-trace new -match DIR -p1 DEF -p2 DEF [-seed N] [-idle N] [-frames N]
+//	ikemen-trace install -match DIR -ikemen DIR
+//	ikemen-trace checksums -match DIR -out DIR
 package main
 
 import (
@@ -22,7 +26,11 @@ const usage = `usage:
   ikemen-trace replay -match DIR -out FILE
   ikemen-trace extract -in STDOUT -out FILE [-frames N]
   ikemen-trace setup -match DIR -ikemen DIR
-  ikemen-trace compare [-ref DIR] [-update-baseline [-allow-lower]] MATCHDIR...`
+  ikemen-trace compare [-ref DIR] [-update-baseline [-allow-lower]] MATCHDIR...
+  ikemen-trace check [-ref DIR] STOREDIR
+  ikemen-trace new -match DIR -p1 DEF -p2 DEF [-seed N] [-idle N] [-frames N]
+  ikemen-trace install -match DIR -ikemen DIR
+  ikemen-trace checksums -match DIR -out DIR`
 
 var errUsage = errors.New(usage)
 
@@ -52,6 +60,14 @@ func run(args []string, stdout io.Writer) error {
 		return runSetup(args[1:], stdout)
 	case "compare":
 		return runCompare(args[1:], stdout)
+	case "check":
+		return runCheck(args[1:], stdout)
+	case "new":
+		return runNew(args[1:])
+	case "install":
+		return runInstall(args[1:])
+	case "checksums":
+		return runChecksums(args[1:])
 	}
 	return errUsage
 }
@@ -88,7 +104,7 @@ func runReplay(args []string, stdout io.Writer) error {
 // runSetup checks an unpacked Ikemen GO against the match (its stage and
 // round timings) and prints what the recorder passes to it, key=value lines:
 // p1 to p4 (the players the match has), stage, tmode1 and tmode2 for a team
-// match, rounds when it plays several, time when the round has one, and life1, life2, ai1 and ai2 for the
+// match, rounds when it plays several, time when its rounds have one, and life1, life2, ai1 and ai2 for the
 // fighters that have one.
 func runSetup(args []string, stdout io.Writer) error {
 	flags := newFlags("setup")
@@ -161,15 +177,7 @@ func runExtract(args []string) error {
 	if *want != 0 && len(frames) != *want {
 		return fmt.Errorf("%s holds %d frames, the script has %d", *in, len(frames), *want)
 	}
-	dst, err := os.Create(*out)
-	if err != nil {
-		return err
-	}
-	if err := differential.WriteTrace(dst, frames); err != nil {
-		dst.Close()
-		return err
-	}
-	return dst.Close()
+	return differential.WriteTraceFile(*out, frames)
 }
 
 // runCompare prints each match's report line; with -update-baseline it

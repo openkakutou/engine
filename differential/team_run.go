@@ -29,7 +29,8 @@ func runTeamEngine(m Match, referenceDir string) ([]Frame, error) {
 	runner.EndsMatch = func(round.RoundResult) bool { return !turns }
 	bounds := stage.StageBoundaries{Left: m.LeftBound, Right: m.RightBound}
 
-	var camera xCamera
+	camera := xCamera{stage: m.Camera}
+	drawForMusic(m, &runner.Match.State.RandSeed)
 	frames := make([]Frame, 0, len(m.Script))
 	matchOver := false
 	line := 0
@@ -93,7 +94,7 @@ func teamSetups(m Match, referenceDir string) ([2]engine.TeamSetup, error) {
 		sides[side].Team = match.Team{Mode: mode, Size: teamSize}
 		for member := 0; member < teamSize; member++ {
 			player := member*2 + side
-			prog, err := loadProgram(defs[player], referenceDir, load)
+			prog, err := loadProgram(m, defs[player], referenceDir, load)
 			if err != nil {
 				return sides, err
 			}
