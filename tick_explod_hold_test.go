@@ -158,3 +158,23 @@ func TestUpdateExplods_EachPauseHasItsMoveTime(t *testing.T) {
 		}
 	}
 }
+
+// Ikemen GO updates the explods last: a bound one is where its fighter is once the bodies have been pushed
+// apart (v1.0.0, system.go:2888-2919; the match ash-xiii-moves-1, tick 783).
+func TestTick_ABoundExplodIsWhereThePushLeavesItsFighter(t *testing.T) {
+	prog := explodProgram(map[string]string{"postype": "p1", "pos": "0, 0", "bindtime": "-1"})
+	prog.Animations[0].Frames[0].Clsn2 = pushBody.Clsn2
+	state, progs, rts := projMatch(t, prog, 20)
+	progs[match.SideP2] = NewFighterProgram(progs[match.SideP2].States, prog.Animations, prog.Commands)
+	for i := range rts {
+		rts[i].Context.PlayerPush, rts[i].Context.PushAffectTeam = true, 1
+	}
+	final, _ := runProj(t, state, progs, rts, 1)
+	x := final.State.Fighters[match.SideP1].Position.X
+	if x == 0 {
+		t.Fatal("P1 was not pushed")
+	}
+	if es := final.Explods[match.SideP1]; len(es) != 1 || es[0].Position.X != x {
+		t.Errorf("explods = %+v, want one at P1's x %v", es, x)
+	}
+}

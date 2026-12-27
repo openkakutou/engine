@@ -1252,6 +1252,7 @@ func tickSlots(
 		clamp = cfg.FollowCamera(targets)
 	}
 	holdAllInside(runtimes, live, cfg.Bounds, clamp)
+	followBounds(runtimes, live, cfg.Camera.OrDefault(screen[0], screen[1]))
 	// The explods of a fighter that got hit in this tick's hit detection that were made to go
 	// with removeongethit go: Explod.update reads CSF_gethit after the hits (system.go:2976,
 	// char.go:2160-2166), a guard state excepted.

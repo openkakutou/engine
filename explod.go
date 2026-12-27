@@ -109,6 +109,9 @@ type Explod struct {
 	// 6900-6923).
 	LayerNo int
 	Under   bool
+	// followed is an explod the tick's update put on its fighter, which followBounds puts there
+	// again once the tick has moved everyone.
+	followed bool
 	// aged is set on an explod whose Time already counts this tick's update: one
 	// made in the tick (it is counted from 1) or one updateExplods stepped. Ikemen GO
 	// modifies, then updates, so a ModifyExplod's relative times read the time before
@@ -161,7 +164,7 @@ func updateExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntim
 	kept := rt.Explods[:0]
 	for i := range rt.Explods {
 		e := &rt.Explods[i]
-		e.aged = false
+		e.aged, e.followed = false, false
 		e.movedBefore, e.bindBefore = e.Moved, e.BindTime
 		owner := explodOwner(rt, e.Owner)
 		// An explod whose animation is missing (one a ModifyExplod gave it) is removed at
@@ -191,6 +194,7 @@ func updateExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntim
 		switch {
 		case e.isBound():
 			follow(e, boundFighter(rt, runtimes, e))
+			e.followed = true
 		case !e.unstarted && !e.stalled:
 			e.Moved.X += e.Vel[0] * facingSign(e.BaseFacing)
 			e.Moved.Y -= e.Vel[1]
@@ -283,9 +287,30 @@ func follow(e *Explod, fighter *evaluator.Context) {
 	if fighter == nil {
 		return
 	}
+	x := fighter.InterPos.X
+	if fighter.Pushed {
+		// The push sets the place it is drawn at too (setPosX with all, v1.0.0, char.go:14110).
+		x = fighter.Position.X
+	}
 	e.Moved = match.Position{
-		X: match.FromCommon(match.ToCommon(fighter.InterPos.X, fighter.Scl()), e.LocalScl()),
+		X: match.FromCommon(match.ToCommon(x, fighter.Scl()), e.LocalScl()),
 		Y: match.FromCommon(match.ToCommon(fighter.InterPos.Y, fighter.Scl()), e.LocalScl()),
+	}
+}
+
+// followBounds puts the explods bound in the tick on their fighters again, once the bodies have been pushed
+// and the fighters held on the screen: Ikemen GO updates the explods last (explodUpdate after globalCollision,
+// the camera and xScreenBound, v1.0.0, system.go:2888-2919).
+func followBounds(runtimes *[match.MaxPlayers]FighterRuntime, live []int, camera evaluator.Camera) {
+	for _, i := range live {
+		rt := &runtimes[i]
+		for j := range rt.Explods {
+			e := &rt.Explods[j]
+			if e.followed {
+				follow(e, boundFighter(rt, runtimes, e))
+				e.place(camera)
+			}
+		}
 	}
 }
 
@@ -518,6 +543,7 @@ func makeExplod(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, 
 func bindFirst(e *Explod, fighter *evaluator.Context, camera evaluator.Camera) {
 	if e.isBound() {
 		follow(e, fighter)
+		e.followed = true
 		e.place(camera)
 	}
 	if e.BindTime > 0 {
@@ -684,7 +710,7 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 		// Ikemen GO modifies before it updates: with no bind time left the update
 		// does not bind it this tick (char.go:2181-2186).
 		if e.BindTime == 0 && e.aged && (e.PosType == "p1" || e.PosType == "p2") {
-			e.Moved = e.movedBefore
+			e.Moved, e.followed = e.movedBefore, false
 			e.place(camera)
 		}
 	}
