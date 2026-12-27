@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.113.0] - 2026-12-27
+
 The rules that still followed the development version of Ikemen GO, each shown by a match recorded on v1.0.0 (decision `065`). 30 recorded matches are added, played by characters of our own: from now on every one of them must be played tick for tick. A second reading of these rules, and 19 more matches of real characters, corrected more (decision `067`), then a hundred matches of real characters recorded at random, of which 95 are kept: they are played tick for tick as well (decision `068`). A third reading corrected some of these corrections (decision `069`).
 
 ### Added
@@ -1359,7 +1361,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.112.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.113.0...HEAD
+[2.113.0]: https://github.com/openkakutou/engine/compare/v2.112.0...v2.113.0
 [2.112.0]: https://github.com/openkakutou/engine/compare/v2.111.0...v2.112.0
 [2.111.0]: https://github.com/openkakutou/engine/compare/v2.110.0...v2.111.0
 [2.110.0]: https://github.com/openkakutou/engine/compare/v2.109.0...v2.110.0
