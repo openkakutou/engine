@@ -52,11 +52,10 @@ type RoundResult struct {
 }
 
 // CheckOutcome inspects state for a round-ending condition as of this
-// tick: a KO when either or both fighters' health has reached zero, or a
-// timeout when RoundTimer has reached zero, broken by comparing remaining
-// health. A KO is checked before a timeout, so a fighter that runs out of
-// health on the exact tick the round timer also expires is still reported
-// as a KO, matching real MUGEN/Ikemen's own precedence. Returns a zero
+// tick: a KO when either or both fighters are knocked out, which the engine
+// says of one without life at the end of a tick (match.FighterState.KnockedOut),
+// or a timeout when RoundTimer has reached zero, broken by comparing remaining
+// health. A KO is checked before a timeout. Returns a zero
 // RoundResult when neither condition holds -- the round continues.
 //
 // A MatchState has no life max: the lives are compared as they are, which is Ikemen GO's result only when the two
@@ -64,8 +63,8 @@ type RoundResult struct {
 func CheckOutcome(state *match.MatchState) RoundResult {
 	p1 := state.Fighter(match.SideP1)
 	p2 := state.Fighter(match.SideP2)
-	p1Dead := p1.Health <= 0
-	p2Dead := p2.Health <= 0
+	p1Dead := p1.KnockedOut
+	p2Dead := p2.KnockedOut
 
 	switch {
 	case p1Dead && p2Dead:

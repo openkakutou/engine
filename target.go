@@ -397,6 +397,10 @@ func targetLifeAdd(attacker, target *evaluator.Context, op evaluator.TargetOp) {
 	if lost > 0 {
 		target.ReceivedDamage += lost
 	}
+	// Nothing changes the life of one that is alive once over.hittime has passed (lifeSet, v1.0.0, char.go:8738-8741).
+	if target.RoundNoDamage && !target.KnockedOut {
+		life = target.Health
+	}
 	target.Health = life
 	// TargetLifeAdd takes the red life too, by default.lifetoredlifemul of
 	// the life it took, unless redlife = 0, and a heal raises it the same way;

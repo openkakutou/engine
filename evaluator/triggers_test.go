@@ -65,7 +65,7 @@ func TestEval_Facing_RightIsPlusOne(t *testing.T) {
 }
 
 func TestEval_Alive_IsTheKOFlagNotTheLife(t *testing.T) {
-	if got := mustEval(t, "Alive", Context{KnockedOut: true}); got.Bool() {
+	if got := mustEval(t, "Alive", Context{FighterState: match.FighterState{KnockedOut: true}}); got.Bool() {
 		t.Error("Alive knocked out = true, want false")
 	}
 	if got := mustEval(t, "Alive", Context{FighterState: match.FighterState{Health: 0}}); !got.Bool() {

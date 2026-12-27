@@ -143,6 +143,10 @@ func (c *Clock) overHitTime() int {
 	return c.t.OverHitTime
 }
 
+// Ended reports that over.hittime has passed since the decision, which changes no more (roundEnded, v1.0.0,
+// system.go:1796-1798).
+func (c *Clock) Ended() bool { return c.intro < -c.overHitTime() }
+
 // Intro is Ikemen GO's sys.intro: the ticks left before the fight starts,
 // 0 during it, then the ticks since the round was decided, negated. The
 // lifebar's round and fight calls start once it reaches ctrl.time.

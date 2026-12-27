@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-The rules that still followed the development version of Ikemen GO, each shown by a match recorded on v1.0.0 (decision `065`). 28 recorded matches are added, played by characters of our own: from now on every one of them must be played tick for tick. A second reading of these rules, and 19 more matches of real characters, corrected the rest (decision `067`).
+The rules that still followed the development version of Ikemen GO, each shown by a match recorded on v1.0.0 (decision `065`). 30 recorded matches are added, played by characters of our own: from now on every one of them must be played tick for tick. A second reading of these rules, and 19 more matches of real characters, corrected the rest (decision `067`).
 
 ### Added
 
@@ -15,9 +15,11 @@ The rules that still followed the development version of Ikemen GO, each shown b
 - A `ReversalDef` can reverse a helper's attack, a helper can have one, and `reversal.guardflag`, `reversal.guardflag.not`, `forcenofall` and a `HitDef`'s `ignorereversaldef` are read. A `HitOverride` can catch a `ReversalDef` that has an `attr`.
 - `forcenofall` of a `HitDef`: the fighter hit forgets that it was falling.
 - For a host: `TeamState.Joined`, the order in which the members of Turns sides joined.
+- For a host: `TickConfig.NoKO`, nobody is knocked out, for training; `FighterProgram.Revive`, which puts a fighter back on its feet with a life; `match.FighterState.KnockedOut`, the KO flag.
 
 ### Changed
 
+- The KO is a flag, `FighterState.KnockedOut`, no longer a life of 0: `NoKO` and `GlobalNoKO` keep the round going, a fighter that a pause or a hit pause holds is knocked out when it ends, and `LifeAdd` or `LifeSet` on a knocked out fighter changes its life only. `round.CheckOutcome` and `CheckTeamOutcome` read the flag.
 - When two attacks touch each other and one of them has a `p1stateno`, as most throws have, the first one looked at lands and the other fails: both used to land, without the throw. Only two throws against each other are drawn.
 - An attack that reaches several fighters takes them by their ids, those that attack too first, no longer the nearest first; several attacks on one fighter land in the order the fighters acted.
 - A reversed fighter cannot be hit for the `ReversalDef`'s `pausetime` + 1 ticks, or for the second number of `unhittabletime`; the first number protects the one that reversed.
@@ -41,6 +43,8 @@ The rules that still followed the development version of Ikemen GO, each shown b
 - `EnemyNear, ID` and the like gave the wrong id to player 1 in a match of two.
 - The nearest enemy of a character of another resolution counts one behind it 30 of its own units farther, and compares the distances in its own space.
 - The spark of a hit is on the edge of the body hit, as wide as its `Width` controllers make it, behind it when it is hit from behind; a projectile's is where the projectile is.
+- Nobody alive loses life once `over.hittime` has passed, by a helper's own `LifeAdd` or an enemy's `TargetLifeAdd` neither.
+- A member that `ModifyPlayer` puts on no side is left out of the KO, of the score on time and of the poses.
 - One on one, the winner on time is the one with the greater part of its life, to a thousandth, no longer the one with more points; `TimeRemaining` and `TimeElapsed` read the round's time.
 - A HitDef number given by an expression with many decimals (`pausetime = 12+time/20.0`) was read as 0.
 - `AttackDist` read no parameter: the enemy stood guarding too far, or too long.

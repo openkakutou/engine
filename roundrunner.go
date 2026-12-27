@@ -294,7 +294,7 @@ func (r *RoundRunner) stepClock() error {
 // roundProgressOf is the round's progress a tick gives its fighters: the
 // clock's RoundState, the result so far, and whether it ends the match.
 func roundProgressOf(clock *round.Clock, decided round.RoundResult, win winKind, endsMatch func(round.RoundResult) bool) RoundProgress {
-	progress := RoundProgress{State: clock.State(), Result: decided, Perfect: win.perfect, Clutch: win.clutch, Special: win.special, Hyper: win.hyper, NoDamage: clock.NoDamage()}
+	progress := RoundProgress{State: clock.State(), Result: decided, Perfect: win.perfect, Clutch: win.clutch, Special: win.special, Hyper: win.hyper, NoDamage: clock.NoDamage(), Ended: clock.Ended()}
 	// The step that leaves the fight still counts as fight time (v1.0.0, system.go:3316-3323).
 	progress.CountsTime = clock.LeftFight()
 	progress.DialogueHeld = clock.DialogueHeld()

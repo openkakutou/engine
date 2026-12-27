@@ -80,7 +80,7 @@ func TestStep_StateTypeSet_ChangesTypes(t *testing.T) {
 	}
 }
 
-func TestStep_LifeAddAndLifeSet_ClampAndNeverRevive(t *testing.T) {
+func TestStep_LifeAddAndLifeSet_ClampAndLeaveTheKO(t *testing.T) {
 	result := stepBody(t, facingLeftCtx(), "LifeAdd{value: -600; kill: 0}")
 	if result.Context.Health != 1 {
 		t.Errorf("Health = %d, want 1 (kill: 0 cannot KO)", result.Context.Health)
@@ -89,10 +89,10 @@ func TestStep_LifeAddAndLifeSet_ClampAndNeverRevive(t *testing.T) {
 	if result.Context.Health != 1000 {
 		t.Errorf("Health = %d, want 1000 (max)", result.Context.Health)
 	}
-	ko := evaluator.Context{KnockedOut: true}
+	ko := evaluator.Context{FighterState: match.FighterState{KnockedOut: true}}
 	result = stepBody(t, ko, "LifeSet{value: 300}")
-	if result.Context.Health != 0 {
-		t.Errorf("Health = %d, want 0 (a KO'd fighter is not revived)", result.Context.Health)
+	if result.Context.Health != 300 || !result.Context.KnockedOut {
+		t.Errorf("Health = %d, want 300, still knocked out", result.Context.Health)
 	}
 }
 
@@ -140,10 +140,10 @@ func TestStep_UnsupportedController_IsReportedByNameAndDoesNotLeak(t *testing.T)
 	}
 }
 
-func TestStep_LifeAddOnKOdFighter_DoesNotRevive(t *testing.T) {
-	result := stepBody(t, evaluator.Context{KnockedOut: true}, "LifeAdd{value: 50}")
-	if result.Context.Health != 0 {
-		t.Errorf("Health = %d, want 0", result.Context.Health)
+func TestStep_LifeAddOnKOdFighter_LeavesTheKO(t *testing.T) {
+	result := stepBody(t, evaluator.Context{FighterState: match.FighterState{KnockedOut: true}}, "LifeAdd{value: 50}")
+	if result.Context.Health != 50 || !result.Context.KnockedOut {
+		t.Errorf("Health = %d, want 50, still knocked out", result.Context.Health)
 	}
 }
 

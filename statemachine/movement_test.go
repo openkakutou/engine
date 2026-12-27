@@ -336,14 +336,22 @@ func TestApplyController_LifeAdd_ClampsHealingAtMaxHealth(t *testing.T) {
 	}
 }
 
-func TestApplyController_LifeAdd_OnKOdFighter_NeverRevives(t *testing.T) {
-	for _, c := range []cns.Controller{
-		controller("LifeAdd", "value", "50"),
-		controller("LifeAdd", "value", "-50", "kill", "0"),
-		controller("LifeAdd", "value", "50", "absolute", "1"),
+// The life of a knocked out fighter changes, and the KO stays; without kill a loss leaves 1, but none in the states
+// of an Ikemen GO character when there was none (lifeAdd, lifeSet, v1.0.0, char.go:8698-8743; the match drill-alive).
+func TestApplyController_LifeAdd_OnKOdFighter_ChangesTheLifeOnly(t *testing.T) {
+	for _, tt := range []struct {
+		ctrl   cns.Controller
+		ikemen bool
+		want   int
+	}{
+		{controller("LifeAdd", "value", "50"), false, 50},
+		{controller("LifeAdd", "value", "-50", "kill", "0"), false, 1},
+		{controller("LifeAdd", "value", "-50", "kill", "0"), true, 0},
+		{controller("LifeAdd", "value", "50", "absolute", "1"), false, 50},
 	} {
-		if ctx := apply(t, c, evaluator.Context{KnockedOut: true}); ctx.Health != 0 {
-			t.Errorf("%v: Health = %d, want 0 (a KO'd fighter is never revived by accident)", c.Parameters, ctx.Health)
+		ctx := apply(t, tt.ctrl, evaluator.Context{IkemenChar: tt.ikemen, FighterState: match.FighterState{KnockedOut: true}})
+		if ctx.Health != tt.want || !ctx.KnockedOut {
+			t.Errorf("%v, Ikemen GO character %v: life %d, knocked out %v, want %d and true", tt.ctrl.Parameters, tt.ikemen, ctx.Health, ctx.KnockedOut, tt.want)
 		}
 	}
 }
@@ -454,10 +462,10 @@ func TestApplyController_LifeSet_SetsAndClamps(t *testing.T) {
 	}
 }
 
-func TestApplyController_LifeSet_OnKOdFighter_NeverRevives(t *testing.T) {
-	ctx := apply(t, controller("LifeSet", "value", "300"), evaluator.Context{KnockedOut: true})
-	if ctx.Health != 0 {
-		t.Errorf("Health = %d, want 0", ctx.Health)
+func TestApplyController_LifeSet_OnKOdFighter_ChangesTheLifeOnly(t *testing.T) {
+	ctx := apply(t, controller("LifeSet", "value", "300"), evaluator.Context{FighterState: match.FighterState{KnockedOut: true}})
+	if ctx.Health != 300 || !ctx.KnockedOut {
+		t.Errorf("life %d, knocked out %v, want 300 and true", ctx.Health, ctx.KnockedOut)
 	}
 }
 

@@ -111,7 +111,7 @@ func TestTeamRunner_ReachesTheFightWithEveryPresentMemberInControl(t *testing.T)
 func TestTeamRunner_OneSideMemberKnockedOutOfTwo_TheRoundGoesOn(t *testing.T) {
 	r := simulRunner(t, 600)
 	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
-	r.Match.State.Fighters[1].Health = 0
+	r.Match.State.Fighters[1].Health, r.Match.State.Fighters[1].KnockedOut = 0, true
 	r.Match.Runtimes[1].Context.Health, r.Match.Runtimes[1].Context.KnockedOut = 0, true
 	r.stepUntil(t, 20, func() bool { return r.Match.State.RoundTimer < 580 })
 	if r.Decided.Outcome != round.OutcomeNone {
@@ -123,7 +123,7 @@ func TestTeamRunner_EveryMemberOfASideKnockedOut_EndsTheRoundThroughThePoses(t *
 	r := simulRunner(t, 600)
 	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
 	for _, slot := range []int{1, 3} {
-		r.Match.State.Fighters[slot].Health = 0
+		r.Match.State.Fighters[slot].Health, r.Match.State.Fighters[slot].KnockedOut = 0, true
 		r.Match.Runtimes[slot].Context.Health, r.Match.Runtimes[slot].Context.KnockedOut = 0, true
 	}
 	r.stepUntil(t, 300, func() bool { return r.Over })
@@ -152,7 +152,7 @@ func TestTeamRunner_NextRound_ResetsEveryMemberToItsLifeMaxAndKeepsTheSeedStream
 	r := simulRunner(t, 600)
 	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
 	for slot, health := range map[int]int{0: 10, 1: 0, 2: 400, 3: 0} {
-		r.Match.State.Fighters[slot].Health = health
+		r.Match.State.Fighters[slot].Health, r.Match.State.Fighters[slot].KnockedOut = health, health == 0
 		r.Match.Runtimes[slot].Context.Health, r.Match.Runtimes[slot].Context.KnockedOut = health, health == 0
 	}
 	r.stepUntil(t, 300, func() bool { return r.Over })
@@ -239,7 +239,7 @@ func TestTeamRunner_KOWin_IsPerfectOnlyWhenEveryMemberOfTheWinnersIsAtFullLife(t
 			r.Match.State.Fighters[2].Health, r.Match.Runtimes[2].Context.Health = c.partnerLife, c.partnerLife
 			r.Match.State.Fighters[2].Side, r.Match.Runtimes[2].Context.Side = c.partnerSide, c.partnerSide
 			for _, slot := range []int{1, 3} {
-				r.Match.State.Fighters[slot].Health, r.Match.Runtimes[slot].Context.Health, r.Match.Runtimes[slot].Context.KnockedOut = 0, 0, true
+				r.Match.State.Fighters[slot].Health, r.Match.State.Fighters[slot].KnockedOut = 0, true
 			}
 			r.stepUntil(t, 20, func() bool { return r.Decided.Outcome != round.OutcomeNone })
 			if err := r.Step([match.MaxPlayers]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
@@ -266,7 +266,7 @@ func TestTeamRunner_KnockOutTurnsTheRoundStateOnTheTickAfterTheLifeIsGone(t *tes
 		t.Fatal(err)
 	}
 	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
-	r.Match.State.Fighters[1].Health, r.Match.Runtimes[1].Context.Health, r.Match.Runtimes[1].Context.KnockedOut = 0, 0, true
+	r.Match.State.Fighters[1].Health, r.Match.State.Fighters[1].KnockedOut = 0, true
 	cfg := TickConfig{Bounds: testBounds()}
 	step := func() {
 		t.Helper()
@@ -290,7 +290,7 @@ func TestTeamRunner_RoundState4TakesControlFromEveryPresentMember(t *testing.T) 
 	r := tagRunner(t)
 	r.stepUntil(t, 200, func() bool { return r.Clock.State() == 2 })
 	for _, slot := range []int{1, 3} {
-		r.Match.State.Fighters[slot].Health = 0
+		r.Match.State.Fighters[slot].Health, r.Match.State.Fighters[slot].KnockedOut = 0, true
 		r.Match.Runtimes[slot].Context.Health, r.Match.Runtimes[slot].Context.KnockedOut = 0, true
 	}
 	r.stepUntil(t, 300, func() bool { return r.Clock.State() == 4 })
@@ -325,7 +325,7 @@ func TestTeamRunner_TheStepAfterAKOCountsOnTheRoundTimerAndInFightAfterStepFollo
 	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
 	fightSteps := 1 // the step that reached the fight is one of them
 	for _, slot := range []int{1, 3} {
-		r.Match.State.Fighters[slot].Health = 0
+		r.Match.State.Fighters[slot].Health, r.Match.State.Fighters[slot].KnockedOut = 0, true
 		r.Match.Runtimes[slot].Context.Health, r.Match.Runtimes[slot].Context.KnockedOut = 0, true
 	}
 	for !r.Over {
@@ -354,7 +354,7 @@ func TestTeamRunner_TheClockCountsTicksDuringTheKOSlowMotion(t *testing.T) {
 		r.timings.Slow = slow
 		r.stepUntil(t, 100, func() bool { return r.Clock.State() == 2 })
 		for _, slot := range []int{1, 3} {
-			r.Match.State.Fighters[slot].Health = 0
+			r.Match.State.Fighters[slot].Health, r.Match.State.Fighters[slot].KnockedOut = 0, true
 			r.Match.Runtimes[slot].Context.Health, r.Match.Runtimes[slot].Context.KnockedOut = 0, true
 		}
 		for !r.Over {

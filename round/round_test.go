@@ -10,8 +10,8 @@ func newState(t *testing.T, round, roundTimer, p1Health, p2Health int) *match.Ma
 	t.Helper()
 	ms, err := match.NewMatchState(
 		round, roundTimer,
-		match.FighterState{Side: match.SideP1, Health: p1Health},
-		match.FighterState{Side: match.SideP2, Health: p2Health},
+		match.FighterState{Side: match.SideP1, Health: p1Health, KnockedOut: p1Health == 0},
+		match.FighterState{Side: match.SideP2, Health: p2Health, KnockedOut: p2Health == 0},
 	)
 	if err != nil {
 		t.Fatalf("failed to build match state: %v", err)

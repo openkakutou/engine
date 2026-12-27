@@ -131,7 +131,7 @@ func TestUpdateActionFlags_TheComboEndsWhenTheKnockedOutFighterReachesOverKO(t *
 		defender := &runtimes[match.SideP2].Context
 		attacker.ComboCount = 3
 		defender.MoveType, defender.ReceivedHits, defender.ReceivedDamage = 'H', 3, 30
-		defender.Health, defender.OverKO = tc.health, tc.overKO
+		defender.Health, defender.KnockedOut, defender.OverKO = tc.health, tc.health == 0, tc.overKO
 		live := []int{int(match.SideP1), int(match.SideP2)}
 		updateActionFlags(&runtimes, live, live)
 		if attacker.ComboCount != tc.want {

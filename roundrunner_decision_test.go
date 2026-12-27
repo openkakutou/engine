@@ -68,8 +68,9 @@ func TestRoundRunner_TheDecisionFollowsWhatHappensJustAfterIt(t *testing.T) {
 					}
 					life := r.State.Fighters[l.player].Health - l.life
 					r.State.Fighters[l.player].Health, r.Runtimes[l.player].Context.Health = life, life
+					// The tick itself knocks out and decides: this KO happens between two.
+					r.State.Fighters[l.player].KnockedOut = life <= 0
 					if r.Decided.Outcome == round.OutcomeNone && life <= 0 {
-						// The tick itself decides a KO: this one happens between two.
 						r.latch(round.RoundResult{Outcome: round.OutcomeKO, Winner: match.Side(1 - l.player)})
 					}
 				}

@@ -127,7 +127,7 @@ func TestTick_LifeAdd_ChangesHealthInTheResult(t *testing.T) {
 }
 
 // A fighter that ends its action without life is knocked out, falls from 5030 if no hit holds it, and is not
-// brought back to life; Alive reads that flag, so it is true until then (actionFinish, v1.0.0, char.go:5225,
+// raised by a life put back; Alive reads that flag, so it is true until then (actionFinish, v1.0.0, char.go:5225,
 // 12218-12244; the match drill-round-end, tick 259).
 func TestTick_AFighterThatEndsItsActionWithoutLifeFallsAndStaysKnockedOut(t *testing.T) {
 	life := ctrl("LifeSet", "value", "IfElse(Time = 0, 0, 500)")
@@ -144,8 +144,8 @@ func TestTick_AFighterThatEndsItsActionWithoutLifeFallsAndStaysKnockedOut(t *tes
 		t.Errorf("after its action: alive %v in it, knocked out %v, state %d (%d), control %v, fall %v, move type %c, want 1, true, 5030 (1), none, a fall, I", c.Vars[1]-1, c.KnockedOut, c.StateNo, c.Time, c.Ctrl, c.GetHit.Fall, c.MoveType)
 	}
 	tickTeams(t, m, 1, noInput)
-	if c.Health != 0 {
-		t.Errorf("life %d after a LifeSet, want 0", c.Health)
+	if c.Health != 500 || !c.KnockedOut {
+		t.Errorf("life %d, knocked out %v after a LifeSet, want 500 and still knocked out", c.Health, c.KnockedOut)
 	}
 }
 

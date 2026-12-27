@@ -420,7 +420,7 @@ func (r *TeamRunner) clockArguments() (intro, settled, notOver bool) {
 		}
 		intro = intro || IntroAsserted(&m.Runtimes[slot])
 		notOver = notOver || m.Runtimes[slot].Context.Asserted.Has("roundnotover")
-		settled = settled && (m.State.IsStandby(slot) || Settled(&m.Runtimes[slot]))
+		settled = settled && (!r.isActive(slot) || Settled(&m.Runtimes[slot]))
 	}
 	return intro, settled, notOver
 }
@@ -509,7 +509,7 @@ func (r *TeamRunner) startFighters() error {
 func (r *TeamRunner) resetPositions() {
 	m := &r.Match
 	for slot := range match.MaxPlayers {
-		if !m.State.IsPresent(slot) || m.State.IsStandby(slot) || m.Runtimes[slot].Context.Asserted.Has("nointroreset") {
+		if !r.isActive(slot) || m.Runtimes[slot].Context.Asserted.Has("nointroreset") {
 			continue
 		}
 		placeAtStart(&m.Runtimes[slot].Context, r.starts[slot])
@@ -533,12 +533,18 @@ func (r *TeamRunner) skipIntros() error {
 	return nil
 }
 
-// eachActive calls do for every present slot not on standby: Ikemen GO's
-// activelyFighting (char.go:5559-5565) gives control, win and lose poses and
-// the wait for them only to those.
+// isActive is Ikemen GO's activelyFighting (v1.0.0, char.go:5231-5236): a present fighter that is not on standby
+// and belongs to a side.
+func (r *TeamRunner) isActive(slot int) bool {
+	state := &r.Match.State
+	return state.IsPresent(slot) && !state.IsStandby(slot) && state.Fighters[slot].Side >= 0
+}
+
+// eachActive calls do for every active slot: control, win and lose poses and the wait for them are for those only
+// (the match drill-neutral, tick 469).
 func (r *TeamRunner) eachActive(do func(slot int) error) error {
 	for slot := 0; slot < match.MaxPlayers; slot++ {
-		if !r.Match.State.IsPresent(slot) || r.Match.State.IsStandby(slot) {
+		if !r.isActive(slot) {
 			continue
 		}
 		if err := do(slot); err != nil {

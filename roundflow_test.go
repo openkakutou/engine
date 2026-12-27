@@ -199,7 +199,7 @@ func TestMarkOverKO_AFighterWithLifeBeforeTheRoundEndsIsNoMoreOverKO(t *testing.
 	if ctx.OverKO {
 		t.Error("an alive fighter in the fight is still over_ko")
 	}
-	ctx.OverKO, ctx.RoundState = true, 3
+	ctx.OverKO, ctx.RoundEnded = true, true
 	markOverKO(&ctx)
 	if !ctx.OverKO {
 		t.Error("the flag was cleared after the round ended (char.go:12804)")
@@ -250,9 +250,7 @@ func TestWinKindOf_ClutchSpecialAndHyper(t *testing.T) {
 			var runtimes [match.MaxPlayers]FighterRuntime
 			state.Fighters[0].Health = c.life
 			state.Fighters[1].Side = match.SideP2
-			if c.outcome == round.OutcomeTimeout {
-				state.Fighters[1].Health = 50
-			}
+			state.Fighters[1].KnockedOut = c.outcome != round.OutcomeTimeout
 			runtimes[0].Context.LifeMax, runtimes[1].Context.LifeMax = 1000, 1000
 			runtimes[0].Context.Targets = c.targets
 			runtimes[1].Context.GetHit.Attr, _ = evaluator.ParseAttr(c.attr, true)

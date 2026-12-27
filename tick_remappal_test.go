@@ -235,9 +235,9 @@ func TestTeamRunner_NextRoundKeepsTheRemapsOfAFighterThatStays(t *testing.T) {
 	want := evaluator.PalRemaps{pr(1, 1, 1, 2)}
 	r.Match.Runtimes[0].Context.PalRemaps = want
 	r.Match.Runtimes[0].Context.PalFX = evaluator.PalFX{Time: 9, Color: 0.5}
-	r.Match.State.Fighters[1].Health = 0
+	r.Match.State.Fighters[1].Health, r.Match.State.Fighters[1].KnockedOut = 0, true
 	r.Match.Runtimes[1].Context.Health, r.Match.Runtimes[1].Context.KnockedOut = 0, true
-	r.Match.State.Fighters[3].Health = 0
+	r.Match.State.Fighters[3].Health, r.Match.State.Fighters[3].KnockedOut = 0, true
 	r.Match.Runtimes[3].Context.Health, r.Match.Runtimes[3].Context.KnockedOut = 0, true
 	r.stepUntil(t, 300, func() bool { return r.Over })
 	if err := r.NextRound(); err != nil {

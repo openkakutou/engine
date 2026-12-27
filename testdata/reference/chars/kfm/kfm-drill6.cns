@@ -1,0 +1,311 @@
+; States of the sixth drill character (kfm-drill6.def, commands in kfm-drill.cmd), written for the matches
+; testdata/differential/drill-alive and drill-neutral: nobody presses a button; each round is a scene of a fighter that has
+; no life and is not knocked out yet, or is and gets some back. var(1) counts the ticks of the fight, var(3) those after it.
+; The power tells, as long as the fight lasts: 1000 when the enemy is alive, 500 when the fighter itself is.
+; MIT, as this repository.
+
+[Statedef -2]
+
+[State -2, VarSet]
+type = VarSet
+trigger1 = RoundState < 2
+v = 1
+value = 0
+ignorehitpause = 1
+
+[State -2, VarSet]
+type = VarSet
+trigger1 = RoundState < 3
+v = 3
+value = 0
+ignorehitpause = 1
+
+[State -2, VarAdd]
+type = VarAdd
+trigger1 = RoundState = 2
+v = 1
+value = 1
+ignorehitpause = 1
+
+[State -2, VarAdd]
+type = VarAdd
+trigger1 = RoundState >= 3
+v = 3
+value = 1
+ignorehitpause = 1
+
+[State -2, VarSet]
+type = VarSet
+trigger1 = 1
+v = 2
+value = RoundNo + 20 * (NumPartner > 0)
+ignorehitpause = 1
+
+[State -2, PosSet]
+type = PosSet
+trigger1 = var(1) = 1
+x = ifelse(TeamSide = 1, -25 - 200 * (PlayerNo = 3), 25 + 200 * (PlayerNo = 4))
+ignorehitpause = 1
+
+; Round 1: P2 hits P1, pauses the match for 40 ticks and takes all its life in the pause.
+[State -2, ChangeState]
+type = ChangeState
+trigger1 = var(2) = 1 && PlayerNo = 2 && var(1) = 20
+ignorehitpause = 1
+value = 8000
+
+; Round 2: P1 loses all its life in the 40 ticks its own hit stops it.
+[State -2, ChangeState]
+type = ChangeState
+trigger1 = var(2) = 2 && PlayerNo = 1 && var(1) = 20
+ignorehitpause = 1
+value = 8100
+
+[State -2, LifeSet]
+type = LifeSet
+trigger1 = var(2) = 2 && PlayerNo = 1 && var(1) = 40
+ignorehitpause = 1
+value = 0
+
+; Round 3: P1 has no life from tick 30, and asserts NoKO until tick 99.
+[State -2, AssertSpecial]
+type = AssertSpecial
+trigger1 = var(2) = 3 && PlayerNo = 1 && var(1) < 100
+ignorehitpause = 1
+flag = NoKO
+
+[State -2, LifeSet]
+type = LifeSet
+trigger1 = var(2) = 3 && PlayerNo = 1 && var(1) = 30
+ignorehitpause = 1
+value = 0
+
+; Round 4: the same under the GlobalNoKO of P2; P1 gets 10 back at 60, and has none again at 80.
+[State -2, AssertSpecial]
+type = AssertSpecial
+trigger1 = var(2) = 4 && PlayerNo = 2 && var(1) < 100
+ignorehitpause = 1
+flag = GlobalNoKO
+
+[State -2, LifeSet]
+type = LifeSet
+trigger1 = var(2) = 4 && PlayerNo = 1 && var(1) = 30
+ignorehitpause = 1
+value = 0
+
+[State -2, LifeAdd]
+type = LifeAdd
+trigger1 = var(2) = 4 && PlayerNo = 1 && var(1) = 60
+ignorehitpause = 1
+value = 10
+absolute = 1
+
+[State -2, LifeSet]
+type = LifeSet
+trigger1 = var(2) = 4 && PlayerNo = 1 && var(1) = 80
+ignorehitpause = 1
+value = 0
+
+; Round 5: P1, knocked out, gets 50 back, loses 60 with kill = 0, and gets 300.
+[State -2, LifeSet]
+type = LifeSet
+trigger1 = var(2) = 5 && PlayerNo = 1 && var(1) = 30
+ignorehitpause = 1
+value = 0
+
+[State -2, LifeAdd]
+type = LifeAdd
+trigger1 = var(2) = 5 && PlayerNo = 1 && var(3) = 20
+ignorehitpause = 1
+value = 50
+absolute = 1
+
+[State -2, LifeAdd]
+type = LifeAdd
+trigger1 = var(2) = 5 && PlayerNo = 1 && var(3) = 26
+ignorehitpause = 1
+value = -60
+kill = 0
+absolute = 1
+
+[State -2, LifeSet]
+type = LifeSet
+trigger1 = var(2) = 5 && PlayerNo = 1 && var(3) = 34
+ignorehitpause = 1
+value = 300
+
+; Round 6: the time runs out, and P1 loses all its life when nobody can lose any.
+[State -2, LifeAdd]
+type = LifeAdd
+trigger1 = var(2) = 6 && PlayerNo = 1 && var(3) = 12
+ignorehitpause = 1
+value = -5000
+absolute = 1
+
+; Round 7: P2 hits P1 and takes all its life 12 ticks later, without a pause.
+[State -2, ChangeState]
+type = ChangeState
+trigger1 = var(2) = 7 && PlayerNo = 2 && var(1) = 20
+ignorehitpause = 1
+value = 8200
+
+; Two against two, on time: P3 belongs to nobody, P1 has 400 of its life left, P2 and P4 500.
+[State -2, ModifyPlayer]
+type = ModifyPlayer
+trigger1 = var(2) = 21 && PlayerNo = 3 && var(1) = 10
+ignorehitpause = 1
+teamside = 0
+
+[State -2, LifeSet]
+type = LifeSet
+trigger1 = var(2) = 21 && PlayerNo = 1 && var(1) = 40
+ignorehitpause = 1
+value = 400
+
+[State -2, LifeSet]
+type = LifeSet
+trigger1 = var(2) = 21 && PlayerNo = 2 && var(1) = 40
+ignorehitpause = 1
+value = 500
+
+[State -2, LifeSet]
+type = LifeSet
+trigger1 = var(2) = 21 && PlayerNo = 4 && var(1) = 40
+ignorehitpause = 1
+value = 500
+
+[State -2, PowerSet]
+type = PowerSet
+trigger1 = 1
+value = 1000 * (EnemyNear, Alive) + 500 * Alive
+ignorehitpause = 1
+
+; Round 1.
+[Statedef 8000]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8000, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8000, HitDef]
+type = HitDef
+trigger1 = Time = 1
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 60
+ground.slidetime = 6
+ground.velocity = 0
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8000, Pause]
+type = Pause
+trigger1 = Time = 8
+time = 40
+movetime = 40
+
+[State 8000, TargetLifeAdd]
+type = TargetLifeAdd
+trigger1 = Time = 18
+value = -5000
+absolute = 1
+
+[State 8000, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+; Round 2.
+[Statedef 8100]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8100, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8100, HitDef]
+type = HitDef
+trigger1 = Time = 1
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 40,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8100, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; Round 7.
+[Statedef 8200]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8200, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8200, HitDef]
+type = HitDef
+trigger1 = Time = 1
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 60
+ground.slidetime = 6
+ground.velocity = 0
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8200, TargetLifeAdd]
+type = TargetLifeAdd
+trigger1 = Time = 13
+value = -5000
+absolute = 1
+
+[State 8200, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+

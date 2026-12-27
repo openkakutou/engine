@@ -357,7 +357,7 @@ func applyLifeAdd(c *ResolvedController, ctx *evaluator.Context) error {
 		return err
 	}
 
-	if ctx.KnockedOut || int(value) == 0 {
+	if int(value) == 0 {
 		return nil
 	}
 	add := float64(int(value))
@@ -365,7 +365,7 @@ func applyLifeAdd(c *ResolvedController, ctx *evaluator.Context) error {
 	return nil
 }
 
-// addLife is lifeAdd (char.go:8922-8960) of a fighter alive: add over the final defence when
+// addLife is lifeAdd (char.go:8922-8960): add over the final defence when
 // scaled, a loss of 1 at least, rounded, one life left without canKill.
 func addLife(ctx *evaluator.Context, add float64, scaled, canKill bool) {
 	defence := ctx.FinalDefence()
@@ -381,21 +381,23 @@ func addLife(ctx *evaluator.Context, add float64, scaled, canKill bool) {
 	}
 	health := ctx.Health + change
 	if !canKill && health <= 0 {
-		health = 1
+		// In the states of an Ikemen GO character one without life already has none still (v1.0.0, char.go:8721-8727).
+		if ctx.Health > 0 || !ctx.RunsIkemenStates() {
+			health = 1
+		} else {
+			health = 0
+		}
 	}
 	ctx.Health = clampHealth(health, ctx)
 }
 
 // applyLifeSet sets the fighter's health, clamped to [0, max]. Ikemen GO
 // bytecode.go lifeSet.Run calls char.go lifeSet: Clamp(life, 0, lifeMax).
-// A KO'd fighter stays KO'd, as in applyLifeAdd.
+// A knocked out fighter gets the life and stays knocked out, as in applyLifeAdd (v1.0.0, char.go:8738-8743).
 func applyLifeSet(c *ResolvedController, ctx *evaluator.Context) error {
 	value, err := c.evalRequired(valueParamValue, ctx)
 	if err != nil {
 		return err
-	}
-	if ctx.KnockedOut {
-		return nil
 	}
 	ctx.Health = clampHealth(int(value), ctx)
 	return nil
@@ -550,7 +552,7 @@ func applyRedLifeSet(c *ResolvedController, ctx *evaluator.Context) error {
 // max (redLifeSet, char.go:9094-9110): a fighter without life has none, and none
 // changes while the round forbids damage or the red life is off.
 func SetRedLifeTo(ctx *evaluator.Context, value int) {
-	if ctx.Health <= 0 {
+	if ctx.KnockedOut {
 		ctx.RedLife = 0
 		return
 	}

@@ -137,9 +137,10 @@ type Context struct {
 	// OverKO is Ikemen GO's SCF_over_ko: the fighter has reached state 5150,
 	// which RoundState 4 waits for in a fighter with no life.
 	OverKO bool
-	// KnockedOut is Ikemen GO's SCF_ko, what Alive reads: set at the end of the action that finds the fighter
-	// without life, not while a hit pause or a pause holds it (alive, v1.0.0, char.go:5225, 12218-12244).
-	KnockedOut bool
+	// RoundEnded is over.hittime having passed since the round was decided (roundEnded, v1.0.0, system.go:1796).
+	RoundEnded bool
+	// NoKO is that nothing knocks the fighter out in this tick: its own NoKO, or the GlobalNoKO of anyone.
+	NoKO bool
 	// RoundTimer is the ticks left on the round's timer and RoundTimerMax its
 	// full length, 0 for an untimed round: the clock TimeRemaining and
 	// TimeElapsed read. PauseTime and SuperTime are the match's pauses, read

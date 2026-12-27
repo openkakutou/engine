@@ -90,6 +90,11 @@ type FighterState struct {
 	StateNo int `json:"stateNo"`
 	// Health is the fighter's remaining health points.
 	Health int `json:"health"`
+	// KnockedOut is Ikemen GO's KO flag (SCF_ko), what the trigger Alive reads and what decides a round: the
+	// engine sets it at the end of a tick on a fighter without life that no pause nor hit pause holds, and that
+	// NoKO does not spare (actionFinish, v1.0.0, char.go:5225, 12218-12244). A life put back leaves it: a host
+	// that heals a fighter by hand calls engine.FighterProgram.Revive.
+	KnockedOut bool `json:"knockedOut,omitempty"`
 	// Power is the fighter's power/meter (super gauge) value. Unlike
 	// Health, a caller-supplied Power is never trusted as-is: NewMatchState
 	// always resets it to 0 regardless of what value is passed in; a round

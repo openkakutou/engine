@@ -1,0 +1,2 @@
+# A member that belongs to no side is left out of the score on time.
+760 - - - -

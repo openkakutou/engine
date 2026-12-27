@@ -21,7 +21,7 @@ func teamState(t *testing.T, roundTimer int, health [4]int) *match.TeamState {
 		t.Fatalf("NewTeamState: %v", err)
 	}
 	for slot, h := range health {
-		ts.Fighters[slot].Health = h
+		ts.Fighters[slot].Health, ts.Fighters[slot].KnockedOut = h, h == 0
 		ts.LifeMax[slot] = 1000
 	}
 	return ts
@@ -158,6 +158,7 @@ func TestCheckTeamOutcome_OneFighterPerSide_MatchesCheckOutcome(t *testing.T) {
 			t.Fatal(err)
 		}
 		ts.Fighters[0].Health, ts.Fighters[1].Health = tt.p1, tt.p2
+		ts.Fighters[0].KnockedOut, ts.Fighters[1].KnockedOut = tt.p1 == 0, tt.p2 == 0
 		got := CheckTeamOutcome(ts)
 		if got != tt.want {
 			t.Errorf("timer %d, health %d vs %d: CheckTeamOutcome = %+v, want %+v", tt.timer, tt.p1, tt.p2, got, tt.want)
@@ -176,5 +177,26 @@ func TestCheckTeamOutcome_TimeOver_PerfectTeamBeatsOneJustShortOfIt(t *testing.T
 	want := RoundResult{Outcome: OutcomeTimeout, Winner: match.SideP1}
 	if got := CheckTeamOutcome(ts); got != want {
 		t.Errorf("result = %+v, want %+v", got, want)
+	}
+}
+
+// A fighter without life that nothing has knocked out keeps its side in the round, and a member that belongs to no
+// side counts neither for the KO nor for the score on time (v1.0.0, system.go:3525-3536, 3560-3573; the matches
+// drill-alive and drill-neutral).
+func TestCheckTeamOutcome_AliveWithoutLifeAndNeutralMembers(t *testing.T) {
+	ts := teamState(t, 100, [4]int{0, 500, 0, 500})
+	ts.Fighters[0].KnockedOut = false
+	if got := CheckTeamOutcome(ts); got != (RoundResult{}) {
+		t.Errorf("one alive without life: %+v, want the round to go on", got)
+	}
+	ts = teamState(t, 100, [4]int{0, 500, 1000, 500})
+	ts.Fighters[2].Side = -1
+	if got, want := CheckTeamOutcome(ts), (RoundResult{Outcome: OutcomeKO, Winner: match.SideP2}); got != want {
+		t.Errorf("the other member is nobody's: %+v, want %+v", got, want)
+	}
+	ts = teamState(t, 0, [4]int{400, 500, 1000, 500})
+	ts.Fighters[2].Side = -1
+	if got, want := CheckTeamOutcome(ts), (RoundResult{Outcome: OutcomeTimeout, Winner: match.SideP2}); got != want {
+		t.Errorf("on time: %+v, want %+v", got, want)
 	}
 }

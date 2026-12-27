@@ -1,0 +1,2 @@
+# A fighter without life that is not knocked out yet, and one knocked out that gets some back (kfm-drill6.cns tells each round).
+5200 - -

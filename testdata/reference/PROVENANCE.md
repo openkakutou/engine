@@ -27,6 +27,8 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | chars/kfm/kfm-drill4-800.def | 604e9cdeafa3ca32589f7272d0c33c36b03805e6debac795b9fdfb09267f205b | chars/kfm/kfm.def with the files of the drill character | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/kfm-drill5.cns | a7e1e99561e17249032e34e9207e4a0193ccae99492ecb36387a847ad840eb0d | written for testdata/differential/drill-reversal-rules | MIT, as this repository |
 | chars/kfm/kfm-drill5.def | 99d8814b777d56ee0c0ded41a535ae05a1c2bd5e58534dbf4c6df7cea1fdd03f | chars/kfm/kfm.def with the files of the drill character | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm/kfm-drill6.cns | 35cf24b6cb61b8d6f23306310026ed4d64d8ffd5da3c1c9c743d736aabfce558 | written for testdata/differential/drill-alive and drill-neutral | MIT, as this repository |
+| chars/kfm/kfm-drill6.def | 70c3daf838632e2d01da9c5d9cf0a9720c4e5e9bb30a3d99d5e8764e37b66835 | chars/kfm/kfm.def with the files of the drill character | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/kfm-drill2-ik.def | 80d2d2a2836f698164b23e4bacd5f8a784dbd25c9e9d6cd1eee6469dcf4cd71a | chars/kfm/kfm.def with the files of the drill character and an ikemenversion | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm640/kfm-drill.cmd | 73a8f002690b37976f99711a01ed4a29267bfe2ba40072336475c9c255058caf | copy of chars/kfm/kfm-drill.cmd | MIT, as this repository |
 | chars/kfm640/kfm-drill.const | 2b151c25d39ad19d9ce98855a5abab906e08e0bc46b0360c3b1cd3b33319003e | chars/kfm640/kfm.cns, its constants without the states | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |

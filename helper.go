@@ -177,13 +177,14 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	rt.hooks.runnerHit = h.gotHitTick
 	rt.hooks.lendTargets(&h.FighterRuntime, state, runtimes)
 	inHitPause := h.HitPause > 0
+	lifeBefore := h.Context.Health
 	res, err := tickFighter(fighterPrograms{prog, programs[opponentProgramSlot(&h.Context, p2)]}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, screen, cfg.Camera, round, *seed)
 	if err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
 	*seed = res.Runtime.Context.RandSeed
 	takeHitDamage(&res.Runtime.Context)
-	knockOutLifeless(&res.Runtime.Context, inHitPause)
+	holdLifeOfTheAlive(&res.Runtime.Context, lifeBefore)
 	spendMoveTime(state, &res.Runtime, inHitPause)
 	h.FighterRuntime, h.Frame = res.Runtime, res.Frame
 	rt.hooks.endTurn(&h.Context)

@@ -15,10 +15,10 @@ const roundStartState = 5900
 // fight) without one.
 func setRoundProgress(ctx *evaluator.Context, p *RoundProgress) {
 	if p == nil {
-		ctx.RoundState, ctx.RoundEnd, ctx.RoundTimerMax, ctx.RoundNoDamage = 2, evaluator.RoundEnd{}, 0, false
+		ctx.RoundState, ctx.RoundEnd, ctx.RoundTimerMax, ctx.RoundNoDamage, ctx.RoundEnded = 2, evaluator.RoundEnd{}, 0, false, false
 		return
 	}
-	ctx.RoundState, ctx.RoundTimerMax, ctx.RoundNoDamage = p.State, p.TimerMax, p.NoDamage
+	ctx.RoundState, ctx.RoundTimerMax, ctx.RoundNoDamage, ctx.RoundEnded = p.State, p.TimerMax, p.NoDamage, p.Ended
 	ctx.RoundEnd = evaluator.RoundEnd{MatchOver: p.MatchOver}
 	switch p.Result.Outcome {
 	case round.OutcomeKO:
@@ -247,7 +247,7 @@ func EnterPoses(programs [2]FighterProgram, state *match.MatchState, runtimes *[
 // poseFighter is EnterPoses for one fighter of the given side, whose match
 // state is fs.
 func poseFighter(program FighterProgram, rt *FighterRuntime, fs *match.FighterState, side match.Side, result round.RoundResult) error {
-	if rt.Context.Health <= 0 || rt.HitPause > 0 {
+	if rt.Context.KnockedOut || rt.HitPause > 0 {
 		return nil
 	}
 	pose := 175
@@ -276,11 +276,79 @@ func Settled(rt *FighterRuntime) bool {
 // koState is the state a knocked out fighter ends in (SCF_over_ko).
 const koState = 5150
 
-// knockOutLifeless sets the KO flag of a fighter that ends its action without life, out of a hit pause. A player that
-// no hit holds nor sends into another state falls, from 5030 at its next action (actionFinish, v1.0.0,
-// char.go:12218-12244; the match drill-round-end, tick 259).
-func knockOutLifeless(ctx *evaluator.Context, inHitPause bool) {
-	if ctx.KnockedOut || ctx.Health > 0 || inHitPause || ctx.Asserted.Has("noko") {
+// finishActions is the end of the action of every player and helper, once all have acted (actionFinish, v1.0.0,
+// char.go:12194-12255, 13396-13399): who has no life left is knocked out, unless a NoKO spares it. noKO is
+// TickConfig.NoKO.
+func finishActions(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, noKO bool) {
+	spared := noKO
+	for _, i := range live {
+		spared = spared || globalAssertedNow(&runtimes[i], "globalnoko")
+	}
+	finish := func(_ evaluator.TargetRef, rt *FighterRuntime) {
+		ctx := &rt.Context
+		if noKO {
+			ctx.Asserted = ctx.Asserted.With(trainingFlags)
+		}
+		ctx.NoKO = spared || ctx.Asserted.Has("noko")
+		if rt.HitPause <= 0 && !rt.heldByPause {
+			knockOutLifeless(ctx)
+		}
+		markOverKO(ctx)
+	}
+	forEachChar(runtimes, live, finish)
+	for _, i := range live {
+		state.Fighters[i] = runtimes[i].Context.FighterState
+	}
+}
+
+// trainingFlags are those Ikemen GO's training asserts for everyone (data/training.zss:41-46, v1.0.0).
+var trainingFlags = evaluator.AssertFlagSet("globalnoko", "nokofall", "nokovelocity")
+
+// globalAssertedNow is globalAsserted by those that a pause does not hold: the flags of the match start over at every
+// tick, but for a few (v1.0.0, system.go:2857-2864).
+func globalAssertedNow(rt *FighterRuntime, flag string) bool {
+	if rt.departedAsserted.Has(flag) || !rt.heldByPause && rt.Context.Asserted.Has(flag) {
+		return true
+	}
+	for h := range rt.Helpers {
+		if !rt.Helpers[h].heldByPause && rt.Helpers[h].Context.Asserted.Has(flag) {
+			return true
+		}
+	}
+	return false
+}
+
+// Revive puts a fighter back on its feet with a life, for a host that heals by hand one that may be knocked out:
+// Health alone leaves it lying, for good. fs is its state in the match, rt its runtime. One that lies knocked out
+// gets up (5120, as data/training.zss does); one about to fall, or without the state, stands with control; any other
+// goes on from where it is.
+func (p FighterProgram) Revive(rt *FighterRuntime, fs *match.FighterState, life int) {
+	c := &rt.Context
+	about := c.KnockedOut && c.StateEntryPending && c.StateNo == koFallState
+	lying := c.StateNo == koState
+	c.Health, c.KnockedOut, c.OverKO = life, false, false
+	switch {
+	case lying && p.hasState(gettingUpState):
+		p.selfState(rt, gettingUpState)
+	case about || lying:
+		c.GetHit.Fall = false
+		p.selfState(rt, 0)
+		c.Ctrl = true
+	}
+	fs.Health, fs.KnockedOut, fs.StateNo = life, false, c.StateNo
+}
+
+const (
+	// koFallState is where a fighter killed out of a hit starts to fall, gettingUpState where one that lies gets up.
+	koFallState    = 5030
+	gettingUpState = 5120
+)
+
+// knockOutLifeless sets the KO flag of a fighter that ends its action without life. A player that no hit holds nor
+// sends into another state falls, from 5030 at its next action (v1.0.0, char.go:12218-12244; the match
+// drill-round-end, tick 259).
+func knockOutLifeless(ctx *evaluator.Context) {
+	if ctx.KnockedOut || ctx.Health > 0 || ctx.NoKO {
 		return
 	}
 	if ctx.GetHit.Guarded && ctx.Asserted.Has("noguardko") {
@@ -292,15 +360,15 @@ func knockOutLifeless(ctx *evaluator.Context, inHitPause bool) {
 	}
 	ctx.GetHit.Fall = true
 	leaveCustomState(ctx)
-	pendState(ctx, 5030)
+	pendState(ctx, koFallState)
 	ctx.Time = 1
 }
 
 // markOverKO sets and clears the over_ko flag as a fighter's update ends: set
-// on reaching state 5150, cleared while the fighter has life and the round has
-// not ended (char.go:12803-12809).
+// on reaching state 5150, cleared while the fighter is alive with some life and the
+// round has not ended (v1.0.0, char.go:12246-12251).
 func markOverKO(ctx *evaluator.Context) {
-	if ctx.Health > 0 && ctx.RoundState < roundEndedState {
+	if !ctx.KnockedOut && ctx.Health > 0 && !ctx.RoundEnded {
 		ctx.OverKO = false
 	}
 	if ctx.StateNo == koState {

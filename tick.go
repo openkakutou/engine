@@ -666,7 +666,11 @@ type TickConfig struct {
 	// (char.go:9182-9184): the red life is then the life. The zero value keeps it on,
 	// as Ikemen GO does by default.
 	NoRedLife bool
-	Bounds    *stage.StageBoundaries
+	// NoKO lets nobody be knocked out, as Ikemen GO's training does (data/training.zss, v1.0.0): GlobalNoKO,
+	// NoKOFall and NoKOVelocity asserted for everyone at each tick. A fighter can have no life, and the round goes
+	// on. The host gives the life back itself, Health alone: nothing else has changed.
+	NoKO   bool
+	Bounds *stage.StageBoundaries
 	// Screen is the left and right screen edges of this tick (Ikemen GO
 	// sys.xmin, sys.xmax, set from its camera), read by the edge distance
 	// triggers. Left not below Right means unset: the stage bounds stand in.
@@ -722,6 +726,8 @@ type RoundProgress struct {
 	// NoDamage is set while the fighters still alive cannot lose life
 	// (roundNoDamage, system.go:1887-1889), the clock's NoDamage.
 	NoDamage bool
+	// Ended is over.hittime having passed since the decision, the clock's Ended.
+	Ended bool
 	// CountsTime is set on the step that takes the clock out of the fight after
 	// a KO: it still counts on the round timer (system.go:3377), though it
 	// decides nothing more.
@@ -1125,6 +1131,7 @@ func tickSlots(
 	for _, i := range live {
 		departedPausing = dropDestroyedHelpers(&runtimes[i], i, departedPausing)
 	}
+	finishActions(state, runtimes, live, cfg.NoKO)
 	bindHelpers(runtimes, actors)
 	for _, i := range live {
 		runtimes[i].Context.Helpers = helperSnapshots(nil, runtimes[i].Helpers)
@@ -1443,7 +1450,7 @@ func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterR
 		}
 		rt.gotHitTick = false
 		ctx := &rt.Context
-		onScreen := state.Fighters[i].Health > 0 || ctx.StateNo != koState || ctx.NumPartner() == 0
+		onScreen := !state.Fighters[i].KnockedOut || ctx.StateNo != koState || ctx.NumPartner() == 0
 		ctx.ScreenBound, ctx.MoveCamera = onScreen, [2]bool{onScreen, onScreen}
 		ctx.StageBound = true
 	}
@@ -1584,10 +1591,10 @@ func pullPower(state *match.TeamState, rt *FighterRuntime, given *powerGiven, sl
 
 // holdLifeOfTheAlive gives back the life a fighter that was alive had when its
 // action began while the round forbids damage: lifeSet does nothing for an
-// alive fighter then (char.go:8960-8962). A fighter without life keeps what
+// alive fighter then (v1.0.0, char.go:8738-8741). A knocked out one keeps what
 // happened to it.
 func holdLifeOfTheAlive(ctx *evaluator.Context, lifeBefore int) {
-	if ctx.RoundNoDamage && lifeBefore > 0 {
+	if ctx.RoundNoDamage && !ctx.KnockedOut {
 		ctx.Health = lifeBefore
 	}
 }
@@ -1845,7 +1852,7 @@ func guards(attacker, defender *evaluator.Context, params combat.HitDefParams, g
 	if !covered {
 		return false
 	}
-	return defender.Health > guardChip(guardDamage, defender.Health, params) || defender.Asserted.Has("noko") || defender.Asserted.Has("noguardko")
+	return defender.Health > guardChip(guardDamage, defender.Health, params) || defender.NoKO || defender.Asserted.Has("noguardko")
 }
 
 // guardChip is the guard damage a defender of life takes: with guard.kill 0
@@ -1866,7 +1873,7 @@ func riseFromLyingDown(ctx *evaluator.Context, prog FighterProgram, runs *stateR
 	if ctx.StateNo != 5110 {
 		return nil
 	}
-	if ctx.Time >= 1 && ctx.GetHit.DownRecoverTime <= 0 && ctx.Health > 0 && !ctx.Asserted.Has("nogetupfromliedown") && prog.hasState(5120) {
+	if ctx.Time >= 1 && ctx.GetHit.DownRecoverTime <= 0 && !ctx.KnockedOut && !ctx.Asserted.Has("nogetupfromliedown") && prog.hasState(5120) {
 		ctx.PrevStateNo = ctx.StateNo
 		ctx.StateNo = 5120
 		ctx.ResetCounters()
@@ -2436,7 +2443,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	if !frozen {
 		// Neither is a helper's unless its own controllers ask for it, nor that of a player knocked
 		// out who has a partner: it pushes nobody (v1.0.0, char.go:11790-11797).
-		counts := !ctx.IsHelper && (ctx.Health > 0 || ctx.NumPartner() == 0)
+		counts := !ctx.IsHelper && (!ctx.KnockedOut || ctx.NumPartner() == 0)
 		ctx.PlayerPush = counts && ctx.RoundState > 0 && ctx.RoundState < 4
 		ctx.PushPriority = 0
 		ctx.PushAffectTeam = 1
@@ -3968,7 +3975,7 @@ func guardReaction(ctx *evaluator.Context, defender FighterProgram, params comba
 // goes to the get-hit state with a KO fall, not to the guard state, which
 // Ikemen GO enters only while ghv.damage < life (char.go:13163-13164).
 func guardKills(ctx *evaluator.Context) bool {
-	return ctx.PendingHitDamage >= ctx.Health && !ctx.Asserted.Has("noko") && !ctx.Asserted.Has("noguardko")
+	return ctx.PendingHitDamage >= ctx.Health && !ctx.NoKO && !ctx.Asserted.Has("noguardko")
 }
 
 // holdsPauseMoveTime lets a fighter that is hit in a SuperPause or a Pause
@@ -4328,7 +4335,7 @@ func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live, runOrde
 		ctx := &runtimes[i].Context
 		// Only the fighters alive, or dead but not yet in state 5150, count
 		// (fightscreen.go:5590).
-		if ctx.MoveType == 'H' && !ctx.GetHit.Guarded && (ctx.Health > 0 || !ctx.OverKO) {
+		if ctx.MoveType == 'H' && !ctx.GetHit.Guarded && (!ctx.KnockedOut || !ctx.OverKO) {
 			hit[match.SideOfSlot(i)] = true
 		}
 	}
@@ -4375,7 +4382,7 @@ func getHitState(params combat.HitDefParams, ctx *evaluator.Context) int {
 	case 'S':
 		return 5000
 	case 'C':
-		if ctx.PendingHitDamage >= ctx.Health && !ctx.Asserted.Has("noko") {
+		if ctx.PendingHitDamage >= ctx.Health && !ctx.NoKO {
 			return 5000
 		}
 		return 5010

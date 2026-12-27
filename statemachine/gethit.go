@@ -148,7 +148,7 @@ func applyHitFallVel(_ cns.Controller, ctx *evaluator.Context) error {
 // fall damage is taken once, divided by the final defence as any loss of life
 // (lifeAdd with fall.kill, char.go:8922-8936), then cleared.
 func applyHitFallDamage(_ cns.Controller, ctx *evaluator.Context) error {
-	if ctx.MoveType != 'H' || ctx.Health <= 0 {
+	if ctx.MoveType != 'H' {
 		return nil
 	}
 	if ctx.GetHit.FallDamage != 0 {

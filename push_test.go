@@ -575,7 +575,7 @@ func TestTick_WhoPushesFollowsTheRoundAndTheKO(t *testing.T) {
 			slots[2], slots[3] = teamSlot{pushProgram(), at(-900, match.FacingRight)}, teamSlot{pushProgram(), at(900, match.FacingLeft)}
 		}
 		m := newTeamMatch(t, c.teams, slots)
-		m.State.Fighters[0].Health, m.Runtimes[0].Context.Health = c.life, c.life
+		m.State.Fighters[0].Health, m.State.Fighters[0].KnockedOut = c.life, c.life == 0
 		res, err := TickTeams(m, noInput, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, Round: &RoundProgress{State: c.roundState}})
 		if err != nil {
 			t.Fatal(err)
@@ -587,7 +587,7 @@ func TestTick_WhoPushesFollowsTheRoundAndTheKO(t *testing.T) {
 	lying := pushProgram()
 	lying.States[5150] = cns.StateDef{Number: 5150, Type: cns.StateTypeLiedown, MoveType: "H"}
 	fallen := at(400, match.FacingRight)
-	fallen.Health, fallen.StateNo = 0, 5150
+	fallen.Health, fallen.KnockedOut, fallen.StateNo = 0, true, 5150
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{0: {lying, fallen}, 1: {pushProgram(), at(20, match.FacingLeft)}, 2: {pushProgram(), at(-90, match.FacingRight)}, 3: {pushProgram(), at(90, match.FacingLeft)}})
 	res, err := TickTeams(m, noInput, TickConfig{Bounds: testBounds(), Screen: [2]float64{-160, 160}, Tick: 1, ComboWindow: 60})
 	if err != nil {

@@ -23,4 +23,22 @@ The spark of a reversal, whose roles are the other way round (`char.go:11540-115
 
 **Reason:** seven of the nine could be recorded, and the recordings gave two more that nobody had read: `Alive` and the bounce.
 
-**Consequences:** a host counts a win when the round is over, not at the first decision. A round whose KO falls while a pause or a hit pause holds the fighter is still decided on its life, not on the flag: no match shows it.
+**Consequences:** a host counts a win when the round is over, not at the first decision.
+
+## The KO is a flag, everywhere
+
+A review of these corrections found the flag read in some places and the life in others. `match.FighterState.KnockedOut` is now the one thing that says it:
+
+- it is set once everyone has acted (`char.go:13386-13399`), on who has no life, unless a pause or a hit pause holds it, or a `NoKO` of its own or a `GlobalNoKO` of anyone spares it (`12218-12221`);
+- the decision of the round, the poses, the pushes, getting up and the red life read it (`system.go:3469, 3529`, `char.go:8872, 11791, 11794, 12021, 12246`), and a life put back leaves it (`8698-8743`);
+- nobody alive loses life once `over.hittime` has passed, by a deadly hit, a helper's or a `TargetLifeAdd` neither (`8738-8741`);
+- a member that belongs to no side counts neither for the KO nor for the score on time, and takes no pose (`system.go:3528, 3566`, `char.go:5231`).
+
+| Shown by | Tick |
+|---|---|
+| drill-alive, a round each: killed in a pause, in its own hit pause, under `NoKO`, under `GlobalNoKO`, healed once knocked out, killed after `over.hittime`, killed by a target order | knocked out at 214, 807, 1393 and 1979; its life changes at 2515, 2521 and 2529; nothing from 3221 on; 3743 |
+| drill-neutral | 469 |
+
+One point of the review is contradicted: a `ReversalDef` that is spent guards no more. The end of the tick of its contact makes its `reversal.attr` one that is none (`char.go:12537-12541, 1018-1022`), and in drill-reversal-rules the second attacker hits it at tick 2151.
+
+Training, which Ikemen GO plays under `GlobalNoKO`, `NoKOFall` and `NoKOVelocity` (`data/training.zss`), is `TickConfig.NoKO`; a host that heals a knocked out fighter by hand calls `FighterProgram.Revive`.

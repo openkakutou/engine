@@ -13,7 +13,8 @@ import (
 // and no KO, the team with the higher score wins: a team's score is the sum of
 // its members' life over life max, divided by the team size in Simul and Tag,
 // compared after round(score*1000); equal scores are a draw. A KO is checked
-// before the timeout.
+// before the timeout. The KO is the fighters' flag, not their life, and a member that belongs to no side counts for
+// neither (v1.0.0, system.go:3525-3536, 3560-3573).
 func CheckTeamOutcome(state *match.TeamState) RoundResult {
 	return outcomeOf(state, true)
 }
@@ -23,7 +24,7 @@ func CheckTeamOutcome(state *match.TeamState) RoundResult {
 // in the step after the decision too, and then only the time, when it has run out (3586-3595). It is that of the
 // round when nothing says otherwise, and ok is false once it can change no more.
 func (c *Clock) CheckAgain(state *match.TeamState, untimed bool, decided RoundResult) (result RoundResult, ok bool) {
-	if c.dialogue || c.intro > 0 || c.intro < -c.overHitTime() {
+	if c.dialogue || c.intro > 0 || c.Ended() {
 		return decided, false
 	}
 	now := outcomeOf(state, c.intro >= -1)
@@ -64,10 +65,10 @@ func outcomeOf(state *match.TeamState, koCounts bool) RoundResult {
 func KnockedOut(state *match.TeamState, side match.Side) bool {
 	knockedOut := true
 	for slot := int(side); slot < match.MaxPlayers; slot += 2 {
-		if !state.IsPresent(slot) {
+		if !state.IsPresent(slot) || state.Fighters[slot].Side < 0 {
 			continue
 		}
-		if state.Fighters[slot].Health > 0 {
+		if !state.Fighters[slot].KnockedOut {
 			knockedOut = false
 		} else if state.LoseOnKO&(1<<slot) != 0 {
 			return true
@@ -80,7 +81,7 @@ func teamScore(state *match.TeamState, side match.Side) float32 {
 	team := state.Teams[side]
 	var score float32
 	for slot := int(side); slot < match.MaxPlayers; slot += 2 {
-		if !state.IsPresent(slot) {
+		if !state.IsPresent(slot) || state.Fighters[slot].Side < 0 {
 			continue
 		}
 		life := float32(state.Fighters[slot].Health)

@@ -39,7 +39,6 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 		runtime.Context.Guarding = canGuardNow(&runtime.Context, in.Directions(fighter.Facing))
 		takeHitPower(&runtime.Context)
 		runtime.Unsupported, runtime.SkippedCalls = runtime.Unsupported[:0], runtime.SkippedCalls[:0]
-		markOverKO(&runtime.Context)
 		frame := runtime.shown
 		if !runtime.hasShown {
 			frame = currentFrame(findAnimation(progs.anims(&runtime.Context), runtime.Context.Anim), runtime.Context.AnimElapsed)
@@ -50,8 +49,6 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 	out, err := tickFighter(progs, runtime, fighter, opponent, in, tick, screen, camera, round, seed)
 	takeHitDamage(&out.Runtime.Context)
 	takeHitPower(&out.Runtime.Context)
-	knockOutLifeless(&out.Runtime.Context, inHitPause)
-	markOverKO(&out.Runtime.Context)
 	spendMoveTime(state, &out.Runtime, inHitPause)
 	if out.Runtime.Context.ProjContact.Kind != evaluator.ProjContactNone {
 		out.Runtime.Context.ProjContact.Time++ // char.go:12713-12715

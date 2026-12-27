@@ -192,7 +192,9 @@ were skipped in a match of Kung Fu Man against himself, on a machine that did no
   is always late, and no projectile exists yet.
 
 Two runs, because one can be wrong without a frame skipped: of four recordings of `kfm-time-over-low-life` on 2026-12-27,
-two had both fighters press "start" from the start of the fight, which the script does not, and one stopped 190 ticks early. The cause is not known. A trace that stops before its script, with no
+two had both fighters press "start" from the start of the fight, which the script does not, and one stopped 190 ticks early. The cause is not known, and neither came back in six
+runs of the same match later that day. What those six did show: the program prints a tick once or twice as the machine goes (1584 or 1585 lines for 793
+ticks), so the raw output of equal fights differs; the recorder compares the ticks, each counted once (`uniq`), and the six are the same. A trace that stops before its script, with no
 KO, time over nor end of the match to explain it, is refused too (`CheckLength`), by the recorder and by `check`. Neither fault can be in a match that is
 identical on every tick: the comparison counts a frame one side lacks, and the engine plays the script alone.
 
