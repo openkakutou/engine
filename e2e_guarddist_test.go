@@ -623,6 +623,26 @@ func TestGuardDist_AHitDefKeepsTheReachOfAnAttackDist(t *testing.T) {
 	}
 }
 
+// Of an AttackDist and a HitDef's guard.dist in one tick, the last to run decides (v1.0.0,
+// bytecode.go:10986-10991; drill-prepared, tick 676).
+func TestGuardDist_TheLastOfAHitDefAndAnAttackDistDecides(t *testing.T) {
+	near := ctrlWith("AttackDist", "1", map[string]string{"value": "50"})
+	for _, nearLast := range []bool{false, true} {
+		states := attackerStates(map[string]string{"guard.dist": "200"})
+		attack := states[300]
+		attack.Controllers = append([]cns.Controller{near}, attack.Controllers...)
+		if nearLast {
+			attack.Controllers = append(attack.Controllers[1:], near)
+		}
+		states[300] = attack
+		g := newGuardRig(t, states, 300, 100, 0)
+		g.step(input.TickInput{})
+		if g.inGuardDist() == nearLast {
+			t.Errorf("AttackDist of 50 last %v: in guard distance %v at 100", nearLast, g.inGuardDist())
+		}
+	}
+}
+
 // Two fighters a hair apart are at one place, 0 from each other, out of a reach with nothing behind
 // (v1.0.0, char.go:8993-8997, 13466; luigi-vs-cavendish of the collection, tick 647).
 func TestGuardDist_AHairApartIsAtOnePlace(t *testing.T) {

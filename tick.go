@@ -2846,7 +2846,6 @@ func (r *stateRuns) add(step *stepEffects, ctx *evaluator.Context) {
 	// A ReversalDef that ran after it has taken its place.
 	if attr, err := evaluator.ParseAttr(step.HitDef.Parameters["attr"], true); err == nil && ctx.ReversalAttr == 0 {
 		ctx.HitDefAttr = attr
-		ctx.HitDefGuardDist = statemachine.GuardDist(r.hitDef, ctx)
 	}
 }
 
