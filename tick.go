@@ -171,7 +171,7 @@ func newFighterProgramFromFiles(files []StateFile, animations []air.Animation, c
 			states[def.Number] = def
 		}
 	}
-	prog := FighterProgram{States: states, Animations: animations, Commands: commands, animIndex: indexAnimations(animations)}
+	prog := FighterProgram{States: states, Animations: animations, Commands: input.Remapped(commands), animIndex: indexAnimations(animations)}
 	prog.Constants = consts
 	return prog.WithScripts(scripts)
 }
@@ -368,7 +368,7 @@ func NewFighterProgram(states map[int]cns.StateDef, animations []air.Animation, 
 	return FighterProgram{
 		States:     states,
 		Animations: animations,
-		Commands:   commands,
+		Commands:   input.Remapped(commands),
 		animIndex:  indexAnimations(animations),
 		compiled:   statemachine.CompileStates(states),
 	}
