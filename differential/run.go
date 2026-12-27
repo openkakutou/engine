@@ -156,12 +156,19 @@ func (d *duel) step(inputs [2]input.TickInput) error {
 	return nil
 }
 
-// frame is what the trace holds of the tick just played.
+// frame is what the trace holds of the tick just played. The one after the match's end has no
+// Detail: Ikemen GO has taken the helpers and the explods away before it plays it (chaka-moves-ko).
 func (d *duel) frame() Frame {
-	frame := Frame{Tick: d.tick, RoundState: d.runner.Clock.State(), Detail: &Detail{}}
+	frame := Frame{Tick: d.tick, RoundState: d.runner.Clock.State()}
+	if !d.over {
+		frame.Detail = &Detail{}
+	}
 	for i := range d.runner.Runtimes {
 		runtime := &d.runner.Runtimes[i]
 		frame.P = append(frame.P, FighterOf(runtime.Context))
+		if d.over {
+			continue
+		}
 		playerDetail{player: i + 1, runtime: runtime, sounds: d.runner.Last.Sounds[i], held: d.players[i].sounds}.addTo(frame.Detail)
 	}
 	return frame

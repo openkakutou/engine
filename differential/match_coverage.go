@@ -317,6 +317,12 @@ func (c *Coverage) Write(w io.Writer) error {
 	fmt.Fprintf(report, "%d matches, %d characters, %d with no attack entered\n", c.Matches, len(defs), unseen)
 	fmt.Fprintf(report, "attacks: %d of %d (%.0f%%), those numbered 1000 and more: %d of %d (%.0f%%)\n", every.Entered, every.Attacks, every.Percent(), special.Entered, special.Attacks, special.Percent())
 	fmt.Fprintf(report, "attacks the player's own controllers lead to: %d of %d (%.0f%%), %d of them touching\n", own.Entered, own.Attacks, own.Percent(), own.Touched)
+	for _, access := range []Access{AccessHelper, AccessVictim, AccessComputer, AccessNone} {
+		others := c.Total(func(one *CharacterCoverage) CoverageCount {
+			return one.Count(func(state int) bool { return one.Moves.Access[state] == access })
+		})
+		fmt.Fprintf(report, "attacks of the others, %s: %d\n", accessNames[access], others.Attacks)
+	}
 	for _, situation := range situations {
 		fmt.Fprintf(report, "%s: %d matches\n", situation, len(c.Situations[situation]))
 	}

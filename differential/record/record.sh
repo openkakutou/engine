@@ -154,7 +154,8 @@ for match in "$@"; do
 		# Xvfb is started by hand: xvfb-run hung in this image. A build that
 		# cannot start (a missing library, an error dialog) would wait forever:
 		# the run is capped inside the container, where the timeout reaches it.
-		docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+		# Its share of the processor is the greatest: a program held up skips a frame.
+		docker run --rm --cpu-shares 262144 --user "$(id -u):$(id -g)" -e HOME=/tmp \
 			-v "$ikemen:/ikemen" -v "$work/match.replay:/match.replay:ro" \
 			-w /ikemen \
 			-e OK_REPLAY=/match.replay -e OK_DUMP="$dump" -e OK_DETAIL="$detail" -e LD_PRELOAD=/usr/local/lib/nodraw.so -e LIBGL_ALWAYS_SOFTWARE=1 -e SDL_AUDIODRIVER=dummy -e LD_LIBRARY_PATH=lib \

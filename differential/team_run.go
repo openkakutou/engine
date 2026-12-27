@@ -70,7 +70,7 @@ func runTeamEngine(m Match, referenceDir string) ([]Frame, error) {
 		if line > len(m.Script) {
 			break // the replay ends inside this tick, which the recording lacks
 		}
-		frames = append(frames, teamFrame(tick, runner, sounds))
+		frames = append(frames, teamFrame(tick, runner, sounds, matchOver))
 	}
 	return frames, nil
 }
@@ -120,13 +120,20 @@ func teamSetups(m Match, referenceDir string) ([2]engine.TeamSetup, [2]map[sound
 	return sides, sounds, nil
 }
 
-// teamFrame is the frame after a tick: every present slot, in player order.
-func teamFrame(tick int, runner *engine.TeamRunner, sounds [2]map[soundID]bool) Frame {
-	frame := Frame{Tick: tick, RoundState: runner.Clock.State(), Detail: &Detail{}}
+// teamFrame is the frame after a tick: every present slot, in player order. The one after the match's
+// end has no Detail (duel.frame).
+func teamFrame(tick int, runner *engine.TeamRunner, sounds [2]map[soundID]bool, matchOver bool) Frame {
+	frame := Frame{Tick: tick, RoundState: runner.Clock.State()}
+	if !matchOver {
+		frame.Detail = &Detail{}
+	}
 	for slot := 0; slot < match.MaxPlayers; slot++ {
 		if runner.Match.State.IsPresent(slot) {
 			runtime := &runner.Match.Runtimes[slot]
 			frame.P = append(frame.P, FighterOf(runtime.Context))
+			if matchOver {
+				continue
+			}
 			playerDetail{player: len(frame.P), runtime: runtime, sounds: runner.Last.Sounds[slot], held: sounds[slot%2]}.addTo(frame.Detail)
 		}
 	}
