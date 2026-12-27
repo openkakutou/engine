@@ -1,0 +1,561 @@
+; States of the seventh drill character (kfm-drill7.def of MUGEN 1.0, kfm-drill7-win.def of WinMUGEN, kfm-drill7-ik.def
+; with an ikemenversion; commands in kfm-drill.cmd), written for the matches testdata/differential/drill-versions,
+; drill-versions-ik, drill-born-in-pause, drill-lying and drill-prepared: whose version decides, and what is read
+; of a fighter that has not acted yet. The power shows what is read. MIT, as this repository.
+
+[Statedef -2]
+
+[State -2, PowerSet]
+type = PowerSet
+trigger1 = StateNo = 8011
+value = 10 * P2Dist X
+
+[State -2, PowerSet]
+type = PowerSet
+trigger1 = StateNo = 8511
+value = PrevStateNo
+
+[State -2, CtrlSet]
+type = CtrlSet
+trigger1 = EnemyNear, StateNo = 8500 && StateNo = 5001 && Time >= 5
+value = 1
+
+[State -2, PosFreeze]
+type = PosFreeze
+trigger1 = EnemyNear, StateNo = 8200 && EnemyNear, Time > 60
+
+; Back to 25 from the centre, with all its life and nothing left of the last drill.
+[Statedef 7900]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7900, PosSet]
+type = PosSet
+trigger1 = Time = 0
+x = ifelse(TeamSide = 1, -25, 25)
+y = 0
+
+[State 7900, LifeSet]
+type = LifeSet
+trigger1 = Time = 0
+value = 1000
+
+[State 7900, PowerSet]
+type = PowerSet
+trigger1 = Time = 0
+value = 0
+
+[State 7900, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 10
+value = 0
+
+[State 7900, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 11
+value = 0
+
+[State 7900, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 12
+value = 0
+
+[State 7900, ChangeState]
+type = ChangeState
+trigger1 = Time = 3
+value = 0
+ctrl = 1
+
+; x: a throw. In the thrower's state the thrown one goes away half a unit a tick, in the air: its state -2 gives P2Dist X as
+; its power, by its own version; the thrower's state gives it as its life, by the thrower's version.
+[Statedef 8000]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8000, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8000, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NT
+damage = 20,0
+hitflag = MAF
+guardflag = 
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+p1stateno = 8010
+p2stateno = 8011
+
+[State 8000, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; The thrower reads the BackEdgeBodyDist of the one it holds, half a unit less for a MUGEN character in the air.
+[Statedef 8010]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8010, PowerSet]
+type = PowerSet
+trigger1 = 1
+value = EnemyNear, BackEdgeBodyDist
+
+[State 8010, ChangeState]
+type = ChangeState
+trigger1 = Time = 32
+value = 0
+ctrl = 1
+
+[Statedef 8011]
+type = A
+movetype = H
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 5000
+
+[State 8011, VelSet]
+type = VelSet
+trigger1 = Time = 0
+x = -0.5
+
+[State 8011, LifeSet]
+type = LifeSet
+trigger1 = 1
+value = 500 + 2 * P2Dist X
+
+[State 8011, SelfState]
+type = SelfState
+trigger1 = Time = 25
+value = 0
+ctrl = 1
+
+; y: a launcher, then a hit that throws the lying fighter up again: it is moved first by its movement.down.gethit.offset,
+; 12 and 20 here, whichever way it faces.
+[Statedef 8100]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8100, ChangeAnim]
+type = ChangeAnim
+trigger1 = Time < 60
+value = 200
+elem = 3
+
+[State 8100, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 2,2
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = 0,-4
+air.velocity = 0,-3
+air.hittime = 20
+sparkno = -1
+fall = 1
+fall.recover = 0
+down.velocity = 0,0
+
+[State 8100, ChangeAnim]
+type = ChangeAnim
+trigger1 = Time >= 60
+value = 430
+elem = 3
+
+[State 8100, HitDef]
+type = HitDef
+trigger1 = Time = 75
+attr = S, NA
+damage = 20,0
+hitflag = FD
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -1,-5
+air.velocity = -1,-5
+air.hittime = 20
+sparkno = -1
+fall = 1
+fall.recover = 0
+down.velocity = -1,-5
+down.hittime = 20
+id = 2
+
+[State 8100, ChangeState]
+type = ChangeState
+trigger1 = Time = 110
+value = 0
+ctrl = 1
+
+; z: the same, under a PosFreeze of the fighter hit.
+[Statedef 8200]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8200, ChangeAnim]
+type = ChangeAnim
+trigger1 = Time < 60
+value = 200
+elem = 3
+
+[State 8200, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 2,2
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = 0,-4
+air.velocity = 0,-3
+air.hittime = 20
+sparkno = -1
+fall = 1
+fall.recover = 0
+down.velocity = 0,0
+
+[State 8200, ChangeAnim]
+type = ChangeAnim
+trigger1 = Time >= 60
+value = 430
+elem = 3
+
+[State 8200, HitDef]
+type = HitDef
+trigger1 = Time = 75
+attr = S, NA
+damage = 20,0
+hitflag = FD
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -1,-5
+air.velocity = -1,-5
+air.hittime = 20
+sparkno = -1
+fall = 1
+fall.recover = 0
+down.velocity = -1,-5
+down.hittime = 20
+id = 2
+
+[State 8200, ChangeState]
+type = ChangeState
+trigger1 = Time = 110
+value = 0
+ctrl = 1
+
+; a: a SuperPause of 20 ticks in which the fighter moves; in the sixth tick it makes a helper that has no time to move.
+[Statedef 8300]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8300, SuperPause]
+type = SuperPause
+trigger1 = Time = 0
+time = 20
+movetime = 20
+darken = 0
+sound = -1
+anim = -1
+
+[State 8300, Helper]
+type = Helper
+trigger1 = Time = 5
+id = 1
+stateno = 8310
+pos = 30,0
+postype = p1
+
+[State 8300, PowerSet]
+type = PowerSet
+trigger1 = 1
+value = 100 * var(10) + var(11)
+
+[State 8300, ChangeState]
+type = ChangeState
+trigger1 = Time = 50
+value = 0
+ctrl = 1
+
+; It counts the ticks it acts in, and gives its Time.
+[Statedef 8310]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8310, ParentVarAdd]
+type = ParentVarAdd
+trigger1 = 1
+v = 10
+value = 1
+
+[State 8310, ParentVarSet]
+type = ParentVarSet
+trigger1 = 1
+v = 11
+value = Time
+
+[State 8310, DestroySelf]
+type = DestroySelf
+trigger1 = Time = 12
+
+; b: a helper that attacks, and so acts before an idle enemy, gives the state it reads of it.
+[Statedef 8400]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8400, Helper]
+type = Helper
+trigger1 = Time = 0
+id = 2
+stateno = 8410
+pos = -40,0
+postype = p1
+
+[State 8400, PowerSet]
+type = PowerSet
+trigger1 = 1
+value = var(12)
+
+[State 8400, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+[Statedef 8410]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8410, ParentVarSet]
+type = ParentVarSet
+trigger1 = 1
+v = 12
+value = EnemyNear, StateNo % 3000
+
+[State 8410, DestroySelf]
+type = DestroySelf
+trigger1 = Time = 58
+
+; c: the same helper, and a TargetState given in the tick the enemy jumps out of a hit that left it in control: the state it was going to is what PrevStateNo says.
+[Statedef 8500]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8500, ChangeAnim]
+type = ChangeAnim
+trigger1 = Time < 8
+value = 200
+elem = 3
+
+[State 8500, ChangeAnim]
+type = ChangeAnim
+trigger1 = Time = 8
+value = 0
+
+[State 8500, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 2,2
+ground.type = High
+ground.hittime = 50
+ground.slidetime = 0
+ground.velocity = 0
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8500, Helper]
+type = Helper
+trigger1 = Time = 0
+id = 2
+stateno = 8410
+pos = -40,0
+postype = p1
+
+[State 8500, PowerSet]
+type = PowerSet
+trigger1 = 1
+value = var(12)
+
+[State 8500, TargetState]
+type = TargetState
+trigger1 = Time = 40
+value = 8511
+
+[State 8500, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+[Statedef 8511]
+type = S
+movetype = H
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 5000
+
+[State 8511, SelfState]
+type = SelfState
+trigger1 = Time = 12
+value = 0
+ctrl = 1
+
+; down x: a HitDef of guard.dist 200 then an AttackDist of 0 in one tick, then the two in the other order 12 ticks later:
+; the last one decides how far the enemy guards.
+[Statedef 8600]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8600, AttackDist]
+type = AttackDist
+trigger1 = Time = 0
+value = 0
+
+[State 8600, HitDef]
+type = HitDef
+trigger1 = Time = 10
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+guard.dist = 200
+
+[State 8600, AttackDist]
+type = AttackDist
+trigger1 = Time = 10 || Time = 22
+value = 0
+
+[State 8600, HitDef]
+type = HitDef
+trigger1 = Time = 22
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+guard.dist = 200
+
+[State 8600, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; down y: what the enemy sees of its own enemies, then its P2BodyDist Y, read by the version of the reader.
+[Statedef 8700]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8700, PowerSet]
+type = PowerSet
+trigger1 = Time < 6
+value = 100 * (EnemyNear, NumEnemy) + (EnemyNear, EnemyNear, StateNo) / 100
+
+[State 8700, PowerSet]
+type = PowerSet
+trigger1 = Time >= 6
+value = 1000 + floor(EnemyNear, P2BodyDist Y)
+
+[State 8700, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+

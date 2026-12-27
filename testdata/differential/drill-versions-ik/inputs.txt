@@ -1,0 +1,24 @@
+# The same between a character of MUGEN 1.0 and one with an ikemenversion.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000 (a throw. In the thrower's state the thrown one goes away half a unit a tick, in the air: its state -2 gives P2Dist X as its power, by its own version; the thrower's state gives it as its life, by the thrower's version)
+2 x -
+60 - -
+1 s s
+8 - -
+# tick 295: P2 8000
+2 - x
+60 - -
+1 s s
+8 - -
+# tick 366: P1 8700 (what the enemy sees of its own enemies, then its P2BodyDist Y, read by the version of the reader)
+2 Dy -
+2 - U
+70 - -
+1 s s
+8 - -
+# tick 449: P2 8700
+2 - Dy
+2 U -
+70 - -

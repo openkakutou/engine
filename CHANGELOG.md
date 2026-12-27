@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-The rules that still followed the development version of Ikemen GO, each shown by a match recorded on v1.0.0 (decision `065`). 30 recorded matches are added, played by characters of our own: from now on every one of them must be played tick for tick. A second reading of these rules, and 19 more matches of real characters, corrected more (decision `067`), then a hundred matches of real characters recorded at random, of which 95 are kept: they are played tick for tick as well (decision `068`).
+The rules that still followed the development version of Ikemen GO, each shown by a match recorded on v1.0.0 (decision `065`). 30 recorded matches are added, played by characters of our own: from now on every one of them must be played tick for tick. A second reading of these rules, and 19 more matches of real characters, corrected more (decision `067`), then a hundred matches of real characters recorded at random, of which 95 are kept: they are played tick for tick as well (decision `068`). A third reading corrected some of these corrections (decision `069`).
 
 ### Added
 
@@ -58,7 +58,7 @@ The rules that still followed the development version of Ikemen GO, each shown b
 - `EnemyNear, P2Dist X`, `Enemy, P2StateNo` and the like read the nearest enemy of the fighter they name; they were always 0.
 - A helper with `keyctrl` walks, jumps, crouches and guards from its player's keys, unless the computer plays it, and everyone sees it in its new state before anyone acts: a player that waits on its stand no longer lags behind it.
 - A character without state 5900 waits for the fight in it, without control, instead of standing ready from the first tick.
-- A helper enters its first state when its turn comes, and is idle until then.
+- A helper enters its first state when its turn comes, and is idle until then; one made in a pause acts once before the pause holds it.
 - Attack, defence and the push between two bodies are computed with Ikemen GO's precision: a guard damage of 2 on a defence of 80 is 2, no longer 3.
 - `airguard.velocity` without a y keeps the default one, half of `air.velocity`'s.
 - A `Pause` and a `SuperPause` of the same tick both start.
@@ -70,10 +70,15 @@ The rules that still followed the development version of Ikemen GO, each shown b
 - The `[Remap]` section of a `.cmd` file is applied: a character that gives its commands other buttons (Eko, Koichi Hirose, Rohan Kishibe) answered to the wrong ones.
 - `projstagebound` is counted from where the camera can go, for a host that gives `TickConfig.ViewLimits`: a projectile thrown to find the wall flew past it.
 - A projectile that is over keeps its opponent within guard distance while its last animation plays, when it has a hit left.
-- A fighter in the states of another follows the version of their owner everywhere Ikemen GO does (the distances cut to whole numbers, the explods, `LifeAdd`, `DefenceMulSet`...), and `guard.hittime` left out follows the attacker's version.
+- A fighter in the states of another follows the version of their owner as long as they run (the distances cut to whole numbers, the explods, `LifeAdd`, `DefenceMulSet`..., and its own in its states -4 to -1), and `guard.hittime` left out follows the attacker's version.
 - A helper whose `pausemovetime` or `supermovetime` is a number too big (`999999999999999`) moves in every pause, instead of in none.
 - Two fighters at the same place are out of each other's guard distance, as in Ikemen GO.
 - A `HitDef` or a `ReversalDef` without `guard.dist` keeps the reach an `AttackDist` of the state gave: the enemy started to guard for a tick against an attack that asks it not to.
+- An `Explod` of an Ikemen GO character without `postype` is placed on the screen, no longer on its character.
+- `movement.down.gethit.offset` goes to the right whichever way the fighter faces, and a `PosFreeze` does not hold it.
+- A helper sees the enemy in the state its keys have just given it, and a `TargetState` finds its target there.
+- Of a `HitDef`'s `guard.dist` and an `AttackDist` in the same tick, the last one decides.
+- `EnemyNear, NumEnemy`, `EnemyNear, Enemy, StateNo` and the like read 0; `EnemyNear, P2BodyDist Y` follows the version of the character that reads it.
 
 ## [2.112.0] - 2026-12-27
 

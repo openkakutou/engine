@@ -1,0 +1,22 @@
+# A lying fighter thrown up again.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8100 (a launcher, then a hit that throws the lying fighter up again: it is moved first by its movement.down.gethit.offset, 12 and 20 here, whichever way it faces)
+2 y -
+160 - -
+1 s s
+8 - -
+# tick 395: P2 8100
+2 - y
+160 - -
+1 s s
+8 - -
+# tick 566: P1 8200 (the same, under a PosFreeze of the fighter hit)
+2 z -
+160 - -
+1 s s
+8 - -
+# tick 737: P2 8200
+2 - z
+160 - -

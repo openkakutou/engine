@@ -1,0 +1,12 @@
+# A helper made during a pause.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8300 (a SuperPause of 20 ticks in which the fighter moves; in the sixth tick it makes a helper that has no time to move)
+2 a -
+70 - -
+1 s s
+8 - -
+# tick 305: P2 8300
+2 - a
+70 - -

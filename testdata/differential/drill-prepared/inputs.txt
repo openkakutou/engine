@@ -1,0 +1,40 @@
+# What is seen of a fighter whose keys move it this tick, before it acts, and who decides how far it guards.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8400 (a helper that attacks, and so acts before an idle enemy, gives the state it reads of it)
+2 b -
+6 - -
+10 - D
+20 - -
+10 - L
+20 - -
+1 s s
+8 - -
+# tick 301: P1 8500 (the same helper, and a TargetState given in the tick the enemy jumps out of a hit that left it in control: the state it was going to is what PrevStateNo says)
+2 c -
+38 - -
+6 - U
+60 - -
+1 s s
+8 - -
+# tick 416: P1 8500
+2 c -
+39 - -
+6 - U
+60 - -
+1 s s
+8 - -
+# tick 532: P1 8500
+2 c -
+40 - -
+6 - U
+60 - -
+1 s s
+8 - -
+16 - R
+# tick 665: P1 8600 (a HitDef of guard.dist 200 then an AttackDist of 0 in one tick, then the two in the other order 12 ticks later: the last one decides how far the enemy guards)
+2 Dx -
+4 - -
+34 - R
+30 - -
