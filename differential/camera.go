@@ -17,8 +17,8 @@ const pixelsPerUnit = 3
 
 // StageCamera is what the camera reads of a stage that does not zoom, in a
 // 320-wide space: boundleft, boundright, tension, boundhigh, boundlow,
-// verticalfollow, floortension and zoffset (the row of the screen the ground is on)
-// of [Camera], screenleft and screenright of [Bound], one value for both.
+// verticalfollow and floortension of [Camera], zoffset of [StageInfo] (the row of the
+// screen the ground is on), screenleft and screenright of [Bound], one value for both.
 type StageCamera struct {
 	BoundLeft      float32 `json:"boundLeft"`
 	BoundRight     float32 `json:"boundRight"`

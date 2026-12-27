@@ -108,10 +108,11 @@ func checkCamera(m Match, path string) error {
 		wanted   []stageValueWanted
 	}{
 		{"Camera", map[string]string{"boundleft": "0", "boundright": "0", "tension": "50",
-			"boundhigh": "0", "boundlow": "0", "verticalfollow": "0.2", "floortension": "0", "zoffset": "0"}, []stageValueWanted{
+			"boundhigh": "0", "boundlow": "0", "verticalfollow": "0.2", "floortension": "0"}, []stageValueWanted{
 			{"boundleft", float64(want.BoundLeft)}, {"boundright", float64(want.BoundRight)}, {"tension", float64(want.Tension)},
 			{"boundhigh", float64(want.BoundHigh)}, {"boundlow", float64(want.BoundLow)}, {"verticalfollow", roundedFloat32(want.VerticalFollow)},
-			{"floortension", float64(want.FloorTension)}, {"zoffset", float64(want.GroundLevel)}}},
+			{"floortension", float64(want.FloorTension)}}},
+		{"StageInfo", map[string]string{"zoffset": "0"}, []stageValueWanted{{"zoffset", float64(want.GroundLevel)}}},
 		{"Bound", map[string]string{"screenleft": "15", "screenright": "15"}, []stageValueWanted{
 			{"screenleft", float64(want.ScreenMargin)}, {"screenright", float64(want.ScreenMargin)}}},
 	}

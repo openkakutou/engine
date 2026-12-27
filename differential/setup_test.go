@@ -27,6 +27,7 @@ boundright = 125
 tension = 50
 boundhigh = -25
 verticalfollow = .2
+[StageInfo]
 zoffset = 190
 [Bound]
 rightbound = 5
@@ -196,6 +197,11 @@ func TestCheckSetup_TheCameraIsTheStages(t *testing.T) {
 	_, err = CheckSetup(m, fakeIkemen(t, wide, fakeFightDef))
 	if err == nil || !strings.Contains(err.Error(), "verticalfollow") {
 		t.Errorf("another vertical follow: %v", err)
+	}
+	m.Camera.VerticalFollow, m.Camera.GroundLevel = 0.2, 226
+	_, err = CheckSetup(m, fakeIkemen(t, wide, fakeFightDef))
+	if err == nil || !strings.Contains(err.Error(), "zoffset") {
+		t.Errorf("another ground level: %v", err)
 	}
 }
 
