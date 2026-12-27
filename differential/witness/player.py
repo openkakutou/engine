@@ -14,6 +14,8 @@ import sys
 import time
 
 DISPLAY = ":9"
+# A key sent while tick t is on the screen moves a fighter in tick t + 2.
+KEY_LEAD = 2
 WIDTH, HEIGHT = 640, 480
 TEXT_LEFT = 10
 LINES = (466, 472)
@@ -88,14 +90,18 @@ class Keyboard:
     def send(self, key, down):
         code = self.x11.XKeysymToKeycode(self.display, self.x11.XStringToKeysym(key.encode()))
         self.xtst.XTestFakeKeyEvent(self.display, code, int(down), 0)
+
+    def flush(self):
         self.x11.XFlush(self.display)
 
     def chord(self, *keys):
         for key in keys:
             self.send(key, True)
+            self.flush()
             time.sleep(0.08)
         for key in reversed(keys):
             self.send(key, False)
+            self.flush()
             time.sleep(0.08)
 
 
@@ -176,8 +182,9 @@ def record(screen, keyboard, plan):
         last_new = time.time()
         if now != clock:
             for t in range(max(clock, 0), now + 1) if now > 0 else ():
-                for key, down in keys.pop(t + 1, ()):
+                for key, down in keys.pop(t + KEY_LEAD, ()):
                     keyboard.send(key, down)
+            keyboard.flush()
         clock = now
         if now in shots:
             screen.picture(f"{plan['out']}-{now:04d}.png")

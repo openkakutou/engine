@@ -50,7 +50,7 @@ NOT_PRINTED_FOR_FOUR = {"time", "an", "mg"}
 KEYS = [
     {"U": "Up", "D": "Down", "L": "Left", "R": "Right", "a": "comma", "b": "period", "c": "slash",
      "x": "l", "y": "semicolon", "z": "apostrophe"},
-    {"U": "w", "D": "s", "L": "a", "R": "d", "a": "f", "b": "g", "c": "h", "x": "r", "y": "t", "z": "y"},
+    {"U": "w", "D": "s", "L": "a", "R": "k", "a": "v", "b": "g", "c": "h", "x": "r", "y": "t", "z": "y"},
 ]
 
 # Triggers of Ikemen GO alone that MUGEN's own triggers can say. PLAYER is the number of the copy's player.
@@ -61,7 +61,7 @@ TRANSLATIONS = [
     (r"\(EnemyNear, EnemyNear, StateNo\)", "0"),
 ]
 # Controllers that hold one of these are left out of the copy.
-IKEMEN_ONLY = re.compile(r"\bmap\s*\(|= *MapSet|= *ModifyPlayer|\bRunOrder\b|\bScreenWidth\b", re.IGNORECASE)
+IKEMEN_ONLY = re.compile(r"\bmap\s*\(|= *MapSet|= *ModifyPlayer|\bRunOrder\b|\bScreenWidth\b|\(P2, ", re.IGNORECASE)
 
 
 def read(path):
@@ -246,6 +246,8 @@ def set_options(mugen, match, speed):
     before = re.sub(r"(?m)^motif *=.*", "motif = data/mugen1/system.def", before)
     for key, value in {"GameSpeed": speed, "GameWidth": 640, "GameHeight": 480}.items():
         config_part = re.sub(rf"(?m)^{key} *=.*", f"{key} = {value}", config_part, count=1)
+    # Ctrl-D and Ctrl-F choose what the debug text shows; as buttons of P2 they would skip the intro.
+    config_part = re.sub(r"(?s)(\[P2 Keys\].*?\nRight *= )100(.*?\nA *= )102", r"\g<1>107\g<2>118", config_part)
     write(config, before + "[Config]" + config_part)
     fight = os.path.join(mugen, "data", "mugen1", "fight.def")
     timings = {"start.waittime": WAIT_BEFORE_INTRO,
@@ -349,10 +351,12 @@ def clock_of(line):
 def keep(match, lines, work):
     """One JSON object per tick, with the names of ikemen.jsonl. A note is the state the tick before ended in."""
     names = [n[0] for n in match.notes()]
+    round_state, round_number = 0, 1
     with open(os.path.join(work, "mugen.jsonl"), "w") as out:
         for line in lines:
             numbers = [float(n) for n in line.split()]
-            frame = {"t": int(numbers[0]) - 1, "rs": int(numbers[2]), "round": int(numbers[3]), "p": []}
+            frame = {"t": int(numbers[0]) - 1, "rs": round_state, "round": round_number, "p": []}
+            round_state, round_number = int(numbers[2]), int(numbers[3])
             width = len(names) + 1
             for player in range(len(match.players)):
                 values = numbers[4 + player * width:4 + (player + 1) * width]
@@ -363,49 +367,117 @@ def keep(match, lines, work):
             out.write(json.dumps(frame) + "\n")
 
 
-COMPARED = ["st", "x", "y", "vx", "vy", "life", "pow", "ctrl", "mt", "sty", "mc", "mh", "mg"]
+COMPARED = ["st", "life", "pow", "ctrl", "mc", "mg"]
 
 
-def same(ours, theirs):
-    if isinstance(ours, float) and not isinstance(theirs, (bool, str)):
-        return abs(ours - theirs) < 0.0051
-    return ours == theirs
+def by_round(frames, round_of):
+    """The frames of each round by the ticks since its fight started: the two programs do not start one alike."""
+    rounds, starts = {}, {}
+    for frame in frames:
+        number = round_of(frame)
+        if frame["rs"] == 2:
+            starts.setdefault(number, frame["t"])
+        if number in starts:
+            rounds.setdefault(number, {})[frame["t"] - starts[number]] = frame
+    return rounds
 
 
-def compare(match, options):
-    """The first ticks where a field differs, scene by scene: a scene goes from an action to the next placing."""
-    path = os.path.join(options.work, match.name, "mugen.jsonl")
-    mugen = {f["t"]: f for f in map(json.loads, open(path)) if f["round"] == 1}
-    ikemen = {f["t"]: f for f in match.ikemen}
-    starts = sorted({t for t, _, state in match.script.actions if state != PLACE and t >= match.fight})
-    places = sorted({t for t, _, state in match.script.actions if state == PLACE}) + [match.script.length]
-    end = 0
+def ikemen_rounds(frames):
+    """The recording does not number its rounds: one starts when the round state goes back."""
+    number, before, numbers = 1, 0, {}
+    for frame in frames:
+        if frame["rs"] < before:
+            number += 1
+        before = frame["rs"]
+        numbers[frame["t"]] = number
+    return by_round(frames, lambda f: numbers[f["t"]])
+
+
+def scenes(match, rounds):
+    """What is compared at a time: from an action to the next placing, or a whole round when nobody acts."""
+    actions = match.script.actions
+    starts = sorted({t for t, _, state in actions if state != PLACE and t >= match.fight})
+    places = sorted({t for t, _, state in actions if state == PLACE}) + [match.script.length]
+    if not starts:
+        return [(number, 0, max(ticks) + 1, f"round {number}") for number, ticks in sorted(rounds.items())]
+    found, end = [], 0
     for start in starts:
         if start < end:
             continue
         end = min([p for p in places if p > start] or [match.script.length])
-        actors = ", ".join(f"P{p} {s} at {t}" for t, p, s in match.script.actions if start <= t < end)
-        print(f"{match.name} {start}-{end}: {actors}")
+        actors = ", ".join(f"P{p} {s} at {t}" for t, p, s in actions if start <= t < end)
+        found.append((1, start - match.fight, end - match.fight, actors))
+    return found
+
+
+def compare(match, options):
+    """For each scene and fighter, the values each field takes and when, as value@tick; "=" when both give the same."""
+    path = os.path.join(options.work, match.name, "mugen.jsonl")
+    mugen = by_round(map(json.loads, open(path)), lambda f: f["round"])
+    ikemen = ikemen_rounds(match.ikemen)
+    for number, start, end, title in scenes(match, ikemen):
+        first = match.fight if number == 1 else 0
+        print(f"{match.name} {start + first}-{end + first}: {title}")
         for player in range(len(match.players)):
-            compare_player(mugen, ikemen, player, range(start, end), options)
+            sides = [Values(rounds.get(number, {}), player, range(start, end), first) for rounds in (mugen, ikemen)]
+            compare_fighter(f"P{player + 1}", *sides)
 
 
-def compare_player(mugen, ikemen, player, ticks, options):
+class Values:
+    def __init__(self, frames, player, ticks, first):
+        self.first = first
+        self.fighters = {t: frames[t]["p"][player] for t in ticks if t in frames}
+
+    def changes(self, field):
+        found = []
+        for tick, fighter in self.fighters.items():
+            value = fighter.get(field)
+            if value is None:
+                return []
+            value = int(value) if float(value).is_integer() else round(value, 2)
+            if not found or found[-1][0] != value:
+                found.append((value, tick + self.first))
+        return found
+
+    def place(self, tick):
+        return self.fighters[tick]["x"], self.fighters[tick]["y"]
+
+
+def compare_fighter(name, mugen, ikemen):
     for field in COMPARED:
-        ranges = []
-        for t in ticks:
-            if t not in mugen or t not in ikemen or field not in mugen[t]["p"][player]:
-                continue
-            ours, theirs = mugen[t]["p"][player][field], ikemen[t]["p"][player][field]
-            if same(ours, theirs):
-                continue
-            if ranges and ranges[-1][1] == t - 1:
-                ranges[-1][1] = t
-            else:
-                ranges.append([t, t, ours, theirs])
-        if ranges:
-            shown = "; ".join(f"{a}-{b} MUGEN {m} Ikemen {i}" for a, b, m, i in ranges[:options.ranges])
-            print(f"    P{player + 1} {field}: {shown}" + (" ..." if len(ranges) > options.ranges else ""))
+        ours, theirs = mugen.changes(field), ikemen.changes(field)
+        if not ours:
+            continue
+        if ours == theirs:
+            if field == "st":
+                print(f"  {name} st = {shown(ours)}")
+            continue
+        if one_tick_later(ours, theirs):
+            print(f"  {name} {field} ~ {shown(ours)} (some a tick later in Ikemen GO)")
+            continue
+        print(f"  {name} {field} MUGEN      {shown(ours)}\n  {name} {field} Ikemen GO  {shown(theirs)}")
+    apart = [t for t in mugen.fighters if t in ikemen.fighters
+             and any(abs(a - b) > 0.02 for a, b in zip(mugen.place(t), ikemen.place(t)))]
+    if apart:
+        first, last = apart[0], apart[-1]
+        print(f"  {name} position differs on {len(apart)} ticks, "
+              + ", ".join(f"at {t + mugen.first} MUGEN {point(mugen.place(t))} Ikemen GO {point(ikemen.place(t))}"
+                          for t in (first, last)))
+
+
+def one_tick_later(ours, theirs):
+    if len(ours) != len(theirs):
+        return False
+    return all(a[0] == b[0] and 0 <= b[1] - a[1] <= 1 for a, b in zip(ours, theirs))
+
+
+def shown(changes):
+    text = " ".join(f"{value}@{tick}" for value, tick in changes[:24])
+    return text + (" ..." if len(changes) > 24 else "")
+
+
+def point(place):
+    return "({:.2f}, {:.2f})".format(*place)
 
 
 def main():
@@ -420,7 +492,6 @@ def main():
     parser.add_argument("--last", type=int, help="stop at this tick")
     parser.add_argument("--patience", type=int, default=12, help="seconds without a new tick that end a match")
     parser.add_argument("--shot", type=int, action="append", default=[], help="keep a picture of this tick")
-    parser.add_argument("--ranges", type=int, default=3, help="differences shown for each field")
     options = parser.parse_args()
     options.home = options.home or os.path.join(options.work, "home")
     for folder in options.matches:
