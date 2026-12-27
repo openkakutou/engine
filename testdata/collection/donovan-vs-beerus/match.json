@@ -1,0 +1,15 @@
+{
+  "leftbound": -1000,
+  "p1": "Darkstalkers/Donovan/Donovan.def",
+  "p1x": -70,
+  "p2": "Dragon Ball/Beerus/Beerus.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 178,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

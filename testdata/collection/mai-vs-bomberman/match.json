@@ -1,0 +1,15 @@
+{
+  "leftbound": -1000,
+  "p1": "BlazBlue/Mai/Mai.def",
+  "p1x": -70,
+  "p2": "Bomberman/Bomberman/Bomberman.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 102,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "leftbound": -1000,
+  "p1": "Vanguard Princess/Kaede Hioh/Kaede Hioh.def",
+  "p1x": -70,
+  "p2": "Waku Waku 7/bonus-kun-kofa/bonus-kun-kofa.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 172,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "leftbound": -1000,
+  "p1": "Capcom/Ingrid (CVS)/Ingrid.def",
+  "p1x": -70,
+  "p2": "DC Comics/Green Arrow/Green Arrow.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 176,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "leftbound": -1000,
+  "p1": "King of Fighters/Athena (XIII)/Athena.def",
+  "p1x": -70,
+  "p2": "Marvel/Captain Marvel 2/Captain Marvel.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 183,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

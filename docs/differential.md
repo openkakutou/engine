@@ -29,7 +29,7 @@ flowchart TB
   engine["the engine of today"]
   yesterday["the engine of the last accepted change"]
   committed["testdata/differential<br/>characters of the repository"]
-  store["testdata/collection<br/>127 matches, 24 with characters of the repository only"]
+  store["testdata/collection<br/>222 matches, 24 with characters of the repository only"]
   same["samematch<br/>19 matches"]
   ikemen -->|traces| committed
   ikemen -->|traces, compressed| store
@@ -39,7 +39,7 @@ flowchart TB
   engine --> committed & store & same
   committed -->|every match| ci["go test ./... (CI and local)"]
   store -->|the 24| ci
-  store -->|the 108| check["ikemen-trace check (local)"]
+  store -->|the 222| check["ikemen-trace check (local)"]
   same -->|4 in CI, 19 locally| ci
 ```
 
@@ -48,7 +48,7 @@ The diagram shows where each set's expected values come from, what it needs, and
 | Set | Says | Needs | When |
 |---|---|---|---|
 | `testdata/differential` | the engine plays as Ikemen GO | nothing | a rule shown with a character of ours or Kung Fu Man: always here first, CI holds it |
-| `testdata/collection` | the same, on real characters | the collection for 83 of the 108 | before a change of the engine is released, and after any change of a fight's rules |
+| `testdata/collection` | the same, on real characters | the collection for 198 of the 222 | before a change of the engine is released, and after any change of a fight's rules |
 | `samematch` (`docs/samematch.md`) | the engine plays as before, right or wrong, to the last bit of its state | the collection for 15 of the 19 | a change that must change nothing (speed, order of the code); it says nothing of Ikemen GO |
 
 ## The collection's matches
@@ -57,7 +57,7 @@ The diagram shows where each set's expected values come from, what it needs, and
 go run ./cmd/ikemen-trace check testdata/collection
 ```
 
-plays the 127 matches one after the other (about a minute and a half of processor time) and prints a line for each that is not what its
+plays the 222 matches one after the other (about three minutes of processor time) and prints a line for each that is not what its
 baseline says, with the first tick and the first field that differ, then the count of each outcome:
 
 | outcome | meaning | fails |

@@ -1,0 +1,15 @@
+{
+  "leftbound": -1000,
+  "p1": "Shoot the Bullet/Aya/Aya.def",
+  "p1x": -70,
+  "p2": "Simpson/Homer/Homer Simpson.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 135,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

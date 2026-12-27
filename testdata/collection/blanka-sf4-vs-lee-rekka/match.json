@@ -1,0 +1,15 @@
+{
+  "leftbound": -1000,
+  "p1": "Street Fighter/Blanka (SF4)/Blanka.def",
+  "p1x": -70,
+  "p2": "The Last Blade/Lee Rekka/Lee Rekka.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 195,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

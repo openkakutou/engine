@@ -1,0 +1,15 @@
+{
+  "leftbound": -1000,
+  "p1": "Final Fantasy VII/Tifa/Tifa.def",
+  "p1x": -70,
+  "p2": "Final Fantasy XI/Ayame/Ayame.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 151,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

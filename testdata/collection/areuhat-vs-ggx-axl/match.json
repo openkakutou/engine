@@ -1,0 +1,15 @@
+{
+  "leftbound": -1000,
+  "p1": "Final Fantasy XI/Areuhat/Areuhat.def",
+  "p1x": -70,
+  "p2": "Guilty Gear/GGX_AXL/GGX_AXL.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 113,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

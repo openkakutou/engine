@@ -1,0 +1,15 @@
+{
+  "leftbound": -1000,
+  "p1": "Nintendo/Luigi/Luigi.def",
+  "p1x": -70,
+  "p2": "One Piece/Cavendish/Cavendish.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 187,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "leftbound": -1000,
+  "p1": "Sailor Moon/Sailor Mercury/Sailor Mercury.def",
+  "p1x": -70,
+  "p2": "Saint Seiya/Marine/Marine.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 131,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

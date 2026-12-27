@@ -1,0 +1,15 @@
+{
+  "leftbound": -1000,
+  "p1": "Waku Waku 7/fernandeath-kofa/fernandeath-kofa.def",
+  "p1x": -70,
+  "p2": "Arcana Heart/Elsa/Elsa.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 198,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

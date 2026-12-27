@@ -1,0 +1,15 @@
+{
+  "leftbound": -1000,
+  "p1": "Square Enix/Riesz MAAB/Riesz MAAB.def",
+  "p1x": -70,
+  "p2": "Street Fighter/Blanka (SF2)/Blanka.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 169,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

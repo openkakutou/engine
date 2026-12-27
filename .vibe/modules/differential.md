@@ -17,6 +17,6 @@
 
 - `CheckStore` plays the matches of a store and gives a `Report`: each `Checked` match with its `Outcome`; `CollectionDir`, `InstallContent` and `WriteChecksums` deal with the player's collection; `NewRandomMatch` makes a match folder.
 
-**Data:** `testdata/collection/<match>/` holds 127 matches of real characters, which are not in the repository (decision 066): the same files, the trace compressed, and `content.sha256`. `testdata/differential/<match>/` holds `match.json`, `inputs.txt`, `ikemen.jsonl`, `ikemen.commit` (the release v1.0.0: its commit and the zip SHA-256) and `baseline.json`. `testdata/differential/fixtures/` holds a real Ikemen GO stdout.
+**Data:** `testdata/collection/<match>/` holds 222 matches of real characters, which are not in the repository (decision 066): the same files, the trace compressed, and `content.sha256`. `testdata/differential/<match>/` holds `match.json`, `inputs.txt`, `ikemen.jsonl`, `ikemen.commit` (the release v1.0.0: its commit and the zip SHA-256) and `baseline.json`. `testdata/differential/fixtures/` holds a real Ikemen GO stdout.
 
 **Depends on:** `modules/root.md` (`LoadFighterProgram`, `RoundRunner`, `DefaultComboWindow`), `modules/round.md`, `modules/match.md`, `modules/evaluator.md` (the anim element and the contact triggers are read as the state machine reads them), `modules/input.md`.

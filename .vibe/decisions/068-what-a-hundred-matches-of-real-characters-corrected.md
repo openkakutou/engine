@@ -1,7 +1,7 @@
 # What a hundred matches of real characters corrected
 **Context:** a hundred more matches, a hundred characters who each fight the next one with keys drawn by chance, were recorded on Ikemen GO v1.0.0. The engine played most of them tick for tick; each of the others led to a rule.
 
-**Decision:** every gap is traced to its cause in v1.0.0, corrected with a test, and the matches kept (decision 066). The tick is the first one the engine played otherwise. Lines are v1.0.0's.
+**Decision:** every gap is traced to its cause in v1.0.0, corrected with a test, and the 95 matches that could be recorded are kept, all of them identical (decision 066). The tick is the first one the engine played otherwise. Lines are v1.0.0's.
 
 | Rule | v1.0.0 | Seen in | The engine before |
 |---|---|---|---|
