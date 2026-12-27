@@ -18,7 +18,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REFERENCE = os.path.join(HERE, "..", "..", "testdata", "reference")
 IMAGE = "mugen-wine"
 RECORDER = 7777
-FIRST_ID = 56
+# The ids MUGEN gives to P1, P2, P3 and P4: the members of a side follow each other.
+IDS = {2: [56, 57], 4: [56, 58, 57, 59]}
 CLOCK = 59
 TAG = 29
 PLACE = 7900
@@ -175,11 +176,11 @@ def recorder_state(match):
     text = "\n".join(head)
     text += controller("ScreenBound", ["value = 0", "movecamera = 0,0"])
     text += controller("NotHitBy", ["value = SCA", "time = 1"])
-    clock = f"GameTime - (PlayerID({FIRST_ID}), var({CLOCK}))"
+    clock = f"GameTime - (PlayerID({IDS[2][0]}), var({CLOCK}))"
     text += controller("DisplayToClipboard", ['text = "%d %d %d %d "', f"params = Time, {clock}, RoundState, RoundNo"])
     half = len(match.players) // 2
     for player in range(len(match.players)):
-        text += notes_printed(match, FIRST_ID + player)
+        text += notes_printed(match, IDS[len(match.players)][player])
         if player == half - 1:
             text += controller("AppendToClipboard", ['text = "\\n"'])
     text += controller("AppendToClipboard", ['text = "%d"', "params = Time"])
@@ -198,7 +199,7 @@ def notes_printed(match, player):
 
 
 def actions_of(match, player):
-    text = "[Statedef -1]\n\n"
+    text = "[Statedef -1]\n\n[State -1, MUGEN wants one controller at least]\ntype = Null\ntrigger1 = 1\n\n"
     for tick, who, state in match.script.actions:
         if who == player:
             text += (f"[State -1, tick {tick}]\ntype = ChangeState\nvalue = {state}\ntriggerall = ctrl\n"
