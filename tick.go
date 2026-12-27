@@ -1352,6 +1352,12 @@ func (p *preparedChange) showOn(seen *evaluator.Opponent) {
 	seen.Velocity.X = p.velocityX
 }
 
+// applyTo makes the change on ctx, for one that something else moves on before it acts.
+func (p *preparedChange) applyTo(ctx *evaluator.Context) {
+	ctx.StateNo, ctx.PrevStateNo, ctx.Time = p.stateNo, p.prevStateNo, 0
+	ctx.Velocity.X = p.velocityX
+}
+
 // prepareBasicActions is the change of state the basic actions of a char about to act make,
 // nil for none: v1.0.0 makes that of every char before any of them acts (actionPrepare,
 // char.go:11738-11782, 13385-13387).

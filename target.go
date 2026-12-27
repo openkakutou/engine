@@ -166,6 +166,9 @@ type lentTarget struct {
 	ctx evaluator.Context
 	// changed is set once a controller has acted on it.
 	changed bool
+	// prepared is the basic action it has not acted on yet (FighterRuntime.prepared), nil once a
+	// TargetState has taken it out of that state.
+	prepared *preparedChange
 }
 
 // lendTargets readies the targets of rt, whose turn begins.
@@ -176,7 +179,7 @@ func (m *turnHooks) lendTargets(rt *FighterRuntime, state *match.TeamState, runt
 		if target == nil {
 			continue
 		}
-		m.targets = append(m.targets, lentTarget{ref: ref, ctx: target.Context})
+		m.targets = append(m.targets, lentTarget{ref: ref, ctx: target.Context, prepared: target.prepared})
 		if ref.Serial == 0 {
 			m.targets[len(m.targets)-1].ctx.FighterState = state.Fighters[ref.Slot]
 		}
@@ -195,7 +198,7 @@ func (m *turnHooks) takeTargetsBack(state *match.TeamState, runtimes *[match.Max
 		if target == nil {
 			continue
 		}
-		target.Context = lent.ctx
+		target.Context, target.prepared = lent.ctx, lent.prepared
 		if lent.ref.Serial == 0 {
 			state.Fighters[lent.ref.Slot] = lent.ctx.FighterState
 		}
@@ -263,6 +266,7 @@ func (m *turnHooks) chosenTargets(attacker *evaluator.Context, op evaluator.Targ
 // act after it, read of its target.
 func showTarget(attacker *evaluator.Context, target *lentTarget) {
 	seen := snapshotOf(target.ctx.FighterState, &target.ctx)
+	target.prepared.showOn(&seen)
 	if target.ref.Serial != 0 {
 		showHelper(attacker, target.ref, seen)
 		return
@@ -323,7 +327,7 @@ func (m *turnHooks) act(attacker *evaluator.Context, lent *lentTarget, op evalua
 			target.Facing = attacker.Facing.Opposite()
 		}
 	case "targetstate":
-		m.sendTarget(target, op.Value)
+		m.sendTarget(lent, op.Value)
 	case "targetlifeadd":
 		targetLifeAdd(attacker, target, op)
 	case "targetredlifeadd":
@@ -354,10 +358,16 @@ func (m *turnHooks) bind(binder *evaluator.Context, lent *lentTarget, time int, 
 // sendTarget is TargetState (char.go:8739-8752): the target's state number changes
 // and its control goes (stateChange1); the state is entered, header and all, when
 // the target next acts out of a hit pause (stateChange2, char.go:6943-6945). One
-// the attacker lacks is entered empty (char.go:6880-6887).
-func (m *turnHooks) sendTarget(target *evaluator.Context, number int) {
+// the attacker lacks is entered empty (char.go:6880-6887). A target whose keys have moved it this tick
+// is in that state already: it is its PrevStateNo (v1.0.0, char.go:13385-13387; drill-prepared, tick 574).
+func (m *turnHooks) sendTarget(lent *lentTarget, number int) {
 	if number < 0 {
 		return
+	}
+	target := &lent.ctx
+	if lent.prepared != nil {
+		lent.prepared.applyTo(target)
+		lent.prepared = nil
 	}
 	warnIfMissing(target, m.prog, number)
 	target.InOpponentStates, target.StateOwner = true, m.slot

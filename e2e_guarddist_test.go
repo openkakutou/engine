@@ -575,6 +575,40 @@ func TestBasicActions_ThePlayerSeesThoseOfItsHelperBeforeItActs(t *testing.T) {
 	}
 }
 
+// So does a helper that attacks, and acts before an idle enemy whose keys move it (drill-prepared, tick 232).
+func TestBasicActions_AHelperSeesThoseOfTheEnemyBeforeItActs(t *testing.T) {
+	prog := spawnerProgram(nil)
+	helper := prog.States[1000]
+	helper.MoveType = cns.MoveTypeAttack
+	helper.Controllers = []cns.Controller{ctrlWith("VarSet", "1", map[string]string{"v": "3", "value": "EnemyNear, StateNo"})}
+	prog.States[1000] = helper
+	state, progs, rts := projMatch(t, prog, 900)
+	progs[1].States[20] = cns.StateDef{Number: 20, Type: cns.StateTypeStanding, Ctrl: true}
+	last := TickResult{State: *state, Fighters: rts}
+	for tick := 1; tick <= 3; tick++ {
+		res, err := Tick(last.State, progs, last.Fighters, [2]input.TickInput{1: {Left: tick == 3}}, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60})
+		if err != nil {
+			t.Fatal(err)
+		}
+		last = res
+	}
+	if got := last.Helpers[0][0].Context.Vars[3]; got != 20 || last.State.Fighters[1].StateNo != 20 {
+		t.Errorf("the helper read the enemy in state %d, it is in %d, want 20", got, last.State.Fighters[1].StateNo)
+	}
+}
+
+// A TargetState of the tick finds the target in the state its keys have just given it, which is then its
+// PrevStateNo, and nobody sees it there any more (drill-prepared, tick 574).
+func TestTargetState_FindsTheTargetWhereItsKeysHavePutIt(t *testing.T) {
+	hooks := turnHooks{slot: 0}
+	lent := lentTarget{prepared: &preparedChange{stateNo: 40, prevStateNo: 5001}}
+	lent.ctx.StateNo, lent.ctx.PrevStateNo = 5001, 5000
+	hooks.sendTarget(&lent, 8511)
+	if lent.ctx.StateNo != 8511 || lent.ctx.PrevStateNo != 40 || lent.prepared != nil {
+		t.Errorf("state %d after %d, prepared %v, want 8511 after 40 and nothing prepared", lent.ctx.StateNo, lent.ctx.PrevStateNo, lent.prepared)
+	}
+}
+
 // A HitDef without guard.dist keeps the reach an AttackDist gave (v1.0.0, char.go:760,
 // bytecode.go:10986-10991; lee-rekka-vs-lilith of the collection, tick 627).
 func TestGuardDist_AHitDefKeepsTheReachOfAnAttackDist(t *testing.T) {
