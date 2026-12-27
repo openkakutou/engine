@@ -93,12 +93,15 @@ cp "$record_dir/okdiff.lua" "$ikemen/external/mods/okdiff.lua"
 
 docker build -q -t "$image" "$record_dir" >/dev/null
 
-# skipped_frames STDOUT: how many frames of the match the program skipped, those
-# of the first ticks left out: no projectile exists while the match settles.
+# skipped_frames STDOUT: how many frames of the match the program skipped that can change it: those
+# with a projectile, or less than 90 ticks after one, whose animation only moves on with a frame that
+# is drawn. The first ticks are left out: no projectile exists while the match settles. Without the
+# details of the trace, which tell the projectiles, every frame counts.
 skipped_frames() {
 	awk -F: '
-		/^OKDIFF_TURN:/ { if (tick > 10) skipped++; tick = $2 }
-		/^OKDIFF_DRAWN:/ { tick = 0 }
+		/^OKDIFF_TURN:/ { if (tick > 10 && tick < projectile + 90) skipped++; tick = $2 }
+		/^OKDIFF_DRAWN:/ { tick = 0; drawn = $2 }
+		/^IKEMEN_DUMP:/ && !/"pr":\[\]/ { projectile = (tick > drawn) ? tick : drawn }
 		END { print skipped + 0 }' "$1"
 }
 

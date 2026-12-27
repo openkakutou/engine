@@ -254,11 +254,11 @@ func TestInstallContent_RefusesAnotherCharacterOfTheSameFolder(t *testing.T) {
 	}
 }
 
-func TestNewRandomMatch_IsAMatchOfThatLengthTheSameForASeed(t *testing.T) {
+func TestRandomMatch_IsAMatchOfThatLengthTheSameForASeed(t *testing.T) {
 	var scripts []string
 	for _, name := range []string{"a", "b"} {
 		dir := filepath.Join(t.TempDir(), name)
-		if err := NewRandomMatch(dir, "Series/Fighter/F.def", "chars/kfm/kfm.def", 7, 210, 1100); err != nil {
+		if err := (RandomMatch{Players: []string{"Series/Fighter/F.def", "chars/kfm/kfm.def"}, Seed: 7, Idle: 210, Frames: 1100}).Write(dir); err != nil {
 			t.Fatal(err)
 		}
 		m, err := LoadMatch(dir)
@@ -268,7 +268,7 @@ func TestNewRandomMatch_IsAMatchOfThatLengthTheSameForASeed(t *testing.T) {
 		if n := len(m.Script); n < 1310 || n > 1330 {
 			t.Errorf("%d frames, want about 1310", n)
 		}
-		if err := NewRandomMatch(dir, "x.def", "y.def", 1, 1, 1); err == nil {
+		if err := (RandomMatch{Players: []string{"x.def", "y.def"}, Seed: 1, Idle: 1, Frames: 1}).Write(dir); err == nil {
 			t.Error("a match that is there is written over")
 		}
 		raw, err := os.ReadFile(filepath.Join(dir, inputsFile))
@@ -279,6 +279,26 @@ func TestNewRandomMatch_IsAMatchOfThatLengthTheSameForASeed(t *testing.T) {
 	}
 	if scripts[0] != scripts[1] {
 		t.Error("the same seed gives other inputs")
+	}
+}
+
+func TestRandomMatch_IsATeamMatch(t *testing.T) {
+	four := []string{"chars/kfm/kfm.def", "chars/kfm/kfm.def", "chars/kfm/kfm.def", "chars/kfm/kfm.def"}
+	dir := filepath.Join(t.TempDir(), "turns")
+	if err := (RandomMatch{Players: four, Mode: "turns", Seed: 3, Idle: 210, Frames: 300, Time: 5}).Write(dir); err != nil {
+		t.Fatal(err)
+	}
+	m, err := LoadMatch(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.IsTeam() || m.Time != 5 || len(m.Syncs) != 2 {
+		t.Errorf("match = %+v with %d syncs, want a team match of 5 seconds with 2", m.TModes(), len(m.Syncs))
+	}
+	for name, wrong := range map[string]RandomMatch{"four without a mode": {Players: four}, "two with a mode": {Players: four[:2], Mode: "tag"}, "three": {Players: four[:3], Mode: "tag"}} {
+		if err := wrong.Write(filepath.Join(t.TempDir(), "wrong")); err == nil {
+			t.Errorf("%s must fail", name)
+		}
 	}
 }
 

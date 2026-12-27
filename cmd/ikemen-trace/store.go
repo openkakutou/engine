@@ -43,14 +43,23 @@ func runNew(args []string) error {
 	p2 := flags.String("p2", "chars/kfm/kfm.def", "P2's .def")
 	seed := flags.Int("seed", 1234, "the seed of the match and of its inputs")
 	idle := flags.Int("idle", 210, "the frames without input before the fight")
-	frames := flags.Int("frames", 1100, "the frames with inputs")
+	frames := flags.Int("frames", 1100, "the frames with inputs, of each part in a Turns match")
+	p3 := flags.String("p3", "", "P1's partner, in a team match")
+	p4 := flags.String("p4", "", "P2's partner")
+	mode := flags.String("tmode", "", "the team mode of both sides: simul, tag or turns")
+	seconds := flags.Int("time", 0, "the time of a round, 0 for none that runs out")
+	level := flags.Int("ai2", 0, "the level of the computer that plays P2, 0 for random inputs")
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w: %v", errUsage, err)
 	}
 	if *dir == "" || *p1 == "" {
 		return fmt.Errorf("%w: new needs -match and -p1", errUsage)
 	}
-	return differential.NewRandomMatch(*dir, *p1, *p2, int32(*seed), *idle, *frames)
+	players := []string{*p1, *p2}
+	if *p3 != "" || *p4 != "" {
+		players = append(players, *p3, *p4)
+	}
+	return differential.RandomMatch{Players: players, Mode: *mode, Seed: int32(*seed), Idle: *idle, Frames: *frames, Time: *seconds, AI: *level}.Write(*dir)
 }
 
 // runInstall copies the match's characters of the collection into an unpacked

@@ -6,7 +6,7 @@
 //	ikemen-trace setup -match DIR -ikemen DIR
 //	ikemen-trace compare [-ref DIR] [-update-baseline [-allow-gap]] MATCHDIR...
 //	ikemen-trace check [-ref DIR] STOREDIR
-//	ikemen-trace new -match DIR -p1 DEF -p2 DEF [-seed N] [-idle N] [-frames N]
+//	ikemen-trace new -match DIR -p1 DEF -p2 DEF [-p3 DEF -p4 DEF -tmode MODE] [-time N] [-ai2 N] [-seed N] [-idle N] [-frames N]
 //	ikemen-trace install -match DIR -ikemen DIR
 //	ikemen-trace checksums -match DIR -out DIR
 //	ikemen-trace build -store DIR -name NAME -p1 DEF [-p2 DEF] [-matches N] [-ticks N] [-seed N]
@@ -30,7 +30,7 @@ const usage = `usage:
   ikemen-trace setup -match DIR -ikemen DIR
   ikemen-trace compare [-ref DIR] [-update-baseline [-allow-gap]] MATCHDIR...
   ikemen-trace check [-ref DIR] STOREDIR
-  ikemen-trace new -match DIR -p1 DEF -p2 DEF [-seed N] [-idle N] [-frames N]
+  ikemen-trace new -match DIR -p1 DEF -p2 DEF [-p3 DEF -p4 DEF -tmode MODE] [-time N] [-ai2 N] [-seed N] [-idle N] [-frames N]
   ikemen-trace install -match DIR -ikemen DIR
   ikemen-trace checksums -match DIR -out DIR
   ikemen-trace build -store DIR -name NAME -p1 DEF [-p2 DEF] [-matches N] [-ticks N] [-seed N]

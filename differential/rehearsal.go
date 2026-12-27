@@ -162,6 +162,23 @@ func (r *rehearsal) settle(limit int) error {
 	return errNotSettled
 }
 
+// untilNextRound leaves the fighters alone from a KO to the next round, or to the end of the match.
+func (r *rehearsal) untilNextRound() error {
+	const longest = 2500
+	for range longest {
+		if r.duel.over {
+			return nil
+		}
+		if r.inFight() {
+			return r.settle(300)
+		}
+		if err := r.play(input.Held{}, input.Held{}); err != nil {
+			return err
+		}
+	}
+	return errNotSettled
+}
+
 func (r *rehearsal) inFight() bool {
 	return r.duel.runner.Clock.State() == 2
 }

@@ -1,6 +1,7 @@
 package differential
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,6 +46,8 @@ type tried struct {
 	// states are the states it goes through, attacks or not.
 	states map[int]bool
 	ticks  int
+	// damage is the life it took.
+	damage int
 	// fails counts the matches in which it showed nothing new.
 	fails int
 	// needsLowLife is one that was made with little life.
@@ -223,13 +226,13 @@ func (b *builder) tryFor(wanted int, from place, a attempt) *tried {
 	a.distance, a.before = from.distance, from.before
 	r := from.copyOf()
 	r.script, r.wanted = nil, wanted
-	vars := r.context(0).Vars
+	vars, life := r.context(0).Vars, r.context(1).Health
 	err := r.perform(a)
 	misses := wanted != 0 && !r.seen[showing{wanted, showsEntered}]
 	if err != nil || len(r.seen) == 0 || misses {
 		return nil
 	}
-	one := tried{attempt: a, ticks: len(r.script), states: r.states, needsLowLife: from.lowLife, shows: slices.Collect(maps.Keys(r.seen)), changes: r.context(0).Vars != vars}
+	one := tried{attempt: a, ticks: len(r.script), states: r.states, damage: life - r.context(1).Health, needsLowLife: from.lowLife, shows: slices.Collect(maps.Keys(r.seen)), changes: r.context(0).Vars != vars}
 	b.tried = append(b.tried, one)
 	return &one
 }
@@ -530,10 +533,65 @@ func (b *builder) write() ([]string, error) {
 	settings.MaxPower = true
 	settings.P1Life = builtLife * lowLife / 100
 	dir, err := b.writeMatch(settings, true, len(dirs)+1)
-	if err != nil || dir == "" {
+	if err != nil {
+		return dirs, err
+	}
+	if dir != "" {
+		dirs = append(dirs, dir)
+	}
+	dir, err = b.writeKnockouts()
+	if err != nil {
 		return dirs, err
 	}
 	return append(dirs, dir), nil
+}
+
+const (
+	// knockoutRounds is how many rounds P1 wins in the match of knockouts, knockoutLife what P2 has
+	// in the first.
+	knockoutRounds, knockoutLife = 2, 400
+	// approachTicks is about how long the fighters take to come to their places.
+	approachTicks = 90
+)
+
+// writeKnockouts writes a match of two rounds with the life of the characters, each won by a KO:
+// the attempts that take the most life for their length, one after the other.
+func (b *builder) writeKnockouts() (string, error) {
+	settings := b.match
+	settings.P1LifeMax, settings.P2LifeMax = 0, 0
+	settings.MaxPower, settings.Rounds, settings.P2Life = true, knockoutRounds, knockoutLife
+	r, err := b.begin(settings)
+	if err != nil {
+		return "", err
+	}
+	strongest := slices.DeleteFunc(slices.Clone(b.tried), func(one tried) bool {
+		return one.needsLowLife || one.damage <= 0 || one.opponent != opponentStands
+	})
+	rate := func(one tried) float64 { return float64(one.damage) / float64(one.ticks+approachTicks) }
+	slices.SortStableFunc(strongest, func(a, b tried) int { return cmp.Compare(rate(b), rate(a)) })
+	const mostTicks, mostAttempts = 9000, 8
+	strongest = strongest[:min(len(strongest), mostAttempts)]
+	for i := 0; !r.duel.over && len(r.script) < mostTicks && len(strongest) > 0; i++ {
+		place := i % len(strongest)
+		next := r.copyOf()
+		err := next.make(strongest[place].attempt)
+		if err != nil && next.inFight() {
+			err = next.settle(400)
+		}
+		if !next.inFight() {
+			err = next.untilNextRound()
+		}
+		if err != nil {
+			strongest = slices.Delete(strongest, place, place+1)
+			continue
+		}
+		r = next
+	}
+	if !r.duel.over {
+		return "", fmt.Errorf("%s does not win %d rounds by a KO", b.options.P1, knockoutRounds)
+	}
+	dir := filepath.Join(b.options.Dir, b.options.Name+"-ko")
+	return dir, writeBuiltMatch(dir, settings, r.script)
 }
 
 // fullPower is more than any character's cap, which the program brings it down to.
@@ -582,7 +640,6 @@ func (b *builder) writeMatch(settings Match, withLowLife bool, number int) (stri
 
 // best is the unused attempt that adds the most for its length.
 func (b *builder) best(used map[*tried]bool, withLowLife bool) *tried {
-	const approachTicks = 90
 	var best *tried
 	bestRate := 0.0
 	for i := range b.tried {
@@ -607,17 +664,25 @@ func writeBuiltMatch(dir string, m Match, script []scriptFrame) error {
 	settings := map[string]any{
 		"p1": m.P1, "p2": m.P2, "stage": m.Stage, "seed": m.Seed,
 		"p1x": m.P1X, "p2x": m.P2X, "leftbound": m.LeftBound, "rightbound": m.RightBound,
-		"timings":   map[string]int{"startWaitTime": m.Timings.StartWaitTime, "ctrlTime": m.Timings.CtrlTime, "overTime": m.Timings.OverTime},
-		"p1lifeMax": m.P1LifeMax, "p2lifeMax": m.P2LifeMax,
+		"timings": map[string]int{"startWaitTime": m.Timings.StartWaitTime, "ctrlTime": m.Timings.CtrlTime, "overTime": m.Timings.OverTime},
+	}
+	if m.P1LifeMax > 0 {
+		settings["p1lifeMax"], settings["p2lifeMax"] = m.P1LifeMax, m.P2LifeMax
 	}
 	if m.P1Life > 0 {
 		settings["p1life"] = m.P1Life
+	}
+	if m.P2Life > 0 {
+		settings["p2life"] = m.P2Life
 	}
 	if m.P1Power > 0 {
 		settings["p1power"], settings["p2power"] = m.P1Power, m.P2Power
 	}
 	if m.MaxPower {
 		settings["maxPower"] = true
+	}
+	if m.Rounds > 0 {
+		settings["rounds"] = m.Rounds
 	}
 	raw, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
