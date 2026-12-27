@@ -2197,12 +2197,13 @@ func armHitDef(rt *FighterRuntime, out fighterTickOutput, slot int) {
 }
 
 // lowerThrownUp moves a fighter that a hit throws up from the ground by its movement.down.gethit.offset (posUpdate,
-// v1.0.0, char.go:9807-9817).
+// v1.0.0, char.go:9807-9817): x goes to the right whichever way it faces, its facing being multiplied in twice
+// (addX, char.go:7509; drill-lying, tick 302).
 func lowerThrownUp(ctx *evaluator.Context) {
 	own := float64(ctx.Consts.RawLocalScl())
 	x := match.Rescale(ctx.Consts.Lookup("movement.down.gethit.offset.x").Float(), own, ctx.Scl())
 	y := match.Rescale(ctx.Consts.Lookup("movement.down.gethit.offset.y").Float(), own, ctx.Scl())
-	ctx.Position = match.Position{X: ctx.Position.X + x*facingSign(ctx.Facing), Y: ctx.Position.Y - y}.Float32()
+	ctx.Position = match.Position{X: ctx.Position.X + x, Y: ctx.Position.Y - y}.Float32()
 }
 
 // dropHitPauseOfTheHit takes the hit pause off a char hit in the tick.
@@ -2716,7 +2717,8 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	if ctx.Asserted.Has("nocornerpush") {
 		ctx.CornerDist = 0
 	}
-	if runtime.downHitOffset && !ctx.PosFreeze && ctx.GetHit.Bind.Time == 0 {
+	// A PosFreeze holds what moves it after (char.go:9807-9824; drill-lying, tick 644).
+	if runtime.downHitOffset && ctx.GetHit.Bind.Time == 0 {
 		lowerThrownUp(ctx)
 	}
 	runtime.downHitOffset = false

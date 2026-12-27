@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -31,6 +33,42 @@ func TestHit_AThrownUpLyingFighterIsLoweredByTheDownOffset(t *testing.T) {
 			if y := m.State.Fighters[1].Position.Y; y != tt.want {
 				t.Errorf("velocity %s, tick %d: height %v, want %v", tt.velocity, tick, y, tt.want)
 			}
+		}
+	}
+}
+
+// A PosFreeze of the fighter does not hold the offset (v1.0.0, char.go:9807-9824; drill-lying, tick 644).
+func TestHit_ThePosFreezeOfALyingFighterDoesNotHoldTheDownOffset(t *testing.T) {
+	victim := hurtProgram()
+	for _, no := range []int{0, 5080} {
+		victim.States[no] = cns.StateDef{Number: no, Type: cns.StateTypeLiedown, MoveType: cns.MoveTypeHit, Physics: "N", Controllers: []cns.Controller{ctrlWith("PosFreeze", "1", nil)}}
+	}
+	up := map[string]string{"hitflag": "MAFD", "ground.velocity": "-4,-5", "air.velocity": "-4,-5"}
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {strikerWith(up), at(0, match.FacingRight)}, 1: {victim, at(20, match.FacingLeft)},
+		2: {hurtProgram(), at(-900, match.FacingRight)}, 3: {hurtProgram(), at(900, match.FacingLeft)},
+	})
+	for tick := 1; tick < 4; tick++ {
+		tickTeams(t, m, tick, noInput)
+	}
+	if y := m.State.Fighters[1].Position.Y; y != -15 {
+		t.Errorf("height = %v, want -15", y)
+	}
+}
+
+// Its x goes to the right whichever way the fighter faces (addX multiplies by the facing again, v1.0.0,
+// char.go:7509, 9811; drill-lying, tick 302).
+func TestLowerThrownUp_TheXOffsetGoesRightWhicheverWayItFaces(t *testing.T) {
+	consts, err := evaluator.ParseConstants(strings.NewReader("[Movement]\ndown.gethit.offset = 12, 20\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, facing := range []match.Facing{match.FacingLeft, match.FacingRight} {
+		ctx := evaluator.Context{Consts: consts}
+		ctx.Facing = facing
+		lowerThrownUp(&ctx)
+		if ctx.Position != (match.Position{X: 12, Y: -20}) {
+			t.Errorf("facing %v: moved to %v, want 12, -20", facing, ctx.Position)
 		}
 	}
 }
