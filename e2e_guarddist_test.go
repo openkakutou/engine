@@ -540,17 +540,38 @@ func TestGuardStart_NoGuardWithoutControlOrWithNoHardcodedKeys(t *testing.T) {
 	}
 }
 
-// A helper does not start to guard on its own, even with keyctrl reading
-// its player's keys: it needs a controller of its own (char.go:12302, 12548),
-// which the engine's helpers do not have.
-func TestGuardStart_HelperDoesNotStartToGuard(t *testing.T) {
-	spawn := ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "pos": "0, 0", "keyctrl": "1"})
-	g := newGuardRig(t, attackerStates(nil), 300, 100, 0, standing(0, spawn), standing(1000))
+// The engine moves a helper from its player's keys as it does the player, when it has keyctrl and
+// the computer does not play it (actionPrepare, v1.0.0, char.go:11740): held back within the
+// guard distance, it starts to guard.
+func TestGuardStart_AHelperNeedsKeyCtrl(t *testing.T) {
+	for _, c := range []struct {
+		keyCtrl string
+		aiLevel float64
+		want    int
+	}{{"0", 0, 1000}, {"1", 0, 120}, {"1", 4, 1000}} {
+		spawn := ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "pos": "0, 0", "keyctrl": c.keyCtrl})
+		g := newGuardRig(t, attackerStates(nil), 300, 100, 0, standing(0, spawn), standing(1000))
+		g.runtimes[match.SideP2].Context.AILevel = c.aiLevel
+		g.step(input.TickInput{})
+		g.step(holdBack)
+		g.step(holdBack)
+		if no := g.runtimes[match.SideP2].Helpers[0].Context.StateNo; no != c.want {
+			t.Errorf("keyctrl %s, computer level %v: helper in state %d, want %d", c.keyCtrl, c.aiLevel, no, c.want)
+		}
+	}
+}
+
+// Every char's basic action is made before any of them acts (v1.0.0, char.go:13385-13387): the
+// player, which acts before its helper, reads the crouch its helper goes into this tick
+// (devo-vs-athena-cvs of the collection, tick 1293).
+func TestBasicActions_ThePlayerSeesThoseOfItsHelperBeforeItActs(t *testing.T) {
+	spawn := ctrlWith("Helper", "Time = 0 && !NumHelper(5)", map[string]string{"id": "5", "stateno": "1000", "pos": "0, 0", "keyctrl": "1"})
+	see := ctrlWith("VarSet", "1", map[string]string{"v": "3", "value": "helper(5), stateno"})
+	g := newGuardRig(t, attackerStates(nil), 300, 100, 0, standing(0, spawn), standing(-2, see), standing(1000))
 	g.step(input.TickInput{})
-	g.step(holdBack)
-	g.step(holdBack)
-	if no := g.runtimes[match.SideP2].Helpers[0].Context.StateNo; no != 1000 {
-		t.Errorf("helper in state %d, want 1000", no)
+	g.step(input.TickInput{Down: true})
+	if got := g.runtimes[match.SideP2].Context.Vars[3]; got != 10 {
+		t.Errorf("the player read its helper in state %d, want 10", got)
 	}
 }
 

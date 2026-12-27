@@ -142,12 +142,13 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		return nil
 	}
 	h.Context.Root = snapshotOf(rt.Context.FighterState, &rt.Context)
+	rt.prepared.showOn(&h.Context.Root)
 	h.Context.Parent = h.Context.Root
 	if h.Parent != 0 {
 		h.Context.Parent = evaluator.Opponent{}
 	}
 	if parent := findHelper(rt.Helpers, h.Parent); parent != nil {
-		h.Context.Parent = snapshotOf(parent.Context.FighterState, &parent.Context)
+		h.Context.Parent = helperSnapshot(parent)
 	}
 	h.Context.Helpers = rt.Context.Helpers
 	h.Context.Team, h.Context.Players = rt.Context.Team, rt.Context.Players
@@ -187,6 +188,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	holdLifeOfTheAlive(&res.Runtime.Context, lifeBefore)
 	spendMoveTime(state, &res.Runtime, inHitPause)
 	h.FighterRuntime, h.Frame = res.Runtime, res.Frame
+	h.prepared = nil
 	rt.hooks.endTurn(&h.Context)
 	rt.hooks.takeTargetsBack(state, runtimes)
 	givePowerToRoot(state, rt, slot, h.Context.Power)
@@ -482,9 +484,17 @@ func showHelpers(rt *FighterRuntime) {
 func helperSnapshots(dst []evaluator.Opponent, helpers []Helper) []evaluator.Opponent {
 	dst = slices.Grow(dst, len(helpers))
 	for i := range helpers {
-		dst = append(dst, snapshotOf(helpers[i].Context.FighterState, &helpers[i].Context))
+		dst = append(dst, helperSnapshot(&helpers[i]))
 	}
 	return dst
+}
+
+// helperSnapshot is a helper as the others see it, in the state its basic action gives it when it
+// has not acted yet.
+func helperSnapshot(h *Helper) evaluator.Opponent {
+	seen := snapshotOf(h.Context.FighterState, &h.Context)
+	h.prepared.showOn(&seen)
+	return seen
 }
 
 // applyRootVarOps writes the helper's RootVarSet and RootVarAdd of the tick to its

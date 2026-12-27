@@ -1035,10 +1035,7 @@ func tickSlots(
 		}
 		pullPower(state, &runtimes[i], &given[i], i)
 		seen := snapshotOf(state.Fighters[p2[i]], &runtimes[p2[i]].Context)
-		if prep := runtimes[p2[i]].prepared; prep != nil && !acted[p2[i]] {
-			seen.StateNo, seen.PrevStateNo, seen.Time = prep.stateNo, prep.prevStateNo, 0
-			seen.Velocity.X = prep.velocityX
-		}
+		runtimes[p2[i]].prepared.showOn(&seen)
 		seen.TickStart = tickStart[p2[i]]
 		prepareCornerPush(&runtimes[i].Context, runtimes, live, i, 0, state.SuperTime > 0, screen)
 		lifeBefore := state.Fighters[i].Health
@@ -1058,6 +1055,7 @@ func tickSlots(
 		// GO's single seed is advanced in player order; the seed rides in
 		// match state.
 		state.RandSeed = out.Runtime.Context.RandSeed
+		out.Runtime.prepared = nil
 		outs[i] = out
 		acted[i] = true
 		runtimes[i] = out.Runtime
@@ -1333,6 +1331,28 @@ type preparedChange struct {
 	velocityX            float64
 }
 
+// showOn puts the change on what the others see of a char that has not acted yet; nil is no change.
+func (p *preparedChange) showOn(seen *evaluator.Opponent) {
+	if p == nil {
+		return
+	}
+	seen.StateNo, seen.PrevStateNo, seen.Time = p.stateNo, p.prevStateNo, 0
+	seen.Velocity.X = p.velocityX
+}
+
+// prepareBasicActions is the change of state the basic actions of a char about to act make,
+// nil for none: v1.0.0 makes that of every char before any of them acts (actionPrepare,
+// char.go:11738-11782, 13385-13387).
+func prepareBasicActions(ctx *evaluator.Context, prog FighterProgram, held input.Directions, upPressed bool) *preparedChange {
+	preview := *ctx
+	preview.Warnings, preview.StateChanged = nil, false
+	basicActions(&preview, prog, held, upPressed, ctx.Asserted)
+	if !preview.StateChanged {
+		return nil
+	}
+	return &preparedChange{stateNo: preview.StateNo, prevStateNo: preview.PrevStateNo, velocityX: preview.Velocity.X}
+}
+
 // stepCommands updates the commands of fighter i with this tick's input, with
 // the facing it will have after its turn toward its P2 as the tick begins, and
 // marks its runtime so that tickFighter does not step them again. A fighter
@@ -1367,12 +1387,7 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	rt.Input, rt.Context.ActiveCommands, rt.inputStepped = next, active, true
 	rt.prepared = nil
 	if !held && !ctx.IsHelper {
-		preview := *ctx
-		preview.Warnings, preview.StateChanged = nil, false
-		basicActions(&preview, programs[i], inputs[i].Directions(ctx.Facing), next.UpPressed(), ctx.Asserted)
-		if preview.StateChanged {
-			rt.prepared = &preparedChange{stateNo: preview.StateNo, prevStateNo: preview.PrevStateNo, velocityX: preview.Velocity.X}
-		}
+		rt.prepared = prepareBasicActions(ctx, programs[i], inputs[i].Directions(ctx.Facing), next.UpPressed())
 	}
 }
 
@@ -1388,8 +1403,10 @@ func clearContext(ctx *evaluator.Context) { *ctx = evaluator.Context{} }
 // (commandUpdate, char.go:13967-14003). A helper made this tick has no list yet: it reads
 // every command as false and its keys count from the next tick (Char.tick, 13097-13109).
 func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime, in input.TickInput, tick int) {
+	changes := false
 	for n := range rt.Helpers {
 		h := &rt.Helpers[n]
+		h.prepared = nil
 		if !h.Context.KeyCtrl[0] {
 			continue
 		}
@@ -1402,6 +1419,13 @@ func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *Fighte
 		held := pausedFor(state, h.SuperMoveTime, h.PauseMoveTime)
 		rules := commandRules(state, &h.FighterRuntime, held)
 		h.Input, h.Context.ActiveCommands = input.StepWith(h.Input, tick, h.Context.Facing, in, prog.Commands, rules)
+		if !held && hasBasicActions(&h.Context) {
+			h.prepared = prepareBasicActions(&h.Context, *prog, in.Directions(h.Context.Facing), h.Input.UpPressed())
+			changes = changes || h.prepared != nil
+		}
+	}
+	if changes {
+		rt.Context.Helpers = helperSnapshots(nil, rt.Helpers)
 	}
 }
 
@@ -1706,6 +1730,7 @@ func shareSnapshots(state *match.TeamState, runtimes *[match.MaxPlayers]FighterR
 		var snap evaluator.Opponent
 		if state.IsPresent(slot) {
 			snap = snapshotOf(state.Fighters[slot], &runtimes[slot].Context)
+			runtimes[slot].prepared.showOn(&snap)
 		}
 		buf = append(buf, snap)
 	}
@@ -2515,7 +2540,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		ctx.AngleDraw, ctx.AngleDrawScale = false, [2]float64{1, 1}
 		ctx.DrawOffset = [2]float64{}
 	}
-	if !ctx.IsHelper {
+	if hasBasicActions(ctx) {
 		basicActions(ctx, prog, in.Directions(fighter.Facing), newInputState.UpPressed(), asserted)
 	}
 	if ctx.StateType != 'A' {
@@ -2880,6 +2905,15 @@ func autoTurn(ctx *evaluator.Context) {
 	statemachine.TurnToP2(ctx)
 }
 
+// hasBasicActions is whether the engine moves the fighter from its keys: a player always, a
+// helper with keyctrl unless the computer plays it (v1.0.0, char.go:11740, 11973).
+func hasBasicActions(ctx *evaluator.Context) bool {
+	if !ctx.IsHelper {
+		return true
+	}
+	return ctx.KeyCtrl[0] && ctx.ActiveCommands != nil && ctx.AILevel <= 0
+}
+
 // basicActions are the walk, jump and crouch a fighter with control gets
 // from the engine itself, before its states -3, -2 and -1 run (Ikemen GO
 // actionPrepare, char.go:12300-12345; common1 has no ChangeState into 20 or
@@ -2952,9 +2986,9 @@ func canAirJump(ctx *evaluator.Context) bool {
 // startsGuard is the rule of the two guard entries, before the states and
 // after them (char.go:12306, 12548): a fighter with control that can guard,
 // with an attack in reach and back held, not already in a guard state, whose
-// keys are its own (no nohardcodedkeys, not a helper, not on standby).
+// keys are its own (no nohardcodedkeys, a helper only with keyctrl, not on standby).
 func startsGuard(ctx *evaluator.Context, back, noHardcodedKeys bool) bool {
-	if noHardcodedKeys || ctx.IsHelper || ctx.Standby {
+	if noHardcodedKeys || !hasBasicActions(ctx) || ctx.Standby {
 		return false
 	}
 	return ctx.Ctrl && ctx.Guarding && back && ctx.InGuardDist && !inGuardState(ctx.StateNo)
