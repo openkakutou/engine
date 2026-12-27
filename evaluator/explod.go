@@ -43,9 +43,10 @@ type ExplodSpawn struct {
 	SprPriority     int
 	OnTop           bool
 	RemoveOnGetHit  bool
-	// MovesInPause is a supermove, supermovetime or pausemovetime: the explod
-	// goes on during a pause.
-	MovesInPause bool
+	// SuperMoveTime and PauseMoveTime are supermovetime (or supermove, -1) and
+	// pausemovetime: until what age the explod goes on in a SuperPause and in a Pause, for
+	// ever with -1 or -2 (Explod.pauseStatus, v1.0.0, char.go:1911-1933).
+	SuperMoveTime, PauseMoveTime int
 	// HoldsInHitPause is ignorehitpause = 0: the hit pause of the fighter that made
 	// the explod holds it too (Explod.pauseStatus, v1.0.0, char.go:1911-1933).
 	HoldsInHitPause bool
@@ -74,13 +75,15 @@ type Placement struct {
 	Valid bool
 	match.FighterState
 	Scl float64
+	// Slot is the fighter's player.
+	Slot int
 }
 
 func placementOf(o *Opponent) Placement {
 	if !o.Valid {
 		return Placement{}
 	}
-	return Placement{Valid: true, FighterState: o.FighterState, Scl: o.Scl()}
+	return Placement{Valid: true, FighterState: o.FighterState, Scl: o.Scl(), Slot: o.Team.Slot}
 }
 
 // ExplodRemoval is a RemoveExplod that ran: the fighter's explods with that
@@ -94,7 +97,8 @@ type ExplodModification struct {
 	ExplodSpawn
 	SetPosType, SetFacing, SetVFacing, SetPos, SetVel, SetAccel bool
 	SetBindTime, SetRemoveTime, SetSprPriority, SetOnTop        bool
-	SetRemoveOnGetHit, SetAnim, SetMovesInPause, SetScale       bool
+	SetRemoveOnGetHit, SetAnim, SetScale                        bool
+	SetSuperMoveTime, SetPauseMoveTime                          bool
 	SetTrans, SetHoldsInHitPause                                bool
 	// SetRemapPal is remappal written: a ModifyExplod remaps the palette of the explods
 	// it reaches that have their own (bytecode.go:7207-7213, 7710-7717).

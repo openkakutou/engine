@@ -26,7 +26,7 @@ func TestUpdateExplods_IgnoreHitPause0HoldsItInItsOwnersHitPause(t *testing.T) {
 			rt := &FighterRuntime{}
 			rt.Context.HitPauseTime = c.pause
 			rt.Explods = []Explod{{HoldsInHitPause: c.holds, Owner: c.owner, Time: 5, AnimTime: 4, RemoveTime: -1, Vel: [2]float64{2, 0}, BaseFacing: match.FacingRight}}
-			updateExplods(rt, FighterProgram{}, false, evaluator.Camera{}.OrDefault(-160, 160))
+			updateExplods(rt, nil, FighterProgram{}, noPause, evaluator.Camera{}.OrDefault(-160, 160))
 			e := rt.Explods[0]
 			moved := e.Moved.X != 0
 			if e.Time != c.wantTime || e.AnimTime != c.wantTime-1 || moved != (c.wantTime == 6) {
@@ -100,14 +100,14 @@ func TestUpdateExplods_OneMadeInAPauseStartsAfterIt(t *testing.T) {
 	camera := evaluator.Camera{}.OrDefault(-160, 160)
 	rt := &FighterRuntime{}
 	spawn := evaluator.ExplodSpawn{PosType: "p1", BindTime: 1, RemoveTime: -1, Facing: 1, VFacing: 1, Vel: [2]float64{4, 0}, Accel: [2]float64{1, 0}}
-	makeExplod(rt, 0, 0, spawn, &rt.Context, camera, true)
-	updateExplods(rt, FighterProgram{}, true, camera)
+	makeExplod(rt, nil, 0, 0, spawn, &rt.Context, camera, inPause)
+	updateExplods(rt, nil, FighterProgram{}, inPause, camera)
 	if e := rt.Explods[0]; e.Time != 0 || e.BindTime != 1 || e.Moved.X != 0 {
 		t.Fatalf("held: time %d, bindtime %d, x %v, want 0, 1, 0", e.Time, e.BindTime, e.Moved.X)
 	}
 	rt.Context.InterPos.X = 30
 	for tick, want := range []struct{ x, time, anim float64 }{{30, 1, 0}, {34, 2, 1}, {39, 3, 2}} {
-		updateExplods(rt, FighterProgram{}, false, camera)
+		updateExplods(rt, nil, FighterProgram{}, noPause, camera)
 		e := rt.Explods[0]
 		if e.Moved.X != want.x || float64(e.Time) != want.time || float64(e.AnimTime) != want.anim {
 			t.Errorf("free tick %d: x %v, time %d, animation %d, want %+v", tick, e.Moved.X, e.Time, e.AnimTime, want)
@@ -122,12 +122,39 @@ func TestUpdateExplods_AHoldCostsOneStep(t *testing.T) {
 	rt := &FighterRuntime{}
 	rt.Explods = []Explod{{Time: 1, RemoveTime: -1, Vel: [2]float64{4, 0}, Accel: [2]float64{1, 0}, BaseFacing: match.FacingRight}}
 	for tick, step := range []struct {
-		paused bool
-		want   float64
-	}{{false, 4}, {true, 4}, {true, 4}, {false, 4}, {false, 10}} {
-		updateExplods(rt, FighterProgram{}, step.paused, camera)
+		pause pauseKind
+		want  float64
+	}{{noPause, 4}, {inPause, 4}, {inPause, 4}, {noPause, 4}, {noPause, 10}} {
+		updateExplods(rt, nil, FighterProgram{}, step.pause, camera)
 		if got := rt.Explods[0].Moved.X; got != step.want {
 			t.Errorf("tick %d: x %v, want %v", tick, got, step.want)
+		}
+	}
+}
+
+// supermovetime lets an explod go on in a SuperPause and pausemovetime in a Pause, neither in the other, until it
+// is that old (Explod.pauseStatus, v1.0.0, char.go:1911-1923; the match homer-moves-1, tick 2862).
+func TestUpdateExplods_EachPauseHasItsMoveTime(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		pause         pauseKind
+		super, inTime int
+		age, want     int
+	}{
+		{"supermovetime in a SuperPause", inSuperPause, -1, 0, 5, 6},
+		{"supermovetime in a Pause", inPause, -1, 0, 5, 5},
+		{"pausemovetime in a Pause", inPause, 0, -1, 5, 6},
+		{"pausemovetime in a SuperPause", inSuperPause, 0, -1, 5, 5},
+		{"younger than its move time", inPause, 0, 6, 5, 6},
+		{"as old as its move time", inPause, 0, 5, 5, 5},
+		{"a move time below -2", inPause, 0, -3, 5, 5},
+		{"no pause", noPause, 0, 0, 5, 6},
+	} {
+		rt := &FighterRuntime{}
+		rt.Explods = []Explod{{Time: tc.age, RemoveTime: -1, SuperMoveTime: tc.super, PauseMoveTime: tc.inTime}}
+		updateExplods(rt, nil, FighterProgram{}, tc.pause, evaluator.Camera{}.OrDefault(-160, 160))
+		if got := rt.Explods[0].Time; got != tc.want {
+			t.Errorf("%s: time %d, want %d", tc.name, got, tc.want)
 		}
 	}
 }

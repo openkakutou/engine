@@ -246,7 +246,8 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 	ints := []struct {
 		key string
 		dst *int
-	}{{"id", &e.ID}, {"bindtime", &e.BindTime}, {"removetime", &e.RemoveTime}, {"sprpriority", &e.SprPriority}}
+	}{{"id", &e.ID}, {"bindtime", &e.BindTime}, {"removetime", &e.RemoveTime}, {"sprpriority", &e.SprPriority},
+		{"supermovetime", &e.SuperMoveTime}, {"pausemovetime", &e.PauseMoveTime}}
 	for _, p := range ints {
 		v, ok, err := evalOptional(ctrl, p.key, ctx)
 		if err != nil {
@@ -261,14 +262,13 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 	} else if ok {
 		e.HoldsInHitPause = v == 0
 	}
-	for _, key := range [...]string{"supermovetime", "pausemovetime"} {
-		v, ok, err := evalOptional(ctrl, key, ctx)
-		if err != nil {
-			return err
-		}
-		if ok && v != 0 {
-			e.MovesInPause = true
-		}
+	superMove, hasSuperMove, err := evalOptional(ctrl, "supermove", ctx)
+	if err != nil {
+		return err
+	}
+	_, hasTime := ctrl.Parameters["supermovetime"]
+	if hasSuperMove && superMove != 0 && !hasTime {
+		e.SuperMoveTime = -1
 	}
 	flags := []struct {
 		key string
@@ -286,7 +286,7 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 	bools := []struct {
 		key string
 		dst *bool
-	}{{"ontop", &e.OnTop}, {"removeongethit", &e.RemoveOnGetHit}, {"supermove", &e.MovesInPause}}
+	}{{"ontop", &e.OnTop}, {"removeongethit", &e.RemoveOnGetHit}}
 	for _, p := range bools {
 		v, ok, err := evalOptional(ctrl, p.key, ctx)
 		if err != nil {
@@ -473,7 +473,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m.ResetPlacement = !ctx.RunsIkemenStates() && m.SetPosType
 	m.SetTrans = m.Trans != ""
 	m.SetHoldsInHitPause = has("ignorehitpause")
-	m.SetMovesInPause = has("supermove") || has("supermovetime") || has("pausemovetime")
+	m.SetSuperMoveTime, m.SetPauseMoveTime = has("supermove") || has("supermovetime"), has("pausemovetime")
 	ctx.QueueExplodModification(*m)
 	return nil
 }

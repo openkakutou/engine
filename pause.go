@@ -210,7 +210,8 @@ func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		effect := newExplod(asker.serial)
 		effect.Anim, effect.Common, effect.BaseFacing = r.Anim, r.AnimCommon, c.Facing
 		effect.Moved, effect.Rel = c.Position, [2]float64{r.Pos[0] * facingSign(c.Facing), r.Pos[1]}
-		effect.RemoveTime, effect.OnTop, effect.MovesInPause, effect.PosType, effect.Space = -2, true, true, "p1", "stage"
+		effect.RemoveTime, effect.OnTop, effect.PosType, effect.Space = -2, true, "p1", "stage"
+		effect.SuperMoveTime, effect.PauseMoveTime = -1, -1
 		effect.OwnPal, effect.LayerNo = true, 1
 		effect.place(evaluator.Camera{})
 		root.Explods = append(root.Explods, effect)

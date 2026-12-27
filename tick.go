@@ -1028,7 +1028,8 @@ func tickSlots(
 	dropTargets(runtimes, live)
 	resetForAction(state, runtimes, live)
 	shareSnapshots(state, runtimes, live)
-	paused := state.PauseTime > 0 || state.SuperTime > 0
+	pause := pauseOf(state)
+	paused := pause != noPause
 	var outs [match.MaxPlayers]fighterTickOutput
 	var p2 [match.MaxPlayers]int
 	// The players act in run order: the ones asserting runfirst, then the
@@ -1167,7 +1168,7 @@ func tickSlots(
 	updateActionFlags(runtimes, live, runOrder)
 	// Then the explods: the live ones update, the new ones appear.
 	for _, i := range live {
-		tickExplods(&runtimes[i], runtimes, programs[i], cfg.Camera.OrDefault(screen[0], screen[1]), paused)
+		tickExplods(&runtimes[i], runtimes, programs[i], cfg.Camera.OrDefault(screen[0], screen[1]), pause)
 	}
 
 	for _, i := range live {
