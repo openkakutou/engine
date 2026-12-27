@@ -100,7 +100,8 @@ func (c *matchCamera) view() evaluator.Camera {
 
 // follow moves the camera toward the fighters of runtimes the camera follows
 // (ScreenBound off the camera: movecamera x), the first call snapping to them.
-func (c *matchCamera) follow(targets [match.MaxPlayers]engine.CameraTarget) {
+func (c *matchCamera) follow(players [match.MaxPlayers]engine.CameraTarget) {
+	targets := withHelpers(players)
 	var left, right, leftVel, rightVel float32
 	follows := false
 	for _, t := range targets {
@@ -132,10 +133,22 @@ func (c *matchCamera) follow(targets [match.MaxPlayers]engine.CameraTarget) {
 	c.x = float32(math.Ceil(float64((newLeft+newRight)/2)*4-0.5) / 4)
 }
 
+// withHelpers are the players and, after each, its helpers the camera follows.
+// shortcut: Ikemen GO goes through them in the order they acted, which decides whose speed the
+// camera takes between two at the same place.
+func withHelpers(players [match.MaxPlayers]engine.CameraTarget) []engine.CameraTarget {
+	targets := make([]engine.CameraTarget, 0, len(players))
+	for _, player := range players {
+		targets = append(targets, player)
+		targets = append(targets, player.Helpers...)
+	}
+	return targets
+}
+
 // followHeight moves the camera's y toward verticalfollow times the height of the highest
 // fighter it follows (movecamera y), in three passes, then keeps it within the stage; the
 // first call snaps to it (camera.go:389-417, 494, 12304 of char.go).
-func (c *matchCamera) followHeight(targets [match.MaxPlayers]engine.CameraTarget) {
+func (c *matchCamera) followHeight(targets []engine.CameraTarget) {
 	stage := c.bounds()
 	c.highest = highestFollowed(targets, c.highest)
 	follow := max(stage.VerticalFollow, 0)
@@ -158,7 +171,7 @@ func (c *matchCamera) followHeight(targets [match.MaxPlayers]engine.CameraTarget
 
 // highestFollowed is the least y, downward, of the fighters the camera follows in height,
 // before when it follows none.
-func highestFollowed(targets [match.MaxPlayers]engine.CameraTarget, before float32) float32 {
+func highestFollowed(targets []engine.CameraTarget, before float32) float32 {
 	highest, follows := before, false
 	for _, t := range targets {
 		if !t.Present || !t.MoveCamera[1] || math.IsInf(t.InterPos.Y, 0) {

@@ -287,3 +287,29 @@ func TestTick_TheCameraMovesAfterTheHits(t *testing.T) {
 		t.Errorf("P2 at %v, hit %v, want it held at 62 and not hit (P1's box ends at 60, P2's starts at 65)", p2.Position.X, p2.GetHit.Active)
 	}
 }
+
+// The camera follows a helper whose ScreenBound puts it on it (track, v1.0.0, char.go:12256-12310):
+// bardock-vs-natsu of the collection moves its view through one.
+func TestTick_TheCameraIsGivenTheHelpersItFollows(t *testing.T) {
+	prog := spawnerProgram(map[string]string{"pos": "-50, 0"})
+	helper := prog.States[1000]
+	helper.Controllers = append(helper.Controllers, ctrlWith("ScreenBound", "1", map[string]string{"value": "0", "movecamera": "1, 0"}))
+	prog.States[1000] = helper
+	state, progs, rts := projMatch(t, prog, 70)
+	var seen [match.MaxPlayers]CameraTarget
+	follow := func(targets [match.MaxPlayers]CameraTarget) [2]float64 {
+		seen = targets
+		return [2]float64{-160, 160}
+	}
+	_, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Screen: [2]float64{-160, 160}, FollowCamera: follow, Tick: 1, ComboWindow: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(seen[0].Helpers) != 1 || len(seen[1].Helpers) != 0 {
+		t.Fatalf("helpers followed = %+v and %+v, want P1's only", seen[0].Helpers, seen[1].Helpers)
+	}
+	got := seen[0].Helpers[0]
+	if got.InterPos.X > seen[0].InterPos.X-40 || got.MoveCamera != [2]bool{true, false} {
+		t.Errorf("helper at %v, camera %v, want it well behind its player at %v, followed on x", got.InterPos.X, got.MoveCamera, seen[0].InterPos.X)
+	}
+}

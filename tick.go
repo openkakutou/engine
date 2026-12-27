@@ -1183,20 +1183,8 @@ func tickSlots(
 	var targets [match.MaxPlayers]CameraTarget
 	if cfg.FollowCamera != nil {
 		for _, i := range live {
-			ctx := &runtimes[i].Context
-			scl := ctx.Scl() // the camera is in the common space (char.go:12832-12873)
-			pos := match.Position{X: match.ToCommon(ctx.InterPos.X, scl), Y: match.ToCommon(ctx.InterPos.Y, scl)}
-			// The camera follows the body, not the point: its width edges in front of
-			// and behind it count (char.go:12826-12835).
-			edgeLeft, edgeRight := -ctx.Body.Edge[1], ctx.Body.Edge[0]
-			if ctx.Facing == match.FacingLeft {
-				edgeLeft, edgeRight = -edgeRight, -edgeLeft
-			}
-			targets[i] = CameraTarget{Present: true, InterPos: pos, MoveCamera: ctx.MoveCamera, VelX: match.ToCommon(ctx.Velocity.X, scl),
-				Left: match.ToCommon(ctx.InterPos.X+edgeLeft, scl), Right: match.ToCommon(ctx.InterPos.X+edgeRight, scl)}
-			if ctx.PosFreeze || ctx.HitPauseTime > 0 {
-				targets[i].VelX = 0 // a fighter that cannot move (char.go:12836-12852)
-			}
+			targets[i] = cameraTargetOf(&runtimes[i].Context)
+			targets[i].Helpers = helperCameraTargets(runtimes[i].Helpers)
 		}
 	}
 	for _, i := range live {
@@ -2354,6 +2342,45 @@ type CameraTarget struct {
 	Left, Right float64
 	MoveCamera  [2]bool
 	VelX        float64
+	// Helpers are its helpers the camera follows too: those a ScreenBound of theirs puts on it.
+	Helpers []CameraTarget
+}
+
+// cameraTargetOf is what a char gives the camera, in the common space (track, v1.0.0,
+// char.go:12256-12310).
+func cameraTargetOf(ctx *evaluator.Context) CameraTarget {
+	scl := ctx.Scl()
+	// The camera follows the body, not the point: its width edges in front of
+	// and behind it count.
+	edgeLeft, edgeRight := -ctx.Body.Edge[1], ctx.Body.Edge[0]
+	if ctx.Facing == match.FacingLeft {
+		edgeLeft, edgeRight = -edgeRight, -edgeLeft
+	}
+	target := CameraTarget{
+		Present:    true,
+		InterPos:   match.Position{X: match.ToCommon(ctx.InterPos.X, scl), Y: match.ToCommon(ctx.InterPos.Y, scl)},
+		Left:       match.ToCommon(ctx.InterPos.X+edgeLeft, scl),
+		Right:      match.ToCommon(ctx.InterPos.X+edgeRight, scl),
+		MoveCamera: ctx.MoveCamera,
+	}
+	canMove := !ctx.PosFreeze && ctx.HitPauseTime <= 0
+	if canMove {
+		target.VelX = match.ToCommon(ctx.Velocity.X, scl)
+	}
+	return target
+}
+
+// helperCameraTargets are the targets of the helpers the camera follows, nil when it follows
+// none: a helper starts each of its actions off the camera (char.go:11789-11793).
+func helperCameraTargets(helpers []Helper) []CameraTarget {
+	var targets []CameraTarget
+	for h := range helpers {
+		ctx := &helpers[h].Context
+		if ctx.MoveCamera[0] || ctx.MoveCamera[1] {
+			targets = append(targets, cameraTargetOf(ctx))
+		}
+	}
+	return targets
 }
 
 // screenEdges is cfg.Screen, or the stage bounds when the caller gives no
