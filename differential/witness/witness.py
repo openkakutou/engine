@@ -3,10 +3,12 @@
 
     witness.py play    -m <MUGEN folder> -w <work folder> <match folder>...
     witness.py compare -w <work folder> <match folder>...
+    witness.py table   <match folder>...     (the verdicts, mugen.json, as docs/mugen-witness.md shows them)
 
 See docs/mugen-witness.md. MUGEN and what is copied from it stay in the work folder.
 """
 import argparse
+import itertools
 import json
 import os
 import re
@@ -24,6 +26,8 @@ CLOCK = 59
 TAG = 29
 PLACE = 7900
 RUNS = 2
+# The clock of a round starts in the 109th tick of RoundState 2 (seen on drill-timeover, with a ctrl.time of 50).
+TIME_BEFORE_CLOCK = 109
 # Time for the player to choose what the debug text shows, before the first fight.
 WAIT_BEFORE_INTRO = 400
 MAX_RUNS = 8
@@ -48,11 +52,7 @@ NOTES = [
 ]
 NOT_PRINTED_FOR_FOUR = {"time", "an", "mg"}
 
-KEYS = [
-    {"U": "Up", "D": "Down", "L": "Left", "R": "Right", "a": "comma", "b": "period", "c": "slash",
-     "x": "l", "y": "semicolon", "z": "apostrophe"},
-    {"U": "w", "D": "s", "L": "a", "R": "k", "a": "v", "b": "g", "c": "h", "x": "r", "y": "t", "z": "y"},
-]
+KEYS = [{"U": "Up", "D": "Down", "L": "Left", "R": "Right"}, {"U": "w", "D": "s", "L": "a", "R": "k"}]
 
 # Triggers of Ikemen GO alone that MUGEN's own triggers can say. PLAYER is the number of the copy's player.
 TRANSLATIONS = [
@@ -62,7 +62,7 @@ TRANSLATIONS = [
     (r"\(EnemyNear, EnemyNear, StateNo\)", "0"),
 ]
 # Controllers that hold one of these are left out of the copy.
-IKEMEN_ONLY = re.compile(r"\bmap\s*\(|= *MapSet|= *ModifyPlayer|\bRunOrder\b|\bScreenWidth\b|\(P2, ", re.IGNORECASE)
+IKEMEN_ONLY = re.compile(r"\bmap\s*\(|= *MapSet|= *ModifyPlayer|\bGlobalNoKO\b|\bRunOrder\b|\bScreenWidth\b|\(P2, ", re.IGNORECASE)
 
 
 def read(path):
@@ -84,7 +84,7 @@ class Script:
     """inputs.txt: who enters which state in which tick, and the keys that only keys can give."""
 
     def __init__(self, folder):
-        self.actions, self.holds = [], []
+        self.actions, self.holds, self.recoveries = [], [], []
         text = read(os.path.join(folder, "inputs.txt"))
         for tick, rest in re.findall(r"^# tick (\d+): (.*)$", text, re.MULTILINE):
             for player, state in re.findall(r"\bP(\d) (\d+)", re.sub(r"\([^()]*(\([^()]*\)[^()]*)*\)", "", rest)):
@@ -104,6 +104,8 @@ class Script:
     def read_keys(self, player, keys, ticks, acting, before):
         if "s" in keys and "s" not in before.get(player, ""):
             self.actions.append((ticks[0], player, PLACE))
+        if keys == "xy":
+            self.recoveries.append((ticks[0], player))
         before[player] = keys
         if (ticks[0], player) in acting or player > 2:
             keys = ""
@@ -207,12 +209,20 @@ def actions_of(match, player):
     return text
 
 
+def common_states(match, player, mugen):
+    """MUGEN's own common states, where the recovery from a fall is asked for by the time instead of two buttons."""
+    ticks = [tick for tick, who in match.script.recoveries if who == player]
+    asked = " || ".join(f"GameTime - var({CLOCK}) = {tick}" for tick in ticks) or "0"
+    text = read(os.path.join(mugen, "data", "common1.cns"))
+    return re.sub(r'Command = "recovery"', lambda _: f"({asked})", text, flags=re.IGNORECASE)
+
+
 def without_ikemen(text, player, match):
     blocks = re.split(r"(?m)^(?=\[)", text)
     text = "".join(b for b in blocks if not IKEMEN_ONLY.search(re.sub(r";.*", "", b)))
     for pattern, replacement in TRANSLATIONS:
         text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
-    text = text.replace("TIMELIMIT", str(match.settings.get("time", 99) * 60))
+    text = text.replace("TIMELIMIT", str(match.settings.get("time", 99) * 60 + TIME_BEFORE_CLOCK))
     return text.replace("PLAYER", str(player))
 
 
@@ -234,12 +244,13 @@ def write_character(match, number, mugen):
     notes = notes_of_a_fighter(match) + recorder(match)
     states = states.replace("[Statedef -2]", "[Statedef -2]\n\n" + notes.replace("PLAYER", str(number)), 1)
     write(os.path.join(folder, files["st"]), states + "\n" + recorder_state(match))
+    write(os.path.join(folder, files["stcommon"]), common_states(match, number, mugen))
     animations = read(os.path.join(origin, files["anim"])) + f"\n[Begin Action {RECORDER}]\n0,99, 0,0, -1\n"
     write(os.path.join(folder, files["anim"]), animations)
     write(os.path.join(folder, f"witness{number}.def"), definition)
 
 
-def set_options(mugen, match, speed):
+def set_options(mugen, match, speed, options):
     config = os.path.join(mugen, "data", "mugen.cfg")
     text = read(config)
     before, config_part = text.split("[Config]", 1)
@@ -251,7 +262,7 @@ def set_options(mugen, match, speed):
     config_part = re.sub(r"(?s)(\[P2 Keys\].*?\nRight *= )100(.*?\nA *= )102", r"\g<1>107\g<2>118", config_part)
     write(config, before + "[Config]" + config_part)
     fight = os.path.join(mugen, "data", "mugen1", "fight.def")
-    timings = {"start.waittime": WAIT_BEFORE_INTRO,
+    timings = {"start.waittime": WAIT_BEFORE_INTRO + options.later,
                "ctrl.time": match.settings["timings"]["ctrlTime"], "over.time": match.settings["timings"]["overTime"]}
     text = read(fight)
     for key, value in timings.items():
@@ -280,7 +291,7 @@ def play(match, options):
     for number in range(1, len(match.players) + 1):
         write_character(match, number, mugen)
     speed = options.speed or (20 if match.script.holds else 60)
-    set_options(mugen, match, speed)
+    set_options(mugen, match, speed, options)
     runs = []
     for number in range(1, MAX_RUNS + 1):
         runs.append(run(match, options, work, number))
@@ -297,7 +308,7 @@ def play(match, options):
 def run(match, options, work, number):
     plan = {"arguments": arguments(match, options), "keys": match.script.key_events(), "out": f"/r/run{number}",
             "last": options.last or (0 if match.settings.get("rounds", 1) > 1 else match.script.length),
-            "patience": options.patience, "shots": options.shot}
+            "rounds": len(ikemen_rounds(match.ikemen)), "patience": options.patience, "shots": options.shot}
     with open(os.path.join(work, "plan.json"), "w") as out:
         json.dump(plan, out)
     home = os.path.abspath(options.home)
@@ -306,10 +317,14 @@ def run(match, options, work, number):
     for mount in mounts:
         command += ["-v", mount]
     subprocess.run(command + [IMAGE, "python3", "/player.py", "/r/plan.json"], check=True)
-    lines = read(os.path.join(work, f"run{number}.txt")).splitlines()
+    return read_run(match, os.path.join(work, f"run{number}.txt"))
+
+
+def read_run(match, path):
+    lines = read(path).splitlines()
     first = next(line.split() for line in lines if line.split()[2] == "2")
     if int(first[1]) != match.fight:
-        sys.exit(f"{match.name}: run {number} was read from tick {first[1]} only")
+        sys.exit(f"{path}: read from tick {first[1]} only")
     # The helper's own time runs in the pauses too, but a button can skip the intro, and then it starts later.
     offset = int(first[1]) - int(first[0])
     ticks = {}
@@ -321,32 +336,37 @@ def run(match, options, work, number):
 
 
 def agreed(runs):
-    """The ticks from the start of the fight, each read alike in two runs; None when a tick lacks its second run.
+    """The ticks of the first two runs that are the same in all of them, None when there are no such two.
 
-    A run misses the ticks MUGEN does not draw when the machine is late, so it takes more than two on a busy one.
+    On a busy machine a run can miss a tick, or have a key that comes a tick late.
     """
-    keys = sorted(set().union(*runs))
-    lines = []
-    for key in keys:
-        values = [r[key] for r in runs if key in r]
-        if len(set(values)) > 1:
-            sys.exit(f"tick {key}: two runs do not agree\n" + "\n".join(sorted(set(values))))
-        if len(values) >= RUNS:
-            lines.append(values[0])
-    fight = [clock_of(line) for line in lines if clock_of(line) is not None]
-    whole = fight and all(b == a + 1 for a, b in zip(fight, fight[1:]))
-    wanted = max(clock_of(r[key]) or 0 for r in runs for key in list(r)[-1:])
-    if not whole or fight[-1] < wanted - 1:
-        return None
-    return lines
+    longest = max(last_tick(list(run.values())) for run in runs)
+    for one, other in itertools.combinations(runs, RUNS):
+        common = sorted(set(one) & set(other))
+        if any(one[key] != other[key] for key in common):
+            continue
+        lines = [one[key] for key in common]
+        round_number, tick = last_tick(lines)
+        if round_number == longest[0] and tick >= longest[1] - 1 and not missing_ticks(lines):
+            return lines
+    return None
 
 
-def clock_of(line):
-    """The recorder's own count of ticks, once the first fight has started: it runs in the pauses too."""
-    tick, _, round_state, round_number = (int(n) for n in line.split()[:4])
-    if round_number == 1 and round_state < 2:
-        return None
-    return tick
+def fight_ticks(lines):
+    """The round and the tick of each line, once the first fight has started. The ticks run in the pauses too."""
+    for line in lines:
+        tick, _, round_state, round_number = (int(n) for n in line.split()[:4])
+        if round_number > 1 or round_state >= 2:
+            yield round_number, tick
+
+
+def missing_ticks(lines):
+    ticks = list(fight_ticks(lines))
+    return any(a[0] == b[0] and b[1] != a[1] + 1 for a, b in zip(ticks, ticks[1:]))
+
+
+def last_tick(lines):
+    return max(fight_ticks(lines), default=(0, 0))
 
 
 def keep(match, lines, work):
@@ -481,19 +501,50 @@ def point(place):
     return "({:.2f}, {:.2f})".format(*place)
 
 
+DOCUMENT = os.path.join(HERE, "..", "..", "docs", "mugen-witness.md")
+TABLE_START, TABLE_END = "<!-- verdicts -->\n", "<!-- /verdicts -->"
+
+
+def write_table(folders):
+    """Puts the verdicts written beside the matches in the document, so that they are kept in one place."""
+    rows = ["| Match | Tick | Rule | Verdict | Seen in MUGEN, and the source |", "|---|---|---|---|---|"]
+    left_out = ["", "| Match | Not played in MUGEN | Why |", "|---|---|---|"]
+    for folder in sorted(folders):
+        name = os.path.basename(folder.rstrip("/"))
+        verdicts = json.loads(open(os.path.join(folder, "mugen.json"), encoding="utf-8").read())
+        for rule in verdicts["rules"]:
+            told = ". ".join(rule[key] for key in ("seen", "source") if key in rule)
+            verdict = rule["verdict"] + (" **(a player can see it)**" if rule.get("visible") else "")
+            rows.append(f"| {name} | {rule['at']} | {rule['rule']} | {verdict} | {told} |")
+        if verdicts["leftOut"]:
+            part = "the match" if verdicts["played"] == "no" else "a part"
+            left_out.append(f"| {name} | {part} | {verdicts['leftOut']} |")
+    with open(DOCUMENT, encoding="utf-8") as source:
+        text = source.read()
+    before, rest = text.split(TABLE_START)
+    after = rest.split(TABLE_END)[1]
+    with open(DOCUMENT, "w", encoding="utf-8") as out:
+        out.write(before + TABLE_START + "\n".join(rows + left_out) + "\n" + TABLE_END + after)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["play", "compare"])
+    parser.add_argument("command", choices=["play", "compare", "table"])
     parser.add_argument("matches", nargs="+")
     parser.add_argument("-m", "--mugen", help="a folder with MUGEN 1.1 beta 1, only read")
-    parser.add_argument("-w", "--work", required=True, help="where the copies and the traces go")
+    parser.add_argument("-w", "--work", default=".", help="where the copies and the traces go")
     parser.add_argument("--home", help="the home folder of Wine (by default <work>/home)")
     parser.add_argument("--speed", type=int, help="ticks a second; 20 when keys are held, else 60")
     parser.add_argument("--seed", type=int, help="another seed than the match's")
+    parser.add_argument("--later", type=int, default=0,
+                        help="start the fight this many ticks later: who wins some clashes changes with it")
     parser.add_argument("--last", type=int, help="stop at this tick")
     parser.add_argument("--patience", type=int, default=12, help="seconds without a new tick that end a match")
     parser.add_argument("--shot", type=int, action="append", default=[], help="keep a picture of this tick")
     options = parser.parse_args()
+    if options.command == "table":
+        write_table(options.matches)
+        return
     options.home = options.home or os.path.join(options.work, "home")
     for folder in options.matches:
         match = Match(folder)

@@ -178,6 +178,8 @@ def record(screen, keyboard, plan):
         tick, now, _, round_number = (int(n) for n in line.split()[:4])
         if (round_number, tick) in seen:
             continue
+        if round_number > plan["rounds"]:
+            break
         seen[round_number, tick] = line
         last_new = time.time()
         if now != clock:
