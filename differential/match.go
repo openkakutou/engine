@@ -2,9 +2,11 @@ package differential
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -19,6 +21,8 @@ const (
 	inputsFile   = "inputs.txt"
 	traceFile    = "ikemen.jsonl"
 	baselineFile = "baseline.json"
+	// compressedSuffix ends the name of a trace kept compressed.
+	compressedSuffix = ".gz"
 )
 
 // Timings are the round's announcement times, as a fight.def's [Round]
@@ -110,7 +114,9 @@ const MaxPlayers = 4
 
 // Match is one scripted match: who plays, where, and the inputs. P1 and P2
 // are character .def paths relative to the reference folder
-// (testdata/reference, standing for Ikemen GO's data/). A team match also
+// (testdata/reference, standing for Ikemen GO's data/) when they start with
+// "chars/", and to the chars folder of the player's collection when they do not
+// (characterPath). A team match also
 // has P3 (P1's partner), P4 (P2's partner) and the team mode of each side,
 // TMode1 and TMode2: "simul" or "tag". P3X and P4X are the partners' start x
 // positions as the stage gives them.
@@ -148,6 +154,19 @@ type Match struct {
 	P1Life int `json:"p1life"`
 	P2Life int `json:"p2life"`
 
+	// Time is the round's time in seconds, as -time gives it; 0 is a clock that
+	// never runs out here, and Ikemen GO's 99 in the recording.
+	Time int `json:"time"`
+	// Camera is what the camera reads of the stage; absent, it is stage0's.
+	Camera *StageCamera `json:"camera"`
+	// StageMusic is a stage that names a music: Ikemen GO draws one of the
+	// match's random numbers when it starts it, before the first tick of each
+	// round, whether the file is there or not (v1.0.0, music.go:390-466).
+	StageMusic bool `json:"stageMusic"`
+
+	// Collection is the root of the player's collection, where the characters
+	// whose path does not start with "chars/" are (CollectionDir).
+	Collection string `json:"-"`
 	// Script is read from inputs.txt, not from match.json.
 	Script [][MaxPlayers]input.TickInput `json:"-"`
 }
@@ -222,6 +241,7 @@ func LoadMatch(dir string) (Match, error) {
 	if m.Stage == "" {
 		return m, fmt.Errorf("%s: stage is required", filepath.Join(dir, matchFile))
 	}
+	m.Collection = CollectionDir()
 	m.Script, err = readScript(filepath.Join(dir, inputsFile))
 	return m, err
 }
@@ -310,13 +330,36 @@ func CompareMatch(dir, referenceDir string) (Result, error) {
 	return Compare(ikemen, engine), nil
 }
 
+// readTraceFile reads a trace, or its compressed form (path + ".gz") when the
+// folder holds that one.
 func readTraceFile(path string) ([]Frame, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return readCompressedTrace(path + compressedSuffix)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("opening trace: %w", err)
+	}
+	defer f.Close()
+	return framesOf(f, path)
+}
+
+func readCompressedTrace(path string) ([]Frame, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("opening trace: %w", err)
 	}
 	defer f.Close()
-	frames, err := ReadTrace(f)
+	plain, err := gzip.NewReader(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return framesOf(plain, path)
+}
+
+// framesOf is the frames of the trace r, path naming it in an error.
+func framesOf(r io.Reader, path string) ([]Frame, error) {
+	frames, err := ReadTrace(r)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}

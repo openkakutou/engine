@@ -1,0 +1,6 @@
+# a of P1 at tick 41 during the intros, z of P1 at tick 101 for the round call as in kfm-simul
+40 - - - -
+1 a - - -
+59 - - - -
+2 z - - -
+600 - - - -

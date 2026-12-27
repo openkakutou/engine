@@ -3,6 +3,7 @@ package differential
 import (
 	"bufio"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -33,10 +34,13 @@ var ikemenTModes = map[string]int{tmodeSimul: 1, tmodeTag: 3}
 func CheckSetup(m Match, ikemenDir string) (Setup, error) {
 	setup := Setup{Stage: m.Stage}
 	for player, def := range m.Characters() {
-		if !strings.HasPrefix(def, "chars/") {
-			return setup, fmt.Errorf("character %q must be under chars/", def)
+		if !filepath.IsLocal(def) {
+			return setup, fmt.Errorf("character %q leaves the characters' folder", def)
 		}
-		setup.Players[player] = def
+		setup.Players[player] = charactersFolder + def
+		if inReference(def) {
+			setup.Players[player] = def
+		}
 	}
 	for side, mode := range m.TModes() {
 		setup.TMode[side] = ikemenTModes[mode]
@@ -72,6 +76,14 @@ func checkStage(m Match, path string) error {
 	for player, x := range m.StartXs() {
 		wanted = append(wanted, stageValueWanted{fmt.Sprintf("p%dstartx", player+1), x})
 	}
+	if err := checkValues(values, wanted, path); err != nil {
+		return err
+	}
+	return checkCamera(m, path)
+}
+
+// checkValues checks the numbers of a section against those wanted.
+func checkValues(values map[string]string, wanted []stageValueWanted, path string) error {
 	for _, w := range wanted {
 		found, err := stageValue(values, w.key, path)
 		if err != nil {
@@ -79,6 +91,34 @@ func checkStage(m Match, path string) error {
 		}
 		if found != w.value {
 			return fmt.Errorf("%s: %s = %v, match.json has %v", path, w.key, found, w.value)
+		}
+	}
+	return nil
+}
+
+// checkCamera checks the camera of match.json, or stage0's when it gives none,
+// against the stage. The keys a stage leaves out have Ikemen GO's defaults.
+func checkCamera(m Match, path string) error {
+	camera := xCamera{stage: m.Camera}
+	want := camera.bounds()
+	sections := []struct {
+		name     string
+		defaults map[string]string
+		wanted   []stageValueWanted
+	}{
+		{"Camera", map[string]string{"boundleft": "0", "boundright": "0", "tension": "50"}, []stageValueWanted{
+			{"boundleft", float64(want.BoundLeft)}, {"boundright", float64(want.BoundRight)}, {"tension", float64(want.Tension)}}},
+		{"Bound", map[string]string{"screenleft": "15", "screenright": "15"}, []stageValueWanted{
+			{"screenleft", float64(want.ScreenMargin)}, {"screenright", float64(want.ScreenMargin)}}},
+	}
+	for _, section := range sections {
+		values, err := readDefSection(path, section.name)
+		if err != nil {
+			return err
+		}
+		maps.Copy(section.defaults, values)
+		if err := checkValues(section.defaults, section.wanted, path); err != nil {
+			return err
 		}
 	}
 	return nil

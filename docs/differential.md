@@ -20,13 +20,82 @@ testdata/differential/<match>/ikemen.jsonl  ◄───────────
 The diagram shows the two sides: Ikemen GO is run once, locally, to record a
 trace that is committed; CI only runs the engine and compares.
 
+## The three sets of matches
+
+```mermaid
+flowchart TB
+  ikemen["Ikemen GO v1.0.0 (Docker, once)"]
+  collection["the player's collection<br/>(characters, never committed)"]
+  engine["the engine of today"]
+  yesterday["the engine of the last accepted change"]
+  committed["testdata/differential<br/>characters of the repository"]
+  store["testdata/collection<br/>108 matches, 24 with characters of the repository only"]
+  same["samematch<br/>19 matches"]
+  ikemen -->|traces| committed
+  ikemen -->|traces, compressed| store
+  yesterday -->|digest of the whole state| same
+  collection --> store
+  collection --> same
+  engine --> committed & store & same
+  committed -->|every match| ci["go test ./... (CI and local)"]
+  store -->|the 24| ci
+  store -->|the 108| check["ikemen-trace check (local)"]
+  same -->|4 in CI, 19 locally| ci
+```
+
+The diagram shows where each set's expected values come from, what it needs, and which command plays it.
+
+| Set | Says | Needs | When |
+|---|---|---|---|
+| `testdata/differential` | the engine plays as Ikemen GO | nothing | a rule shown with a character of ours or Kung Fu Man: always here first, CI holds it |
+| `testdata/collection` | the same, on real characters | the collection for 83 of the 108 | before a change of the engine is released, and after any change of a fight's rules |
+| `samematch` (`docs/samematch.md`) | the engine plays as before, right or wrong, to the last bit of its state | the collection for 15 of the 19 | a change that must change nothing (speed, order of the code); it says nothing of Ikemen GO |
+
+## The collection's matches
+
+```
+go run ./cmd/ikemen-trace check testdata/collection
+```
+
+plays the 108 matches one after the other (about a minute and a half of processor time) and prints a line for each that is not what its
+baseline says, with the first tick and the first field that differ, then the count of each outcome:
+
+| outcome | meaning | fails |
+|---|---|---|
+| `kept` | its figures are its baseline's | no |
+| `REGRESSION` | they are not | yes |
+| `not played` | a character is not on this machine | no, and it is not counted with those kept |
+| `character changed` | the collection's character is not the one recorded | yes: record the match again |
+| `ERROR` | it could not be read or played | yes |
+
+The characters are not in the repository: a match names them by their path in the `chars` folder of
+the collection (`Marvel/Dark Phoenix/Dark Phoenix.def`), and a path that starts with `chars/` is one of `testdata/reference`.
+The collection is the folder `OPENKAKUTOU_COLLECTION` names, else `~/workspace/ikemen-quick-versus`.
+`go test ./differential` plays the matches that need none of them, in CI too.
+
+A folder of the store is a match folder (below) with two changes: the trace is `ikemen.jsonl.gz`, and
+`content.sha256` holds a checksum of each character of the collection. The checksum is of the names and the content of the
+files of the character's folder, but pictures, sounds, palettes and archives, which no fight reads.
+
+Two matches are not identical to the end: `kfm-time-over-draw` and `kfm-time-over-low-life`. At the end of the time the round's state changes a tick later in the engine.
+
+To record a new match there (its characters are copied from the collection into a copy of Ikemen GO, the rest as below):
+
+```
+go run ./cmd/ikemen-trace new -match testdata/collection/<name> -p1 "Series/Fighter/Fighter.def" -p2 chars/kfm/kfm.def -seed 7 &&
+  differential/record/record.sh -w /tmp/ikemen-work testdata/collection/<name>
+```
+
+`new` writes `match.json` and random inputs (`-idle` for a character whose intro is longer than 210 frames); write them by hand for a scene of your own. The recorder writes the trace, the
+checksums and the baseline: read the line it prints, a new match that is not identical shows a gap to look into, not a baseline to accept.
+
 ## A match folder
 
 `testdata/differential/<name>/`:
 
 | file | content |
 |---|---|
-| `match.json` | both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ..., `overHitTime`, `overForceWinTime`; 0 is Ikemen GO's default), and for a one-on-one match `rounds` (how many rounds it plays, passed as `-rounds`: P1 must win each) and `p1life`, `p2life` (a fighter's life in round 1, passed as `-p<n>.life`) |
+| `match.json` | both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ..., `overHitTime`, `overForceWinTime`; 0 is Ikemen GO's default), and for a one-on-one match `rounds` (how many rounds it plays, passed as `-rounds`: P1 must win each) and `p1life`, `p2life` (a fighter's life in round 1, passed as `-p<n>.life`), `time` (the round's seconds, passed as `-time`), and for a stage other than stage0 `camera` (`boundLeft`, `boundRight`, `tension`, `screenMargin`, checked against the stage) and `stageMusic` (the stage names a music: Ikemen GO draws one of the match's random numbers each time a round starts, `music.go:390-466`) |
 | `inputs.txt` | the input script: one line per run, `<frames> <p1> <p2>` (`<frames> <p1> <p2> <p3> <p4>` in a team match; a two-player line leaves P3 and P4 at rest); a player is `-` or letters, directions `U D L R` (screen directions, not facing-relative) and buttons `a b c x y z s w` (`w` is the tag command of `data/common.cmd`); `#` starts a comment |
 | `ikemen.jsonl` | the recorded Ikemen GO trace, one JSON frame per line, one line per tick; as long as the script unless the match has a KO (see Conventions) |
 | `ikemen.commit` | provenance: `commit <sha>` of the build, `release <tag>` when it is a stable release, `zip-sha256 <sha>` of the zip used |
@@ -109,9 +178,12 @@ were skipped in a match of Kung Fu Man against himself, on a machine that did no
 - the container loads `nodraw.so` (`nodraw.c`, `LD_PRELOAD`), which makes the OpenGL calls that draw do
   nothing. The program is unchanged and nothing it plays with reads the picture. A frame then costs next to nothing;
 - the module prints a line for each turn of the main loop and one for each frame drawn;
-  `record.sh` counts the turns that were not drawn, plays the match again when there is one, and
-  gives up after three times. The first ten ticks are left out: the first frame after the loading
+  `record.sh` counts the turns that were not drawn and throws away a run that has one. A trace is kept once
+  two runs gave the same frames; the recorder gives up after five. The first ten ticks are left out: the first frame after the loading
   is always late, and no projectile exists yet.
+
+Two runs, because one can be wrong without a frame skipped: of four recordings of `kfm-time-over-low-life` on 2026-12-27,
+two had both fighters press "start" from the start of the fight, which the script does not, and one stopped 190 ticks early. The cause is not known.
 
 Checked: the same match recorded twice gives the same bytes, and the `kfm-mirror` trace that was committed before,
 recorded on a nightly, comes back byte for byte from the nightly fbc481fa (2026-11-18) under the new recorder. It does not from a nightly
@@ -260,7 +332,7 @@ alone had wrong: the flag of a hit taken (`CSF_gethit`) is gone when the fighter
 ## A real character of the corpus (item 116, round 6)
 
 A match of `Street Fighter/Sagat (CVS2)` (`size.xscale 0.8333`, a helper throwing a Projectile each tick)
-against `kfm`, recorded once and not committed (the character is the corpus's), is identical over its
+against `kfm` (`testdata/collection/sagat-cvs2-vs-kfm`) was at first identical over its
 first 631 frames; what it corrected, and the divergence left at tick 632, are in decision 046. A script
 for a character whose intro is long must stay idle until its fight begins: Ikemen GO skips the intros on
 a button press (`system.go:2753-2790`, not verified by a run), which the engine does not model.

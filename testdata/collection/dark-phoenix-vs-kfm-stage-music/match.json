@@ -1,0 +1,22 @@
+{
+  "p1": "Marvel/Dark Phoenix/Dark Phoenix.def",
+  "p2": "chars/kfm/kfm.def",
+  "stage": "stages/JB Jungle/JB_Jungle.def",
+  "seed": 1234,
+  "p1x": -70,
+  "p2x": 70,
+  "leftbound": -1000,
+  "rightbound": 1000,
+  "timings": {
+    "startWaitTime": 30,
+    "ctrlTime": 50,
+    "overTime": 300
+  },
+  "stageMusic": true,
+  "camera": {
+    "boundLeft": -272,
+    "boundRight": 272,
+    "tension": 70,
+    "screenMargin": 20
+  }
+}

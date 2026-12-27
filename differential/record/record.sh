@@ -9,6 +9,10 @@
 # match folder it writes ikemen.jsonl and ikemen.commit (the release's commit,
 # its tag when it is a stable one, and the SHA-256 of the zip used), in the
 # folder, or in OUTDIR/<match> with -o. It touches nothing else of the folder.
+#
+# A match of testdata/collection is recorded into that store: its characters are
+# copied from the collection (OPENKAKUTOU_COLLECTION), its trace is compressed, and
+# content.sha256 and baseline.json are written too.
 set -euo pipefail
 
 usage() {
@@ -94,6 +98,12 @@ skipped_frames() {
 
 for match in "$@"; do
 	match="$(cd "$match" && pwd)"
+	trace="ikemen.jsonl"
+	store=""
+	case "$match" in
+	"$repo"/testdata/collection/*) store=1 trace="ikemen.jsonl.gz" ;;
+	esac
+	(cd "$repo" && go run ./cmd/ikemen-trace install -match "$match" -ikemen "$ikemen")
 	# The characters and stage to run, after checking that the stage's bounds
 	# and start positions and the fight.def's round timings are the match's.
 	# A team match also has p3, p4, tmode1 and tmode2 (and any match a life, a
@@ -104,7 +114,7 @@ for match in "$@"; do
 	options=()
 	# A match whose fighters are given a life, or that plays several rounds,
 	# ends before its script does (docs/differential.md, Conventions).
-	ends_early=""
+	ends_early="$store" # a random match may end by a knockout
 	while IFS== read -r key value; do
 		case "$key" in
 		p1) p1="$value" ;;
@@ -114,6 +124,7 @@ for match in "$@"; do
 		life1 | life2) options+=("-p${key#life}.life" "$value") ends_early=1 ;;
 		ai1 | ai2) options+=("-p${key#ai}.ai" "$value") ;;
 		rounds) rounds="$value" ends_early=1 ;;
+		time) options+=("-time" "$value") ends_early=1 ;;
 		stage) stage="$value" ;;
 		esac
 	done < <(cd "$repo" && go run ./cmd/ikemen-trace setup -match "$match" -ikemen "$ikemen")
@@ -123,9 +134,11 @@ for match in "$@"; do
 	[ -z "$ends_early" ] || frames=0 # any number
 
 	stdout="$work/$(basename "$match").stdout"
-	# A machine that is busy for a moment makes the program skip a frame: the
-	# match is played again, three times at most.
-	for try in 1 2 3; do
+	# A machine that is busy for a moment makes the program skip a frame, and now and
+	# then a run has keys nobody pressed (docs/differential.md, No frame skipped): the
+	# match is played until two runs are the same, five times at most.
+	runs="" confirmed=""
+	for try in 1 2 3 4 5; do
 		# Xvfb is started by hand: xvfb-run hung in this image. A build that
 		# cannot start (a missing library, an error dialog) would wait forever:
 		# the run is capped inside the container, where the timeout reaches it.
@@ -140,21 +153,36 @@ for match in "$@"; do
 			-rounds "$rounds" -debugdump -nosound -windowed -loadmotif 1 >"$stdout"
 		grep -q '^IKEMEN_DUMP:' "$stdout" || { echo "$match: Ikemen GO printed no frame, see $stdout" >&2; exit 1; }
 		skipped="$(skipped_frames "$stdout")"
-		[ "$skipped" -eq 0 ] && break
-		echo "$match: $skipped frames skipped (try $try)" >&2
+		if [ "$skipped" -ne 0 ]; then
+			echo "$match: $skipped frames skipped (try $try)" >&2
+			continue
+		fi
+		played="$(grep '^IKEMEN_DUMP:' "$stdout" | sha256sum | cut -d' ' -f1)"
+		case " $runs " in *" $played "*)
+			confirmed=1
+			break
+			;;
+		esac
+		runs="$runs $played"
 	done
-	[ "$skipped" -eq 0 ] || { echo "$match: Ikemen GO skipped frames three times: the trace would depend on the machine" >&2; exit 1; }
+	[ -n "$confirmed" ] || { echo "$match: no two runs of Ikemen GO gave the same frames, none skipped: no trace to trust" >&2; exit 1; }
 
 	target="$match"
 	if [ -n "$outdir" ]; then
 		target="$outdir/$(basename "$match")"
 		mkdir -p "$target"
 	fi
-	(cd "$repo" && go run ./cmd/ikemen-trace extract -in "$stdout" -out "$target/ikemen.jsonl" -frames "$frames")
+	(cd "$repo" && go run ./cmd/ikemen-trace extract -in "$stdout" -out "$target/$trace" -frames "$frames")
 	{
 		printf 'commit %s\n' "$commit"
 		[ "$release" = "nightly" ] || printf 'release %s\n' "$release"
 		printf 'zip-sha256 %s\n' "$zip_sha"
 	} >"$target/ikemen.commit"
+	if [ -n "$store" ]; then
+		(cd "$repo" && go run ./cmd/ikemen-trace checksums -match "$match" -out "$target")
+	fi
+	if [ -n "$store" ] && [ -z "$outdir" ]; then
+		(cd "$repo" && go run ./cmd/ikemen-trace compare -update-baseline -allow-lower "$match")
+	fi
 	echo "recorded $target (Ikemen GO $release $commit)"
 done

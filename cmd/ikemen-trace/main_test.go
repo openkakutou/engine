@@ -147,6 +147,10 @@ func TestUsageErrors(t *testing.T) {
 		"replay no flags":    {"replay"},
 		"extract no out":     {"extract", "-in", fixture},
 		"compare no folder":  {"compare"},
+		"check no store":     {"check"},
+		"new no match":       {"new", "-p1", "a.def"},
+		"install no ikemen":  {"install", "-match", "x"},
+		"checksums no out":   {"checksums", "-match", "x"},
 	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -161,7 +165,7 @@ func writeIkemen(t *testing.T, overTime string) string {
 	t.Helper()
 	dir := t.TempDir()
 	files := map[string]string{
-		"stages/stage0.def": "[PlayerInfo]\np1startx = -70\np2startx = 70\nleftbound = -1000\nrightbound = 1000\n",
+		"stages/stage0.def": "[PlayerInfo]\np1startx = -70\np2startx = 70\nleftbound = -1000\nrightbound = 1000\n[Camera]\nboundleft = -125\nboundright = 125\ntension = 50\n",
 		"data/fight.def":    "[Round]\nstart.waittime = 30\nctrl.time = 50\nover.waittime = 45\nover.wintime = 45\nover.time = " + overTime + "\n",
 	}
 	for name, content := range files {

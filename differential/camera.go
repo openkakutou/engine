@@ -8,19 +8,27 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 )
 
-// The camera of Ikemen GO's stage0, the stage every recorded one-on-one match
-// plays on (data/stages/stage0.def of the nightly: [Camera] boundleft -125,
-// boundright 125, tension 50, no zoom, [Bound] screenleft and screenright
-// left at their default 15), in the 320-wide space of the fighters.
-const (
-	cameraHalfWidth  = 160
-	cameraTension    = 50
-	cameraBoundLeft  = -125
-	cameraBoundRight = 125
-	cameraMinLeft    = cameraBoundLeft - cameraHalfWidth
-	cameraMaxRight   = cameraBoundRight + cameraHalfWidth
-	screenMargin     = 15
-)
+// cameraHalfWidth is half the view, in the 320-wide space of the fighters.
+const cameraHalfWidth = 160
+
+// StageCamera is what the horizontal camera reads of a stage that does not
+// zoom, in a 320-wide space: boundleft, boundright and tension of [Camera],
+// screenleft and screenright of [Bound], one value for both.
+type StageCamera struct {
+	BoundLeft    float32 `json:"boundLeft"`
+	BoundRight   float32 `json:"boundRight"`
+	Tension      float32 `json:"tension"`
+	ScreenMargin float32 `json:"screenMargin"`
+}
+
+// stage0Camera is the camera of Ikemen GO's stage0, the stage a match plays on
+// unless match.json says otherwise (data/stages/stage0.def, the screen margins
+// left at their default).
+var stage0Camera = StageCamera{BoundLeft: -125, BoundRight: 125, Tension: 50, ScreenMargin: 15}
+
+// minLeft and maxRight are how far the edges of the view may go.
+func (s StageCamera) minLeft() float32  { return s.BoundLeft - cameraHalfWidth }
+func (s StageCamera) maxRight() float32 { return s.BoundRight + cameraHalfWidth }
 
 // xCamera is the horizontal camera of a stage that does not zoom: where it
 // looks (x, the middle of its view) and the extremes of the fighters it last
@@ -33,6 +41,8 @@ const (
 // shortcut: no zoom, no height, and the camerafreeze flag is not read; upgrade
 // when a recorded match plays on a stage that zooms.
 type xCamera struct {
+	// stage is the match's, nil for stage0's.
+	stage                *StageCamera
 	x, leftest, rightest float32
 	stepped              bool
 	// groundSet is true once the match's first camera step has run: Camera.Update sets
@@ -41,15 +51,24 @@ type xCamera struct {
 	groundSet bool
 }
 
+// bounds is what the camera reads of its stage.
+func (c *xCamera) bounds() StageCamera {
+	if c.stage == nil {
+		return stage0Camera
+	}
+	return *c.stage
+}
+
 // nextRound is the camera of the next round: where it looks starts again, the ground
 // level stays set.
-func (c xCamera) nextRound() xCamera { return xCamera{groundSet: c.groundSet} }
+func (c xCamera) nextRound() xCamera { return xCamera{stage: c.stage, groundSet: c.groundSet} }
 
 // screen is the left and right edges the fighters stay between with the
 // camera where it is: its view less the stage's margins (sys.xmin and
 // sys.xmax, system.go:2871-2876).
 func (c *xCamera) screen() [2]float64 {
-	return [2]float64{float64(c.x - cameraHalfWidth + screenMargin), float64(c.x + cameraHalfWidth - screenMargin)}
+	margin := c.bounds().ScreenMargin
+	return [2]float64{float64(c.x - cameraHalfWidth + margin), float64(c.x + cameraHalfWidth - margin)}
 }
 
 // view is the camera the fighters' camera triggers read (ScreenPos, CameraPos):
@@ -98,15 +117,16 @@ func (c *xCamera) follow(targets [match.MaxPlayers]engine.CameraTarget) {
 // followEdges moves the view's edges once a fighter comes within tension of
 // one, within the stage (camera.go:385-396).
 func (c *xCamera) followEdges(left, right float32) (float32, float32) {
+	stage := c.bounds()
 	oldLeft, oldRight := left, right
-	if c.leftest < left+cameraTension {
-		diff := left - max(c.leftest-cameraTension, cameraMinLeft)
-		left = max(c.leftest-cameraTension, cameraMinLeft)
-		right = max(oldRight-diff, min(c.rightest+cameraTension, cameraMaxRight))
-	} else if c.rightest > right-cameraTension {
-		diff := right - min(c.rightest+cameraTension, cameraMaxRight)
-		right = min(c.rightest+cameraTension, cameraMaxRight)
-		left = min(oldLeft-diff, max(c.leftest-cameraTension, cameraMinLeft))
+	if c.leftest < left+stage.Tension {
+		diff := left - max(c.leftest-stage.Tension, stage.minLeft())
+		left = max(c.leftest-stage.Tension, stage.minLeft())
+		right = max(oldRight-diff, min(c.rightest+stage.Tension, stage.maxRight()))
+	} else if c.rightest > right-stage.Tension {
+		diff := right - min(c.rightest+stage.Tension, stage.maxRight())
+		right = min(c.rightest+stage.Tension, stage.maxRight())
+		left = min(oldLeft-diff, max(c.leftest-stage.Tension, stage.minLeft()))
 	}
 	return left, right
 }
@@ -118,8 +138,9 @@ func (c *xCamera) fitEdges(left, right float32) (float32, float32) {
 	if cameraHalfWidth*2/(right-left) >= 1 {
 		return left, right
 	}
-	rLeft := max(left+cameraTension-c.leftest, 0)
-	rRight := max(c.rightest-(right-cameraTension), 0)
+	stage := c.bounds()
+	rLeft := max(left+stage.Tension-c.leftest, 0)
+	rRight := max(c.rightest-(right-stage.Tension), 0)
 	diff := 2 * ((right-left)/2 - cameraHalfWidth)
 	if rLeft > rRight {
 		diff2 := rLeft - rRight
@@ -132,15 +153,15 @@ func (c *xCamera) fitEdges(left, right float32) (float32, float32) {
 	}
 	left += diff / 2
 	right -= diff / 2
-	if c.leftest-left < screenMargin {
-		diff := min(screenMargin-(c.leftest-left), left-cameraMinLeft)
-		if right-c.rightest < screenMargin {
-			diff -= min(screenMargin-(right-c.rightest), cameraMaxRight-right)
+	if c.leftest-left < stage.ScreenMargin {
+		diff := min(stage.ScreenMargin-(c.leftest-left), left-stage.minLeft())
+		if right-c.rightest < stage.ScreenMargin {
+			diff -= min(stage.ScreenMargin-(right-c.rightest), stage.maxRight()-right)
 		}
 		left -= diff
 		right -= diff
-	} else if right-c.rightest < screenMargin {
-		diff := min(screenMargin-(right-c.rightest), cameraMaxRight-right)
+	} else if right-c.rightest < stage.ScreenMargin {
+		diff := min(stage.ScreenMargin-(right-c.rightest), stage.maxRight()-right)
 		left += diff
 		right += diff
 	}
