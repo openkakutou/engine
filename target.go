@@ -235,8 +235,10 @@ func actOnTarget(attacker *evaluator.Context, op evaluator.TargetOp) {
 }
 
 // chosenTargets is getTarget(id, index), all of them, those of a hit id, or the one of an
-// index among those (char.go:8561-8586); HitAdd takes them all (char.go:7814) and
-// BindToTarget the first (8618).
+// index among those (char.go:8561-8586); BindToTarget takes the first (8618), and HitAdd the first of
+// any id (v1.0.0, char.go:7521-7553).
+// shortcut: without a target, HitAdd also gives its hits to the players of the other side that are being hit
+// (7541-7552); the turn only has the targets of the fighter at hand.
 func (m *turnHooks) chosenTargets(attacker *evaluator.Context, op evaluator.TargetOp) []*lentTarget {
 	m.chosen = m.chosen[:0]
 	for _, ref := range attacker.Targets {
@@ -253,7 +255,10 @@ func (m *turnHooks) chosenTargets(attacker *evaluator.Context, op evaluator.Targ
 	if op.Kind == "bindtotarget" {
 		index = max(index, 0)
 	}
-	if op.Kind == "hitadd" || index < 0 {
+	if op.Kind == "hitadd" {
+		index = 0
+	}
+	if index < 0 {
 		return m.chosen
 	}
 	if index >= len(m.chosen) {
@@ -337,7 +342,7 @@ func (m *turnHooks) act(attacker *evaluator.Context, lent *lentTarget, op evalua
 	case "targetvelset", "targetveladd":
 		targetVelocity(attacker, target, op)
 	case "hitadd":
-		target.GetHit.HitCount += op.Value
+		target.ReceivedHits += op.Value
 	}
 }
 

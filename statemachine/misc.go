@@ -95,8 +95,8 @@ func applyMoveHitReset(_ cns.Controller, ctx *evaluator.Context) error {
 	return nil
 }
 
-// applyHitAdd is hitAdd.Run (char.go:7814-7835): value adds to the
-// fighter's hit count and to its target's combo.
+// applyHitAdd is hitAdd (v1.0.0, char.go:7521-7553): value adds to the
+// fighter's hit counts and to the hits its target has received, not to its GetHitVar(hitcount).
 func applyHitAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	v, ok, err := evalOptional(ctrl, "value", ctx)
 	if err != nil || !ok || int(v) == 0 {
