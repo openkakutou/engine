@@ -12,6 +12,7 @@ What a film of eight fights still showed next to Ikemen GO v1.0.0 (decision `064
 
 - A hit whose `HitDef` or `ReversalDef` has an `envshake.time` shakes the screen, guarded or not. For a host: the event `HitEnvShake` (`time`, `freq`, `ampl`, `mul`, `dir`, `decay` and, when written, `phase`), whose shake moves the screen from the next tick on.
 - The triggers `WinClutch`, `WinSpecial` and `WinHyper`, always false until now: the lifebar's "Clutch" message can show. For a host: `RoundRunner.ClutchThreshold` and `TeamRunner.ClutchThreshold` are the lifebar's `clutch.threshold`, 10 by default.
+- `Context.Drawn` is the animation a fighter or a helper is drawn with: the one of its last step, or the element a ChangeAnim gave during a hit pause, as Ikemen GO v1.0.0 draws it. A host that worked it out from `AnimElapsed` alone held an attacker on the wrong picture for the whole hit pause.
 
 ### Changed
 

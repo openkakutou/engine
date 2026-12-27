@@ -565,6 +565,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
 	}
+	ctx.DrawAnim()
 	return FighterRuntime{Context: ctx}, nil
 }
 
@@ -1729,6 +1730,7 @@ func ranRuntime(runtime FighterRuntime, ctx evaluator.Context, in input.State, u
 // did.
 func stepAnimations(rt *FighterRuntime) {
 	if rt.animStep {
+		rt.Context.DrawAnim() // chosen before the step (v1.0.0, anim.go:789)
 		rt.Context.AnimElapsed++
 		rt.animStep = false
 	}

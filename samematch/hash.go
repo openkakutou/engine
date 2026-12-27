@@ -83,6 +83,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.HitOverride{}), field: "GuardFlagNot", reason: "a HitOverride slot's GuardFlagNot (item 101), read only when a hit chooses the slot or the stance it lands in; what that decides, the state entered and the life taken, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Dialogue", reason: "the lines a Dialogue controller set (item 097), read only when round 1's intro reaches ctrl.time; the hold they cause is hashed in the clock's intro count"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "DialogueForce", reason: "the force of a Dialogue controller (item 097), which the engine does not act on; the lines it goes with are skipped above"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "Drawn", reason: "the animation a host draws the fighter with, which the engine writes and never reads; the one it plays, Anim and AnimElapsed, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "DialogueHideBars", reason: "the hidebars of a Dialogue controller (item 097), read by the game to hide the lifebars; the hold of the round is hashed in the clock's intro count"},
 	{typ: reflect.TypeOf(round.Timings{}), field: "Dialogue", reason: "the motif's [Dialogue Info] (item 097), the nightly's own (nil) in every match here; what it decides, the round's hold, is hashed in the clock's intro count"},
 	{typ: reflect.TypeOf(engine.RoundRunner{}), field: "dialogue", reason: "the character dialogue of round 1's start (item 097): its progress shows in the clock's hold, which is hashed"},
