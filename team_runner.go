@@ -38,7 +38,7 @@ type TeamSetup struct {
 type TeamRunner struct {
 	Match TeamMatch
 	Clock *round.Clock
-	// Decided is the round's result, latched the first tick TickTeams decides it.
+	// Decided is the round's result, from the first tick that decides it (see RoundRunner.Decided).
 	Decided round.RoundResult
 	// Over is set when the clock ends the round: Step then fails.
 	Over bool
@@ -287,7 +287,7 @@ func (r *TeamRunner) start(roundNo int, seed int32) error {
 			m.State.Fighters[slot].StateNo = rt.Context.StateNo
 		}
 	}
-	r.Match, r.Clock, r.Decided, r.perfect, r.win, r.Over, r.Last, r.tick = m, round.NewClock(r.timings), round.RoundResult{}, false, winKind{}, false, TeamTickResult{}, 0
+	r.Match, r.Clock, r.Decided, r.win, r.Over, r.Last, r.tick = m, round.NewClock(r.timings), round.RoundResult{}, winKind{}, false, TeamTickResult{}, 0
 	r.pacer.Stop()
 	r.extra, r.Frames, r.FadeFrames = 0, 0, -1
 	return nil
@@ -314,6 +314,9 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	r.Clock.SetPoseSkip(pressed, forbidden, notOver)
 	r.Clock.CountFrames(r.extra)
 	timeUp := r.stepTimer()
+	if !timeUp {
+		r.decideAgain()
+	}
 	if err := r.stepClock(); err != nil {
 		return err
 	}
@@ -321,7 +324,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	if r.Clock.InputWait() {
 		in = [match.MaxPlayers]input.TickInput{}
 	}
-	progress := roundProgressOf(r.Clock, r.Decided, r.perfect, r.win, r.EndsMatch)
+	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
 	progress.MatchOver = progress.MatchOver || r.turnsMatchLost()
 	progress.TimerMax = r.roundTimer
 	cfg = roundTickConfig(cfg, r.tick, &progress)
@@ -366,7 +369,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	switch {
 	case playing && !wasPlaying && latched:
 		// Nothing is decided until a dialogue that has begun is over (see RoundRunner.Step).
-		r.Decided, r.perfect, r.win, r.Last.Round = round.RoundResult{}, false, winKind{}, round.RoundResult{}
+		r.Decided, r.win, r.Last.Round = round.RoundResult{}, winKind{}, round.RoundResult{}
 	case wasPlaying && !playing && r.Decided.Outcome == round.OutcomeNone && r.Clock.State() == 2:
 		state := r.Match.State
 		if decided := withoutTimeout(round.CheckTeamOutcome(&state), r.roundTimer <= 0); decided.Outcome != round.OutcomeNone {
@@ -446,6 +449,23 @@ func (r *TeamRunner) stepTimer() (timeUp bool) {
 	decided := *state
 	r.latch(round.CheckTeamOutcome(&decided))
 	return true
+}
+
+// decideAgain is RoundRunner.decideAgain over every present slot.
+func (r *TeamRunner) decideAgain() {
+	if r.Decided.Outcome == round.OutcomeNone {
+		return
+	}
+	state := &r.Match.State
+	result, ok := r.Clock.CheckAgain(state, r.roundTimer <= 0, r.Decided)
+	if !ok {
+		return
+	}
+	r.win = winAgain(r.win, r.Decided, result, state, &r.Match.Runtimes, r.ClutchThreshold)
+	r.Decided = result
+	if r.roundTimer > 0 && state.RoundTimer <= 0 {
+		r.pacer.Cancel()
+	}
 }
 
 func (r *TeamRunner) stepClock() error {
@@ -531,8 +551,7 @@ func (r *TeamRunner) eachActive(do func(slot int) error) error {
 // latch records the round's decision and the kind of the win.
 func (r *TeamRunner) latch(result round.RoundResult) {
 	r.Decided = result
-	r.perfect = winnerPerfect(result, &r.Match.State, r.Match.Runtimes[:])
-	r.win = winKindOf(result, &r.Match.State, &r.Match.Runtimes, r.perfect, r.ClutchThreshold)
+	r.win = winKindOf(result, &r.Match.State, &r.Match.Runtimes, r.ClutchThreshold)
 }
 
 // anyAsserted reports a fighter, or one of its helpers, asserting the global flag.

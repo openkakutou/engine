@@ -2,6 +2,7 @@ package differential
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -226,11 +227,40 @@ func InstallContent(m Match, ikemenDir string) error {
 	return copyFolder(source, filepath.Join(ikemenDir, path.Dir(m.Stage)))
 }
 
-// copyFolder copies a folder; one that is there already is left as it is.
+// copyFolder copies a folder. A file that is there already must be the same: the folder of
+// another match's copy is, another character or stage of the same name is not, and the
+// program would play that one.
 func copyFolder(from, to string) error {
-	err := os.CopyFS(to, os.DirFS(from))
-	if errors.Is(err, fs.ErrExist) {
+	return filepath.WalkDir(from, func(file string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		name, err := filepath.Rel(from, file)
+		if err != nil {
+			return err
+		}
+		return copyFile(file, filepath.Join(to, name))
+	})
+}
+
+func copyFile(from, to string) error {
+	data, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	there, err := os.ReadFile(to)
+	if err == nil {
+		if !bytes.Equal(there, data) {
+			return fmt.Errorf("%s is there already and is not %s: two characters or stages of the same name", to, from)
+		}
 		return nil
 	}
-	return err
+	if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	err = os.MkdirAll(filepath.Dir(to), 0o755)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(to, data, 0o644)
 }

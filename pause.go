@@ -50,6 +50,7 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 	out, err := tickFighter(progs, runtime, fighter, opponent, in, tick, screen, camera, round, seed)
 	takeHitDamage(&out.Runtime.Context)
 	takeHitPower(&out.Runtime.Context)
+	knockOutLifeless(&out.Runtime.Context, inHitPause)
 	markOverKO(&out.Runtime.Context)
 	spendMoveTime(state, &out.Runtime, inHitPause)
 	if out.Runtime.Context.ProjContact.Kind != evaluator.ProjContactNone {

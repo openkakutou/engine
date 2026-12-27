@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Records the Ikemen GO reference trace of match folders (docs/differential.md).
 #
-#   differential/record/record.sh -w WORKDIR [-r RELEASE] [-o OUTDIR] MATCHDIR...
+#   differential/record/record.sh -w WORKDIR [-r RELEASE] [-o OUTDIR] [-g] MATCHDIR...
 #
 # Run it from the engine repository root. It needs gh (logged in), docker, go,
 # unzip and sha256sum. RELEASE is a release of Ikemen GO by its tag: "v1.0.0",
@@ -12,22 +12,26 @@
 #
 # A match of testdata/collection is recorded into that store: its characters are
 # copied from the collection (OPENKAKUTOU_COLLECTION), its trace is compressed, and
-# content.sha256 and baseline.json are written too.
+# content.sha256 and baseline.json are written too, but no baseline for a match
+# the engine does not play tick for tick, which is a gap to look into: -g accepts it.
 set -euo pipefail
 
 usage() {
-	echo "usage: $0 -w WORKDIR [-r RELEASE] [-o OUTDIR] MATCHDIR..." >&2
+	echo "usage: $0 -w WORKDIR [-r RELEASE] [-o OUTDIR] [-g] MATCHDIR..." >&2
 	exit 2
 }
 
 work=""
 release="v1.0.0"
 outdir=""
-while getopts "w:r:o:" opt; do
+gap=()
+gaps=""
+while getopts "w:r:o:g" opt; do
 	case "$opt" in
 	w) work="$OPTARG" ;;
 	r) release="$OPTARG" ;;
 	o) outdir="$OPTARG" ;;
+	g) gap=(-allow-gap) ;;
 	*) usage ;;
 	esac
 done
@@ -112,37 +116,31 @@ for match in "$@"; do
 	# is the pad of the partner's side (main.lua:1074-1080).
 	p1="" p2="" stage="" rounds=1
 	options=()
-	# A match whose fighters are given a life, or that plays several rounds,
-	# ends before its script does (docs/differential.md, Conventions).
-	ends_early="$store" # a random match may end by a knockout
 	while IFS== read -r key value; do
 		case "$key" in
 		p1) p1="$value" ;;
 		p2) p2="$value" ;;
 		p3 | p4) options+=("-$key" "$value" "-$key.input" "${key#p}") ;;
-		# Turns (2): the match goes from member to member, and ends when a side has none left.
-		tmode1 | tmode2)
-			options+=("-$key" "$value")
-			[ "$value" != 2 ] || ends_early=1
-			;;
-		life1 | life2) options+=("-p${key#life}.life" "$value") ends_early=1 ;;
+		tmode1 | tmode2) options+=("-$key" "$value") ;;
+		life1 | life2) options+=("-p${key#life}.life" "$value") ;;
 		ai1 | ai2) options+=("-p${key#ai}.ai" "$value") ;;
-		rounds) rounds="$value" ends_early=1 ;;
-		time) options+=("-time" "$value") ends_early=1 ;;
+		rounds) rounds="$value" ;;
+		time) options+=("-time" "$value") ;;
 		stage) stage="$value" ;;
 		esac
 	done < <(cd "$repo" && go run ./cmd/ikemen-trace setup -match "$match" -ikemen "$ikemen")
 	[ -n "$p1" ] && [ -n "$p2" ] && [ -n "$stage" ] || { echo "$match: ikemen-trace setup gave no p1, p2 and stage" >&2; exit 1; }
 
-	frames="$(cd "$repo" && go run ./cmd/ikemen-trace replay -match "$match" -out "$work/match.replay")"
-	[ -z "$ends_early" ] || frames=0 # any number
+	(cd "$repo" && go run ./cmd/ikemen-trace replay -match "$match" -out "$work/match.replay" >/dev/null)
 
 	stdout="$work/$(basename "$match").stdout"
 	# A machine that is busy for a moment makes the program skip a frame, and now and
 	# then a run has keys nobody pressed (docs/differential.md, No frame skipped): the
-	# match is played until two runs are the same, five times at most.
-	runs="" confirmed=""
-	for try in 1 2 3 4 5; do
+	# match is played until one trace has two runs more than all the others together,
+	# seven times at most: two runs that agree, or three once one was different.
+	declare -A runs=()
+	total=0 confirmed=""
+	for try in 1 2 3 4 5 6 7; do
 		# Xvfb is started by hand: xvfb-run hung in this image. A build that
 		# cannot start (a missing library, an error dialog) would wait forever:
 		# the run is capped inside the container, where the timeout reaches it.
@@ -162,21 +160,22 @@ for match in "$@"; do
 			continue
 		fi
 		played="$(grep '^IKEMEN_DUMP:' "$stdout" | sha256sum | cut -d' ' -f1)"
-		case " $runs " in *" $played "*)
+		runs[$played]=$((${runs[$played]:-0} + 1))
+		total=$((total + 1))
+		if [ $((2 * runs[$played] - total)) -ge 2 ]; then
 			confirmed=1
 			break
-			;;
-		esac
-		runs="$runs $played"
+		fi
+		[ "$total" -eq 1 ] || echo "$match: the runs of Ikemen GO differ (${#runs[@]} traces in $total runs), played again" >&2
 	done
-	[ -n "$confirmed" ] || { echo "$match: no two runs of Ikemen GO gave the same frames, none skipped: no trace to trust" >&2; exit 1; }
+	[ -n "$confirmed" ] || { echo "$match: no trace is that of a clear majority of the runs of Ikemen GO: none to trust" >&2; exit 1; }
 
 	target="$match"
 	if [ -n "$outdir" ]; then
 		target="$outdir/$(basename "$match")"
 		mkdir -p "$target"
 	fi
-	(cd "$repo" && go run ./cmd/ikemen-trace extract -in "$stdout" -out "$target/$trace" -frames "$frames")
+	(cd "$repo" && go run ./cmd/ikemen-trace extract -in "$stdout" -out "$target/$trace" -match "$match")
 	{
 		printf 'commit %s\n' "$commit"
 		[ "$release" = "nightly" ] || printf 'release %s\n' "$release"
@@ -186,7 +185,8 @@ for match in "$@"; do
 		(cd "$repo" && go run ./cmd/ikemen-trace checksums -match "$match" -out "$target")
 	fi
 	if [ -n "$store" ] && [ -z "$outdir" ]; then
-		(cd "$repo" && go run ./cmd/ikemen-trace compare -update-baseline -allow-lower "$match")
+		(cd "$repo" && go run ./cmd/ikemen-trace compare -update-baseline ${gap[@]+"${gap[@]}"} "$match") || gaps=1
 	fi
 	echo "recorded $target (Ikemen GO $release $commit)"
 done
+[ -z "$gaps" ]

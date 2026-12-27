@@ -126,11 +126,26 @@ func TestTick_LifeAdd_ChangesHealthInTheResult(t *testing.T) {
 	}
 }
 
-func TestTick_LifeSetOnKOdFighter_DoesNotRevive(t *testing.T) {
-	prog := FighterProgram{States: stateWith(ctrl("LifeSet", "value", "500"))}
-	got := p1After(t, prog, match.FighterState{Health: 0}, 0).Health
-	if got != 0 {
-		t.Errorf("Health = %d, want 0", got)
+// A fighter that ends its action without life is knocked out, falls from 5030 if no hit holds it, and is not
+// brought back to life; Alive reads that flag, so it is true until then (actionFinish, v1.0.0, char.go:5225,
+// 12218-12244; the match drill-round-end, tick 259).
+func TestTick_AFighterThatEndsItsActionWithoutLifeFallsAndStaysKnockedOut(t *testing.T) {
+	life := ctrl("LifeSet", "value", "IfElse(Time = 0, 0, 500)")
+	alive := ctrl("VarSet", "v", "1", "value", "1 + Alive")
+	states := stateWith(life, alive)
+	states[5030] = cns.StateDef{Number: 5030, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeHit, Controllers: []cns.Controller{life}}
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {FighterProgram{States: states}, at(-300, match.FacingRight)}, 1: {hurtProgram(), at(300, match.FacingLeft)},
+		2: {hurtProgram(), at(-400, match.FacingRight)}, 3: {hurtProgram(), at(400, match.FacingLeft)},
+	})
+	c := &m.Runtimes[0].Context
+	tickTeams(t, m, 1, noInput)
+	if c.Vars[1] != 2 || !c.KnockedOut || c.StateNo != 5030 || c.Time != 1 || c.Ctrl || !c.GetHit.Fall || c.MoveType != 'I' {
+		t.Errorf("after its action: alive %v in it, knocked out %v, state %d (%d), control %v, fall %v, move type %c, want 1, true, 5030 (1), none, a fall, I", c.Vars[1]-1, c.KnockedOut, c.StateNo, c.Time, c.Ctrl, c.GetHit.Fall, c.MoveType)
+	}
+	tickTeams(t, m, 1, noInput)
+	if c.Health != 0 {
+		t.Errorf("life %d after a LifeSet, want 0", c.Health)
 	}
 }
 

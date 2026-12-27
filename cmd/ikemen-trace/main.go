@@ -2,9 +2,9 @@
 // Ikemen GO (docs/differential.md).
 //
 //	ikemen-trace replay -match DIR -out FILE
-//	ikemen-trace extract -in STDOUT -out ikemen.jsonl [-frames N]
+//	ikemen-trace extract -in STDOUT -out ikemen.jsonl [-match DIR]
 //	ikemen-trace setup -match DIR -ikemen DIR
-//	ikemen-trace compare [-ref DIR] [-update-baseline [-allow-lower]] MATCHDIR...
+//	ikemen-trace compare [-ref DIR] [-update-baseline [-allow-gap]] MATCHDIR...
 //	ikemen-trace check [-ref DIR] STOREDIR
 //	ikemen-trace new -match DIR -p1 DEF -p2 DEF [-seed N] [-idle N] [-frames N]
 //	ikemen-trace install -match DIR -ikemen DIR
@@ -24,9 +24,9 @@ import (
 
 const usage = `usage:
   ikemen-trace replay -match DIR -out FILE
-  ikemen-trace extract -in STDOUT -out FILE [-frames N]
+  ikemen-trace extract -in STDOUT -out FILE [-match DIR]
   ikemen-trace setup -match DIR -ikemen DIR
-  ikemen-trace compare [-ref DIR] [-update-baseline [-allow-lower]] MATCHDIR...
+  ikemen-trace compare [-ref DIR] [-update-baseline [-allow-gap]] MATCHDIR...
   ikemen-trace check [-ref DIR] STOREDIR
   ikemen-trace new -match DIR -p1 DEF -p2 DEF [-seed N] [-idle N] [-frames N]
   ikemen-trace install -match DIR -ikemen DIR
@@ -152,13 +152,13 @@ func runSetup(args []string, stdout io.Writer) error {
 	return nil
 }
 
-// runExtract turns Ikemen GO's standard output into a trace; with -frames it
-// fails unless the output holds exactly that many frames.
+// runExtract turns Ikemen GO's standard output into a trace; with -match it
+// fails for one that stops before the match's script without a cause.
 func runExtract(args []string) error {
 	flags := newFlags("extract")
 	in := flags.String("in", "", "Ikemen GO's standard output")
 	out := flags.String("out", "", "the trace to write (ikemen.jsonl)")
-	want := flags.Int("frames", 0, "the number of frames the output must hold (0: any)")
+	matchDir := flags.String("match", "", "the match folder the output is a recording of")
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w: %v", errUsage, err)
 	}
@@ -174,20 +174,27 @@ func runExtract(args []string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", *in, err)
 	}
-	if *want != 0 && len(frames) != *want {
-		return fmt.Errorf("%s holds %d frames, the script has %d", *in, len(frames), *want)
+	if *matchDir != "" {
+		m, err := differential.LoadMatch(*matchDir)
+		if err != nil {
+			return err
+		}
+		err = differential.CheckLength(m, frames)
+		if err != nil {
+			return fmt.Errorf("%s: %w", *in, err)
+		}
 	}
 	return differential.WriteTraceFile(*out, frames)
 }
 
 // runCompare prints each match's report line; with -update-baseline it
-// writes the figures to baseline.json, refusing to lower one unless
-// -allow-lower is given.
+// writes the figures to baseline.json, refusing those of a match that is not
+// identical to Ikemen GO unless -allow-gap is given.
 func runCompare(args []string, stdout io.Writer) error {
 	flags := newFlags("compare")
 	ref := flags.String("ref", filepath.Join("testdata", "reference"), "folder standing for Ikemen GO's data/")
 	update := flags.Bool("update-baseline", false, "write each match's figures to its baseline.json")
-	allowLower := flags.Bool("allow-lower", false, "with -update-baseline: accept a figure lower than the baseline's")
+	allowGap := flags.Bool("allow-gap", false, "with -update-baseline: accept a match that is not identical to Ikemen GO")
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w: %v", errUsage, err)
 	}
@@ -201,7 +208,7 @@ func runCompare(args []string, stdout io.Writer) error {
 		}
 		fmt.Fprintf(stdout, "%s: %s\n", filepath.Base(dir), res)
 		if *update {
-			if err := updateBaseline(dir, res, *allowLower); err != nil {
+			if err := updateBaseline(dir, res, *allowGap); err != nil {
 				return err
 			}
 		}
@@ -209,15 +216,9 @@ func runCompare(args []string, stdout io.Writer) error {
 	return nil
 }
 
-func updateBaseline(dir string, res differential.Result, allowLower bool) error {
-	next := differential.Baseline{IdenticalFrames: res.IdenticalFrames, MatchingFrames: res.MatchingFrames}
-	current, ok, err := differential.ReadBaseline(dir)
-	if err != nil {
-		return err
+func updateBaseline(dir string, res differential.Result, allowGap bool) error {
+	if res.First != nil && !allowGap {
+		return fmt.Errorf("%s: a match that is not identical is a gap to look into, not a baseline to accept: if it is meant, add -allow-gap", dir)
 	}
-	lowers := ok && (next.IdenticalFrames < current.IdenticalFrames || next.MatchingFrames < current.MatchingFrames)
-	if lowers && !allowLower {
-		return fmt.Errorf("%s: the baseline would go down from %+v to %+v: a regression? if it is meant, add -allow-lower", dir, current, next)
-	}
-	return differential.WriteBaseline(dir, next)
+	return differential.WriteBaseline(dir, differential.Baseline{IdenticalFrames: res.IdenticalFrames, MatchingFrames: res.MatchingFrames})
 }

@@ -357,7 +357,7 @@ func applyLifeAdd(c *ResolvedController, ctx *evaluator.Context) error {
 		return err
 	}
 
-	if ctx.Health <= 0 || int(value) == 0 {
+	if ctx.KnockedOut || int(value) == 0 {
 		return nil
 	}
 	add := float64(int(value))
@@ -394,7 +394,7 @@ func applyLifeSet(c *ResolvedController, ctx *evaluator.Context) error {
 	if err != nil {
 		return err
 	}
-	if ctx.Health <= 0 {
+	if ctx.KnockedOut {
 		return nil
 	}
 	ctx.Health = clampHealth(int(value), ctx)

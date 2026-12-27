@@ -3,6 +3,7 @@ package differential
 import (
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 )
 
@@ -50,16 +51,18 @@ const (
 // its baseline. One after the other: the engine is not made to play two
 // matches at once in one process.
 func CheckStore(storeDir, referenceDir string, selection Selection) (Report, error) {
-	files, err := filepath.Glob(filepath.Join(storeDir, "*", matchFile))
+	entries, err := os.ReadDir(storeDir)
 	if err != nil {
 		return nil, err
 	}
-	if len(files) == 0 {
-		return nil, fmt.Errorf("%s holds no match", storeDir)
-	}
 	var report Report
-	for _, file := range files {
-		report = append(report, checkMatch(filepath.Dir(file), referenceDir, selection))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			report = append(report, checkMatch(filepath.Join(storeDir, entry.Name()), referenceDir, selection))
+		}
+	}
+	if len(report) == 0 {
+		return nil, fmt.Errorf("%s holds no match", storeDir)
 	}
 	return report, nil
 }
@@ -81,6 +84,9 @@ func checkMatch(dir, referenceDir string, selection Selection) (checked Checked)
 		return checked
 	}
 	missing := m.MissingCharacter(referenceDir)
+	if missing != "" && inReference(missing) {
+		return checked.failed(fmt.Errorf("%s is a character of the repository and is not in %s", missing, referenceDir))
+	}
 	if missing != "" {
 		checked.Outcome, checked.Reason = OutcomeMissing, missing+" is not on this machine"
 		return checked
@@ -100,6 +106,14 @@ func checkMatch(dir, referenceDir string, selection Selection) (checked Checked)
 	}
 	if !found {
 		return checked.failed(fmt.Errorf("%s has no baseline: go run ./cmd/ikemen-trace compare -update-baseline %q", dir, dir))
+	}
+	trace, err := matchTrace(dir)
+	if err != nil {
+		return checked.failed(err)
+	}
+	err = CheckLength(m, trace)
+	if err != nil {
+		return checked.failed(err)
 	}
 	checked.Result, err = CompareMatch(dir, referenceDir)
 	if err != nil {

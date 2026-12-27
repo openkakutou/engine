@@ -342,7 +342,7 @@ func TestApplyController_LifeAdd_OnKOdFighter_NeverRevives(t *testing.T) {
 		controller("LifeAdd", "value", "-50", "kill", "0"),
 		controller("LifeAdd", "value", "50", "absolute", "1"),
 	} {
-		if ctx := apply(t, c, lifeCtx(0)); ctx.Health != 0 {
+		if ctx := apply(t, c, evaluator.Context{KnockedOut: true}); ctx.Health != 0 {
 			t.Errorf("%v: Health = %d, want 0 (a KO'd fighter is never revived by accident)", c.Parameters, ctx.Health)
 		}
 	}
@@ -455,7 +455,7 @@ func TestApplyController_LifeSet_SetsAndClamps(t *testing.T) {
 }
 
 func TestApplyController_LifeSet_OnKOdFighter_NeverRevives(t *testing.T) {
-	ctx := apply(t, controller("LifeSet", "value", "300"), lifeCtx(0))
+	ctx := apply(t, controller("LifeSet", "value", "300"), evaluator.Context{KnockedOut: true})
 	if ctx.Health != 0 {
 		t.Errorf("Health = %d, want 0", ctx.Health)
 	}

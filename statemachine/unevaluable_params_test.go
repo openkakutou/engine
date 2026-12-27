@@ -92,7 +92,7 @@ func TestApplyController_UnevaluableParameter_FailsNamingIt(t *testing.T) {
 		{"ScreenBound", "movecamera", nil, false},
 		{"AngleDraw", "scale", nil, false},
 		{"VarRandom", "range", []string{"v", "1"}, false},
-		{"AttackDist", "x", nil, false},
+		{"AttackDist", "value", nil, false},
 	} {
 		kv := append([]string{c.param, bad}, c.others...)
 		ctx := fighterCtx(match.FacingRight, match.Position{}, match.Velocity{})

@@ -110,23 +110,26 @@ func applyHitAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	return nil
 }
 
-// applyAttackDist is attackDist.Run: x sets the current HitDef's guard.dist
-// reach, front and back, never below 0.
-// shortcut: y is not read.
+// applyAttackDist is attackDist.Run: value, or width, sets the current HitDef's guard.dist
+// reach, front and back, never below 0 (v1.0.0, compiler_functions.go:3892-3899,
+// bytecode.go:10986-10991; the match buu-vs-kfm of the store, tick 454).
+// shortcut: height and depth are not read.
 func applyAttackDist(ctrl cns.Controller, ctx *evaluator.Context) error {
-	raw, ok := ctrl.Parameters["x"]
-	if !ok {
-		return nil
-	}
-	for i, part := range evaluator.SplitList(raw) {
-		if i > 1 || part == "" {
-			break
+	for _, key := range [...]string{"value", "width"} {
+		raw, ok := ctrl.Parameters[key]
+		if !ok {
+			continue
 		}
-		v, err := evalPart(ctrl, "x", part, ctx)
-		if err != nil {
-			return err
+		for i, part := range evaluator.SplitList(raw) {
+			if i > 1 || part == "" {
+				break
+			}
+			v, err := evalPart(ctrl, key, part, ctx)
+			if err != nil {
+				return err
+			}
+			ctx.HitDefGuardDist[i] = max(v.Float(), 0)
 		}
-		ctx.HitDefGuardDist[i] = max(v.Float(), 0)
 	}
 	return nil
 }

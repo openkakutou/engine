@@ -131,11 +131,16 @@ const defaultOverHitTime = 10
 // is decided, over.hittime ticks have passed and over.waittime has not
 // (roundNoDamage, system.go:1887-1889, read by lifeSet, char.go:8960-8962).
 func (c *Clock) NoDamage() bool {
-	hitTime := c.t.OverHitTime
-	if hitTime == 0 {
-		hitTime = defaultOverHitTime
-	}
+	hitTime := c.overHitTime()
 	return c.intro < 0 && c.intro <= -hitTime && c.intro >= -c.t.OverWaitTime
+}
+
+// overHitTime is over.hittime, its default when the fight.def gives none.
+func (c *Clock) overHitTime() int {
+	if c.t.OverHitTime == 0 {
+		return defaultOverHitTime
+	}
+	return c.t.OverHitTime
 }
 
 // Intro is Ikemen GO's sys.intro: the ticks left before the fight starts,

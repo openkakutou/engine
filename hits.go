@@ -78,7 +78,8 @@ func (p *hitPhase) begin() {
 		rt.fellBefore = rt.Context.GetHit.Fall
 		rt.acts = !rt.heldByPause && rt.HitPause == 0
 		rt.changing = rt.Context.StateEntryPending
-		rt.hitActive = rt.Context.MoveType != 'I'
+		rt.reversalStood = rt.Context.ReversalAttr != 0 && !rt.Context.ReversalSpent
+		rt.hitActive = rt.Context.MoveType != 'I' || rt.reversalStood
 		rt.hitMoveType = rt.Context.MoveType
 		rt.tradeLost = false
 		rt.hitBefore, rt.helpersHitBefore = rt.HitDefHits, len(rt.hitDefHelpers)
@@ -128,7 +129,7 @@ func (p *hitPhase) hits() error {
 // (getPr, v1.0.0, char.go:14167-14175).
 func attackRank(rt *FighterRuntime) int {
 	switch {
-	case rt.Context.ReversalAttr != 0:
+	case rt.reversalStood:
 		return 2
 	case rt.standingAttack():
 		return 1
@@ -235,7 +236,7 @@ func hittable(getter hitGetter, striker evaluator.TargetRef, params *combat.HitD
 // of the kind.
 func (p *hitPhase) beats(attacker, getter hitGetter) bool {
 	own := getter.rt
-	reverses := own.Context.ReversalAttr != 0
+	reverses := own.reversalStood
 	if own.hadHit(attacker.ref) || (reverses && own.hasReversed(attacker.ref)) {
 		return true
 	}
@@ -265,8 +266,8 @@ func (p *hitPhase) answers(getter, attacker hitGetter) bool {
 	if attacker.rt.tradeLost && slices.Contains(getter.rt.Context.Targets, attacker.ref) {
 		return false
 	}
-	if getter.rt.Context.ReversalAttr != 0 {
-		return reversible(getter.rt, attacker.rt) && p.attacksTouch(getter, attacker)
+	if getter.rt.reversalStood {
+		return !attacker.rt.hadHit(getter.ref) && reversible(getter.rt, attacker.rt) && p.attacksTouch(getter, attacker)
 	}
 	if getter.rt.HitDefHits == allSlots && getter.rt.Context.MoveReversedTime == 1 {
 		return false // reversed in this tick, it has no hitflag left (char.go:13542)
@@ -315,7 +316,7 @@ func (p *hitPhase) draw(lo, hi int32) int32 {
 // getter is on its way to another player's state, the attacker of a p1stateno was hit first
 // or is on its way to one, or the getter was thrown this tick.
 func (p *hitPhase) refuses(attacker, getter hitGetter, params *combat.HitDefParams) bool {
-	owner := attacker.rt.hitDefOwner
+	owner := attacker.rt.attackOwner()
 	if getter.rt.changing && getter.rt.stateOwner(getter.ref.Slot) != owner {
 		if !getter.rt.gotHitTick && getter.rt.acts {
 			return true
@@ -331,6 +332,14 @@ func (p *hitPhase) refuses(attacker, getter hitGetter, params *combat.HitDefPara
 		}
 	}
 	return getter.rt.gotHitTick && evaluator.IsThrow(getter.rt.Context.GetHit.Attr)
+}
+
+// attackOwner is the slot whose state gave the fighter's HitDef or ReversalDef (hitdef.statePN, v1.0.0, char.go:841).
+func (rt *FighterRuntime) attackOwner() int {
+	if rt.Context.ReversalAttr != 0 {
+		return rt.Context.ReversalOwner
+	}
+	return rt.hitDefOwner
 }
 
 // stateOwner is the slot whose states the fighter of slot runs.

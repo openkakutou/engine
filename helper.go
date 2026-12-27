@@ -183,6 +183,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	}
 	*seed = res.Runtime.Context.RandSeed
 	takeHitDamage(&res.Runtime.Context)
+	knockOutLifeless(&res.Runtime.Context, inHitPause)
 	spendMoveTime(state, &res.Runtime, inHitPause)
 	h.FighterRuntime, h.Frame = res.Runtime, res.Frame
 	rt.hooks.endTurn(&h.Context)

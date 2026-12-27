@@ -10,10 +10,10 @@ import (
 	"github.com/openkakutou/engine/v2/round"
 )
 
-// winnerPerfect is checkPerfect (system.go:3555-3564, 3598-3599, 3633-3634):
+// A win is perfect by checkPerfect (v1.0.0, system.go:3496-3504, 3535-3539, 3575-3579):
 // the winning side, every present member of it, on standby or not, at full
 // life; only a KO or a timeout win can be perfect.
-func TestWinnerPerfect_ByOutcomeSideAndMembers(t *testing.T) {
+func TestWinKindOf_PerfectByOutcomeSideAndMembers(t *testing.T) {
 	const full = 1000
 	cases := []struct {
 		name    string
@@ -47,9 +47,9 @@ func TestWinnerPerfect_ByOutcomeSideAndMembers(t *testing.T) {
 				state.Fighters[slot].Health = c.health[slot]
 				runtimes[slot].Context.LifeMax = full
 			}
-			got := winnerPerfect(round.RoundResult{Outcome: c.outcome, Winner: c.winner}, &state, runtimes[:])
+			got := winKindOf(round.RoundResult{Outcome: c.outcome, Winner: c.winner}, &state, &runtimes, DefaultClutchThreshold).perfect
 			if got != c.want {
-				t.Errorf("winnerPerfect = %v, want %v", got, c.want)
+				t.Errorf("perfect = %v, want %v", got, c.want)
 			}
 		})
 	}
@@ -238,7 +238,7 @@ func TestWinKindOf_ClutchSpecialAndHyper(t *testing.T) {
 	}{
 		{"at the threshold", round.OutcomeKO, 100, "S, NA", []evaluator.TargetRef{p2}, winKind{clutch: true}},
 		{"above it", round.OutcomeKO, 101, "S, NA", []evaluator.TargetRef{p2}, winKind{}},
-		{"a perfect win is no clutch one", round.OutcomeKO, 1000, "S, NA", nil, winKind{}},
+		{"a perfect win is no clutch one", round.OutcomeKO, 1000, "S, NA", nil, winKind{perfect: true}},
 		{"by a special", round.OutcomeKO, 500, special, []evaluator.TargetRef{p2}, winKind{special: true}},
 		{"by a hyper", round.OutcomeKO, 500, hyper, []evaluator.TargetRef{p2}, winKind{hyper: true}},
 		{"the loser is no target any more", round.OutcomeKO, 500, hyper, nil, winKind{}},
@@ -250,10 +250,13 @@ func TestWinKindOf_ClutchSpecialAndHyper(t *testing.T) {
 			var runtimes [match.MaxPlayers]FighterRuntime
 			state.Fighters[0].Health = c.life
 			state.Fighters[1].Side = match.SideP2
+			if c.outcome == round.OutcomeTimeout {
+				state.Fighters[1].Health = 50
+			}
 			runtimes[0].Context.LifeMax, runtimes[1].Context.LifeMax = 1000, 1000
 			runtimes[0].Context.Targets = c.targets
 			runtimes[1].Context.GetHit.Attr, _ = evaluator.ParseAttr(c.attr, true)
-			got := winKindOf(round.RoundResult{Outcome: c.outcome, Winner: match.SideP1}, &state, &runtimes, c.life == 1000, DefaultClutchThreshold)
+			got := winKindOf(round.RoundResult{Outcome: c.outcome, Winner: match.SideP1}, &state, &runtimes, DefaultClutchThreshold)
 			if got != c.want {
 				t.Errorf("winKindOf = %+v, want %+v", got, c.want)
 			}

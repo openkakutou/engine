@@ -15,7 +15,28 @@ import (
 // compared after round(score*1000); equal scores are a draw. A KO is checked
 // before the timeout.
 func CheckTeamOutcome(state *match.TeamState) RoundResult {
-	ko := [2]bool{sideKnockedOut(state, match.SideP1), sideKnockedOut(state, match.SideP2)}
+	return outcomeOf(state, true)
+}
+
+// CheckAgain is the result of a round already decided, now, at the clock's step about to be made: Ikemen GO asks
+// again at every step until over.hittime has passed (roundEnded, v1.0.0, system.go:1796-1798, 3326). A KO counts
+// in the step after the decision too, and then only the time, when it has run out (3586-3595). It is that of the
+// round when nothing says otherwise, and ok is false once it can change no more.
+func (c *Clock) CheckAgain(state *match.TeamState, untimed bool, decided RoundResult) (result RoundResult, ok bool) {
+	if c.dialogue || c.intro > 0 || c.intro < -c.overHitTime() {
+		return decided, false
+	}
+	now := outcomeOf(state, c.intro >= -1)
+	timeout := now.Outcome == OutcomeTimeout || now.Outcome == OutcomeTimeoutDraw
+	if now.Outcome == OutcomeNone || timeout && untimed {
+		return decided, true
+	}
+	return now, true
+}
+
+// outcomeOf is CheckTeamOutcome, with the KOs left out unless koCounts.
+func outcomeOf(state *match.TeamState, koCounts bool) RoundResult {
+	ko := [2]bool{koCounts && KnockedOut(state, match.SideP1), koCounts && KnockedOut(state, match.SideP2)}
 	switch {
 	case ko[match.SideP1] && ko[match.SideP2]:
 		return RoundResult{Outcome: OutcomeDoubleKO}
@@ -39,7 +60,8 @@ func CheckTeamOutcome(state *match.TeamState) RoundResult {
 	return RoundResult{Outcome: OutcomeTimeout, Winner: match.SideP1}
 }
 
-func sideKnockedOut(state *match.TeamState, side match.Side) bool {
+// KnockedOut reports a side whose present members are all knocked out, or one whose KO is enough (LoseOnKO).
+func KnockedOut(state *match.TeamState, side match.Side) bool {
 	knockedOut := true
 	for slot := int(side); slot < match.MaxPlayers; slot += 2 {
 		if !state.IsPresent(slot) {

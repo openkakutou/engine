@@ -30,6 +30,10 @@ type Pacer struct {
 // Start begins the slow motion: slow.time ticks of it are left (the KO of a round).
 func (p *Pacer) Start(slow Slow) { p.slowLeft = slow.Time }
 
+// Cancel leaves the slow motion no tick: the round's time ran out as the KO decided it (getSlowtime wants
+// curRoundTime not to be 0, v1.0.0, system.go:3193-3198).
+func (p *Pacer) Cancel() { p.slowLeft = 0 }
+
 // Stop ends the slow motion and starts the frame time over (a new round: resetFrameTime,
 // system.go:2499, 2695).
 func (p *Pacer) Stop() { *p = Pacer{} }

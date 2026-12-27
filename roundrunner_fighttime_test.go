@@ -156,12 +156,12 @@ func TestRoundRunner_NextRoundKeepsEachFightersPower(t *testing.T) {
 }
 
 // A KO in the last tick of the fight is decided with the timer that reaches 0 in the next step, whose time counts
-// as after any KO; a round with no timer counts that step too.
+// as after any KO, and is won on time in the end (CheckAgain); a round with no timer counts that step too.
 func TestRoundRunner_AKOInTheLastTickOfTheTime(t *testing.T) {
 	r := timerRunner(t, 60)
 	fightSteps, fightTimeSteps := playRoundToTheEnd(t, r, 59)
-	if r.State.RoundTimer != 0 || fightSteps != 59 || fightTimeSteps != 60 || r.Decided.Outcome != round.OutcomeKO {
-		t.Errorf("timer %d, %d steps in the fight, %d counted, want 0, 59 and 60", r.State.RoundTimer, fightSteps, fightTimeSteps)
+	if r.State.RoundTimer != 0 || fightSteps != 59 || fightTimeSteps != 60 || r.Decided.Outcome != round.OutcomeTimeout {
+		t.Errorf("timer %d, %d steps in the fight, %d counted, outcome %v, want 0, 59, 60 and a win on time", r.State.RoundTimer, fightSteps, fightTimeSteps, r.Decided.Outcome)
 	}
 	u := timerRunner(t, 0)
 	steps, counted := playRoundToTheEnd(t, u, 40)

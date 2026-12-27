@@ -89,7 +89,7 @@ func TestStep_LifeAddAndLifeSet_ClampAndNeverRevive(t *testing.T) {
 	if result.Context.Health != 1000 {
 		t.Errorf("Health = %d, want 1000 (max)", result.Context.Health)
 	}
-	ko := evaluator.Context{}
+	ko := evaluator.Context{KnockedOut: true}
 	result = stepBody(t, ko, "LifeSet{value: 300}")
 	if result.Context.Health != 0 {
 		t.Errorf("Health = %d, want 0 (a KO'd fighter is not revived)", result.Context.Health)
@@ -141,7 +141,7 @@ func TestStep_UnsupportedController_IsReportedByNameAndDoesNotLeak(t *testing.T)
 }
 
 func TestStep_LifeAddOnKOdFighter_DoesNotRevive(t *testing.T) {
-	result := stepBody(t, evaluator.Context{}, "LifeAdd{value: 50}")
+	result := stepBody(t, evaluator.Context{KnockedOut: true}, "LifeAdd{value: 50}")
 	if result.Context.Health != 0 {
 		t.Errorf("Health = %d, want 0", result.Context.Health)
 	}

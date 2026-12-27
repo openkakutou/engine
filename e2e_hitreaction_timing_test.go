@@ -305,18 +305,18 @@ func TestHit_FighterInAGuardStateDoesNotGuardInAPauseHoldingNothing(t *testing.T
 	}
 }
 
-// A HitOverride with keepstate keeps the fighter as it is (char.go:11562,
-// 13134): not a hit fighter, so its own hit pause stays (13141 clears it only
-// for a get-hit change). P1 trades with P2 and keeps the pause of its hit.
-func TestHit_TradeAttackerWithAKeepStateHitOverrideKeepsItsHitPause(t *testing.T) {
+// A HitOverride with keepstate keeps the fighter as it is, but one that was hit before its own attack lands in the
+// tick gets no pause from it (CSF_gethit, v1.0.0, char.go:11327, 13620-13637; the match drill-reversal-rules,
+// tick 777: MoveContact goes on counting).
+func TestHit_TradeAttackerHitFirstUnderAKeepStateHitOverrideHasNoHitPause(t *testing.T) {
 	s := tradeScenario(t, "3, 6", "7, 2")
 	keep := cns.Controller{Type: "HitOverride", Triggers: []string{"1"}, Parameters: map[string]string{"attr": "SCA, AA, AP, AT", "keepstate": "1", "time": "-1"}}
 	def := s.programs[match.SideP1].States[200]
 	def.Controllers = append([]cns.Controller{keep}, def.Controllers...)
 	s.programs[match.SideP1].States[200] = def
 	s.step()
-	if got := s.runtimes[match.SideP1].HitPause; got != 3 {
-		t.Errorf("P1 HitPause = %d, want 3 (its own hit's pause, it was not made a hit fighter)", got)
+	if got := s.runtimes[match.SideP1].HitPause; got != 0 {
+		t.Errorf("P1 HitPause = %d, want 0 (it was hit first)", got)
 	}
 	if got := s.runtimes[match.SideP2].HitPause; got != 0 {
 		t.Errorf("P2 HitPause = %d, want 0 (it was hit)", got)

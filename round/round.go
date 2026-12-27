@@ -58,6 +58,9 @@ type RoundResult struct {
 // health on the exact tick the round timer also expires is still reported
 // as a KO, matching real MUGEN/Ikemen's own precedence. Returns a zero
 // RoundResult when neither condition holds -- the round continues.
+//
+// A MatchState has no life max: the lives are compared as they are, which is Ikemen GO's result only when the two
+// fighters have the same; the engine asks CheckTeamOutcome, which has them.
 func CheckOutcome(state *match.MatchState) RoundResult {
 	p1 := state.Fighter(match.SideP1)
 	p2 := state.Fighter(match.SideP2)

@@ -89,6 +89,15 @@ func teamStateOf(ms match.MatchState) match.TeamState {
 	return ts
 }
 
+// teamStateWithLives is teamStateOf with the most life of each fighter, which the end of a round compares.
+func teamStateWithLives(ms match.MatchState, runtimes []FighterRuntime) match.TeamState {
+	ts := teamStateOf(ms)
+	for slot := range 2 {
+		ts.LifeMax[slot] = runtimes[slot].Context.MaxLife()
+	}
+	return ts
+}
+
 // matchStateOf is the one-on-one match in the two first slots of ts.
 func matchStateOf(ts match.TeamState) match.MatchState {
 	return match.MatchState{

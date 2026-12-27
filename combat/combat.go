@@ -808,18 +808,21 @@ func parseIntOr(s string, def int) int {
 		neg = s[0] == '-'
 		s = s[1:]
 	}
-	// Up to 9 digits cannot overflow an int on any target (WASM is 32-bit
-	// ints in some toolchains); a longer value is not a sane tick count.
-	if s == "" || len(s) > 9 {
+	if s == "" {
 		return def
 	}
 	// A decimal value is truncated, as Ikemen GO's evalI does: an expression
-	// evaluated when the HitDef ran may give one.
+	// evaluated when the HitDef ran may give one, of any number of digits.
 	if whole, _, found := strings.Cut(s, "."); found {
 		s = whole
 	}
 	if s == "" {
 		return 0
+	}
+	// Up to 9 digits cannot overflow an int on any target (WASM is 32-bit
+	// ints in some toolchains); a longer value is not a sane tick count.
+	if len(s) > 9 {
+		return def
 	}
 	n := 0
 	for i := 0; i < len(s); i++ {
@@ -901,6 +904,9 @@ func atScale(v, scl float64) float64 {
 // not giving it has it (GetHitVar.reset, char.go:1214-1216), in the units of a character
 // whose origin scale is originLs.
 func DefaultYAccel(originLs float64) float64 { return atScale(defaultYAccel, originLs) }
+
+// DefaultFallYVelocity is the same for fall.yvelocity (v1.0.0, char.go:1141).
+func DefaultFallYVelocity(originLs float64) float64 { return atScale(defaultFallYVelocity, originLs) }
 
 // redLifePair reads redlife's "hit[, guard]": the value on hit, then the one on guard,
 // each written when it is a number.

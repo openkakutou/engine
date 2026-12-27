@@ -478,7 +478,9 @@ type FighterRuntime struct {
 	hitActive  bool
 	// tradeLost is a throw that lost its draw against another in the tick (atktmp = -1); hitBefore and
 	// helpersHitBefore are HitDefHits and the length of hitDefHelpers as the tick's hits begin.
-	tradeLost        bool
+	tradeLost bool
+	// reversalStood is that the fighter's ReversalDef was not spent before the tick's hits.
+	reversalStood    bool
 	hitBefore        uint8
 	helpersHitBefore int
 	// changing is a change of state waiting to be entered (stchtmp): one that waited before
@@ -524,8 +526,17 @@ func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) 
 	}
 	ctx.Ctrl = true
 	ctx.RedLife = fighter.Health
-	ctx.GetHit.Yaccel, ctx.GetHit.HitID, ctx.GetHit.HitTime = combat.DefaultYAccel(originLs(&ctx)), -1, -1
+	resetGetHit(&ctx)
 	return FighterRuntime{Context: ctx, hooks: &turnHooks{}}, nil
+}
+
+// resetGetHit gives a fighter that was never hit the gravity and the bounce of a fresh HitDef (GetHitVar.reset,
+// v1.0.0, char.go:1119-1148, 3548): a get-hit state that a custom state, or a life lost out of a hit, sends it to
+// falls and bounces by them.
+func resetGetHit(ctx *evaluator.Context) {
+	origin := originLs(ctx)
+	ctx.GetHit.Yaccel, ctx.GetHit.FallYvel = combat.DefaultYAccel(origin), combat.DefaultFallYVelocity(origin)
+	ctx.GetHit.HitID, ctx.GetHit.HitTime = -1, -1
 }
 
 // NewRuntime is NewFighterRuntime for a fighter whose first state may be
@@ -566,10 +577,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	if prepare != nil {
 		prepare(&ctx)
 	}
-	// A fighter that was never hit has the get-hit gravity of a fresh HitDef (char.go:1214-1216,
-	// 3903): a state reading GetHitVar(yaccel) before any hit, like a get-hit state a
-	// custom state sent it to, falls by it.
-	ctx.GetHit.Yaccel, ctx.GetHit.HitID, ctx.GetHit.HitTime = combat.DefaultYAccel(originLs(&ctx)), -1, -1
+	resetGetHit(&ctx)
 	if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
 	}
@@ -764,7 +772,8 @@ func Tick(
 	}
 	result := TickResult{State: matchStateOf(out.State), FightTime: out.FightTime}
 	if out.Fighting {
-		result.Round = withoutTimeout(round.CheckOutcome(&result.State), out.Untimed)
+		teams := teamStateWithLives(result.State, slotRuntimes[:])
+		result.Round = withoutTimeout(round.CheckTeamOutcome(&teams), out.Untimed)
 	}
 	for i := range result.Fighters {
 		rt := &slotRuntimes[i]
@@ -1259,7 +1268,7 @@ func tickSlots(
 	// A RoundTimer of 0 at the start of a tick is an untimed round
 	// (MUGEN/Ikemen's "unlimited time" convention): it neither counts down
 	// nor ends on time. Otherwise the timer counts down one tick, and
-	// reaching 0 is a timeout, which CheckOutcome resolves.
+	// reaching 0 is a timeout, which CheckTeamOutcome resolves.
 	// The running pause counts down, then the pauses asked for this tick
 	// start (in the next one).
 	running := runningPauses{inPause: state.PauseTime > 0, inSuper: state.SuperTime > 0}
@@ -2070,15 +2079,7 @@ func hitSpark(attacker, defender *evaluator.Context, params map[string]string, g
 			anim = strconv.Itoa(attacker.Consts.Lookup("data.guard.sparkno").Int())
 		}
 	}
-	var offset [2]float64
-	for i, part := range evaluator.SplitList(params["sparkxy"]) {
-		if i > 1 {
-			break
-		}
-		if v, err := evaluator.EvaluateMut(part, attacker); err == nil {
-			offset[i] = v.Float()
-		}
-	}
+	offset := sparkXY(params, attacker)
 	defFacing, attFacing := facingSign(defender.Facing), facingSign(attacker.Facing)
 	front, back := defender.Body.Widths(defender.Consts, defender.Scl())
 	edge := -back
@@ -2115,11 +2116,24 @@ func hitSpark(attacker, defender *evaluator.Context, params map[string]string, g
 	}}
 }
 
+// sparkXY is the sparkxy of a HitDef.
+func sparkXY(params map[string]string, ctx *evaluator.Context) (offset [2]float64) {
+	for i, part := range evaluator.SplitList(params["sparkxy"]) {
+		if i > 1 {
+			break
+		}
+		if v, err := evaluator.EvaluateMut(part, ctx); err == nil {
+			offset[i] = v.Float()
+		}
+	}
+	return offset
+}
+
 // armHitDef keeps the fighter's active HitDef: a HitDef its states ran this
 // tick with a valid attr replaces it and may hit again; a cleared
 // HitDefAttr (a state change without hitdefpersist) disarms it.
 func armHitDef(rt *FighterRuntime, out fighterTickOutput, slot int) {
-	if rt.Context.HitDefAttr == 0 {
+	if rt.Context.HitDefAttr == 0 || rt.Context.ReversalAttr != 0 {
 		rt.HitDef, rt.HitDefHits, rt.hitDefHelpers, rt.parsedHitDef = cns.Controller{}, 0, nil, nil
 		return
 	}
@@ -2469,6 +2483,10 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	if enter && frozen {
 		ctx.StateEntryPending = true
 	}
+	time := 0
+	if !ctx.StateChanged {
+		time = ctx.Time // 1 in the 5030 of a fighter that lost its last life out of a hit (knockOutLifeless)
+	}
 	ctx.StateChanged = false
 	if enter && !frozen {
 		ctx.StateEntryPending = false
@@ -2476,6 +2494,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		if _, err := enterState(ctx, entered); err != nil {
 			return fighterTickOutput{}, err
 		}
+		ctx.Time = time
 		// Ikemen GO applies the new animation in stateChange2, before
 		// collision detection: this tick uses its first frame (char.go:6943,
 		// 13049-13062).
@@ -2697,7 +2716,8 @@ func (r *stateRuns) add(step *stepEffects, ctx *evaluator.Context) {
 	r.hitSide = hitDefSide(r.hitDef, ctx)
 	// A state change in the same run enters the new state next: without hitdefpersist
 	// that clears it (enterState), with it the HitDef goes on (bytecode.go:5460-5468).
-	if attr, err := evaluator.ParseAttr(step.HitDef.Parameters["attr"], true); err == nil {
+	// A ReversalDef that ran after it has taken its place.
+	if attr, err := evaluator.ParseAttr(step.HitDef.Parameters["attr"], true); err == nil && ctx.ReversalAttr == 0 {
 		ctx.HitDefAttr = attr
 		ctx.HitDefGuardDist = guardDist(r.hitDef, ctx)
 	}
@@ -3320,6 +3340,14 @@ func attackerHitPause(attacker *evaluator.Context, pause int) int {
 	return max(pause, 1)
 }
 
+// pauseOnContact gives the fighter the hit pause of its attack that touched, or that was reversed, unless a hit has
+// landed on it before in the tick, a HitOverride with keepstate included (v1.0.0, char.go:13620-13637).
+func (rt *FighterRuntime) pauseOnContact(pause int) {
+	if !rt.gotHitTick {
+		rt.HitPause = attackerHitPause(&rt.Context, pause)
+	}
+}
+
 // countDownHitPauses takes a tick off the hit pause of every player and helper
 // no pause holds, once everyone has acted and the hits are resolved (Char.tick,
 // char.go:13211-13213): all the turns of a tick read the same value.
@@ -3447,7 +3475,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		// (char.go:14261, 14353).
 		guardedNone := guarded && hit.TypeNone
 		if !guardedNone {
-			attackerCtx.MoveContactTime = 1
+			attackerCtx.MoveContactTime, attackerCtx.MoveReversedTime = 1, 0
 			attackerCtx.ContactGuarded = guarded
 		}
 		// A hit adds its numhits to the attacker's hit count, a guard to its guard
@@ -3546,7 +3574,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		// Guarded, type none (result -2): the attacker's guard pause and the target
 		// stay (char.go:14359-14361, 12159), the guard itself does not.
 		if by.projectile == nil {
-			by.rt.HitPause = attackerHitPause(attackerCtx, params.GuardPauseTime[0])
+			by.rt.pauseOnContact(params.GuardPauseTime[0])
 		}
 		if caught {
 			enterNoneOverrideState(getter, defender, override)
@@ -3555,7 +3583,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	}
 	if guarded {
 		if by.projectile == nil {
-			by.rt.HitPause = attackerHitPause(attackerCtx, params.GuardPauseTime[0])
+			by.rt.pauseOnContact(params.GuardPauseTime[0])
 		}
 		hitBefore := getter.rt.gotHitTick
 		if !hitBefore {
@@ -3591,7 +3619,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	// not none, char.go:14346-14347) and makes the defender no hit fighter.
 	none := hit.TypeNone
 	if by.projectile == nil && !none {
-		by.rt.HitPause = attackerHitPause(attackerCtx, params.PauseTime[0])
+		by.rt.pauseOnContact(params.PauseTime[0])
 	}
 
 	facingWhenHit := ctx.Facing

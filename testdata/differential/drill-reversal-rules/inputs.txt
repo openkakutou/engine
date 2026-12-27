@@ -1,0 +1,110 @@
+# ReversalDefs against two attackers, spent, that meet; attacks covered by a HitOverride with keepstate.
+99 - -
+# tick 100: P1 8200 (a ReversalDef of hitonce = 1)
+2 z -
+113 - -
+1 s s s s
+8 - - - -
+# tick 224: P1 8000 (a plain hit), P2 8100 (a ReversalDef with a p1stateno), P3 8000
+2 x y x -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 315: P1 8100, P2 8000, P4 8000
+2 y x - x
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 406: P1 8200, P2 8000, P4 8000
+2 z x - x
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 497: P1 8000, P2 8200, P3 8000
+2 x z x -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 588: P1 8300 (a ReversalDef whose attr is a throw), P2 8000, P4 8000
+2 a x - x
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 679: P1 8400 (a ReversalDef of the teamside of the enemies), P2 8000
+2 b x - -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 770: P1 8500 (a hit of pausetime 10, 4 by a fighter a HitOverride with keepstate covers), P2 8800 (a hit of pausetime 8, 12)
+2 c Dz - -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 861: P1 8800, P2 8500
+2 Dz c - -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 952: P1 8500, P2 8500
+2 c c - -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 1043: P1 8500, P2 8000, P4 8000
+2 c x - x
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 1134: P1 8600 (a ReversalDef with an attr, pausetime 6, 6), P2 8100
+2 Dx y - -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 1225: P1 8100, P2 8600
+2 y Dx - -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 1316: P1 8600, P2 8700 (a ReversalDef with an attr, pausetime 12, 3)
+2 Dx Dy - -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 1407: P1 8700, P2 8600
+2 Dy Dx - -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 1498: P1 8600, P2 8000
+2 Dx x - -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 1589: P1 9000 (a helper whose ReversalDef has a p1stateno), P2 8000, P4 8000
+2 Db x - x
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 1680: P1 8000, P2 9000, P3 8000
+2 x Db x -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 1771: P1 8200, P2 8000, P3 8000
+2 z x x -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 1862: P1 8600, P2 8000, P3 8000
+2 Dx x x -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 1953: P1 8900 (a ReversalDef against throws only), P2 9100 (a throw without states), P4 8000
+2 Da Dc - x
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 2044: P1 8000, P2 8900, P3 9100
+2 x Da Dc -
+80 - - - -

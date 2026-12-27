@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-The rules that still followed the development version of Ikemen GO, each shown by a match recorded on v1.0.0 (decision `065`). 25 recorded matches are added, played by characters of our own: from now on every one of them must be played tick for tick.
+The rules that still followed the development version of Ikemen GO, each shown by a match recorded on v1.0.0 (decision `065`). 28 recorded matches are added, played by characters of our own: from now on every one of them must be played tick for tick. A second reading of these rules, and 19 more matches of real characters, corrected the rest (decision `067`).
 
 ### Added
 
@@ -26,6 +26,9 @@ The rules that still followed the development version of Ikemen GO, each shown b
 - `P2BodyDist Y` in the states of an Ikemen GO character is the gap between the two bodies.
 - A member that joins a Turns side takes an id above the others': the fighter that stayed acts first at equal priority.
 - For a host: the constants are `Default.LegacyGameDistanceSpec` and `Default.LegacyFallYVelYAccel`; `Legacy.CornerPushDefaults` is gone. A `common.const` of the development version must be replaced by the one of v1.0.0.
+- For a host: `RoundRunner.Decided` and `TeamRunner.Decided` can still change until `over.hittime` has passed: count the win once the round is `Over`. A KO in the tick after the end of the time replaces it, one later or in the very last tick of the fight ends as a win on time, and a life lost after the time changes the winner.
+- `Alive` stays true until the end of the action that finds the fighter without life. One that loses its last life out of a hit (`LifeAdd`, `LifeSet`) falls from state 5030 and bounces.
+- A `ReversalDef` takes the place of the fighter's `HitDef`; one of `hitonce = 1`, or with the `attr` of a throw, reverses one attacker only; its `teamside` is read. Two that meet follow Ikemen GO.
 - For a host: a round's time counts before the clock steps, so a round that ends on time leaves the fight one tick earlier, and its poses with it.
 
 ### Fixed
@@ -38,6 +41,13 @@ The rules that still followed the development version of Ikemen GO, each shown b
 - `EnemyNear, ID` and the like gave the wrong id to player 1 in a match of two.
 - The nearest enemy of a character of another resolution counts one behind it 30 of its own units farther, and compares the distances in its own space.
 - The spark of a hit is on the edge of the body hit, as wide as its `Width` controllers make it, behind it when it is hit from behind; a projectile's is where the projectile is.
+- One on one, the winner on time is the one with the greater part of its life, to a thousandth, no longer the one with more points; `TimeRemaining` and `TimeElapsed` read the round's time.
+- A HitDef number given by an expression with many decimals (`pausetime = 12+time/20.0`) was read as 0.
+- `AttackDist` read no parameter: the enemy stood guarding too far, or too long.
+- A `ReversalDef` with a `p1stateno` reversed one attacker of two when its fighter was not player 1.
+- An attack that hits and is reversed in the same tick has no `MoveContact`.
+- A fighter hit under a `HitOverride` with `keepstate` before its own attack lands in the tick is not stopped by it.
+- The spark of a reversal is on the fighter that reverses, at the height of the attacker.
 - Getting up and the end of the guard come after the body of the tick is settled.
 
 ## [2.112.0] - 2026-12-27

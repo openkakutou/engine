@@ -1,0 +1,26 @@
+---
+date: 2026-12-27
+status: accepted
+---
+# What a second reading of the rules and 19 matches of real characters corrected
+**Context:** an independent review of decision 065 found nine defects, and the characters whose control fights the change of rules had moved were recorded against Ikemen GO v1.0.0.
+
+**Decision:** each is shown on the real program first where a recording can show it, then followed. Lines are v1.0.0's; the tick is the first one the engine played otherwise.
+
+| Rule | v1.0.0 | Seen in | The engine before |
+|---|---|---|---|
+| The round is decided again at every step until `over.hittime`: a KO counts in the step after the decision, then the time; the lives are compared in parts of the most, to a thousandth, one on one too | `system.go:1796-1798, 3326, 3495-3609` | drill-round-end (a round each: 259, 865, 1470, 2079, 3287, 3811, 4337), drill-round-end-life (260, 865) | decided once; raw lives one on one |
+| `Alive` is a flag set at the end of an action, which sends one that no hit holds to 5030; the bounce of one never hit | `char.go:1141, 5225, 12218-12244` | drill-round-end (259, 271) | life above 0; no 5030, no bounce |
+| A ReversalDef has the owner of the state that gave it, `hitonce`, a `teamside`, no HitDef beside it, and meets others | `char.go:841, 844-850, 10740-10747, 10820, 13452, 13517, 13641` | drill-reversal-rules (230, 412, 503, 594, 685, 1139, 1230, 1321, 1412) | the slot of player 1; none of them |
+| No hit pause from its own attack for a fighter hit before in the tick, `keepstate` included | `char.go:11327, 13620-13637` | drill-reversal-rules (777, 959, 1050) | it was paused |
+| An attack that hits, then is reversed, has no contact | `char.go:5639-5669, 13560` | zenia-valov-vs-kfm (688), drill-reversal-rules (1777, 1868) | both read |
+| Numbers with many decimals | `evalI` | donkey-kong-sd-vs-kfm (301) | read as 0 |
+| `AttackDist`: `value`, `width` | `compiler_functions.go:3892-3899` | buu-vs-kfm (454), koichi-vs-kfm (1153) | read as `x`, which does not exist |
+
+The spark of a reversal, whose roles are the other way round (`char.go:11540-11542`), is not in a recording: it is followed by reading, with a test.
+
+**The recorder** keeps a trace once it has two runs more than all the others together, refuses one that stops before its script without a cause, and gives no baseline to a match that is not identical unless told to. The store counts a folder without a match and a repository character that is not there as errors.
+
+**Reason:** seven of the nine could be recorded, and the recordings gave two more that nobody had read: `Alive` and the bounce.
+
+**Consequences:** a host counts a win when the round is over, not at the first decision. A round whose KO falls while a pause or a hit pause holds the fighter is still decided on its life, not on the flag: no match shows it.

@@ -29,7 +29,7 @@ flowchart TB
   engine["the engine of today"]
   yesterday["the engine of the last accepted change"]
   committed["testdata/differential<br/>characters of the repository"]
-  store["testdata/collection<br/>108 matches, 24 with characters of the repository only"]
+  store["testdata/collection<br/>127 matches, 24 with characters of the repository only"]
   same["samematch<br/>19 matches"]
   ikemen -->|traces| committed
   ikemen -->|traces, compressed| store
@@ -57,7 +57,7 @@ The diagram shows where each set's expected values come from, what it needs, and
 go run ./cmd/ikemen-trace check testdata/collection
 ```
 
-plays the 108 matches one after the other (about a minute and a half of processor time) and prints a line for each that is not what its
+plays the 127 matches one after the other (about a minute and a half of processor time) and prints a line for each that is not what its
 baseline says, with the first tick and the first field that differ, then the count of each outcome:
 
 | outcome | meaning | fails |
@@ -66,7 +66,7 @@ baseline says, with the first tick and the first field that differ, then the cou
 | `REGRESSION` | they are not | yes |
 | `not played` | a character is not on this machine | no, and it is not counted with those kept |
 | `character changed` | the collection's character is not the one recorded | yes: record the match again |
-| `ERROR` | it could not be read or played | yes |
+| `ERROR` | it could not be read or played: a folder without a match, a character of the repository that is not there, a trace cut short | yes |
 
 The characters are not in the repository: a match names them by their path in the `chars` folder of
 the collection (`Marvel/Dark Phoenix/Dark Phoenix.def`), and a path that starts with `chars/` is one of `testdata/reference`.
@@ -87,7 +87,7 @@ go run ./cmd/ikemen-trace new -match testdata/collection/<name> -p1 "Series/Figh
 ```
 
 `new` writes `match.json` and random inputs (`-idle` for a character whose intro is longer than 210 frames); write them by hand for a scene of your own. The recorder writes the trace, the
-checksums and the baseline: read the line it prints, a new match that is not identical shows a gap to look into, not a baseline to accept.
+checksums and, when the engine plays the match tick for tick, the baseline: one that is not identical shows a gap to look into, and gets a baseline only with `-g`. A character whose folder has the name of one that Ikemen GO or the repository has is refused.
 
 ## The drill matches
 
@@ -188,11 +188,13 @@ were skipped in a match of Kung Fu Man against himself, on a machine that did no
   nothing. The program is unchanged and nothing it plays with reads the picture. A frame then costs next to nothing;
 - the module prints a line for each turn of the main loop and one for each frame drawn;
   `record.sh` counts the turns that were not drawn and throws away a run that has one. A trace is kept once
-  two runs gave the same frames; the recorder gives up after five. The first ten ticks are left out: the first frame after the loading
+  it has two runs more than all the others together: two runs that agree, or three when one was different, and so on; the recorder gives up after seven. The first ten ticks are left out: the first frame after the loading
   is always late, and no projectile exists yet.
 
 Two runs, because one can be wrong without a frame skipped: of four recordings of `kfm-time-over-low-life` on 2026-12-27,
-two had both fighters press "start" from the start of the fight, which the script does not, and one stopped 190 ticks early. The cause is not known.
+two had both fighters press "start" from the start of the fight, which the script does not, and one stopped 190 ticks early. The cause is not known. A trace that stops before its script, with no
+KO, time over nor end of the match to explain it, is refused too (`CheckLength`), by the recorder and by `check`. Neither fault can be in a match that is
+identical on every tick: the comparison counts a frame one side lacks, and the engine plays the script alone.
 
 Checked: the same match recorded twice gives the same bytes, and the `kfm-mirror` trace that was committed before,
 recorded on a nightly, comes back byte for byte from the nightly fbc481fa (2026-11-18) under the new recorder. It does not from a nightly
@@ -259,15 +261,15 @@ that moves it. Update it with
 go run ./cmd/ikemen-trace compare -update-baseline testdata/differential/<match>
 ```
 
-which refuses to lower a figure unless `-allow-lower` is given. Without
+which refuses a match that is not identical unless `-allow-gap` is given. Without
 `-update-baseline` the command only prints the report lines.
 
 ## The round runner
 
 The engine side starts and drives the round with `engine.RoundRunner`
 (`roundrunner.go`), which owns the sequence a match follows: state 5900 without
-control, the round clock, inputs held while it waits (`InputWait`), the first
-decided result latched, `StartFight`, `EnterPoses`, the end of the round. The
+control, the round clock, inputs held while it waits (`InputWait`), the
+decision taken again until `over.hittime`, `StartFight`, `EnterPoses`, the end of the round. The
 game keeps its camera, training and slow motion around it. `engine.DefaultComboWindow`
 is the combo window both use. `differential.RunEngine` is the runner plus the
 conversion to Ikemen GO's conventions.

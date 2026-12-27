@@ -137,6 +137,9 @@ type Context struct {
 	// OverKO is Ikemen GO's SCF_over_ko: the fighter has reached state 5150,
 	// which RoundState 4 waits for in a fighter with no life.
 	OverKO bool
+	// KnockedOut is Ikemen GO's SCF_ko, what Alive reads: set at the end of the action that finds the fighter
+	// without life, not while a hit pause or a pause holds it (alive, v1.0.0, char.go:5225, 12218-12244).
+	KnockedOut bool
 	// RoundTimer is the ticks left on the round's timer and RoundTimerMax its
 	// full length, 0 for an untimed round: the clock TimeRemaining and
 	// TimeElapsed read. PauseTime and SuperTime are the match's pauses, read
@@ -174,7 +177,11 @@ type Context struct {
 	// next ReversalDef, HitDef or state change without hitdefpersist (DisarmReversal).
 	ReversedSlots uint8
 	// ReversedHelpers are the helpers it has reversed.
-	ReversedHelpers  []TargetRef
+	ReversedHelpers []TargetRef
+	// ReversalOwner is the slot whose state gave the ReversalDef (hitdef.statePN); ReversalSpent
+	// is one that reverses nobody any more: of hitonce 1 it has reversed one, or it was reversed itself.
+	ReversalOwner    int
+	ReversalSpent    bool
 	MoveReversedTime int
 	// Pause is the Pause or SuperPause controller that ran this tick, for the
 	// engine to start.

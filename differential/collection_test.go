@@ -168,6 +168,26 @@ func TestCheckStore_SaysWhatCameOfEachMatch(t *testing.T) {
 	}
 }
 
+// A character of the repository that is not there, or a folder without a match, is a mistake: neither may pass for
+// a match this machine cannot play.
+func TestCheckStore_WhatIsBrokenIsAnError(t *testing.T) {
+	store := t.TempDir()
+	storeMatch(t, store, "no-character", "chars/kfm/kfm-gone.def")
+	if err := os.MkdirAll(filepath.Join(store, "no-match"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	report, err := CheckStore(store, referenceDir, RepositoryMatches)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report) != 2 || report.Count(OutcomeError) != 2 || !report.Failed() {
+		t.Fatalf("report = %+v, want two errors", report)
+	}
+	if !strings.Contains(report[0].Reason, "kfm-gone.def") || !strings.Contains(report[1].Reason, matchFile) {
+		t.Errorf("reasons = %q, %q", report[0].Reason, report[1].Reason)
+	}
+}
+
 func TestReport_AStoreOfMatchesNotPlayedDoesNotFailAndSaysSo(t *testing.T) {
 	report := Report{{Name: "m", Outcome: OutcomeMissing, Reason: "x"}}
 	if report.Failed() || report.Identical() != 0 || report.Count(OutcomeKept) != 0 {
@@ -217,6 +237,23 @@ func TestInstallContent_CopiesTheCharacterAndTheStage(t *testing.T) {
 	}
 }
 
+// A character of the collection in the folder of one that Ikemen GO already has would never be played.
+func TestInstallContent_RefusesAnotherCharacterOfTheSameFolder(t *testing.T) {
+	collection := collectionWith(t, map[string]string{"chars/kfm/kfm.def": "the collection's"})
+	ikemen := fakeIkemen(t, fakeStage, fakeFightDef)
+	there := filepath.Join(ikemen, "chars", "kfm", "kfm.def")
+	if err := os.MkdirAll(filepath.Dir(there), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(there, []byte("the repository's"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := InstallContent(Match{P1: "kfm/kfm.def", P2: "chars/kfm/kfm.def", Stage: "stages/stage0.def", Collection: collection}, ikemen)
+	if err == nil || !strings.Contains(err.Error(), there) {
+		t.Errorf("error = %v, want one naming %s", err, there)
+	}
+}
+
 func TestNewRandomMatch_IsAMatchOfThatLengthTheSameForASeed(t *testing.T) {
 	var scripts []string
 	for _, name := range []string{"a", "b"} {
@@ -247,6 +284,8 @@ func TestNewRandomMatch_IsAMatchOfThatLengthTheSameForASeed(t *testing.T) {
 
 // The matches of the store that play only the repository's characters run everywhere, CI
 // included. The others: go run ./cmd/ikemen-trace check testdata/collection.
+const repositoryMatches = 24
+
 func TestCollectionStore_TheRepositorysMatchesAreAsRecorded(t *testing.T) {
 	report, err := CheckStore(storeDir, referenceDir, RepositoryMatches)
 	if err != nil {
@@ -257,8 +296,8 @@ func TestCollectionStore_TheRepositorysMatchesAreAsRecorded(t *testing.T) {
 			t.Errorf("%s: %s: %s", checked.Outcome, checked.Name, checked.Reason)
 		}
 	}
-	if report.Count(OutcomeKept) == 0 {
-		t.Error("no match was played")
+	if got := report.Count(OutcomeKept); got != repositoryMatches {
+		t.Errorf("%d matches played, want %d: count again when the store has a match more", got, repositoryMatches)
 	}
 	t.Logf("%d matches played, %d left out: they need the collection", report.Count(OutcomeKept), report.Count(OutcomeMissing))
 }

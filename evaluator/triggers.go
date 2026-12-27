@@ -26,9 +26,8 @@ const randomMax = 2147483647
 func fighterTrigger(name string) readFunc {
 	switch name {
 	case "alive":
-		// shortcut: Ikemen GO reads its KO flag, set when life reaches 0;
-		// health > 0 is the same until KO handling (item 026 area) exists.
-		return func(ctx *Context) Value { return boolValue(ctx.Health > 0) }
+		// The KO flag, not the life (v1.0.0, char.go:5225).
+		return func(ctx *Context) Value { return boolValue(!ctx.KnockedOut) }
 	case "facing":
 		return func(ctx *Context) Value {
 			if ctx.Facing == match.FacingRight {

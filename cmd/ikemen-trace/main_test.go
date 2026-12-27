@@ -73,14 +73,14 @@ func TestExtract_WritesTheTraceOfTheRealStdout(t *testing.T) {
 	}
 }
 
-func TestExtract_FramesMustMatchTheScript(t *testing.T) {
+func TestExtract_RefusesATraceShorterThanItsScript(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "ikemen.jsonl")
-	if _, err := runCmd("extract", "-in", fixture, "-out", out, "-frames", "504"); err != nil {
-		t.Errorf("right count: %v", err)
-	}
-	_, err := runCmd("extract", "-in", fixture, "-out", out, "-frames", "1015")
+	_, err := runCmd("extract", "-in", fixture, "-out", out, "-match", copyMatch(t, "kfm-mirror"))
 	if err == nil || !strings.Contains(err.Error(), "504") || !strings.Contains(err.Error(), "1015") {
 		t.Errorf("error = %v, want one naming 504 and 1015", err)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("the trace was written")
 	}
 }
 
@@ -109,34 +109,31 @@ func TestCompare_WithoutUpdateLeavesTheBaselineAlone(t *testing.T) {
 	}
 }
 
-func TestCompare_RefusesToLowerABaselineUnlessAllowed(t *testing.T) {
+func TestCompare_RefusesTheBaselineOfAGapUnlessAllowed(t *testing.T) {
 	dir := copyMatch(t, "kfm-mirror")
-	high := differential.Baseline{IdenticalFrames: 1015, MatchingFrames: 2000}
-	if err := differential.WriteBaseline(dir, high); err != nil {
+	raw, err := os.ReadFile(filepath.Join(dir, "ikemen.jsonl"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	_, err := runCmd("compare", "-ref", reference, "-update-baseline", dir)
-	if err == nil || !strings.Contains(err.Error(), "-allow-lower") {
-		t.Fatalf("error = %v, want a refusal naming -allow-lower", err)
+	other := bytes.Replace(raw, []byte(`"life":1000`), []byte(`"life":999`), 1)
+	if bytes.Equal(other, raw) {
+		t.Fatal("no life to change in the trace")
 	}
-	if got, _, _ := differential.ReadBaseline(dir); got != high {
-		t.Errorf("baseline changed to %+v despite the refusal", got)
-	}
-	if _, err := runCmd("compare", "-ref", reference, "-update-baseline", "-allow-lower", dir); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "ikemen.jsonl"), other, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, _ := differential.ReadBaseline(dir); got.MatchingFrames != 1015 {
-		t.Errorf("baseline = %+v, want matching 1015 after -allow-lower", got)
+	_, err = runCmd("compare", "-ref", reference, "-update-baseline", dir)
+	if err == nil || !strings.Contains(err.Error(), "-allow-gap") {
+		t.Fatalf("error = %v, want a refusal naming -allow-gap", err)
 	}
-}
-
-func TestCompare_RaisingABaselineIsAllowed(t *testing.T) {
-	dir := copyMatch(t, "kfm-mirror")
-	if err := differential.WriteBaseline(dir, differential.Baseline{IdenticalFrames: 10, MatchingFrames: 10}); err != nil {
+	if _, ok, _ := differential.ReadBaseline(dir); ok {
+		t.Error("a baseline was written despite the refusal")
+	}
+	if _, err := runCmd("compare", "-ref", reference, "-update-baseline", "-allow-gap", dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runCmd("compare", "-ref", reference, "-update-baseline", dir); err != nil {
-		t.Errorf("raising: %v", err)
+	if got, _, _ := differential.ReadBaseline(dir); got.MatchingFrames != 1014 {
+		t.Errorf("baseline = %+v, want 1014 matching", got)
 	}
 }
 

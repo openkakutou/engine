@@ -1,0 +1,2 @@
+# How a round ends: a KO in the last ticks of the time and just after it, damage after it (kfm-drill4.cns tells each round).
+6400 - -

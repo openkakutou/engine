@@ -44,7 +44,7 @@ func turnsRunner(t *testing.T, timer int) *TeamRunner {
 
 func (r *TeamRunner) setHealth(slot, health int) {
 	r.Match.State.Fighters[slot].Health = health
-	r.Match.Runtimes[slot].Context.Health = health
+	r.Match.Runtimes[slot].Context.Health, r.Match.Runtimes[slot].Context.KnockedOut = health, health == 0
 }
 
 func (r *TeamRunner) setPower(slot, power int) {

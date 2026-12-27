@@ -34,14 +34,6 @@ func setRoundProgress(ctx *evaluator.Context, p *RoundProgress) {
 	}
 }
 
-// winnerPerfect is checkPerfect for the winner of a decided round
-// (system.go:3555-3564, 3598-3599, 3633-3634): every present member of the
-// winning side, on standby or not, is at full life, a neutral one excepted.
-// runtimes holds a fighter per slot of state.
-func winnerPerfect(result round.RoundResult, state *match.TeamState, runtimes []FighterRuntime) bool {
-	return everyWinner(result, state, runtimes, func(life, most int) bool { return life >= most })
-}
-
 // everyWinner reports a round one side won whose present members, those a character made neutral
 // excepted, all have a life ok accepts, given their most life.
 func everyWinner(result round.RoundResult, state *match.TeamState, runtimes []FighterRuntime, ok func(life, most int) bool) bool {
@@ -63,22 +55,17 @@ func everyWinner(result round.RoundResult, state *match.TeamState, runtimes []Fi
 // (v1.0.0, fightscreen.go:3186).
 const DefaultClutchThreshold = 10
 
-// winKind is what WinClutch, WinSpecial and WinHyper read of a decided round.
-type winKind struct{ clutch, special, hyper bool }
+// winKind is what WinPerfect, WinClutch, WinSpecial and WinHyper read of a decided round.
+type winKind struct{ perfect, clutch, special, hyper bool }
 
-// winKindOf is the kind of the win of a round being decided: clutch when no winner has more than
-// threshold percent of its life, unless the win is perfect (roundEndDecision, v1.0.0,
-// system.go:3495-3603); after a KO, hyper or special by the attack that last hit one of the
-// winners' targets (system.go:3611-3630).
-// shortcut: decided once, where Ikemen GO asks for perfect and clutch again until over.hittime
-// has passed, so a winner whose life changes in these ticks can still get one there.
-func winKindOf(result round.RoundResult, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, perfect bool, threshold int) winKind {
-	var kind winKind
-	if !perfect {
-		ratio := float32(threshold) / 100
-		kind.clutch = everyWinner(result, state, runtimes[:], func(life, most int) bool { return float32(life) <= float32(most)*ratio })
-	}
-	if result.Outcome != round.OutcomeKO {
+// winKindOf is the kind of the win of a round being decided (roundEndDecision, v1.0.0, system.go:3495-3603):
+// perfect when every winner has all its life, else clutch when none has more than threshold percent of it, a
+// member on standby counted and a neutral one not; and, when the losers are knocked out, hyper or special by the
+// attack that last hit one of the winners' targets (3611-3630).
+func winKindOf(result round.RoundResult, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, threshold int) winKind {
+	kind := winByLife(result, state, runtimes, threshold)
+	won := result.Outcome == round.OutcomeKO || result.Outcome == round.OutcomeTimeout
+	if !won || !round.KnockedOut(state, 1-result.Winner) {
 		return kind
 	}
 	for slot := int(result.Winner); slot < match.MaxPlayers; slot += 2 {
@@ -93,6 +80,28 @@ func winKindOf(result round.RoundResult, state *match.TeamState, runtimes *[matc
 	// One hyper is enough, whatever the others were.
 	kind.special = kind.special && !kind.hyper
 	return kind
+}
+
+// winByLife is the part of the kind of a win that the winners' lives tell.
+func winByLife(result round.RoundResult, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, threshold int) winKind {
+	ratio := float32(threshold) / 100
+	perfect := everyWinner(result, state, runtimes[:], func(life, most int) bool { return life >= most })
+	clutch := everyWinner(result, state, runtimes[:], func(life, most int) bool { return float32(life) <= float32(most)*ratio })
+	return winKind{perfect: perfect, clutch: clutch && !perfect}
+}
+
+// winAgain is the kind of the win once the decision is taken again (RoundRunner.decideAgain): of a new result, its
+// own; of the same, perfect and clutch are looked at again, one got after a KO being kept.
+func winAgain(before winKind, decided, result round.RoundResult, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, threshold int) winKind {
+	if result != decided {
+		return winKindOf(result, state, runtimes, threshold)
+	}
+	if result.Outcome == round.OutcomeKO && (before.perfect || before.clutch) {
+		return before
+	}
+	now := winByLife(result, state, runtimes, threshold)
+	before.perfect, before.clutch = now.perfect, now.clutch
+	return before
 }
 
 // noteTargets reads the attack that last hit each of the winner's targets.
@@ -266,6 +275,26 @@ func Settled(rt *FighterRuntime) bool {
 
 // koState is the state a knocked out fighter ends in (SCF_over_ko).
 const koState = 5150
+
+// knockOutLifeless sets the KO flag of a fighter that ends its action without life, out of a hit pause. A player that
+// no hit holds nor sends into another state falls, from 5030 at its next action (actionFinish, v1.0.0,
+// char.go:12218-12244; the match drill-round-end, tick 259).
+func knockOutLifeless(ctx *evaluator.Context, inHitPause bool) {
+	if ctx.KnockedOut || ctx.Health > 0 || inHitPause || ctx.Asserted.Has("noko") {
+		return
+	}
+	if ctx.GetHit.Guarded && ctx.Asserted.Has("noguardko") {
+		return
+	}
+	ctx.KnockedOut, ctx.Ctrl = true, false
+	if ctx.StateEntryPending || ctx.IsHelper || ctx.MoveType == 'H' {
+		return
+	}
+	ctx.GetHit.Fall = true
+	leaveCustomState(ctx)
+	pendState(ctx, 5030)
+	ctx.Time = 1
+}
 
 // markOverKO sets and clears the over_ko flag as a fighter's update ends: set
 // on reaching state 5150, cleared while the fighter has life and the round has

@@ -54,7 +54,7 @@ func TestAttackMulSet_MoveHitReset_AttackDist(t *testing.T) {
 	ctx := evaluator.Context{MoveContactTime: 4, ContactGuarded: true}
 	run(t, &ctx, "AttackMulSet", map[string]string{"value": "1.5"})
 	run(t, &ctx, "MoveHitReset", nil)
-	run(t, &ctx, "AttackDist", map[string]string{"x": "120, -5"})
+	run(t, &ctx, "AttackDist", map[string]string{"value": "120, -5"})
 	if !ctx.HasAttackMul || ctx.AttackMul != 1.5 {
 		t.Errorf("attack mul %v %v, want 1.5", ctx.HasAttackMul, ctx.AttackMul)
 	}
@@ -63,6 +63,10 @@ func TestAttackMulSet_MoveHitReset_AttackDist(t *testing.T) {
 	}
 	if ctx.HitDefGuardDist != [2]float64{120, 0} {
 		t.Errorf("guard dist %v, want 120, 0", ctx.HitDefGuardDist)
+	}
+	run(t, &ctx, "AttackDist", map[string]string{"width": "30", "x": "7"})
+	if ctx.HitDefGuardDist != [2]float64{30, 0} {
+		t.Errorf("guard dist %v, want 30, 0", ctx.HitDefGuardDist)
 	}
 }
 
