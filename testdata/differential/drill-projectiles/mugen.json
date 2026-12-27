@@ -1,0 +1,35 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "A projectile hits, is guarded, and is cancelled by a `HitDef` of `hitflag` P",
+      "at": "561, 766, 876, 982, 1076",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "Two projectiles that meet in the tick they reach the fighters",
+      "at": "245, 350, 455",
+      "verdict": "not known",
+      "seen": "Both fighters are hit. In Ikemen GO the projectiles cancel each other first and nobody is",
+      "source": "`Projectile.tradeDetection` (`char.go:2742`) runs before the hits; no comment about the order, and the later version keeps it",
+      "visible": true
+    },
+    {
+      "rule": "The time between the two hits of a projectile of `projmisstime` 6 and `pausetime` 4",
+      "at": "665, 677",
+      "verdict": "not known",
+      "seen": "12 ticks, 15 in Ikemen GO",
+      "source": "`char.go:2833, 2847-2853` count the miss time only once the projectile's hit pause is over; no comment, and the later version is the same",
+      "visible": true
+    },
+    {
+      "rule": "How long a guard holds when the attack does not say (`guard.hittime`)",
+      "at": "987",
+      "verdict": "a bug of v1.0.0",
+      "seen": "The `ground.hittime`, 14 ticks, as MUGEN's documentation says. v1.0.0 takes the `ground.slidetime`, 6",
+      "source": "`char.go:878-884` says MUGEN \"acts different from the documentation\": MUGEN 1.1 beta 1 does not. The nightly 4aa65050 holds as long as MUGEN (seen on drill-projectiles, 993)",
+      "visible": true
+    }
+  ]
+}

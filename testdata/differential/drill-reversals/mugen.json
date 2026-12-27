@@ -1,0 +1,33 @@
+{
+  "played": "part",
+  "leftOut": "`unhittabletime` (710) is Ikemen GO's.",
+  "rules": [
+    {
+      "rule": "A `ReversalDef` that sends both into states, against a hit, a throw, another `ReversalDef`",
+      "at": "230, 392, 467, 1121",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A reversed fighter cannot be hit for the `pausetime` + 1 ticks",
+      "at": "565, 646, 1294",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A `ReversalDef` given again reverses again",
+      "at": "791-914",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A `HitOverride` catches an attack, while standing and while attacking",
+      "at": "959, 1040, 1202, 1364",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "How long a hit holds the fighter",
+      "at": "253",
+      "verdict": "a choice of Ikemen GO",
+      "seen": "The fighter is free a tick earlier than in Ikemen GO, in every match with a hit",
+      "source": "`char.go:11179-11182`: \"This compensates for characters being able to guard one frame sooner in Ikemen than in Mugen\", for characters without an `ikemenversion`; the later version keeps it"
+    }
+  ]
+}

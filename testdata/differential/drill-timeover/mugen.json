@@ -1,0 +1,19 @@
+{
+  "played": "part",
+  "leftOut": "`map()`, `RunOrder`, `ScreenWidth` and the redirection `P2,` are Ikemen GO's.",
+  "rules": [
+    {
+      "rule": "The end of the time gives the round: 45 ticks later control is taken away, 44 more and the poses come",
+      "at": "440, 485, 529",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "When the round's clock starts",
+      "at": "549, 440",
+      "verdict": "not known",
+      "seen": "It runs out 359 ticks after the fighters get control for a time of 5, 299 in Ikemen GO: a second more",
+      "source": "not found; the `fight.def` of the two programs are not the same file",
+      "visible": true
+    }
+  ]
+}

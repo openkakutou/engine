@@ -1,0 +1,40 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "One attack hits every fighter it reaches, two attacks both land on one",
+      "at": "321, 412",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A `ReversalDef` against two attackers, and on either side",
+      "at": "685, 867",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "Which of two enemies a throw takes",
+      "at": "230",
+      "verdict": "not known",
+      "seen": "P2, or P4 when the fight starts a tick later. Ikemen GO always takes the lower id, P2",
+      "source": "`char.go:13445` looks at the fighters by id; the nightly takes the nearest, P4",
+      "visible": true
+    },
+    {
+      "rule": "Throws against hits, two against two",
+      "at": "594, 958",
+      "verdict": "not known",
+      "seen": "The throws land, all or a part of them with the tick the fight starts in. In Ikemen GO the hits do: see drill-trades",
+      "source": "see drill-trades",
+      "visible": true
+    },
+    {
+      "rule": "A hit of `pausetime` 0 given during the pause of a reversal",
+      "at": "778-840",
+      "verdict": "not known",
+      "seen": "The pause goes on to its end. In Ikemen GO it is cut short: the fighter is free 8 ticks earlier",
+      "source": "`char.go:13622`: `hitPauseTime = Max(1, pausetime + 1)`, longer or not than what is left; the nightly is the same",
+      "visible": true
+    }
+  ]
+}

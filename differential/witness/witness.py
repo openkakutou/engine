@@ -55,7 +55,10 @@ NOT_PRINTED_FOR_FOUR = {"time", "an", "mg"}
 KEYS = [{"U": "Up", "D": "Down", "L": "Left", "R": "Right"}, {"U": "w", "D": "s", "L": "a", "R": "k"}]
 
 # Triggers of Ikemen GO alone that MUGEN's own triggers can say. PLAYER is the number of the copy's player.
+# MUGEN's RoundState 2 begins 49 ticks before the fighters get control, and puts them back in state 0 then: the
+# characters are told that the fight begins with control, as in Ikemen GO.
 TRANSLATIONS = [
+    (r"\bRoundState\b", "(RoundState - (RoundState = 2 && var(58) < 50))"),
     (r"\bPlayerNo\b", "PLAYER"),
     (r"\bTimeRemaining\b", "(TIMELIMIT - var(58))"),
     (r" \+ 64 \* WinClutch", ""),

@@ -1,0 +1,20 @@
+{
+  "played": "part",
+  "leftOut": "`WinClutch` is Ikemen GO's; `TimeRemaining` too, counted by hand in the copy.",
+  "rules": [
+    {
+      "rule": "Who wins when both lose life around the end of the time: no life is lost from the 12th tick after it, a KO just after it counts",
+      "at": "rounds 1 to 8",
+      "verdict": "both agree",
+      "seen": "The same lives, winners and poses in the eight rounds"
+    },
+    {
+      "rule": "The kind of victory when the loser dies in the last tick of the time or in the two after it",
+      "at": "rounds 1, 2, 3",
+      "verdict": "not known",
+      "seen": "A KO, for the rest of the round. In Ikemen GO a victory on time from the second tick on (`WinTime`, not `WinKO`)",
+      "source": "`system.go:3546, 3599`: the time is looked at in every tick, the KO in the first two only (`s.intro >= -1`); no comment says why",
+      "visible": true
+    }
+  ]
+}

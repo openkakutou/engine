@@ -1,0 +1,11 @@
+{
+  "played": "part",
+  "leftOut": "`TimeRemaining` is Ikemen GO's, counted by hand in the copy.",
+  "rules": [
+    {
+      "rule": "On time, the part of its life each has left decides, not the points: 700 of 800 beats 800 of 1000, and 700 of 800 draws with 875 of 1000",
+      "at": "rounds 1, 2",
+      "verdict": "both agree"
+    }
+  ]
+}

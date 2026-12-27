@@ -1,0 +1,14 @@
+{
+  "played": "part",
+  "leftOut": "`map()`, `RunOrder`, `ScreenWidth` and the redirection `P2,` are Ikemen GO's.",
+  "rules": [
+    {
+      "rule": "How much farther the enemy behind counts, for a character of 640 by 480",
+      "at": "286",
+      "verdict": "a bug of v1.0.0",
+      "seen": "The enemy 112 in front (224 of its units) is the nearest, not the one 90 behind (180): it counts more than 44 of its units farther. Ikemen GO v1.0.0 adds 30",
+      "source": "`char.go:14301`: `dist -= 30.0`; the later version: `effectiveX -= 30.0 / c.localscl` (`char.go:3994`), 60 for this character, which gives MUGEN's answer",
+      "visible": true
+    }
+  ]
+}

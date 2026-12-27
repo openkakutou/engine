@@ -1,0 +1,33 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "The time to move in a `SuperPause` and a `Pause`, which a hit pause stops",
+      "at": "230-275, 490-513",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A `movetime` longer than the pause is none",
+      "at": "886",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A pause inside a pause",
+      "at": "970, 1051",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "Projectiles and helpers held by a pause",
+      "at": "648, 743, 814, 1122",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "How long a hit holds the fighter",
+      "at": "253",
+      "verdict": "a choice of Ikemen GO",
+      "seen": "The fighter is free a tick earlier than in Ikemen GO, in every match with a hit",
+      "source": "`char.go:11179-11182`: \"This compensates for characters being able to guard one frame sooner in Ikemen than in Mugen\", for characters without an `ikemenversion`; the later version keeps it"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "A helper made in a pause acts once before the pause holds it",
+      "at": "230, 311",
+      "verdict": "both agree"
+    }
+  ]
+}

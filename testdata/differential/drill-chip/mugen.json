@@ -1,0 +1,27 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "A guard that the attack would kill through is not guarded: the fighter goes to its hit states",
+      "at": "232",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "What that hit costs",
+      "at": "233",
+      "verdict": "not known",
+      "seen": "The fighter dies: life 0. In Ikemen GO it loses the `damage` of a hit, 10, and lives",
+      "source": "`char.go:10870-10880` turns the guard into a hit, and `11342-11347` then takes the damage of a hit; no comment says it is wanted, and the nightly 4aa65050 does the same",
+      "visible": true
+    },
+    {
+      "rule": "The speed of a fighter that walks back when its guard starts",
+      "at": "226",
+      "verdict": "not known",
+      "seen": "Gone at once, so that the attack reaches it: the six attacks of drill-guard on one that has walked back land, on its guard or through it. In Ikemen GO it slides on for four ticks, 6 units, and none of the six touches it",
+      "source": "`char.go:11745, 11976` change to state 120 and leave the speed; the nightly slides on too",
+      "visible": true
+    }
+  ]
+}
