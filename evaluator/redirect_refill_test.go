@@ -217,3 +217,43 @@ func TestEvaluate_RedirectedTriggers_LeaveTheScratchContextAsFreshlyBuilt(t *tes
 		t.Errorf("the Context a redirection read from is not the one built from the snapshot")
 	}
 }
+
+// A fighter read through a redirection has a P2 of its own, the enemy nearest to it: the reader,
+// seen from the other side (Char.p2, v1.0.0, char.go:5136-5146, 14247-14317).
+func TestEvaluate_RedirectedP2_IsTheReaderOneOnOne(t *testing.T) {
+	ctx := &Context{}
+	ctx.Side, ctx.StateNo, ctx.Position = match.SideP2, 1050, match.Position{X: -30}
+	ctx.P2 = Opponent{Valid: true}
+	ctx.P2.Side, ctx.P2.Position, ctx.P2.Facing = match.SideP1, match.Position{X: 45}, match.FacingLeft
+	if got := evalInt(t, "enemynear,P2Dist X", ctx); got != 75 {
+		t.Errorf("enemynear,P2Dist X = %d, want 75", got)
+	}
+	if got := evalInt(t, "enemy,P2StateNo", ctx); got != 1050 {
+		t.Errorf("enemy,P2StateNo = %d, want the reader's 1050", got)
+	}
+	ctx.StateNo = knockedOutState
+	if got := evalInt(t, "enemynear,P2Dist X", ctx); got != 0 {
+		t.Errorf("with the reader KO = %d, want 0", got)
+	}
+	helper := &Context{}
+	helper.Side, helper.IsHelper, helper.Position = match.SideP2, true, match.Position{X: 500}
+	helper.P2 = ctx.P2
+	helper.Root = Opponent{Valid: true}
+	helper.Root.Side, helper.Root.Position = match.SideP2, match.Position{X: -30}
+	if got := evalInt(t, "enemynear,P2Dist X", helper); got != 75 {
+		t.Errorf("read by a helper = %d, want 75, the distance to its player", got)
+	}
+}
+
+func TestEvaluate_RedirectedP2_IsItsNearestEnemyInATeam(t *testing.T) {
+	ctx := &Context{}
+	ctx.Side, ctx.Position, ctx.Team.Slot = match.SideP1, match.Position{X: -100}, 0
+	ctx.Players = make([]Opponent, match.MaxPlayers)
+	for slot, x := range []float64{-100, 60, 20, 150} {
+		p := &ctx.Players[slot]
+		p.Valid, p.Side, p.Position, p.Facing, p.Team.Slot = true, match.Side(slot%2), match.Position{X: x}, match.FacingLeft, slot
+	}
+	if got := evalInt(t, "enemy(0),P2Dist X", ctx); got != 40 {
+		t.Errorf("enemy(0),P2Dist X = %d, want 40, to the reader's partner", got)
+	}
+}

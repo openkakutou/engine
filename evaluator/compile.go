@@ -681,7 +681,7 @@ func compileNameComparison(name, text string, redirect *redirectNode, not bool) 
 		}
 		return apply(compile(redirect.arg), func(*Context, Value) Value { return boolValue(not) })
 	}
-	return redirectTo(*redirect, comparison, boolValue(not), false)
+	return redirectTo(*redirect, comparison, boolValue(not), redirect.p2Kind())
 }
 
 // compileOldTime is an oldTimeNode.

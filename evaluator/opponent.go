@@ -263,6 +263,8 @@ type redirectNode struct {
 	// assigns reports a := inside inner, which writes the redirected
 	// Context (see enterRedirect).
 	assigns bool
+	// readsP2 reports that inner reads the P2 of the fighter it is redirected to.
+	readsP2 bool
 }
 
 func (redirectNode) isNode() {}
@@ -288,10 +290,30 @@ func compileRedirect(n redirectNode) code {
 	if n.namesPlayer() && n.arg == nil {
 		return failing(fmt.Errorf("evaluator: %s needs an argument", n.kind))
 	}
-	// The fighter's own side (its root, parent or helpers) faces the same
-	// opponent in a one-on-one match.
-	sameP2 := n.kind == "root" || n.kind == "parent" || n.kind == "helper"
-	return redirectTo(n, compile(n.inner), intValue(0), sameP2)
+	return redirectTo(n, compile(n.inner), intValue(0), n.p2Kind())
+}
+
+// redirectedP2 is where the P2 of a fighter read through a redirection comes from.
+type redirectedP2 int
+
+const (
+	// noP2 leaves it without one: the expression does not read it.
+	noP2 redirectedP2 = iota
+	// readersP2 is the reader's own: its root, parent and helpers face the same opponent in a
+	// one-on-one match.
+	readersP2
+	// ownP2 is the enemy nearest to it, looked for from it (p2, v1.0.0, char.go:5136-5146).
+	ownP2
+)
+
+func (n redirectNode) p2Kind() redirectedP2 {
+	if n.kind == "root" || n.kind == "parent" || n.kind == "helper" {
+		return readersP2
+	}
+	if n.readsP2 {
+		return ownP2
+	}
+	return noP2
 }
 
 // namesPlayer reports a redirection to a player by its number, id or index.
@@ -300,8 +322,8 @@ func (n redirectNode) namesPlayer() bool {
 }
 
 // redirectTo is inner evaluated on the fighter n names, missing when there is
-// none. sameP2 gives that fighter the reader's P2; without it, it has none.
-func redirectTo(n redirectNode, inner code, missing Value, sameP2 bool) code {
+// none. p2 is the P2 that fighter has meanwhile.
+func redirectTo(n redirectNode, inner code, missing Value, p2 redirectedP2) code {
 	index := constant(intValue(0))
 	if n.arg != nil {
 		index = compile(n.arg)
@@ -327,7 +349,7 @@ func redirectTo(n redirectNode, inner code, missing Value, sameP2 bool) code {
 			if target == nil {
 				return missing
 			}
-			v := inner.read(enterRedirect(target, ctx, sameP2))
+			v := inner.read(enterRedirect(target, ctx, p2))
 			redirectDepth--
 			return v
 		})
@@ -345,7 +367,7 @@ func redirectTo(n redirectNode, inner code, missing Value, sameP2 bool) code {
 		if target == nil {
 			return missing, nil
 		}
-		redirected := enterRedirect(target, ctx, sameP2)
+		redirected := enterRedirect(target, ctx, p2)
 		v, err := innerRun(redirected)
 		redirectDepth--
 		redirected.RandSeed = 0
@@ -368,7 +390,7 @@ func redirectTo(n redirectNode, inner code, missing Value, sameP2 bool) code {
 // only refilled: fillContext sets every field a snapshot carries, the rest stay
 // zero because only := and Random write a Context, and the caller clears what
 // they wrote.
-func enterRedirect(target *Opponent, ctx *Context, sameP2 bool) *Context {
+func enterRedirect(target *Opponent, ctx *Context, p2 redirectedP2) *Context {
 	if redirectDepth == len(redirectContexts) {
 		redirectContexts = append(redirectContexts, &redirectContext{})
 	}
@@ -379,14 +401,49 @@ func enterRedirect(target *Opponent, ctx *Context, sameP2 bool) *Context {
 	redirected.Round, redirected.GameTime, redirected.Players = ctx.Round, ctx.GameTime, ctx.Players
 	redirected.RoundState, redirected.RoundTimer, redirected.RoundTimerMax = ctx.RoundState, ctx.RoundTimer, ctx.RoundTimerMax
 	redirected.ReaderScl, redirected.ReaderHitID = ctx.readerScl(), ctx.playerHitID()
-	if sameP2 {
+	switch {
+	case p2 == readersP2:
 		redirected.P2 = ctx.P2
-		level.hasP2 = true
-	} else if level.hasP2 {
+	case p2 == ownP2:
+		redirected.P2 = p2Of(redirected, ctx)
+	case level.hasP2:
 		redirected.P2 = Opponent{}
-		level.hasP2 = false
 	}
+	level.hasP2 = p2 != noP2
 	return redirected
+}
+
+// p2Of is the P2 of redirected, a fighter reader looks at: the nearest of its enemies that is not
+// KO, the player of the reader itself in a one-on-one match seen from the other side; none
+// without such an enemy.
+func p2Of(redirected, reader *Context) Opponent {
+	if len(reader.Players) == 0 {
+		if redirected.Side == reader.Side {
+			return reader.P2
+		}
+		return standingPlayer(reader)
+	}
+	slots, count := redirected.sortedEnemies(true)
+	if count == 0 {
+		return Opponent{}
+	}
+	if slots[0] == reader.selfSlot() {
+		return standingPlayer(reader)
+	}
+	return reader.Players[slots[0]]
+}
+
+// standingPlayer is the player of the reader, its root for a helper, as it stands now; none
+// once it is KO, which leaves it out of the P2 of its enemies.
+func standingPlayer(reader *Context) Opponent {
+	player := reader.Root
+	if !reader.IsHelper {
+		player = reader.Snapshot()
+	}
+	if player.StateNo == knockedOutState {
+		return Opponent{}
+	}
+	return player
 }
 
 // playerHitID is the id of the hit the fighter, or a helper's player, last took.

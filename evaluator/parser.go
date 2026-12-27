@@ -799,10 +799,12 @@ func (p *parser) parseRedirect(kind string) (node, error) {
 	}
 	outerAssign := p.hasAssign
 	p.hasAssign = false
+	innerStart := p.pos
 	inner, err := p.parsePrimary()
 	if err != nil {
 		return nil, err
 	}
+	readsP2 := namesP2(p.toks[innerStart:p.pos])
 	if id, ok := inner.(identifierNode); ok && (id.name == "statetype" || id.name == "movetype") && p.peekIsOp("=", "!=") {
 		op := p.next().text
 		letter := p.next()
@@ -813,7 +815,18 @@ func (p *parser) parseRedirect(kind string) (node, error) {
 	}
 	assigns := p.hasAssign
 	p.hasAssign = outerAssign || assigns
-	return redirectNode{kind: kind, arg: arg, inner: inner, assigns: assigns}, nil
+	return redirectNode{kind: kind, arg: arg, inner: inner, assigns: assigns, readsP2: readsP2}, nil
+}
+
+// namesP2 reports a word that reads the P2: the P2 redirection, P2Dist, P2BodyDist, P2StateNo
+// and the others of its name.
+func namesP2(tokens []token) bool {
+	for _, tok := range tokens {
+		if tok.kind == tokIdent && strings.HasPrefix(strings.ToLower(tok.text), "p2") {
+			return true
+		}
+	}
+	return false
 }
 
 // unsupportedRedirectError is a redirection Ikemen GO compiles and this
