@@ -300,7 +300,7 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 		return err
 	}
 	if raw, ok := ctrl.Parameters["postype"]; ok {
-		e.PosType = strings.ToLower(strings.TrimSpace(raw))
+		e.PosType = posTypeOf(raw)
 		if e.PosType == "none" {
 			e.PosType = ""
 		}
@@ -372,6 +372,21 @@ func explodSpace(raw string) string {
 		return space
 	}
 	return ""
+}
+
+// posTypeOf reads a postype by its first letter, "p2" apart: a character that writes
+// "postype = L" means left (paramPostype, v1.0.0, compiler.go:6270-6297).
+func posTypeOf(raw string) string {
+	written := strings.ToLower(strings.TrimSpace(raw))
+	if strings.HasPrefix(written, "p2") {
+		return "p2"
+	}
+	for _, name := range []string{"p1", "front", "back", "left", "right", "none"} {
+		if written != "" && written[0] == name[0] {
+			return name
+		}
+	}
+	return written
 }
 
 // applyRemoveExplod is RemoveExplod (bytecode.go:12321-12340): it removes
