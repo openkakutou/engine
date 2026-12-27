@@ -2017,7 +2017,7 @@ func projGuardDist(hitDef cns.Controller, ctx *evaluator.Context) [2]float64 {
 		ctx.Consts.Lookup("size.proj.attack.dist.width.front").Number,
 		ctx.Consts.Lookup("size.proj.attack.dist.width.back").Number,
 	}
-	return overrideGuardDist(reach, hitDef, ctx)
+	return statemachine.OverrideGuardDist(reach, hitDef, ctx)
 }
 
 // endGuard is the engine's own end of the guard end state (char.go:
@@ -2756,41 +2756,8 @@ func (r *stateRuns) add(step *stepEffects, ctx *evaluator.Context) {
 	// A ReversalDef that ran after it has taken its place.
 	if attr, err := evaluator.ParseAttr(step.HitDef.Parameters["attr"], true); err == nil && ctx.ReversalAttr == 0 {
 		ctx.HitDefAttr = attr
-		ctx.HitDefGuardDist = guardDist(r.hitDef, ctx)
+		ctx.HitDefGuardDist = statemachine.GuardDist(r.hitDef, ctx)
 	}
-}
-
-// guardDist is a HitDef's guard.dist x reach, front and back: its values,
-// else the constants size.attack.dist.width front and back (Ikemen GO's
-// HitDef defaults).
-func guardDist(hitDef cns.Controller, ctx *evaluator.Context) [2]float64 {
-	return overrideGuardDist(defaultGuardDist(ctx), hitDef, ctx)
-}
-
-// defaultGuardDist is the reach of an attack with no guard.dist: the
-// constants size.attack.dist.width front and back.
-func defaultGuardDist(ctx *evaluator.Context) [2]float64 {
-	return [2]float64{
-		ctx.Consts.Lookup("size.attack.dist.width.front").Number,
-		ctx.Consts.Lookup("size.attack.dist.width.back").Number,
-	}
-}
-
-// overrideGuardDist is reach with the parts guard.dist gives.
-func overrideGuardDist(reach [2]float64, hitDef cns.Controller, ctx *evaluator.Context) [2]float64 {
-	raw, ok := hitDef.Parameters["guard.dist"]
-	if !ok {
-		return reach
-	}
-	for i, part := range evaluator.SplitList(raw) {
-		if i > 1 {
-			break
-		}
-		if v, err := evaluator.EvaluateMut(part, ctx); err == nil {
-			reach[i] = v.Number
-		}
-	}
-	return reach
 }
 
 // followChanges enters the state a ChangeState just named and runs it, again
@@ -3053,7 +3020,7 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	if !persist {
 		ctx.HitDefAttr = 0
 		ctx.DisarmReversal()
-		ctx.HitDefGuardDist = defaultGuardDist(ctx)
+		ctx.HitDefGuardDist = statemachine.DefaultGuardDist(ctx)
 	}
 
 	// sprpriority, on layer 0 (bytecode.go:5469-5471); an omitted one leaves both.
