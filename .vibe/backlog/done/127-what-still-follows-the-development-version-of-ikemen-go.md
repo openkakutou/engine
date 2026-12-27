@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # What still follows the development version 54d4148a of Ikemen GO, not v1.0.0
@@ -39,6 +39,16 @@ Shortcuts of decision 063:
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO, verified against Ikemen GO v1.0.0 (roadmap decision 038, item 056).
 
 ## Acceptance Criteria
-- [ ] Each point of the table is recorded in a match of v1.0.0 that shows it, then follows it, or says why it stays
-- [ ] Each fix has a test citing the line of v1.0.0, and the 113 matches stay identical
-- [ ] The rules of a ReversalDef above are in the engine, each with a test
+- [x] Each point of the table is recorded in a match of v1.0.0 that shows it, then follows it, or says why it stays
+- [x] Each fix has a test citing the line of v1.0.0, and the 113 matches stay identical
+- [x] The rules of a ReversalDef above are in the engine, each with a test
+
+## Result (2026-12-27, decision 065)
+Every point of the table, the rules of a ReversalDef and the points of the review are settled, on 24 matches recorded on v1.0.0 with characters of our own (`testdata/differential/drill-*`); one was a wrong reading (the screen's width), two cannot be recorded (the spark, the lifebar's message).
+
+Left, all rare, none seen in a match:
+- two changes of state in a hit pause before the second state runs correct the persistent counters once here, at each change there; a `.zss` state of a MUGEN character keeps the counters it is given;
+- the edges of the screen in the slow motion of a KO are those of the tick before (drill-ko-far does not show it);
+- a fighter's attack given in the tick counts for the order of the pushes from the tick itself, a spent one until its state ends;
+- `*.cornerpush.velmul`, which v1.0.0 does not know, is still read;
+- the engine reads the states of a character's `cns` file as a last resort (item 066), where Ikemen GO reads its constants only: a character that has state 180 there alone shows it here, not there.

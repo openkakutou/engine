@@ -496,7 +496,7 @@ func TestIDBefore_OverTheEightSlots_FollowsIkemenPlayerIDs(t *testing.T) {
 	ids := []int{0, 2, 4, 6, 1, 3, 5, 7}
 	for i, a := range ids {
 		for j, b := range ids {
-			if got, want := IDBefore(a, b), i < j; got != want {
+			if got, want := IDBefore(JoinOrder{}, a, b), i < j; got != want {
 				t.Errorf("IDBefore(%d, %d) = %v, want %v", a, b, got, want)
 			}
 		}
@@ -506,7 +506,7 @@ func TestIDBefore_OverTheEightSlots_FollowsIkemenPlayerIDs(t *testing.T) {
 func TestIDBefore_EqualOrOutOfRangeSlots_NoneComesBeforeAnother(t *testing.T) {
 	cases := []struct{ a, b int }{{3, 3}, {0, 0}, {-1, 2}, {8, 0}, {8, 8}, {-1, -1}}
 	for _, c := range cases {
-		if IDBefore(c.a, c.b) {
+		if IDBefore(JoinOrder{}, c.a, c.b) {
 			t.Errorf("IDBefore(%d, %d) = true, want false", c.a, c.b)
 		}
 	}
@@ -515,7 +515,7 @@ func TestIDBefore_EqualOrOutOfRangeSlots_NoneComesBeforeAnother(t *testing.T) {
 // A slot outside the table has no id: a real slot is before it.
 func TestIDBefore_AgainstASlotOutsideTheTable_TheRealSlotComesFirst(t *testing.T) {
 	for _, c := range []struct{ a, b int }{{2, -1}, {0, 8}} {
-		if !IDBefore(c.a, c.b) {
+		if !IDBefore(JoinOrder{}, c.a, c.b) {
 			t.Errorf("IDBefore(%d, %d) = false, want true", c.a, c.b)
 		}
 	}
@@ -535,6 +535,28 @@ func TestEval_WinClutchSpecialAndHyper_AreTheWinnersAlone(t *testing.T) {
 		}
 		if got := evalFloat(t, name, Context{RoundEnd: RoundEnd{Decided: true, Winner: match.SideP1}}); got != 0 {
 			t.Errorf("%s of a plain win = %v, want 0", name, got)
+		}
+	}
+}
+
+// A member that joins a Turns side takes an id above every other, whatever its side (v1.0.0, system.go:2163-2212;
+// the match drill-turns).
+func TestIDBefore_AMemberThatJoinedComesLast(t *testing.T) {
+	joined := JoinOrder{0: 1}
+	if IDBefore(joined, 0, 1) || !IDBefore(joined, 1, 0) {
+		t.Error("the one that joined comes before the one that stayed")
+	}
+	joined[1] = 2
+	if !IDBefore(joined, 0, 1) {
+		t.Error("the last to join comes first")
+	}
+	both := uint8(3)
+	for slot, want := range map[int]int{0: firstPlayerID + 2, 1: firstPlayerID + 3} {
+		if got := idOf(slot, both, joined); got != want {
+			t.Errorf("id of slot %d: %d, want %d", slot, got, want)
+		}
+		if got, ok := slotOfID(want, both, joined); !ok || got != slot {
+			t.Errorf("slot of id %d: %d, %v, want %d", want, got, ok, slot)
 		}
 	}
 }

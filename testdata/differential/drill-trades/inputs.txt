@@ -1,0 +1,92 @@
+# Two attacks that touch each other in the same tick, every pair of kfm-drill.cns's kinds.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000 (a plain hit, priority 4 (Hit)), P2 8000
+2 x x
+70 - -
+1 s s
+8 - -
+# tick 305: P1 8000, P2 8100 (a throw: attr NT, p1stateno and p2stateno, priority 4 (Hit))
+2 x y
+70 - -
+1 s s
+8 - -
+# tick 386: P1 8100, P2 8000
+2 y x
+70 - -
+1 s s
+8 - -
+# tick 467: P1 8100, P2 8100
+2 y y
+70 - -
+1 s s
+8 - -
+# tick 548: P1 8100, P2 8100
+2 y y
+70 - -
+1 s s
+8 - -
+# tick 629: P1 8200 (a hit with a p1stateno that is not a throw), P2 8000
+2 z x
+70 - -
+1 s s
+8 - -
+# tick 710: P1 8000, P2 8200
+2 x z
+70 - -
+1 s s
+8 - -
+# tick 791: P1 8200, P2 8200
+2 z z
+70 - -
+1 s s
+8 - -
+# tick 872: P1 8000, P2 8300 (a hit of priority 5)
+2 x a
+70 - -
+1 s s
+8 - -
+# tick 953: P1 8300, P2 8100
+2 a y
+70 - -
+1 s s
+8 - -
+# tick 1034: P1 8400 (a hit of priority 4 (Dodge)), P2 8000
+2 b x
+70 - -
+1 s s
+8 - -
+# tick 1115: P1 8400, P2 8400
+2 b b
+70 - -
+1 s s
+8 - -
+# tick 1196: P1 8500 (a hit of priority 4 (Miss)), P2 8000
+2 c x
+70 - -
+1 s s
+8 - -
+# tick 1277: P1 8000, P2 8500
+2 x c
+70 - -
+1 s s
+8 - -
+# tick 1358: P1 8500, P2 8500
+2 c c
+70 - -
+1 s s
+8 - -
+# tick 1439: P1 8500, P2 8100
+2 c y
+70 - -
+1 s s
+8 - -
+# tick 1520: P1 8400, P2 8300
+2 b a
+70 - -
+1 s s
+8 - -
+# tick 1601: P1 8100, P2 8100
+2 y y
+70 - -

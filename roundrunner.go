@@ -139,6 +139,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	r.Clock.CountFrames(r.extra)
 	r.Clock.SetPoseSkip(anyButton(in), IntroSkipForbidden(&r.Runtimes[0]) || IntroSkipForbidden(&r.Runtimes[1]),
 		globalAsserted(&r.Runtimes[0], "roundnotover") || globalAsserted(&r.Runtimes[1], "roundnotover"))
+	timeUp := r.stepTimer()
 	if err := r.stepClock(); err != nil {
 		return err
 	}
@@ -146,7 +147,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	if r.Clock.InputWait() {
 		in = [2]input.TickInput{}
 	}
-	progress := roundProgressOf(r.Clock, r.Decided, r.perfect, r.win, r.EndsMatch, r.roundTimer > 0 && r.State.RoundTimer <= 0)
+	progress := roundProgressOf(r.Clock, r.Decided, r.perfect, r.win, r.EndsMatch)
 	cfg = roundTickConfig(cfg, r.tick, &progress)
 	cfg.Frames = r.pacer.Next(r.timings.Slow)
 	res, err := Tick(r.State, r.Programs, r.Runtimes, in, cfg)
@@ -155,7 +156,10 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	}
 	r.Last = res
 	r.State, r.Runtimes = res.State, res.Fighters
-	latched := false
+	latched := timeUp
+	if timeUp {
+		r.Last.Round = r.Decided
+	}
 	if res.Round.Outcome != round.OutcomeNone && r.Decided.Outcome == round.OutcomeNone {
 		r.latch(res.Round)
 		latched = true
@@ -210,6 +214,35 @@ func (r *RoundRunner) InFightAfterStep() bool {
 	return next.State() == 2
 }
 
+// stepTimer takes a tick off the round's time before the clock steps, and decides the round when none is
+// left: the clock then leaves the fight in this very tick (stepRoundState, v1.0.0, system.go:3316-3330).
+func (r *RoundRunner) stepTimer() (timeUp bool) {
+	intro := IntroAsserted(&r.Runtimes[0]) || IntroAsserted(&r.Runtimes[1])
+	settled := Settled(&r.Runtimes[0]) && Settled(&r.Runtimes[1])
+	frozen := globalAsserted(&r.Runtimes[0], "timerfreeze") || globalAsserted(&r.Runtimes[1], "timerfreeze")
+	paused := r.State.PauseTime > 0 || r.State.SuperTime > 0
+	if r.State.RoundTimer <= 0 || frozen || paused || !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
+		return false
+	}
+	r.State.RoundTimer--
+	if r.State.RoundTimer > 0 || r.Decided.Outcome != round.OutcomeNone {
+		return false
+	}
+	state := r.State
+	r.latch(round.CheckOutcome(&state))
+	return true
+}
+
+// timeCounts reports that the step the clock is about to make is one of the fight: the one that starts it, those
+// in it, and the one that leaves it once a KO decided the round.
+func timeCounts(clock round.Clock, intro, decided, settled bool) bool {
+	if clock.DialogueHeld() {
+		return false
+	}
+	clock.Step(intro, decided, settled)
+	return clock.State() == 2 || clock.LeftFight()
+}
+
 func (r *RoundRunner) stepClock() error {
 	intro := IntroAsserted(&r.Runtimes[0]) || IntroAsserted(&r.Runtimes[1])
 	settled := Settled(&r.Runtimes[0]) && Settled(&r.Runtimes[1])
@@ -237,12 +270,10 @@ func (r *RoundRunner) stepClock() error {
 
 // roundProgressOf is the round's progress a tick gives its fighters: the
 // clock's RoundState, the result so far, and whether it ends the match.
-func roundProgressOf(clock *round.Clock, decided round.RoundResult, perfect bool, win winKind, endsMatch func(round.RoundResult) bool, timerRanOut bool) RoundProgress {
+func roundProgressOf(clock *round.Clock, decided round.RoundResult, perfect bool, win winKind, endsMatch func(round.RoundResult) bool) RoundProgress {
 	progress := RoundProgress{State: clock.State(), Result: decided, Perfect: perfect, Clutch: win.clutch, Special: win.special, Hyper: win.hyper, NoDamage: clock.NoDamage()}
-	// The step that leaves the fight still counts as fight time unless the timer
-	// reached 0 in the tick that decided the round (whatever the outcome it was
-	// given): Ikemen GO decides in the step the timer reaches 0 (system.go:3377-3391).
-	progress.CountsTime = clock.LeftFight() && !timerRanOut
+	// The step that leaves the fight still counts as fight time (v1.0.0, system.go:3316-3323).
+	progress.CountsTime = clock.LeftFight()
 	progress.DialogueHeld = clock.DialogueHeld()
 	if endsMatch != nil {
 		progress.MatchOver = decided.Outcome != round.OutcomeNone && endsMatch(decided)

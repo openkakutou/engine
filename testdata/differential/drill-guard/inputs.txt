@@ -1,0 +1,59 @@
+# guard standing, crouching, in the air
+214 - -
+1 s s
+8 - -
+10 - R
+# tick 234: P1 8000 (a plain hit, priority 4 (Hit))
+2 x R
+40 - R
+30 - -
+1 s s
+8 - -
+10 - DR
+# tick 325: P1 8000
+2 x DR
+40 - DR
+30 - -
+1 s s
+8 - -
+10 - R
+# tick 416: P1 9800 (a low hit (guardflag L))
+2 Lx R
+40 - R
+30 - -
+1 s s
+8 - -
+10 - DR
+# tick 507: P1 9800
+2 Lx DR
+40 - DR
+30 - -
+1 s s
+8 - -
+3 - UR
+10 - R
+# tick 601: P1 8000
+2 x R
+50 - R
+30 - -
+1 s s
+8 - -
+10 - R
+# tick 702: P1 8100 (a throw: attr NT, p1stateno and p2stateno, priority 4 (Hit))
+2 y R
+40 - R
+30 - -
+1 s s
+8 - -
+10 - R
+# tick 793: P1 8500 (a hit of priority 4 (Miss))
+2 c R
+40 - R
+30 - -
+1 s s
+8 - -
+10 - R
+# tick 884: P1 9200 (a launcher: fall = 1)
+2 Rx R
+40 - R
+30 - -

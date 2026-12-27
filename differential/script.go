@@ -20,7 +20,20 @@ import (
 // (U D L R, absolute screen directions) and buttons (a b c x y z s). "#"
 // starts a comment. The result has one entry per frame.
 func ParseScript(r io.Reader) ([][MaxPlayers]input.TickInput, error) {
-	var frames [][MaxPlayers]input.TickInput
+	frames, syncs, err := parseSyncedScript(r)
+	if err == nil && len(syncs) != 0 {
+		return nil, fmt.Errorf("a %q line is for a match folder only", syncLine)
+	}
+	return frames, err
+}
+
+// syncLine is the line of a script where the real program loads the next member of a Turns side:
+// it draws its random numbers from the match's seed again and reads the frames that follow
+// (ReplayFile.Synchronize, v1.0.0, netplay.go:1102-1160).
+const syncLine = "sync"
+
+// parseSyncedScript is ParseScript with the places of the sync lines: how many frames come before each.
+func parseSyncedScript(r io.Reader) (frames [][MaxPlayers]input.TickInput, syncs []int, err error) {
 	scanner := bufio.NewScanner(r)
 	for lineNo := 1; scanner.Scan(); lineNo++ {
 		line, _, _ := strings.Cut(scanner.Text(), "#")
@@ -28,9 +41,13 @@ func ParseScript(r io.Reader) ([][MaxPlayers]input.TickInput, error) {
 		if len(fields) == 0 {
 			continue
 		}
+		if len(fields) == 1 && fields[0] == syncLine {
+			syncs = append(syncs, len(frames))
+			continue
+		}
 		run, err := parseRun(fields)
 		if err != nil {
-			return nil, fmt.Errorf("script line %d: %w", lineNo, err)
+			return nil, nil, fmt.Errorf("script line %d: %w", lineNo, err)
 		}
 		count, _ := strconv.Atoi(fields[0])
 		for i := 0; i < count; i++ {
@@ -38,9 +55,9 @@ func ParseScript(r io.Reader) ([][MaxPlayers]input.TickInput, error) {
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("reading script: %w", err)
+		return nil, nil, fmt.Errorf("reading script: %w", err)
 	}
-	return frames, nil
+	return frames, syncs, nil
 }
 
 // parseRun reads the inputs of the players of one line's fields.

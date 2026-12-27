@@ -370,7 +370,7 @@ func TestTickTeams_PushPairOfP2AndP3_IsOrderedByPlayerIDNotBySlot(t *testing.T) 
 
 func TestSortSlots_EqualPriorities_FollowPlayerIDs(t *testing.T) {
 	slots := []int{0, 1, 2, 3}
-	sortSlots(slots, &[match.MaxPlayers]int{})
+	sortSlots(slots, &[match.MaxPlayers]int{}, evaluator.JoinOrder{})
 	// Ids run P1, P3, P2, P4 (initPlayerID, v1.0.0, system.go:2162-2194).
 	if want := []int{0, 2, 1, 3}; !slices.Equal(slots, want) {
 		t.Errorf("order = %v, want %v", slots, want)
@@ -379,7 +379,7 @@ func TestSortSlots_EqualPriorities_FollowPlayerIDs(t *testing.T) {
 
 func TestSortSlots_HigherPriority_GoesFirstWhateverItsID(t *testing.T) {
 	slots := []int{0, 1, 2, 3}
-	sortSlots(slots, &[match.MaxPlayers]int{1: 5, 3: 5, 2: -100})
+	sortSlots(slots, &[match.MaxPlayers]int{1: 5, 3: 5, 2: -100}, evaluator.JoinOrder{})
 	if want := []int{1, 3, 0, 2}; !slices.Equal(slots, want) {
 		t.Errorf("order = %v, want %v", slots, want)
 	}

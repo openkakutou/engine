@@ -203,22 +203,21 @@ var constantDefaults = map[string]float64{
 // customDefaults are initConstants' defaults for the custom constants the
 // engine itself reads (char.go:8246-8261).
 var customDefaults = map[string]Value{
-	"default.attack.lifetopowermul": floatValue(float64(float32(0.7))),
-	"super.attack.lifetopowermul":   floatValue(0),
-	"default.gethit.lifetopowermul": floatValue(float64(float32(0.6))),
-	"super.gethit.lifetopowermul":   floatValue(float64(float32(0.6))),
-	"super.targetdefencemul":        floatValue(1.5),
-	"default.lifetoguardpointsmul":  floatValue(1.5),
-	"super.lifetoguardpointsmul":    floatValue(float64(float32(-0.33))),
-	"default.lifetodizzypointsmul":  floatValue(float64(float32(1.8))),
-	"super.lifetodizzypointsmul":    floatValue(0),
-	"default.lifetoredlifemul":      floatValue(0.75),
-	"super.lifetoredlifemul":        floatValue(0.75),
-	"legacy.gamedistancespec":       intValue(0),
-	"legacy.fallyvelyaccel":         floatValue(0),
-	"legacy.cornerpushdefaults":     floatValue(-1),
-	"input.pauseonhitpause":         intValue(1),
-	"input.fbflipenemydistance":     floatValue(-1),
+	"default.attack.lifetopowermul":  floatValue(float64(float32(0.7))),
+	"super.attack.lifetopowermul":    floatValue(0),
+	"default.gethit.lifetopowermul":  floatValue(float64(float32(0.6))),
+	"super.gethit.lifetopowermul":    floatValue(float64(float32(0.6))),
+	"super.targetdefencemul":         floatValue(1.5),
+	"default.lifetoguardpointsmul":   floatValue(1.5),
+	"super.lifetoguardpointsmul":     floatValue(float64(float32(-0.33))),
+	"default.lifetodizzypointsmul":   floatValue(float64(float32(1.8))),
+	"super.lifetodizzypointsmul":     floatValue(0),
+	"default.lifetoredlifemul":       floatValue(0.75),
+	"super.lifetoredlifemul":         floatValue(0.75),
+	"default.legacygamedistancespec": intValue(0),
+	"default.legacyfallyvelyaccel":   floatValue(0),
+	"input.pauseonhitpause":          intValue(1),
+	"input.fbflipenemydistance":      floatValue(-1),
 }
 
 // Localcoord is the width and height of the space the character is written

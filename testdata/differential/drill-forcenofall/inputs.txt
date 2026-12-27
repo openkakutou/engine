@@ -1,0 +1,17 @@
+# forcenofall against a fighter that falls
+214 - -
+1 s s
+8 - -
+# tick 224: P1 9300 (a launcher, then a hit of forcenofall = 1: the fighter it reaches in the air falls no longer)
+2 Ry -
+170 - -
+1 s s
+8 - -
+# tick 405: P1 9400 (the same without forcenofall: the fall goes on)
+2 Rz -
+170 - -
+1 s s
+8 - -
+# tick 586: P1 9500 (a ReversalDef of forcenofall = 1 against an attacker that falls), P2 8000 (a plain hit, priority 4 (Hit))
+2 Ra x
+70 - -

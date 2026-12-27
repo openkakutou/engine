@@ -1,0 +1,1362 @@
+; States of the drill character (kfm-drill.def, commands in kfm-drill.cmd), written for the matches
+; testdata/differential/drill-*: one situation of the hit rules each. MIT, as this repository.
+; Every attack shows the third frame of Kung Fu Man's light punch (its boxes reach 61 before it) for as
+; long as it lasts, so that a HitDef or a ReversalDef touches in the tick it is given.
+
+; Back to 25 from the centre, on its own side (a partner at 50 on the left, at 15 on the right), with all its life and nothing left of the last drill.
+[Statedef 7900]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7900, PosSet]
+type = PosSet
+trigger1 = Time = 0
+x = ifelse(TeamSide = 1, -25 - 25 * (PlayerNo = 3), 25 - 10 * (PlayerNo = 4))
+y = 0
+
+[State 7900, LifeSet]
+type = LifeSet
+trigger1 = Time = 0
+value = 1000
+
+[State 7900, PowerSet]
+type = PowerSet
+trigger1 = Time = 0
+value = 0
+
+[State 7900, ChangeState]
+type = ChangeState
+trigger1 = Time = 3
+value = 0
+ctrl = 1
+
+; x: a plain hit, priority 4 (Hit).
+[Statedef 8000]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8000, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8000, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8000, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; y: a throw: attr NT, p1stateno and p2stateno, priority 4 (Hit).
+[Statedef 8100]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8100, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8100, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NT
+damage = 20,0
+hitflag = MAF
+guardflag = 
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+p1stateno = 8110
+p2stateno = 8111
+
+[State 8100, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; What the throw gives: the thrower stands, the thrown one goes back in its thrower's state.
+[Statedef 8110]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8110, ChangeState]
+type = ChangeState
+trigger1 = Time = 20
+value = 0
+ctrl = 1
+
+[Statedef 8111]
+type = S
+movetype = H
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 5000
+
+[State 8111, VelSet]
+type = VelSet
+trigger1 = Time = 0
+x = -1
+
+[State 8111, SelfState]
+type = SelfState
+trigger1 = Time = 25
+value = 0
+ctrl = 1
+
+; z: a hit with a p1stateno that is not a throw.
+[Statedef 8200]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8200, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8200, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+p1stateno = 8210
+
+[State 8200, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+[Statedef 8210]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8210, VelSet]
+type = VelSet
+trigger1 = Time = 0
+x = 1.5
+
+[State 8210, ChangeState]
+type = ChangeState
+trigger1 = Time = 16
+value = 0
+ctrl = 1
+
+; a: a hit of priority 5.
+[Statedef 8300]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8300, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8300, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 30,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+priority = 5, Hit
+
+[State 8300, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; b: a hit of priority 4 (Dodge).
+[Statedef 8400]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8400, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8400, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+priority = 4, Dodge
+
+[State 8400, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; c: a hit of priority 4 (Miss).
+[Statedef 8500]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8500, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8500, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+priority = 4, Miss
+
+[State 8500, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; down x: a ReversalDef that sends both into states.
+[Statedef 8600]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8600, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8600, ReversalDef]
+type = ReversalDef
+trigger1 = Time = 0
+reversal.attr = SCA, AA, AT
+pausetime = 6,6
+sparkno = -1
+p1stateno = 8610
+p2stateno = 8611
+
+[State 8600, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; What the ReversalDef gives.
+[Statedef 8610]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8610, ChangeState]
+type = ChangeState
+trigger1 = Time = 20
+value = 0
+ctrl = 1
+
+[Statedef 8611]
+type = S
+movetype = H
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 5000
+
+[State 8611, VelSet]
+type = VelSet
+trigger1 = Time = 0
+x = -1
+
+[State 8611, SelfState]
+type = SelfState
+trigger1 = Time = 25
+value = 0
+ctrl = 1
+
+; down y: a ReversalDef without states, pausetime 10, then attacks of its own 2, 4, 9, 14, 20 and
+; 28 ticks after it touched, the pause included: the reversed attacker cannot be hit for pausetime + 1 ticks.
+[Statedef 8700]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8700, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8700, ReversalDef]
+type = ReversalDef
+trigger1 = Time = 0
+reversal.attr = SCA, AA, AT
+pausetime = 10,10
+sparkno = -1
+
+[State 8700, StateTypeSet]
+type = StateTypeSet
+trigger1 = MoveContact = 1
+movetype = A
+ignorehitpause = 1
+
+[State 8700, VarAdd]
+type = VarAdd
+trigger1 = MoveContact
+v = 1
+value = 1
+ignorehitpause = 1
+
+[State 8700, HitDef]
+type = HitDef
+trigger1 = var(1) = 2
+attr = S, NA
+damage = 10,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,3
+ground.type = High
+ground.hittime = 6
+ground.slidetime = 6
+ground.velocity = -1
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+id = 20
+hitonce = 0
+ignorehitpause = 1
+
+[State 8700, HitDef]
+type = HitDef
+trigger1 = var(1) = 4
+attr = S, NA
+damage = 11,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,3
+ground.type = High
+ground.hittime = 6
+ground.slidetime = 6
+ground.velocity = -1
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+id = 21
+hitonce = 0
+ignorehitpause = 1
+
+[State 8700, HitDef]
+type = HitDef
+trigger1 = var(1) = 9
+attr = S, NA
+damage = 12,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,3
+ground.type = High
+ground.hittime = 6
+ground.slidetime = 6
+ground.velocity = -1
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+id = 22
+hitonce = 0
+ignorehitpause = 1
+
+[State 8700, HitDef]
+type = HitDef
+trigger1 = var(1) = 14
+attr = S, NA
+damage = 13,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,3
+ground.type = High
+ground.hittime = 6
+ground.slidetime = 6
+ground.velocity = -1
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+id = 23
+hitonce = 0
+ignorehitpause = 1
+
+[State 8700, HitDef]
+type = HitDef
+trigger1 = var(1) = 20
+attr = S, NA
+damage = 14,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,3
+ground.type = High
+ground.hittime = 6
+ground.slidetime = 6
+ground.velocity = -1
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+id = 24
+hitonce = 0
+ignorehitpause = 1
+
+[State 8700, HitDef]
+type = HitDef
+trigger1 = var(1) = 28
+attr = S, NA
+damage = 15,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,3
+ground.type = High
+ground.hittime = 6
+ground.slidetime = 6
+ground.velocity = -1
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+id = 25
+hitonce = 0
+ignorehitpause = 1
+
+[State 8700, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 1
+value = 0
+
+[State 8700, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+; down z: the same with unhittabletime = 5, 25.
+[Statedef 8800]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8800, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8800, ReversalDef]
+type = ReversalDef
+trigger1 = Time = 0
+reversal.attr = SCA, AA, AT
+pausetime = 3,3
+sparkno = -1
+unhittabletime = 5, 25
+
+[State 8800, StateTypeSet]
+type = StateTypeSet
+trigger1 = MoveContact = 1
+movetype = A
+ignorehitpause = 1
+
+[State 8800, VarAdd]
+type = VarAdd
+trigger1 = MoveContact
+v = 1
+value = 1
+ignorehitpause = 1
+
+[State 8800, HitDef]
+type = HitDef
+trigger1 = var(1) = 2
+attr = S, NA
+damage = 10,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,3
+ground.type = High
+ground.hittime = 6
+ground.slidetime = 6
+ground.velocity = -1
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+id = 20
+hitonce = 0
+ignorehitpause = 1
+
+[State 8800, HitDef]
+type = HitDef
+trigger1 = var(1) = 4
+attr = S, NA
+damage = 11,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,3
+ground.type = High
+ground.hittime = 6
+ground.slidetime = 6
+ground.velocity = -1
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+id = 21
+hitonce = 0
+ignorehitpause = 1
+
+[State 8800, HitDef]
+type = HitDef
+trigger1 = var(1) = 9
+attr = S, NA
+damage = 12,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,3
+ground.type = High
+ground.hittime = 6
+ground.slidetime = 6
+ground.velocity = -1
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+id = 22
+hitonce = 0
+ignorehitpause = 1
+
+[State 8800, HitDef]
+type = HitDef
+trigger1 = var(1) = 14
+attr = S, NA
+damage = 13,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,3
+ground.type = High
+ground.hittime = 6
+ground.slidetime = 6
+ground.velocity = -1
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+id = 23
+hitonce = 0
+ignorehitpause = 1
+
+[State 8800, HitDef]
+type = HitDef
+trigger1 = var(1) = 20
+attr = S, NA
+damage = 14,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,3
+ground.type = High
+ground.hittime = 6
+ground.slidetime = 6
+ground.velocity = -1
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+id = 24
+hitonce = 0
+ignorehitpause = 1
+
+[State 8800, HitDef]
+type = HitDef
+trigger1 = var(1) = 28
+attr = S, NA
+damage = 15,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,3
+ground.type = High
+ground.hittime = 6
+ground.slidetime = 6
+ground.velocity = -1
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+id = 25
+hitonce = 0
+ignorehitpause = 1
+
+[State 8800, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 1
+value = 0
+
+[State 8800, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+; down a: a ReversalDef given again every 8 ticks: the attack it has reversed is reversed again.
+[Statedef 8900]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8900, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8900, ReversalDef]
+type = ReversalDef
+trigger1 = Time % 8 = 0
+reversal.attr = SCA, AA, AT
+pausetime = 2,2
+sparkno = -1
+
+[State 8900, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; down b: a HitOverride for 40 ticks into 9010, while standing still.
+[Statedef 9000]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 9000, HitOverride]
+type = HitOverride
+trigger1 = Time = 0
+attr = SCA, AA, AT
+stateno = 9010
+time = 40
+
+[State 9000, ChangeState]
+type = ChangeState
+trigger1 = Time = 45
+value = 0
+ctrl = 1
+
+[Statedef 9010]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 9010, VelSet]
+type = VelSet
+trigger1 = Time = 0
+x = -2
+
+[State 9010, ChangeState]
+type = ChangeState
+trigger1 = Time = 15
+value = 0
+ctrl = 1
+
+; down c: an attack covered by a HitOverride into 9010.
+[Statedef 9100]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9100, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9100, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 9100, HitOverride]
+type = HitOverride
+trigger1 = Time = 0
+attr = SCA, AA, AT
+stateno = 9010
+time = 30
+
+[State 9100, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; forward x: a launcher: fall = 1.
+[Statedef 9200]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9200, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9200, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -1,-6
+air.velocity = -1,-4
+air.hittime = 20
+sparkno = -1
+fall = 1
+air.fall = 1
+fall.recover = 0
+
+[State 9200, ChangeState]
+type = ChangeState
+trigger1 = Time = 24
+value = 0
+ctrl = 1
+
+; forward y: a launcher, then a hit of forcenofall = 1: the fighter it reaches in the air falls no longer.
+[Statedef 9300]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9300, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9300, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 2,2
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -0.3,-3.5
+air.velocity = -0.3,-3.5
+air.hittime = 20
+sparkno = -1
+fall = 1
+fall.recover = 0
+id = 1
+
+[State 9300, HitDef]
+type = HitDef
+trigger1 = Time = 16
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 2,2
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -0.5,-3
+air.hittime = 12
+sparkno = -1
+fall = 0
+air.fall = 0
+id = 2
+forcenofall = 1
+
+[State 9300, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; forward z: the same without forcenofall: the fall goes on.
+[Statedef 9400]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9400, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9400, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 2,2
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -0.3,-3.5
+air.velocity = -0.3,-3.5
+air.hittime = 20
+sparkno = -1
+fall = 1
+fall.recover = 0
+id = 1
+
+[State 9400, HitDef]
+type = HitDef
+trigger1 = Time = 16
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 2,2
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -0.5,-3
+air.hittime = 12
+sparkno = -1
+fall = 0
+air.fall = 0
+id = 2
+
+[State 9400, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; forward a: a ReversalDef of forcenofall = 1 against an attacker that falls.
+[Statedef 9500]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9500, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9500, ReversalDef]
+type = ReversalDef
+trigger1 = Time = 0
+reversal.attr = SCA, AA, AT
+pausetime = 6,6
+sparkno = -1
+forcenofall = 1
+
+[State 9500, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; forward b: a strike that affects both sides twice in a tick: two hitdefs of one state, hitonce 0.
+[Statedef 9600]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9600, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9600, HitDef]
+type = HitDef
+trigger1 = Time % 4 = 2
+attr = S, NA
+damage = 5,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,0
+ground.type = High
+ground.hittime = 8
+ground.slidetime = 6
+ground.velocity = -0.5
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+hitonce = 0
+
+[State 9600, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; forward c: a hit of type none.
+[Statedef 9700]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9700, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9700, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 6,6
+ground.type = None
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+air.type = None
+
+[State 9700, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; back x: a low hit (guardflag L).
+[Statedef 9800]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9800, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9800, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = L
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+guard.pausetime = 6,8
+guard.velocity = -5
+guard.hittime = 12
+
+[State 9800, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; back y: a hit that shows p2facing, forcestand and mindist.
+[Statedef 9900]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9900, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9900, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -2
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+p2facing = 1
+forcestand = 1
+mindist = 40
+
+[State 9900, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; back z: an air throw attempt: a throw against a fighter that is in the air.
+[Statedef 10000]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 10000, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 10000, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NT
+damage = 20,0
+hitflag = A
+guardflag = 
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+p1stateno = 8110
+p2stateno = 8111
+
+[State 10000, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; back a: a ReversalDef with an attr: a HitOverride of the attacker can catch it.
+[Statedef 10100]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 10100, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 10100, ReversalDef]
+type = ReversalDef
+trigger1 = Time = 0
+reversal.attr = SCA, AA, AT
+pausetime = 6,6
+sparkno = -1
+attr = S, NA
+
+[State 10100, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; back b: a helper with a ReversalDef that sends both into states.
+[Statedef 10200]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 10200, Helper]
+type = Helper
+trigger1 = Time = 2
+helpertype = normal
+name = "Drill"
+ID = 10210
+stateno = 10210
+pos = 20,0
+postype = p1
+ownpal = 1
+keyctrl = 0
+
+[State 10200, ChangeState]
+type = ChangeState
+trigger1 = Time = 45
+value = 0
+ctrl = 1
+
+[Statedef 10210]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 10210, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 10210, ReversalDef]
+type = ReversalDef
+trigger1 = Time = 0
+reversal.attr = SCA, AA, AT
+pausetime = 6,6
+sparkno = -1
+p1stateno = 10211
+p2stateno = 8611
+
+[State 10210, DestroySelf]
+type = DestroySelf
+trigger1 = Time = 40
+
+[Statedef 10211]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 10211, VelSet]
+type = VelSet
+trigger1 = Time = 0
+x = 1
+
+[State 10211, DestroySelf]
+type = DestroySelf
+trigger1 = Time = 12
+
+; back c: a helper that attacks.
+[Statedef 10300]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 10300, Helper]
+type = Helper
+trigger1 = Time = 2
+helpertype = normal
+name = "Drill"
+ID = 10310
+stateno = 10310
+pos = 20,0
+postype = p1
+ownpal = 1
+keyctrl = 0
+
+[State 10300, ChangeState]
+type = ChangeState
+trigger1 = Time = 45
+value = 0
+ctrl = 1
+
+[Statedef 10310]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 10310, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 10310, HitDef]
+type = HitDef
+trigger1 = Time = 8
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 10310, DestroySelf]
+type = DestroySelf
+trigger1 = Time = 40
+

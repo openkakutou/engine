@@ -110,10 +110,15 @@ for match in "$@"; do
 		p1) p1="$value" ;;
 		p2) p2="$value" ;;
 		p3 | p4) options+=("-$key" "$value" "-$key.input" "${key#p}") ;;
-		tmode1 | tmode2) options+=("-$key" "$value") ;;
+		# Turns (2): the match goes from member to member, and ends when a side has none left.
+		tmode1 | tmode2)
+			options+=("-$key" "$value")
+			[ "$value" != 2 ] || ends_early=1
+			;;
 		life1 | life2) options+=("-p${key#life}.life" "$value") ends_early=1 ;;
 		ai1 | ai2) options+=("-p${key#ai}.ai" "$value") ;;
 		rounds) rounds="$value" ends_early=1 ;;
+		time) options+=("-time" "$value") ends_early=1 ;;
 		stage) stage="$value" ;;
 		esac
 	done < <(cd "$repo" && go run ./cmd/ikemen-trace setup -match "$match" -ikemen "$ikemen")

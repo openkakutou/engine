@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"math"
+	"math/bits"
 
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -25,6 +26,8 @@ type TeamInfo struct {
 	// Leader is the member (slot>>1) leading the side, TeamLeader less one
 	// of its slot (sys.teamLeader, char.go:6423-6428).
 	Leader int
+	// Joined is the match's JoinOrder, which gives the players' ids.
+	Joined JoinOrder
 	// LifeShare is Options.Team.LifeShare, for GameOption.
 	LifeShare bool
 	// TurnsRecoveryBase and TurnsRecoveryBonus are Options.Turns.Recovery.Base
@@ -37,10 +40,18 @@ type TeamInfo struct {
 // (initPlayerID, system.go:2235-2262).
 var slotsInIDOrder = [match.MaxPlayers]int{0, 2, 4, 6, 1, 3, 5, 7}
 
+// JoinOrder is, for each slot, the place of its fighter among those that joined a Turns side since the match
+// began, from 1; 0 for one that was there from the start. A member that joins takes an id above every other
+// (initPlayerID, pruneCharId, v1.0.0, system.go:2163-2212).
+type JoinOrder = [match.MaxPlayers]uint8
+
 // IDBefore reports whether the player in slot a has a lower id than the one in
 // slot b, whichever players are present: the order Ikemen GO runs a pair in
-// (char.go:14559).
-func IDBefore(a, b int) bool {
+// (v1.0.0, char.go:13355-13363).
+func IDBefore(joined JoinOrder, a, b int) bool {
+	if a >= 0 && a < match.MaxPlayers && b >= 0 && b < match.MaxPlayers && joined[a] != joined[b] {
+		return joined[a] < joined[b]
+	}
 	for _, slot := range slotsInIDOrder {
 		if slot == a {
 			return a != b
@@ -87,8 +98,10 @@ func (c *Context) rootAt(slot int) (snapshot *Opponent, self, ok bool) {
 func (c *Context) presentSlots() uint8 {
 	present := slotBit(c.selfSlot())
 	if len(c.Players) == 0 {
-		if c.P2.Valid {
-			present |= slotBit(int(c.P2.Side))
+		if c.Side >= 0 {
+			// One on one there is always the other side, which a fighter read through a
+			// redirection does not carry.
+			present |= slotBit(int(match.SideP1)) | slotBit(int(match.SideP2))
 		}
 		return present
 	}
@@ -109,7 +122,10 @@ func slotBit(slot int) uint8 {
 }
 
 // idOf is the player id of the player in slot, which must be present.
-func idOf(slot int, present uint8) int {
+func idOf(slot int, present uint8, joined JoinOrder) int {
+	if joined[slot] > 0 {
+		return firstPlayerID + bits.OnesCount8(present) + int(joined[slot]) - 1
+	}
 	id := firstPlayerID
 	for _, s := range slotsInIDOrder {
 		if s == slot {
@@ -124,23 +140,18 @@ func idOf(slot int, present uint8) int {
 
 // slotOfID is the slot of the player with that id, ok false for none
 // (playerID, system.go:1732-1749; the helpers' ids are not modelled).
-func slotOfID(id int, present uint8) (slot int, ok bool) {
-	next := firstPlayerID
+func slotOfID(id int, present uint8, joined JoinOrder) (slot int, ok bool) {
 	for _, s := range slotsInIDOrder {
-		if present&(1<<s) == 0 {
-			continue
-		}
-		if next == id {
+		if present&(1<<s) != 0 && idOf(s, present, joined) == id {
 			return s, true
 		}
-		next++
 	}
 	return 0, false
 }
 
 // playerID is the fighter's own player id, the one of its root for a helper.
 func (c *Context) playerID() int {
-	return idOf(c.selfSlot(), c.presentSlots())
+	return idOf(c.selfSlot(), c.presentSlots(), c.Team.Joined)
 }
 
 // teamSize is TeamSize (char.go:6430-6443); a neutral player has no team.
@@ -283,10 +294,10 @@ func (c *Context) partner(n int) *Opponent {
 }
 
 // sortedEnemies is the slots of the enemies in the order of the nearest-enemy
-// lists (enemyNear, char.go:15015-15080): the root players by distance along
+// lists (enemyNear, v1.0.0, char.go:14247-14330): the root players by distance along
 // the fighter's facing, ties to the lower slot (the lower player id). The p2
 // list (p2list, true for P2 and the P4, P6 and P8 triggers) puts an enemy
-// behind the fighter 30 farther and leaves out the knocked out ones; the
+// behind the fighter 30 of its own space farther and leaves out the knocked out ones; the
 // other list (enemyNear(n)) keeps every root player. It returns the slots
 // and how many.
 func (c *Context) sortedEnemies(p2list bool) (slots [match.MaxPlayers]int, count int) {
@@ -299,7 +310,8 @@ func (c *Context) sortedEnemies(p2list bool) (slots [match.MaxPlayers]int, count
 		if p2list && other.StateNo == knockedOutState {
 			continue
 		}
-		dist := (other.Position.X - c.Position.X) * facingSign(c.Facing)
+		gap := match.ToCommon(other.Position.X, other.Scl()) - match.ToCommon(c.Position.X, c.Scl())
+		dist := match.FromCommon(gap, c.Scl()) * facingSign(c.Facing)
 		if p2list && dist < 0 {
 			dist -= 30
 		}
@@ -357,7 +369,7 @@ func compilePlayerExists(n callNode) code {
 		found := false
 		switch n.name {
 		case "playeridexist":
-			_, found = slotOfID(arg.Int(), ctx.presentSlots())
+			_, found = slotOfID(arg.Int(), ctx.presentSlots(), ctx.Team.Joined)
 		case "playernoexist":
 			_, _, found = ctx.rootAt(arg.Int() - 1)
 		default:

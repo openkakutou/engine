@@ -1,0 +1,56 @@
+# falls, recoveries, juggle and getting up
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8600 (a launcher the fighter hit may recover from)
+2 Dx -
+14 - -
+2 - xy
+2 - -
+2 - xy
+2 - -
+2 - xy
+2 - -
+2 - xy
+2 - -
+2 - xy
+2 - -
+2 - xy
+2 - -
+2 - xy
+2 - -
+2 - xy
+2 - -
+2 - xy
+2 - -
+2 - xy
+2 - -
+2 - xy
+2 - -
+2 - xy
+2 - -
+2 - xy
+2 - -
+2 - xy
+2 - -
+110 - -
+1 s s
+8 - -
+# tick 415: P1 8600
+2 Dx -
+120 - -
+1 s s
+8 - -
+# tick 546: P1 9000 (attacks 12 ticks apart that cost 6 of the 15 juggle points)
+2 Db -
+170 - -
+1 s s
+8 - -
+# tick 727: P1 9200 (a launcher that keeps the fighter down long, to get up under a body)
+2 Rx -
+170 - -
+1 s s
+8 - -
+# tick 908: P1 9200, P2 9200
+2 Rx Lx
+160 - -

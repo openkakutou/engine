@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+The rules that still followed the development version of Ikemen GO, each shown by a match recorded on v1.0.0 (decision `065`). 24 recorded matches are added, played by characters of our own: from now on every one of them must be played tick for tick.
+
+### Added
+
+- The trigger `RunOrder`.
+- `AssertSpecial` `timerfreeze` stops the round's time.
+- A `ReversalDef` can reverse a helper's attack, a helper can have one, and `reversal.guardflag`, `reversal.guardflag.not`, `forcenofall` and a `HitDef`'s `ignorereversaldef` are read. A `HitOverride` can catch a `ReversalDef` that has an `attr`.
+- `forcenofall` of a `HitDef`: the fighter hit forgets that it was falling.
+- For a host: `TeamState.Joined`, the order in which the members of Turns sides joined.
+
+### Changed
+
+- When two attacks touch each other and one of them has a `p1stateno`, as most throws have, the first one looked at lands and the other fails: both used to land, without the throw. Only two throws against each other are drawn.
+- An attack that reaches several fighters takes them by their ids, those that attack too first, no longer the nearest first; several attacks on one fighter land in the order the fighters acted.
+- A reversed fighter cannot be hit for the `ReversalDef`'s `pausetime` + 1 ticks, or for the second number of `unhittabletime`; the first number protects the one that reversed.
+- An attack in the air of an Ikemen GO character does not push it back from the corner.
+- `map(x)` is always a decimal number: `map(x) / 2` of 3 is 1.5.
+- `P2BodyDist Y` in the states of an Ikemen GO character is the gap between the two bodies.
+- A member that joins a Turns side takes an id above the others': the fighter that stayed acts first at equal priority.
+- For a host: the constants are `Default.LegacyGameDistanceSpec` and `Default.LegacyFallYVelYAccel`; `Legacy.CornerPushDefaults` is gone. A `common.const` of the development version must be replaced by the one of v1.0.0.
+- For a host: a round's time counts before the clock steps, so a round that ends on time leaves the fight one tick earlier, and its poses with it.
+
+### Fixed
+
+- A fighter that moves in a `SuperPause` or a `Pause` keeps its time to move while its own hit stops it, and a `movetime` longer than the pause gives none.
+- A state entered in a hit pause runs its `ignorehitpause` controllers twice a tick until the pause ends, as in Ikemen GO: a counter kept there was half of what it should be.
+- A `HitDef` that a controller with `ignorehitpause` gives in a hit pause can hit in it.
+- Two projectiles that meet: the one that survives stops for its `pausetime` and hits nobody meanwhile; projectiles made with no hit left meet too, and those of one side or one player do when their `affectteam` says so.
+- `ProjHit(1201) = 1`, an id in parentheses, is any projectile's hit; it was never true.
+- `EnemyNear, ID` and the like gave the wrong id to player 1 in a match of two.
+- The nearest enemy of a character of another resolution counts one behind it 30 of its own units farther, and compares the distances in its own space.
+- The spark of a hit is on the edge of the body hit, as wide as its `Width` controllers make it, behind it when it is hit from behind; a projectile's is where the projectile is.
+- Getting up and the end of the guard come after the body of the tick is settled.
+
 ## [2.112.0] - 2026-12-27
 
 What a film of eight fights still showed next to Ikemen GO v1.0.0 (decision `064`).

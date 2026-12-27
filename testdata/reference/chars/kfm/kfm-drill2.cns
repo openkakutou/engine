@@ -1,0 +1,1261 @@
+; States of the second drill character (kfm-drill2.def, commands in kfm-drill.cmd), written for the matches
+; testdata/differential/drill-*: what the character reads, projectiles, pauses, helpers, falls and the corner.
+; MIT, as this repository.
+
+; Back to 25 from the centre, on its own side (a partner at 50 on the left, at 15 on the right), with all its life and nothing left of the last drill.
+[Statedef 7900]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7900, PosSet]
+type = PosSet
+trigger1 = Time = 0
+x = ifelse(TeamSide = 1, -25 - 25 * (PlayerNo = 3), 25 - 10 * (PlayerNo = 4))
+y = 0
+
+[State 7900, LifeSet]
+type = LifeSet
+trigger1 = Time = 0
+value = 1000
+
+[State 7900, PowerSet]
+type = PowerSet
+trigger1 = Time = 0
+value = 0
+
+[State 7900, ChangeState]
+type = ChangeState
+trigger1 = Time = 3
+value = 0
+ctrl = 1
+
+; x: what the character reads, given as its power, which the recording holds, 3 ticks each.
+[Statedef 8000]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8000, MapSet]
+type = MapSet
+trigger1 = Time = 0
+map = "half"
+value = 3
+
+[State 8000, PowerSet]
+type = PowerSet
+trigger1 = Time = 1
+value = 1000 + floor(10 * P2BodyDist Y)
+
+[State 8000, PowerSet]
+type = PowerSet
+trigger1 = Time = 4
+value = 1000 + floor(10 * P2BodyDist X)
+
+[State 8000, PowerSet]
+type = PowerSet
+trigger1 = Time = 7
+value = 1000 + floor(10 * P2Dist Y)
+
+[State 8000, PowerSet]
+type = PowerSet
+trigger1 = Time = 10
+value = 100 * map(half) / 2
+
+[State 8000, PowerSet]
+type = PowerSet
+trigger1 = Time = 13
+value = 100 * (map(half) / 2)
+
+[State 8000, PowerSet]
+type = PowerSet
+trigger1 = Time = 16
+value = RunOrder * 100 + ID % 100
+
+[State 8000, PowerSet]
+type = PowerSet
+trigger1 = Time = 19
+value = 1000 + floor(P2Dist X)
+
+[State 8000, PowerSet]
+type = PowerSet
+trigger1 = Time = 22
+value = GameWidth
+
+[State 8000, PowerSet]
+type = PowerSet
+trigger1 = Time = 25
+value = ScreenWidth
+
+[State 8000, PowerSet]
+type = PowerSet
+trigger1 = Time = 28
+value = (EnemyNear, ID) % 100 * 10 + 1
+
+[State 8000, PowerSet]
+type = PowerSet
+trigger1 = Time = 31
+value = (P2, ID) % 100 * 10 + 2
+
+[State 8000, PowerSet]
+type = PowerSet
+trigger1 = Time = 34
+value = 700 + map(half) + map(half) % 2
+
+[State 8000, ChangeState]
+type = ChangeState
+trigger1 = Time = 38
+value = 0
+ctrl = 1
+
+; y: a projectile of priority 1. The power tells that it touched (3, then 7) or was cancelled (11).
+[Statedef 8100]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8100, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 1
+projanim = 200
+projhits = 1
+projpriority = 1
+projremove = 1
+projremovetime = 60
+velocity = 3
+offset = 20,0
+attr = S, SP
+damage = 40,4
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+
+[State 8100, PowerAdd]
+type = PowerAdd
+trigger1 = ProjContact(1) = 1
+value = 3
+
+[State 8100, PowerAdd]
+type = PowerAdd
+trigger1 = ProjContactTime(1) = 1
+value = 7
+
+[State 8100, PowerAdd]
+type = PowerAdd
+trigger1 = ProjCancelTime(1) = 1
+value = 11
+
+[State 8100, ChangeState]
+type = ChangeState
+trigger1 = Time = 24
+value = 0
+ctrl = 1
+
+; z: a faster projectile of priority 2 that hits twice.
+[Statedef 8200]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8200, Projectile]
+type = Projectile
+trigger1 = Time = 4
+projid = 1
+projanim = 200
+projhits = 2
+projpriority = 2
+projremove = 1
+projremovetime = 60
+velocity = 5
+offset = 20,0
+attr = S, SP
+damage = 15,2
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+sparkno = -1
+guard.velocity = -3
+projmisstime = 6
+
+[State 8200, PowerAdd]
+type = PowerAdd
+trigger1 = ProjContact(1) = 1
+value = 3
+
+[State 8200, PowerAdd]
+type = PowerAdd
+trigger1 = ProjContactTime(1) = 1
+value = 7
+
+[State 8200, PowerAdd]
+type = PowerAdd
+trigger1 = ProjCancelTime(1) = 1
+value = 11
+
+[State 8200, ChangeState]
+type = ChangeState
+trigger1 = Time = 24
+value = 0
+ctrl = 1
+
+; a: a SuperPause of 30 ticks with 12 of movement, an attack inside it and one after.
+[Statedef 8300]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8300, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8300, SuperPause]
+type = SuperPause
+trigger1 = Time = 2
+time = 30
+movetime = 12
+darken = 0
+anim = -1
+poweradd = -100
+
+[State 8300, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8300, HitDef]
+type = HitDef
+trigger1 = Time = 24
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 20
+ground.slidetime = 6
+ground.velocity = -6
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8300, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; b: a Pause of 20 ticks with 6 of movement, an attack at its end.
+[Statedef 8400]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8400, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8400, Pause]
+type = Pause
+trigger1 = Time = 2
+time = 20
+movetime = 6
+
+[State 8400, HitDef]
+type = HitDef
+trigger1 = Time = 9
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8400, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; c: a helper that attacks 10 ticks after it was made, and can be hit.
+[Statedef 8500]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8500, Helper]
+type = Helper
+trigger1 = Time = 2
+helpertype = normal
+name = "Drill"
+ID = 8510
+stateno = 8510
+pos = 30,0
+postype = p1
+ownpal = 1
+keyctrl = 0
+size.xscale = 1
+
+[State 8500, ChangeState]
+type = ChangeState
+trigger1 = Time = 20
+value = 0
+ctrl = 1
+
+[Statedef 8510]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8510, ChangeAnim]
+type = ChangeAnim
+trigger1 = Time >= 8
+value = 200
+elem = 3
+
+[State 8510, HitDef]
+type = HitDef
+trigger1 = Time = 10
+attr = S, NA
+damage = 25,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8510, DestroySelf]
+type = DestroySelf
+trigger1 = Time = 40
+
+; down x: a launcher the fighter hit may recover from.
+[Statedef 8600]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8600, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8600, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 4,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -2,-8
+air.velocity = -2,-6
+air.hittime = 20
+sparkno = -1
+fall = 1
+fall.recover = 1
+fall.recovertime = 4
+air.fall = 1
+
+[State 8600, ChangeState]
+type = ChangeState
+trigger1 = Time = 24
+value = 0
+ctrl = 1
+
+; down y: an attack in the air (attr A), 5 above the ground.
+[Statedef 8700]
+type = A
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8700, PosSet]
+type = PosSet
+trigger1 = Time = 0
+y = -5
+
+[State 8700, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8700, HitDef]
+type = HitDef
+trigger1 = Time = 3
+attr = A, NA
+damage = 15,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 20
+ground.slidetime = 14
+ground.velocity = -7
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8700, PosSet]
+type = PosSet
+trigger1 = Time = 34
+y = 0
+
+[State 8700, ChangeState]
+type = ChangeState
+trigger1 = Time = 35
+value = 0
+ctrl = 1
+
+; down z: to the edge of the screen on the right, P1 50 before P2, until the camera has come to its end.
+[Statedef 8800]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8800, PosSet]
+type = PosSet
+trigger1 = Time <= 80
+x = ifelse(TeamSide = 1, 95, 145)
+
+[State 8800, ChangeState]
+type = ChangeState
+trigger1 = Time = 84
+value = 0
+ctrl = 1
+
+; down a: a hit on the ground, to compare with the one in the air.
+[Statedef 8900]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8900, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8900, HitDef]
+type = HitDef
+trigger1 = Time = 3
+attr = S, NA
+damage = 15,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 20
+ground.slidetime = 14
+ground.velocity = -7
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8900, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; down b: attacks 12 ticks apart that cost 6 of the 15 juggle points.
+[Statedef 9000]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+juggle = 6
+
+[State 9000, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9000, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 10,0
+hitflag = MAF
+guardflag = MA
+pausetime = 1,1
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -0.5,-7
+air.velocity = -0.5,-5
+air.hittime = 20
+sparkno = -1
+fall = 1
+air.fall = 1
+fall.recover = 0
+id = 2
+
+[State 9000, HitDef]
+type = HitDef
+trigger1 = Time = 12
+attr = S, NA
+damage = 10,0
+hitflag = MAF
+guardflag = MA
+pausetime = 1,1
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -0.5,-7
+air.velocity = -0.5,-5
+air.hittime = 20
+sparkno = -1
+fall = 1
+air.fall = 1
+fall.recover = 0
+id = 12
+
+[State 9000, HitDef]
+type = HitDef
+trigger1 = Time = 22
+attr = S, NA
+damage = 10,0
+hitflag = MAF
+guardflag = MA
+pausetime = 1,1
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -0.5,-7
+air.velocity = -0.5,-5
+air.hittime = 20
+sparkno = -1
+fall = 1
+air.fall = 1
+fall.recover = 0
+id = 22
+
+[State 9000, HitDef]
+type = HitDef
+trigger1 = Time = 32
+attr = S, NA
+damage = 10,0
+hitflag = MAF
+guardflag = MA
+pausetime = 1,1
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -0.5,-7
+air.velocity = -0.5,-5
+air.hittime = 20
+sparkno = -1
+fall = 1
+air.fall = 1
+fall.recover = 0
+id = 32
+
+[State 9000, ChangeState]
+type = ChangeState
+trigger1 = Time = 50
+value = 0
+ctrl = 1
+
+; down c: two changes of state in the pause of the hit: what the persistent counters become.
+[Statedef 9100]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9100, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9100, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 14,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 9100, PowerAdd]
+type = PowerAdd
+trigger1 = 1
+value = 1
+persistent = 3
+ignorehitpause = 1
+
+[State 9100, PowerAdd]
+type = PowerAdd
+trigger1 = MoveContact
+value = 10
+persistent = 0
+ignorehitpause = 1
+
+[State 9100, VarAdd]
+type = VarAdd
+trigger1 = MoveContact
+v = 2
+value = 1
+ignorehitpause = 1
+
+[State 9100, ChangeState]
+type = ChangeState
+trigger1 = var(2) = 3
+value = 9110
+ignorehitpause = 1
+
+[State 9100, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 2
+value = 0
+
+[Statedef 9110]
+type = S
+movetype = A
+physics = S
+
+[State 9110, PowerAdd]
+type = PowerAdd
+trigger1 = 1
+value = 100
+persistent = 4
+ignorehitpause = 1
+
+[State 9110, PowerAdd]
+type = PowerAdd
+trigger1 = 1
+value = 2
+persistent = 2
+ignorehitpause = 1
+
+[State 9110, VarAdd]
+type = VarAdd
+trigger1 = 1
+v = 2
+value = 1
+ignorehitpause = 1
+
+[State 9110, ChangeState]
+type = ChangeState
+trigger1 = var(2) = 6
+value = 9120
+ignorehitpause = 1
+
+[Statedef 9120]
+type = S
+movetype = A
+physics = S
+
+[State 9120, PowerAdd]
+type = PowerAdd
+trigger1 = 1
+value = 300
+persistent = 0
+ignorehitpause = 1
+
+[State 9120, PowerAdd]
+type = PowerAdd
+trigger1 = 1
+value = 2
+persistent = 2
+ignorehitpause = 1
+
+[State 9120, VarAdd]
+type = VarAdd
+trigger1 = 1
+v = 2
+value = 1
+ignorehitpause = 1
+
+[State 9120, ChangeState]
+type = ChangeState
+trigger1 = Time = 20
+value = 0
+ctrl = 1
+
+; forward x: a launcher that keeps the fighter down long, to get up under a body.
+[Statedef 9200]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9200, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9200, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 2,2
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -0.2,-4
+air.velocity = -0.2,-3
+air.hittime = 20
+sparkno = -1
+fall = 1
+fall.recover = 0
+down.velocity = 0,0
+
+[State 9200, ChangeState]
+type = ChangeState
+trigger1 = Time = 24
+value = 0
+ctrl = 1
+
+; forward y: standing against the other with a wide body, then without PlayerPush.
+[Statedef 9300]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 9300, Width]
+type = Width
+trigger1 = Time < 20
+player = 40, 20
+
+[State 9300, PlayerPush]
+type = PlayerPush
+trigger1 = Time > 25
+value = 0
+
+[State 9300, PosAdd]
+type = PosAdd
+trigger1 = Time > 25 && Time < 30
+x = 6
+
+[State 9300, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; forward z: a slide that stops by the friction of the ground.
+[Statedef 9400]
+type = S
+movetype = I
+physics = S
+velset = 6,0
+ctrl = 0
+anim = 0
+
+[State 9400, ChangeState]
+type = ChangeState
+trigger1 = Time = 60
+value = 0
+ctrl = 1
+
+; forward a: a HitDef of hitflag P, that cancels a projectile, into 9510.
+[Statedef 9500]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9500, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9500, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 20,0
+hitflag = MAFP
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+p1stateno = 9510
+
+[State 9500, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+[Statedef 9510]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 9510, VelSet]
+type = VelSet
+trigger1 = Time = 0
+x = -1
+
+[State 9510, ChangeState]
+type = ChangeState
+trigger1 = Time = 12
+value = 0
+ctrl = 1
+
+; forward b: a hit that kills: 2000 of damage.
+[Statedef 9600]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9600, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9600, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 2000,2000
+hitflag = MAF
+guardflag = MA
+pausetime = 10,10
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -3,-5
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+fall = 1
+
+[State 9600, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; forward c: a guard damage of 1000, guard.kill 1.
+[Statedef 9700]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9700, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9700, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 10,1000
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+guard.kill = 1
+
+[State 9700, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; back x: a Pause of 10 ticks with 20 of movement, more than its time: none.
+[Statedef 9800]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9800, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9800, Pause]
+type = Pause
+trigger1 = Time = 2
+time = 10
+movetime = 20
+
+[State 9800, HitDef]
+type = HitDef
+trigger1 = Time = 4
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 9800, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; back y: a SuperPause of 24 ticks with 16 of movement, another of 14 with 10 inside it, then an attack.
+[Statedef 9900]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9900, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9900, SuperPause]
+type = SuperPause
+trigger1 = Time = 2
+time = 24
+movetime = 16
+darken = 0
+anim = -1
+
+[State 9900, SuperPause]
+type = SuperPause
+trigger1 = Time = 8
+time = 14
+movetime = 10
+darken = 0
+anim = -1
+
+[State 9900, HitDef]
+type = HitDef
+trigger1 = Time = 17
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 9900, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; back z: the same with a Pause inside a Pause.
+[Statedef 10000]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 10000, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 10000, Pause]
+type = Pause
+trigger1 = Time = 2
+time = 24
+movetime = 16
+
+[State 10000, Pause]
+type = Pause
+trigger1 = Time = 8
+time = 14
+movetime = 10
+
+[State 10000, HitDef]
+type = HitDef
+trigger1 = Time = 17
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 10000, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; back a: P1 at the centre, P2 112 to its right, P4 90 to its left, P3 far behind.
+[Statedef 10100]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 10100, PosSet]
+type = PosSet
+trigger1 = Time <= 40
+x = ifelse(PlayerNo = 1, 0, ifelse(PlayerNo = 2, 112, ifelse(PlayerNo = 4, -90, -140)))
+
+[State 10100, ChangeState]
+type = ChangeState
+trigger1 = Time = 42
+value = 0
+ctrl = 1
+
+; back b: a PlayerPush that affects both sides, its own fighter included.
+[Statedef 10200]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 10200, PlayerPush]
+type = PlayerPush
+trigger1 = 1
+value = 1
+affectteam = B
+
+[State 10200, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; back c: a hit that kills and throws far.
+[Statedef 10300]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 10300, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 10300, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 2000
+hitflag = MAF
+guardflag = MA
+pausetime = 6,6
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -14,-4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+fall = 1
+
+[State 10300, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; The end of the guard and getting up, with a speed that shows in which tick the body moves by it.
+[Statedef 140]
+type = U
+movetype = U
+physics = U
+ctrl = 1
+
+[State 140, ChangeAnim]
+type = ChangeAnim
+trigger1 = Time = 0
+value = 140 + (statetype = C) + (statetype = A)*2
+
+[State 140, StateTypeSet]
+type = StateTypeSet
+trigger1 = Time = 0 && statetype = S
+physics = S
+
+[State 140, StateTypeSet]
+type = StateTypeSet
+trigger1 = Time = 0 && statetype = C
+physics = C
+
+[State 140, StateTypeSet]
+type = StateTypeSet
+trigger1 = Time = 0 && statetype = A
+physics = A
+
+[State 140, VelSet]
+type = VelSet
+trigger1 = statetype != A
+x = 3
+
+[Statedef 5120]
+type = L
+movetype = I
+physics = N
+velset = 2,0
+ctrl = 0
+anim = 5120
+
+[State 5120, NotHitBy]
+type = NotHitBy
+trigger1 = 1
+value = SCA
+time = 1
+
+[State 5120, ChangeState]
+type = ChangeState
+trigger1 = AnimTime = 0
+value = 0
+ctrl = 1
+

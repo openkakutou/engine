@@ -1,0 +1,8 @@
+# A guard that the attack would kill through: it is not guarded, and hits.
+214 - -
+1 s s
+8 - -
+2 - R
+# tick 226: P1 9700 (a guard damage of 1000, guard.kill 1)
+2 Rc R
+320 - R

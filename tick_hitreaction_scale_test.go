@@ -54,7 +54,7 @@ func TestHitSpark_AttackerOf320OnDefenderOf640_IsPlacedInTheCommonSpace(t *testi
 	}
 	attacker := &evaluator.Context{FighterState: match.FighterState{Facing: match.FacingRight}}
 	defender := &evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 100}, Facing: match.FacingLeft}, Consts: wide}
-	event := hitSpark(attacker, defender, map[string]string{"sparkxy": "10,-20"}, false)
+	event := hitSpark(attacker, defender, map[string]string{"sparkxy": "10,-20"}, false, false)
 	var x, y float64
 	for _, p := range event.Params {
 		switch p.Name {

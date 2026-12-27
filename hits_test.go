@@ -180,9 +180,9 @@ func throwing(params map[string]string) map[string]string {
 	return mergeParams(map[string]string{"attr": "S, NT"}, params)
 }
 
-// char.go:14217-14259: an attack goes to the nearest of those it reaches first, whatever the order they ran in: a throw,
-// spent on its first hit, takes slot 3 and leaves slot 1.
-func TestTickTeams_AThrowTakesTheNearestOfThoseItReaches(t *testing.T) {
+// collisionDetection (v1.0.0, char.go:14158-14207): an attack goes first to those that attack too, then by id,
+// wherever they stand: a throw, spent on its first hit, takes slot 1 and leaves slot 3, which is nearer.
+func TestTickTeams_AThrowTakesTheFirstByIDOfThoseItReaches(t *testing.T) {
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
 		0: {timedHitProgram("Time = 0", throwing(nil)), at(0, match.FacingRight)},
 		1: {hurtProgram(), at(50, match.FacingLeft)},
@@ -190,8 +190,8 @@ func TestTickTeams_AThrowTakesTheNearestOfThoseItReaches(t *testing.T) {
 		3: {hurtProgram(), at(-30, match.FacingRight)},
 	})
 	tickTeams(t, m, 1, noInput)
-	if far, near := m.Runtimes[1].Context.GetHit.Active, m.Runtimes[3].Context.GetHit.Active; far || !near {
-		t.Errorf("the one at 50 hit: %v, the one at 30: %v, want the nearest alone", far, near)
+	if far, near := m.Runtimes[1].Context.GetHit.Active, m.Runtimes[3].Context.GetHit.Active; !far || near {
+		t.Errorf("the one at 50 hit: %v, the one at 30: %v, want the first alone", far, near)
 	}
 }
 
@@ -286,9 +286,9 @@ func TestTick_AnAttackOfHitFlagPCancelsAProjectile(t *testing.T) {
 	}
 }
 
-// char.go:14938-14952: the attacks land in the order of the ids, not in the one the fighters ran in: slot 2, that asserts
-// runfirst, still lands after slot 0.
-func TestTickTeams_AttacksLandInTheOrderOfTheIDs(t *testing.T) {
+// hitDetectionPlayer (v1.0.0, char.go:13445): the attacks on a fighter land in the order their fighters ran:
+// slot 2, that asserts runfirst, lands before slot 0.
+func TestTickTeams_AttacksLandInTheOrderTheyRan(t *testing.T) {
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
 		0: {timedHitProgram("Time = 1", nil), at(0, match.FacingRight)},
 		1: {hurtProgram(), at(20, match.FacingLeft)},
@@ -301,8 +301,8 @@ func TestTickTeams_AttacksLandInTheOrderOfTheIDs(t *testing.T) {
 	}
 	tickTeams(t, m, 2, noInput)
 	ctx := &m.Runtimes[1].Context
-	if len(ctx.TargetedBy) != 2 || ctx.TargetedBy[0].Slot != 0 || ctx.GetHit.StrikerSlot != 2 {
-		t.Errorf("slot 1 held by %v, last hit by slot %d, want slots 0 then 2", ctx.TargetedBy, ctx.GetHit.StrikerSlot)
+	if len(ctx.TargetedBy) != 2 || ctx.TargetedBy[0].Slot != 2 || ctx.GetHit.StrikerSlot != 0 {
+		t.Errorf("slot 1 held by %v, last hit by slot %d, want slots 2 then 0", ctx.TargetedBy, ctx.GetHit.StrikerSlot)
 	}
 }
 

@@ -221,7 +221,7 @@ func pushPriority(ctx *evaluator.Context) int {
 // char.go:14155-14200; pushDetection, 13846-13856). So when one of the two is held by the edge, the
 // other has left three quarters of the overlap in the tick, and the rest goes in the next ones.
 func (p *hitPhase) push(bounds *stage.StageBoundaries, screen [2]float64) {
-	getters := p.attackers[:0]
+	getters := p.getters[:0]
 	for _, ref := range p.chars {
 		c := p.char(ref)
 		if !c.isPlayer() {
@@ -231,7 +231,7 @@ func (p *hitPhase) push(bounds *stage.StageBoundaries, screen [2]float64) {
 			getters = append(getters, ref)
 		}
 	}
-	p.attackers = getters
+	p.getters = getters
 	slices.SortStableFunc(getters, func(a, b evaluator.TargetRef) int {
 		first, second := p.char(a), p.char(b)
 		if by := pushPriority(&second.rt.Context) - pushPriority(&first.rt.Context); by != 0 {
@@ -253,17 +253,17 @@ func (p *hitPhase) push(bounds *stage.StageBoundaries, screen [2]float64) {
 
 // sortSlots orders slots by descending priority, then by player id, as Ikemen
 // GO sorts its characters (v1.0.0, char.go:13355-13368).
-func sortSlots(slots []int, priority *[match.MaxPlayers]int) {
+func sortSlots(slots []int, priority *[match.MaxPlayers]int, joined evaluator.JoinOrder) {
 	for i := 1; i < len(slots); i++ {
-		for j := i; j > 0 && slotFirst(slots[j], slots[j-1], priority); j-- {
+		for j := i; j > 0 && slotFirst(slots[j], slots[j-1], priority, joined); j-- {
 			slots[j], slots[j-1] = slots[j-1], slots[j]
 		}
 	}
 }
 
-func slotFirst(a, b int, priority *[match.MaxPlayers]int) bool {
+func slotFirst(a, b int, priority *[match.MaxPlayers]int, joined evaluator.JoinOrder) bool {
 	if priority[a] != priority[b] {
 		return priority[a] > priority[b]
 	}
-	return evaluator.IDBefore(a, b)
+	return evaluator.IDBefore(joined, a, b)
 }

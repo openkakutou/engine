@@ -41,7 +41,7 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 	if err != nil {
 		return nil, err
 	}
-	runner, err := engine.NewRoundRunner(programs, startingFighters(m, programs), unlimitedTimer, m.Timings.round(), m.Seed)
+	runner, err := engine.NewRoundRunner(programs, startingFighters(m, programs), roundTimer(m), m.Timings.round(), m.Seed)
 	if err != nil {
 		return nil, err
 	}
@@ -101,6 +101,17 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 		frames = append(frames, snapshot(tick, runner.Clock.State(), runner.Runtimes))
 	}
 	return frames, nil
+}
+
+// framesPerCount is the ticks of a second of the round's timer (time.framespercount).
+const framesPerCount = 60
+
+// roundTimer is the round's time in ticks.
+func roundTimer(m Match) int {
+	if m.Time > 0 {
+		return m.Time * framesPerCount
+	}
+	return unlimitedTimer
 }
 
 func loadPrograms(m Match, referenceDir string) ([2]engine.FighterProgram, error) {

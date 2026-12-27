@@ -1,0 +1,38 @@
+# What the characters read (their power, 3 ticks each), a slide, wide bodies, a push that affects both sides.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000 (what the character reads, given as its power, which the recording holds, 3 ticks each), P2 8000
+2 x x
+50 - -
+1 s s
+8 - -
+14 - U
+# tick 299: P1 8000
+2 x -
+50 - -
+1 s s
+8 - -
+# tick 360: P1 9400 (a slide that stops by the friction of the ground)
+2 Rz -
+70 - -
+1 s s
+8 - -
+# tick 441: P2 9400
+2 - Lz
+70 - -
+1 s s
+8 - -
+# tick 522: P1 9300 (standing against the other with a wide body, then without PlayerPush), P2 9300
+2 Ry Ly
+70 - -
+1 s s
+8 - -
+# tick 603: P1 10200 (a PlayerPush that affects both sides, its own fighter included)
+2 Lb -
+70 - -
+1 s s
+8 - -
+# tick 684: P1 10200, P2 10200
+2 Lb Rb
+70 - -

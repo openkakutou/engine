@@ -1,0 +1,32 @@
+# Two against two in Turns: the run order and the ids each fighter reads (tick 240 of each part), as members join.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000 (what the character reads, given as its power, which the recording holds, 3 ticks each), P2 8000
+2 x x
+60 - -
+# tick 286: P2 9600 (a hit that kills: 2000 of damage)
+2 - Lb
+800 - -
+# the next member of a Turns side: the ticks count from 1 again
+sync
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000, P2 8000
+2 x x
+60 - -
+# tick 286: P1 9600
+2 Rb -
+800 - -
+# the next member of a Turns side: the ticks count from 1 again
+sync
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000, P2 8000
+2 x x
+60 - -
+# tick 286: P1 9600
+2 Rb -
+600 - -

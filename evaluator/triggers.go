@@ -192,6 +192,9 @@ func fighterTrigger(name string) readFunc {
 	case "playerno":
 		// bytecode.go:3902-3903
 		return func(ctx *Context) Value { return intValue(float64(ctx.Team.Slot + 1)) }
+	case "runorder":
+		// bytecode.go:3634-3635
+		return func(ctx *Context) Value { return intValue(float64(ctx.RunOrder)) }
 	case "numplayer":
 		return func(ctx *Context) Value { return intValue(float64(ctx.numPlayer())) }
 	case "numproj":
@@ -979,10 +982,10 @@ func viewTop(ctx *Context) float64 {
 }
 
 // legacyGameDistance is the exception that keeps GameWidth and GameHeight out
-// of the camera's zoom: a MUGEN 1.0 character with legacy.gamedistancespec
-// (bytecode.go:2582-2584).
+// of the camera's zoom: a MUGEN 1.0 character with default.legacygamedistancespec
+// (v1.0.0, bytecode.go:2225-2240).
 func legacyGameDistance(ctx *Context) bool {
-	return ctx.MugenVersion == [2]int{1, 0} && ctx.Consts.Lookup("legacy.gamedistancespec").Float() == 1
+	return ctx.MugenVersion == [2]int{1, 0} && ctx.Consts.Lookup("default.legacygamedistancespec").Float() == 1
 }
 
 // liveHelpers counts the helpers with that id (all for an id of 0 or less) that have

@@ -130,7 +130,7 @@ func TestTick_SkippedControllerWithInvalidTrigger_DoesNotFailFrozenTick(t *testi
 	}
 }
 
-func TestTickFighter_IgnoreHitPauseHitDef_StartsNoHitWhileFrozen(t *testing.T) {
+func TestTickFighter_IgnoreHitPauseHitDef_CanHitWhileFrozen(t *testing.T) {
 	hitDef := withFlag(ctrl("HitDef", "damage", "10"), "1")
 	states := state0(hitDef)
 	prog := FighterProgram{States: states}
@@ -156,8 +156,8 @@ func TestTickFighter_IgnoreHitPauseHitDef_StartsNoHitWhileFrozen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("tickFighter (frozen): %v", err)
 	}
-	if frozen.HasHitDef {
-		t.Error("HasHitDef = true, want false: a HitDef must not start a hit during a freeze, even with ignorehitpause")
+	if !frozen.HasHitDef {
+		t.Error("HasHitDef = false, want true: a HitDef with ignorehitpause can hit in the hit pause (v1.0.0, char.go:12409-12411; the match drill-reversals)")
 	}
 }
 

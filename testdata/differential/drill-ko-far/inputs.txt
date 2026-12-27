@@ -1,0 +1,7 @@
+# a KO that sends the fighter out of the screen: the camera follows in the slow motion
+214 - -
+1 s s
+8 - -
+# tick 224: P1 10300 (a hit that kills and throws far)
+2 Lc -
+330 - -

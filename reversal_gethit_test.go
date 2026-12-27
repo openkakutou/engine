@@ -54,9 +54,8 @@ func reversedAttacker(t *testing.T, params map[string]string, wide bool, prepare
 	programs := [match.MaxPlayers]FighterProgram{prog, attackerProg}
 	frames := [match.MaxPlayers]air.Frame{frame, frame}
 	var sounds [match.MaxPlayers][]evaluator.SoundEvent
-	if err := reverse(state, &frames, &programs, &runtimes, 0, 1, TickConfig{}, &sounds); err != nil {
-		t.Fatal(err)
-	}
+	phase := hitPhase{state: state, programs: &programs, runtimes: &runtimes, frames: &frames, sounds: &sounds, hitLists: &hitLists{}}
+	phase.reverse(phase.char(evaluator.TargetRef{}), phase.char(evaluator.TargetRef{Slot: 1}))
 	if att.Context.MoveReversedTime != 1 {
 		t.Fatal("the attacker was not reversed")
 	}

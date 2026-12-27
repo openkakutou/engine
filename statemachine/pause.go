@@ -105,7 +105,10 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 		}
 	}
 	r.Time = max(r.Time, 0)
-	r.MoveTime = min(max(r.MoveTime, 0), r.Time)
+	r.MoveTime = max(r.MoveTime, 0)
+	if r.MoveTime > r.Time {
+		r.MoveTime = 0 // not cut to the pause's time (setPauseTime, v1.0.0, char.go:9165-9170)
+	}
 	// Out of 0 to the pause's time it is 0 (setPauseTime, char.go:9390-9392).
 	if r.EndCmdBufTime < 0 || r.EndCmdBufTime > r.Time {
 		r.EndCmdBufTime = 0

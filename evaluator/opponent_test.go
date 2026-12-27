@@ -563,10 +563,10 @@ func TestEval_HitDefAttrWithoutStateLettersIsFalse(t *testing.T) {
 	}
 }
 
-// compiler.go:1285-1290: "ProjHit(1201)" is gibberish read as 0 (Hope).
-func TestEval_ProjHitWithAnIDInParenthesesIsZero(t *testing.T) {
+// v1.0.0, compiler.go:1243-1247: an id in parentheses is gibberish, read as the id 0, any projectile (Hope).
+func TestEval_ProjHitWithAnIDInParenthesesIsOfAnyProjectile(t *testing.T) {
 	ctx := Context{GameTime: 50, ProjContact: ProjContact{Kind: ProjContactHit, ID: 1201}}
-	for expr, want := range map[string]float64{"projhit(1201) >= 1": 0, "projhit(1201) = 0": 1, "projcontact(5)": 0} {
+	for expr, want := range map[string]float64{"projhit(1201) >= 1": 1, "projhit(7) = 1": 1, "projhit(1201) = 0": 0, "projguarded(1201) = 1": 0, "projcontact(5)": 0} {
 		if got := evalFloat(t, expr, ctx); got != want {
 			t.Errorf("%s = %v, want %v", expr, got, want)
 		}

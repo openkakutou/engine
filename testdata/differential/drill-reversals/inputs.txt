@@ -1,0 +1,77 @@
+# ReversalDefs and HitOverrides against attacks.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8600 (a ReversalDef that sends both into states), P2 8000 (a plain hit, priority 4 (Hit))
+2 Dx x
+70 - -
+1 s s
+8 - -
+# tick 305: P1 8000, P2 8600
+2 x Dx
+70 - -
+1 s s
+8 - -
+# tick 386: P1 8600, P2 8100 (a throw: attr NT, p1stateno and p2stateno, priority 4 (Hit))
+2 Dx y
+70 - -
+1 s s
+8 - -
+# tick 467: P1 8600, P2 8600
+2 Dx Dx
+70 - -
+1 s s
+8 - -
+# tick 548: P1 8700 (a ReversalDef without states, pausetime 10, then attacks of its own 2, 4, 9, 14, 20 and 28 ticks after it touched, the pause included: the reversed attacker cannot be hit for pausetime + 1 ticks), P2 8000
+2 Dy x
+70 - -
+1 s s
+8 - -
+# tick 629: P1 8000, P2 8700
+2 x Dy
+70 - -
+1 s s
+8 - -
+# tick 710: P1 8800 (the same with unhittabletime = 5, 25), P2 8000
+2 Dz x
+70 - -
+1 s s
+8 - -
+# tick 791: P1 8900 (a ReversalDef given again every 8 ticks: the attack it has reversed is reversed again), P2 8000
+2 Da x
+70 - -
+1 s s
+8 - -
+# tick 872: P1 8900, P2 8100
+2 Da y
+70 - -
+1 s s
+8 - -
+# tick 953: P1 9000 (a HitOverride for 40 ticks into 9010, while standing still), P2 8000
+2 Db x
+70 - -
+1 s s
+8 - -
+# tick 1034: P1 8000, P2 9100 (an attack covered by a HitOverride into 9010)
+2 x Dc
+70 - -
+1 s s
+8 - -
+# tick 1115: P1 8600, P2 9100
+2 Dx Dc
+70 - -
+1 s s
+8 - -
+# tick 1196: P1 9100, P2 8000
+2 Dc x
+70 - -
+1 s s
+8 - -
+# tick 1277: P1 8700, P2 8500 (a hit of priority 4 (Miss))
+2 Dy c
+70 - -
+1 s s
+8 - -
+# tick 1358: P1 9100, P2 8100
+2 Dc y
+70 - -

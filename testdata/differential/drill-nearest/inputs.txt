@@ -1,0 +1,11 @@
+# the nearest enemy of a character of 640 by 480: the one behind it counts 30 of its own units farther
+99 - -
+# tick 100: P1 8200 (a faster projectile of priority 2 that hits twice)
+2 z -
+113 - -
+# tick 215: P1 10100 (P1 at the centre, P2 112 to its right, P4 90 to its left, P3 far behind), P2 10100 (P1 at the centre, P2 112 to its right, P4 90 to its left, P3 far behind), P3 10100, P4 10100
+2 La Ra La Ra
+50 - - - -
+# tick 267: P1 8000 (what the character reads, given as its power, which the recording holds, 3 ticks each)
+2 x - - -
+60 - - - -

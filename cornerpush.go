@@ -14,18 +14,6 @@ import (
 // (Ikemen GO v1.0.0's mhv.cornerpush_veloff, set at char.go:11690-11712, checked
 // and moved by checkCornerPush and posUpdate, 9718-9866).
 
-// legacyCornerPush reports that the HitDef's corner push defaults are MUGEN's
-// for this character: no ikemenversion, or the constant
-// legacy.cornerpushdefaults above 0; not for a constant of 0. v1.0.0 has not the
-// constant, only the version of the character (char.go:919-928).
-func legacyCornerPush(c *evaluator.Context) bool {
-	legacy := c.Consts.Lookup("legacy.cornerpushdefaults").Float()
-	if legacy < 0 {
-		return !c.IkemenChar
-	}
-	return legacy > 0
-}
-
 // cornerPushGroup is the index of the corner push group that applies to a
 // fighter in stateType hit (ground, air, down) or guarding (ground, air), -1
 // for none: a guarding fighter cannot be lying down.
@@ -57,7 +45,7 @@ func setCornerPush(striker, defender *evaluator.Context, params combat.HitDefPar
 		return
 	}
 	airAttr := evaluator.IsAirAttack(params.Attr)
-	off, mul := params.CornerPush(legacyCornerPush(striker), airAttr)
+	off, mul := params.CornerPush(striker.IkemenChar, airAttr)
 	facing := 1.0
 	if facingAtHit == match.FacingLeft {
 		facing = -1

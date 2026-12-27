@@ -1,0 +1,17 @@
+# The same with an ikemenversion: the counters start again at each change.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 9100 (two changes of state in the pause of the hit: what the persistent counters become)
+2 Dc -
+70 - -
+1 s s
+8 - -
+# tick 305: P2 9100
+2 - Dc
+70 - -
+1 s s
+8 - -
+# tick 386: P1 9100, P2 9100
+2 Dc Dc
+70 - -

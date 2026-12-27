@@ -46,11 +46,12 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 		}
 		return fighterTickOutput{Runtime: runtime, Frame: frame, Frozen: true}, nil
 	}
+	inHitPause := runtime.HitPause > 0
 	out, err := tickFighter(progs, runtime, fighter, opponent, in, tick, screen, camera, round, seed)
 	takeHitDamage(&out.Runtime.Context)
 	takeHitPower(&out.Runtime.Context)
 	markOverKO(&out.Runtime.Context)
-	spendMoveTime(state, &out.Runtime)
+	spendMoveTime(state, &out.Runtime, inHitPause)
 	if out.Runtime.Context.ProjContact.Kind != evaluator.ProjContactNone {
 		out.Runtime.Context.ProjContact.Time++ // char.go:12713-12715
 	}
@@ -66,13 +67,16 @@ func settleBodyInPause(rt *FighterRuntime) {
 }
 
 // spendMoveTime counts down the move time a char that acted has in the running pause, a helper's
-// as a player's (char.go:12393-12400).
-func spendMoveTime(state *match.TeamState, rt *FighterRuntime) {
+// as a player's; a tick in a hit pause costs none (v1.0.0, char.go:11783-11833).
+func spendMoveTime(state *match.TeamState, rt *FighterRuntime, inHitPause bool) {
 	endPauseMoveTime(state, rt)
 	// A Pause or SuperPause the fighter asked for sets its move time at once, which this same
 	// cancel takes back while it is in a hit state and no pause runs: the pause that
 	// starts next tick holds it (char.go:9394, 12945-12948).
 	cancelRequestedMoveTime(state, rt)
+	if inHitPause {
+		return
+	}
 	switch {
 	case state.SuperTime > 0 && rt.SuperMoveTime > 0:
 		rt.SuperMoveTime--
@@ -143,7 +147,20 @@ func unhittableForItsPause(ctx *evaluator.Context) {
 }
 
 // runningPauses are the Pause and the SuperPause the chars asked for in a tick, so far.
-type runningPauses struct{ pause, super askedPause }
+type runningPauses struct {
+	pause, super askedPause
+	// inPause and inSuper are the pauses that ran in the tick itself: one asked inside another
+	// has a tick less to move (v1.0.0, char.go:9168-9170, 9188-9190).
+	inPause, inSuper bool
+}
+
+// moveTimeInside is the move time left of one asked in a tick that a pause of the same kind held.
+func moveTimeInside(moveTime int, held bool) int {
+	if held && moveTime > 0 {
+		return moveTime - 1
+	}
+	return moveTime
+}
 
 type askedPause struct {
 	asked      bool
@@ -176,13 +193,13 @@ func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		return
 	}
 	if !r.Super {
-		rt.PauseMoveTime = r.MoveTime
+		rt.PauseMoveTime = moveTimeInside(r.MoveTime, running.inPause)
 		if running.pause.takes(slot, r.Time, &rt.Context) {
 			state.PauseTime, state.PauseEndCmdBufTime = r.Time, r.EndCmdBufTime
 		}
 		return
 	}
-	rt.SuperMoveTime = r.MoveTime
+	rt.SuperMoveTime = moveTimeInside(r.MoveTime, running.inSuper)
 	if running.super.takes(slot, r.Time, &rt.Context) {
 		state.SuperTime, state.SuperDarken, state.SuperEndCmdBufTime = r.Time, r.Darken, r.EndCmdBufTime
 	}

@@ -125,6 +125,9 @@ type TeamState struct {
 	// nobody's enemy or P2, cannot hit, be hit or be pushed, and reads no
 	// ctrl. Only Tag's TagIn and TagOut change it.
 	Standby uint8 `json:"standby"`
+	// Joined is, for each slot, the place of its fighter among those that joined a Turns side since the match
+	// began, from 1; 0 for one that was there from the start: Ikemen GO gives them their ids in that order.
+	Joined [MaxPlayers]uint8 `json:"joined,omitzero"`
 	// Leader is, per side, the member (slot>>1) leading it, Ikemen GO's
 	// sys.teamLeader (system.go:119): the first member until a Tag leader
 	// change moves it (changeTagLeader, char.go:6517-6582), and never reset

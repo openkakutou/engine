@@ -1,0 +1,50 @@
+# one attack on two fighters, two attacks on one, trades of four
+99 - -
+# tick 100: P1 8200 (a hit with a p1stateno that is not a throw)
+2 z -
+113 - -
+1 s s s s
+8 - - - -
+# tick 224: P1 8100 (a throw: attr NT, p1stateno and p2stateno, priority 4 (Hit))
+2 y - - -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 315: P1 8000 (a plain hit, priority 4 (Hit))
+2 x - - -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 406: P1 8000, P2 8000, P3 8000, P4 8000
+2 x x x x
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 497: P1 8100, P2 8100, P3 8000
+2 y y x -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 588: P1 8100, P2 8000, P3 8100, P4 8000
+2 y x y x
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 679: P1 8600 (a ReversalDef that sends both into states), P2 8000, P4 8000
+2 Dx x - x
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 770: P1 8700 (a ReversalDef without states, pausetime 10, then attacks of its own 2, 4, 9, 14, 20 and 28 ticks after it touched, the pause included: the reversed attacker cannot be hit for pausetime + 1 ticks), P2 8000
+2 Dy x - -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 861: P2 8600, P3 8000
+2 - Dx x -
+80 - - - -
+1 s s s s
+8 - - - -
+# tick 952: P1 8300 (a hit of priority 5), P2 8000, P4 8100
+2 a x - y
+80 - - - -

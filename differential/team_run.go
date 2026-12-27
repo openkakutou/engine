@@ -20,29 +20,51 @@ func runTeamEngine(m Match, referenceDir string) ([]Frame, error) {
 	if err != nil {
 		return nil, err
 	}
-	runner, err := engine.NewTeamRunner(sides, match.DefaultTeamOptions(), unlimitedTimer, m.Timings.round(), m.Seed)
+	runner, err := engine.NewTeamRunner(sides, match.DefaultTeamOptions(), roundTimer(m), m.Timings.round(), m.Seed)
 	if err != nil {
 		return nil, err
 	}
-	runner.EndsMatch = func(round.RoundResult) bool { return true }
+	// A Turns side plays on with its next member (the runner knows when none is left).
+	turns := m.TMode1 == tmodeTurns || m.TMode2 == tmodeTurns
+	runner.EndsMatch = func(round.RoundResult) bool { return !turns }
 	bounds := stage.StageBoundaries{Left: m.LeftBound, Right: m.RightBound}
 
 	var camera xCamera
 	frames := make([]Frame, 0, len(m.Script))
 	matchOver := false
 	line := 0
+	syncs := m.Syncs
 	for tick := 1; line < len(m.Script) && !matchOver; tick++ {
-		matchOver = runner.Over
-		runner.Over = false
+		if runner.Over {
+			matchOver = !turns || runner.MembersLeft(match.SideP1) == 0 || runner.MembersLeft(match.SideP2) == 0
+			runner.Over = false
+			if !matchOver {
+				if err := runner.NextRound(); err != nil {
+					return nil, fmt.Errorf("tick %d: %w", tick, err)
+				}
+				camera = camera.nextRound()
+				if len(syncs) > 0 {
+					// The next member is loaded: a new sequence of random numbers, the frames
+					// after the sync line, and the ticks counted from 1 again.
+					line, syncs, tick = syncs[0], syncs[1:], 1
+					runner.Match.State.RandSeed = m.Seed
+				}
+			}
+		}
 		var inputs [match.MaxPlayers]input.TickInput
-		copy(inputs[:], m.Script[line][:])
+		waitsForSync := len(syncs) > 0 && line >= syncs[0]
+		if !waitsForSync {
+			copy(inputs[:], m.Script[line][:])
+		}
 		if err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds, HomeSide: 1, Screen: camera.screen(), Camera: camera.view(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
 			camera.follow(targets)
 			return camera.screen()
 		}}); err != nil {
 			return nil, fmt.Errorf("tick %d: %w", tick, err)
 		}
-		line += runner.Frames
+		if !waitsForSync {
+			line += runner.Frames
+		}
 		if line > len(m.Script) {
 			break // the replay ends inside this tick, which the recording lacks
 		}
@@ -50,6 +72,9 @@ func runTeamEngine(m Match, referenceDir string) ([]Frame, error) {
 	}
 	return frames, nil
 }
+
+// teamModes are the engine's modes of match.json's names.
+var teamModes = map[string]match.TeamMode{tmodeSimul: match.TeamSimul, tmodeTag: match.TeamTag, tmodeTurns: match.TeamTurns}
 
 // teamSetups builds the two sides: member i of a side is player 2i+1+side.
 // Ikemen GO loads tag.zss and common.cmd for every character of a Tag match
@@ -64,10 +89,7 @@ func teamSetups(m Match, referenceDir string) ([2]engine.TeamSetup, error) {
 	}
 	defs, xs := m.Characters(), m.StartXs()
 	for side := range sides {
-		mode := match.TeamSimul
-		if modes[side] == tmodeTag {
-			mode = match.TeamTag
-		}
+		mode := teamModes[modes[side]]
 		sides[side].Team = match.Team{Mode: mode, Size: teamSize}
 		for member := 0; member < teamSize; member++ {
 			player := member*2 + side
@@ -75,10 +97,18 @@ func teamSetups(m Match, referenceDir string) ([2]engine.TeamSetup, error) {
 			if err != nil {
 				return sides, err
 			}
-			start := startingFighter(prog, match.Side(side), xs[player])
+			x := xs[player]
+			if mode == match.TeamTurns {
+				x = xs[side]
+			}
+			start := startingFighter(prog, match.Side(side), x)
 			// Ikemen GO's Simul.LoseOnKO (default on) ends the round on the
 			// knockout of one human-controlled member (system.go:3586-3591).
 			fighter := engine.TeamMember{Program: prog, Start: start, LoseOnKO: mode == match.TeamSimul}
+			if mode == match.TeamTurns && member > 0 {
+				sides[side].Queue = append(sides[side].Queue, fighter)
+				continue
+			}
 			sides[side].Members = append(sides[side].Members, fighter)
 		}
 	}

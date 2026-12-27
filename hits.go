@@ -33,9 +33,8 @@ type hitPhase struct {
 	frames   *[match.MaxPlayers]air.Frame
 	clock    comboClock
 	sounds   *[match.MaxPlayers][]evaluator.SoundEvent
-	// chars are the players and helpers on the field, in run order; won the pairs {hits, is
-	// hit} a trade between two attacks let land this tick (hitTradeWinners, char.go:
-	// 11269-11312); attackers and candidates what hits and hitsOf work on.
+	// chars are the players and helpers on the field, in run order; getters the same in the order
+	// their hits are looked at.
 	*hitLists
 }
 
@@ -46,8 +45,7 @@ type comboClock struct{ tick, window int }
 // hitLists are the lists a hit phase works on: names, not pointers, which would send the match
 // to the heap.
 type hitLists struct {
-	chars, attackers, candidates []evaluator.TargetRef
-	won                          [][2]evaluator.TargetRef
+	chars, getters []evaluator.TargetRef
 }
 
 // phaseLists are kept from one hit phase to the next so that a tick without a hit allocates
@@ -57,7 +55,7 @@ var phaseLists hitLists
 // gather lists the chars that acted in the tick and can hit, be hit or push: none on standby
 // itself (char.go:14124, 14146, 14553), nor a helper that is gone.
 func (p *hitPhase) gather(actors []actor) {
-	p.chars, p.won = p.chars[:0], p.won[:0]
+	p.chars = p.chars[:0]
 	for _, a := range actors {
 		ref := evaluator.TargetRef{Slot: a.slot, Serial: a.serial}
 		if rt := runtimeOf(p.runtimes, ref); rt != nil && !rt.Context.Standby {
@@ -82,6 +80,8 @@ func (p *hitPhase) begin() {
 		rt.changing = rt.Context.StateEntryPending
 		rt.hitActive = rt.Context.MoveType != 'I'
 		rt.hitMoveType = rt.Context.MoveType
+		rt.tradeLost = false
+		rt.hitBefore, rt.helpersHitBefore = rt.HitDefHits, len(rt.hitDefHelpers)
 	}
 }
 
@@ -96,26 +96,44 @@ func (p *hitPhase) frame(c hitGetter) air.Frame {
 	return air.Frame{}
 }
 
-// hits lands the HitDefs, the chars that have one in the order of their ids
-// (collisionDetection, char.go:14917-14970).
+// hits lands the HitDefs and the ReversalDefs: each char in turn is hit by the attacks that reach it, in the
+// order the attackers acted, those with a ReversalDef looked at first, then those with a HitDef, then by id
+// (collisionDetection, hitDetectionPlayer, v1.0.0, char.go:14158-14207, 13432-13657).
 func (p *hitPhase) hits() error {
-	p.attackers = p.attackers[:0]
+	p.getters = p.getters[:0]
+	attacked := false
 	for _, ref := range p.chars {
-		if hitDefReady(p.char(ref).rt) {
-			p.attackers = append(p.attackers, ref)
+		p.getters = append(p.getters, ref)
+		attacked = attacked || attackRank(p.char(ref).rt) > 0
+	}
+	if !attacked {
+		return nil
+	}
+	slices.SortStableFunc(p.getters, func(a, b evaluator.TargetRef) int {
+		one, other := p.char(a), p.char(b)
+		if rank := attackRank(other.rt) - attackRank(one.rt); rank != 0 {
+			return rank
 		}
-	}
-	if len(p.attackers) > 1 {
-		slices.SortStableFunc(p.attackers, func(a, b evaluator.TargetRef) int {
-			return p.idOrder(p.char(a)) - p.idOrder(p.char(b))
-		})
-	}
-	for _, ref := range p.attackers {
-		if err := p.hitsOf(p.char(ref)); err != nil {
+		return p.idOrder(one) - p.idOrder(other)
+	})
+	for _, ref := range p.getters {
+		if err := p.hitsOn(p.char(ref)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// attackRank is 2 for a char whose ReversalDef stands, 1 for one whose HitDef does, else 0
+// (getPr, v1.0.0, char.go:14167-14175).
+func attackRank(rt *FighterRuntime) int {
+	switch {
+	case rt.Context.ReversalAttr != 0:
+		return 2
+	case rt.standingAttack():
+		return 1
+	}
+	return 0
 }
 
 // idOrder sorts chars as their ids do: the players, then the helpers as they were made.
@@ -125,57 +143,32 @@ func (p *hitPhase) idOrder(c hitGetter) int {
 	}
 	before := 0
 	for slot := range match.MaxPlayers {
-		if evaluator.IDBefore(slot, c.ref.Slot) {
+		if evaluator.IDBefore(p.state.Joined, slot, c.ref.Slot) {
 			before++
 		}
 	}
 	return before
 }
 
-// hitsOf lands the HitDef of attacker on every char it reaches, the nearest first, a HitOnce
-// one on the first only (hitDetectionPlayer, char.go:14122-14376).
-func (p *hitPhase) hitsOf(attacker hitGetter) error {
-	p.candidates = p.candidates[:0]
+// hitsOn lands on getter every attack that reaches it.
+func (p *hitPhase) hitsOn(getter hitGetter) error {
 	for _, ref := range p.chars {
-		if ref != attacker.ref && p.canHit(attacker, p.char(ref)) {
-			p.candidates = append(p.candidates, ref)
-		}
-	}
-	if len(p.candidates) > 1 {
-		slices.SortStableFunc(p.candidates, func(a, b evaluator.TargetRef) int {
-			return compareFloats(gapBetween(attacker, p.char(a)), gapBetween(attacker, p.char(b)))
-		})
-	}
-	for _, ref := range p.candidates {
-		getter := p.char(ref)
-		if attacker.rt.HitDefHits == allSlots {
-			break
-		}
-		lands, traded := p.trade(attacker, getter)
-		if !lands || p.refuses(attacker, getter, attacker.rt.hitParams(), traded) {
+		if ref == getter.ref {
 			continue
 		}
-		if err := p.land(attacker, getter, traded); err != nil {
+		attacker := p.char(ref)
+		if attacker.rt.Context.ReversalAttr != 0 {
+			p.reverse(attacker, getter)
+			continue
+		}
+		if !p.canHit(attacker, getter) || !p.beats(attacker, getter) || !p.boxesTouch(attacker, getter) || p.refuses(attacker, getter, attacker.rt.hitParams()) {
+			continue
+		}
+		if err := p.land(attacker, getter); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-// gapBetween is the distance along x between two chars, in the common space.
-func gapBetween(a, b hitGetter) float64 {
-	gap := match.ToCommon(a.rt.Context.Position.X, a.rt.Context.Scl()) - match.ToCommon(b.rt.Context.Position.X, b.rt.Context.Scl())
-	return max(gap, -gap)
-}
-
-func compareFloats(a, b float64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
 }
 
 // canHit is what an attack must pass before its boxes are looked at (hitPrecheck,
@@ -189,13 +182,7 @@ func (p *hitPhase) canHit(attacker, getter hitGetter) bool {
 	if !affectsSide(rt.HitDef, rt.HitDefSide, getter.rt.Context.Side) || !p.hasJuggle(attacker, getter) {
 		return false
 	}
-	// A MUGEN character's attack meets HitBy with the state type of its fighter, not of its
-	// attr (attrCheck, char.go:11120-11134).
-	attr := rt.Context.HitDefAttr
-	if !rt.Context.IkemenChar {
-		attr = evaluator.WithStateType(attr, rt.Context.StateType)
-	}
-	return hittable(getter, attacker.ref, rt.hitParams(), attr)
+	return hittable(getter, attacker.ref, rt.hitParams(), rt.attackAttr())
 }
 
 // hasJuggle reports that the attacker has the juggle points its attack costs left on the
@@ -242,30 +229,58 @@ func hittable(getter hitGetter, striker evaluator.TargetRef, params *combat.HitD
 	return evaluator.HittableBy(ctx.HitBy, attr)
 }
 
-// trade reports whether the attack lands on the getter, its boxes touching and no attack of
-// the getter's that reaches it back beating it, and whether both land (clsnTradeCheck,
-// char.go:11277-11313). Each pair is decided once a tick.
-func (p *hitPhase) trade(attacker, getter hitGetter) (lands, traded bool) {
-	mine, theirs := [2]evaluator.TargetRef{attacker.ref, getter.ref}, [2]evaluator.TargetRef{getter.ref, attacker.ref}
-	won, lost := slices.Contains(p.won, mine), slices.Contains(p.won, theirs)
-	if won || lost {
-		return won, won && lost
+// beats reports that the attack of attacker, a HitDef the getter's defences let through, is not beaten by the
+// attack of the getter's own (hittableByChar, v1.0.0, char.go:10706-10788): two equal ones both land, each in
+// the turn of the one it hits; a throw or any attack that makes its fighter unhittable is drawn against another
+// of the kind.
+func (p *hitPhase) beats(attacker, getter hitGetter) bool {
+	own := getter.rt
+	reverses := own.Context.ReversalAttr != 0
+	if own.hadHit(attacker.ref) || (reverses && own.hasReversed(attacker.ref)) {
+		return true
 	}
-	if !p.boxesTouch(attacker, getter) {
-		return false, false
+	if !reverses && (!own.standingAttack() || !own.hitActive || own.Context.StateType == 'L') {
+		return true
 	}
-	if attacker.rt.Context.StateType == 'L' || getter.rt.Context.StateType == 'L' ||
-		!p.canHit(getter, attacker) || !p.boxesTouch(getter, attacker) {
-		return true, false
+	if reverses {
+		return !p.answers(getter, attacker)
 	}
-	attackerHits, getterHits := p.resolveTrade(attacker.rt, getter.rt)
-	if attackerHits {
-		p.won = append(p.won, mine)
+	mine, myType := hitPriority(attacker.rt.HitDef)
+	theirs, theirType := hitPriority(own.HitDef)
+	switch {
+	case theirs != mine:
+		return theirs < mine || !p.answers(getter, attacker)
+	case theirType == "dodge" || myType == "dodge" || myType == "miss":
+		return !p.answers(getter, attacker)
+	case theirType == "hit" && own.hitParams().UnhittableTime[0] > 0 && hitOnce(attacker.rt.HitDef) && p.answers(getter, attacker):
+		own.tradeLost = true
+		return attacker.rt.tradeLost || p.draw(0, 1) == 1
 	}
-	if getterHits {
-		p.won = append(p.won, theirs)
+	return true
+}
+
+// answers reports that the attack of getter, its ReversalDef included, reaches attacker back (countercheck,
+// v1.0.0, char.go:10723-10737): the juggle points and the side it affects are not looked at.
+func (p *hitPhase) answers(getter, attacker hitGetter) bool {
+	if attacker.rt.tradeLost && slices.Contains(getter.rt.Context.Targets, attacker.ref) {
+		return false
 	}
-	return attackerHits, attackerHits && getterHits
+	if getter.rt.Context.ReversalAttr != 0 {
+		return reversible(getter.rt, attacker.rt) && p.attacksTouch(getter, attacker)
+	}
+	if getter.rt.HitDefHits == allSlots && getter.rt.Context.MoveReversedTime == 1 {
+		return false // reversed in this tick, it has no hitflag left (char.go:13542)
+	}
+	return hittable(attacker, getter.ref, getter.rt.hitParams(), getter.rt.attackAttr()) && p.boxesTouch(getter, attacker)
+}
+
+// attackAttr is the attr the fighter's HitDef meets HitBy with: of its state type, not of its attr, for a MUGEN
+// character (attrCheck, v1.0.0, char.go:10680-10697).
+func (rt *FighterRuntime) attackAttr() int32 {
+	if rt.Context.IkemenChar {
+		return rt.Context.HitDefAttr
+	}
+	return evaluator.WithStateType(rt.Context.HitDefAttr, rt.Context.StateType)
 }
 
 // boxesTouch reports that the attacker's hit boxes touch the getter's hurt boxes.
@@ -287,29 +302,6 @@ func boxPlace(ctx *evaluator.Context) match.Position {
 	return match.Position{X: ctx.Position.X + x, Y: ctx.Position.Y - y}.Float32()
 }
 
-// resolveTrade says which of two HitDefs that reach each other lands (resolveHitTrade,
-// char.go:11221-11262): the higher priority; at the same priority a Dodge lands nobody, a
-// Miss loses to a Hit, two Misses land nobody; two Hits both land, unless one makes its
-// attacker unhittable on contact, as a throw does: then one is drawn.
-func (p *hitPhase) resolveTrade(a, b *FighterRuntime) (aHits, bHits bool) {
-	aPriority, aType := hitPriority(a.HitDef)
-	bPriority, bType := hitPriority(b.HitDef)
-	if aPriority != bPriority {
-		return aPriority > bPriority, bPriority > aPriority
-	}
-	if aType == "dodge" || bType == "dodge" {
-		return false, false
-	}
-	if aType == "miss" || bType == "miss" {
-		return bType == "miss" && aType != "miss", aType == "miss" && bType != "miss"
-	}
-	if a.hitParams().UnhittableTime[0] > 0 || b.hitParams().UnhittableTime[0] > 0 {
-		wins := p.draw(0, 1) == 1
-		return wins, !wins
-	}
-	return true, true
-}
-
 // draw is a Random between lo and hi from the match's seed.
 func (p *hitPhase) draw(lo, hi int32) int32 {
 	ctx := evaluator.Context{RandSeed: p.state.RandSeed}
@@ -322,7 +314,7 @@ func (p *hitPhase) draw(lo, hi int32) int32 {
 // attacker's change of state does not (the start of hitResultCheck, char.go:11437-11461): the
 // getter is on its way to another player's state, the attacker of a p1stateno was hit first
 // or is on its way to one, or the getter was thrown this tick.
-func (p *hitPhase) refuses(attacker, getter hitGetter, params *combat.HitDefParams, traded bool) bool {
+func (p *hitPhase) refuses(attacker, getter hitGetter, params *combat.HitDefParams) bool {
 	owner := attacker.rt.hitDefOwner
 	if getter.rt.changing && getter.rt.stateOwner(getter.ref.Slot) != owner {
 		if !getter.rt.gotHitTick && getter.rt.acts {
@@ -333,7 +325,7 @@ func (p *hitPhase) refuses(attacker, getter hitGetter, params *combat.HitDefPara
 		}
 	}
 	att := attacker.rt
-	if params.P1StateNo >= 0 && !traded {
+	if params.P1StateNo >= 0 {
 		if att.gotHitTick || (att.changing && att.stateOwner(attacker.ref.Slot) != owner) {
 			return true
 		}
@@ -350,18 +342,13 @@ func (rt *FighterRuntime) stateOwner(slot int) int {
 }
 
 // land lands the attacker's HitDef on the getter.
-func (p *hitPhase) land(attacker, getter hitGetter, traded bool) error {
+func (p *hitPhase) land(attacker, getter hitGetter) error {
 	rt := attacker.rt
 	hit, guarded, params := strike(p.runtimes, attacker.ref.Slot, getter, rt.HitDef, &rt.Context, false, p.clock, p.sounds)
 	if !hit.Hit {
 		return nil
 	}
 	rt.spendHitDef(getter.ref)
-	// In a trade the attacker was hit too, which cancels its p1stateno and the p2stateno
-	// that goes with it (char.go:11596-11600, 12211-12214).
-	if traded && params.P1StateNo >= 0 {
-		params.P1StateNo, params.P2StateNo = -1, -1
-	}
 	by := striker{slot: attacker.ref.Slot, rt: rt, serial: attacker.ref.Serial}
 	if err := applyHitReaction(p.state, p.programs, p.runtimes, by, getter, params, hit, guarded); err != nil {
 		return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(attacker.ref.Slot), err)
@@ -379,6 +366,22 @@ func (rt *FighterRuntime) hitDefHas(ref evaluator.TargetRef) bool {
 		return slices.Contains(rt.hitDefHelpers, ref)
 	}
 	return rt.HitDefHits&(1<<ref.Slot) != 0
+}
+
+// standingAttack reports a HitDef that was not spent, on the only one it hits or by a reversal, before this
+// tick: at the end of the tick of its contact Ikemen GO makes its attr one that is none (updateStateType, v1.0.0,
+// char.go:1018-1022, 12999-13003).
+func (rt *FighterRuntime) standingAttack() bool {
+	return rt.HitDef.Type != "" && rt.hitBefore != allSlots
+}
+
+// hadHit reports that the fighter's HitDef had hit ref before this tick: Ikemen GO notes the hits of a tick at
+// its end (hitdefTargetsBuffer, v1.0.0, char.go:13005-13009).
+func (rt *FighterRuntime) hadHit(ref evaluator.TargetRef) bool {
+	if ref.Serial != 0 {
+		return slices.Contains(rt.hitDefHelpers[:min(rt.helpersHitBefore, len(rt.hitDefHelpers))], ref)
+	}
+	return rt.hitBefore&(1<<ref.Slot) != 0
 }
 
 // spendHitDef notes that the fighter's HitDef has hit ref: a HitOnce one is spent for every

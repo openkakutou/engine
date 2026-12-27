@@ -197,13 +197,13 @@ func TestLoadMatch_TeamKeysMustComeTogetherWithAKnownMode(t *testing.T) {
 		"p3 without p4":       {`"p4":"chars/kfm_zss/kfm_zss.def",`, "together"},
 		"no mode for a side":  {`"tmode2":"tag",`, "together"},
 		"mode without p3, p4": {`"p3":"chars/kfm_zss/kfm_zss.def","p4":"chars/kfm_zss/kfm_zss.def",`, "together"},
-		"unknown mode":        {`"tmode1":"simul",`, "turns"},
+		"unknown mode":        {`"tmode1":"simul",`, "ratio"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			raw := strings.Replace(teamMatchJSON, c.edit, "", 1)
 			if name == "unknown mode" {
-				raw = strings.Replace(teamMatchJSON, c.edit, `"tmode1":"turns",`, 1)
+				raw = strings.Replace(teamMatchJSON, c.edit, `"tmode1":"ratio",`, 1)
 			}
 			dir := t.TempDir()
 			writeFile(t, dir, "match.json", raw)

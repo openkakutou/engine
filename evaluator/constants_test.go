@@ -302,7 +302,7 @@ func TestConstants_NilTable_ReadsIkemenDefaults(t *testing.T) {
 		{"data.hitsound.channel", -1},               // char.go:343
 		{"data.intpersistindex", math.MaxInt32},     // char.go:347
 		{"default.attack.lifetopowermul", f32(0.7)}, // char.go:8246
-		{"legacy.cornerpushdefaults", -1},           // char.go:8258
+		{"default.legacygamedistancespec", 0},       // v1.0.0, char.go:7996
 		{"input.pauseonhitpause", 1},                // char.go:8260
 	}
 	for _, tc := range cases {

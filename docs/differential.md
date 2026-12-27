@@ -20,14 +20,24 @@ testdata/differential/<match>/ikemen.jsonl  ◄───────────
 The diagram shows the two sides: Ikemen GO is run once, locally, to record a
 trace that is committed; CI only runs the engine and compares.
 
+## The drill matches
+
+`drill-*` are played by characters of our own (`testdata/reference/chars/kfm/kfm-drill*.def`, decision `065`): Kung Fu
+Man's sprites with states made to show one rule each. A button, alone or with a direction held, enters one state; start
+puts everyone back at 25 from the centre. `inputs.txt` says, before each line that presses a button, in which tick who
+enters which state and what it is; the states and their notes are in `kfm-drill.cns` and `kfm-drill2.cns`. To show a new
+rule, add a state to one of them and a few lines to a script: no sprite nor animation is needed, the third frame of
+the light punch (animation 200) is shown for the whole attack and its boxes reach 61 in front. What the trace does not
+hold is written into what it holds: state 8000 of `kfm-drill2.cns` gives its `power` the value of a trigger.
+
 ## A match folder
 
 `testdata/differential/<name>/`:
 
 | file | content |
 |---|---|
-| `match.json` | both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ..., `overHitTime`, `overForceWinTime`; 0 is Ikemen GO's default), and for a one-on-one match `rounds` (how many rounds it plays, passed as `-rounds`: P1 must win each) and `p1life`, `p2life` (a fighter's life in round 1, passed as `-p<n>.life`) |
-| `inputs.txt` | the input script: one line per run, `<frames> <p1> <p2>` (`<frames> <p1> <p2> <p3> <p4>` in a team match; a two-player line leaves P3 and P4 at rest); a player is `-` or letters, directions `U D L R` (screen directions, not facing-relative) and buttons `a b c x y z s w` (`w` is the tag command of `data/common.cmd`); `#` starts a comment |
+| `match.json` | both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ..., `overHitTime`, `overForceWinTime`; 0 is Ikemen GO's default), and for a one-on-one match `rounds` (how many rounds it plays, passed as `-rounds`: P1 must win each) and `p1life`, `p2life` (a fighter's life in round 1, passed as `-p<n>.life`); `time`, the round's time in seconds (passed as `-time`; without it no script is long enough for the 99 of the program to run out) |
+| `inputs.txt` | (a line `sync` stands where a Turns match loads the next member, see Turns) the input script: one line per run, `<frames> <p1> <p2>` (`<frames> <p1> <p2> <p3> <p4>` in a team match; a two-player line leaves P3 and P4 at rest); a player is `-` or letters, directions `U D L R` (screen directions, not facing-relative) and buttons `a b c x y z s w` (`w` is the tag command of `data/common.cmd`); `#` starts a comment |
 | `ikemen.jsonl` | the recorded Ikemen GO trace, one JSON frame per line, one line per tick; as long as the script unless the match has a KO (see Conventions) |
 | `ikemen.commit` | provenance: `commit <sha>` of the build, `release <tag>` when it is a stable release, `zip-sha256 <sha>` of the zip used |
 | `baseline.json` | `{"identicalFrames": N, "matchingFrames": M}`: the two figures the engine must keep |
@@ -92,10 +102,7 @@ The program is the published one, never a rebuild. What v1.0.0 needs that a nigh
 - the replay file, the module's folder (`external/mods`), the Lua names the module reads, `-loadmotif`, `-p<n>` and `-s` are the same.
 
 The recorder puts five files of `testdata/reference` over the build's `data/` for any version.
-v1.0.0 ships four of them (not `common1.cns`), three being the same; `common.const` differs by the names of three constants
-(`Default.LegacyGameDistanceSpec` and `Default.LegacyFallYVelYAccel` became `Legacy.*`,
-`Legacy.CornerPushDefaults` is new), so v1.0.0 does not know the names of ours and takes 0 where its own file
-gives 1 to the first. That one only counts on a stage that zooms (`GameWidth`, `GameHeight`). The other files of `data/` are the
+v1.0.0 ships four of them (not `common1.cns`), the same as ours. The other files of `data/` are the
 build's own: `system.zss`, `functions.zss` and `guardbreak.zss` are not the same in the two
 versions, and `system.zss` changes the play (the first tick after a hit).
 
@@ -149,6 +156,14 @@ Things a team recording needs, found while recording:
   model: with the camera of the recording fed to the engine, the states, controls and leaders
   of the Tag match agree on every tick, and the positions of the fighters waiting outside
   and of the ones leaving and entering differ by the camera's offset (backlog item 094).
+
+### Turns
+
+`"tmode1": "turns"`: `p1` and `p3` (`p2` and `p4`) fight one after the other, from the same place, the second reading
+the keys of the first. The real program loads the next member between two rounds and synchronizes its replay again
+(`ReplayFile.Synchronize`, `netplay.go:1102-1160`): it looks for the next sync chunk, which the line `sync` of the script writes,
+takes the match's seed from it, and counts `gameTime` from 1 again. The frames before the line that the round did not use
+are skipped, so a part only has to be long enough. `drill-turns` is the example.
 
 ## Comparing
 

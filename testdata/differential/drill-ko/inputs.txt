@@ -1,0 +1,5 @@
+# A KO by a projectile.
+214 - -
+# tick 215: P1 8100 (a projectile of priority 1. The power tells that it touched (3, then 7) or was cancelled (11))
+2 y -
+330 - -

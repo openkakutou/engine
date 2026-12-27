@@ -1,0 +1,59 @@
+# projectiles that meet, hit, are guarded and are cancelled
+214 - -
+1 s s
+8 - -
+14 L R
+# tick 238: P1 8100 (a projectile of priority 1. The power tells that it touched (3, then 7) or was cancelled (11)), P2 8100
+2 y y
+80 - -
+1 s s
+8 - -
+14 L R
+# tick 343: P1 8100, P2 8200 (a faster projectile of priority 2 that hits twice)
+2 y z
+80 - -
+1 s s
+8 - -
+14 L R
+# tick 448: P1 8200, P2 8200
+2 z z
+80 - -
+1 s s
+8 - -
+14 L R
+# tick 553: P1 8100
+2 y -
+80 - -
+1 s s
+8 - -
+14 L R
+# tick 658: P1 8200
+2 z -
+80 - -
+1 s s
+8 - -
+14 L R
+# tick 763: P1 8100, P2 9500 (a HitDef of hitflag P, that cancels a projectile, into 9510)
+2 y La
+80 - -
+1 s s
+8 - -
+14 L R
+# tick 868: P2 8100
+2 - y
+80 - -
+1 s s
+8 - -
+14 L R
+# tick 973: P1 8100
+2 y -
+60 - R
+10 - -
+1 s s
+8 - -
+14 L R
+# tick 1068: P1 8100
+2 y -
+12 - -
+40 - U
+20 - -

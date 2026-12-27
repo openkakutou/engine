@@ -373,15 +373,19 @@ func TestIsKnownTrigger_OtherFamily_IsKnown(t *testing.T) {
 	}
 }
 
-// bytecode.go:3829-3831 reads c.mapArray[name], the zero value when the
+// v1.0.0, bytecode.go:3412-3414 reads c.mapArray[name], the zero value when the
 // name was never set; compiler.go:5197-5230 takes a bare name as a literal
 // key, a quoted one too. Names are lower-cased (char.go:9813).
 func TestEval_MapReadsTheFightersNamedValueOrZero(t *testing.T) {
 	ctx := fighterCtx()
 	ctx.SetMap("canCombo", intValue(3))
 	ctx.SetMap("ppx", floatValue(1.5))
-	if got := mustEval(t, "map(CanCombo)", ctx); got.Number != 3 || got.Kind != KindInt {
-		t.Errorf("map(CanCombo) = %v kind %v, want int 3", got.Number, got.Kind)
+	if got := mustEval(t, "map(CanCombo)", ctx); got.Number != 3 {
+		t.Errorf("map(CanCombo) = %v, want 3", got.Number)
+	}
+	// Whatever was written, a map holds a decimal number (v1.0.0, bytecode.go:3412-3414).
+	if got := mustEval(t, "map(CanCombo) / 2", ctx); got.Number != 1.5 {
+		t.Errorf("map(CanCombo) / 2 = %v, want 1.5", got.Number)
 	}
 	if got := mustEval(t, `map("ppx") * 2`, ctx); got.Number != 3 {
 		t.Errorf(`map("ppx") * 2 = %v, want 3`, got.Number)
@@ -605,7 +609,7 @@ func TestEval_EdgeDistances_AreCutToWholeNumbers(t *testing.T) {
 
 // char.go:5786-5792, bytecode.go:2581-2598: the game's width and height are the
 // screen's over the camera's scale, 320 / 1.25 and 240 / 1.25; a MUGEN 1.0
-// character with legacy.gamedistancespec reads the screen's own.
+// character with default.legacygamedistancespec reads the screen's own.
 func TestEval_GameWidthAndHeight_AreTheScreenOverTheCamerasZoom(t *testing.T) {
 	ctx := zoomedCameraCtx()
 	for expr, want := range map[string]float64{"gamewidth": 256, "gameheight": 192} {
@@ -614,7 +618,7 @@ func TestEval_GameWidthAndHeight_AreTheScreenOverTheCamerasZoom(t *testing.T) {
 		}
 	}
 	legacy := newDefaultConstants()
-	legacy.set("legacy.gamedistancespec", 1, true)
+	legacy.set("default.legacygamedistancespec", 1, true)
 	ctx.Consts = legacy
 	ctx.MugenVersion = [2]int{1, 0}
 	for expr, want := range map[string]float64{"gamewidth": 320, "gameheight": 240} {

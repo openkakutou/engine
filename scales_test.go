@@ -46,7 +46,7 @@ func TestHitSpark_ReportsItsSparkscale(t *testing.T) {
 		"guard":         {map[string]string{"sparkscale": "2, 3", "guard.sparkscale": "0.5, 4"}, true, []float64{0.5, 4}},
 		"guard default": {map[string]string{"sparkscale": "2, 3"}, true, []float64{1, 1}},
 	} {
-		got := hitSpark(attacker, defender, tc.params, tc.guarded).Param("sparkscale").Values
+		got := hitSpark(attacker, defender, tc.params, tc.guarded, false).Param("sparkscale").Values
 		if len(got) != 2 || got[0] != tc.want[0] || got[1] != tc.want[1] {
 			t.Errorf("%s: scale = %v, want %v", name, got, tc.want)
 		}
@@ -70,5 +70,29 @@ func TestSpawnHelpers_TakesItsOwnSizeParameters(t *testing.T) {
 	rx, _ := rt.Context.Consts.Scales()
 	if hx != 0.5 || rx != 1 {
 		t.Errorf("helper xscale %v (want 0.5), root xscale %v (want 1)", hx, rx)
+	}
+}
+
+// v1.0.0, char.go:11468-11500: the spark is on the front of a fighter hit from the front, on its back when it is
+// hit from behind, its body as wide as its Width controllers make it; a projectile's is where the projectile is.
+func TestHitSpark_StandsOnTheEdgeOfTheBodyHit(t *testing.T) {
+	attacker := &evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 10, Y: 5}, Facing: match.FacingRight}}
+	params := map[string]string{"sparkno": "1", "sparkxy": "-4, -30"}
+	place := func(facing match.Facing, width [2]float64, projectile bool) (x, y, front, back float64) {
+		defender := &evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 100}, Facing: facing}}
+		defender.Body.StateType, defender.Body.Width = 'S', width
+		front, back = defender.Body.Widths(defender.Consts, 1)
+		event := hitSpark(attacker, defender, params, false, projectile)
+		return event.Param("x").Values[0], event.Param("y").Values[0], front, back
+	}
+	wide := [2]float64{20, 7}
+	if x, y, front, _ := place(match.FacingLeft, wide, false); x != 100-front+4 || y != 35 {
+		t.Errorf("from the front: %v, %v, want %v, 35", x, y, 100-front+4)
+	}
+	if x, _, _, back := place(match.FacingRight, wide, false); x != 100-back+4 {
+		t.Errorf("from behind: %v, want %v", x, 100-back+4)
+	}
+	if x, y, _, _ := place(match.FacingLeft, wide, true); x != 6 || y != 35 {
+		t.Errorf("a projectile: %v, %v, want 6, 35", x, y)
 	}
 }

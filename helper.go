@@ -79,7 +79,7 @@ func helperRunPriority(ctx *evaluator.Context) int {
 // runOrderOf is the run order of the tick, decided before anyone acts: every live
 // player and the helpers they have, by priority, then by creation (the players by
 // slot, the helpers by when they were made, which is Ikemen GO's char id).
-func runOrderOf(dst []actor, runtimes *[match.MaxPlayers]FighterRuntime, live []int, playerPriorities *[match.MaxPlayers]int) []actor {
+func runOrderOf(dst []actor, runtimes *[match.MaxPlayers]FighterRuntime, live []int, playerPriorities *[match.MaxPlayers]int, joined evaluator.JoinOrder) []actor {
 	type entry struct {
 		actor
 		priority, born int
@@ -89,7 +89,7 @@ func runOrderOf(dst []actor, runtimes *[match.MaxPlayers]FighterRuntime, live []
 	for _, i := range live {
 		id := 0
 		for j := 0; j < match.MaxPlayers; j++ {
-			if evaluator.IDBefore(j, i) {
+			if evaluator.IDBefore(joined, j, i) {
 				id++
 			}
 		}
@@ -176,13 +176,14 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	rt.hooks.forTurn(rt, slot, prog, h.Serial, state.HelpersMade, &h.Context)
 	rt.hooks.runnerHit = h.gotHitTick
 	rt.hooks.lendTargets(&h.FighterRuntime, state, runtimes)
+	inHitPause := h.HitPause > 0
 	res, err := tickFighter(fighterPrograms{prog, programs[opponentProgramSlot(&h.Context, p2)]}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, screen, cfg.Camera, round, *seed)
 	if err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
 	*seed = res.Runtime.Context.RandSeed
 	takeHitDamage(&res.Runtime.Context)
-	spendMoveTime(state, &res.Runtime)
+	spendMoveTime(state, &res.Runtime, inHitPause)
 	h.FighterRuntime, h.Frame = res.Runtime, res.Frame
 	rt.hooks.endTurn(&h.Context)
 	rt.hooks.takeTargetsBack(state, runtimes)

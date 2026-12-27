@@ -1,0 +1,34 @@
+# Attacks on a fighter held by the edge: on the ground, in the air, on the ground again, a projectile.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8800 (to the edge of the screen on the right, P1 50 before P2, until the camera has come to its end), P2 8800
+2 Dz Dz
+96 - -
+# tick 322: P1 8900 (a hit on the ground, to compare with the one in the air)
+2 Da -
+70 - -
+1 s s
+8 - -
+# tick 403: P1 8800, P2 8800
+2 Dz Dz
+96 - -
+# tick 501: P1 8700 (an attack in the air (attr A), 5 above the ground)
+2 Dy -
+70 - -
+1 s s
+8 - -
+# tick 582: P1 8800, P2 8800
+2 Dz Dz
+96 - -
+# tick 680: P1 8900
+2 Da -
+70 - -
+1 s s
+8 - -
+# tick 761: P1 8800, P2 8800
+2 Dz Dz
+96 - -
+# tick 859: P1 8200 (a faster projectile of priority 2 that hits twice)
+2 z -
+70 - -

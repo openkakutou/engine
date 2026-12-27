@@ -22,8 +22,8 @@ type Setup struct {
 }
 
 // ikemenTModes are the numbers Ikemen GO's -tmode1 and -tmode2 take
-// (external/script/main.lua:1100-1103, TM_Simul and TM_Tag, system.go:208-216).
-var ikemenTModes = map[string]int{tmodeSimul: 1, tmodeTag: 3}
+// (external/script/main.lua:1100-1103, TM_Simul, TM_Turns and TM_Tag, system.go:208-216).
+var ikemenTModes = map[string]int{tmodeSimul: 1, tmodeTurns: 2, tmodeTag: 3}
 
 // CheckSetup checks the Ikemen GO folder against the match before a
 // recording: the stage's bounds and start positions, and the fight.def's

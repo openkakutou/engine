@@ -1,0 +1,41 @@
+# helpers that attack and are hit
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8500 (a helper that attacks 10 ticks after it was made, and can be hit)
+2 c -
+70 - -
+1 s s
+8 - -
+# tick 305: P1 8500, P2 8500
+2 c c
+70 - -
+1 s s
+8 - -
+# tick 386: P1 8500, P2 8900 (a hit on the ground, to compare with the one in the air)
+2 c Da
+70 - -
+1 s s
+8 - -
+# tick 467: P1 8500, P2 8100 (a projectile of priority 1. The power tells that it touched (3, then 7) or was cancelled (11))
+2 c y
+70 - -
+1 s s
+8 - -
+# tick 548: P2 8500
+2 - c
+70 - -
+1 s s
+8 - -
+# tick 629: P1 8500
+2 c -
+40 - R
+40 - -
+1 s s
+8 - -
+# tick 720: P1 8500
+2 c -
+6 - -
+# tick 728: P1 8500
+2 c -
+60 - -

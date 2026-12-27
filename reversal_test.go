@@ -53,10 +53,7 @@ func TestReverse_P2StateNo_IsPendedWithMoveTypeHAndNoControl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var sounds [match.MaxPlayers][]evaluator.SoundEvent
-	if err := reverse(state, &frames, &programs, &runtimes, 0, 1, TickConfig{}, &sounds); err != nil {
-		t.Fatal(err)
-	}
+	reverseIn(state, &frames, &programs, &runtimes, 1)
 	c := &att.Context
 	if c.StateNo != 7000 || !c.InOpponentStates || c.StateOwner != 0 {
 		t.Fatalf("attacker in state %d (opponent's states %v, owner %d), want 7000 in the reverser's", c.StateNo, c.InOpponentStates, c.StateOwner)
@@ -116,10 +113,7 @@ func TestReverse_HitPause_FollowsTheReversersVersionForBothSides(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var sounds [match.MaxPlayers][]evaluator.SoundEvent
-		if err := reverse(state, &frames, &programs, &runtimes, 0, 1, TickConfig{}, &sounds); err != nil {
-			t.Fatal(err)
-		}
+		reverseIn(state, &frames, &programs, &runtimes, 1)
 		if runtimes[0].HitPause != c.wantReverser || runtimes[1].HitPause != c.wantAttacker {
 			t.Errorf("%s: hit pause %d and %d, want %d and %d", c.name, runtimes[0].HitPause, runtimes[1].HitPause, c.wantReverser, c.wantAttacker)
 		}
@@ -170,10 +164,7 @@ func TestReverse_GivesTheReverserItsGetPower(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var sounds [match.MaxPlayers][]evaluator.SoundEvent
-		if err := reverse(state, &frames, &programs, &runtimes, 0, 1, TickConfig{}, &sounds); err != nil {
-			t.Fatal(err)
-		}
+		reverseIn(state, &frames, &programs, &runtimes, 1)
 		if got := runtimes[0].Context.PendingHitPower; got != c.want {
 			t.Errorf("%s: the reverser's pending power %d, want %d", c.name, got, c.want)
 		}
@@ -221,10 +212,7 @@ func TestReverse_FacingsAreAskedForTheNextActionAndP1FacingTurnsNobody(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	var sounds [match.MaxPlayers][]evaluator.SoundEvent
-	if err := reverse(state, &frames, &programs, &runtimes, 0, 1, TickConfig{}, &sounds); err != nil {
-		t.Fatal(err)
-	}
+	reverseIn(state, &frames, &programs, &runtimes, 1)
 	if rev.Facing != match.FacingRight || rev.PendingFacing != 0 {
 		t.Errorf("reverser facing %v pending %d, want right and nothing asked", rev.Facing, rev.PendingFacing)
 	}
@@ -305,11 +293,8 @@ func TestReverse_ASecondAttackerIsReversedByTheSameReversalDef(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var sounds [match.MaxPlayers][]evaluator.SoundEvent
 	for _, attacker := range []int{1, 2} {
-		if err := reverse(state, &frames, &programs, &runtimes, 0, attacker, TickConfig{}, &sounds); err != nil {
-			t.Fatal(err)
-		}
+		reverseIn(state, &frames, &programs, &runtimes, attacker)
 		if got := runtimes[attacker].Context.StateNo; got != 7000 {
 			t.Errorf("attacker %d: state %d, want 7000 (reversed)", attacker, got)
 		}
@@ -390,7 +375,7 @@ func TestTick_AReversalDefDoesNotReverseTheSameAttackersNextHitDef(t *testing.T)
 
 // A new ReversalDef starts a new list (hitdef.reset, char.go:867-871, bytecode.go:8682).
 func TestTick_ANewReversalDefReversesTheSameAttackerAgain(t *testing.T) {
-	reversals, life := reversedAt(t, reversalDef("Time % 20 = 0"))
+	reversals, life := reversedAt(t, reversalDef("Time % 20 = 1"))
 	if len(reversals) != 3 {
 		t.Errorf("reversed on ticks %v, want three times", reversals)
 	}
@@ -405,5 +390,54 @@ func TestTick_AHitDefEndsTheReversalDefBeforeIt(t *testing.T) {
 	own := cns.Controller{Type: "HitDef", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"attr": "S, NA", "hitflag": "A", "damage": "0"}}
 	if reversals, _ := reversedAt(t, reversalDef("Time = 0"), own); len(reversals) != 0 {
 		t.Errorf("reversed on ticks %v, want never", reversals)
+	}
+}
+
+// reverseIn has the ReversalDef of P1 look at the HitDef of the player in slot attacker.
+func reverseIn(state *match.TeamState, frames *[match.MaxPlayers]air.Frame, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, attacker int) {
+	var sounds [match.MaxPlayers][]evaluator.SoundEvent
+	phase := hitPhase{state: state, programs: programs, runtimes: runtimes, frames: frames, sounds: &sounds, hitLists: &hitLists{}}
+	phase.reverse(phase.char(evaluator.TargetRef{}), phase.char(evaluator.TargetRef{Slot: attacker}))
+}
+
+// What a ReversalDef may take (attrCheck, v1.0.0, char.go:10610-10664): not the HitDef of a fighter that cannot
+// be hit, nor one with ignorereversaldef, and only the guard flags asked for.
+func TestReversible_FollowsTheAttackersHitDefAndGuardFlags(t *testing.T) {
+	attr, err := evaluator.ParseAttr("SCA, AA", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name             string
+		reversal, hitDef map[string]string
+		change           func(*FighterRuntime)
+		want             bool
+	}{
+		{name: "a plain attack", want: true},
+		{name: "unhittable", change: func(rt *FighterRuntime) { rt.Context.UnhittableTime = 1 }},
+		{name: "no longer attacking", change: func(rt *FighterRuntime) { rt.hitActive = false }},
+		{name: "ignorereversaldef", hitDef: map[string]string{"ignorereversaldef": "1"}},
+		{name: "the guard flag asked for", reversal: map[string]string{"reversal.guardflag": "L"}, hitDef: map[string]string{"guardflag": "L"}, want: true},
+		{name: "another guard flag", reversal: map[string]string{"reversal.guardflag": "L"}, hitDef: map[string]string{"guardflag": "H"}},
+		{name: "a guard flag refused", reversal: map[string]string{"reversal.guardflag.not": "L"}, hitDef: map[string]string{"guardflag": "L"}},
+		{name: "a guard flag not refused", reversal: map[string]string{"reversal.guardflag.not": "L"}, hitDef: map[string]string{"guardflag": "H"}, want: true},
+	} {
+		reverser, attacker := &FighterRuntime{}, &FighterRuntime{hitActive: true}
+		reverser.Context.ReversalAttr, reverser.Context.Reversal = attr, c.reversal
+		params := map[string]string{"attr": "S, NA"}
+		for key, value := range c.hitDef {
+			params[key] = value
+		}
+		attacker.HitDef = cns.Controller{Type: "HitDef", Parameters: params}
+		attacker.Context.HitDefAttr, err = evaluator.ParseAttr("S, NA", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.change != nil {
+			c.change(attacker)
+		}
+		if got := reversible(reverser, attacker); got != c.want {
+			t.Errorf("%s: reversible %v, want %v", c.name, got, c.want)
+		}
 	}
 }

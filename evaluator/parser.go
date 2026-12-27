@@ -414,9 +414,13 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 		not := p.next().text == "!="
 		return teamModeNode{mode: strings.ToLower(p.next().text), not: not}, nil
 	}
-	// "ProjHit(1201)": an id in parentheses is gibberish Ikemen GO reads as 0
-	// (compiler.go:1285-1290).
+	// "ProjHit(1201) = 1": an id in parentheses is gibberish Ikemen GO reads as the id 0, any projectile, and
+	// skips up to the operator (readOldProjectileID, v1.0.0, compiler.go:1243-1247; the match drill-projectiles).
+	// shortcut: without an operator Ikemen GO refuses the expression, which is 0 here.
 	if kind, _, ok := oldTimeTrigger(lower); ok && kind != "timemod" && p.peek().kind == tokLParen {
+		if p.skipToOldEquality() {
+			return p.parseOldTime(kind, 0)
+		}
 		if _, err := p.parseCallArgs(name); err != nil {
 			return nil, err
 		}

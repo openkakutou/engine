@@ -1,0 +1,38 @@
+# helpers that reverse and are reversed, a reversal a HitOverride catches
+214 - -
+1 s s
+8 - -
+# tick 224: P1 10200 (a helper with a ReversalDef that sends both into states)
+2 Lb -
+9 - -
+# tick 235: P2 8000 (a plain hit, priority 4 (Hit))
+2 - x
+70 - -
+1 s s
+8 - -
+# tick 316: P1 10200
+2 Lb -
+1 - -
+# tick 319: P2 10300 (a helper that attacks)
+2 - Rc
+70 - -
+1 s s
+8 - -
+# tick 400: P1 8600 (a ReversalDef that sends both into states), P2 10300
+2 Dx Rc
+70 - -
+1 s s
+8 - -
+# tick 481: P1 8700 (a ReversalDef without states, pausetime 10, then attacks of its own 2, 4, 9, 14, 20 and 28 ticks after it touched, the pause included: the reversed attacker cannot be hit for pausetime + 1 ticks), P2 10300
+2 Dy Rc
+70 - -
+1 s s
+8 - -
+# tick 562: P1 10100 (a ReversalDef with an attr: a HitOverride of the attacker can catch it), P2 9100 (an attack covered by a HitOverride into 9010)
+2 La Dc
+70 - -
+1 s s
+8 - -
+# tick 643: P1 10300, P2 8000
+2 Lc x
+70 - -

@@ -172,7 +172,9 @@ type Context struct {
 	// another one yes (hitonce is 0). The attr stays (reversal_attr is not cleared,
 	// char.go:14290-14310), so the fighter keeps its target and its push priority until its
 	// next ReversalDef, HitDef or state change without hitdefpersist (DisarmReversal).
-	ReversedSlots    uint8
+	ReversedSlots uint8
+	// ReversedHelpers are the helpers it has reversed.
+	ReversedHelpers  []TargetRef
 	MoveReversedTime int
 	// Pause is the Pause or SuperPause controller that ran this tick, for the
 	// engine to start.
@@ -509,6 +511,9 @@ type Context struct {
 	// FirstAttack is true for the fighter whose hit was the round's first
 	// (sys.firstAttack, char.go:12939-12945), set by the tick after the hit.
 	FirstAttack bool
+	// RunOrder is the fighter's place, from 1, in the order the chars act in this tick
+	// (runOrderTrigger, v1.0.0, char.go:5475-5482).
+	RunOrder int
 	// HitOverridden is true from the tick a HitOverride caught a hit until
 	// the fighter's update of the next tick (hoverIdx >= 0, char.go:11566,
 	// 12985).
@@ -778,17 +783,18 @@ type SoundEvent struct {
 	LowPriority bool `json:"lowPriority"`
 }
 
-// MapValue is the named variable name (any case), the zero int when unset.
+// MapValue is the named variable name (any case), 0 when unset: a decimal number always, so that
+// map(x) / 2 of 3 is 1.5 (OC_ex_maparray, v1.0.0, bytecode.go:3412-3414).
 func (c *Context) MapValue(name string) Value {
-	return c.Maps[strings.ToLower(name)]
+	return floatValue(c.Maps[strings.ToLower(name)].Float())
 }
 
-// SetMap stores v under name (any case).
+// SetMap stores v under name (any case), as a float32 (mapSet, v1.0.0, char.go:9553-9563).
 func (c *Context) SetMap(name string, v Value) {
 	if c.Maps == nil {
 		c.Maps = make(map[string]Value)
 	}
-	c.Maps[strings.ToLower(name)] = v
+	c.Maps[strings.ToLower(name)] = floatValue(float64(float32(v.Float())))
 }
 
 // RoundEnd is how the round ended, once decided (RoundState 3 and 4).
@@ -949,7 +955,7 @@ type TagOp struct {
 // SlotOfID is the slot of the player with that id, for a redirectid; ok is
 // false for none (playerID, system.go:1732-1749).
 func (c *Context) SlotOfID(id int) (slot int, ok bool) {
-	return slotOfID(id, c.presentSlots())
+	return slotOfID(id, c.presentSlots(), c.Team.Joined)
 }
 
 // SelfSlot is the slot of the fighter's player.

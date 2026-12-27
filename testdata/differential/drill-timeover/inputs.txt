@@ -1,0 +1,7 @@
+# The time runs out, P2 has less life.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000 (what the character reads, given as its power, which the recording holds, 3 ticks each)
+2 x -
+500 - -

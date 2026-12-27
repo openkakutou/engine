@@ -107,28 +107,28 @@ type Opponent struct {
 	LifeMax int
 	// What follows is the Context fields of the same name, which its triggers read
 	// (HitCount, NumExplod, SysFvar, IsAsserted, Map, NumTarget...).
-	AILevel, CustomDefence, FallDefenceMul, SuperDefenceMul                                                                                                           float64
-	Asserted                                                                                                                                                          AssertFlags
-	ClsnConsts                                                                                                                                                        *Constants
-	ClsnOfMaker, ContactGuarded, CounterHit, DefenceMulOnHit, FirstAttack, HitOverridden, NoRedLife                                                                   bool
-	ComboCount, GuardCount, HitCount, HomeSide, MoveReversedTime, PauseTime, SuperTime, PauseTrigger, ReceivedDamage, ReceivedHits, RedLife, StateOwner, UniqHitCount int
-	ExplodIDs                                                                                                                                                         []int
-	ExplodOwnPal                                                                                                                                                      []bool
-	ExplodSteps                                                                                                                                                       []ExplodStep
-	ExtraVars                                                                                                                                                         map[extraVarKey]float64
-	GameMode, Trans                                                                                                                                                   string
-	Maps                                                                                                                                                              map[string]Value
-	ModifiedExplods                                                                                                                                                   []ExplodModification
-	NewExplods                                                                                                                                                        []ExplodSpawn
-	PalRemapOps                                                                                                                                                       []PalRemapOp
-	Targets                                                                                                                                                           []TargetRef
-	TargetedBy                                                                                                                                                        []TargetedBy
-	ProjContact                                                                                                                                                       ProjContact
-	RemovedExplods                                                                                                                                                    []ExplodRemoval
-	Reversal                                                                                                                                                          map[string]string
-	RoundEnd                                                                                                                                                          RoundEnd
-	SysFVars                                                                                                                                                          [maxSysFVars]float32
-	TransAlpha                                                                                                                                                        [2]int
+	AILevel, CustomDefence, FallDefenceMul, SuperDefenceMul                                                                                                                     float64
+	Asserted                                                                                                                                                                    AssertFlags
+	ClsnConsts                                                                                                                                                                  *Constants
+	ClsnOfMaker, ContactGuarded, CounterHit, DefenceMulOnHit, FirstAttack, HitOverridden, NoRedLife                                                                             bool
+	ComboCount, GuardCount, HitCount, HomeSide, MoveReversedTime, PauseTime, SuperTime, PauseTrigger, ReceivedDamage, ReceivedHits, RedLife, RunOrder, StateOwner, UniqHitCount int
+	ExplodIDs                                                                                                                                                                   []int
+	ExplodOwnPal                                                                                                                                                                []bool
+	ExplodSteps                                                                                                                                                                 []ExplodStep
+	ExtraVars                                                                                                                                                                   map[extraVarKey]float64
+	GameMode, Trans                                                                                                                                                             string
+	Maps                                                                                                                                                                        map[string]Value
+	ModifiedExplods                                                                                                                                                             []ExplodModification
+	NewExplods                                                                                                                                                                  []ExplodSpawn
+	PalRemapOps                                                                                                                                                                 []PalRemapOp
+	Targets                                                                                                                                                                     []TargetRef
+	TargetedBy                                                                                                                                                                  []TargetedBy
+	ProjContact                                                                                                                                                                 ProjContact
+	RemovedExplods                                                                                                                                                              []ExplodRemoval
+	Reversal                                                                                                                                                                    map[string]string
+	RoundEnd                                                                                                                                                                    RoundEnd
+	SysFVars                                                                                                                                                                    [maxSysFVars]float32
+	TransAlpha                                                                                                                                                                  [2]int
 }
 
 // fillContext sets in c every field context carries; the others are left as
@@ -209,6 +209,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.GuardCount = o.GuardCount
 	c.HitCount = o.HitCount
 	c.HitOverridden = o.HitOverridden
+	c.RunOrder = o.RunOrder
 	c.HomeSide = o.HomeSide
 	c.Maps = o.Maps
 	c.ModifiedExplods = o.ModifiedExplods
@@ -481,7 +482,7 @@ func playerRedirectTarget(kind string, value int, ctx *Context) (target *Opponen
 	case "playerindex":
 		target, self, found = ctx.playerIndex(value)
 	default:
-		slot, ok := slotOfID(value, ctx.presentSlots())
+		slot, ok := slotOfID(value, ctx.presentSlots(), ctx.Team.Joined)
 		if !ok {
 			return nil, false
 		}
@@ -607,10 +608,25 @@ func bodyDistX(ctx *Context) float64 {
 	return facing * (dist - front*facing + oppEdge)
 }
 
+// bodyDistY is the gap between the two size boxes up and down, 0 when they face each other, positive when the
+// opponent is below, in the space of the fighter that reads it (v1.0.0, char.go:9052-9072).
+func bodyDistY(ctx *Context) float64 {
+	above, below := ctx.Body.Heights(ctx.Consts, ctx.Scl())
+	oppAbove, oppBelow := ctx.P2.Body.Heights(ctx.P2.Consts, ctx.P2.Scl())
+	top, bottom := match.ToCommon(ctx.Position.Y+above, ctx.Scl()), match.ToCommon(ctx.Position.Y-below, ctx.Scl())
+	oppTop, oppBottom := match.ToCommon(ctx.P2.Position.Y+oppAbove, ctx.P2.Scl()), match.ToCommon(ctx.P2.Position.Y-oppBelow, ctx.P2.Scl())
+	switch {
+	case bottom > oppTop:
+		return match.FromCommon(bottom-oppTop, ctx.Scl())
+	case top < oppBottom:
+		return match.FromCommon(top-oppBottom, ctx.Scl())
+	}
+	return 0
+}
+
 // compileP2Distance is "P2Dist X/Y" and "P2BodyDist X/Y". P2BodyDist Y is
-// P2Dist Y: Ikemen GO answers with the size boxes' vertical gap only for an
-// Ikemen GO character (char.go:9366-9372), and a character's version is not
-// read here; kfm and every MUGEN character take the P2Dist Y branch.
+// P2Dist Y in the states of a MUGEN character, the gap between the size boxes in those
+// of an Ikemen GO one (v1.0.0, char.go:9137-9145).
 // shortcut: Ikemen GO truncates P2Dist X/Y and P2BodyDist X to an integer
 // for a WinMUGEN character (mugenversion major != 1, char.go:9324-9361);
 // character does not expose mugenversion yet. Upgrade when it does.
@@ -623,7 +639,12 @@ func compileP2Distance(n componentNode) code {
 	}
 	switch {
 	case n.axis == 'y':
-		distance = func(ctx *Context) float64 { return legacyWholeDistance(ctx, ctx.toReader(distY(ctx))) }
+		distance = func(ctx *Context) float64 {
+			if n.name == "p2bodydist" && ctx.RunsIkemenStates() {
+				return ctx.toReader(bodyDistY(ctx))
+			}
+			return legacyWholeDistance(ctx, ctx.toReader(distY(ctx)))
+		}
 	case n.name == "p2bodydist":
 		distance = func(ctx *Context) float64 { return cutBeforeMugen1(ctx, ctx.toReader(bodyDistX(ctx))) }
 	}
@@ -723,7 +744,7 @@ func (c *Context) Snapshot() Opponent {
 		AILevel: c.AILevel, Asserted: c.Asserted, ClsnConsts: c.ClsnConsts, ClsnOfMaker: c.ClsnOfMaker, ComboCount: c.ComboCount,
 		ContactGuarded: c.ContactGuarded, CounterHit: c.CounterHit, CustomDefence: c.CustomDefence, DefenceMulOnHit: c.DefenceMulOnHit,
 		ExplodIDs: c.ExplodIDs, ExplodOwnPal: c.ExplodOwnPal, ExplodSteps: c.ExplodSteps, ExtraVars: c.ExtraVars, FallDefenceMul: c.FallDefenceMul,
-		FirstAttack: c.FirstAttack, GameMode: c.GameMode, GuardCount: c.GuardCount, HitCount: c.HitCount, HitOverridden: c.HitOverridden,
+		FirstAttack: c.FirstAttack, GameMode: c.GameMode, GuardCount: c.GuardCount, HitCount: c.HitCount, HitOverridden: c.HitOverridden, RunOrder: c.RunOrder,
 		HomeSide: c.HomeSide, Maps: c.Maps, ModifiedExplods: c.ModifiedExplods, MoveReversedTime: c.MoveReversedTime,
 		NewExplods: c.NewExplods, NoRedLife: c.NoRedLife, PalRemapOps: c.PalRemapOps, PauseTime: c.PauseTime, SuperTime: c.SuperTime,
 		PauseTrigger: c.PauseTrigger, ProjContact: c.ProjContact, ReceivedDamage: c.ReceivedDamage, ReceivedHits: c.ReceivedHits,

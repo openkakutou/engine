@@ -1,0 +1,65 @@
+# SuperPause and Pause
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8300 (a SuperPause of 30 ticks with 12 of movement, an attack inside it and one after)
+2 a -
+70 - -
+1 s s
+8 - -
+# tick 305: P1 8300, P2 8400 (a Pause of 20 ticks with 6 of movement, an attack at its end)
+2 a b
+70 - -
+1 s s
+8 - -
+# tick 386: P1 8300, P2 8300
+2 a a
+70 - -
+1 s s
+8 - -
+# tick 467: P1 8400
+2 b -
+70 - -
+1 s s
+8 - -
+# tick 548: P1 8400, P2 8300
+2 b a
+70 - -
+1 s s
+8 - -
+# tick 629: P1 8300, P2 8100 (a projectile of priority 1. The power tells that it touched (3, then 7) or was cancelled (11))
+2 a y
+70 - -
+1 s s
+8 - -
+# tick 710: P1 8100, P2 8300
+2 y a
+70 - -
+1 s s
+8 - -
+# tick 791: P1 8400, P2 8500 (a helper that attacks 10 ticks after it was made, and can be hit)
+2 b c
+70 - -
+1 s s
+8 - -
+# tick 872: P1 9800 (a Pause of 10 ticks with 20 of movement, more than its time: none)
+2 Lx -
+70 - -
+1 s s
+8 - -
+# tick 953: P1 9900 (a SuperPause of 24 ticks with 16 of movement, another of 14 with 10 inside it, then an attack)
+2 Ly -
+70 - -
+1 s s
+8 - -
+# tick 1034: P1 10000 (the same with a Pause inside a Pause)
+2 Lz -
+70 - -
+1 s s
+8 - -
+# tick 1115: P1 8100
+2 y -
+6 - -
+# tick 1123: P2 8300
+2 - a
+60 - -

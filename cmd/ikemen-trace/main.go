@@ -77,7 +77,7 @@ func runReplay(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	replay := differential.EncodeReplay(m.Script, m.Seed)
+	replay := differential.EncodeReplay(m.Script, m.Seed, m.Syncs...)
 	if err := os.WriteFile(*out, replay, 0o644); err != nil {
 		return fmt.Errorf("writing replay: %w", err)
 	}
@@ -88,7 +88,7 @@ func runReplay(args []string, stdout io.Writer) error {
 // runSetup checks an unpacked Ikemen GO against the match (its stage and
 // round timings) and prints what the recorder passes to it, key=value lines:
 // p1 to p4 (the players the match has), stage, tmode1 and tmode2 for a team
-// match, rounds when it plays several, and life1, life2, ai1 and ai2 for the
+// match, rounds when it plays several, time when the round has one, and life1, life2, ai1 and ai2 for the
 // fighters that have one.
 func runSetup(args []string, stdout io.Writer) error {
 	flags := newFlags("setup")
@@ -119,6 +119,9 @@ func runSetup(args []string, stdout io.Writer) error {
 	}
 	if m.Rounds > 1 {
 		fmt.Fprintf(stdout, "rounds=%d\n", m.Rounds)
+	}
+	if m.Time > 0 {
+		fmt.Fprintf(stdout, "time=%d\n", m.Time)
 	}
 	for player, life := range [2]int{m.P1Life, m.P2Life} {
 		if life > 0 {

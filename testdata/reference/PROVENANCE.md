@@ -1,8 +1,8 @@
 # Reference fixtures provenance
 
-Unmodified third-party files, committed whatever their licence (roadmap decision 044), except chars/kfm640: Kung Fu Man with every length doubled for a 640 by 480 localcoord (item 116), made by chars/kfm640/double.py from chars/kfm; its kfm.sff and kfm.snd are unmodified copies; and chars/kfm/kfm-targets.def, .cmd and .cns: Kung Fu Man with five grabs of our own (item 117, round 19). A test checks every SHA-256 below and that no file is unlisted.
+Unmodified third-party files, committed whatever their licence (roadmap decision 044), except chars/kfm640: Kung Fu Man with every length doubled for a 640 by 480 localcoord (item 116), made by chars/kfm640/double.py from chars/kfm; its kfm.sff and kfm.snd are unmodified copies; and chars/kfm/kfm-targets.def, .cmd and .cns: Kung Fu Man with five grabs of our own (item 117, round 19); and the drill characters (item 127, decision 065): kfm-drill*.cns, their states, and kfm-drill.cmd are ours, their .def and their constants (kfm-drill.const) are Kung Fu Man's. A test checks every SHA-256 below and that no file is unlisted.
 
-- Ikemen GO: github.com/ikemen-engine/Ikemen-GO @ 54d4148a728153c2097a0fb899a06812b2d3e193; system.zss @ 81c6da71d689625e20db79586815b695da00dd6d, the release v1.0.0
+- Ikemen GO: github.com/ikemen-engine/Ikemen-GO @ 54d4148a728153c2097a0fb899a06812b2d3e193; system.zss, functions.zss and common.const @ 81c6da71d689625e20db79586815b695da00dd6d, the release v1.0.0
 - Ikemen GO Screenpack: github.com/ikemen-engine/Ikemen-GO-Screenpack @ c3d5059a6b70f863bda906e39d1a9c8f73c4082e (Elecbyte content under Elecbyte's non-commercial terms, see its README)
 - MUGEN 1.1 install: data/common1.cns (Elecbyte)
 
@@ -12,6 +12,18 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | chars/kfm/ending.sff | abd3b10e42d3518a86c214ee38a394c8e2f08984e165387c47fa7a1153a37484 | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/ending.sff | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/intro.def | 44172e5aa8612ffd485b8d04236339fd70b2eab480075d5937eac448bc91713e | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/intro.def | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/intro.sff | ea90366a6f85fd60e4940de3c37636c7b4c80a96c61e72edd02fd07e0d18229d | Ikemen-GO-Screenpack @ c3d5059a chars/kfm/intro.sff | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm/kfm-drill.cmd | 73a8f002690b37976f99711a01ed4a29267bfe2ba40072336475c9c255058caf | written for testdata/differential/drill-* | MIT, as this repository |
+| chars/kfm/kfm-drill.cns | 62600f56b2e0dc0e6e7ccb9c762e5d88c33f3c4d42a9645f6183a033b404d8dc | written for testdata/differential/drill-* | MIT, as this repository |
+| chars/kfm/kfm-drill.const | e58c58cdfe909096ef55c773a0f7203a45954fc012dfd0dd180816df534be993 | chars/kfm/kfm.cns, its constants without the states | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm/kfm-drill.def | 1a59038b93716f2d1def8897b4345e685f1b283301c95c74e00588773d7dcdea | chars/kfm/kfm.def with the files of the drill character | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm/kfm-drill-ik.def | 53d8fadcf782f0212a52b0b9877765eaccbb943ebdd2213f0cfd1961b59a6d76 | chars/kfm/kfm.def with the files of the drill character and an ikemenversion | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm/kfm-drill2.cns | cb6f309003d22a102177449ce85f5c016949df160188436cc079582e29442b81 | written for testdata/differential/drill-* | MIT, as this repository |
+| chars/kfm/kfm-drill2.def | b0e933735a7f384e9751970e809faece77a7b3744284bff31af467d14cd89d9d | chars/kfm/kfm.def with the files of the drill character | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm/kfm-drill2-ik.def | 80d2d2a2836f698164b23e4bacd5f8a784dbd25c9e9d6cd1eee6469dcf4cd71a | chars/kfm/kfm.def with the files of the drill character and an ikemenversion | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm640/kfm-drill.cmd | 73a8f002690b37976f99711a01ed4a29267bfe2ba40072336475c9c255058caf | copy of chars/kfm/kfm-drill.cmd | MIT, as this repository |
+| chars/kfm640/kfm-drill.const | 2b151c25d39ad19d9ce98855a5abab906e08e0bc46b0360c3b1cd3b33319003e | chars/kfm640/kfm.cns, its constants without the states | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm640/kfm-drill2.cns | cb6f309003d22a102177449ce85f5c016949df160188436cc079582e29442b81 | copy of chars/kfm/kfm-drill2.cns | MIT, as this repository |
+| chars/kfm640/kfm-drill2.def | 0363fb5522527b125279b882a88ccbe0dd9e7a497710b7055900611c0cc9b385 | chars/kfm640/kfm.def with the files of the drill character | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/kfm-targets.cmd | 478af9a2920638fbb2e24f57a61ae710b26dc46bf649aec31f48ee861f9c5c38 | chars/kfm/kfm.cmd with the ChangeStates to the grabs and the controllers of 7300 in Statedef -1 | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/kfm-targets.cns | 6dc4bcfc96fcb6b4c903f5968db30529b9b1228f84b36f9f4ad034603f36251b | written for testdata/differential/kfm-targets | MIT, as this repository |
 | chars/kfm/kfm-targets.def | 232076eb99217f8db4273587c14a3ff4247e2cb51703e30b6f4f0781827c15b9 | chars/kfm/kfm.def with kfm-targets.cmd and st1 = kfm-targets.cns | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
@@ -40,13 +52,13 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | chars/kfm_zss/movelist.dat | 2f7d3dc2fd50bde1826158333a2a357cf880dff5986cad3280ad1b83e986aefc | Ikemen-GO-Screenpack @ c3d5059a chars/kfm_zss/movelist.dat | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm_zss/readme.txt | f084aa6ec127804568fb0f409fbfd1bc5ab71aaa448283dbaf732f42e86301ac | Ikemen-GO-Screenpack @ c3d5059a chars/kfm_zss/readme.txt | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | common.cmd | 8a8f7700016d2ab50cfe1eba424f197ac961f068db1a16e424f767e9beed1a96 | Ikemen-GO @ 54d4148a data/common.cmd | MIT (LICENCE-ikemen-go.txt) |
-| common.const | bc05f649e5403c28754ad06880c2cae18ba7354063e02f3d1e2b1234c48b5081 | Ikemen-GO @ 54d4148a data/common.const | MIT (LICENCE-ikemen-go.txt) |
+| common.const | cdea2bceba6fb130be0a75bf85a13e04e782a6d74723bc6faa53a088604ffd47 | Ikemen-GO @ 81c6da71 (v1.0.0) data/common.const | MIT (LICENCE-ikemen-go.txt) |
 | common1.cns | d3c28a9f20794098fd7d2655f7027449cd7fc9a261c0998ccf9738c3f19e208c | MUGEN 1.1 install data/common1.cns | Elecbyte (MUGEN) |
 | common1.cns.zss | d801465c831877ce8c8833a30ab500307501599a88b9abbf662b95d25f6341d0 | Ikemen-GO @ 54d4148a data/common1.cns.zss | MIT (LICENCE-ikemen-go.txt) |
 | tag.zss | 4fd31fe4e5bdb3a6a2d3b4d3dd5b7173abd5ef58f1bfc2fc4704098358039104 | Ikemen-GO @ 54d4148a data/tag.zss | MIT (LICENCE-ikemen-go.txt) |
 | system.zss | 8782d1ed6832d7dc1866ed7bbcb9c1a85e9a56ff65a9445b534d74d543eeb892 | Ikemen-GO @ 81c6da71 (v1.0.0) data/system.zss | MIT (LICENCE-ikemen-go.txt) |
 | action.zss | 5b47c678f5824806998bc0d48cd9a0fc64adcd4dda9a5dea26c3cb4349fdc60e | Ikemen-GO @ 54d4148a data/action.zss | MIT (LICENCE-ikemen-go.txt) |
-| functions.zss | e7c1df0f5352bf95aeee5ce885a57e45a0558326e2f6d0013d6f3f8075f3dc27 | Ikemen-GO @ 54d4148a data/functions.zss | MIT (LICENCE-ikemen-go.txt) |
+| functions.zss | eb93b5c79136799b21da509dbdcd7e897bd182819ee06f6683829602e9cbc00b | Ikemen-GO @ 81c6da71 (v1.0.0) data/functions.zss | MIT (LICENCE-ikemen-go.txt) |
 | LICENCE-ikemen-go-screenpack.txt | 231698bd8541d1a4503cec171bdc88c1dbbd92c146840730d5e840a1adb095f5 | Ikemen-GO-Screenpack @ c3d5059a LICENCE.txt | as stated in the file |
 | LICENCE-ikemen-go.txt | 0779202d0207f16bb50a76f04da4d5458c78d69e48a423f75536154006a1f558 | Ikemen-GO @ 54d4148a LICENCE.txt | MIT |
 | chars/kfm640/double.py | 7ed94159b12e9665a44ba506da4b30584943138e84249f76d3dd4ad335acf7a7 | written for this repository (item 116): makes the derived files above from chars/kfm | this repository |

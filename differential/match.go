@@ -103,6 +103,7 @@ func (t Timings) round() round.Timings {
 const (
 	tmodeSimul = "simul"
 	tmodeTag   = "tag"
+	tmodeTurns = "turns"
 )
 
 // MaxPlayers is how many players a match has: a team match is two against two.
@@ -112,8 +113,8 @@ const MaxPlayers = 4
 // are character .def paths relative to the reference folder
 // (testdata/reference, standing for Ikemen GO's data/). A team match also
 // has P3 (P1's partner), P4 (P2's partner) and the team mode of each side,
-// TMode1 and TMode2: "simul" or "tag". P3X and P4X are the partners' start x
-// positions as the stage gives them.
+// TMode1 and TMode2: "simul", "tag" or "turns". P3X and P4X are the partners' start x
+// positions as the stage gives them; the second member of a Turns side starts where the first did.
 type Match struct {
 	P1     string `json:"p1"`
 	P2     string `json:"p2"`
@@ -143,6 +144,9 @@ type Match struct {
 	// their power. record.sh passes it as -rounds, so the script must have P1
 	// win every round.
 	Rounds int `json:"rounds"`
+	// Time is the round's time in seconds (0: it never runs out within the script);
+	// record.sh passes it as -time.
+	Time int `json:"time"`
 	// P1Life and P2Life are the life of each one-on-one fighter in round 1 only
 	// (0: its character's own), as -p<n>.life gives it.
 	P1Life int `json:"p1life"`
@@ -150,6 +154,8 @@ type Match struct {
 
 	// Script is read from inputs.txt, not from match.json.
 	Script [][MaxPlayers]input.TickInput `json:"-"`
+	// Syncs are the "sync" lines of inputs.txt, as the number of frames before each.
+	Syncs []int `json:"-"`
 }
 
 // IsTeam reports whether the match has partners: P3 and P4 play.
@@ -191,8 +197,8 @@ func (m Match) checkTeam(path string) error {
 		return fmt.Errorf("%s: a team match needs p3, p4, tmode1 and tmode2 together", path)
 	}
 	for _, mode := range m.TModes() {
-		if mode != tmodeSimul && mode != tmodeTag {
-			return fmt.Errorf("%s: team mode %q must be %q or %q", path, mode, tmodeSimul, tmodeTag)
+		if mode != tmodeSimul && mode != tmodeTag && mode != tmodeTurns {
+			return fmt.Errorf("%s: team mode %q must be %q, %q or %q", path, mode, tmodeSimul, tmodeTag, tmodeTurns)
 		}
 	}
 	return nil
@@ -222,24 +228,24 @@ func LoadMatch(dir string) (Match, error) {
 	if m.Stage == "" {
 		return m, fmt.Errorf("%s: stage is required", filepath.Join(dir, matchFile))
 	}
-	m.Script, err = readScript(filepath.Join(dir, inputsFile))
+	m.Script, m.Syncs, err = readScript(filepath.Join(dir, inputsFile))
 	return m, err
 }
 
-func readScript(path string) ([][MaxPlayers]input.TickInput, error) {
+func readScript(path string) ([][MaxPlayers]input.TickInput, []int, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("reading inputs: %w", err)
+		return nil, nil, fmt.Errorf("reading inputs: %w", err)
 	}
 	defer f.Close()
-	script, err := ParseScript(f)
+	script, syncs, err := parseSyncedScript(f)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return nil, nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if len(script) == 0 {
-		return nil, fmt.Errorf("%s: the script has no frame", path)
+		return nil, nil, fmt.Errorf("%s: the script has no frame", path)
 	}
-	return script, nil
+	return script, syncs, nil
 }
 
 // Baseline is the pair of figures a match must keep: the frames identical

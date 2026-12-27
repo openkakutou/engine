@@ -476,6 +476,11 @@ type FighterRuntime struct {
 	fellBefore bool
 	acts       bool
 	hitActive  bool
+	// tradeLost is a throw that lost its draw against another in the tick (atktmp = -1); hitBefore and
+	// helpersHitBefore are HitDefHits and the length of hitDefHelpers as the tick's hits begin.
+	tradeLost        bool
+	hitBefore        uint8
+	helpersHitBefore int
 	// changing is a change of state waiting to be entered (stchtmp): one that waited before
 	// the hits, or a p1stateno's or p2stateno's, but not the get-hit state of a hit, which
 	// Ikemen GO asks for once all have landed.
@@ -552,6 +557,9 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	ctx.MugenVersion = [2]int{int(p.MugenVersion[0]), int(p.MugenVersion[1])}
 	if p.MugenVersion == [2]uint16{} {
 		ctx.MugenVersion = [2]int{1, 0}
+	}
+	if ctx.IkemenChar {
+		ctx.MugenVersion = [2]int{1, 1} // whatever it writes (v1.0.0, compiler.go:8154-8156)
 	}
 	ctx.Ctrl = true
 	ctx.RedLife = fighter.Health
@@ -868,13 +876,13 @@ func nearestEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRun
 			continue
 		}
 		knockedOut := runtimes[other].Context.StateNo == 5150
-		// The distance is in the searching fighter's space and so is the 30
-		// buffer (char.go:3989-3997).
+		// The distance is in the searching fighter's space, and the buffer is 30 of it whatever
+		// its size (v1.0.0, char.go:14294-14302).
 		reader := &runtimes[slot].Context
 		gap := match.ToCommon(state.Fighters[other].Position.X, runtimes[other].Context.Scl()) - match.ToCommon(pos.X, reader.Scl())
 		dist := match.FromCommon(gap, reader.Scl()) * facingSign(facing)
 		if dist < 0 {
-			dist -= match.FromCommon(30, reader.Scl())
+			dist -= 30
 		}
 		dist = math.Abs(dist)
 		if best >= 0 && knockedOut && !bestKnockedOut {
@@ -991,7 +999,7 @@ func tickSlots(
 	// char.go:14012-14063), a tie going to the lower player number.
 	var runOrderBuf [match.MaxPlayers]int
 	runOrder := append(runOrderBuf[:0], live...)
-	sortSlots(runOrder, &runPriorities)
+	sortSlots(runOrder, &runPriorities, state.Joined)
 	var acted [match.MaxPlayers]bool
 	var helpers [match.MaxPlayers]helperTick
 	playerTurn := func(i int) error {
@@ -1072,7 +1080,10 @@ func tickSlots(
 		showHelpers(&runtimes[i])
 	}
 	var actorsBuf [24]actor
-	actors := runOrderOf(actorsBuf[:0], runtimes, live, &runPriorities)
+	actors := runOrderOf(actorsBuf[:0], runtimes, live, &runPriorities, state.Joined)
+	for n, a := range actors {
+		runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial}).Context.RunOrder = n + 1
+	}
 	for n := 0; n < len(actors); n++ {
 		a := actors[n]
 		rt := &runtimes[a.slot]
@@ -1096,6 +1107,7 @@ func tickSlots(
 		helpers[a.slot].warnings = append(helpers[a.slot].warnings, rt.hooks.take(rt)...)
 		for _, h := range rt.Helpers[before:] {
 			actors = append(actors, actor{slot: a.slot, serial: h.Serial})
+			runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: h.Serial}).Context.RunOrder = len(actors)
 		}
 	}
 	letFallFromDestroyed(runtimes, live)
@@ -1183,25 +1195,8 @@ func tickSlots(
 		updateProjectiles(state, &runtimes[i], programs[i], screen, cfg)
 	}
 	setGuardDist(state, runtimes, live)
-	for _, a := range live {
-		for _, b := range live {
-			if a < b && isEnemy(state, a, b) {
-				tradeProjectiles(programs, runtimes, a, b)
-			}
-		}
-	}
+	tradeProjectiles(programs, runtimes, live)
 	phase.begin()
-	// A ReversalDef beats the HitDef it reverses (char.go:11226-11240).
-	for _, a := range live {
-		for _, d := range live {
-			if !isEnemy(state, a, d) || !fights(state, a, d) {
-				continue
-			}
-			if err := reverse(state, frames, programs, runtimes, a, d, cfg, hitSounds); err != nil {
-				return slotsTick{}, err
-			}
-		}
-	}
 	if err := phase.hits(); err != nil {
 		return slotsTick{}, err
 	}
@@ -1267,6 +1262,7 @@ func tickSlots(
 	// reaching 0 is a timeout, which CheckOutcome resolves.
 	// The running pause counts down, then the pauses asked for this tick
 	// start (in the next one).
+	running := runningPauses{inPause: state.PauseTime > 0, inSuper: state.SuperTime > 0}
 	switch {
 	case state.SuperTime > 0:
 		state.SuperTime--
@@ -1274,7 +1270,6 @@ func tickSlots(
 		state.PauseTime--
 	}
 	settlePower(state, runtimes, &given, live)
-	var running runningPauses
 	for _, a := range actors {
 		rt := runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
 		for _, gone := range departedPausing {
@@ -1306,7 +1301,8 @@ func tickSlots(
 	counts := result.Fighting || (cfg.Round != nil && cfg.Round.CountsTime && !held)
 	result.FightTime = counts && !paused
 	result.Untimed = state.RoundTimer <= 0 || !counts || paused
-	if !result.Untimed {
+	// A round runner has counted the tick before it, as Ikemen GO does (stepTimer).
+	if !result.Untimed && cfg.Round == nil {
 		state.RoundTimer--
 	}
 	result.State = *state
@@ -1657,7 +1653,7 @@ func powerOwner(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 func setTeamPlace(state *match.TeamState, rt *FighterRuntime, slot int) {
 	team := state.Teams[match.SideOfSlot(slot)]
 	rt.Context.Team = evaluator.TeamInfo{
-		Slot: slot, Mode: team.Effective(), Size: team.Size,
+		Slot: slot, Mode: team.Effective(), Size: team.Size, Joined: state.Joined,
 		LifeShare:         state.Options.LifeShare,
 		TurnsRecoveryBase: state.Options.TurnsRecoveryBase, TurnsRecoveryBonus: state.Options.TurnsRecoveryBonus,
 	}
@@ -2056,13 +2052,14 @@ func hitSound(raw string, ctx *evaluator.Context) (evaluator.SoundEvent, bool) {
 }
 
 // hitSpark is the spark a landed (or guarded) hit shows, Ikemen GO hitspark
-// (char.go:11313-11411), reported as a HitSpark event: anim is sparkno (or
+// (v1.0.0, char.go:11468-11525), reported as a HitSpark event: anim is sparkno (or
 // guard.sparkno) as written, else the attacker's data.sparkno (data.guard.
-// sparkno); x is the target's edge facing the attacker less sparkxy's x
-// toward the target, y the attacker's height plus sparkxy's y, in world space
-// (Y up); sparkscale is sparkscale (guard.sparkscale when guarded), 1, 1 without,
+// sparkno). Its place is in world space (Y up): x is the edge of the target, as wide as its body is
+// then, less sparkxy's x toward the target: its front when the two face each other, its back when they
+// face the same way; y is the attacker's height plus sparkxy's y. The spark of a projectile
+// (attacker is then the projectile's place) is sparkxy from the projectile. sparkscale is sparkscale (guard.sparkscale when guarded), 1, 1 without,
 // which the consumer draws the spark at on top of the attacker's ratio.
-func hitSpark(attacker, defender *evaluator.Context, params map[string]string, guarded bool) evaluator.ControllerEvent {
+func hitSpark(attacker, defender *evaluator.Context, params map[string]string, guarded, projectile bool) evaluator.ControllerEvent {
 	anim := strings.TrimSpace(params["sparkno"])
 	if anim == "" {
 		anim = strconv.Itoa(attacker.Consts.Lookup("data.sparkno").Int())
@@ -2082,16 +2079,20 @@ func hitSpark(attacker, defender *evaluator.Context, params map[string]string, g
 			offset[i] = v.Float()
 		}
 	}
-	edge := defender.Consts.Lookup("size.ground.back").Number
-	if attacker.Facing != defender.Facing {
-		edge = defender.Consts.Lookup("size.ground.front").Number
-	}
 	defFacing, attFacing := facingSign(defender.Facing), facingSign(attacker.Facing)
+	front, back := defender.Body.Widths(defender.Consts, defender.Scl())
+	edge := -back
+	if attacker.Facing != defender.Facing {
+		edge = front
+	}
 	// The spark is the attacker's: its place is worked out in the common space
 	// and given in the attacker's (char.go:11343-11375).
 	attScl, defScl := attacker.Scl(), defender.Scl()
 	x := match.ToCommon(defender.Position.X, defScl) + match.ToCommon(edge*defFacing, defScl) - match.ToCommon(offset[0]*attFacing, attScl)
 	x = match.FromCommon(x, attScl)
+	if projectile {
+		x = attacker.Position.X + offset[0]*attFacing
+	}
 	y := attacker.Position.Y - offset[1]
 	scaleKey := "sparkscale"
 	if guarded {
@@ -2122,7 +2123,7 @@ func armHitDef(rt *FighterRuntime, out fighterTickOutput, slot int) {
 		rt.HitDef, rt.HitDefHits, rt.hitDefHelpers, rt.parsedHitDef = cns.Controller{}, 0, nil, nil
 		return
 	}
-	if out.HasHitDef && !out.Frozen {
+	if out.HasHitDef {
 		rt.HitDef, rt.HitDefSide, rt.HitDefHits = out.HitDef, out.HitSide, 0
 		rt.hitDefHelpers, rt.parsedHitDef, rt.hitDefOwner = nil, nil, rt.stateOwner(slot)
 	}
@@ -2486,19 +2487,13 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		return fighterTickOutput{}, err
 	}
 	runs := stateRuns{sounds: sounds, warnings: warnings, unsupported: unsupported, skippedCalls: skippedCalls}
-	runs.add(&result, ctx, frozen)
+	runs.add(&result, ctx)
 	// A ChangeState made by the current state enters the new state and runs
 	// it in this same tick (Ikemen GO changeStateEx, char.go:6966-6994).
 	if err := runs.followChanges(progs, ctx, frozen); err != nil {
 		return fighterTickOutput{}, err
 	}
 	sounds, warnings, unsupported, skippedCalls = runs.sounds, runs.warnings, runs.unsupported, runs.skippedCalls
-	if !frozen {
-		if err := riseFromLyingDown(ctx, prog, &runs); err != nil {
-			return fighterTickOutput{}, err
-		}
-		sounds, warnings, unsupported, skippedCalls = runs.sounds, runs.warnings, runs.unsupported, runs.skippedCalls
-	}
 	// Guarding, then the guard entry again, after the states (char.go:
 	// 12535-12551): a fighter that pressed back this tick starts guarding now.
 	held := in.Directions(fighter.Facing)
@@ -2520,13 +2515,33 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		if err != nil {
 			return fighterTickOutput{}, err
 		}
-		runs.add(&after, ctx, frozen)
+		runs.add(&after, ctx)
+		if err := runs.followChanges(progs, ctx, frozen); err != nil {
+			return fighterTickOutput{}, err
+		}
+		sounds, warnings, unsupported, skippedCalls = runs.sounds, runs.warnings, runs.unsupported, runs.skippedCalls
+	}
+	// A change of state waits for the end of a hit pause to be entered, and as long as it waits the
+	// state runs a second time here, its ignorehitpause controllers (v1.0.0, char.go:11990-11994;
+	// stateChange2, 6722-6745).
+	if frozen && ctx.StateEntryPending {
+		again, err := progs.states(ctx).stepIn(ctx, ctx.StateNo, frozen)
+		if err != nil {
+			return fighterTickOutput{}, err
+		}
+		runs.add(&again, ctx)
 		if err := runs.followChanges(progs, ctx, frozen); err != nil {
 			return fighterTickOutput{}, err
 		}
 		sounds, warnings, unsupported, skippedCalls = runs.sounds, runs.warnings, runs.unsupported, runs.skippedCalls
 	}
 	if !frozen {
+		// The body is settled between the states and what the engine itself changes: getting up, the end of
+		// the guard, the movement (v1.0.0, char.go:11997-12030): a landing changes it at the next action only.
+		ctx.Body.Settle(ctx.StateType)
+		if err := riseFromLyingDown(ctx, prog, &runs); err != nil {
+			return fighterTickOutput{}, err
+		}
 		if err := endGuard(ctx, progs, &runs); err != nil {
 			return fighterTickOutput{}, err
 		}
@@ -2554,11 +2569,10 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		frozenRuntime.shown, frozenRuntime.hasShown = frame, true
 		frozenRuntime.Context, frozenRuntime.Input = *ctx, newInputState
 		frozenRuntime.Unsupported, frozenRuntime.SkippedCalls = unsupported, skippedCalls
-		return fighterTickOutput{Runtime: frozenRuntime, Frame: frame, Frozen: true, Sounds: sounds, Warnings: warnings}, nil
+		// A HitDef that a controller with ignorehitpause gives in the pause can hit at once (hitDef.Run,
+		// v1.0.0; atktmp is set whatever the pause, char.go:12409-12411).
+		return fighterTickOutput{Runtime: frozenRuntime, Frame: frame, Frozen: true, Sounds: sounds, Warnings: warnings, HasHitDef: runs.hasHitDef, HitDef: runs.hitDef, HitSide: runs.hitSide}, nil
 	}
-	// The body is settled between the states and the movement (v1.0.0,
-	// char.go:11997-12015): a landing changes it at the next action only.
-	ctx.Body.Settle(ctx.StateType)
 	// Ikemen GO actionRun moves the fighter after its states (posUpdate, v1.0.0,
 	// char.go:12029), then lands it (char.go:12030-12036).
 	start := ctx.Position
@@ -2665,7 +2679,7 @@ type stateRuns struct {
 // add records the output of one state run. The HitDef that just applied
 // becomes the one HitDefAttr reads; a state change in the same run, entered
 // next, clears it unless the new state has hitdefpersist (enterState).
-func (r *stateRuns) add(step *stepEffects, ctx *evaluator.Context, frozen bool) {
+func (r *stateRuns) add(step *stepEffects, ctx *evaluator.Context) {
 	r.sounds = append(r.sounds, step.Sounds...)
 	r.warnings = append(r.warnings, step.Warnings...)
 	r.unsupported = appendMissing(r.unsupported, step.Unsupported)
@@ -2681,9 +2695,6 @@ func (r *stateRuns) add(step *stepEffects, ctx *evaluator.Context, frozen bool) 
 	// the last HitDef run in the tick wins.
 	r.hasHitDef, r.hitDef = true, step.HitDef
 	r.hitSide = hitDefSide(r.hitDef, ctx)
-	if frozen {
-		return
-	}
 	// A state change in the same run enters the new state next: without hitdefpersist
 	// that clears it (enterState), with it the HitDef goes on (bytecode.go:5460-5468).
 	if attr, err := evaluator.ParseAttr(step.HitDef.Parameters["attr"], true); err == nil {
@@ -2748,7 +2759,7 @@ func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context,
 		if err != nil {
 			return err
 		}
-		r.add(&effects, ctx, frozen)
+		r.add(&effects, ctx)
 		if loops == maxStateLoop && ctx.StateChanged {
 			ctx.StateNo, ctx.PrevStateNo, ctx.Time = stateNo, prevStateNo, time
 			ctx.Persistent, ctx.PersistentPlaces, ctx.Spent, ctx.CountersCarried = persistent, places, spent, carried
@@ -3264,9 +3275,9 @@ func airJuggle(ctx *evaluator.Context) int { return ctx.Consts.Lookup("data.airj
 
 // originLs is the ratio the defaults of a HitDef's lengths are divided by:
 // the owner's localscl, or 1 for a character that asks for MUGEN's
-// legacy.fallyvelyaccel (char.go:732-740).
+// default.legacyfallyvelyaccel (v1.0.0, char.go:687).
 func originLs(owner *evaluator.Context) float64 {
-	if owner.Consts.Lookup("legacy.fallyvelyaccel").Float() == 1 {
+	if owner.Consts.Lookup("default.legacyfallyvelyaccel").Float() == 1 {
 		return 1
 	}
 	return owner.Scl()
@@ -3966,7 +3977,7 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 		DownRecoverTime: downRecoverTime(params, defender),
 		DownRecover:     params.DownRecover,
 		HitID:           params.HitID,
-		Fall:            defender.GetHit.Fall,
+		Fall:            defender.GetHit.Fall && !params.ForceNoFall, // v1.0.0, char.go:11076-11078
 		FallCount:       defender.GetHit.FallCount,
 		XOff:            defender.GetHit.XOff,
 		YOff:            defender.GetHit.YOff,

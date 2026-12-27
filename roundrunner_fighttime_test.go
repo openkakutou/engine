@@ -66,14 +66,14 @@ func TestRoundRunner_TheStepAfterAKOCountsOnTheRoundTimer(t *testing.T) {
 	}
 }
 
-// A round decided by time reaches 0 and is decided in the same step
-// (system.go:3377-3391 with the timer at 0 deciding at once): the step after
-// adds nothing.
-func TestRoundRunner_TheStepAfterATimeoutCountsNothing(t *testing.T) {
+// The step that brings the timer to 0 decides the round before the clock steps, and so leaves the fight at once
+// (stepRoundState, v1.0.0, system.go:3316-3330; the matches drill-timeover and drill-timeover-draw): the 60th tick
+// of the time is out of the fight and still counts.
+func TestRoundRunner_TheStepTheTimeRunsOutInLeavesTheFight(t *testing.T) {
 	r := timerRunner(t, 60)
 	fightSteps, fightTimeSteps := playRoundToTheEnd(t, r, 0)
-	if r.State.RoundTimer != 0 || fightSteps != 60 || fightTimeSteps != 60 {
-		t.Errorf("round timer %d after %d steps in the fight, %d counted as fight time, want 0, 60 and 60", r.State.RoundTimer, fightSteps, fightTimeSteps)
+	if r.State.RoundTimer != 0 || fightSteps != 59 || fightTimeSteps != 60 {
+		t.Errorf("round timer %d after %d steps in the fight, %d counted as fight time, want 0, 59 and 60", r.State.RoundTimer, fightSteps, fightTimeSteps)
 	}
 }
 
@@ -155,14 +155,13 @@ func TestRoundRunner_NextRoundKeepsEachFightersPower(t *testing.T) {
 	}
 }
 
-// A KO in the tick that brings the timer to 0 is decided in that step (the timer
-// reaching 0 decides, system.go:3377-3391), so the step after adds nothing; a
-// round with no timer still counts it.
-func TestRoundRunner_AKOInTheTickTheTimerReachesZeroAddsNoStep(t *testing.T) {
+// A KO in the last tick of the fight is decided with the timer that reaches 0 in the next step, whose time counts
+// as after any KO; a round with no timer counts that step too.
+func TestRoundRunner_AKOInTheLastTickOfTheTime(t *testing.T) {
 	r := timerRunner(t, 60)
-	fightSteps, fightTimeSteps := playRoundToTheEnd(t, r, 60)
-	if r.State.RoundTimer != 0 || fightSteps != 60 || fightTimeSteps != 60 {
-		t.Errorf("timer %d, %d steps in the fight, %d counted, want 0, 60 and 60", r.State.RoundTimer, fightSteps, fightTimeSteps)
+	fightSteps, fightTimeSteps := playRoundToTheEnd(t, r, 59)
+	if r.State.RoundTimer != 0 || fightSteps != 59 || fightTimeSteps != 60 || r.Decided.Outcome != round.OutcomeKO {
+		t.Errorf("timer %d, %d steps in the fight, %d counted, want 0, 59 and 60", r.State.RoundTimer, fightSteps, fightTimeSteps)
 	}
 	u := timerRunner(t, 0)
 	steps, counted := playRoundToTheEnd(t, u, 40)
@@ -189,5 +188,32 @@ func TestRoundRunner_NextRoundClearsThePalFXAndKeepsThePaletteRemaps(t *testing.
 	}
 	if len(next.PalRemaps) == 0 {
 		t.Error("the palette remaps are gone, want them kept")
+	}
+}
+
+// AssertSpecial timerfreeze stops the round's time (GSF_timerfreeze, v1.0.0, system.go:3318).
+func TestRoundRunner_TimerFreezeStopsTheTime(t *testing.T) {
+	r := timerRunner(t, 60)
+	cfg := TickConfig{Bounds: testBounds()}
+	for r.Clock.State() != 2 {
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := r.State.RoundTimer
+	if err := r.Runtimes[1].Context.Asserted.Set("timerfreeze", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if r.State.RoundTimer != before {
+		t.Errorf("the timer went from %d to %d in a frozen tick", before, r.State.RoundTimer)
+	}
+	if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if r.State.RoundTimer != before-1 {
+		t.Errorf("the timer is %d after the freeze, want %d", r.State.RoundTimer, before-1)
 	}
 }

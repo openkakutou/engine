@@ -375,7 +375,7 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 	// char.go:11660-12060 are for a positive result); it shows its spark, or its
 	// guard spark when guarded, and plays its sound (char.go:12099-12130).
 	if typeNone {
-		rt.Context.Events = append(rt.Context.Events, hitSpark(from, defender, hitDef.Parameters, damage.Guarded))
+		rt.Context.Events = append(rt.Context.Events, hitSpark(from, defender, hitDef.Parameters, damage.Guarded, projectile))
 		key := "hitsound"
 		if damage.Guarded {
 			key = "guardsound"
@@ -405,7 +405,7 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 	if !damage.Guarded {
 		rt.Combo = newCombo
 	}
-	rt.Context.Events = append(rt.Context.Events, hitSpark(from, defender, hitDef.Parameters, damage.Guarded))
+	rt.Context.Events = append(rt.Context.Events, hitSpark(from, defender, hitDef.Parameters, damage.Guarded, projectile))
 	key := "hitsound"
 	if damage.Guarded {
 		key = "guardsound"
@@ -501,46 +501,72 @@ func activeProjectileIDs(projectiles []Projectile) []int {
 	return ids
 }
 
-// tradeProjectiles makes the two players' active projectiles whose hurt
-// boxes (Clsn2) touch trade hits (Ikemen GO Projectile.tradeDetection and
-// cancelHits, char.go:2949-2966, 3080-3180): each loses a priority point
-// while it has more than the other, else a hit; out of hits it is cancelled,
-// which its owner's ProjCancelTime reads. A player's projectiles never trade
-// with each other, nor one with a negative id.
-// shortcut: the surviving projectile's hit pause and the team checks of
-// affectteam are not applied; only enemies trade.
-func tradeProjectiles(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slotA, slotB int) {
-	a, b := &runtimes[slotA], &runtimes[slotB]
-	if len(a.Projectiles) == 0 || len(b.Projectiles) == 0 {
-		return
-	}
-	animsA, animsB := programs[slotA].animationTable(), programs[slotB].animationTable()
-	for i := range a.Projectiles {
-		p := &a.Projectiles[i]
-		for j := range b.Projectiles {
-			q := &b.Projectiles[j]
-			if !canTrade(p) || !canTrade(q) {
-				continue
+// tradeProjectiles makes the active projectiles whose hurt boxes (Clsn2) touch trade hits, each pair once, those
+// of one player too (Projectile.tradeDetection and cancelHits, v1.0.0, char.go:2721-2824): each loses a priority
+// point while it has more than the other, else a hit; out of hits it is cancelled, which its owner's
+// ProjCancelTime reads, and one that has some left stops for its pausetime. Two of one side leave each other
+// alone when both hit enemies only, two of different sides when both hit friends only.
+func tradeProjectiles(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
+	for at, slotA := range live {
+		a := &runtimes[slotA]
+		withItself := tradesWithItself(a.Projectiles)
+		for i := range a.Projectiles {
+			for _, slotB := range live[at:] {
+				b := &runtimes[slotB]
+				from := 0
+				if slotB == slotA {
+					if !withItself {
+						continue
+					}
+					from = i + 1
+				}
+				for j := from; j < len(b.Projectiles); j++ {
+					p, q := &a.Projectiles[i], &b.Projectiles[j]
+					if !canTrade(p) || !canTrade(q) || q.ID < 0 || leaveEachOther(p, q) {
+						continue
+					}
+					pBoxes := currentFrame(programs[slotA].animationTable()[p.Anim], p.AnimTime).Clsn2
+					qBoxes := currentFrame(programs[slotB].animationTable()[q.Anim], q.AnimTime).Clsn2
+					if !hitdetect.BoxesOverlapIn(p.Position, p.Facing, pBoxes, p.space(), q.Position, q.Facing, qBoxes, q.space()) {
+						continue
+					}
+					cancelHits(p, q, &a.Context)
+					cancelHits(q, p, &b.Context)
+				}
 			}
-			pBoxes := currentFrame(animsA[p.Anim], p.AnimTime).Clsn2
-			qBoxes := currentFrame(animsB[q.Anim], q.AnimTime).Clsn2
-			if !hitdetect.BoxesOverlapIn(p.Position, p.Facing, pBoxes, p.space(), q.Position, q.Facing, qBoxes, q.space()) {
-				continue
-			}
-			cancelHits(p, q, &a.Context)
-			cancelHits(q, p, &b.Context)
 		}
 	}
 }
 
-// canTrade reports a projectile still able to trade.
-func canTrade(p *Projectile) bool {
-	return p.Status == ProjectileActive && p.ID >= 0 && p.Hits > 0
+// tradesWithItself reports a player with two projectiles that may trade with each other, which most have not:
+// it saves looking at every pair of a character that throws hundreds.
+func tradesWithItself(projectiles []Projectile) bool {
+	if len(projectiles) < 2 {
+		return false
+	}
+	for i := range projectiles {
+		if affectTeam(projectiles[i].HitDef) <= 0 || projectiles[i].Side != projectiles[0].Side {
+			return true
+		}
+	}
+	return false
 }
 
-// cancelHits is p's side of a trade with opp: a priority point while p has
-// more, else a hit; out of hits p is cancelled and its owner's contact
-// recorded.
+// canTrade reports a projectile still able to trade, one made with no hit included.
+func canTrade(p *Projectile) bool {
+	return p.Status == ProjectileActive && p.Hits >= 0
+}
+
+// leaveEachOther is the teamside check of a trade.
+func leaveEachOther(p, q *Projectile) bool {
+	first, second := affectTeam(p.HitDef), affectTeam(q.HitDef)
+	if first == 0 || second == 0 || first != second {
+		return false
+	}
+	return (first > 0) == (p.Side == q.Side)
+}
+
+// cancelHits is p's side of a trade with opp.
 func cancelHits(p, opp *Projectile, owner *evaluator.Context) {
 	if p.Priority > opp.Priority {
 		p.Priority--
@@ -548,9 +574,11 @@ func cancelHits(p, opp *Projectile, owner *evaluator.Context) {
 		p.Hits--
 	}
 	if p.Hits <= 0 {
-		p.Status = ProjectileCancelled
+		p.Status, p.HitPause = ProjectileCancelled, 0
 		owner.ProjContact = evaluator.ProjContact{Kind: evaluator.ProjContactCancel, ID: p.ID}
+		return
 	}
+	p.HitPause = max(combat.ParseHitDefAt(p.HitDef.Parameters, 1).PauseTime[0], 0)
 }
 
 // noteRedLife notes the red life a landed hit takes off the defender, to be taken with
