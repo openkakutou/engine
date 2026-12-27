@@ -312,6 +312,9 @@ type HitDefParams struct {
 	FallEnvShakePhase                  float64
 	FallRecover                        bool
 	FallRecoverTime                    int
+	// EnvShake is envshake.*, the shake the hit itself gives (v1.0.0, char.go:638-645,
+	// 769-773, 11678-11690).
+	EnvShake EnvShake
 	// DownRecoverTime is down.recovertime, -1 when absent (the defender\'s
 	// data.liedown.time then applies).
 	DownRecoverTime int
@@ -463,6 +466,12 @@ func ParseHitDef(params map[string]string) HitDefParams {
 // its own lengths, divided by it (char.go:804, 818; HitDef.reset). 1 is
 // ParseHitDef's.
 func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
+	// A phase not written is 90 from a frequency of 90 on, else 0 (setDefaultPhase, v1.0.0,
+	// system.go:6700-6708).
+	fallShakePhase := 0.0
+	if parseFloatOr(params["fall.envshake.freq"], 60) >= 90 {
+		fallShakePhase = 90
+	}
 	p := HitDefParams{
 		AirHitTime:        defaultAirHitTime,
 		GroundType:        defaultGroundType,
@@ -475,7 +484,8 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 		FallEnvShakeTime:  parseIntOr(params["fall.envshake.time"], 0),
 		FallEnvShakeFreq:  parseFloatOr(params["fall.envshake.freq"], 60),
 		FallEnvShakeAmpl:  parseFloatOr(params["fall.envshake.ampl"], -4),
-		FallEnvShakePhase: parseFloatOr(params["fall.envshake.phase"], 0),
+		FallEnvShakePhase: parseFloatOr(params["fall.envshake.phase"], fallShakePhase),
+		EnvShake:          parseEnvShake(params),
 		FallRecover:       parseIntOr(params["fall.recover"], 1) != 0,
 		FallRecoverTime:   parseIntOr(params["fall.recovertime"], defaultFallRecoverTime),
 		HitID:             parseIntOr(params["id"], 0),
@@ -902,4 +912,28 @@ func redLifePair(raw string) (pair [2]int, written [2]bool) {
 		}
 	}
 	return pair, written
+}
+
+// EnvShake is the envshake.* parameters of a HitDef: Time 0 when it asks for no shake, Freq 60,
+// Ampl -4 and Mul 1 by default, HasPhase false when the phase is left to the frequency.
+type EnvShake struct {
+	Time, Ampl       int
+	Freq, Phase, Mul float64
+	Dir              float64
+	HasPhase         bool
+}
+
+// parseEnvShake reads envshake.* (hitDef.runSub, v1.0.0, bytecode.go:7865-7880). diradd and decay
+// are read there and never used: the shake of a hit turns by 0 and decays by 1 (char.go:11685-11686).
+func parseEnvShake(params map[string]string) EnvShake {
+	_, hasPhase := params["envshake.phase"]
+	return EnvShake{
+		Time:     parseIntOr(params["envshake.time"], 0),
+		Ampl:     parseIntOr(params["envshake.ampl"], -4),
+		Freq:     max(parseFloatOr(params["envshake.freq"], 60), 0),
+		Phase:    parseFloatOr(params["envshake.phase"], 0),
+		Mul:      parseFloatOr(params["envshake.mul"], 1),
+		Dir:      parseFloatOr(params["envshake.dir"], 0),
+		HasPhase: hasPhase,
+	}
 }

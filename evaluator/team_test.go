@@ -520,3 +520,21 @@ func TestIDBefore_AgainstASlotOutsideTheTable_TheRealSlotComesFirst(t *testing.T
 		}
 	}
 }
+
+// char.go:6376-6382 (v1.0.0): WinClutch, WinSpecial and WinHyper are true for the winner alone.
+func TestEval_WinClutchSpecialAndHyper_AreTheWinnersAlone(t *testing.T) {
+	for name, end := range map[string]RoundEnd{
+		"winclutch":  {Decided: true, Winner: match.SideP1, Clutch: true},
+		"winspecial": {Decided: true, Winner: match.SideP1, Special: true},
+		"winhyper":   {Decided: true, Winner: match.SideP1, Hyper: true},
+	} {
+		winner, loser := Context{RoundEnd: end}, Context{RoundEnd: end}
+		loser.Team.Slot, loser.Side = 1, match.SideP2
+		if evalFloat(t, name, winner) != 1 || evalFloat(t, name, loser) != 0 {
+			t.Errorf("%s: winner %v, loser %v, want 1 and 0", name, evalFloat(t, name, winner), evalFloat(t, name, loser))
+		}
+		if got := evalFloat(t, name, Context{RoundEnd: RoundEnd{Decided: true, Winner: match.SideP1}}); got != 0 {
+			t.Errorf("%s of a plain win = %v, want 0", name, got)
+		}
+	}
+}

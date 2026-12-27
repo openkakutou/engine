@@ -103,7 +103,7 @@ func fighterTrigger(name string) readFunc {
 	case "ishometeam":
 		// teamside == sys.home (bytecode.go:3428-3429).
 		return func(ctx *Context) Value { return boolValue(int(ctx.Side) == ctx.HomeSide) }
-	case "win", "winko", "wintime", "winperfect", "lose", "loseko", "losetime":
+	case "win", "winko", "wintime", "winperfect", "winclutch", "winspecial", "winhyper", "lose", "loseko", "losetime":
 		// char.go:5952-5957, 6597-6610: the decided round's winner and how
 		// it was won.
 		return func(ctx *Context) Value { return boolValue(roundEndTrigger(name, ctx)) }
@@ -136,9 +136,6 @@ func fighterTrigger(name string) readFunc {
 			}
 			return intValue(float64(ctx.RoundTimerMax - ctx.RoundTimer))
 		}
-	case "winspecial", "winhyper", "winclutch":
-		// shortcut: the finishing move's kind is not tracked.
-		return func(ctx *Context) Value { return boolValue(false) }
 	case "matchno":
 		return func(ctx *Context) Value { return intValue(1) }
 	case "lifemax":
@@ -894,7 +891,7 @@ func constOr(ctx *Context, name string, def int) int {
 	return v.Int()
 }
 
-// roundEndTrigger is Win, WinKO, WinTime, WinPerfect, Lose, LoseKO or
+// roundEndTrigger is Win, WinKO, WinTime, WinPerfect, WinClutch, WinSpecial, WinHyper, Lose, LoseKO or
 // LoseTime on the decided round (char.go:5952-5957, 6597-6620). The side is
 // the player number's (playerNo&1), not the team a ModifyPlayer teamside gave
 // the fighter, and a neutral fighter neither wins nor loses.
@@ -914,6 +911,12 @@ func roundEndTrigger(name string, ctx *Context) bool {
 		return won && !end.KO
 	case "winperfect":
 		return won && end.Perfect
+	case "winclutch":
+		return won && end.Clutch
+	case "winspecial":
+		return won && end.Special
+	case "winhyper":
+		return won && end.Hyper
 	}
 	return won
 }

@@ -74,6 +74,8 @@ type Explod struct {
 	// MovesInPause keeps it going during a pause (a SuperPause's effect, an
 	// explod with supermovetime or pausemovetime).
 	MovesInPause bool
+	// HoldsInHitPause has the hit pause of its owner hold it (ignorehitpause = 0).
+	HoldsInHitPause bool
 	// Scale is its drawing scale.
 	Scale [2]float64
 	// Trans and Alpha are its trans type ("" for its animation's blend) and
@@ -113,6 +115,9 @@ type Explod struct {
 	// movedBefore is Moved as the tick's update found it, which a ModifyExplod of
 	// the tick with bindtime 0 gives back (the update does not bind then).
 	movedBefore match.Position
+	// bindBefore is BindTime as that update found it, which a ModifyExplod of the tick
+	// changes.
+	bindBefore int
 }
 
 // PlacedAt is the explod's Position with camera as the camera: the same
@@ -152,7 +157,7 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 	for i := range rt.Explods {
 		e := &rt.Explods[i]
 		e.aged = false
-		e.movedBefore = e.Moved
+		e.movedBefore, e.bindBefore = e.Moved, e.BindTime
 		owner := explodOwner(rt, e.Owner)
 		// An explod whose animation is missing (one a ModifyExplod gave it) is removed at
 		// its next update (char.go:2136-2139, 2070-2078).
@@ -170,7 +175,7 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		}
 		// A pause holds every explod but those that move in it; the camera's
 		// scale reaches them all (char.go:2252-2271).
-		if paused && !e.MovesInPause {
+		if (paused && !e.MovesInPause) || heldByHitPause(e, owner) {
 			e.place(camera)
 			kept = append(kept, *e)
 			continue
@@ -178,13 +183,7 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		// A p1 explod with bind time follows its owner's interPos, in the
 		// stage and, by the same rule, on the screen (char.go:2181-2186).
 		if e.BindTime != 0 && e.PosType == "p1" {
-			// An owner that is gone leaves it where it is (char.go:2181-2199).
-			if owner != nil {
-				e.Moved = match.Position{
-					X: match.FromCommon(match.ToCommon(owner.InterPos.X, owner.Scl()), e.LocalScl()),
-					Y: match.FromCommon(match.ToCommon(owner.InterPos.Y, owner.Scl()), e.LocalScl()),
-				}
-			}
+			followOwner(e, owner)
 		} else {
 			e.Moved.X += e.Vel[0] * facingSign(e.BaseFacing)
 			e.Moved.Y -= e.Vel[1]
@@ -203,6 +202,26 @@ func updateExplods(rt *FighterRuntime, prog FighterProgram, paused bool, camera 
 		kept = append(kept, *e)
 	}
 	rt.Explods = kept
+}
+
+// heldByHitPause reports an explod with ignorehitpause = 0 whose owner did not act in the
+// tick for its hit pause: the owner's acttmp is then odd and negative, and it is set before the
+// tick's hits (Explod.pauseStatus, v1.0.0, char.go:1925-1931, 12189). An owner that is gone holds
+// nothing.
+func heldByHitPause(e *Explod, owner *evaluator.Context) bool {
+	return e.HoldsInHitPause && owner != nil && owner.HitPauseTime > 0
+}
+
+// followOwner puts a bound explod where its owner is drawn; an owner that is gone leaves it
+// where it is (v1.0.0, char.go:1986-2002).
+func followOwner(e *Explod, owner *evaluator.Context) {
+	if owner == nil {
+		return
+	}
+	e.Moved = match.Position{
+		X: match.FromCommon(match.ToCommon(owner.InterPos.X, owner.Scl()), e.LocalScl()),
+		Y: match.FromCommon(match.ToCommon(owner.InterPos.Y, owner.Scl()), e.LocalScl()),
+	}
 }
 
 // explodAnimEnded reports the explod's animation played through once: its
@@ -406,6 +425,7 @@ func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn,
 	e.SprPriority, e.OnTop, e.VFlip, e.MovesInPause = s.SprPriority, s.OnTop, s.VFacing < 0, s.MovesInPause
 	e.Scale, e.Trans, e.Alpha, e.Space, e.Scl = s.Scale, s.Trans, s.Alpha, s.Space, ctx.Scl()
 	e.OwnPal, e.PalFX, e.RemapPal, e.PalFXOwner, e.LayerNo, e.Under = s.OwnPal, s.PalFX, s.RemapPal, holder, s.LayerNo, s.Under
+	e.HoldsInHitPause = s.HoldsInHitPause
 	e.aged = true
 	if s.OwnPal && !s.Common {
 		e.PalRemaps = makerRemaps(rt, holder).AfterForce(s.RemapPal)
@@ -414,12 +434,24 @@ func makeExplod(rt *FighterRuntime, serial, holder int, s evaluator.ExplodSpawn,
 		e.RelFacing = match.FacingLeft
 	}
 	setPos(&e, s.Owner, ctx.Scl(), s.P2, camera)
-	// Its first update, in this very tick, binds it to its owner's interPos.
+	e.movedBefore, e.bindBefore = e.Moved, e.BindTime
+	bindFirst(&e, ctx, camera)
+	rt.Explods = append(rt.Explods, e)
+}
+
+// bindFirst is the bind of an explod made or modified in the tick: Ikemen GO's update comes
+// after the controllers, in that very tick, puts a bound explod on its owner and counts one tick
+// of its bindtime (v1.0.0, char.go:1987-1992, 2099-2107).
+// shortcut: an explod made with ignorehitpause = 0 while its owner is in a hit pause (a .zss
+// ignorehitpause block alone can) is bound and aged at once, where Ikemen GO waits for the end of the pause.
+func bindFirst(e *Explod, owner *evaluator.Context, camera evaluator.Camera) {
 	if e.BindTime != 0 && e.PosType == "p1" {
-		e.Moved = ctx.InterPos
+		followOwner(e, owner)
 		e.place(camera)
 	}
-	rt.Explods = append(rt.Explods, e)
+	if e.BindTime > 0 {
+		e.BindTime--
+	}
 }
 
 // setPos is Ikemen GO's Explod.setPos (char.go:1960-2043) for the explod of
@@ -526,6 +558,12 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 			evaluator.ApplyPalFXOp(&e.PalFX, op)
 		}
 	}
+	// Ikemen GO modifies before the tick's update: the bind time it changes is the one that
+	// update has not counted yet.
+	rebinds := e.aged && (m.ResetPlacement || m.SetBindTime || m.SetPosType)
+	if rebinds {
+		e.BindTime = e.bindBefore
+	}
 	if m.ResetPlacement {
 		e.Moved, e.Anchor, e.Rel, e.Vel, e.Accel = match.Position{}, match.Position{}, [2]float64{}, [2]float64{}, [2]float64{}
 		if e.BindTime == 0 {
@@ -608,17 +646,24 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 	if m.SetTrans {
 		e.Trans, e.Alpha = m.Trans, m.Alpha
 	}
-	if m.SetMovesInPause {
-		e.MovesInPause = m.MovesInPause
-	}
 	if m.SetAnim {
 		e.Anim, e.Common, e.AnimTime = m.Anim, m.Common, 0
 	}
+	if m.SetMovesInPause {
+		e.MovesInPause = m.MovesInPause
+	}
+	if m.SetHoldsInHitPause {
+		e.HoldsInHitPause = m.HoldsInHitPause
+	}
 	if m.SetPosType {
 		setPos(e, m.Owner, owner.Scl(), m.P2, camera)
-		return
+	} else {
+		e.place(camera)
 	}
-	e.place(camera)
+	if rebinds {
+		e.bindBefore = e.BindTime
+		bindFirst(e, owner, camera)
+	}
 }
 
 // relativeTime is a modified bindtime or removetime: from the explod's age

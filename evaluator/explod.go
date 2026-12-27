@@ -46,6 +46,9 @@ type ExplodSpawn struct {
 	// MovesInPause is a supermove, supermovetime or pausemovetime: the explod
 	// goes on during a pause.
 	MovesInPause bool
+	// HoldsInHitPause is ignorehitpause = 0: the hit pause of the fighter that made
+	// the explod holds it too (Explod.pauseStatus, v1.0.0, char.go:1911-1933).
+	HoldsInHitPause bool
 	// OwnPal is the ownpal parameter, or an animation with a prefix other than
 	// s (bytecode.go:6806-6820); PalFX is the explod's palfx parameters and
 	// RemapPal its remappal, {-1, 0} when not written (char.go:1925).
@@ -92,7 +95,7 @@ type ExplodModification struct {
 	SetPosType, SetFacing, SetVFacing, SetPos, SetVel, SetAccel bool
 	SetBindTime, SetRemoveTime, SetSprPriority, SetOnTop        bool
 	SetRemoveOnGetHit, SetAnim, SetMovesInPause, SetScale       bool
-	SetTrans                                                    bool
+	SetTrans, SetHoldsInHitPause                                bool
 	// SetRemapPal is remappal written: a ModifyExplod remaps the palette of the explods
 	// it reaches that have their own (bytecode.go:7207-7213, 7710-7717).
 	SetRemapPal bool

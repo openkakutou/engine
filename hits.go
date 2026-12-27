@@ -81,6 +81,7 @@ func (p *hitPhase) begin() {
 		rt.acts = !rt.heldByPause && rt.HitPause == 0
 		rt.changing = rt.Context.StateEntryPending
 		rt.hitActive = rt.Context.MoveType != 'I'
+		rt.hitMoveType = rt.Context.MoveType
 	}
 }
 

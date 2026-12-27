@@ -3,6 +3,7 @@ package statemachine
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 
@@ -14,7 +15,7 @@ import (
 // eventControllers are reported as events with their parameters, for the
 // game to draw (backlog item 052); the full Explod and helper lifecycle is
 // item 029.
-var eventControllers = [...]string{"MakeDust", "ForceFeedback", "EnvShake", "AfterImage", "AfterImageTime",
+var eventControllers = [...]string{"MakeDust", "ForceFeedback", "AfterImage", "AfterImageTime",
 	"StopSnd", "EnvColor", "BGPalFX", "AllPalFX", "VictoryQuote"}
 
 func init() {
@@ -30,6 +31,7 @@ func init() {
 	registerResolved("SprPriority", applySprPriority)
 	registerResolved("Width", applyWidth)
 	registerResolved("Height", applyHeight)
+	RegisterController("EnvShake", applyEnvShake)
 	RegisterController("FallEnvShake", applyFallEnvShake)
 	RegisterController("ScreenBound", applyScreenBound)
 }
@@ -160,6 +162,30 @@ func widthPair(c *ResolvedController, p *resolvedParam, ctx *evaluator.Context) 
 	return pair, nil
 }
 
+// applyEnvShake is envShake.Run (v1.0.0, bytecode.go:10302-10333): the event of the parameters
+// written, ampl a whole number brought to the common space and cut to a whole one again, freq never
+// below 0 and phase between -180 and 180. An ampl not written is -4 whatever the space.
+func applyEnvShake(ctrl cns.Controller, ctx *evaluator.Context) error {
+	event := controllerEvent("EnvShake", ctrl, ctx)
+	for i := range event.Params {
+		p := &event.Params[i]
+		if len(p.Values) == 0 {
+			continue
+		}
+		v := &p.Values[0]
+		switch p.Name {
+		case "ampl":
+			*v = math.Trunc(match.ToCommon(math.Trunc(*v), ctx.Scl()))
+		case "freq":
+			*v = max(*v, 0)
+		case "phase":
+			*v = min(max(*v, -180), 180)
+		}
+	}
+	ctx.Events = append(ctx.Events, event)
+	return nil
+}
+
 // applyFallEnvShake is fallEnvShake.Run (bytecode.go): the HitDef's
 // fall.envshake, when it has a time, is reported as an EnvShake event, then
 // spent so it does not shake again.
@@ -171,7 +197,7 @@ func applyFallEnvShake(_ cns.Controller, ctx *evaluator.Context) error {
 	ctx.Events = append(ctx.Events, evaluator.ControllerEvent{Type: "EnvShake", Params: []evaluator.EventParam{
 		{Name: "time", Values: []float64{float64(s.Time)}},
 		{Name: "freq", Values: []float64{s.Freq}},
-		{Name: "ampl", Values: []float64{s.Ampl}},
+		{Name: "ampl", Values: []float64{match.ToCommon(s.Ampl, ctx.Scl())}},
 		{Name: "phase", Values: []float64{s.Phase}},
 	}})
 	ctx.GetHit.FallEnvShake.Time = 0

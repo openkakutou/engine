@@ -480,8 +480,9 @@ type FighterRuntime struct {
 	// the hits, or a p1stateno's or p2stateno's, but not the get-hit state of a hit, which
 	// Ikemen GO asks for once all have landed.
 	changing bool
-	// startMoveType is the move type as the tick began, which a counter hit reads.
-	startMoveType byte
+	// hitMoveType is the move type as the tick's hits read it (ss.moveType): the one the char has
+	// once it has acted, H from the hit that sends it into a custom state.
+	hitMoveType byte
 	// inputStepped is set when the tick's commands were updated before anyone
 	// acted (stepCommands), for tickFighter to take as they are.
 	inputStepped bool
@@ -695,6 +696,9 @@ type RoundProgress struct {
 	// Perfect is whether every member of the winning team was at full life
 	// when the round was decided (system.go:3555-3564), for WinPerfect.
 	Perfect bool
+	// Clutch, Special and Hyper are what WinClutch, WinSpecial and WinHyper read: a win with no more
+	// than the clutch threshold of life left, by a special, by a hyper (v1.0.0, system.go:3510-3630).
+	Clutch, Special, Hyper bool
 	// TimerMax is the round's timer at its start, in ticks, for the
 	// TimeElapsed and TimeRemaining triggers; 0 reads as an untimed round.
 	TimerMax int
@@ -940,13 +944,11 @@ func tickSlots(
 	for _, i := range live {
 		// The screen and the camera are the same for every fighter, whichever
 		// acts first: the snapshots the first one reads of the others have them.
-		runtimes[i].startMoveType = runtimes[i].Context.MoveType
 		runtimes[i].Context.ScreenLeft, runtimes[i].Context.ScreenRight = screen[0], screen[1]
 		runtimes[i].Context.Camera = cfg.Camera
 		runtimes[i].Context.HomeSide = cfg.HomeSide
 		for h := range runtimes[i].Helpers {
 			helper := &runtimes[i].Helpers[h].Context
-			runtimes[i].Helpers[h].startMoveType = helper.MoveType
 			helper.ScreenLeft, helper.ScreenRight, helper.Camera = screen[0], screen[1], cfg.Camera
 			helper.HomeSide = cfg.HomeSide
 		}
@@ -3346,6 +3348,28 @@ func (s striker) hitSide() match.Side {
 	return s.rt.HitDefSide
 }
 
+// shakeScreen reports the envshake of a HitDef or ReversalDef that landed as a HitEnvShake event
+// of the player, its amplitude in the common space (v1.0.0, char.go:11677-11690). Ikemen GO sets it
+// after the tick's shake is worked out (system.go:2872, 2888): it moves the screen from the next tick on,
+// where an EnvShake controller's does in its own.
+func shakeScreen(player, striker *evaluator.Context, shake combat.EnvShake) {
+	if shake.Time <= 0 {
+		return
+	}
+	ampl := math.Trunc(match.ToCommon(float64(shake.Ampl), striker.Scl()))
+	value := func(name string, v float64) evaluator.EventParam {
+		return evaluator.EventParam{Name: name, Values: []float64{v}}
+	}
+	event := evaluator.ControllerEvent{Type: "HitEnvShake", Params: []evaluator.EventParam{
+		value("time", float64(shake.Time)), value("freq", shake.Freq), value("ampl", ampl),
+		value("mul", shake.Mul), value("dir", shake.Dir), value("decay", 1),
+	}}
+	if shake.HasPhase {
+		event.Params = append(event.Params, value("phase", shake.Phase))
+	}
+	player.Events = append(player.Events, event)
+}
+
 // giveSprPriority gives the fighter whose HitDef or ReversalDef landed its p1sprpriority, when
 // written (char.go:11637-11639).
 func giveSprPriority(ctx *evaluator.Context, params combat.HitDefParams) {
@@ -3442,6 +3466,11 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		addTarget(attackerCtx, getter.ref)
 		noteTargetedBy(ctx, by.ref(), airJuggle(attackerCtx))
 	}
+	// One an earlier hit of the tick sent into a state takes nothing of this one but its damage
+	// (ghvset, v1.0.0, char.go:10993, 11606-11609); a guarded hit shakes the screen too.
+	if !caught && !getter.rt.sentByAHit() {
+		shakeScreen(&runtimes[by.slot].Context, attackerCtx, params.EnvShake)
+	}
 	if by.projectile == nil {
 		giveSprPriority(attackerCtx, params)
 	}
@@ -3460,10 +3489,18 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 			}
 		}
 	}
-	// A hit that lands on a fighter in the middle of its own attack is a
-	// counter hit (char.go:12075-12077); a guarded one leaves the flag as it was.
-	if by.projectile == nil && !guarded {
-		attackerCtx.CounterHit = getter.rt.startMoveType == 'A'
+	// p2stateno sends the defender into the attacker's state of that number
+	// instead of its get-hit state.
+	sentIntoState := !caught && params.P2StateNo >= 0 && programs[by.slot].hasState(params.P2StateNo) && !getter.rt.sentByAHit()
+	if sentIntoState && !guarded {
+		getter.rt.hitMoveType = 'H'
+	}
+	// A hit or projectile that lands on a fighter in the middle of its own attack is a
+	// counter hit, its move type being the one it has once it has acted, H once a hit sent it
+	// into a custom state (v1.0.0, char.go:10979, 11444-11446); a guarded one, or one of type
+	// none, leaves the flag as it was.
+	if !guarded && !hit.TypeNone {
+		attackerCtx.CounterHit = getter.rt.hitMoveType == 'A'
 	}
 	// The defender's hits taken in the combo, counted while it stays hit and not on a
 	// guard, and the damage of this one (ghv.hitcount, ghv.damage, char.go:11464, 11813-11817).
@@ -3584,11 +3621,9 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	if getter.rt.sentByAHit() {
 		return nil
 	}
-	// p2stateno sends the defender into the attacker's state of that number
-	// instead of its get-hit state. The change of space comes first, so what the hit gives is in
+	// The change of space of a p2stateno comes first, so what the hit gives is in
 	// the lengths of the attacker's states (stateChange1, v1.0.0, char.go:10969-10976, before
 	// scaleratio, 11053).
-	sentIntoState := !caught && params.P2StateNo >= 0 && programs[by.slot].hasState(params.P2StateNo)
 	if sentIntoState {
 		ctx.InOpponentStates, ctx.StateOwner = true, by.slot
 		ctx.FollowStateOwner()

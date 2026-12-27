@@ -906,20 +906,46 @@ func TestHit_ComboCountIsReadTheTickAfterTheHit(t *testing.T) {
 	}
 }
 
-// The counter hit reads the defender's move type as the tick began
-// (an attacking fighter whose state changed to an idle one in its turn is countered).
-func TestHit_CounterHitReadsTheDefendersMoveTypeAtTheStartOfTheTick(t *testing.T) {
+// The counter hit reads the defender's move type as the hit finds it, once both have acted
+// (counterHit = getter.ss.moveType == MT_A, v1.0.0, char.go:11444-11446): an attack begun in this tick is
+// countered, one ended in it is not.
+func TestHit_CounterHitReadsTheDefendersMoveTypeOnceItHasActed(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		began         byte
+		enters        cns.MoveType
+		p2stateno     string
+		wantCountered bool
+	}{
+		{"an attack begun in this tick", 'I', cns.MoveTypeAttack, "", true},
+		{"an attack ended in this tick", 'A', cns.MoveTypeIdle, "", false},
+		// changeMoveType(MT_H) comes before the counter hit (char.go:10979).
+		{"an attack a throw ends", 'I', cns.MoveTypeAttack, "200", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := countered(t, c.began, c.enters, c.p2stateno); got != c.wantCountered {
+				t.Errorf("CounterHit %v, want %v", got, c.wantCountered)
+			}
+		})
+	}
+}
+
+// countered is CounterHit of the fighter whose hit, with that p2stateno when given, lands on one that
+// began the tick with that move type and enters a state of the other in its turn.
+func countered(t *testing.T, began byte, enters cns.MoveType, p2stateno string) bool {
+	t.Helper()
 	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
-		d[778] = cns.StateDef{Number: 778, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeIdle}
+		if p2stateno != "" {
+			setHitDefParam(a, "p2stateno", p2stateno)
+		}
+		d[778] = cns.StateDef{Number: 778, Type: cns.StateTypeStanding, MoveType: enters}
 		def := d[0]
 		def.Controllers = append([]cns.Controller{{Type: "ChangeState", Triggers: []string{"1"}, Parameters: map[string]string{"value": "778"}}}, def.Controllers...)
 		d[0] = def
 	})
-	s.runtimes[match.SideP2].Context.MoveType = 'A'
+	s.runtimes[match.SideP2].Context.MoveType = began
 	s.step()
-	if !s.ctx(match.SideP1).CounterHit {
-		t.Error("CounterHit false, want true (P2 was attacking as the tick began)")
-	}
+	return s.ctx(match.SideP1).CounterHit
 }
 
 // The HitBy timers count down only outside the hit pause, as the HitOverride

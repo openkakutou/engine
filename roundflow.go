@@ -22,9 +22,11 @@ func setRoundProgress(ctx *evaluator.Context, p *RoundProgress) {
 	ctx.RoundEnd = evaluator.RoundEnd{MatchOver: p.MatchOver}
 	switch p.Result.Outcome {
 	case round.OutcomeKO:
-		ctx.RoundEnd = evaluator.RoundEnd{Decided: true, Winner: p.Result.Winner, KO: true, Perfect: p.Perfect, MatchOver: p.MatchOver}
+		ctx.RoundEnd = evaluator.RoundEnd{Decided: true, Winner: p.Result.Winner, KO: true, MatchOver: p.MatchOver}
+		giveWinKind(&ctx.RoundEnd, p)
 	case round.OutcomeTimeout:
-		ctx.RoundEnd = evaluator.RoundEnd{Decided: true, Winner: p.Result.Winner, Perfect: p.Perfect, MatchOver: p.MatchOver}
+		ctx.RoundEnd = evaluator.RoundEnd{Decided: true, Winner: p.Result.Winner, MatchOver: p.MatchOver}
+		giveWinKind(&ctx.RoundEnd, p)
 	case round.OutcomeDoubleKO:
 		ctx.RoundEnd = evaluator.RoundEnd{Decided: true, Draw: true, KO: true, MatchOver: p.MatchOver}
 	case round.OutcomeTimeoutDraw:
@@ -37,16 +39,78 @@ func setRoundProgress(ctx *evaluator.Context, p *RoundProgress) {
 // winning side, on standby or not, is at full life, a neutral one excepted.
 // runtimes holds a fighter per slot of state.
 func winnerPerfect(result round.RoundResult, state *match.TeamState, runtimes []FighterRuntime) bool {
+	return everyWinner(result, state, runtimes, func(life, most int) bool { return life >= most })
+}
+
+// everyWinner reports a round one side won whose present members, those a character made neutral
+// excepted, all have a life ok accepts, given their most life.
+func everyWinner(result round.RoundResult, state *match.TeamState, runtimes []FighterRuntime, ok func(life, most int) bool) bool {
 	if result.Outcome != round.OutcomeKO && result.Outcome != round.OutcomeTimeout {
 		return false
 	}
 	for slot := int(result.Winner); slot < len(runtimes); slot += 2 {
-		c := &runtimes[slot].Context
-		if state.IsPresent(slot) && state.Fighters[slot].Side >= 0 && state.Fighters[slot].Health < c.MaxLife() {
+		if !state.IsPresent(slot) || state.Fighters[slot].Side < 0 {
+			continue
+		}
+		if !ok(state.Fighters[slot].Health, runtimes[slot].Context.MaxLife()) {
 			return false
 		}
 	}
 	return true
+}
+
+// DefaultClutchThreshold is clutch.threshold, in percent of the life, when no lifebar gives one
+// (v1.0.0, fightscreen.go:3186).
+const DefaultClutchThreshold = 10
+
+// winKind is what WinClutch, WinSpecial and WinHyper read of a decided round.
+type winKind struct{ clutch, special, hyper bool }
+
+// winKindOf is the kind of the win of a round being decided: clutch when no winner has more than
+// threshold percent of its life, unless the win is perfect (roundEndDecision, v1.0.0,
+// system.go:3495-3603); after a KO, hyper or special by the attack that last hit one of the
+// winners' targets (system.go:3611-3630).
+// shortcut: decided once, where Ikemen GO asks for perfect and clutch again until over.hittime
+// has passed, so a winner whose life changes in these ticks can still get one there.
+func winKindOf(result round.RoundResult, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, perfect bool, threshold int) winKind {
+	var kind winKind
+	if !perfect {
+		ratio := float32(threshold) / 100
+		kind.clutch = everyWinner(result, state, runtimes[:], func(life, most int) bool { return float32(life) <= float32(most)*ratio })
+	}
+	if result.Outcome != round.OutcomeKO {
+		return kind
+	}
+	for slot := int(result.Winner); slot < match.MaxPlayers; slot += 2 {
+		if !state.IsPresent(slot) || state.Fighters[slot].Side < 0 {
+			continue
+		}
+		kind.noteTargets(&runtimes[slot].Context, runtimes)
+		for h := range runtimes[slot].Helpers {
+			kind.noteTargets(&runtimes[slot].Helpers[h].Context, runtimes)
+		}
+	}
+	// One hyper is enough, whatever the others were.
+	kind.special = kind.special && !kind.hyper
+	return kind
+}
+
+// noteTargets reads the attack that last hit each of the winner's targets.
+func (k *winKind) noteTargets(winner *evaluator.Context, runtimes *[match.MaxPlayers]FighterRuntime) {
+	for _, ref := range winner.Targets {
+		target := runtimeOf(runtimes, ref)
+		if target == nil {
+			continue
+		}
+		attr := target.Context.GetHit.Attr
+		k.hyper = k.hyper || evaluator.IsHyper(attr)
+		k.special = k.special || evaluator.IsSpecial(attr)
+	}
+}
+
+// giveWinKind copies the kind of the win of a decided round.
+func giveWinKind(end *evaluator.RoundEnd, p *RoundProgress) {
+	end.Perfect, end.Clutch, end.Special, end.Hyper = p.Perfect, p.Clutch, p.Special, p.Hyper
 }
 
 // NewRoundRuntime is a fighter's runtime at a round's start, as Ikemen GO

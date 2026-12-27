@@ -425,8 +425,8 @@ func TestTick_ModifyExplodWithAPostypePlacesTheExplodAgain(t *testing.T) {
 	state, progs, rts := projMatch(t, prog, 900)
 	_, all := runProj(t, state, progs, rts, 2)
 	e := all[1].Explods[match.SideP1][0]
-	if e.Position.X != 895 || e.Vel != [2]float64{} || e.BindTime != 1 || e.Facing != match.FacingLeft {
-		t.Errorf("explod = x %v vel %v bindtime %d facing %v, want 895, no velocity, 1, left", e.Position.X, e.Vel, e.BindTime, e.Facing)
+	if e.Position.X != 895 || e.Vel != [2]float64{} || e.BindTime != 0 || e.Facing != match.FacingLeft {
+		t.Errorf("explod = x %v vel %v bindtime %d facing %v, want 895, no velocity, 0 (its one tick is counted), left", e.Position.X, e.Vel, e.BindTime, e.Facing)
 	}
 }
 

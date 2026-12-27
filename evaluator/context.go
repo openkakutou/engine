@@ -796,8 +796,11 @@ type RoundEnd struct {
 	Draw, KO bool
 	// Perfect is true when the winning team's members all ended at full life
 	// (checkPerfect, system.go:3555-3564), whoever reads WinPerfect.
-	Perfect   bool
-	MatchOver bool
+	Perfect bool
+	// Clutch is a win with little life left, Special and Hyper one by such an attack, for WinClutch,
+	// WinSpecial and WinHyper (v1.0.0, char.go:6376-6382).
+	Clutch, Special, Hyper bool
+	MatchOver              bool
 }
 
 // TargetOp is a Target* controller that ran (TargetBind, TargetFacing,

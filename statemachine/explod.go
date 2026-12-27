@@ -254,6 +254,11 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 			*p.dst = int(v)
 		}
 	}
+	if v, ok, err := evalOptional(ctrl, "ignorehitpause", ctx); err != nil {
+		return err
+	} else if ok {
+		e.HoldsInHitPause = v == 0
+	}
 	for _, key := range [...]string{"supermovetime", "pausemovetime"} {
 		v, ok, err := evalOptional(ctrl, key, ctx)
 		if err != nil {
@@ -450,6 +455,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	}
 	m.ResetPlacement = !ctx.IkemenChar && m.SetPosType
 	m.SetTrans = m.Trans != ""
+	m.SetHoldsInHitPause = has("ignorehitpause")
 	m.SetMovesInPause = has("supermove") || has("supermovetime") || has("pausemovetime")
 	ctx.QueueExplodModification(*m)
 	return nil

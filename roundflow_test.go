@@ -221,3 +221,42 @@ func TestTick_AHelperThatIsDestroyedStillAssertedIntroForItsTick(t *testing.T) {
 		}
 	}
 }
+
+// roundEndDecision (v1.0.0, system.go:3510-3522, 3548-3552, 3611-3630): a win that is not perfect is a clutch
+// one when no winner has more than the threshold of its life; after a KO, a hyper that last hit one of the
+// winners' targets makes it a hyper win, else a special a special win.
+func TestWinKindOf_ClutchSpecialAndHyper(t *testing.T) {
+	const special, hyper = "S, SA", "S, HA"
+	p2 := evaluator.TargetRef{Slot: 1}
+	for _, c := range []struct {
+		name    string
+		outcome round.Outcome
+		life    int
+		attr    string
+		targets []evaluator.TargetRef
+		want    winKind
+	}{
+		{"at the threshold", round.OutcomeKO, 100, "S, NA", []evaluator.TargetRef{p2}, winKind{clutch: true}},
+		{"above it", round.OutcomeKO, 101, "S, NA", []evaluator.TargetRef{p2}, winKind{}},
+		{"a perfect win is no clutch one", round.OutcomeKO, 1000, "S, NA", nil, winKind{}},
+		{"by a special", round.OutcomeKO, 500, special, []evaluator.TargetRef{p2}, winKind{special: true}},
+		{"by a hyper", round.OutcomeKO, 500, hyper, []evaluator.TargetRef{p2}, winKind{hyper: true}},
+		{"the loser is no target any more", round.OutcomeKO, 500, hyper, nil, winKind{}},
+		{"time over", round.OutcomeTimeout, 90, hyper, []evaluator.TargetRef{p2}, winKind{clutch: true}},
+		{"double KO", round.OutcomeDoubleKO, 0, hyper, []evaluator.TargetRef{p2}, winKind{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			state := match.TeamState{Present: 0b11}
+			var runtimes [match.MaxPlayers]FighterRuntime
+			state.Fighters[0].Health = c.life
+			state.Fighters[1].Side = match.SideP2
+			runtimes[0].Context.LifeMax, runtimes[1].Context.LifeMax = 1000, 1000
+			runtimes[0].Context.Targets = c.targets
+			runtimes[1].Context.GetHit.Attr, _ = evaluator.ParseAttr(c.attr, true)
+			got := winKindOf(round.RoundResult{Outcome: c.outcome, Winner: match.SideP1}, &state, &runtimes, c.life == 1000, DefaultClutchThreshold)
+			if got != c.want {
+				t.Errorf("winKindOf = %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}

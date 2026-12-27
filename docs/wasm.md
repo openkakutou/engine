@@ -75,7 +75,9 @@ controller the fighter's states ran that tick, for the client to draw:
 `{ type, params: [{ name, raw, values }] }`. `type` is one of `PalFX`,
 `RemapPal`, `MakeDust`, `GameMakeAnim`, `ForceFeedback`, `Explod` and
 `EnvShake` (a `FallEnvShake` reports the hit's `fall.envshake` as an
-`EnvShake`). Each parameter keeps its text in `raw`; `values` holds its
+`EnvShake`), and `HitEnvShake`, the `envshake.*` of a HitDef or ReversalDef that
+landed, whose shake starts on the next tick. The `ampl` of a shake is a length of
+the common space, 320 wide. Each parameter keeps its text in `raw`; `values` holds its
 comma-separated parts evaluated, or is absent when one does not evaluate (an
 `F`-prefixed animation such as `F5000`). Like `sounds`, it is a per-tick log.
 A landed or guarded hit adds a `HitSpark` event on the attacker's side:

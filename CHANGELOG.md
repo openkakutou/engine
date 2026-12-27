@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+What a film of eight fights still showed next to Ikemen GO v1.0.0 (decision `064`).
+
+### Added
+
+- A hit whose `HitDef` or `ReversalDef` has an `envshake.time` shakes the screen, guarded or not. For a host: the event `HitEnvShake` (`time`, `freq`, `ampl`, `mul`, `dir`, `decay` and, when written, `phase`), whose shake moves the screen from the next tick on.
+- The triggers `WinClutch`, `WinSpecial` and `WinHyper`, always false until now: the lifebar's "Clutch" message can show. For a host: `RoundRunner.ClutchThreshold` and `TeamRunner.ClutchThreshold` are the lifebar's `clutch.threshold`, 10 by default.
+
+### Changed
+
+- For a host: the `ampl` of an `EnvShake` event is a length of the common space (320 wide), like Ikemen GO's: a character drawn for a higher resolution no longer shakes the screen several times too much. `freq` and `phase` come within their limits.
+
+### Fixed
+
+- An effect with `ignorehitpause = 0` stands still while the fighter that made it is stopped by its own hit, instead of going on and being over: the slashes of a sword vanished as they touched.
+- An effect tied to its owner for one tick (`bindtime = 1`, the default) stays tied for one tick, no longer two: it moved a tick late, or began in the wrong place. The bind time a `ModifyExplod` gives counts from its own tick.
+- `MoveCountered`, and the lifebar's "Counter hit", are right when the fighter hit has just begun its attack, or just ended it, in that very tick; a projectile can counter too.
+
 ## [2.111.0] - 2026-12-27
 
 The engine follows the last stable release of Ikemen GO, v1.0.0, no longer a development version of November 2026 (decision `063`). Six rules of a fight change, and the faults of our own found on the way go.
