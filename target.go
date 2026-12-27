@@ -507,7 +507,6 @@ func (m *turnHooks) letGo(attacker *evaluator.Context, target *lentTarget) {
 func letFall(bound *evaluator.Context) {
 	bound.GetHit.Bind = evaluator.TargetBind{}
 	leaveCustomState(bound)
-	bound.FollowStateOwner()
 	ctrl := bound.Ctrl
 	pendState(bound, 5050)
 	bound.Ctrl = ctrl

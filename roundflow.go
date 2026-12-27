@@ -409,7 +409,6 @@ func (p FighterProgram) selfState(rt *FighterRuntime, number int) {
 	c := &rt.Context
 	warnIfMissing(c, p, number)
 	leaveCustomState(c)
-	c.FollowStateOwner()
 	ctrl := c.Ctrl
 	pendState(c, number)
 	c.Ctrl = ctrl

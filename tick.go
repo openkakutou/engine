@@ -3756,6 +3756,7 @@ func leaveCustomState(ctx *evaluator.Context) {
 	// The animation stays the opponent's until the new state's anim changes it, or the
 	// fighter's own is not there: only a valid ChangeAnim moves animPN (char.go:5013-5031).
 	ctx.InOpponentStates = false
+	ctx.FollowStateOwner()
 }
 
 // sentByAHit reports that a hit of this tick has sent the fighter into a state (stchtmp and
