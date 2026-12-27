@@ -1994,7 +1994,9 @@ func inGuardDist(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		}
 		for p := range runtimes[i].Projectiles {
 			proj := &runtimes[i].Projectiles[p]
-			if proj.Status != ProjectileActive || proj.Hits <= 0 {
+			// One that is over but has hits left counts while its last animation plays, as it can
+			// hit (v1.0.0, char.go:13680-13741).
+			if proj.Hits <= 0 {
 				continue
 			}
 			// A player's own projectile of its own teamside does not count

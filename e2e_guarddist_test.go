@@ -226,7 +226,7 @@ func throwProjectile(owner *FighterRuntime, side match.Side, params map[string]s
 }
 
 // A projectile counts with the projectile reach, 90 by default, strictly
-// (char.go:14426-14450), and only while it can still hit (char.go:14395-14397)
+// (char.go:14426-14450), and only while it has a hit left (char.go:14395-14397)
 // and has an attr (char.go:14424).
 func TestGuardDist_ProjectilePutsTheOpponentInGuardDistanceWithItsOwnReach(t *testing.T) {
 	cases := []struct {
@@ -241,7 +241,7 @@ func TestGuardDist_ProjectilePutsTheOpponentInGuardDistanceWithItsOwnReach(t *te
 		{"exactly at the reach", nil, projReach, 1, ProjectileActive, false},
 		{"guard.dist 150 takes 140 in", map[string]string{"guard.dist": "150, 0"}, 140, 1, ProjectileActive, true},
 		{"a projectile with no hit left does not count", nil, projReach - 1, 0, ProjectileActive, false},
-		{"a projectile that already hit does not count", nil, projReach - 1, 1, ProjectileHit, false},
+		{"a projectile that hit, with no animation left, does not count", nil, projReach - 1, 1, ProjectileHit, false},
 		{"a projectile without an attr has no guard reach", map[string]string{"attr": ""}, projReach - 1, 1, ProjectileActive, false},
 	}
 	for _, c := range cases {
@@ -572,6 +572,21 @@ func TestBasicActions_ThePlayerSeesThoseOfItsHelperBeforeItActs(t *testing.T) {
 	g.step(input.TickInput{Down: true})
 	if got := g.runtimes[match.SideP2].Context.Vars[3]; got != 10 {
 		t.Errorf("the player read its helper in state %d, want 10", got)
+	}
+}
+
+// A projectile that is over counts as long as its last animation plays, when it has a hit left
+// (v1.0.0, char.go:13680-13741; green-arrow-vs-donovan of the collection, tick 929).
+func TestGuardDist_AProjectilePlayingItsLastAnimationCounts(t *testing.T) {
+	g := newGuardRig(t, map[int]cns.StateDef{}, 0, projReach-1, 0)
+	g.programs[match.SideP1].Animations = append(g.programs[match.SideP1].Animations, air.Animation{Number: 77, Frames: []air.Frame{{Time: 20}}})
+	g.programs[match.SideP1].animIndex = nil
+	throwProjectile(&g.runtimes[match.SideP1], match.SideP1, map[string]string{"attr": "S, SP"})
+	proj := &g.runtimes[match.SideP1].Projectiles[0]
+	proj.Status, proj.Anim, proj.RemoveDone = ProjectileRemoved, 77, true
+	g.step(input.TickInput{})
+	if !g.inGuardDist() {
+		t.Error("out of guard distance, want in it while the projectile's last animation plays")
 	}
 }
 
