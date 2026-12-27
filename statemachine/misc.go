@@ -60,7 +60,7 @@ func applyPowerSet(c *ResolvedController, ctx *evaluator.Context) error {
 	if err != nil || !ok {
 		return err
 	}
-	ctx.Power = min(max(int(v), 0), ctx.PowerMax())
+	ctx.Power = ctx.ClampPower(int(v))
 	return nil
 }
 

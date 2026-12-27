@@ -1685,7 +1685,7 @@ func settlePower(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 			continue
 		}
 		owner := powerOwner(state, runtimes, live, match.Side(side))
-		state.TeamPower[side] = min(max(state.TeamPower[side]+delta[side], 0), runtimes[owner].Context.PowerMax())
+		state.TeamPower[side] = runtimes[owner].Context.ClampPower(state.TeamPower[side] + delta[side])
 		for _, i := range live {
 			if runtimes[i].Context.Side == match.Side(side) {
 				pullPower(state, &runtimes[i], &given[i], i)
@@ -3229,7 +3229,7 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	if hasPower {
 		add = power.Int()
 	}
-	ctx.Power = min(max(ctx.Power+add, 0), ctx.PowerMax())
+	ctx.Power = ctx.ClampPower(ctx.Power + add)
 	return animRestarted, nil
 }
 

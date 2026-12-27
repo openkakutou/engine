@@ -894,7 +894,7 @@ func applyPowerAdd(c *ResolvedController, ctx *evaluator.Context) error {
 		return err
 	}
 
-	ctx.Power = min(max(ctx.Power+v.Int(), 0), ctx.PowerMax())
+	ctx.Power = ctx.ClampPower(ctx.Power + v.Int())
 	return nil
 }
 

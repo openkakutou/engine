@@ -333,7 +333,7 @@ func (m *turnHooks) act(attacker *evaluator.Context, lent *lentTarget, op evalua
 	case "targetredlifeadd":
 		targetRedLifeAdd(target, op)
 	case "targetpoweradd":
-		target.Power = min(max(target.Power+op.Value, 0), target.PowerMax())
+		target.Power = target.ClampPower(target.Power + op.Value)
 	case "targetvelset", "targetveladd":
 		targetVelocity(attacker, target, op)
 	case "hitadd":
