@@ -114,19 +114,30 @@ func TestApplyController_ModifyExplod_FindsAnExplodMadeThisTick(t *testing.T) {
 	}
 }
 
-// GameMakeAnim's random is drawn here, and the drawn offsets are given to the
-// game with the event, so it adds them to pos without a generator of its own
-// (bytecode.go:7829-7843).
-func TestApplyController_GameMakeAnim_ReportsTheRandomOffsetItDrew(t *testing.T) {
-	ctx := evaluator.Context{RandSeed: randomSeed}
-	if err := applyCtrl(t, &ctx, "GameMakeAnim", map[string]string{"value": "5", "pos": "10,0", "random": "10,3"}); err != nil {
-		t.Fatal(err)
-	}
-	got := ctx.Events[0].Param("randomoffset").Values
-	if !sameValues(got, []float64{drawnX, drawnY}) {
-		t.Errorf("randomoffset = %v, want [%v %v]", got, drawnX, drawnY)
-	}
-	if ctx.RandSeed != seedAfterTwo {
-		t.Errorf("seed = %d, want %d", ctx.RandSeed, seedAfterTwo)
+// GameMakeAnim makes an explod of its fighter with the id 0, a common animation unless S is written, moved by what
+// its random draws (v1.0.0, bytecode.go:7214-7271; the match homer-vs-computer-riesz, tick 805).
+func TestApplyController_GameMakeAnim_MakesAnExplod(t *testing.T) {
+	for _, tc := range []struct {
+		value, under string
+		common       bool
+		layer        int
+	}{{"5", "0", true, 1}, {"S5", "1", false, 0}} {
+		ctx := evaluator.Context{RandSeed: randomSeed}
+		if err := applyCtrl(t, &ctx, "GameMakeAnim", map[string]string{"value": tc.value, "pos": "10,0", "random": "10,3", "under": tc.under}); err != nil {
+			t.Fatal(err)
+		}
+		if len(ctx.NewExplods) != 1 {
+			t.Fatalf("value %s: %d explods, want 1", tc.value, len(ctx.NewExplods))
+		}
+		made := ctx.NewExplods[0]
+		if made.ID != 0 || made.Anim != 5 || made.Common != tc.common || made.LayerNo != tc.layer || made.PosType != "p1" {
+			t.Errorf("value %s: made %+v", tc.value, made)
+		}
+		if !sameValues(made.Pos[:], []float64{float64(float32(10) + float32(drawnX)), drawnY}) {
+			t.Errorf("value %s: pos = %v, want 10 + %v, %v", tc.value, made.Pos, drawnX, drawnY)
+		}
+		if ctx.RandSeed != seedAfterTwo {
+			t.Errorf("value %s: seed = %d, want %d", tc.value, ctx.RandSeed, seedAfterTwo)
+		}
 	}
 }

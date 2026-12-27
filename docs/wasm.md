@@ -73,7 +73,7 @@ plays nothing, as in Ikemen GO at commit `54d4148a`, and records no event.
 Each entry of `tick`'s `events` (one array per side) is a visual or feedback
 controller the fighter's states ran that tick, for the client to draw:
 `{ type, params: [{ name, raw, values }] }`. `type` is one of `PalFX`,
-`RemapPal`, `MakeDust`, `GameMakeAnim`, `ForceFeedback`, `Explod` and
+`RemapPal`, `MakeDust`, `ForceFeedback`, `Explod` and
 `EnvShake` (a `FallEnvShake` reports the hit's `fall.envshake` as an
 `EnvShake`), and `HitEnvShake`, the `envshake.*` of a HitDef or ReversalDef that
 landed, whose shake starts on the next tick. The `ampl` of a shake is a length of

@@ -1,6 +1,7 @@
 package statemachine
 
 import (
+	"math"
 	"strings"
 
 	"github.com/openkakutou/character/cns"
@@ -63,18 +64,64 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		e.Pos[0] = float64(float32(e.Pos[0]) + float32(offset[0]))
 		e.Pos[1] = float64(float32(e.Pos[1]) + float32(offset[1]))
 	}
-	// An explod of an animation the common fightfx lacks is invalid, after its
-	// random draws (commitExplod, char.go:7385-7394).
-	if e.Common && ctx.CommonAnims != nil && !ctx.CommonAnims[e.Anim] {
-		return nil
-	}
-	// The same for the character's own animations (a context with no table at
-	// all stands for animations the engine does not know).
-	if _, own := ctx.Anims[e.Anim]; !e.Common && len(ctx.Anims) > 0 && !own {
-		return nil
-	}
 	e.ID = max(e.ID, 0)
+	queueValid(e, ctx)
+	return nil
+}
+
+// queueValid gives the explod to the engine, unless its animation does not exist: it is then invalid, after
+// its random draws (commitExplod, char.go:7385-7394). A context that knows no animation, common or its
+// character's, takes them all.
+func queueValid(e *evaluator.ExplodSpawn, ctx *evaluator.Context) {
+	if e.Common && ctx.CommonAnims != nil && !ctx.CommonAnims[e.Anim] {
+		return
+	}
+	if _, own := ctx.Anims[e.Anim]; !e.Common && len(ctx.Anims) > 0 && !own {
+		return
+	}
 	ctx.QueueExplod(*e)
+}
+
+// applyGameMakeAnim is GameMakeAnim, an explod of the fighter with the id 0, that NumExplod counts (gameMakeAnim.Run,
+// v1.0.0, bytecode.go:7214-7271): its value is an animation of the common fightfx unless S is before it, at pos from the
+// fighter less its size.draw.offset, over everything or, with under, among the fighters.
+func applyGameMakeAnim(ctrl cns.Controller, ctx *evaluator.Context) error {
+	e := &readSpawn
+	*e = evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1},
+		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, Reflection: -1, OwnPal: true, LayerNo: 1, SprPriority: math.MinInt32}
+	for i, part := range evaluator.SplitList(ctrl.Parameters["pos"]) {
+		if i >= len(e.Pos) || part == "" {
+			break
+		}
+		v, err := evalPart(ctrl, "pos", part, ctx)
+		if err != nil {
+			return err
+		}
+		e.Pos[i] = v.Float()
+	}
+	offset, err := drawRandomOffset(ctrl, ctx)
+	if err != nil {
+		return err
+	}
+	under, _, err := evalOptional(ctrl, "under", ctx)
+	if err != nil {
+		return err
+	}
+	if under != 0 {
+		e.LayerNo = 0
+	}
+	prefix, number := splitAnimPrefix(ctrl.Parameters["value"])
+	e.Common = !strings.EqualFold(prefix, "s")
+	v, err := evalPart(ctrl, "value", number, ctx)
+	if err != nil {
+		return err
+	}
+	e.Anim = v.Int()
+	for i, key := range [2]string{"size.draw.offset.x", "size.draw.offset.y"} {
+		drawn := float32(ctx.Consts.Lookup(key).Float())
+		e.Pos[i] = float64(float32(e.Pos[i]) + float32(offset[i]) - drawn)
+	}
+	queueValid(e, ctx)
 	return nil
 }
 

@@ -37,9 +37,8 @@ the one the stage, the camera (`Camera`, `Screen`) and the edges are in.
   included, and the rest from its root; `DrawScale` already has its own `size.xscale`
   and `size.yscale` in it. A projectile's `DrawScale` is on the projectile when it is
   thrown, so a `projscale` written later does not change it.
-- A `GameMakeAnim` event carries a `randomoffset` parameter, the x and y the engine drew
-  for its `random`: add it to `pos`. The engine draws it, from the match's one
-  generator, so the game must draw nothing of its own for that effect.
+- A `GameMakeAnim` is an explod like the others (`TickResult.Explods`), its `random` already in its place: there is
+  no event to draw it from.
 - `FighterProgram.Scl()` is the same ratio before any match runs (portrait, select
   screen), `LocalcoordWidth` and `LocalcoordHeight` the raw size. `StartX(stageX)` is the
   start position in the fighter's space for a stage that gives it in the common one:
