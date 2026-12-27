@@ -176,6 +176,9 @@ func init() {
 		// (v1.0.0, bytecode.go:10986-10991; drill-prepared, tick 676).
 		if attr, err := evaluator.ParseAttr(resolved.Parameters["attr"], true); err == nil && attr > 0 {
 			ctx.HitDefGuardDist = GuardDist(resolved, ctx)
+			// The controllers after it read it at once: HitDefAttr (hitDef.Run writes the fighter's own
+			// HitDef, v1.0.0, bytecode.go:7966-8000; homer-vs-computer-riesz, tick 710).
+			ctx.HitDefAttr = attr
 		}
 		ctx.RanHitDefs = append(ctx.RanHitDefs[:len(ctx.RanHitDefs):len(ctx.RanHitDefs)], resolved)
 		return nil

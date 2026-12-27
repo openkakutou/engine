@@ -82,3 +82,16 @@ func TestResolveHitDef_APrefixBeforeATriggerIsAFile(t *testing.T) {
 		t.Error("Random was not drawn")
 	}
 }
+
+// A HitDef is the fighter's as soon as it runs: the controllers after it read its attr
+// (homer-vs-computer-riesz, tick 710).
+func TestHitDef_ItsAttrIsReadByTheControllersAfterIt(t *testing.T) {
+	ctx := evaluator.Context{MoveType: 'A'}
+	if _, err := ApplyController(controller("HitDef", "attr", "S, HP"), &ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := evaluator.Evaluate("HitDefAttr = SCA, HP", ctx)
+	if err != nil || !got.Bool() {
+		t.Errorf("HitDefAttr = SCA, HP: %v (%v), want true", got, err)
+	}
+}
