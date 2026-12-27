@@ -5,6 +5,7 @@ import (
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -72,6 +73,31 @@ func TestTick_AFighterThePauseLeavesMoving_KeepsItsDrawsInTheSeedWhenTheFrozenOn
 	for i, want := range []int32{16807, 282475249, 1622650073} {
 		if got := all[i].State.RandSeed; got != want {
 			t.Errorf("seed after tick %d = %d, want %d", i+1, got, want)
+		}
+	}
+}
+
+// Only a move time of 0 is held by a pause (v1.0.0, char.go:11725-11730): the gauge of Pikachu gives
+// its helper one of thirty nines, which wraps below 0 (cavendish-vs-pikachu of the collection, tick 744).
+func TestTick_AHelperOfAHugeMoveTimeMovesInThePause(t *testing.T) {
+	for _, c := range []struct {
+		moveTime string
+		want     int
+	}{{"999999999999999999999999999999", 3}, {"0", 1}} {
+		state, progs, rts := projMatch(t, spawnerProgram(map[string]string{"pausemovetime": c.moveTime}), 70)
+		_, all := runProj(t, state, progs, rts, 1)
+		last := all[0]
+		next := last.State
+		next.PauseTime = 100
+		for tick := 2; tick < 4; tick++ {
+			res, err := Tick(next, progs, last.Fighters, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60})
+			if err != nil {
+				t.Fatal(err)
+			}
+			last, next = res, res.State
+		}
+		if got := last.Fighters[0].Helpers[0].Context.Time; got != c.want {
+			t.Errorf("pausemovetime %s: helper at time %d, want %d", c.moveTime, got, c.want)
 		}
 	}
 }

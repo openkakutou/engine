@@ -10,13 +10,14 @@ import (
 // pausedFor reports a fighter frozen by the running pause (Ikemen GO
 // pauseStatus, char.go:2791-2802 for projectiles, the same for fighters): a
 // SuperPause freezes it without super move time, a Pause without pause move
-// time.
+// time. A move time below 0, which only a helper's parameters can give (a number too
+// big for an int32 wraps to one), never runs out (v1.0.0, char.go:11725-11730, 11826-11833).
 func pausedFor(state *match.TeamState, superMoveTime, pauseMoveTime int) bool {
 	if state.SuperTime > 0 {
-		return superMoveTime <= 0
+		return superMoveTime == 0
 	}
 	if state.PauseTime > 0 {
-		return pauseMoveTime <= 0
+		return pauseMoveTime == 0
 	}
 	return false
 }

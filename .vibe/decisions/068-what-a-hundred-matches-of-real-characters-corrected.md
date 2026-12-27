@@ -24,6 +24,8 @@
 | `projstagebound` is counted from the limits of the camera's view | `char.go:2595-2596`, `camera.go:122-123` | eko-vs-ruby (632) | from the stage's `leftbound` and `rightbound` |
 | A projectile that is over, with a hit left, still has its guard distance | `char.go:13680-13741` | green-arrow-vs-donovan (929) | only a live one |
 | The version of the states' owner decides (`stWgi`): distances cut to whole numbers, and nine other rules read with it | `char.go:9096, 9130, 880, 5303, 9746, 12648, 13265, 13294`, `bytecode.go:2226, 6036, 6208, 10098, 11070` | galka-monk-vs-ggx-jam (1059) for the distances; the others by reading | the fighter's own version |
+| Two fighters less than 0.0001 apart are at one place, 0 from each other | `char.go:8993-8997, 13466` | luigi-vs-cavendish (647) | a hair ahead, within guard distance |
+| Only a move time of 0 is held by a pause: a helper's below 0 moves for ever | `char.go:11725-11730, 5700-5703` | cavendish-vs-pikachu (744: its `pausemovetime` of 30 nines wraps below 0) | held |
 
 One gap was the comparison's own: its camera had no height, which `ScreenPos Y` reads (rayman-vs-nool, 850). `differential/camera.go` now follows the highest fighter as `Camera.action` does (`camera.go:389-417`), and puts the ground on the stage's row.
 

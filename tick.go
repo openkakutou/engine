@@ -1718,10 +1718,10 @@ func setTeamPlace(state *match.TeamState, rt *FighterRuntime, slot int) {
 // the longer of the two.
 func pauseTrigger(state *match.TeamState, rt *FighterRuntime) int {
 	held := 0
-	if state.SuperTime > 0 && rt.SuperMoveTime <= 0 {
+	if state.SuperTime > 0 && rt.SuperMoveTime == 0 {
 		held = state.SuperTime
 	}
-	if state.PauseTime > 0 && rt.PauseMoveTime <= 0 && held < state.PauseTime {
+	if state.PauseTime > 0 && rt.PauseMoveTime == 0 && held < state.PauseTime {
 		held = state.PauseTime
 	}
 	return held

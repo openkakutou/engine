@@ -71,6 +71,8 @@ The rules that still followed the development version of Ikemen GO, each shown b
 - `projstagebound` is counted from where the camera can go, for a host that gives `TickConfig.ViewLimits`: a projectile thrown to find the wall flew past it.
 - A projectile that is over keeps its opponent within guard distance while its last animation plays, when it has a hit left.
 - A fighter in the states of another follows the version of their owner everywhere Ikemen GO does (the distances cut to whole numbers, the explods, `LifeAdd`, `DefenceMulSet`...), and `guard.hittime` left out follows the attacker's version.
+- A helper whose `pausemovetime` or `supermovetime` is a number too big (`999999999999999`) moves in every pause, instead of in none.
+- Two fighters at the same place are out of each other's guard distance, as in Ikemen GO.
 
 ## [2.112.0] - 2026-12-27
 
