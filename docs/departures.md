@@ -38,12 +38,24 @@ check that `ikemen.commit` still says 4aa65050.
 
 ## What goes with each rule
 
-- **B1.** Only the time the guard holds changes. `guard.slidetime` keeps the default it has in v1.0.0 (`char.go:886`), so `ground.slidetime` here, and `guard.ctrltime` follows it: the guard slides no farther, and the control comes back when it did.
+- **B1.** Only the time the guard holds changes. `guard.slidetime` keeps the default it has in v1.0.0 (`char.go:886`), so `ground.slidetime` here, and `guard.ctrltime` follows it: the guard slides no farther, and the control comes back when it did. The guard is longer
+  for most attacks, and shorter for one whose `ground.slidetime` is above its `ground.hittime`.
 - **B2.** The `p2stateno` of the attack with the `p1stateno` is not entered either, one written alone is. A throw, or any attack that makes its fighter unhittable, is still decided as in v1.0.0.
   MUGEN is not the same here: the plain hit always lands, but the other fighter enters its `p1stateno` unhurt or is hit, by the tick. The nightly is followed.
 - **B3.** The attacker reversed cannot be hit by a third one in that tick, for its `unhittabletime` has begun. A fighter whose `ReversalDef` reverses one attack while an attack it does not reverse touches it has reversed before it is hit
   (read in the nightly's source; no match shows it).
 - **B4.** Which of two attackers a `ReversalDef` reverses stays v1.0.0's choice, the first one looked at; the nightly takes the nearest.
+
+## What they change in the matches of the store
+
+The 264 matches of `testdata/collection` played with the corrected rules, one rule at a time (2026-12-28): 41 are no longer v1.0.0's. The figures are what `ikemen-trace check` calls regressions when it is made to play
+these rules, which it never does by itself.
+
+| Rule | Matches that part | |
+|---|---|---|
+| B1 | 40 | the first difference of 39 is the state of a guard that ends later, or sooner; the other is `tag-riesz-kirby-kfm-chaka`, which has a gap before |
+| B3 | 1 | `zenia-valov-vs-kfm`, 688: a helper reverses Kung Fu Man's kick, which hits Zenia too in v1.0.0 |
+| B2, B4, B5 | 0 | only the drill matches show them |
 
 ## What the nightly does otherwise, and is not taken
 

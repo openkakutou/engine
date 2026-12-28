@@ -20,7 +20,7 @@ Matches built on purpose from the characters' own commands, and recordings that 
 ### Changed
 
 - Five bugs of Ikemen GO v1.0.0 are corrected, as in its development version and in MUGEN 1.1 (`docs/departures.md`, roadmap decision `058`). They are the only wanted departures from v1.0.0:
-  - A guard holds for the attack's `ground.hittime` when it gives no `guard.hittime`, for characters without an `ikemenversion` too: they held for the shorter `ground.slidetime`.
+  - A guard holds for the attack's `ground.hittime` when it gives no `guard.hittime`, for characters without an `ikemenversion` too: they held for the `ground.slidetime`, most often shorter.
   - A hit with a `p1stateno` that is not a throw and a hit of the same priority both land, whichever is looked at first.
   - An attack that a `ReversalDef` reverses hits nobody else: neither the partner nor the owner of the helper that reverses it.
   - The second attacker of a fighter whose `ReversalDef` of `hitonce = 1` has reversed the first one hits in the same tick, not in the next.
