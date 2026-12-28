@@ -649,7 +649,7 @@ func DistancePlace(ctx *Context, binder Placement) match.Position {
 	switch {
 	case ctx.GetHit.Bind.Held:
 		offset = match.Position{X: ctx.GetHit.Bind.X, Y: ctx.GetHit.Bind.Y}
-	case ctx.Bind.Held:
+	case ctx.Bind.Time != 0:
 		offset = match.Position{X: match.ToCommon(ctx.Bind.Pos[0], ctx.Scl()), Y: -match.ToCommon(ctx.Bind.Pos[1], ctx.Scl())}
 	default:
 		return place
@@ -669,7 +669,7 @@ func binderSeen(ctx *Context) Placement {
 		binder = &ctx.Players[bind.Slot]
 	case bind.Held && bind.Slot == ctx.P2Slot:
 		binder = &ctx.P2
-	case bind.Held || !ctx.Bind.Held:
+	case bind.Held || ctx.Bind.Time == 0:
 		return Placement{}
 	case ctx.Bind.Root:
 		binder = &ctx.Root

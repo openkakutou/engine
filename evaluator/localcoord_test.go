@@ -157,13 +157,13 @@ func TestConstants_WidthsThatAreNotPowersOfTwo_ScaleTheDefaultsByTheirRatio(t *t
 }
 
 // A MUGEN character that a bind holds counts its distances from where the bind will put it, not from where it still
-// is, until its first update without time left (distX and distY, v1.0.0, char.go:8977-9012).
+// is (distX and distY, v1.0.0, char.go:8977-9012).
 func TestEval_TheDistancesOfABoundCharacter_AreFromItsBinder(t *testing.T) {
-	helper := Context{IsHelper: true, Bind: HelperBind{Root: true, Held: true, Pos: [2]float64{5, -20}}}
+	helper := Context{IsHelper: true, Bind: HelperBind{Root: true, Time: 1, Pos: [2]float64{5, -20}}}
 	helper.Root.Valid, helper.Root.Position = true, match.Position{X: 50, Y: 10}
 	helper.P2.Valid, helper.P2.Position = true, match.Position{X: 100}
 	free := helper
-	free.Bind.Held = false
+	free.Bind.Time = 0
 	target := Context{P2Slot: 1}
 	target.GetHit.Bind = TargetBind{Held: true, Slot: 1, X: 5, Y: 20}
 	target.P2.Valid, target.P2.Position = true, match.Position{X: 100, Y: 10}

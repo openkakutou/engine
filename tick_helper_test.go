@@ -1336,11 +1336,11 @@ func TestP2OfABoundHelper_IsTheNearestToItsBinder(t *testing.T) {
 	})
 	h := &Helper{Serial: 1}
 	h.Context.Position.X = 290
-	for held, want := range map[bool]int{true: 3, false: 1} {
-		h.Context.Bind = evaluator.HelperBind{Held: held}
+	for time, want := range map[int]int{1: 3, 0: 1} {
+		h.Context.Bind = evaluator.HelperBind{Time: time}
 		x := distanceX(&m.Runtimes, &m.Runtimes[0], h)
 		if got := p2SlotAt(&m.State, &m.Runtimes, 0, x, match.FacingRight); got != want {
-			t.Errorf("held %v: P2 is slot %d, want %d", held, got, want)
+			t.Errorf("bind time %d: P2 is slot %d, want %d", time, got, want)
 		}
 	}
 }

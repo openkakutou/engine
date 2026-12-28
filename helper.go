@@ -609,6 +609,10 @@ func stepHelperBinds(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 			h := &runtimes[i].Helpers[n]
 			if h.Context.Bind.Time > 0 && !h.heldByPause {
 				h.Context.Bind.Time--
+				if h.Context.Bind.Time == 0 {
+					// Over at once, its facing forgotten, unlike a TargetBind (resetBind, v1.0.0, char.go:12511-12519).
+					h.Context.Bind = evaluator.HelperBind{}
+				}
 			}
 		}
 	}
@@ -633,12 +637,11 @@ func helperBinder(rt *FighterRuntime, h *Helper) *evaluator.Context {
 func bindHelper(rt *FighterRuntime, h *Helper) {
 	b := &h.Context.Bind
 	if b.Time == 0 {
-		b.Held = false
 		return
 	}
 	to := helperBinder(rt, h)
 	if to == nil {
-		b.Time, b.Held = 0, false
+		b.Time = 0
 		return
 	}
 	// The parent's place is read in the helper's space (char.go:10272-10282).

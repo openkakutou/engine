@@ -51,7 +51,6 @@ func applyBindToParent(ctrl cns.Controller, ctx *evaluator.Context, root bool) e
 			b.Pos[i] = v.Float()
 		}
 	}
-	b.Held = b.Time != 0
 	ctx.Bind = b
 	return nil
 }
