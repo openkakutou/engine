@@ -493,7 +493,7 @@ type Context struct {
 	HasAttackMulRedLife bool
 	PushPriority        int
 	PushAffectTeam      int
-	// MaxPowerMode keeps the fighter's power at its cap (Ikemen GO's option
+	// MaxPowerMode, which a host sets once, keeps the fighter's power at its cap (Ikemen GO's option
 	// -maxpowermode), see ClampPower.
 	MaxPowerMode bool
 	// LifeMax is the fighter's life max in this match (system.go:4342-4398:

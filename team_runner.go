@@ -213,6 +213,8 @@ func (r *TeamRunner) NextRound() error {
 		}
 		rt := &r.Match.Runtimes[slot]
 		fighter := &r.Match.State.Fighters[slot]
+		// Ikemen GO's max power mode is the match's, for the members that come in too (sys.maxPowerMode).
+		rt.Context.MaxPowerMode = before[slot].MaxPowerMode
 		if !entering[match.SideOfSlot(slot)] {
 			keepBetweenRounds(&rt.Context, &before[slot])
 		}

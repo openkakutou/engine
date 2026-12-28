@@ -402,3 +402,25 @@ func TestRoundRunner_NobodyJumpsInRoundState3(t *testing.T) {
 		}
 	}
 }
+
+// The max power mode and the most life a host gave last the whole match, each round starting with that life
+// (v1.0.0, system.go:4249-4303, 4376-4385).
+func TestRunners_WhatTheHostGaveLastsTheMatch(t *testing.T) {
+	duel := kfmRunner(t, round.DefaultTimings)
+	first := &duel.Runtimes[0].Context
+	first.MaxPowerMode, first.LifeMax = true, 20000
+	if err := duel.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	if c := duel.Runtimes[0].Context; !c.MaxPowerMode || c.LifeMax != 20000 || c.Health != 20000 || duel.State.Fighters[0].Health != 20000 {
+		t.Errorf("duel: max power mode %v, life %d of %d (state %d), want true and 20000", c.MaxPowerMode, c.Health, c.LifeMax, duel.State.Fighters[0].Health)
+	}
+	team := simulRunner(t, 99*60)
+	team.Match.Runtimes[2].Context.MaxPowerMode = true
+	if err := team.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	if !team.Match.Runtimes[2].Context.MaxPowerMode {
+		t.Error("team: the max power mode is lost")
+	}
+}

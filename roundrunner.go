@@ -100,7 +100,8 @@ func NewRoundRunner(programs [2]FighterProgram, starts [2]match.FighterState, ro
 // starts with their life and, as in Ikemen GO, the power they ended the round
 // with (reset in round 1 only, system.go:4425-4435), up to their power max;
 // the clock starts over, the round's result is forgotten and the random seed
-// goes on. The fighters keep what keepBetweenRounds says.
+// goes on. The fighters keep what keepBetweenRounds says and the most life a host gave them, that they start with
+// (v1.0.0, system.go:4249-4303, 4376-4385). A computer's level (AILevel, JamAI) is the host's to give again.
 func (r *RoundRunner) NextRound() error {
 	last := r.State
 	starts := r.starts
@@ -120,6 +121,11 @@ func (r *RoundRunner) NextRound() error {
 			return &SideError{Side: match.Side(i), Err: err}
 		}
 		keepBetweenRounds(&runtimes[i].Context, &r.Runtimes[i].Context)
+		runtimes[i].Context.MaxPowerMode = r.Runtimes[i].Context.MaxPowerMode
+		if lifeMax := r.Runtimes[i].Context.LifeMax; lifeMax > 0 {
+			runtimes[i].Context.LifeMax, runtimes[i].Context.Health = lifeMax, lifeMax
+			state.Fighters[i].Health = lifeMax
+		}
 		state.Fighters[i].StateNo = runtimes[i].Context.StateNo
 	}
 	r.State, r.Runtimes = *state, runtimes
