@@ -1,0 +1,90 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+239 - -
+61 R -
+16 - -
+# tick 317: c standing from 20, P2 stands
+2 c -
+70 - -
+54 R -
+16 - -
+# tick 459: ~c standing from 20, P2 stands
+2 c -
+70 - -
+55 R -
+16 - -
+# tick 602: z standing from 20, P2 stands
+2 z -
+62 - -
+46 R -
+16 - -
+# tick 728: ~z standing from 20, P2 stands
+2 z -
+62 - -
+46 R -
+16 - -
+# tick 854: c crouching from 20, P2 stands
+12 D -
+2 Dc -
+629 - -
+61 R -
+16 - -
+# tick 1574: ~c crouching from 20, P2 stands
+12 D -
+2 Dc -
+137 - -
+31 R -
+16 - -
+# tick 1772: z crouching from 20, P2 stands
+12 D -
+2 Dz -
+53 - -
+36 R -
+16 - -
+# tick 1891: ~z crouching from 20, P2 stands
+12 D -
+2 Dz -
+53 - -
+36 R -
+16 - -
+# tick 2010: c standing from 20, P2 stands
+2 c -
+70 - -
+49 R -
+16 - -
+# tick 2147: ~c standing from 20, P2 stands
+2 c -
+70 - -
+52 R -
+16 - -
+# tick 2287: z standing from 20, P2 stands
+2 z -
+62 - -
+46 R -
+16 - -
+# tick 2413: ~z standing from 20, P2 stands
+2 z -
+62 - -
+46 R -
+16 - -
+# tick 2539: c crouching from 20, P2 stands
+12 D -
+2 Dc -
+137 - -
+15 R -
+16 - -
+# tick 2721: ~c crouching from 20, P2 stands
+12 D -
+2 Dc -
+137 - -
+15 R -
+16 - -
+# tick 2903: z crouching from 20, P2 stands
+12 D -
+2 Dz -
+53 - -
+36 R -
+16 - -
+# tick 3022: ~z crouching from 20, P2 stands
+12 D -
+2 Dz -
+470 - -

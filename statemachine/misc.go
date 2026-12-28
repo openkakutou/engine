@@ -151,7 +151,7 @@ func applyOffset(ctrl cns.Controller, ctx *evaluator.Context) error {
 // applyExplodBindTime is explodBindTime.Run: the fighter's explods with id
 // (every one for -1) take bindtime time (0), a ModifyExplod of it alone.
 func applyExplodBindTime(ctrl cns.Controller, ctx *evaluator.Context) error {
-	m := evaluator.ExplodModification{SetBindTime: true}
+	m := evaluator.ExplodModification{SetBindTime: true, KeepsStep: true}
 	m.ID = -1
 	id, ok, err := evalOptional(ctrl, "id", ctx)
 	if err != nil {

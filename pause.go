@@ -184,9 +184,7 @@ func (p *askedPause) takes(slot, time int, ctx *evaluator.Context) bool {
 // in the next tick as Ikemen GO buffers it (setPauseTime, setSuperPauseTime,
 // char.go:9384-9440): the pause time, the fighter's move time; for a
 // SuperPause the darkening, the power it adds, its effect explod (shown
-// through the pause) and its p2defmul, which raises
-// the defence of an opponent already being hit (char.go:9430-9440,
-// 12987-12995, issue 3814).
+// through the pause). Its p2defmul is raiseDefenceOfTheHit's.
 func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, asker actor, rt *FighterRuntime, running *runningPauses) {
 	slot, root := asker.slot, &runtimes[asker.slot]
 	pause, r := rt.Context.Pause, rt.Context.SuperPause
@@ -221,20 +219,43 @@ func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		effect.place(evaluator.Camera{})
 		root.Explods = append(root.Explods, effect)
 	}
-	// The defence rises for every enemy already being hit (char.go:9430-9440:
-	// every fighter of another team).
-	for other := 0; other < match.MaxPlayers; other++ {
+}
+
+// pausingRuntime is the char a, one that left in the tick included: what it asked for in it holds.
+func pausingRuntime(runtimes *[match.MaxPlayers]FighterRuntime, a actor, departed []departedHelper) *FighterRuntime {
+	for _, gone := range departed {
+		if gone.actor == a {
+			return gone.rt
+		}
+	}
+	return runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
+}
+
+// raiseDefenceOfTheHit multiplies by the p2defmul of a SuperPause the player of slot, or a
+// helper of it, just asked for the defence of its enemies, helpers included, that were being
+// hit before the hits of this tick (setSuperPauseTime and update, v1.0.0, char.go:9200-9211,
+// 12414-12422; match ramlethal-ex-moves-2, tick 2777).
+func raiseDefenceOfTheHit(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int, r *evaluator.PauseRequest) {
+	if !r.Set {
+		return
+	}
+	for other := range runtimes {
 		if !state.IsPresent(other) || !isEnemy(state, slot, other) {
 			continue
 		}
-		opponent := &runtimes[other].Context
-		if opponent.MoveType != 'H' {
-			continue
+		raiseDefence(&runtimes[other].Context, r.P2DefMul)
+		for h := range runtimes[other].Helpers {
+			raiseDefence(&runtimes[other].Helpers[h].Context, r.P2DefMul)
 		}
-		current := opponent.SuperDefenceMul
-		if current == 0 {
-			current = 1
-		}
-		opponent.SuperDefenceMul = current * r.P2DefMul
 	}
+}
+
+func raiseDefence(ctx *evaluator.Context, mul float64) {
+	if ctx.MoveType != 'H' {
+		return
+	}
+	if ctx.SuperDefenceMul == 0 {
+		ctx.SuperDefenceMul = 1
+	}
+	ctx.SuperDefenceMul *= mul
 }

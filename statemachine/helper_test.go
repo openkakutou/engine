@@ -147,7 +147,7 @@ func TestPersistentValue(t *testing.T) {
 // and facing only along with a postype; an Ikemen GO one's always.
 func TestModifyExplod_AMugenCharacterNeedsAPosTypeForPos(t *testing.T) {
 	params := map[string]string{"id": "5", "pos": "10, 20", "removetime": "40"}
-	ctx := evaluator.Context{}
+	ctx := evaluator.Context{ExplodIDs: []int{5}}
 	if _, err := ApplyController(cns.Controller{Type: "ModifyExplod", Parameters: params}, &ctx, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestModifyExplod_AMugenCharacterNeedsAPosTypeForPos(t *testing.T) {
 	if m.ID != 5 || m.SetPos || !m.SetRemoveTime || m.RemoveTime != 40 || m.Relative {
 		t.Errorf("MUGEN modification = %+v, want id 5, removetime only", m)
 	}
-	ikemen := evaluator.Context{IkemenChar: true}
+	ikemen := evaluator.Context{IkemenChar: true, ExplodIDs: []int{5}}
 	if _, err := ApplyController(cns.Controller{Type: "ModifyExplod", Parameters: params}, &ikemen, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestModifyExplod_AMugenCharacterNeedsAPosTypeForPos(t *testing.T) {
 }
 
 func TestModifyExplod_DefaultsToEveryExplod(t *testing.T) {
-	ctx := evaluator.Context{}
+	ctx := evaluator.Context{ExplodIDs: []int{5}}
 	if _, err := ApplyController(cns.Controller{Type: "ModifyExplod", Parameters: map[string]string{"postype": "p2", "vel": "3"}}, &ctx, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -207,5 +207,26 @@ func TestTrans_SetsHowTheFighterIsDrawn(t *testing.T) {
 	}
 	if ctx.Trans != "addalpha" || ctx.TransAlpha != [2]int{100, 156} {
 		t.Errorf("trans %q alpha %v", ctx.Trans, ctx.TransAlpha)
+	}
+}
+
+// The helper a Helper makes is already there as its parameters are read, with the id 0 until
+// its own is read (v1.0.0, bytecode.go:5625 before 5630): Magneto's shock wave puts each one
+// 64 further with NumHelper.
+func TestHelper_CountsItselfInItsParameters(t *testing.T) {
+	ctx := evaluator.Context{Helpers: []evaluator.Opponent{{HelperID: 5}}}
+	ctrl := cns.Controller{Type: "Helper", Parameters: map[string]string{"id": "5", "pos": "64 * NumHelper(5), NumHelper", "stateno": "NumHelper(5)"}}
+	if _, err := ApplyController(ctrl, &ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := ctx.NewHelpers[0]
+	if want := [2]float64{128, 2}; got.Pos != want {
+		t.Errorf("pos = %v, want %v", got.Pos, want)
+	}
+	if got.StateNo != 1 {
+		t.Errorf("stateno = %d, want 1: it is read before the id", got.StateNo)
+	}
+	if len(ctx.Helpers) != 1 {
+		t.Errorf("helpers after the controller = %d, want the 1 there was", len(ctx.Helpers))
 	}
 }

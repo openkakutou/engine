@@ -275,7 +275,7 @@ func TestEval_P4Name_IsTheSecondEnemyOfTheP2List(t *testing.T) {
 	checkTriggers(t, ctx, map[string]float64{`p4name = "N2"`: 1, `p4name = "N4"`: 0, `p6name = "N2"`: 0, `p8name != "N2"`: 1})
 	// enemyNear without the penalty has P2 first: the two lists differ.
 	checkTriggers(t, ctx, map[string]float64{"enemynear(0),playerno": 2})
-	ctx.Players[3].StateNo = 5150
+	ctx.Players[3].OverKO = true
 	checkTriggers(t, ctx, map[string]float64{`p4name = "N2"`: 0})
 }
 

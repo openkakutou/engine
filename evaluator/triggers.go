@@ -313,10 +313,10 @@ func fighterTrigger(name string) readFunc {
 	return nil
 }
 
-// opponentInt is an opponent value as an int Value, 0 with no opponent.
+// opponentInt is an opponent value as an int Value, undefined without a P2.
 func opponentInt(ctx *Context, v float64) Value {
-	if !ctx.P2.Valid {
-		return intValue(0)
+	if !ctx.hasP2() {
+		return undefined
 	}
 	return intValue(v)
 }
@@ -465,7 +465,7 @@ func componentPlace(name string) func(ctx *Context) (x, y float64) {
 
 // compileOwnerDistance is the distance to the fighter's parent or root, x toward the
 // fighter's facing, y down (char.go parentDist/rootDist), cut to a whole number in the
-// reader's space (rdDistX, char.go:9318-9343); 0 without one.
+// reader's space (rdDistX, char.go:9318-9343); undefined without one.
 func compileOwnerDistance(axis byte, ownerOf func(ctx *Context) *Opponent) code {
 	distance := func(ctx *Context, owner *Opponent) float64 {
 		return distXTo(ctx, owner) * facingSign(ctx.Facing)
@@ -481,7 +481,7 @@ func compileOwnerDistance(axis byte, ownerOf func(ctx *Context) *Opponent) code 
 	return reading(func(ctx *Context) Value {
 		owner := ownerOf(ctx)
 		if !owner.Valid {
-			return floatValue(0)
+			return undefined
 		}
 		return floatValue(legacyWholeDistance(ctx, ctx.toReader(distance(ctx, owner))))
 	})
@@ -498,7 +498,11 @@ func compileFighterCall(n callNode) (c code, known bool) {
 			return reading(func(ctx *Context) Value { return boolValue(ctx.IsHelper) }), true
 		}
 		return apply(compile(n.args[0]), func(ctx *Context, id Value) Value {
-			return boolValue(ctx.IsHelper && (id.Int() < 0 || ctx.HelperID == id.Int()))
+			if id.Int() < 0 {
+				// A MUGEN character's isHelper(-1) is no helper (v1.0.0, char.go:5519-5526).
+				return boolValue(ctx.IsHelper && ctx.RunsIkemenStates())
+			}
+			return boolValue(ctx.IsHelper && ctx.HelperID == id.Int())
 		}), true
 	case "numhelper":
 		// numHelper (char.go:6162-6177): the player's helpers with that id, all
@@ -586,15 +590,26 @@ func countExplods(ctx *Context, id Value) Value {
 }
 
 // compileUnary is a trigger of one argument, which the fighter's state reads
-// with f.
+// with f; of an undefined one it is undefined (v1.0.0, char.go:5003-6147).
 func compileUnary(n callNode, f func(ctx *Context, arg Value) Value) code {
 	if len(n.args) != 1 {
 		return failing(fmt.Errorf("evaluator: %s() expects 1 argument, got %d", n.name, len(n.args)))
 	}
-	return apply(compile(n.args[0]), f)
+	return apply(compile(n.args[0]), ofDefined(f))
 }
 
-// compileOptionalID is a trigger of an optional id, without for none.
+// ofDefined is f, undefined for an undefined argument.
+func ofDefined(f func(ctx *Context, arg Value) Value) func(ctx *Context, arg Value) Value {
+	return func(ctx *Context, arg Value) Value {
+		if arg.Kind == KindUndefined {
+			return undefined
+		}
+		return f(ctx, arg)
+	}
+}
+
+// compileOptionalID is a trigger of an optional id, without for none; an undefined id
+// makes it undefined.
 func compileOptionalID(n callNode, without int, f func(ctx *Context, id Value) Value) code {
 	if len(n.args) > 1 {
 		return failing(fmt.Errorf("evaluator: %s() expects at most 1 argument, got %d", n.name, len(n.args)))
@@ -602,12 +617,12 @@ func compileOptionalID(n callNode, without int, f func(ctx *Context, id Value) V
 	if len(n.args) == 0 {
 		return apply(constant(IntValue(without)), f)
 	}
-	return apply(compile(n.args[0]), f)
+	return apply(compile(n.args[0]), ofDefined(f))
 }
 
 // mathFunction is the function of one number called name, nil for none. Those
 // of the trigonometry and Exp give a float32 (BytecodeExp.sin and friends call
-// SetF(float32(...))).
+// SetF(float32(...))). An undefined number stays so, but for Float.
 func mathFunction(name string) func(Value) Value {
 	switch name {
 	case "abs":
@@ -647,7 +662,15 @@ func compileMath(n callNode, f func(Value) Value) code {
 	if len(n.args) != 1 {
 		return failing(fmt.Errorf("evaluator: %s() expects 1 argument, got %d", n.name, len(n.args)))
 	}
-	return apply1(compile(n.args[0]), f)
+	if n.name == "float" {
+		return apply1(compile(n.args[0]), f)
+	}
+	return apply1(compile(n.args[0]), func(a Value) Value {
+		if a.Kind == KindUndefined {
+			return undefined
+		}
+		return f(a)
+	})
 }
 
 // screenWidth is the character's localcoord width, Ikemen GO's screenWidth
@@ -668,7 +691,10 @@ func screenHeight(ctx *Context) int32 {
 // the given width to the character's own coordinates, in float32 as
 // Ikemen GO's constp does (char.go:5746, bytecode.go:3432-3439).
 func compileConstScale(n callNode, coordinate float32) code {
-	return compileUnary(n, func(ctx *Context, v Value) Value {
+	if len(n.args) != 1 {
+		return failing(fmt.Errorf("evaluator: %s() expects 1 argument, got %d", n.name, len(n.args)))
+	}
+	return apply(compile(n.args[0]), func(ctx *Context, v Value) Value {
 		return floatValue(float64(float32(screenWidth(ctx)) / coordinate * float32(v.Number)))
 	})
 }
@@ -681,8 +707,8 @@ func roundedInt(a Value, round func(float64) float64) Value {
 	return a
 }
 
-// compileMinMax is Min(a, b) and Max(a, b): an int when both are ints, else a
-// float (BytecodeExp.min, max).
+// compileMinMax is Min(a, b) and Max(a, b), always a float: Max(7, 3) / 2 is 3.5
+// (BytecodeExp.min, max, v1.0.0, bytecode.go:1790-1812).
 func compileMinMax(n callNode) code {
 	if len(n.args) != 2 {
 		return failing(fmt.Errorf("evaluator: %s() expects 2 arguments, got %d", n.name, len(n.args)))
@@ -692,7 +718,10 @@ func compileMinMax(n callNode) code {
 		pick = math.Max
 	}
 	return apply2(compile(n.args[0]), compile(n.args[1]), func(a, b Value) Value {
-		return arithResult(a, b, pick(a.Number, b.Number))
+		if a.Kind == KindUndefined || b.Kind == KindUndefined {
+			return undefined
+		}
+		return floatValue(pick(a.Number, b.Number))
 	})
 }
 
@@ -711,6 +740,9 @@ func compileRandomRange(n callNode) code {
 		high, err := hi(ctx)
 		if err != nil {
 			return Value{}, err
+		}
+		if low.Kind == KindUndefined || high.Kind == KindUndefined {
+			return undefined, nil
 		}
 		return intValue(float64(RandomRange(ctx, int32(low.Int()), int32(high.Int())))), nil
 	})
@@ -772,12 +804,15 @@ func compileRound(n callNode) code {
 		return failing(fmt.Errorf("evaluator: Round() expects 2 arguments, got %d", len(n.args)))
 	}
 	return apply2(compile(n.args[0]), compile(n.args[1]), func(value, places Value) Value {
+		if value.Kind == KindUndefined || places.Kind == KindUndefined {
+			return undefined
+		}
 		shift := math.Pow(10, places.Number)
 		return floatValue(float64(float32(math.Floor(value.Number*shift+0.5) / shift)))
 	})
 }
 
-// compileLn is Ln(a), an error for a number that has none.
+// compileLn is Ln(a), undefined for a number that has none (v1.0.0, bytecode.go:1695-1705).
 func compileLn(n callNode) code {
 	if len(n.args) != 1 {
 		return failing(fmt.Errorf("evaluator: %s() expects 1 argument, got %d", n.name, len(n.args)))
@@ -789,7 +824,7 @@ func compileLn(n callNode) code {
 			return Value{}, err
 		}
 		if a.Number <= 0 {
-			return Value{}, fmt.Errorf("evaluator: Ln(%v): invalid logarithm", a.Number)
+			return undefined, nil
 		}
 		return floatValue(math.Log(a.Number)), nil
 	})
@@ -811,7 +846,7 @@ func compileLog(n callNode) code {
 			return Value{}, err
 		}
 		if base.Number <= 0 || arg.Number <= 0 {
-			return Value{}, fmt.Errorf("evaluator: Log(%v, %v): invalid logarithm", base.Number, arg.Number)
+			return undefined, nil
 		}
 		return floatValue(math.Log(arg.Number) / math.Log(base.Number)), nil
 	})
@@ -855,13 +890,23 @@ func compileTypeComparison(trigger string, letter byte, not bool) code {
 		c.onOpponent = func(o *Opponent) Value { return boolValue((o.MoveType == letter) != not) }
 		return c
 	case "p2statetype":
-		return reading(func(ctx *Context) Value { return boolValue((ctx.P2.StateType == letter) != not) })
+		return ofP2(func(p2 *Opponent) Value { return boolValue((p2.StateType == letter) != not) })
 	case "p2movetype":
-		return reading(func(ctx *Context) Value { return boolValue((ctx.P2.MoveType == letter) != not) })
+		return ofP2(func(p2 *Opponent) Value { return boolValue((p2.MoveType == letter) != not) })
 	}
 	c := reading(func(ctx *Context) Value { return boolValue((ctx.StateType == letter) != not) })
 	c.onOpponent = func(o *Opponent) Value { return boolValue((o.StateType == letter) != not) }
 	return c
+}
+
+// ofP2 is a comparison on the fighter's P2, undefined without one.
+func ofP2(f func(p2 *Opponent) Value) code {
+	return reading(func(ctx *Context) Value {
+		if !ctx.hasP2() {
+			return undefined
+		}
+		return f(&ctx.P2)
+	})
 }
 
 // edgeDist is the distance from the fighter to the screen edge in front of

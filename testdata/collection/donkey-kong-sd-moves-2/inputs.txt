@@ -1,0 +1,26 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+239 - -
+54 R -
+16 - -
+# tick 310: /D, a in the air from 70, P2 stands
+4 UR -
+13 - -
+2 D -
+2 Da -
+69 - -
+1 L R
+16 - -
+# tick 417: /F, a in the air from 70, P2 stands
+4 UL -
+13 - -
+2 L -
+2 La -
+45 - -
+13 L -
+16 - -
+# tick 512: /$B,a in the air from 70, P2 stands
+4 UL -
+13 - -
+2 R -
+2 Ra -
+38 - -

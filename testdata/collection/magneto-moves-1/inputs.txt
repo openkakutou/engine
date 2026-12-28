@@ -1,0 +1,146 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+445 - -
+58 R -
+16 - -
+# tick 520: y+z with F standing from 20, P2 stands
+2 Ryz -
+144 - -
+28 R -
+16 - -
+# tick 710: ~D, DF, F, a standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 a -
+86 - -
+15 R -
+16 - -
+# tick 835: x+y standing from 20, P2 stands
+2 xy -
+40 - -
+19 R -
+16 - -
+# tick 912: a standing from 20, P2 stands
+2 a -
+44 - -
+19 R -
+16 - -
+# tick 993: x+y crouching from 20, P2 stands
+12 D -
+2 Dxy -
+45 - -
+19 R -
+16 - -
+# tick 1087: a crouching from 20, P2 stands
+12 D -
+2 Da -
+38 - -
+16 R -
+16 - -
+# tick 1171: z standing from 20, P2 stands
+2 z -
+147 - -
+21 R -
+16 - -
+# tick 1357: y+z crouching from 20, P2 stands
+12 D -
+2 Dyz -
+50 - -
+13 R -
+16 - -
+# tick 1450: b standing from 20, P2 stands
+2 b -
+54 - -
+21 R -
+16 - -
+# tick 1543: ~D, DF, F, x+y standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 xy -
+212 - -
+13 R -
+16 - -
+# tick 1792: y+z standing from 20, P2 stands
+2 yz -
+56 - -
+24 R -
+16 - -
+# tick 1890: b crouching from 20, P2 stands
+12 D -
+2 Db -
+50 - -
+19 R -
+16 - -
+# tick 1989: ~D, DB, B, x standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 x -
+159 - -
+22 R -
+16 - -
+# tick 2194: c standing from 20, P2 stands
+2 c -
+187 - -
+49 L -
+16 - -
+# tick 2448: ~D, DB, B, a standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 a -
+231 - -
+14 L -
+16 - -
+# tick 2717: z crouching from 20, P2 stands
+12 D -
+2 Dz -
+109 - -
+13 L -
+16 - -
+# tick 2869: ~D, DF, F, x standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 x -
+142 - -
+100 L -
+16 - -
+# tick 3135: c crouching from 20, P2 stands
+12 D -
+2 Dc -
+112 - -
+15 R L
+16 - -
+# tick 3292: ~D, DB, B, x+y in the air, falling from 70, P2 stands
+4 UL -
+24 - -
+2 D -
+2 DR -
+2 R -
+2 xy -
+68 - -
+15 R L
+16 - -
+# tick 3427: x+y in the air from 70, P2 jumps
+4 UL U
+8 - U
+2 xy U
+39 - U
+26 - -
+15 R L
+16 - -
+# tick 3537: y+z in the air from 70, P2 jumps
+4 UL U
+8 - U
+2 yz U
+40 - U
+39 - -
+15 R L
+16 - -
+# tick 3661: b in the air from 70, P2 jumps
+4 UL U
+8 - U
+2 b U
+40 - U

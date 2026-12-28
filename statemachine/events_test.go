@@ -1,6 +1,7 @@
 package statemachine
 
 import (
+	"github.com/openkakutou/character/cns"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -238,6 +239,36 @@ func TestApplyController_WidthPlayerAndHeightSetThePushBox(t *testing.T) {
 		}
 		if ctx.Body.Width != tc.wantPlayer || ctx.Body.Edge != tc.wantEdge || ctx.Body.Height != tc.wantHigh {
 			t.Errorf("%s: widths %v, edge widths %v, heights %v, want %v, %v, %v", tc.name, ctx.Body.Width, ctx.Body.Edge, ctx.Body.Height, tc.wantPlayer, tc.wantEdge, tc.wantHigh)
+		}
+	}
+}
+
+// A StopSnd stops what the fighter asked for on its channel earlier in the tick, and leaves what comes after it
+// (stopSnd.Run, v1.0.0, bytecode.go:11302-11325; the match ice-ryu-vs-kfm, tick 727).
+func TestStep_StopSnd_TakesOutTheSoundsOfItsChannelMadeBeforeIt(t *testing.T) {
+	play := func(value, channel string) cns.Controller {
+		return cns.Controller{Type: "PlaySnd", Parameters: map[string]string{"value": value, "channel": channel}}
+	}
+	stop := func(channel string) cns.Controller {
+		return cns.Controller{Type: "StopSnd", Parameters: map[string]string{"channel": channel}}
+	}
+	for _, c := range []struct {
+		name        string
+		controllers []cns.Controller
+		want        []evaluator.SoundEvent
+	}{
+		{"its channel", []cns.Controller{play("1,1", "0"), play("1,2", "1"), stop("0"), play("1,3", "0")},
+			[]evaluator.SoundEvent{{Group: 1, Sample: 2, Channel: 1}, {Group: 1, Sample: 3}}},
+		{"every channel", []cns.Controller{play("1,1", "0"), play("1,2", "-1"), stop("-1"), play("1,3", "2")},
+			[]evaluator.SoundEvent{{Group: 1, Sample: 3, Channel: 2}}},
+	} {
+		states := map[int]cns.StateDef{0: {Controllers: c.controllers}}
+		result, err := Step(evaluator.Context{}, states)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !soundEventsEqual(result.Sounds, c.want) {
+			t.Errorf("%s: sounds %v, want %v", c.name, result.Sounds, c.want)
 		}
 	}
 }

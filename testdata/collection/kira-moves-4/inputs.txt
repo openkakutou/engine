@@ -1,0 +1,129 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+346 - -
+129 R -
+16 - -
+# tick 492: ~F, D, DF, a standing from 20, P2 jumps
+2 R U
+2 D U
+2 DR U
+2 a U
+56 - U
+130 - -
+13 R -
+16 - -
+# tick 715: ~B, U, D, F, F, B, D, B, z crouching from 20, P2 crouches
+12 D D
+2 L D
+2 U D
+2 D D
+2 R D
+2 D D
+2 R D
+2 L D
+2 D D
+2 L D
+2 Dz D
+50 - D
+28 - -
+17 L -
+16 - -
+# tick 858: ~B, U, D, F, F, B, D, B, z crouching from 20, P2 jumps
+12 D U
+2 R U
+2 U U
+2 D U
+2 L U
+2 D U
+2 L U
+2 R U
+2 D U
+2 R U
+2 Dz U
+50 - U
+116 - -
+13 R -
+16 - -
+# tick 1085: ~B, U, D, F, F, B, D, B, z crouching from 20, P2 guards
+12 D R
+2 L R
+2 U R
+2 D R
+2 R R
+2 D R
+2 R R
+2 L R
+2 D R
+2 L R
+2 Dz R
+50 - R
+23 - -
+13 R -
+16 - -
+# tick 1219: x+a with F standing from 20, P2 crouches
+2 Rax D
+88 - D
+60 - -
+101 L -
+16 - -
+# tick 1486: ~D, DF, F, D, DF, F, a standing from 20, P2 guards
+2 D L
+2 DL L
+2 L L
+2 D L
+2 DL L
+2 L L
+2 a L
+86 - L
+16 - -
+59 L -
+16 - -
+# tick 1677: x+a standing from 20, P2 crouches
+2 ax D
+99 - D
+215 - -
+119 L -
+16 - -
+# tick 2128: ~B, U, D, F, F, B, D, U, b, 10 ticks later x standing from 20, P2 crouches
+2 R D
+2 U D
+2 D D
+2 L D
+2 - D
+2 L D
+2 R D
+2 D D
+2 U D
+2 b D
+10 - D
+2 x D
+129 - D
+56 - -
+83 L -
+16 - -
+# tick 2444: ~F, D, B, x standing from 20, P2 crouches
+2 L D
+2 D D
+2 R D
+2 x D
+154 - D
+52 - -
+125 L -
+16 - -
+# tick 2799: ~F, D, B, z standing from 20, P2 jumps
+2 L U
+2 D U
+2 R U
+2 z U
+171 - U
+52 - -
+125 L -
+16 - -
+# tick 3171: ~D, DF, F, D, DF, F, a standing from 20, P2 jumps
+2 D U
+2 DL U
+2 L U
+2 D U
+2 DL U
+2 L U
+2 a U
+200 - U

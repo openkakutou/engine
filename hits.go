@@ -24,6 +24,9 @@ type hitGetter struct {
 // isPlayer reports a player: a helper takes no power and pushes nobody back.
 func (g hitGetter) isPlayer() bool { return g.ref.Serial == 0 }
 
+// isPlayerType is a player, or a helper that counts as one (evaluator.Context.PlayerType).
+func (g hitGetter) isPlayerType() bool { return g.isPlayer() || g.rt.Context.PlayerType }
+
 // hitPhase is the hit detection of one tick (collisionDetection, char.go:14917-14980): the
 // match as the actions, the push and the projectiles' moves left it.
 type hitPhase struct {
@@ -615,6 +618,7 @@ func (p *hitPhase) projectilesOn(getter hitGetter, slot int) error {
 		from := &tickWork.projectile
 		*from = rt.Context
 		from.Position, from.Facing, from.LocalScl = proj.Position, proj.Facing, proj.LocalScl()
+		from.AttackMuls = proj.AttackMuls
 		params := parseHitDef(proj.HitDef, from)
 		ofProjectile := evaluator.IsProjectileAttr(params.Attr)
 		if (touchedByProjectile && ofProjectile) || !p.projectileCanHit(getter, slot, proj, &params) {

@@ -1,0 +1,110 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+325 - -
+67 R -
+16 - -
+# tick 409: a+x standing from 20, P2 stands
+2 ax -
+147 - -
+66 R -
+16 - -
+# tick 640: a+x with F standing from 20, P2 stands
+2 Rax -
+163 - -
+# tick 805: z standing from 110, P2 stands
+2 z -
+53 - -
+9 R -
+16 - -
+# tick 885: /z standing from 110, P2 stands
+2 z -
+53 - -
+8 R -
+16 - -
+# tick 964: ~z standing from 110, P2 stands
+2 z -
+53 - -
+65 R -
+16 - -
+# tick 1100: z standing from 20, P2 stands
+2 z -
+659 - -
+67 R -
+16 - -
+# tick 1844: z with B standing from 20, P2 stands
+2 Lz -
+54 - -
+33 R -
+16 - -
+# tick 1949: /z standing from 20, P2 stands
+2 z -
+54 - -
+33 R -
+16 - -
+# tick 2054: a+x standing from 20, P2 stands
+2 ax -
+147 - -
+58 R -
+16 - -
+# tick 2277: a+x with F standing from 20, P2 stands
+2 Rax -
+147 - -
+14 L R
+16 - -
+# tick 2456: z standing from 110, P2 stands
+2 z -
+53 - -
+3 R -
+16 - -
+# tick 2530: /z standing from 110, P2 stands
+2 z -
+53 - -
+9 R -
+16 - -
+# tick 2610: ~z standing from 110, P2 stands
+2 z -
+53 - -
+63 R -
+16 - -
+# tick 2744: z standing from 20, P2 stands
+2 z -
+54 - -
+20 R -
+16 - -
+# tick 2836: z with B standing from 20, P2 stands
+2 Lz -
+54 - -
+20 R -
+16 - -
+# tick 2928: /z standing from 20, P2 stands
+2 z -
+54 - -
+20 R -
+16 - -
+# tick 3020: a+x standing from 20, P2 stands
+2 ax -
+147 - -
+36 R -
+16 - -
+# tick 3221: a+x with F standing from 20, P2 stands
+2 Rax -
+147 - -
+14 L R
+16 - -
+# tick 3400: z standing from 110, P2 stands
+2 z -
+53 - -
+3 R -
+16 - -
+# tick 3474: /z standing from 110, P2 stands
+2 z -
+53 - -
+9 R -
+16 - -
+# tick 3554: ~z standing from 110, P2 stands
+2 z -
+53 - -
+63 R -
+16 - -
+# tick 3688: z standing from 20, P2 stands
+2 z -
+487 - -

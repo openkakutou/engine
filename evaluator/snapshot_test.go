@@ -10,17 +10,17 @@ import (
 // reader or the match, what only the fighter's own turn uses, and what no trigger reads.
 var notCarried = []string{
 	"FighterState", // compared field by field below
-	"P2", "P2Slot", "Parent", "Root", "Players", "ReaderScl", "ReaderHitID", "ReaderIsIkemen",
+	"P2", "P2Slot", "P2Last", "PlayerType", "Parent", "Root", "Players", "ReaderScl", "ReaderHitID", "ReaderIsIkemen",
 	"Round", "RoundStart", "InputWait", "RoundState", "RoundTimer", "RoundTimerMax", "GameTime", "RandSeed", "Zoom", "ZSS", "Locals",
 	// Only the engine and the fighter's own controllers read these.
 	"YAccel", "HitBy", "PosFreeze", "RoundNoDamage", "OverKO", "ReversedSlots", "Pause", "SuperPause", "HitOverrides", "TagOps",
 	"CommonAnims", "GoFxAnims", "KeyCtrl", "NewHelpers", "RanHitDefs", "Dialogue", "DialogueForce", "DialogueHideBars", "NewProjectiles",
 	"ProjectilesSkipped", "Events", "SprPriority", "LayerNo", "PalFX", "SharesPalFX", "PalRemaps",
-	"Guarding", "PrevNoStandGuard", "AirJumpCount", "CheatCommand", "Sounds",
+	"Guarding", "PrevNoStandGuard", "AirJumpCount", "CheatCommand", "TurnSounds", "Sounds",
 	"Unsupported", "Warnings", "Physics", "PlayerPush", "ScreenBound", "StageBound", "CornerVelOff", "CornerVelMul", "CornerDist",
 	"CornerMul", "MoveCamera", "InterPos", "HeldPos", "PosMoved", "Pushed", "Shadow", "Reflection", "Bind", "Angle",
-	"AngleDraw", "AngleDrawScale", "DrawOffset", "ParentVarOps", "RootVarOps", "AttackMul", "HasAttackMul", "AttackMulRedLife",
-	"HasAttackMulRedLife", "PushPriority", "PushAffectTeam", "PendingFacing", "HoverSlot", "HitDefGuardDist",
+	"AngleDraw", "AngleDrawScale", "DrawOffset", "ParentVarOps", "RootVarOps", "AttackMuls",
+	"PushPriority", "PushAffectTeam", "PendingFacing", "HoverSlot", "HitDefGuardDist",
 	"PendingHitDamage", "PendingRedLife", "PendingHitPower", "StateChanged", "StateEntryPending", "Persistent", "PersistentPlaces", "Juggle", "UnhittableTime", "HitStateChange", "Spent", "CountersCarried", "Drawn", "ReversedHelpers", "ReversalOwner", "ReversalSpent", "RoundEnded", "NoKO", "MaxPowerMode",
 }
 

@@ -281,8 +281,10 @@ func TestTick_TheHitIDIsForgottenWithTheHit(t *testing.T) {
 	}
 }
 
-// A fighter bound to a helper that is destroyed goes to 5050 (Char.destroy, char.go:7079-7091).
-func TestTick_AFighterBoundToADestroyedHelperGoesTo5050(t *testing.T) {
+// A fighter bound to a helper that runs DestroySelf is freed at the end of the helper's turn, before
+// the helper goes, and stays in its state (v1.0.0, char.go:9952-9956, 12182-12186; match
+// ronald-moves-2, tick 479).
+func TestTick_AFighterBoundToADestroyedHelperIsFreed(t *testing.T) {
 	prog := spawnerProgram(nil)
 	s := prog.States[1000]
 	s.MoveType = cns.MoveTypeAttack
@@ -296,8 +298,8 @@ func TestTick_AFighterBoundToADestroyedHelperGoesTo5050(t *testing.T) {
 	state, progs, rts := projMatch(t, prog, 40)
 	res, _ := runProj(t, state, progs, rts, 4)
 	p2 := res.Fighters[match.SideP2].Context
-	if len(res.Helpers[match.SideP1]) != 0 || p2.PrevStateNo != 5000 || p2.StateNo != 5050 {
-		t.Errorf("%d helpers, P2 in state %d from %d, want none, 5050 from 5000", len(res.Helpers[match.SideP1]), p2.StateNo, p2.PrevStateNo)
+	if len(res.Helpers[match.SideP1]) != 0 || p2.StateNo != 5000 || p2.GetHit.Bind.Held {
+		t.Errorf("%d helpers, P2 in state %d, bound %v, want none, 5000, free", len(res.Helpers[match.SideP1]), p2.StateNo, p2.GetHit.Bind.Held)
 	}
 }
 

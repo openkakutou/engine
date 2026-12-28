@@ -1,0 +1,152 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+325 - -
+12 R -
+16 - -
+# tick 354: b standing from 110, P2 attacks
+2 b y
+1 - y
+27 - -
+3 - y
+19 - -
+38 R -
+16 - -
+# tick 460: a+x standing from 20, P2 stands
+2 ax -
+147 - -
+66 R -
+16 - -
+# tick 691: x standing from 20, P2 stands
+2 x -
+41 - -
+15 L R
+16 - -
+# tick 765: y standing from 110, P2 attacks
+2 y y
+1 - y
+47 - -
+69 R -
+16 - -
+# tick 900: a crouching from 20, P2 stands
+12 D -
+2 Da -
+39 - -
+31 R -
+16 - -
+# tick 1000: x crouching from 20, P2 stands
+12 D -
+2 Dx -
+40 - -
+21 L R
+16 - -
+# tick 1091: c standing from 110, P2 attacks
+2 c y
+1 - y
+27 - -
+3 - y
+129 - -
+64 R -
+16 - -
+# tick 1333: y crouching from 20, P2 stands
+12 D -
+2 Dy -
+48 - -
+14 L R
+16 - -
+# tick 1425: z standing from 110, P2 stands
+2 z -
+53 - -
+59 R -
+16 - -
+# tick 1555: b with F standing from 20, P2 stands
+2 Rb -
+59 - -
+12 L R
+16 - -
+# tick 1644: a in the air from 70, P2 stands
+4 UR -
+9 - -
+2 a -
+44 - -
+13 R -
+16 - -
+# tick 1732: b crouching from 20, P2 stands
+12 D -
+2 Db -
+50 - -
+28 R -
+16 - -
+# tick 1840: c crouching from 20, P2 stands
+12 D -
+2 Dc -
+123 - -
+22 R -
+16 - -
+# tick 2015: y with F standing from 20, P2 stands
+2 Ry -
+68 - -
+28 R -
+16 - -
+# tick 2129: z crouching from 20, P2 stands
+12 D -
+2 Dz -
+64 - -
+35 R -
+16 - -
+# tick 2258: z with F standing from 20, P2 stands
+2 Rz -
+83 - -
+3 L R
+16 - -
+# tick 2362: x in the air from 70, P2 jumps
+4 UR U
+9 - U
+2 x U
+28 - U
+118 - -
+17 L R
+16 - -
+# tick 2556: b in the air from 70, P2 jumps
+4 UR U
+9 - U
+2 b U
+29 - U
+124 - -
+17 L R
+16 - -
+# tick 2757: c in the air from 70, P2 jumps
+4 UR U
+9 - U
+2 c U
+30 - U
+126 - -
+17 L R
+16 - -
+# tick 2961: z in the air from 70, P2 jumps
+4 UR U
+9 - U
+2 z U
+30 - U
+116 - -
+17 L R
+16 - -
+# tick 3155: y in the air from 70, P2 stands
+4 UR -
+9 - -
+2 y -
+36 - -
+13 R -
+16 - -
+# tick 3235: a+x with B standing from 20, P2 stands
+2 Lax -
+173 - -
+142 L -
+16 - -
+# tick 3568: a standing from 20, P2 stands
+2 a -
+41 - -
+36 L -
+16 - -
+# tick 3663: a crouching from 20, P2 crouches
+12 D D
+2 Da D
+17 - D

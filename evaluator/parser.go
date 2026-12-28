@@ -2,6 +2,7 @@ package evaluator
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -332,10 +333,16 @@ func (p *parser) parsePrimary() (node, error) {
 	case tokNumber:
 		p.next()
 		v, err := strconv.ParseFloat(t.text, 64)
-		if err != nil {
+		if err != nil && v == 0 {
 			return nil, fmt.Errorf("evaluator: invalid numeric literal %q: %w", t.text, err)
 		}
-		return numberNode{value: v, isFloat: strings.Contains(t.text, ".")}, nil
+		isFloat := strings.Contains(t.text, ".")
+		if !isFloat {
+			// (number, v1.0.0, compiler.go:709-715; projhits = 999999999999999999999999999999999
+			// in the match ramlethal-ex-moves-2)
+			v = min(max(v, math.MinInt32), math.MaxInt32)
+		}
+		return numberNode{value: v, isFloat: isFloat}, nil
 
 	case tokString:
 		p.next()

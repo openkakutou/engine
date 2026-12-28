@@ -16,7 +16,7 @@ import (
 // game to draw (backlog item 052); the full Explod and helper lifecycle is
 // item 029.
 var eventControllers = [...]string{"MakeDust", "ForceFeedback", "AfterImage", "AfterImageTime",
-	"StopSnd", "EnvColor", "BGPalFX", "AllPalFX", "VictoryQuote"}
+	"EnvColor", "BGPalFX", "AllPalFX", "VictoryQuote"}
 
 func init() {
 	for _, t := range eventControllers {
@@ -25,6 +25,7 @@ func init() {
 			return nil
 		})
 	}
+	RegisterController("StopSnd", applyStopSnd)
 	RegisterController("RemapPal", applyRemapPal)
 	RegisterController("LifebarAction", applyLifebarAction)
 	RegisterController("GameMakeAnim", applyGameMakeAnim)
@@ -64,6 +65,23 @@ func eventOf(typ string, ctrl cns.Controller, ctx *evaluator.Context, names []st
 		e.Params = append(e.Params, p)
 	}
 	return e
+}
+
+// applyStopSnd is stopSnd.Run (v1.0.0, bytecode.go:11302-11325): the sounds of the channel stop, those of every channel for
+// -1. One the fighter asked for earlier in the tick is stopped before anyone hears it: it is taken out, so a host
+// stops first, then plays the sounds of the tick.
+// shortcut: a channel of -1 leaves the sounds the other players asked for in the same tick.
+func applyStopSnd(ctrl cns.Controller, ctx *evaluator.Context) error {
+	event := controllerEvent("StopSnd", ctrl, ctx)
+	ctx.Events = append(ctx.Events, event)
+	channel := -1
+	if v := event.Param("channel").Values; len(v) > 0 {
+		channel = int(v[0])
+	}
+	stopped := func(s evaluator.SoundEvent) bool { return channel < 0 || s.Channel == channel }
+	ctx.TurnSounds = slices.DeleteFunc(ctx.TurnSounds, stopped)
+	ctx.Sounds = slices.DeleteFunc(ctx.Sounds, stopped)
+	return nil
 }
 
 // applySprPriority is sprPriority.Run: value (0) is the draw priority, layerno

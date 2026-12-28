@@ -118,7 +118,11 @@ func TestEval_AnimElemNo_ElementPlayingAtAnOffsetInTime(t *testing.T) {
 	}
 	for _, tc := range cases {
 		got := mustEval(t, "AnimElemNo("+tc.offset+")", animCtx(t, tc.anim, tc.animTime))
-		if got.Kind != KindInt || got.Number != tc.want {
+		wantKind := KindInt
+		if tc.want == 0 {
+			wantKind = KindUndefined
+		}
+		if got.Kind != wantKind || got.Number != tc.want {
 			t.Errorf("%s: AnimElemNo(%s) at anim %d time %d = %v, want %v", tc.name, tc.offset, tc.anim, tc.animTime, got.Number, tc.want)
 		}
 	}

@@ -1,0 +1,165 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+387 - -
+44 R -
+16 - -
+# tick 448: ~D,DF,$F,x standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 x -
+52 - -
+29 L R
+16 - -
+# tick 553: z standing from 110, P2 stands
+2 z -
+58 - -
+15 R -
+16 - -
+# tick 644: ~D,DF,$F,x in the air, falling from 70, P2 stands
+4 UR -
+24 - -
+2 D -
+2 DR -
+2 R -
+2 x -
+61 - -
+21 R L
+16 - -
+# tick 778: z standing from 110, P2 stands
+2 z -
+55 - -
+28 L -
+16 - -
+# tick 879: ~D,DF,$F,x standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 x -
+52 - -
+13 L -
+16 - -
+# tick 968: z standing from 20, P2 stands
+2 z -
+681 - -
+19 R -
+16 - -
+# tick 1686: ~D,DF,$F,x in the air, falling from 70, P2 stands
+4 UR -
+24 - -
+2 D -
+2 DR -
+2 R -
+2 x -
+61 - -
+19 L -
+16 - -
+# tick 1818: z standing from 20, P2 stands
+2 z -
+57 - -
+13 L -
+16 - -
+# tick 1906: ~D,DF,$F,x standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 x -
+52 - -
+12 R L
+16 - -
+# tick 1994: ~D, DF, F, z+c in the air from 70, P2 stands
+4 UL -
+8 - -
+2 D -
+2 DL -
+2 L -
+2 cz -
+74 - -
+# tick 2088: ~D,DF,$F,x in the air, falling from 70, P2 stands
+4 UL -
+24 - -
+2 D -
+2 DL -
+2 L -
+2 x -
+61 - -
+6 L R
+16 - -
+# tick 2207: ~D, DF, F, z+c in the air from 70, P2 stands
+4 UR -
+8 - -
+2 D -
+2 DR -
+2 R -
+2 cz -
+55 - -
+26 R -
+16 - -
+# tick 2324: ~D,DF,$F,x standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 x -
+52 - -
+12 L R
+16 - -
+# tick 2412: x+y+z+a+b+c in the air from 70, P2 stands
+4 UR -
+8 - -
+2 abcxyz -
+63 - -
+26 R -
+16 - -
+# tick 2531: ~D,DF,$F,x standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 x -
+52 - -
+12 L R
+16 - -
+# tick 2619: c in the air from 70, P2 stands
+4 UR -
+8 - -
+2 c -
+63 - -
+26 R -
+16 - -
+# tick 2738: ~D,DF,$F,x standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 x -
+52 - -
+29 L R
+16 - -
+# tick 2843: z standing from 110, P2 stands
+2 z -
+58 - -
+15 R -
+16 - -
+# tick 2934: ~D,DF,$F,x in the air, falling from 70, P2 stands
+4 UR -
+24 - -
+2 D -
+2 DR -
+2 R -
+2 x -
+61 - -
+100 R L
+16 - -
+# tick 3147: z standing from 110, P2 stands
+2 z -
+60 - -
+47 L -
+16 - -
+# tick 3272: ~D,DF,$F,x standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 x -
+52 - -
+13 L -
+16 - -
+# tick 3361: z standing from 20, P2 stands
+2 z -
+538 - -

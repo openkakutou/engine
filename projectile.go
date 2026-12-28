@@ -33,6 +33,9 @@ type Projectile struct {
 	Position match.Position
 	Facing   match.Facing
 	Status   ProjectileStatus
+	// ThrownFacing is its thrower's facing as it threw it, the way its remove velocity goes
+	// (removefacing, v1.0.0, char.go:2655).
+	ThrownFacing match.Facing
 	// RemoveDone is set once a hit or removed projectile has switched to its
 	// hit or remove animation and velocity.
 	RemoveDone                   bool
@@ -57,6 +60,9 @@ type Projectile struct {
 	KeepsOnHit                      bool
 	Velocity, Accel, VelMul, RemVel [2]float64
 	HitDef                          cns.Controller
+	// AttackMuls are its thrower's attack multipliers as it threw it (parentAttackMul,
+	// v1.0.0, char.go:2513).
+	AttackMuls evaluator.AttackMuls
 	// Side is the projectile's teamside, its thrower's unless the Projectile
 	// gave one.
 	Side match.Side
@@ -143,16 +149,18 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 		if thrower.Consts.Lookup("size.proj.doscale").Int() != 0 {
 			scale = [2]float64{scale[0] * xscale, scale[1] * yscale}
 		}
-		rt.Projectiles = append(rt.Projectiles, Projectile{
-			ID: s.ID, Anim: s.Anim, Position: pos, Facing: facing,
+		thrown := Projectile{
+			ID: s.ID, Anim: s.Anim, Position: pos, Facing: facing, ThrownFacing: s.FromFacing,
 			RemoveTime: s.RemoveTime, HitAnim: s.HitAnim, RemAnim: s.RemAnim, CancelAnim: s.CancelAnim,
 			EdgeBound: s.EdgeBound, StageBound: s.StageBound, HeightBound: s.HeightBound,
 			PauseMoveTime: s.PauseMoveTime, SuperMoveTime: s.SuperMoveTime,
 			Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
 			Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
-			HitDef: hitDef, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
+			HitDef: hitDef, AttackMuls: s.AttackMuls, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
 			Scl: thrower.Scl(), XScale: xscale, YScale: yscale, Scale: scale, SprPriority: s.SprPriority, LayerNo: s.LayerNo, Shadow: s.Shadow, Reflection: s.Reflection,
-		})
+		}
+		thrown.faceItsWay()
+		rt.Projectiles = append(rt.Projectiles, thrown)
 		// A helper's throw was counted for its root's snapshot as it ran; the
 		// player's own Context takes it now, for the helpers that run next.
 		if thrower.IsHelper {
@@ -200,6 +208,9 @@ func updateProjectiles(state *match.TeamState, rt *FighterRuntime, prog FighterP
 			}
 			p.RemoveDone = true
 			p.Velocity, p.Accel, p.VelMul = p.RemVel, [2]float64{}, [2]float64{1, 1}
+			if p.Facing != p.ThrownFacing {
+				p.Velocity[0] = -p.Velocity[0]
+			}
 		}
 		if p.Status != ProjectileActive {
 			length := animationLength(anims[p.Anim])
@@ -216,13 +227,21 @@ func updateProjectiles(state *match.TeamState, rt *FighterRuntime, prog FighterP
 		for i := range p.Velocity {
 			p.Velocity[i] = (p.Velocity[i] + p.Accel[i]) * p.VelMul[i]
 		}
-		if p.Velocity[0] < 0 {
-			p.Facing = p.Facing.Opposite()
-			p.Velocity[0], p.Accel[0] = -p.Velocity[0], -p.Accel[0]
-		}
+		p.faceItsWay()
 		kept = append(kept, p)
 	}
 	rt.Projectiles = kept
+}
+
+// faceItsWay turns a projectile that flies backward: it faces the way it goes, as it is thrown
+// (commitProjectile, v1.0.0, char.go:7638-7643; match ramlethal-ex-moves-4, tick 516) and after
+// each move (char.go:2696-2700).
+func (p *Projectile) faceItsWay() {
+	if p.Velocity[0] >= 0 {
+		return
+	}
+	p.Facing = p.Facing.Opposite()
+	p.Velocity[0], p.Accel[0] = -p.Velocity[0], -p.Accel[0]
 }
 
 // projectileHeld reports a projectile the running pause holds: one without move time left
@@ -452,7 +471,7 @@ func noteHitPower(attacker *evaluator.Context, getter hitGetter, params *combat.
 		i = 1
 	}
 	attacker.PendingHitPower += getPower[i]
-	if getter.isPlayer() { // char.go:12060-12070
+	if getter.isPlayerType() { // char.go:12060-12070
 		getter.rt.Context.PendingHitPower += givenPower[i]
 	}
 }

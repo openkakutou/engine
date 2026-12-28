@@ -1,0 +1,180 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+466 - -
+51 R -
+16 - -
+# tick 534: ~D, DB, B, D, DB, x+y standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 D -
+2 DL -
+2 xy -
+125 - -
+7 R -
+16 - -
+# tick 694: ~D, DF, F, a+b in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 D U
+2 DR U
+2 R U
+2 ab U
+162 - U
+114 - -
+58 R -
+16 - -
+# tick 1064: ~D, DF, F, z standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 z -
+60 - -
+13 R -
+16 - -
+# tick 1161: c crouching from 20, P2 stands
+12 D -
+2 Dc -
+187 - -
+25 R -
+16 - -
+# tick 1403: z crouching from 20, P2 stands
+12 D -
+2 Dz -
+60 - -
+26 R -
+16 - -
+# tick 1519: ~D, DB, B, a standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 a -
+157 - -
+13 R -
+16 - -
+# tick 1713: ~D, DF, F, D, DF, x+y standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 D -
+2 DR -
+2 xy -
+376 - -
+18 R -
+16 - -
+# tick 2135: ~D, DF, F, x+y standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 xy -
+158 - -
+13 R -
+16 - -
+# tick 2330: ~F, D, DF, a standing from 20, P2 stands
+2 R -
+2 D -
+2 DR -
+2 a -
+173 - -
+10 L R
+16 - -
+# tick 2537: ~D, DB, B, F, a in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 D U
+2 DL U
+2 L U
+2 R U
+2 a U
+31 - U
+28 - -
+10 L R
+16 - -
+# tick 2644: ~D, $B, F, x+y in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 D U
+2 L U
+2 R U
+2 xy U
+33 - U
+26 - -
+13 R -
+16 - -
+# tick 2752: ~F, D, DF, a+b standing from 20, P2 attacks
+2 R y
+1 D y
+1 D -
+2 DR -
+2 ab -
+22 - -
+3 - y
+22 - -
+5 R -
+16 - -
+# tick 2828: c with F in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 Rc U
+41 - U
+112 - -
+10 L R
+16 - -
+# tick 3021: ~D, DB, B, F, b in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 D U
+2 DL U
+2 L U
+2 R U
+2 b U
+33 - U
+27 - -
+10 L R
+16 - -
+# tick 3129: y with D in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 Dy U
+41 - U
+27 - -
+10 L R
+16 - -
+# tick 3237: ~D, DB, B, F, c in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 D U
+2 DL U
+2 L U
+2 R U
+2 c U
+33 - U
+19 - -
+10 L R
+16 - -
+# tick 3337: ~D, $B, F, y+z in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 D U
+2 L U
+2 R U
+2 yz U
+35 - U
+36 - -
+10 L R
+16 - -
+# tick 3454: D,D, z+c in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 D U
+2 - U
+2 D U
+2 cz U
+36 - U
+154 - -
+10 L R
+16 - -
+# tick 3690: c with DF in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 DRc U
+42 - U

@@ -37,7 +37,7 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if ctx.ProjectileRefused() {
 		return nil
 	}
-	s := evaluator.ProjectileSpawn{RemoveTime: -1, HitAnim: -1, VelMul: [2]float64{1, 1}, Scale: [2]float64{1, 1}, HitDef: map[string]string{}, Hits: 1, Priority: 1, SprPriority: 3, LayerNo: ctx.LayerNo, Reflection: -1}
+	s := evaluator.ProjectileSpawn{RemoveTime: -1, HitAnim: -1, VelMul: [2]float64{1, 1}, Scale: [2]float64{1, 1}, HitDef: map[string]string{}, Hits: 1, Priority: 1, SprPriority: 3, LayerNo: ctx.LayerNo, Reflection: -1, AttackMuls: ctx.AttackMuls}
 	s.EdgeBound, s.HeightBound = projectileBound(ctx, 40), [2]int{projectileBound(ctx, -240), projectileBound(ctx, 1)}
 	s.StageBound = s.EdgeBound
 	// Ikemen GO reads the parameters in the order its compiler writes them
@@ -167,6 +167,11 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if err := readInt("projanim", &s.Anim); err != nil {
 		return err
 	}
+	// An animation the character lacks is replaced by the one its thrower shows, boxes included
+	// (commitProjectile, v1.0.0, char.go:7605-7617; match ramlethal-ex-moves-2, tick 2819).
+	if _, ok := ctx.Anims[s.Anim]; !ok {
+		s.Anim = ctx.Anim
+	}
 	for _, move := range []struct {
 		name string
 		dst  *int
@@ -191,7 +196,7 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if raw, ok := ctrl.Parameters["postype"]; ok {
 		s.PosType = posTypeOf(raw)
 	}
-	s.P2From = ctx.P2
+	s.P2From = ctx.CurrentP2()
 	s.ScreenLeft, s.ScreenRight = ctx.ViewEdges()
 	ctx.ThrowProjectile(s.ID)
 	ctx.NewProjectiles = append(ctx.NewProjectiles, s)

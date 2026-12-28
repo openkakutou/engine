@@ -147,7 +147,7 @@ func TestP2Slot_NearestEnemyKnockedOut_IsSkipped(t *testing.T) {
 		3: {bodyProgram(), at(50, match.FacingLeft)},
 	})
 	// SCF_over_ko: the KO'd fighter has reached state 5150 (char.go:12807).
-	m.Runtimes[3].Context.StateNo = 5150
+	m.Runtimes[3].Context.OverKO = true
 	if got := p2Slot(&m.State, &m.Runtimes, 0); got != 1 {
 		t.Errorf("P2 of slot 0 = slot %d, want 1 (slot 3 is over KO'd)", got)
 	}

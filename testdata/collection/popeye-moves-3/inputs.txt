@@ -1,0 +1,153 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+257 - -
+49 R -
+16 - -
+# tick 323: ~67z with F standing from 20, P2 guards
+70 Rz R
+100 - R
+16 - -
+26 R -
+16 - -
+# tick 551: ~B, DB, D, DF, F, a+b in the air from 70, P2 stands
+4 UR -
+8 - -
+2 L -
+2 DL -
+2 D -
+2 DR -
+2 R -
+2 ab -
+134 - -
+16 R -
+16 - -
+# tick 741: ~B, DB, D, DF, F, y+z standing from 20, P2 stands
+2 L -
+2 DL -
+2 D -
+2 DR -
+2 R -
+2 yz -
+278 - -
+5 L R
+16 - -
+# tick 1052: c with D in the air from 70, P2 stands
+4 UR -
+8 - -
+2 Dc -
+78 - -
+46 R -
+16 - -
+# tick 1206: ~F, D ,DF, x standing from 20, P2 stands
+2 R -
+2 D -
+2 DR -
+2 x -
+140 - -
+16 R -
+16 - -
+# tick 1386: ~F, D, DF, z, 16 ticks later x+y+z standing from 20, P2 stands
+2 R -
+2 D -
+2 DR -
+2 z -
+16 - -
+2 xyz -
+201 - -
+29 R -
+16 - -
+# tick 1658: ~D ,DB, B, z standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 z -
+201 - -
+39 R -
+16 - -
+# tick 1922: ~D, DB, B, b standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 b -
+208 - -
+47 R -
+16 - -
+# tick 2201: ~D, DF, F, z standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 z -
+131 - -
+16 R -
+16 - -
+# tick 2372: ~F, D, DF, x+y standing from 20, P2 stands
+2 R -
+2 D -
+2 DR -
+2 xy -
+166 - -
+16 R -
+16 - -
+# tick 2578: ~D, DF, F, x standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 x -
+243 - -
+16 R -
+16 - -
+# tick 2861: ~D, DB, B, b standing from 20, P2 guards
+2 D R
+2 DL R
+2 L R
+2 b R
+98 - R
+16 - -
+45 R -
+16 - -
+# tick 3044: a+b standing from 20, P2 crouches
+2 ab D
+19 - D
+20 - -
+19 R -
+16 - -
+# tick 3120: a+b standing from 20, P2 jumps
+2 ab U
+19 - U
+31 - -
+16 R -
+16 - -
+# tick 3204: a+b standing from 20, P2 guards
+2 ab R
+19 - R
+16 - -
+20 R -
+16 - -
+# tick 3277: x+y standing from 20, P2 crouches
+2 xy D
+22 - D
+20 - -
+18 R -
+16 - -
+# tick 3355: x+y standing from 20, P2 jumps
+2 xy U
+22 - U
+32 - -
+16 R -
+16 - -
+# tick 3443: x+y standing from 20, P2 guards
+2 xy R
+22 - R
+20 - -
+22 R -
+16 - -
+# tick 3525: a+b crouching from 20, P2 crouches
+12 D D
+2 Dab D
+21 - D
+18 - -
+18 R -
+16 - -
+# tick 3612: a+b crouching from 20, P2 guards crouching
+12 D DR
+2 Dab DR
+21 - DR

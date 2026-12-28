@@ -65,10 +65,6 @@ func IDBefore(joined JoinOrder, a, b int) bool {
 	return false
 }
 
-// knockedOutState is the state a knocked out player is in (SCF_over_ko, which
-// the p2 list leaves out, char.go:15032-15037).
-const knockedOutState = 5150
-
 // selfSlot is the slot of the fighter's player. In a one-on-one match, where
 // Players is empty and P2 is the only other player, it is the side.
 func (c *Context) selfSlot() int {
@@ -380,7 +376,7 @@ func (c *Context) sortedEnemies(p2list bool) (slots [match.MaxPlayers]int, count
 		if !ok || self || !c.isEnemy(other) {
 			continue
 		}
-		if p2list && other.StateNo == knockedOutState {
+		if p2list && other.OverKO {
 			continue
 		}
 		gap := match.ToCommon(other.Position.X, other.Scl()) - x
@@ -412,7 +408,7 @@ func (c *Context) ChooseP2() {
 	if count == 0 || slots[0] == c.P2Slot {
 		return
 	}
-	c.P2Slot, c.P2 = slots[0], c.Players[slots[0]]
+	c.P2Slot, c.P2, c.P2Last = slots[0], c.Players[slots[0]], false
 }
 
 // nthEnemy is enemy(n) (char.go:5428-5449): the n-th enemy in player-number

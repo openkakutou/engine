@@ -1,0 +1,170 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+295 - -
+46 R -
+16 - -
+# tick 358: ~D,F,D,F,c standing from 20, P2 guards
+2 D R
+2 R R
+2 D R
+2 R R
+2 c R
+67 - R
+16 - -
+17 R -
+16 - -
+# tick 484: ~D,DF,F,a in the air, falling from 70, P2 jumps
+4 UR U
+24 - U
+2 D U
+2 DR U
+2 R U
+2 a U
+23 - U
+41 - -
+4 L R
+16 - -
+# tick 604: ~D,DF,F,b in the air, falling from 70, P2 jumps
+4 UR U
+24 - U
+2 D U
+2 DR U
+2 R U
+2 b U
+23 - U
+42 - -
+8 L R
+16 - -
+# tick 729: ~D,F,D,F,c in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 D U
+2 R U
+2 D U
+2 R U
+2 c U
+38 - U
+98 - -
+15 R -
+16 - -
+# tick 918: ~D,B,D,B,c standing from 20, P2 attacks
+2 D y
+1 L y
+1 L -
+2 D -
+2 L -
+2 c -
+20 - -
+3 - y
+27 - -
+3 - y
+27 - -
+3 - y
+28 - -
+1 R -
+16 - -
+# tick 1056: ~D,F,D,F,x in the air from 70, P2 stands
+4 UR -
+8 - -
+2 D -
+2 R -
+2 D -
+2 R -
+2 x -
+112 - -
+15 R -
+16 - -
+# tick 1221: ~D,F,D,F,z standing from 20, P2 stands
+2 D -
+2 R -
+2 D -
+2 R -
+2 z -
+418 - -
+29 R -
+16 - -
+# tick 1694: ~D,F,D,F,c standing from 20, P2 stands
+2 D -
+2 R -
+2 D -
+2 R -
+2 c -
+429 - -
+9 L R
+16 - -
+# tick 2158: ~D,DF,F,a standing from 110, P2 attacks
+2 D y
+1 DR y
+1 DR -
+2 R -
+2 a -
+22 - -
+3 - y
+141 - -
+52 R -
+16 - -
+# tick 2400: ~D,B,D,B,c standing from 20, P2 stands
+2 D -
+2 L -
+2 D -
+2 L -
+2 c -
+250 - -
+16 R -
+16 - -
+# tick 2692: x standing from 20, P2 crouches
+2 x D
+17 - D
+29 - -
+27 R -
+16 - -
+# tick 2783: x standing from 20, P2 guards
+2 x R
+17 - R
+27 - -
+27 R -
+16 - -
+# tick 2872: ~D,DB,B,x standing from 20, P2 crouches
+2 D D
+2 DL D
+2 L D
+2 x D
+17 - D
+155 - -
+28 L -
+16 - -
+# tick 3096: ~D,DB,B,x standing from 20, P2 jumps
+2 D U
+2 DR U
+2 R U
+2 x U
+17 - U
+173 - -
+13 L -
+16 - -
+# tick 3323: ~D,DB,B,x standing from 20, P2 guards
+2 D L
+2 DR L
+2 R L
+2 x L
+17 - L
+32 - -
+40 L -
+16 - -
+# tick 3436: x crouching from 20, P2 guards
+12 D L
+2 Dx L
+16 - L
+21 - -
+27 L -
+16 - -
+# tick 3530: a crouching from 20, P2 crouches
+12 D D
+2 Da D
+16 - D
+23 - -
+18 L -
+16 - -
+# tick 3617: a crouching from 20, P2 guards crouching
+12 D DL
+2 Da DL
+16 - DL

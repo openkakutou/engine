@@ -258,19 +258,24 @@ func (m *turnHooks) countComboHits(attacker *evaluator.Context, hits int) {
 	m.comboHits += hits
 }
 
-// giveAddedHits gives the match what the HitAdds of the turn counted.
+// giveAddedHits gives the match what the HitAdds of the turn counted, and the players the power
+// given to their helpers.
 func (m *turnHooks) giveAddedHits(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime) {
 	for slot := range runtimes {
 		if !state.IsPresent(slot) {
 			continue
 		}
-		runtimes[slot].Context.ReceivedHits += m.addedHits[slot]
+		ctx := &runtimes[slot].Context
+		ctx.ReceivedHits += m.addedHits[slot]
+		if m.addedPower[slot] != 0 {
+			ctx.Power = ctx.ClampPower(ctx.Power + m.addedPower[slot])
+		}
 		countedInTurn := slot == m.slot && m.serial == 0
 		if slot&1 == m.slot&1 && !countedInTurn {
 			runtimes[slot].Context.ComboCount += m.comboHits
 		}
 	}
-	m.addedHits, m.comboHits = [match.MaxPlayers]int{}, 0
+	m.addedHits, m.comboHits, m.addedPower = [match.MaxPlayers]int{}, 0, [match.MaxPlayers]int{}
 }
 
 // lent is the target of the turn ref names, nil when it is gone.
@@ -407,7 +412,13 @@ func (m *turnHooks) act(attacker *evaluator.Context, lent *lentTarget, op evalua
 	case "targetredlifeadd":
 		targetRedLifeAdd(target, op)
 	case "targetpoweradd":
+		if target.IsHelper && !target.PlayerType {
+			return
+		}
 		target.Power = target.ClampPower(target.Power + op.Value)
+		if lent.ref.Serial != 0 {
+			m.addedPower[lent.ref.Slot] += op.Value // its power is its player's (char.go:8461-8469)
+		}
 	case "targetvelset", "targetveladd":
 		targetVelocity(attacker, target, op)
 	}
@@ -594,8 +605,8 @@ func letFall(bound *evaluator.Context) {
 	bound.Ctrl = ctrl
 }
 
-// letFallFromDestroyed lets fall the fighters bound to a helper that ran DestroySelf
-// this tick (Char.destroy, char.go:7079-7091).
+// letFallFromDestroyed lets fall the fighters still bound to a helper that ran DestroySelf
+// this tick: those a pause kept its turn from freeing (Char.destroy, v1.0.0, char.go:6783-6790).
 func letFallFromDestroyed(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	forEachChar(runtimes, live, func(_ evaluator.TargetRef, bound *FighterRuntime) {
 		bind := &bound.Context.GetHit.Bind
@@ -614,7 +625,9 @@ func letFallFromDestroyed(runtimes *[match.MaxPlayers]FighterRuntime, live []int
 // takes the binder's velocity, the facings multiplying out in the world, over a
 // TargetVelSet of the turn, and its place from the binder, which has moved and been
 // clamped to the screen (12728); a bind whose time is over ends. A binder in its hit
-// pause does it too, one held by a pause does not.
+// pause does it too, one held by a pause does not. A helper that ran DestroySelf in the turn
+// holds nothing any more: its target goes on as it was (playerID gives no destroyed helper,
+// v1.0.0, char.go:9952-9956, 12182-12186; match ronald-moves-2, tick 479).
 func updateBinding(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, binder *FighterRuntime, slot, serial int) {
 	if binder.heldByPause {
 		return
@@ -625,7 +638,7 @@ func updateBinding(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRu
 			continue
 		}
 		target := &rt.Context
-		if target.GetHit.Bind.Time == 0 {
+		if target.GetHit.Bind.Time == 0 || binder.Context.Destroyed {
 			target.GetHit.Bind = evaluator.TargetBind{}
 		} else {
 			target.Velocity = binder.Context.Velocity

@@ -186,8 +186,8 @@ func animElemNo(ctx *Context, offset int) (no int, ok bool) {
 }
 
 // compileAnimCall is AnimElemTime(e), AnimElemNo(t), AnimExist(n) and
-// SelfAnimExist(n). The out-of-range cases Ikemen GO leaves undefined read 0,
-// as an undefined value does in a comparison (bytecode.go:1328-1333).
+// SelfAnimExist(n). An element the animation lacks and a time before it began
+// are undefined (char.go:5237-5250).
 //
 // AnimExist and SelfAnimExist differ in Ikemen GO by whose animation table
 // they read: AnimExist the table of the player the current animation came
@@ -199,10 +199,16 @@ func compileAnimCall(n callNode) code {
 		arg := v.Int()
 		switch n.name {
 		case "animelemtime":
-			t, _ := animElemTime(ctx, arg)
+			t, ok := animElemTime(ctx, arg)
+			if !ok {
+				return undefined
+			}
 			return intValue(float64(t))
 		case "animelemno":
-			no, _ := animElemNo(ctx, arg)
+			no, ok := animElemNo(ctx, arg)
+			if !ok {
+				return undefined
+			}
 			return intValue(float64(no))
 		case "animexist":
 			_, exists := ctx.ShownAnims()[arg]
@@ -215,14 +221,17 @@ func compileAnimCall(n callNode) code {
 
 // compileAnimElem is "AnimElem = n" and "AnimElem = n, op t": Ikemen GO
 // compiles it to AnimElemTime(n) op t, with "= 0" when no comparison follows,
-// and skips the comparison, leaving false, when the element does not exist
+// and skips the comparison, leaving it undefined, when the element does not exist
 // (compiler.go:4297-4318).
 func compileAnimElem(n animElemNode) code {
 	if n.interval {
 		lo, hi := intValue(float64(n.lo)), intValue(float64(n.hi))
 		return reading(func(ctx *Context) Value {
 			t, ok := animElemTime(ctx, n.elem)
-			return boolValue(ok && inInterval(intValue(float64(t)), lo, hi, n.loOpen, n.hiOpen) != n.not)
+			if !ok {
+				return undefined
+			}
+			return intervalValue(intValue(float64(t)), lo, hi, n.loOpen, n.hiOpen, n.not)
 		})
 	}
 	op := operatorOf(n.op)
@@ -230,13 +239,16 @@ func compileAnimElem(n animElemNode) code {
 	if value.read != nil {
 		return reading(func(ctx *Context) Value {
 			t, ok := animElemTime(ctx, n.elem)
-			return boolValue(ok && compare(op, float64(t), value.read(ctx).Number))
+			if !ok {
+				return undefined
+			}
+			return boolValue(compare(op, float64(t), value.read(ctx).Number))
 		})
 	}
 	return running(func(ctx *Context) (Value, error) {
 		t, ok := animElemTime(ctx, n.elem)
 		if !ok {
-			return boolValue(false), nil
+			return undefined, nil
 		}
 		right, err := value.run(ctx)
 		if err != nil {

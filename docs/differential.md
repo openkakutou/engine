@@ -32,7 +32,7 @@ flowchart TB
   engine["the engine of today"]
   yesterday["the engine of the last accepted change"]
   committed["testdata/differential<br/>characters of the repository"]
-  store["testdata/collection<br/>264 matches, 30 with characters of the repository only"]
+  store["testdata/collection<br/>344 matches, 30 with characters of the repository only"]
   same["samematch<br/>19 matches"]
   nightly["testdata/nightly-4aa65050<br/>7 matches of the corrected rules"]
   build["the nightly 4aa65050 (Docker, once)"]
@@ -46,7 +46,7 @@ flowchart TB
   build -->|traces| nightly
   committed & nightly -->|every match| ci["go test ./... (CI and local)"]
   store -->|the 30| ci
-  store -->|the 264| check["ikemen-trace check (local)"]
+  store -->|the 344| check["ikemen-trace check (local)"]
   same -->|4 in CI, 19 locally| ci
 ```
 
@@ -55,7 +55,7 @@ The diagram shows where each set's expected values come from, what it needs, and
 | Set | Says | Needs | When |
 |---|---|---|---|
 | `testdata/differential` | the engine plays as Ikemen GO | nothing | a rule shown with a character of ours or Kung Fu Man: always here first, CI holds it |
-| `testdata/collection` | the same, on real characters | the collection for 234 of the 264 | before a change of the engine is released, and after any change of a fight's rules |
+| `testdata/collection` | the same, on real characters | the collection for 314 of the 344 | before a change of the engine is released, and after any change of a fight's rules |
 | `samematch` (`docs/samematch.md`) | the engine plays as before, right or wrong, to the last bit of its state | the collection for 15 of the 19 | a change that must change nothing (speed, order of the code); it says nothing of Ikemen GO |
 
 ## The collection's matches
@@ -64,7 +64,7 @@ The diagram shows where each set's expected values come from, what it needs, and
 go run ./cmd/ikemen-trace check testdata/collection
 ```
 
-plays the 264 matches one after the other (five minutes of processor time for 222 matches; not timed since) and prints a line for each that is not what its
+plays the 344 matches one after the other (eleven minutes of processor time, 2026-12-28) and prints a line for each that is not what its
 baseline says, with the first tick and the first field that differ, then the count of each outcome:
 
 | outcome | meaning | fails |

@@ -82,6 +82,13 @@ type Placement struct {
 	Slot int
 }
 
+func (c *Context) placementOfP2() Placement {
+	if c.P2Last {
+		return Placement{}
+	}
+	return placementOf(&c.P2)
+}
+
 func placementOf(o *Opponent) Placement {
 	if !o.Valid {
 		return Placement{}
@@ -118,6 +125,10 @@ type ExplodRemoval struct{ ID int }
 // parameters it wrote. Set* tells which.
 type ExplodModification struct {
 	ExplodSpawn
+	// KeepsStep is an ExplodBindTime: unlike a ModifyExplod's bindtime it does not make the explod
+	// lose the step it was about to take (explodBindTime, v1.0.0, char.go:7165-7172; match
+	// majin-vegeta-z2-moves-1, tick 2120).
+	KeepsStep                                                   bool
 	SetPosType, SetFacing, SetVFacing, SetPos, SetVel, SetAccel bool
 	SetBindTime, SetRemoveTime, SetSprPriority, SetOnTop        bool
 	SetRemoveOnGetHit, SetAnim, SetScale                        bool
@@ -161,7 +172,7 @@ const (
 // shortcut: past ExplodMax the engine makes none, while ExplodIDs counts it
 // until the tick ends; upgrade when a character fills the 512.
 func (c *Context) QueueExplod(s ExplodSpawn) {
-	s.Owner, s.P2 = c.FighterState, placementOf(&c.P2)
+	s.Owner, s.P2 = c.FighterState, c.placementOfP2()
 	s.Owner.Position = c.DrawnAt(c.Position)
 	if c.NewExplods == nil {
 		c.NewExplods = spareSpawns.take()
@@ -192,7 +203,7 @@ func (c *Context) QueueExplodRemoval(r ExplodRemoval) {
 
 // QueueExplodModification records a ModifyExplod that ran.
 func (c *Context) QueueExplodModification(m ExplodModification) {
-	m.Owner, m.P2 = c.FighterState, placementOf(&c.P2)
+	m.Owner, m.P2 = c.FighterState, c.placementOfP2()
 	m.Owner.Position = c.DrawnAt(c.Position)
 	if c.ModifiedExplods == nil {
 		c.ModifiedExplods = spareModifications.take()

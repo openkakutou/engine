@@ -1,0 +1,197 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+387 - -
+44 R -
+16 - -
+# tick 448: ~D,DF,$F,x standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 x -
+52 - -
+29 L R
+16 - -
+# tick 553: b standing from 110, P2 stands
+2 b -
+58 - -
+40 R -
+16 - -
+# tick 669: ~D,DF,$F,x standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 x -
+52 - -
+12 L R
+16 - -
+# tick 757: x in the air from 70, P2 stands
+4 UR -
+8 - -
+2 x -
+63 - -
+25 L -
+16 - -
+# tick 875: ~D,DF,$F,x standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 x -
+52 - -
+12 R L
+16 - -
+# tick 963: y in the air from 70, P2 stands
+4 UL -
+8 - -
+2 y -
+63 - -
+6 L R
+16 - -
+# tick 1062: y standing from 110, P2 crouches
+2 y D
+32 - D
+22 - -
+37 R -
+16 - -
+# tick 1171: x crouching from 20, P2 crouches
+12 D D
+2 Dx D
+24 - D
+19 - -
+19 R -
+16 - -
+# tick 1263: x crouching from 20, P2 guards crouching
+12 D DR
+2 Dx DR
+24 - DR
+16 - -
+19 R -
+16 - -
+# tick 1352: ~F,D,$F,y standing from 20, P2 jumps
+2 R U
+2 D U
+2 R U
+2 y U
+33 - U
+43 - -
+15 R -
+16 - -
+# tick 1467: ~F,D,$F,y standing from 20, P2 guards
+2 R R
+2 D R
+2 R R
+2 y R
+33 - R
+18 - -
+15 R -
+16 - -
+# tick 1557: c standing from 20, P2 crouches
+2 c D
+41 - D
+66 - -
+15 R -
+16 - -
+# tick 1697: c standing from 20, P2 jumps
+2 c U
+41 - U
+66 - -
+15 R -
+16 - -
+# tick 1837: c standing from 20, P2 guards
+2 c R
+41 - R
+16 - -
+5 R -
+16 - -
+# tick 1917: c in the air from 70, P2 crouches
+4 UR D
+8 - D
+2 c D
+31 - D
+25 - -
+14 R -
+16 - -
+# tick 2017: c in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 c U
+31 - U
+84 - -
+4 L R
+16 - -
+# tick 2166: c in the air from 70, P2 guards
+4 UR R
+8 - R
+2 c R
+31 - R
+19 - -
+40 R -
+16 - -
+# tick 2286: y crouching from 20, P2 crouches
+12 D D
+2 Dy D
+33 - D
+23 - -
+21 R -
+16 - -
+# tick 2393: y crouching from 20, P2 guards
+12 D R
+2 Dy R
+33 - R
+21 - -
+1 L R
+16 - -
+# tick 2478: y+z in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 yz U
+40 - U
+126 - -
+15 R -
+16 - -
+# tick 2689: z crouching from 20, P2 crouches
+12 D D
+2 Dz D
+43 - D
+38 - -
+15 R -
+16 - -
+# tick 2815: z crouching from 20, P2 guards crouching
+12 D DR
+2 Dz DR
+43 - DR
+16 - -
+32 R -
+16 - -
+# tick 2936: z with F standing from 20, P2 crouches
+2 Rz D
+58 - D
+143 - -
+20 R -
+16 - -
+# tick 3175: z with F standing from 20, P2 guards
+2 Rz R
+58 - R
+16 - -
+6 R -
+16 - -
+# tick 3273: ~x,x,F,y,z in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 x U
+1 - U
+2 x U
+2 R U
+2 y U
+2 z U
+39 - U
+134 - -
+15 R -
+16 - -
+# tick 3500: b standing from 20, P2 crouches
+2 b D
+75 - D
+164 - -
+15 R -
+16 - -
+# tick 3772: x+y standing from 20, P2 guards
+2 xy R
+81 - R

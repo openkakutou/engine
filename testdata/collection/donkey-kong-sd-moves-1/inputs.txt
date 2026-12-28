@@ -1,0 +1,168 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+239 - -
+106 R -
+16 - -
+# tick 362: b, 5 ticks later b standing from 20, P2 attacks
+2 b y
+1 - y
+4 - -
+2 b -
+21 - -
+3 - y
+27 - -
+3 - y
+18 - -
+72 R -
+16 - -
+# tick 531: a, a, 5 ticks later /a standing from 20, P2 stands
+2 a -
+1 - -
+2 a -
+5 - -
+2 a -
+54 - -
+15 R -
+16 - -
+# tick 628: a, a crouching from 20, P2 stands
+12 D -
+2 Da -
+1 D -
+2 Da -
+114 - -
+34 R -
+16 - -
+# tick 809: b with F standing from 20, P2 stands
+2 Rb -
+144 - -
+13 R -
+16 - -
+# tick 984: /$D,b standing from 20, P2 stands
+2 D -
+2 Db -
+69 - -
+1 L R
+1 R R
+1 L R
+1 R R
+1 L R
+1 R R
+16 - -
+# tick 1079: /$U,b in the air from 70, P2 stands
+4 UR -
+13 - -
+2 U -
+2 Ub -
+158 - -
+1 L R
+1 R R
+1 L R
+1 R R
+16 - -
+# tick 1278: a, a in the air from 70, P2 stands
+4 UR -
+13 - -
+2 a -
+1 - -
+2 a -
+69 - -
+# tick 1369: /U, a in the air, falling from 70, P2 stands
+4 UR -
+29 - -
+2 U -
+2 Ua -
+57 - -
+39 R -
+16 - -
+# tick 1518: c with F standing from 20, P2 stands
+2 Rc -
+78 - -
+43 R -
+16 - -
+# tick 1657: /$U,c standing from 20, P2 stands
+2 U -
+2 Uc -
+77 - -
+13 R -
+16 - -
+# tick 1767: /$D,c standing from 20, P2 stands
+2 D -
+2 Dc -
+80 - -
+13 R -
+16 - -
+# tick 1880: b, 5 ticks later b standing from 20, P2 stands
+2 b -
+5 - -
+2 b -
+233 - -
+13 R -
+16 - -
+# tick 2151: a, a, 5 ticks later /a standing from 20, P2 guards
+2 a R
+1 - R
+2 a R
+5 - R
+2 a R
+35 - R
+16 - -
+20 R -
+16 - -
+# tick 2250: a, a standing from 20, P2 crouches
+2 a D
+1 - D
+2 a D
+24 - D
+16 - -
+14 R -
+16 - -
+# tick 2325: a, a standing from 20, P2 jumps
+2 a U
+1 - U
+2 a U
+24 - U
+22 - -
+14 R -
+16 - -
+# tick 2406: a, a crouching from 20, P2 crouches
+12 D D
+2 Da D
+1 D D
+2 Da D
+23 - D
+24 - -
+19 R -
+16 - -
+# tick 2505: a, a crouching from 20, P2 guards
+12 D R
+2 Da R
+1 D R
+2 Da R
+23 - R
+16 - -
+19 R -
+16 - -
+# tick 2596: /$D,b standing from 20, P2 guards
+2 D R
+2 Db R
+49 - R
+16 - -
+13 R -
+16 - -
+# tick 2694: /$D,b standing from 20, P2 crouches
+2 D D
+2 Db D
+52 - D
+17 - -
+13 R -
+16 - -
+# tick 2796: c with F standing from 20, P2 guards
+2 Rc R
+58 - R
+16 - -
+43 R -
+16 - -
+# tick 2931: b, 5 ticks later b standing from 20, P2 guards
+2 b R
+5 - R
+2 b R
+49 - R

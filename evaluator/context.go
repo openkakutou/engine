@@ -385,6 +385,9 @@ type Context struct {
 	// statemachine.Result alone, because ApplyController's only mutable
 	// output channel is *Context.
 	Sounds []SoundEvent
+	// TurnSounds are those of the states the fighter has run earlier in its turn, kept here for a
+	// StopSnd to take out; nil between the turns.
+	TurnSounds []SoundEvent
 	// Unsupported lists, lower-cased and deduplicated, the controller types
 	// whose trigger conditions held during the current statemachine.Step
 	// call but which the engine does not implement. Like Sounds it is a
@@ -483,16 +486,9 @@ type Context struct {
 	// RootVarOps are the RootVarSet and RootVarAdd writes a helper made this tick, for
 	// the engine to apply to the player.
 	RootVarOps []VarOp
-	// AttackMul is an AttackMulSet's damage multiplier, while HasAttackMul
-	// (Ikemen GO attackMul[0], 1 otherwise).
-	AttackMul    float64
-	HasAttackMul bool
-	// AttackMulRedLife is the one AttackMulSet gives the red life a hit takes, while
-	// HasAttackMulRedLife (attackMul[1]).
-	AttackMulRedLife    float64
-	HasAttackMulRedLife bool
-	PushPriority        int
-	PushAffectTeam      int
+	AttackMuls
+	PushPriority   int
+	PushAffectTeam int
 	// MaxPowerMode, which a host sets once, keeps the fighter's power at its cap (Ikemen GO's option
 	// -maxpowermode), see ClampPower.
 	MaxPowerMode bool
@@ -625,8 +621,18 @@ type Context struct {
 	// or a SuperPause and counted down before every action, a pause's included
 	// (char.go:11038-11041, 12487-12489).
 	UnhittableTime int
+	// PlayerType is a helper made with helpertype = player: it runs its character's states -3 and
+	// -2 without a keyctrl, stands on the screen, is followed by the camera and pushes as a
+	// player does, and takes the power its strikers give (isPlayerType, v1.0.0,
+	// char.go:11790-11797, 11934-11941, 11428-11440; match doctor-strange-giang-moves-1, tick 2712).
+	// shortcut: its enemies do not take it for their P2, which Ikemen GO's do (14283): backlog 133.
+	PlayerType bool
 	// P2Slot is the slot of the enemy P2 reads, set by the engine each tick.
 	P2Slot int
+	// P2Last is that the fighter has no P2 any more, its enemies being all over KO (state 5150)
+	// or on standby: P2 is then the last it had, which it still turns to (p2EnemyBackup,
+	// v1.0.0, char.go:6534-6544), and its P2 triggers are undefined.
+	P2Last bool
 	// Locals is the frame of local variables ($name) the expression runs
 	// in; see LocalFrame. The zero value has none.
 	Locals LocalFrame

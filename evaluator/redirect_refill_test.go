@@ -231,7 +231,7 @@ func TestEvaluate_RedirectedP2_IsTheReaderOneOnOne(t *testing.T) {
 	if got := evalInt(t, "enemy,P2StateNo", ctx); got != 1050 {
 		t.Errorf("enemy,P2StateNo = %d, want the reader's 1050", got)
 	}
-	ctx.StateNo = knockedOutState
+	ctx.OverKO = true
 	if got := evalInt(t, "enemynear,P2Dist X", ctx); got != 0 {
 		t.Errorf("with the reader KO = %d, want 0", got)
 	}
@@ -265,8 +265,8 @@ func TestEvaluate_RedirectedEnemies_AreTheReader(t *testing.T) {
 	ctx.Side, ctx.StateNo = match.SideP2, 1050
 	ctx.P2 = Opponent{Valid: true}
 	ctx.P2.Side = match.SideP1
-	for _, stateNo := range []int{1050, knockedOutState} {
-		ctx.StateNo = stateNo
+	for _, stateNo := range []int{1050, 5150} {
+		ctx.StateNo, ctx.OverKO = stateNo, stateNo == 5150
 		if got := evalInt(t, "EnemyNear, NumEnemy", ctx); got != 1 {
 			t.Errorf("in state %d: EnemyNear, NumEnemy = %d, want 1", stateNo, got)
 		}

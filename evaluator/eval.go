@@ -36,6 +36,11 @@ const (
 	// KindFloat is the result of a float literal, or arithmetic where
 	// either operand was float-kinded.
 	KindFloat
+	// KindUndefined is what a trigger gives when it has nothing to read: a redirection to a
+	// fighter that is not there, an element the animation lacks, a division by 0. It counts
+	// as 0 and false, but ! of it, an interval and most functions stay undefined (v1.0.0,
+	// bytecode.go:1095-1895).
+	KindUndefined
 )
 
 // Value is a MUGEN-style trigger result. Every Kind stores its value in
@@ -54,8 +59,9 @@ func (v Value) Bool() bool { return v.Number != 0 }
 // Float returns Number as a float64.
 func (v Value) Float() float64 { return v.Number }
 
-// Int returns Number truncated to an int.
-func (v Value) Int() int { return int(v.Number) }
+// Int returns Number truncated to an int32, as Ikemen GO's ToI: a number past its ends is the
+// lowest one, what the conversion gives on the machines Ikemen GO is built for.
+func (v Value) Int() int { return int(toInt32(v)) }
 
 func boolValue(b bool) Value {
 	if b {
@@ -64,11 +70,20 @@ func boolValue(b bool) Value {
 	return Value{Kind: KindBool, Number: 0}
 }
 
+// undefined is the value of KindUndefined.
+var undefined = Value{Kind: KindUndefined}
+
 func intValue(n float64) Value { return Value{Kind: KindInt, Number: n} }
 
 // floatValue is a float as Ikemen GO holds it, a float32 (BytecodeFloat,
 // SetF, bytecode.go:1396-1430): every operation rounds its result to one.
-func floatValue(n float64) Value { return Value{Kind: KindFloat, Number: float64(float32(n))} }
+// One that is not a number is undefined (BytecodeFloat, v1.0.0, bytecode.go:1167-1172).
+func floatValue(n float64) Value {
+	if math.IsNaN(n) {
+		return undefined
+	}
+	return Value{Kind: KindFloat, Number: float64(float32(n))}
+}
 
 // parseCache memoizes Parse by source string, so Evaluate's repeated calls
 // with the same expr (e.g. a controller's trigger checked every simulation
@@ -414,6 +429,9 @@ func (c *Context) VarValue(target string, idx int) (Value, error) {
 // fixed slots reads the overflow map, 0 when never set, and a negative one
 // reads 0.
 func (c *Context) variable(kind string, idx int) Value {
+	if idx < 0 {
+		return undefined // varGet, v1.0.0, char.go:8011-8015
+	}
 	n, ok := c.slotRead(kind, idx)
 	if !ok {
 		n = c.ExtraVars[extraVarKey{kind, idx}]
@@ -479,6 +497,7 @@ func (c *Context) AssignVar(target string, idx int, v Value) (Value, error) {
 	}
 	switch {
 	case idx < 0:
+		return undefined, nil // varSet, v1.0.0, char.go:8104-8108
 	case target == "var" && idx < len(c.Vars):
 		c.Vars[idx] = int(stored)
 	case target == "sysvar" && idx < len(c.SysVars):
@@ -546,17 +565,32 @@ func Add(a, b Value) (Value, error) { return arithmetic("+")(a, b), nil }
 func arithmetic(op string) func(left, right Value) Value {
 	switch op {
 	case "+":
-		return func(left, right Value) Value { return arithResult(left, right, left.Number+right.Number) }
+		return func(left, right Value) Value {
+			if anyFloat(left, right) {
+				return floatValue(left.Number + right.Number)
+			}
+			return intValue(float64(toInt32(left) + toInt32(right)))
+		}
 	case "-":
-		return func(left, right Value) Value { return arithResult(left, right, left.Number-right.Number) }
+		return func(left, right Value) Value {
+			if anyFloat(left, right) {
+				return floatValue(left.Number - right.Number)
+			}
+			return intValue(float64(toInt32(left) - toInt32(right)))
+		}
 	case "*":
-		return func(left, right Value) Value { return arithResult(left, right, left.Number*right.Number) }
+		return func(left, right Value) Value {
+			if anyFloat(left, right) {
+				return floatValue(left.Number * right.Number)
+			}
+			return intValue(float64(toInt32(left) * toInt32(right)))
+		}
 	case "/":
 		return divide
 	case "%":
 		return func(left, right Value) Value {
 			if toInt32(right) == 0 {
-				return intValue(0) // undefined, as a division by 0
+				return undefined
 			}
 			return intValue(float64(toInt32(left) % toInt32(right)))
 		}
@@ -570,11 +604,11 @@ func arithmetic(op string) func(left, right Value) Value {
 	return nil
 }
 
-// divide is left / right. Ikemen GO makes a division by 0 undefined and only
-// prints an error (bytecode.go:1759-1775); undefined reads 0 here.
+// divide is left / right, undefined by 0, for which Ikemen GO only prints an error
+// (bytecode.go:1759-1775).
 func divide(left, right Value) Value {
 	if right.Number == 0 {
-		return intValue(0)
+		return undefined
 	}
 	if left.Kind == KindFloat || right.Kind == KindFloat {
 		return floatValue(left.Number / right.Number)
@@ -584,6 +618,9 @@ func divide(left, right Value) Value {
 
 // toInt32 is Ikemen GO's BytecodeValue.ToI: the value truncated to an int32.
 func toInt32(v Value) int32 {
+	if v.Number > math.MaxInt32 || v.Number < math.MinInt32 {
+		return math.MinInt32
+	}
 	return int32(v.Number)
 }
 
@@ -677,13 +714,19 @@ func inInterval(v, lo, hi Value, loOpen, hiOpen bool) bool {
 	return above && below
 }
 
-// arithResult applies MUGEN's type-propagation rule for arithmetic: the
-// result is float-kinded if either operand is, otherwise int-kinded.
-func arithResult(left, right Value, result float64) Value {
-	if left.Kind == KindFloat || right.Kind == KindFloat {
-		return floatValue(result)
+// intervalValue is an interval comparison, != with not: undefined when the value or a bound is
+// (rangeCheck and blnot, v1.0.0, bytecode.go:1538-1542, 1368-1377).
+func intervalValue(v, lo, hi Value, loOpen, hiOpen, not bool) Value {
+	if v.Kind == KindUndefined || lo.Kind == KindUndefined || hi.Kind == KindUndefined {
+		return undefined
 	}
-	return intValue(result)
+	return boolValue(inInterval(v, lo, hi, loOpen, hiOpen) != not)
+}
+
+// anyFloat is Ikemen GO's rule for arithmetic: in float32 when an operand is a float, else in
+// int32, which wraps past its ends (v1.0.0, bytecode.go:1421-1498).
+func anyFloat(left, right Value) bool {
+	return left.Kind == KindFloat || right.Kind == KindFloat
 }
 
 // nameTriggers are the triggers that read a character's name as a string
@@ -745,7 +788,7 @@ func compareName(name, text string, not bool, ctx *Context) bool {
 	case "gamemode":
 		value = ctx.GameMode
 	case "p2name":
-		if !ctx.P2.Valid {
+		if !ctx.hasP2() {
 			return not
 		}
 		value = ctx.P2.Name

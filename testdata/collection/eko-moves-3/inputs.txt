@@ -1,0 +1,148 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+475 - -
+75 R -
+16 - -
+# tick 567: x crouching from 20, P2 crouches
+12 D D
+2 Dx D
+23 - D
+19 - -
+23 R -
+16 - -
+# tick 662: x crouching from 20, P2 guards
+12 D R
+2 Dx R
+23 - R
+17 - -
+45 R -
+16 - -
+# tick 777: ~F, DF, D, DB, B, x+y standing from 20, P2 crouches
+2 R D
+2 DR D
+2 D D
+2 DL D
+2 L D
+2 xy D
+55 - D
+27 - -
+13 R -
+16 - -
+# tick 900: ~F, DF, D, DB, B, x+y standing from 20, P2 guards
+2 R R
+2 DR R
+2 D R
+2 DL R
+2 L R
+2 xy R
+55 - R
+25 - -
+29 R -
+16 - -
+# tick 1037: ~F, D, DF, y standing from 20, P2 guards crouching
+2 R DR
+2 D DR
+2 DR DR
+2 y DR
+61 - DR
+16 - -
+13 R -
+16 - -
+# tick 1151: y crouching from 20, P2 jumps
+12 D U
+2 Dy U
+57 - U
+17 - -
+37 L R
+16 - -
+# tick 1292: ~F, D, DF, x standing from 110, P2 jumps
+2 R U
+2 D U
+2 DR U
+2 x U
+65 - U
+97 - -
+28 R -
+16 - -
+# tick 1506: x+c with F standing from 20, P2 crouches
+2 Rcx D
+72 - D
+116 - -
+143 L -
+16 - -
+# tick 1855: z+c in the air from 70, P2 crouches
+4 UL D
+13 - D
+2 cz D
+55 - D
+16 - -
+28 L -
+16 - -
+# tick 1989: ~D, DB, B, x+y in the air from 70, P2 jumps
+4 UL U
+13 - U
+2 D U
+2 DR U
+2 R U
+2 xy U
+50 - U
+37 - -
+21 L -
+16 - -
+# tick 2138: ~F, D, DF, y standing from 20, P2 crouches
+2 L D
+2 D D
+2 DL D
+2 y D
+72 - D
+103 - -
+30 L -
+16 - -
+# tick 2367: y crouching from 20, P2 crouches
+12 D D
+2 Dy D
+69 - D
+18 - -
+70 L -
+16 - -
+# tick 2554: y crouching from 20, P2 guards
+12 D L
+2 Dy L
+69 - L
+16 - -
+13 L -
+16 - -
+# tick 2682: z crouching from 20, P2 crouches
+12 D D
+2 Dz D
+71 - D
+102 - -
+13 L -
+16 - -
+# tick 2898: z crouching from 20, P2 guards
+12 D L
+2 Dz L
+77 - L
+16 - -
+12 R L
+16 - -
+# tick 3033: ~25$B, F, y in the air from 70, P2 crouches
+4 UL D
+13 - D
+28 R D
+2 L D
+2 y D
+50 - D
+16 - -
+24 L -
+16 - -
+# tick 3188: x+c standing from 20, P2 crouches
+2 cx D
+97 - D
+218 - -
+35 L -
+16 - -
+# tick 3556: ~25$B, F, x standing from 20, P2 guards
+28 R L
+2 L L
+2 x L
+115 - L

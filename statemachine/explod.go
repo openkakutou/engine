@@ -1,7 +1,9 @@
 package statemachine
 
 import (
+	"maps"
 	"math"
+	"strconv"
 	"strings"
 
 	"github.com/openkakutou/character/cns"
@@ -485,6 +487,42 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	*m = evaluator.ExplodModification{Relative: ctx.RunsIkemenStates()}
 	m.ID, m.Facing, m.VFacing, m.Scale = -1, 1, 1, [2]float64{1, 1}
 	m.RemapPal = [2]int{-1, 0}
+	// remappal and the id first, and nothing more without an explod of it. The others in the
+	// compiler's order, but for those a MUGEN character may not change without a postype (v1.0.0,
+	// bytecode.go:6596-6640, 6684-6900; compiler_functions.go:858-863).
+	ctrl, err := drawnInOrder(ctrl, ctx, []string{"remappal"})
+	if err != nil {
+		return err
+	}
+	id, hasID, err := evalOptional(ctrl, "id", ctx)
+	if err != nil {
+		return err
+	}
+	if hasID {
+		ctrl.Parameters = maps.Clone(ctrl.Parameters)
+		ctrl.Parameters["id"] = strconv.Itoa(int(id))
+		m.ID = int(id)
+	}
+	if !ctx.HasExplod(m.ID) {
+		return nil
+	}
+	_, hasPosType := ctrl.Parameters["postype"]
+	unlocked := ctx.RunsIkemenStates() || hasPosType
+	if !unlocked {
+		ctrl.Parameters = maps.Clone(ctrl.Parameters)
+		for _, key := range [...]string{"space", "facing", "vfacing", "pos", "random", "vel", "velocity", "accel"} {
+			delete(ctrl.Parameters, key)
+		}
+	}
+	if ctrl, err = drawnInOrder(ctrl, ctx, explodBeforeRandom); err != nil {
+		return err
+	}
+	if m.PosOffset, err = drawRandomOffset(ctrl, ctx); err != nil {
+		return err
+	}
+	if ctrl, err = drawnInOrder(ctrl, ctx, explodAfterRandom); err != nil {
+		return err
+	}
 	if err := readExplod(ctrl, ctx, &m.ExplodSpawn); err != nil {
 		return err
 	}
@@ -510,15 +548,12 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		_, ok := ctrl.Parameters[key]
 		return ok
 	}
-	// A MUGEN character changes these only along with a postype
-	// (bytecode.go:7172-7176).
 	m.SetPosType = has("postype")
-	unlocked := ctx.RunsIkemenStates() || m.SetPosType
-	m.SetPos = unlocked && has("pos")
-	m.SetVel = unlocked && (has("vel") || has("velocity"))
-	m.SetAccel = unlocked && has("accel")
-	m.SetFacing = unlocked && has("facing")
-	m.SetVFacing = unlocked && has("vfacing")
+	m.SetPos = has("pos")
+	m.SetVel = has("vel") || has("velocity")
+	m.SetAccel = has("accel")
+	m.SetFacing = has("facing")
+	m.SetVFacing = has("vfacing")
 	m.SetBindTime, m.SetRemoveTime, m.SetSprPriority = has("bindtime"), has("removetime"), has("sprpriority")
 	m.SetOnTop, m.SetRemoveOnGetHit = has("ontop"), has("removeongethit")
 	// A MUGEN character could not modify the anim (bytecode.go:7498-7502).
@@ -530,14 +565,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		m.ShadowSet = min(len(evaluator.SplitList(raw)), 3)
 	}
 	m.SetLayerNo, m.SetUnder = has("layerno"), has("under")
-	m.SetSpace = unlocked && has("space")
-	if unlocked && ctx.HasExplod(m.ID) {
-		offset, err := drawRandomOffset(ctrl, ctx)
-		if err != nil {
-			return err
-		}
-		m.PosOffset = offset
-	}
+	m.SetSpace = has("space")
 	m.ResetPlacement = !ctx.RunsIkemenStates() && m.SetPosType
 	m.SetTrans = m.Trans != ""
 	m.SetHoldsInHitPause = has("ignorehitpause")

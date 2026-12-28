@@ -58,9 +58,10 @@ func TestScreenBound_FighterOf640_IsKeptBetweenTheEdgesOverItsLocalScl(t *testin
 	for x, want := range map[float64]float64{400: 320, -400: -320, 100: 100} {
 		ctx := evaluator.Context{Consts: consts, ScreenBound: true}
 		ctx.Position.X = x
-		holdInside(&ctx, testBounds(), [2]float64{-160, 160})
-		if ctx.Position.X != want {
-			t.Errorf("x %v -> %v, want %v", x, ctx.Position.X, want)
+		rt := FighterRuntime{Context: ctx}
+		holdInside(&rt, testBounds(), [2]float64{-160, 160})
+		if got := rt.Context.Position.X; got != want {
+			t.Errorf("x %v -> %v, want %v", x, got, want)
 		}
 	}
 }
@@ -255,9 +256,10 @@ func TestScreenBound_TheEdgeWidthsKeepTheBodyInsideTheScreen(t *testing.T) {
 	} {
 		ctx := evaluator.Context{ScreenBound: true}
 		ctx.Facing, ctx.Position.X, ctx.Body.Edge = tc.facing, tc.x, [2]float64{25, 0}
-		holdInside(&ctx, testBounds(), [2]float64{-270, 270})
-		if ctx.Position.X != tc.want {
-			t.Errorf("%s: x %v, want %v", tc.describe, ctx.Position.X, tc.want)
+		rt := FighterRuntime{Context: ctx}
+		holdInside(&rt, testBounds(), [2]float64{-270, 270})
+		if got := rt.Context.Position.X; got != tc.want {
+			t.Errorf("%s: x %v, want %v", tc.describe, got, tc.want)
 		}
 	}
 }

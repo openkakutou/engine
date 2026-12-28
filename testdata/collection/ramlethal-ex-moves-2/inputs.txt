@@ -1,0 +1,156 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+319 - -
+67 R -
+16 - -
+# tick 403: ~F, B, F, a standing from 20, P2 attacks
+2 R y
+1 L y
+1 L -
+2 R -
+2 a -
+22 - -
+3 - y
+27 - -
+3 - y
+128 - -
+109 R -
+16 - -
+# tick 719: ~D, DF, F, b standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 b -
+72 - -
+13 R -
+16 - -
+# tick 828: a+y with B standing from 20, P2 stands
+2 Lay -
+82 - -
+14 L R
+16 - -
+# tick 942: ~D, F,D, F, b in the air from 70, P2 stands
+4 UR -
+8 - -
+2 D -
+2 R -
+2 D -
+2 R -
+2 b -
+81 - -
+22 L R
+16 - -
+# tick 1083: b with B in the air from 70, P2 stands
+4 UR -
+8 - -
+2 Lb -
+75 - -
+13 R -
+16 - -
+# tick 1201: ~D, DB, B, a standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 a -
+173 - -
+13 R -
+16 - -
+# tick 1411: ~D, DB, B, b standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 b -
+35 - -
+14 R -
+16 - -
+# tick 1484: ~D, DB, B, y standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 y -
+35 - -
+48 L R
+16 - -
+# tick 1591: ~B, F, B, a standing from 110, P2 stands
+2 L -
+2 R -
+2 L -
+2 a -
+229 - -
+31 R -
+16 - -
+# tick 1875: c+y crouching from 20, P2 stands
+12 D -
+2 Dcy -
+87 - -
+13 R -
+16 - -
+# tick 2005: ~D, F,D, B, a standing from 20, P2 stands
+2 D -
+2 R -
+2 D -
+2 L -
+2 a -
+300 - -
+49 L R
+16 - -
+# tick 2380: ~B,D, F, B, y standing from 110, P2 stands
+2 L -
+2 D -
+2 R -
+2 L -
+2 y -
+170 - -
+52 R -
+16 - -
+# tick 2628: ~F,D, B, F, b standing from 20, P2 stands
+2 R -
+2 D -
+2 L -
+2 R -
+2 b -
+102 - -
+13 R -
+16 - -
+# tick 2769: ~F,D, B, F, z standing from 20, P2 stands
+2 R -
+2 D -
+2 L -
+2 R -
+2 z -
+203 - -
+49 L R
+16 - -
+# tick 3047: ~F,D, B, F, z standing from 110, P2 stands
+2 R -
+2 D -
+2 L -
+2 R -
+2 z -
+105 - -
+44 R -
+43 - -
+# tick 3249: ~B, D, DB, b standing from 20, P2 attacks
+2 L y
+1 D y
+1 D -
+2 DL -
+2 b -
+22 - -
+3 - y
+22 - -
+25 R -
+16 - -
+# tick 3345: ~B,D, F, B, b standing from 20, P2 stands
+2 L -
+2 D -
+2 R -
+2 L -
+2 b -
+202 - -
+20 L R
+16 - -
+# tick 3593: z with D in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 Dz U
+61 - U

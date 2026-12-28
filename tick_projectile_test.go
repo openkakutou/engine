@@ -475,3 +475,22 @@ func TestProjectileOut_TheStageBoundIsCountedFromTheViewsLimits(t *testing.T) {
 		}
 	}
 }
+
+// A projectile keeps the attack multiplier its thrower had as it threw it: an AttackMulSet
+// that runs while it flies changes nothing for it (v1.0.0, char.go:2513; match
+// link-young-moves-2, tick 803).
+func TestTick_AProjectileKeepsTheAttackMultiplierOfItsThrow(t *testing.T) {
+	prog := casterProgram(nil)
+	stand := prog.States[0]
+	stand.Controllers = append([]cns.Controller{
+		{Type: "AttackMulSet", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"value": "0.5"}},
+	}, stand.Controllers...)
+	stand.Controllers = append(stand.Controllers,
+		cns.Controller{Type: "AttackMulSet", Triggers: []string{"Time = 1"}, Parameters: map[string]string{"value": "2"}})
+	prog.States[0] = stand
+	state, progs, rts := projMatch(t, prog, 60)
+	final, _ := runProj(t, state, progs, rts, 20)
+	if h := final.State.Fighters[match.SideP2].Health; h != 980 {
+		t.Errorf("defender life = %d, want 980 (damage 40 times 0.5)", h)
+	}
+}

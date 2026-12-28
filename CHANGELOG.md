@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.116.0] - 2026-12-28
+
+### Fixed
+
+- A sound that a `StopSnd` stops later in the same tick is no longer among the sounds of the tick, in whichever state either is, as in Ikemen GO v1.0.0, where nobody hears it (match `ice-ryu-vs-kfm`, tick 727). A host stops first, then plays: a `StopSnd` followed by a `PlaySnd` on its channel leaves the new sound.
+- What a character reads of something that is not there is undefined, as in Ikemen GO v1.0.0: a redirection to nobody, an element the animation lacks, a division by 0, a `P2` when every enemy is over KO. It counts as 0, but `!` of it (`!target,ishelper` without a target) and an interval that reads it are undefined too, so false. An invalid `Ln` or `Log` is undefined too, not an error.
+- `Max` and `Min` give a float, and whole numbers are 32-bit ones: a number written past their end is that end.
+- A projectile keeps the attack multiplier of its throw, faces the way it goes when thrown backward, takes its thrower's animation when its own does not exist, and hits in the order it was thrown.
+- A helper counts itself in the parameters that make it (`NumHelper` in its `pos`). One made with `helpertype = player` runs the states -3 and -2 of its character and stands on the screen as a player.
+- A `SuperPause` raises the defence of the enemies being hit before its tick, not of the one that tick hits.
+- A fighter bound to a helper that destroys itself stays in its state.
+- In the slow motion of a KO the camera moves on every frame: `FollowCamera` is called once for each, `TickConfig.Shown` saying how much of the movement each shows. A host that moved its camera on the held frames must no longer do it.
+- A parameter the engine makes nothing of, such as the `freqmul` of a `PlaySnd`, still draws its `Random`, and a `ModifyExplod` without its explod draws those of its `remappal` and `id` only.
+- The `size.*` parameters of a `Helper` are read in one order: two of them with a `Random` gave a different match from one run to the next. A helper refused for want of room reads nothing.
+- A `TargetPowerAdd` on a helper of the player type gives its power to the player; `IsHelper(-1)` is false for a MUGEN character; assigning a variable of negative number is undefined.
+- An `ExplodBindTime` leaves the explod its next step; a `ModifyExplod` with a postype no longer turns one that faces left.
+
 ## [2.115.0] - 2026-12-28
 
 ### Added
@@ -1431,7 +1448,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.115.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.116.0...HEAD
+[2.116.0]: https://github.com/openkakutou/engine/compare/v2.115.0...v2.116.0
 [2.115.0]: https://github.com/openkakutou/engine/compare/v2.114.0...v2.115.0
 [2.114.0]: https://github.com/openkakutou/engine/compare/v2.113.0...v2.114.0
 [2.113.0]: https://github.com/openkakutou/engine/compare/v2.112.0...v2.113.0

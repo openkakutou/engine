@@ -1,0 +1,162 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+475 - -
+75 R -
+16 - -
+# tick 567: ~25$B, F, z standing from 20, P2 stands
+28 L -
+2 R -
+2 z -
+264 - -
+23 R L
+16 - -
+# tick 902: z standing from 110, P2 attacks
+2 z y
+1 - y
+27 - -
+3 - y
+156 - -
+8 R L
+16 - -
+# tick 1115: z+c in the air from 70, P2 attacks
+3 UL y
+1 UL -
+13 - -
+2 cz -
+11 - -
+3 - y
+27 - -
+3 - y
+19 - -
+72 L -
+16 - -
+# tick 1285: ~F, DF, D, DB, B, x+y standing from 20, P2 stands
+2 L -
+2 DL -
+2 D -
+2 DR -
+2 R -
+2 xy -
+87 - -
+24 L -
+16 - -
+# tick 1424: ~25$B, F, y standing from 20, P2 stands
+28 R -
+2 L -
+2 y -
+167 - -
+13 L -
+16 - -
+# tick 1652: y crouching from 20, P2 stands
+12 D -
+2 Dy -
+86 - -
+74 L -
+16 - -
+# tick 1842: z crouching from 20, P2 stands
+12 D -
+2 Dz -
+173 - -
+12 R L
+16 - -
+# tick 2057: y in the air from 70, P2 stands
+4 UL -
+13 - -
+2 y -
+84 - -
+17 L -
+16 - -
+# tick 2193: c guarding from 20, P2 attacks
+3 R y
+6 R -
+2 c -
+19 - -
+3 - y
+17 - -
+20 R L
+16 - -
+# tick 2279: ~D, DB, B, x+y in the air from 70, P2 stands
+4 UL -
+13 - -
+2 D -
+2 DR -
+2 R -
+2 xy -
+42 - -
+13 L -
+16 - -
+# tick 2375: ~F, DF, D, DB, B, z standing from 20, P2 jumps
+2 L U
+2 DL U
+2 D U
+2 DR U
+2 R U
+2 z U
+55 - U
+60 - -
+13 L -
+16 - -
+# tick 2531: ~F, DF, D, DB, B, y standing from 20, P2 jumps
+2 L U
+2 DL U
+2 D U
+2 DR U
+2 R U
+2 y U
+55 - U
+21 - -
+5 R L
+16 - -
+# tick 2640: ~25$B, F, z in the air from 70, P2 stands
+4 UL -
+13 - -
+28 R -
+2 L -
+2 z -
+31 - -
+13 R -
+16 - -
+# tick 2749: ~F, D, DF, y standing from 20, P2 jumps
+2 R U
+2 D U
+2 DR U
+2 y U
+72 - U
+100 - -
+11 L R
+16 - -
+# tick 2956: ~F, D, DF, z standing from 110, P2 attacks
+2 R y
+1 D y
+1 D -
+2 DR -
+2 z -
+22 - -
+3 - y
+27 - -
+3 - y
+27 - -
+3 - y
+150 - -
+83 R -
+16 - -
+# tick 3298: y with F standing from 20, P2 guards
+2 Ry R
+34 - R
+27 - -
+34 R -
+16 - -
+# tick 3411: y with B standing from 20, P2 crouches
+2 Ly D
+34 - D
+36 - -
+29 R -
+16 - -
+# tick 3528: y with B standing from 20, P2 guards
+2 Ly R
+34 - R
+29 - -
+34 R -
+16 - -
+# tick 3643: y standing from 20, P2 guards
+2 y R
+34 - R

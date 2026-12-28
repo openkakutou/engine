@@ -138,18 +138,6 @@ func TestEval_MathFunctions_FollowIkemenGOResultTypes(t *testing.T) {
 	}
 }
 
-func TestEval_InvalidLogarithm_IsAnError(t *testing.T) {
-	for _, expr := range []string{"Ln(0)", "Ln(-1)", "Log(2, 0)", "Log(0, 2)"} {
-		e, err := Parse(expr)
-		if err != nil {
-			t.Fatalf("Parse(%q): %v", expr, err)
-		}
-		if _, err := e.Eval(Context{}); err == nil {
-			t.Errorf("%s evaluated without error, want an invalid-logarithm error", expr)
-		}
-	}
-}
-
 func TestEval_MathFunction_WithWrongArgumentCount_IsAnError(t *testing.T) {
 	for _, expr := range []string{"Abs()", "Abs(1, 2)", "Log(2)"} {
 		e, err := Parse(expr)

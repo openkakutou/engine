@@ -53,6 +53,10 @@ func drawnInOrder(ctrl cns.Controller, ctx *evaluator.Context, order []string) (
 	return ctrl, nil
 }
 
+// playSndUnread are the parameters of a PlaySnd the engine makes nothing of, in the compiler's order.
+var playSndUnread = []string{"pan", "abspan", "volume", "volumescale", "freqmul", "loop", "priority", "loopstart", "loopend",
+	"startposition", "loopcount", "stopongethit", "stoponchangestate"}
+
 // splitAnimPrefix parts an animation or sound number from the letter of its file before it, as
 // playSndPrefix tells it: "sIfElse(var(1), 310, 300)" is IfElse of the S file.
 func splitAnimPrefix(raw string) (prefix, rest string) {

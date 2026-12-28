@@ -5,6 +5,7 @@ import (
 	"io"
 	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -695,17 +696,18 @@ func isLengthConst(name string) bool {
 
 // helperSizeKeys are the size.* parameters of Helper (bytecode.go:6126-6139),
 // the keys of sizeKeys a helper may give for itself.
-var helperSizeKeys = map[string]bool{
-	"xscale": true, "yscale": true, "ground.back": true, "ground.front": true, "air.back": true, "air.front": true,
-	"height": true, "proj.doscale": true, "head.pos": true, "mid.pos": true, "shadowoffset": true, "depth": true,
-	"weight": true, "pushfactor": true,
-}
+// The order is the compiler's (v1.0.0, compiler_functions.go:680-742), which a Random in one shows.
+var helperSizeKeys = [...]string{"xscale", "yscale", "ground.back", "ground.front", "air.back", "air.front", "height",
+	"proj.doscale", "head.pos", "mid.pos", "shadowoffset", "depth", "weight", "pushfactor"}
+
+// HelperSizeKeys is the size.<key> parameters of a Helper, in the order they are read.
+func HelperSizeKeys() []string { return helperSizeKeys[:] }
 
 // HelperSizeNames is the Const() names Helper's size.<key> parameter sets, in
 // the order of its comma-separated values; ok is false for a key Helper does
 // not read.
 func HelperSizeNames(key string) (names []string, ok bool) {
-	if !helperSizeKeys[key] {
+	if !slices.Contains(helperSizeKeys[:], key) {
 		return nil, false
 	}
 	for _, k := range sizeKeys {

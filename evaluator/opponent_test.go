@@ -373,7 +373,7 @@ func TestEval_HelperRedirections_ReadParentRootAndHelpers(t *testing.T) {
 		"parent,ishelper": 1, "root,ishelper": 0, "root,hitpausetime": 3, "root,roundno": 2,
 		"helper(7),stateno": 1200, "helper,stateno": 1100, "helper(9),stateno": 0,
 		"helper(0),stateno": 1100, "helper(-1),stateno": 1100,
-		"ishelper": 1, "ishelper(7)": 1, "ishelper(3)": 0, "ishelper(-1)": 1,
+		"ishelper": 1, "ishelper(7)": 1, "ishelper(3)": 0, "ishelper(-1)": 0, // a MUGEN character (v1.0.0, char.go:5519-5526)
 		"numhelper": 2, "numhelper(3)": 1, "numhelper(0)": 2, "numhelper(5)": 0,
 		"enemynear,numhelper": 1, "p2,numhelper(7)": 0,
 	} {

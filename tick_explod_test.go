@@ -566,7 +566,7 @@ func TestUpdateExplods_BoundExplodOfAnotherSpaceThanItsOwner_FollowsTheOwnerConv
 	rt.Context.LocalScl = 0.5
 	rt.Context.InterPos = match.Position{X: 100, Y: -40}
 	rt.Explods = []Explod{{PosType: "p1", isBoundTo: true, BindTime: 2, RemoveTime: -1, Scl: 1}}
-	updateExplods(rt, nil, FighterProgram{}, noPause, evaluator.Camera{}.OrDefault(-160, 160))
+	updateExplods(rt, nil, FighterProgram{}, noPause, evaluator.Camera{}.OrDefault(-160, 160), 0)
 	if got := rt.Explods[0].Moved; got.X != 50 || got.Y != -20 {
 		t.Errorf("bound explod at %v, want 50, -20", got)
 	}
@@ -684,7 +684,7 @@ func TestUpdateExplods_ABoundExplodWhoseHelperIsGoneHoldsStill(t *testing.T) {
 	e := newExplod(3)
 	e.PosType, e.BindTime, e.RemoveTime, e.Vel, e.Moved = "p1", -1, -1, [2]float64{2, 0}, match.Position{X: 10, Y: 0}
 	rt := &FighterRuntime{Explods: []Explod{e}}
-	updateExplods(rt, nil, FighterProgram{}, noPause, evaluator.Camera{})
+	updateExplods(rt, nil, FighterProgram{}, noPause, evaluator.Camera{}, 0)
 	if got := rt.Explods[0].Moved.X; got != 10 {
 		t.Errorf("explod x = %v, want 10 (held)", got)
 	}
@@ -737,7 +737,7 @@ func TestUpdateExplods_AnExplodWithAMissingAnimationGoesAtOnce(t *testing.T) {
 	rt := FighterRuntime{}
 	rt.Explods = []Explod{{Anim: 999, RemoveTime: -1}, {Anim: 101, RemoveTime: -1}}
 	prog := FighterProgram{Animations: []air.Animation{{Number: 101, Frames: []air.Frame{{Time: -1}}}}}
-	updateExplods(&rt, nil, prog, noPause, evaluator.Camera{})
+	updateExplods(&rt, nil, prog, noPause, evaluator.Camera{}, 0)
 	if len(rt.Explods) != 1 || rt.Explods[0].Anim != 101 {
 		t.Errorf("explods %+v, want only the one with anim 101", rt.Explods)
 	}
@@ -749,7 +749,7 @@ func TestUpdateExplods_AnExplodOnAnAnimationOfNoTimeGoesAtOnce(t *testing.T) {
 	rt := FighterRuntime{}
 	rt.Explods = []Explod{{Anim: 102, RemoveTime: -2}}
 	prog := FighterProgram{Animations: []air.Animation{{Number: 102, Frames: []air.Frame{{Time: 0}}}, {Number: 101, Frames: []air.Frame{{Time: -1}}}}}
-	updateExplods(&rt, nil, prog, noPause, evaluator.Camera{})
+	updateExplods(&rt, nil, prog, noPause, evaluator.Camera{}, 0)
 	if len(rt.Explods) != 0 {
 		t.Errorf("explods %d, want 0", len(rt.Explods))
 	}

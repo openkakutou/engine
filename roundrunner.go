@@ -183,7 +183,8 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	progress.InputWait = timeOver || r.Clock.InputWait()
 	progress.Start = r.start
 	cfg = roundTickConfig(cfg, r.tick, &progress)
-	cfg.Frames = r.pacer.Next(r.timings.Slow)
+	cfg.Shown = r.pacer.Shown(r.timings.Slow)
+	cfg.Frames = max(len(cfg.Shown), 1)
 	res, err := Tick(r.State, r.Programs, r.Runtimes, in, cfg)
 	if err != nil {
 		return err

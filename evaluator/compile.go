@@ -425,13 +425,18 @@ func compileUnaryOperator(n unaryNode) code {
 		if operand.isField {
 			return reading(func(ctx *Context) Value { return boolValue(operand.field.in(ctx) == 0) })
 		}
-		return apply1(operand, func(v Value) Value { return boolValue(!v.Bool()) })
+		return apply1(operand, func(v Value) Value {
+			if v.Kind == KindUndefined {
+				return undefined
+			}
+			return boolValue(!v.Bool())
+		})
 	case "-":
 		return apply1(operand, func(v Value) Value {
 			if v.Kind == KindFloat {
 				return floatValue(-v.Number)
 			}
-			return intValue(-v.Number)
+			return intValue(float64(-toInt32(v)))
 		})
 	case "~":
 		// bytecode.go:1684 bwnot: on the value as an int32.
@@ -636,14 +641,14 @@ func compileInterval(n intervalNode) code {
 	if value.isField && lo.constant && hi.constant {
 		return reading(func(ctx *Context) Value {
 			v := intValue(float64(value.field.in(ctx)))
-			return boolValue(inInterval(v, lo.value, hi.value, n.loOpen, n.hiOpen) != n.not)
+			return intervalValue(v, lo.value, hi.value, n.loOpen, n.hiOpen, n.not)
 		})
 	}
 	if value.read != nil && lo.read != nil && hi.read != nil {
 		return reading(func(ctx *Context) Value {
 			v := value.read(ctx)
 			low := lo.read(ctx)
-			return boolValue(inInterval(v, low, hi.read(ctx), n.loOpen, n.hiOpen) != n.not)
+			return intervalValue(v, low, hi.read(ctx), n.loOpen, n.hiOpen, n.not)
 		})
 	}
 	first, second, third := value.asRun(), lo.asRun(), hi.asRun()
@@ -660,13 +665,14 @@ func compileInterval(n intervalNode) code {
 		if err != nil {
 			return Value{}, err
 		}
-		return boolValue(inInterval(v, low, high, n.loOpen, n.hiOpen) != n.not), nil
+		return intervalValue(v, low, high, n.loOpen, n.hiOpen, n.not), nil
 	})
 }
 
 // compileNameComparison is a name comparison on the fighter, or on the one its
-// redirection names; the name of a fighter that is not there equals no text and
-// differs from all (undefined, bytecode.go:1909-1947).
+// redirection names; through a redirection to a fighter that is not there it is undefined, !=
+// as well as = (nameSub's OC_blnot is in the block that is jumped over, v1.0.0,
+// compiler.go:1365-1375, bytecode.go:1928-1938).
 func compileNameComparison(name, text string, redirect *redirectNode, not bool) code {
 	comparison := reading(func(ctx *Context) Value { return boolValue(compareName(name, text, not, ctx)) })
 	if redirect == nil {
@@ -681,7 +687,7 @@ func compileNameComparison(name, text string, redirect *redirectNode, not bool) 
 		}
 		return apply(compile(redirect.arg), func(*Context, Value) Value { return boolValue(not) })
 	}
-	return redirectTo(*redirect, comparison, boolValue(not), redirect.p2Kind())
+	return redirectTo(*redirect, comparison, redirect.p2Kind())
 }
 
 // compileOldTime is an oldTimeNode.

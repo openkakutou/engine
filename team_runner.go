@@ -339,7 +339,8 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	progress.InputWait = timeOver || r.Clock.InputWait()
 	progress.Start = r.roundStart
 	cfg = roundTickConfig(cfg, r.tick, &progress)
-	cfg.Frames = r.pacer.Next(r.timings.Slow)
+	cfg.Shown = r.pacer.Shown(r.timings.Slow)
+	cfg.Frames = max(len(cfg.Shown), 1)
 	res, err := TickTeams(&r.Match, &in, cfg)
 	if err != nil {
 		return err

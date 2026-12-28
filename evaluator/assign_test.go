@@ -281,7 +281,7 @@ func TestVariablesPastTheSlotsAndNegativeIndexes(t *testing.T) {
 	}{
 		{"var(60)", 0}, {"var(60) := 7", 7}, {"var(60)", 7}, {"var(999) := 2.9", 2}, {"var(999)", 2},
 		{"fvar(40) := 1.5", 1.5}, {"fvar(40)", 1.5}, {"sysvar(5) := 3", 3}, {"sysvar(5)", 3},
-		{"var(0 - 1) := 4", 4}, {"var(0 - 1)", 0}, {"fvar(0 - 1)", 0},
+		{"var(0 - 1) := 4", 0}, {"!(var(0 - 1) := 4)", 0}, {"var(0 - 1)", 0}, {"fvar(0 - 1)", 0},
 	}
 	for _, s := range steps {
 		v, err := EvaluateMut(s.expr, ctx)

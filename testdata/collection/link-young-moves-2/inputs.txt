@@ -1,0 +1,142 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+239 - -
+22 R -
+16 - -
+# tick 278: ~D, DF, F, z+c in the air, falling from 70, P2 stands
+4 UR -
+24 - -
+2 D -
+2 DR -
+2 R -
+2 cz -
+60 - -
+61 L -
+16 - -
+# tick 451: y with F standing from 20, P2 crouches
+2 Ly D
+41 - D
+150 - -
+37 L -
+16 - -
+# tick 697: y with F standing from 20, P2 guards
+2 Ly L
+41 - L
+16 - -
+20 L -
+16 - -
+# tick 792: ~D, DF, F, z+c standing from 20, P2 crouches
+2 D D
+2 DL D
+2 L D
+2 cz D
+36 - D
+204 - -
+77 L -
+16 - -
+# tick 1133: ~D, DF, F, z+c standing from 20, P2 jumps
+2 D U
+2 DL U
+2 L U
+2 cz U
+25 - U
+128 - -
+13 L -
+16 - -
+# tick 1323: ~D, DF, F, z+c standing from 20, P2 guards
+2 D L
+2 DL L
+2 L L
+2 cz L
+25 - L
+16 - -
+13 L -
+16 - -
+# tick 1401: y crouching from 20, P2 crouches
+12 D D
+2 Dy D
+33 - D
+63 - -
+24 L -
+16 - -
+# tick 1551: y crouching from 20, P2 guards
+12 D L
+2 Dy L
+33 - L
+16 - -
+20 L -
+16 - -
+# tick 1650: z crouching from 20, P2 crouches
+12 D D
+2 Dz D
+39 - D
+96 - -
+13 L -
+16 - -
+# tick 1828: z crouching from 20, P2 guards
+12 D L
+2 Dz L
+39 - L
+32 - -
+# tick 1913: ~D, DF, F, z+c in the air, falling from 70, P2 jumps
+4 UL U
+24 - U
+2 D U
+2 DL U
+2 L U
+2 cz U
+18 - U
+41 - -
+5 R L
+16 - -
+# tick 2029: ~D, DF, F, z+c in the air, falling from 70, P2 guards
+4 UL L
+24 - L
+2 D L
+2 DL L
+2 L L
+2 cz L
+18 - L
+40 - -
+5 R L
+16 - -
+# tick 2144: y with D in the air from 70, P2 guards
+4 UL L
+8 - L
+2 Dy L
+36 - L
+16 - -
+58 L -
+16 - -
+# tick 2284: c standing from 20, P2 crouches
+2 c D
+58 - D
+27 - -
+13 L -
+16 - -
+# tick 2400: c standing from 20, P2 jumps
+2 c U
+58 - U
+40 - -
+13 L -
+16 - -
+# tick 2529: c standing from 20, P2 guards
+2 c L
+58 - L
+25 - -
+13 L -
+16 - -
+# tick 2643: z with B standing from 20, P2 crouches
+2 Rz D
+72 - D
+115 - -
+13 L -
+16 - -
+# tick 2861: z with B standing from 20, P2 jumps
+2 Rz U
+72 - U
+112 - -
+13 L -
+16 - -
+# tick 3076: z with B standing from 20, P2 guards
+2 Rz L
+72 - L

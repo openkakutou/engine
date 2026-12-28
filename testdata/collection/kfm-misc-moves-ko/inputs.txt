@@ -1,0 +1,77 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+239 - -
+49 R -
+16 - -
+# tick 305: x+y with B standing from 20, P2 stands
+2 Lxy -
+187 - -
+99 L -
+16 - -
+# tick 609: x+y with F standing from 20, P2 stands
+2 Lxy -
+194 - -
+16 L -
+16 - -
+# tick 837: c standing from 20, P2 stands
+2 c -
+57 - -
+27 L -
+16 - -
+# tick 939: c with F standing from 20, P2 stands
+2 Lc -
+629 - -
+49 R -
+16 - -
+# tick 1635: c with B standing from 20, P2 stands
+2 Lc -
+57 - -
+28 R -
+16 - -
+# tick 1738: ~c standing from 20, P2 stands
+2 c -
+57 - -
+27 R -
+16 - -
+# tick 1840: ~c with F standing from 20, P2 stands
+2 Rc -
+57 - -
+27 R -
+16 - -
+# tick 1942: ~c with B standing from 20, P2 stands
+2 Lc -
+57 - -
+28 R -
+16 - -
+# tick 2045: x+y with B standing from 20, P2 stands
+2 Lxy -
+187 - -
+99 L -
+16 - -
+# tick 2349: x+y with F standing from 20, P2 stands
+2 Lxy -
+194 - -
+56 L -
+16 - -
+# tick 2617: c standing from 20, P2 stands
+2 c -
+57 - -
+27 L -
+16 - -
+# tick 2719: c with F standing from 20, P2 stands
+2 Lc -
+57 - -
+27 L -
+16 - -
+# tick 2821: c with B standing from 20, P2 stands
+2 Rc -
+57 - -
+28 L -
+16 - -
+# tick 2924: ~c standing from 20, P2 stands
+2 c -
+57 - -
+27 L -
+16 - -
+# tick 3026: ~c with F standing from 20, P2 stands
+2 Lc -
+457 - -

@@ -160,8 +160,13 @@ func (e *Explod) place(camera evaluator.Camera) {
 // live explod: removed past its remove time or, at -2, its animation's end,
 // or when its owner is hit with removeongethit; while bound it follows its
 // owner, then it moves by its velocity, which grows by its acceleration.
-// shortcut: friction is not modelled.
-func updateExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, prog FighterProgram, pause pauseKind, camera evaluator.Camera) {
+// shownBefore is the part of the movement the frames of the tick before its last one showed, 0 for
+// a tick of one frame: only the last frame looks whether something holds the explod, which keeps
+// that part of its step and loses the rest (v1.0.0, char.go:1976-1978, 2003-2007, 2164-2168;
+// match popeye-moves-ko, tick 2893).
+// shortcut: friction is not modelled; a bound explod held so stands where its fighter is at the
+// end of the tick before.
+func updateExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, prog FighterProgram, pause pauseKind, camera evaluator.Camera, shownBefore float32) {
 	anims := prog.animationTable()
 	kept := rt.Explods[:0]
 	for i := range rt.Explods {
@@ -190,6 +195,10 @@ func updateExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntim
 		// A pause holds every explod but those that move in it; the camera's
 		// scale reaches them all (char.go:2252-2271).
 		if heldExplod(e, e.Time, owner, pause) {
+			if shownBefore > 0 && !e.keepsPlace(rt) {
+				e.Moved.X += (e.next.X - e.Moved.X) * float64(shownBefore)
+				e.Moved.Y += (e.next.Y - e.Moved.Y) * float64(shownBefore)
+			}
 			e.stalled = !e.unstarted
 			e.place(camera)
 			kept = append(kept, *e)
@@ -706,8 +715,10 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 			e.BindTime = 1
 		}
 		e.Space = ""
-		if !m.SetFacing && e.Facing == match.FacingRight {
-			e.RelFacing = match.FacingRight
+		if e.Facing == match.FacingRight {
+			// One that so faces left is not turned by the facing written with the postype
+			// (v1.0.0, bytecode.go:6652-6690; match majin-vegeta-z2-moves-ko, tick 1075).
+			e.RelFacing, e.Facing = match.FacingRight, e.BaseFacing
 		}
 	}
 	if m.SetSpace {
@@ -748,7 +759,9 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 	}
 	if m.SetBindTime {
 		e.BindTime = relativeTime(e, m.BindTime, m.Relative)
-		e.next = e.Moved // setAllPos: the step it had prepared is forgotten
+		if !m.KeepsStep {
+			e.next = e.Moved // setAllPos: the step it had prepared is forgotten
+		}
 	}
 	if m.SetRemoveTime {
 		e.RemoveTime = relativeTime(e, m.RemoveTime, m.Relative)
@@ -849,13 +862,13 @@ func explodOwnPals(explods []Explod, owner int) []bool {
 // are made inside the same update, after the controllers, and the picture shows
 // them, which removeEndedExplods and the bindtime of modifyExplod give back
 // (shots of a removetime lowered by ModifyExplod, a removetime 0 and a bindtime 0).
-func tickExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, prog FighterProgram, camera evaluator.Camera, pause pauseKind) {
+func tickExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, prog FighterProgram, camera evaluator.Camera, pause pauseKind, shownBefore float32) {
 	// Nothing to do allocates nothing: most ticks of most characters.
 	if len(rt.Explods) == 0 && len(rt.Context.NewExplods) == 0 && len(rt.Context.RemovedExplods) == 0 && len(rt.Context.ModifiedExplods) == 0 && len(rt.Context.PalRemapOps) == 0 && len(rt.Helpers) == 0 && len(rt.departed) == 0 {
 		rt.Context.ExplodIDs, rt.Context.ExplodOwnPal = nil, nil
 		return
 	}
-	updateExplods(rt, runtimes, prog, pause, camera)
+	updateExplods(rt, runtimes, prog, pause, camera, shownBefore)
 	spawnExplods(rt, runtimes, 0, &rt.Context, 0, camera, pause)
 	for i := range rt.Helpers {
 		h := &rt.Helpers[i]

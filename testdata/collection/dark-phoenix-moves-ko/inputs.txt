@@ -1,0 +1,76 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+264 - -
+7 R -
+16 - -
+# tick 288: ~D,DB,$B,x standing from 110, P2 stands
+2 D -
+2 DL -
+2 L -
+2 x -
+53 - -
+11 R -
+16 - -
+# tick 376: c in the air, falling from 70, P2 stands
+4 UR -
+24 - -
+2 c -
+72 - -
+17 L -
+60 - -
+# tick 555: z standing from 20, P2 stands
+2 z -
+632 - -
+43 R -
+16 - -
+# tick 1248: z with B standing from 20, P2 stands
+2 Lz -
+55 - -
+18 R -
+16 - -
+# tick 1339: z+c standing from 20, P2 stands
+2 cz -
+55 - -
+18 R -
+16 - -
+# tick 1430: z+c with B standing from 20, P2 stands
+2 Lcz -
+55 - -
+12 L R
+16 - -
+# tick 1515: ~D,DB,$B,x standing from 110, P2 stands
+2 D -
+2 DL -
+2 L -
+2 x -
+53 - -
+36 R -
+16 - -
+# tick 1628: z standing from 20, P2 stands
+2 z -
+55 - -
+21 L R
+16 - -
+# tick 1722: ~D,DB,$B,x standing from 110, P2 stands
+2 D -
+2 DL -
+2 L -
+2 x -
+53 - -
+35 R -
+16 - -
+# tick 1834: z with B standing from 20, P2 stands
+2 Lz -
+55 - -
+19 L R
+16 - -
+# tick 1926: ~F,D,$F,y standing from 110, P2 stands
+2 R -
+2 D -
+2 R -
+2 y -
+85 - -
+14 R -
+16 - -
+# tick 2049: z standing from 20, P2 stands
+2 z -
+460 - -

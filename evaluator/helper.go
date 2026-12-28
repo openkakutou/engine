@@ -25,6 +25,9 @@ type HelperSpawn struct {
 	// postype left, right, front and back count from.
 	ScreenLeft, ScreenRight float64
 	Name                    string
+	// PlayerType is helpertype = player (isPlayerType, v1.0.0, char.go:5573-5575): see
+	// Context.PlayerType.
+	PlayerType bool
 	// KeyCtrl is keyctrl: [0] reads the player's commands and runs state
 	// -1, [1] runs -2, [2] runs -3 (char.go:12506-12527).
 	KeyCtrl [3]bool

@@ -119,7 +119,7 @@ func fadeCornerPush(c *evaluator.Context) {
 // prepareCornerPush gives a char the push and the multiplier of this tick
 // before it acts: checkCornerPush reads the fighters it hit as the tick finds
 // them, the one hit last first (Ikemen GO loops backwards through the run order
-// for the last valid target): the players whose get-hit variables name the char
+// for the last valid target): the players, and the helpers of the player type, whose get-hit variables name the char
 // as striker, a projectile excluded. A char with no distance left allocates
 // nothing.
 // shortcut: the order is that of the slots, not the run order, which only
@@ -129,15 +129,23 @@ func prepareCornerPush(c *evaluator.Context, runtimes *[match.MaxPlayers]Fighter
 		c.CornerDist, c.CornerMul = 0, 1
 		return
 	}
-	var buf [match.MaxPlayers]*evaluator.Context
-	n := 0
-	for i := len(live) - 1; i >= 0; i-- {
-		ctx := &runtimes[live[i]].Context
+	hitByIt := func(ctx *evaluator.Context) bool {
 		hit := &ctx.GetHit
-		if hit.Active && !hit.ByProjectile && hit.StrikerSlot == slot && hit.StrikerSerial == serial {
-			buf[n] = ctx
-			n++
+		return hit.Active && !hit.ByProjectile && hit.StrikerSlot == slot && hit.StrikerSerial == serial
+	}
+	var buf [match.MaxPlayers]*evaluator.Context
+	getters := buf[:0]
+	for i := len(live) - 1; i >= 0; i-- {
+		rt := &runtimes[live[i]]
+		for h := len(rt.Helpers) - 1; h >= 0; h-- {
+			helper := &rt.Helpers[h].Context
+			if helper.PlayerType && hitByIt(helper) {
+				getters = append(getters, helper)
+			}
+		}
+		if hitByIt(&rt.Context) {
+			getters = append(getters, &rt.Context)
 		}
 	}
-	c.CornerDist, c.CornerMul = checkCornerPush(c, buf[:n], screen, superPause)
+	c.CornerDist, c.CornerMul = checkCornerPush(c, getters, screen, superPause)
 }

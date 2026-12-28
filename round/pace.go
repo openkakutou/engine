@@ -17,8 +17,10 @@ type Slow struct {
 // round is decided, its clock (fightscreen.go:3604-3606) run on the first frame of a tick
 // only; this says how many frames each tick has. It depends on the slow motion and the ticks alone.
 type Pacer struct {
-	built      float32
-	count      int
+	built float32
+	count int
+	// tickedAt is built as the last tick began (lastTick, v1.0.0, system.go:2632-2640).
+	tickedAt   float32
 	add, speed float32
 	noTick     bool
 	slowLeft   int
@@ -41,14 +43,43 @@ func (p *Pacer) Stop() { *p = Pacer{} }
 // Group is the number of frames of the tick that has just begun: its own, then those in which
 // no tick steps, until the frame that begins the next one.
 func (p *Pacer) Group(slow Slow) int {
-	frames := 1
+	return max(len(p.group(slow)), 1)
+}
+
+// group is, for each frame of the tick that has just begun, how much of the tick's movement it
+// shows; nil for a single one, which shows it all.
+func (p *Pacer) group(slow Slow) []float32 {
+	first := p.progress()
+	p.endFrame(slow)
+	if !p.noTick {
+		return nil
+	}
+	shown := []float32{first, p.progress()}
 	for {
 		p.endFrame(slow)
 		if !p.noTick {
-			return frames
+			return shown
 		}
-		frames++
+		shown = append(shown, p.progress())
 	}
+}
+
+// progress is how much of the tick's movement the frame shows, all of it on the last one
+// (tickInterpolation, v1.0.0, system.go:2609-2622).
+func (p *Pacer) progress() float32 {
+	add := p.frameTime()
+	if int(p.built+add) > p.count {
+		return 1
+	}
+	return min(max(p.built-p.tickedAt+add, 0), 1)
+}
+
+// frameTime is the time the frame adds.
+func (p *Pacer) frameTime() float32 {
+	if p.add == 0 {
+		return 1
+	}
+	return p.add
 }
 
 // Frames is Group for a runner after a tick: it begins the slow motion when the tick decided the
@@ -69,19 +100,22 @@ func (p *Pacer) Frames(slow Slow, start, noKOSlow bool) (frames, extra int) {
 
 // Next is how many frames the tick about to be played takes, the pacer left as it is.
 func (p Pacer) Next(slow Slow) int {
+	return max(len(p.Shown(slow)), 1)
+}
+
+// Shown is, for each frame of the tick about to be played, how much of the tick's movement it
+// shows, 1 on the last one; nil for a single frame, which shows it all. The pacer is left as it is.
+func (p Pacer) Shown(slow Slow) []float32 {
 	if slow.Time <= 0 {
-		return 1
+		return nil
 	}
-	return p.Group(slow)
+	return p.group(slow)
 }
 
 // endFrame is the end of a frame: it picks the speed when a tick ends in the next frame
 // (tickNextFrame) and builds the frame's time up (addFrameTime).
 func (p *Pacer) endFrame(slow Slow) {
-	add := p.add
-	if add == 0 {
-		add = 1
-	}
+	add := p.frameTime()
 	if int(p.built+add) > p.count {
 		p.speed = p.slowSpeed(slow)
 	}
@@ -99,6 +133,7 @@ func (p *Pacer) endFrame(slow Slow) {
 	if int(p.built) > p.count {
 		p.count++
 		p.noTick = false
+		p.tickedAt = p.built
 	}
 	p.add = speed
 }

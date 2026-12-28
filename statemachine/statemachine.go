@@ -999,7 +999,8 @@ func isASCIILetter(b byte) bool {
 //
 // Of the parameters Ikemen GO's playSnd.Run reads (src/bytecode.go:
 // 5671-5717), the event carries channel and lowpriority, which decide
-// whether the sound stops the one playing on its channel. Ignored for now:
+// whether the sound stops the one playing on its channel. Ignored for now, but for the Random
+// they draw:
 // redirectid, pan, abspan, volume, volumescale, freqmul, loop, priority,
 // loopstart, loopend, startposition, loopcount, stopongethit,
 // stoponchangestate.
@@ -1036,6 +1037,9 @@ func applyPlaySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
 			return fmt.Errorf("PlaySnd lowpriority %q: %w", expr, err)
 		}
 		event.LowPriority = lowPriority.Bool()
+	}
+	if _, err := drawnInOrder(ctrl, ctx, playSndUnread); err != nil {
+		return err
 	}
 	// The M prefix reads sys.ffx["m"] (Ikemen GO src/char.go:6660), which
 	// nothing sets at commit 54d4148a: no sound plays, so none is recorded.

@@ -11,6 +11,9 @@ import (
 // of spawnProjectile, char.go:7853).
 const ProjectileMax = 256
 
+// HelperMax is how many helpers a player has at most (HelperMax, defaultConfig.ini).
+const HelperMax = 56
+
 // ProjectileRefused reports, and counts for the tick's warning, that the
 // player already has ProjectileMax projectiles (spawnProjectile,
 // char.go:7853-7857): a helper's count against its root's.
@@ -56,12 +59,27 @@ func (o *Opponent) noteProjectile(id int) {
 	o.ProjectileIDs = append(slices.Clip(o.ProjectileIDs), id)
 }
 
+// AttackMuls is what an AttackMulSet left of a fighter's attack (Ikemen GO's attackMul). A
+// projectile keeps those its thrower had as it threw it (parentAttackMul, v1.0.0,
+// char.go:2513).
+type AttackMuls struct {
+	// AttackMul multiplies the damage, while HasAttackMul (attackMul[0], 1 otherwise).
+	AttackMul    float64
+	HasAttackMul bool
+	// AttackMulRedLife multiplies the red life a hit takes, while HasAttackMulRedLife
+	// (attackMul[1]).
+	AttackMulRedLife    float64
+	HasAttackMulRedLife bool
+}
+
 // ProjectileSpawn is a Projectile controller that ran: what the engine needs
 // to create the projectile, its numbers evaluated when the controller ran
 // (Ikemen GO projectileSub, compiler_functions.go:2404-2585). Velocities and
 // offsets are in the content's units: x forward, y down.
 type ProjectileSpawn struct {
 	ID, Anim, HitAnim, RemAnim, CancelAnim int
+	// AttackMuls are its thrower's as the controller ran.
+	AttackMuls AttackMuls
 	// Hits and Priority are projhits and projpriority (1 each): how many hits
 	// it lands or trades it takes, and how many trades it wins first.
 	Hits, Priority int

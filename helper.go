@@ -13,7 +13,7 @@ import (
 
 // helperMax is Ikemen GO's default HelperMax (defaultConfig.ini), the most
 // helpers a player can have (char.go:7172-7178).
-const helperMax = 56
+const helperMax = evaluator.HelperMax
 
 // Helper is one of a player's helpers (Ikemen GO helper chars): a fighter
 // running the player's own states with its own runtime, made by a Helper
@@ -141,7 +141,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.unborn = false
 	if h.heldByPause {
 		settleBodyInPause(&h.FighterRuntime)
-		holdInside(&h.Context, cfg.Bounds, cfg.Screen)
+		holdInside(&h.FighterRuntime, cfg.Bounds, cfg.Screen)
 		return nil
 	}
 	h.Context.Root = snapshotOf(rt.Context.FighterState, &rt.Context)
@@ -177,7 +177,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	if ignoresKeys(&h.Context, &rt.Context) {
 		helperIn = input.TickInput{}
 	}
-	h.Context.P2Slot = p2
+	h.Context.P2Slot, h.Context.P2Last = p2, isOutOfFight(state, runtimes, p2)
 	prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
 	// Its power is its player's, which a PowerAdd of its own changes.
 	h.Context.Power = rt.Context.Power
@@ -204,8 +204,8 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		syncTeamPlaces(state, runtimes, live)
 	}
 	forgetHitsReceived(&h.FighterRuntime)
-	settleInterPos(&h.Context, res)
-	holdInside(&h.Context, cfg.Bounds, cfg.Screen)
+	settleInterPos(&h.FighterRuntime, res)
+	holdInside(&h.FighterRuntime, cfg.Bounds, cfg.Screen)
 	if err := applyRootVarOps(rt, h); err != nil {
 		return err
 	}
@@ -285,7 +285,9 @@ type turnHooks struct {
 	// addedHits are what the HitAdds of the turn gave each player without being its target, comboHits what they
 	// gave the combo of the fighter's side.
 	addedHits [match.MaxPlayers]int
-	comboHits int
+	// addedPower is the power the turn gave each player through a helper of the player type.
+	addedPower [match.MaxPlayers]int
+	comboHits  int
 	// runnerHit is that the fighter of the turn is flagged as hit (CSF_gethit).
 	runnerHit bool
 }
@@ -415,7 +417,8 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 			ctx.Consts = ctx.Consts.WithSize(s.Size)
 		}
 		ctx.IsHelper, ctx.HelperID, ctx.KeyCtrl = true, s.ID, s.KeyCtrl
-		ctx.ScreenBound, ctx.MoveCamera = false, [2]bool{}
+		ctx.PlayerType = s.PlayerType
+		ctx.ScreenBound, ctx.MoveCamera = s.PlayerType, [2]bool{s.PlayerType, s.PlayerType}
 		ctx.HelperSerial = b.nextHelper + 1
 		ctx.MadeOrder = b.made + 1
 		ctx.LifeMax = spawner.LifeMax
@@ -432,7 +435,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 		}
 		ctx.Parent = snapshotOf(spawner.FighterState, spawner)
 		ctx.Helpers = b.snaps
-		ctx.P2, ctx.P2Slot = spawner.P2, spawner.P2Slot
+		ctx.P2, ctx.P2Slot, ctx.P2Last = spawner.P2, spawner.P2Slot, spawner.P2Last
 		ctx.Team, ctx.Players = rt.Context.Team, rt.Context.Players
 		ctx.ScreenLeft, ctx.ScreenRight, ctx.Camera = spawner.ScreenLeft, spawner.ScreenRight, spawner.Camera
 		ctx.Round, ctx.RoundStart, ctx.RoundState, ctx.GameTime = spawner.Round, spawner.RoundStart, spawner.RoundState, spawner.GameTime
@@ -692,6 +695,8 @@ func spawnPlace(postype string, offset [2]float64, from match.Position, fromFaci
 			}
 			return match.Position{X: origin.X + offset[0]*facingSign(p2.Facing), Y: origin.Y - offset[1]}, facing
 		}
+		// Without a P2 it stands at the middle of the stage (helperPos, v1.0.0, char.go:6962-6973).
+		return match.Position{}, match.FacingRight
 	case "front", "back":
 		// The edge the thrower faces, or the one behind it, then offset x by its facing.
 		edge := left

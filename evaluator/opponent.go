@@ -28,6 +28,8 @@ type Opponent struct {
 	Ctrl                    bool
 	// Standby is its waiting out of the fight (Tag).
 	Standby bool
+	// OverKO is Context.OverKO: nobody has it for P2 any more.
+	OverKO bool
 	// Destroyed is a helper that ran DestroySelf this tick: Ikemen GO skips it in
 	// numhelper and in helper(id) from then on (char.go:6168-6173, 5236-5239).
 	Destroyed           bool
@@ -142,6 +144,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.PrevStateNo = o.PrevStateNo
 	c.Ctrl = o.Ctrl
 	c.Standby = o.Standby
+	c.OverKO = o.OverKO
 	c.Destroyed = o.Destroyed
 	c.StateType = o.StateType
 	c.MoveType = o.MoveType
@@ -294,7 +297,7 @@ func compileRedirect(n redirectNode) code {
 	if n.namesPlayer() && n.arg == nil {
 		return failing(fmt.Errorf("evaluator: %s needs an argument", n.kind))
 	}
-	return redirectTo(n, compile(n.inner), intValue(0), n.p2Kind())
+	return redirectTo(n, compile(n.inner), n.p2Kind())
 }
 
 // redirectedP2 is where the P2 of a fighter read through a redirection comes from.
@@ -324,9 +327,9 @@ func (n redirectNode) namesPlayer() bool {
 	return n.kind == "playerid" || n.kind == "player" || n.kind == "playerindex"
 }
 
-// redirectTo is inner evaluated on the fighter n names, missing when there is
+// redirectTo is inner evaluated on the fighter n names, undefined when there is
 // none. p2 is the P2 that fighter has meanwhile.
-func redirectTo(n redirectNode, inner code, missing Value, p2 redirectedP2) code {
+func redirectTo(n redirectNode, inner code, p2 redirectedP2) code {
 	index := constant(intValue(0))
 	if n.arg != nil {
 		index = compile(n.arg)
@@ -338,7 +341,7 @@ func redirectTo(n redirectNode, inner code, missing Value, p2 redirectedP2) code
 				return inner.read(ctx)
 			}
 			if target == nil {
-				return missing
+				return undefined
 			}
 			return inner.onOpponent(target)
 		})
@@ -350,7 +353,7 @@ func redirectTo(n redirectNode, inner code, missing Value, p2 redirectedP2) code
 				return inner.read(ctx)
 			}
 			if target == nil {
-				return missing
+				return undefined
 			}
 			v := inner.read(enterRedirect(target, ctx, p2))
 			redirectDepth--
@@ -368,7 +371,7 @@ func redirectTo(n redirectNode, inner code, missing Value, p2 redirectedP2) code
 			return innerRun(ctx)
 		}
 		if target == nil {
-			return missing, nil
+			return undefined, nil
 		}
 		redirected := enterRedirect(target, ctx, p2)
 		v, err := innerRun(redirected)
@@ -407,7 +410,7 @@ func enterRedirect(target *Opponent, ctx *Context, p2 redirectedP2) *Context {
 	redirected.ReaderIsIkemen = ctx.readerIsIkemen()
 	switch {
 	case p2 == readersP2:
-		redirected.P2 = ctx.P2
+		redirected.P2 = ctx.CurrentP2()
 	case p2 != noP2:
 		redirected.P2 = enemyOf(redirected, ctx, p2 == ownP2)
 	case level.hasP2:
@@ -444,7 +447,7 @@ func playerOf(reader *Context, standing bool) Opponent {
 	if !reader.IsHelper {
 		player = reader.Snapshot()
 	}
-	if standing && player.StateNo == knockedOutState {
+	if standing && player.OverKO {
 		return Opponent{}
 	}
 	return player
@@ -520,8 +523,21 @@ func redirectTarget(n redirectNode, index int, ctx *Context) (target *Opponent, 
 		}
 		return nil, false
 	}
+	if n.kind == "p2" && ctx.P2Last {
+		return nil, false
+	}
 	return ifValid(&ctx.P2), false
 }
+
+// CurrentP2 is the fighter's P2, not valid when it has none (p2, v1.0.0, char.go:5178-5188).
+func (c *Context) CurrentP2() Opponent {
+	if c.P2Last {
+		return Opponent{}
+	}
+	return c.P2
+}
+
+func (c *Context) hasP2() bool { return c.P2.Valid && !c.P2Last }
 
 func ifValid(o *Opponent) *Opponent {
 	if !o.Valid {
@@ -752,8 +768,8 @@ func compileP2Distance(n componentNode) code {
 		distance = func(ctx *Context) float64 { return cutBeforeMugen1(ctx, ctx.toReader(bodyDistX(ctx))) }
 	}
 	return reading(func(ctx *Context) Value {
-		if !ctx.P2.Valid {
-			return floatValue(0)
+		if !ctx.hasP2() {
+			return undefined
 		}
 		return floatValue(distance(ctx))
 	})
@@ -832,7 +848,7 @@ var readHelper, liveOwner Opponent
 func (c *Context) Snapshot() Opponent {
 	return Opponent{
 		Valid: true, FighterState: c.FighterState, Time: c.Time, Anim: c.Anim, PrevStateNo: c.PrevStateNo,
-		Ctrl: c.Ctrl, Standby: c.Standby, Destroyed: c.Destroyed, StateType: c.StateType, MoveType: c.MoveType,
+		Ctrl: c.Ctrl, Standby: c.Standby, OverKO: c.OverKO, Destroyed: c.Destroyed, StateType: c.StateType, MoveType: c.MoveType,
 		GetHit: c.GetHit, MoveContactTime: c.MoveContactTime, HitDefAttr: c.HitDefAttr,
 		ScreenLeft: c.ScreenLeft, ScreenRight: c.ScreenRight, Body: c.Body, IkemenChar: c.IkemenChar, MugenVersion: c.MugenVersion,
 		Camera: c.Camera, NumProjectiles: c.NumProjectiles,

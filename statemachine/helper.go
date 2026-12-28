@@ -1,6 +1,7 @@
 package statemachine
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/openkakutou/character/cns"
@@ -19,23 +20,63 @@ func init() {
 // pausemovetime and supermovetime let it move during a pause.
 // Its size.* parameters are kept for the helper's own constants.
 // ownpal (false) and remappal ({-1, 0}) are kept for the game to draw with.
-// shortcut: the Ikemen GO extensions (immortal, preserve, standby...) are not read.
+// shortcut: the Ikemen GO extensions (immortal, preserve, standby...) are not read, nor the
+// helpertype projectile, which Ikemen GO makes nothing of either.
 func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
-	s := evaluator.HelperSpawn{PosType: "p1", Facing: 1, RemapPal: [2]int{-1, 0}, Name: strings.Trim(strings.TrimSpace(ctrl.Parameters["name"]), `"`), From: ctx.Position, FromFacing: ctx.Facing, P2From: ctx.P2}
+	s := evaluator.HelperSpawn{PosType: "p1", Facing: 1, RemapPal: [2]int{-1, 0}, Name: strings.Trim(strings.TrimSpace(ctrl.Parameters["name"]), `"`), From: ctx.Position, FromFacing: ctx.Facing, P2From: ctx.CurrentP2()}
 	s.ScreenLeft, s.ScreenRight = ctx.ViewEdges()
-	ints := []struct {
-		key string
-		dst *int
-	}{{"id", &s.ID}, {"stateno", &s.StateNo}, {"facing", &s.Facing},
-		{"pausemovetime", &s.PauseMoveTime}, {"supermovetime", &s.SuperMoveTime}}
-	for _, p := range ints {
-		v, ok, err := evalOptional(ctrl, p.key, ctx)
+	// Without room for one more, newHelper comes back before any parameter is read (v1.0.0, bytecode.go:5625).
+	if len(ctx.Helpers) < evaluator.HelperMax {
+		if err := readHelper(ctrl, ctx, &s); err != nil {
+			return err
+		}
+	}
+	s.PlayerType = strings.EqualFold(strings.TrimSpace(ctrl.Parameters["helpertype"]), "player")
+	s.RemapsBefore = len(ctx.PalRemapOps)
+	if ctx.SpawnHelper != nil {
+		ctx.SpawnHelper(ctx, s)
+		return nil
+	}
+	ctx.NewHelpers = append(ctx.NewHelpers, s)
+	return nil
+}
+
+// readHelper reads the parameters of a Helper into s, in the order Ikemen GO's compiler writes
+// them (v1.0.0, compiler_functions.go:631-810), which a Random in one shows. The new helper
+// stands among the player's meanwhile, with the id 0 until its id is read: newHelper comes
+// before the parameters (bytecode.go:5625), so a NumHelper in its pos counts it (match
+// magneto-moves-1, tick 1626).
+func readHelper(ctrl cns.Controller, ctx *evaluator.Context, s *evaluator.HelperSpawn) error {
+	made := &evaluator.Opponent{}
+	if readsHelpers(ctrl) {
+		standing := ctx.Helpers
+		defer func() { ctx.Helpers = standing }()
+		ctx.Helpers = append(slices.Clone(standing), evaluator.Opponent{})
+		made = &ctx.Helpers[len(standing)]
+	}
+
+	own, hasOwn, err := evalOptional(ctrl, "ownpal", ctx)
+	if err != nil {
+		return err
+	}
+	if hasOwn {
+		s.OwnPal = own != 0
+	}
+	if err := readHelperSize(ctrl, ctx, s); err != nil {
+		return err
+	}
+	readInt := func(key string, dst *int) error {
+		v, ok, err := evalOptional(ctrl, key, ctx)
 		if err != nil {
 			return err
 		}
 		if ok {
-			*p.dst = int(v)
+			*dst = int(v)
 		}
+		return nil
+	}
+	if err := readInt("stateno", &s.StateNo); err != nil {
+		return err
 	}
 	// keyctrl lists the numbers 1 to 3, each turning one on (bytecode.go
 	// helper_keyctrl).
@@ -50,6 +91,10 @@ func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 			}
 		}
 	}
+	if err := readInt("id", &s.ID); err != nil {
+		return err
+	}
+	made.HelperID = s.ID
 	if raw, ok := ctrl.Parameters["postype"]; ok {
 		s.PosType = posTypeOf(raw)
 	}
@@ -65,19 +110,13 @@ func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 			s.Pos[i] = v.Float()
 		}
 	}
-	own, hasOwn, err := evalOptional(ctrl, "ownpal", ctx)
-	if err != nil {
-		return err
-	}
-	if hasOwn {
-		s.OwnPal = own != 0
-	}
-	ownScale, hasOwnScale, err := evalOptional(ctrl, "ownclsnscale", ctx)
-	if err != nil {
-		return err
-	}
-	if hasOwnScale {
-		s.OwnClsnScale = ownScale != 0
+	for _, p := range []struct {
+		key string
+		dst *int
+	}{{"facing", &s.Facing}, {"pausemovetime", &s.PauseMoveTime}, {"supermovetime", &s.SuperMoveTime}} {
+		if err := readInt(p.key, p.dst); err != nil {
+			return err
+		}
 	}
 	remap, err := palFXList(ctrl, ctx, "remappal", 1)
 	if err != nil {
@@ -89,16 +128,27 @@ func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if len(remap) > 1 {
 		s.RemapPal[1] = remap[1]
 	}
-	if err := readHelperSize(ctrl, ctx, &s); err != nil {
+	ownScale, hasOwnScale, err := evalOptional(ctrl, "ownclsnscale", ctx)
+	if err != nil {
 		return err
 	}
-	s.RemapsBefore = len(ctx.PalRemapOps)
-	if ctx.SpawnHelper != nil {
-		ctx.SpawnHelper(ctx, s)
-		return nil
+	if hasOwnScale {
+		s.OwnClsnScale = ownScale != 0
 	}
-	ctx.NewHelpers = append(ctx.NewHelpers, s)
 	return nil
+}
+
+// readsHelpers reports a controller one of whose parameters may count the player's helpers or read one.
+func readsHelpers(ctrl cns.Controller) bool {
+	for key, raw := range ctrl.Parameters {
+		if key == "name" {
+			continue
+		}
+		if strings.Contains(strings.ToLower(raw), "helper") {
+			return true
+		}
+	}
+	return false
 }
 
 // applyDestroySelf is DestroySelf (char.go:7125-7150): it removes a helper
@@ -126,8 +176,9 @@ func applyDestroySelf(ctrl cns.Controller, ctx *evaluator.Context) error {
 // readHelperSize keeps the size.* parameters of a Helper under the names of
 // the constants they replace (bytecode.go:6191-6226).
 func readHelperSize(ctrl cns.Controller, ctx *evaluator.Context, s *evaluator.HelperSpawn) error {
-	for param, raw := range ctrl.Parameters {
-		key, found := strings.CutPrefix(param, "size.")
+	for _, key := range evaluator.HelperSizeKeys() {
+		param := "size." + key
+		raw, found := ctrl.Parameters[param]
 		if !found {
 			continue
 		}
