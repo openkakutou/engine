@@ -107,6 +107,8 @@ func endPauseMoveTime(state *match.TeamState, rt *FighterRuntime) {
 // is inside the unpaused part of the action.
 func takeHitDamage(ctx *evaluator.Context) {
 	if ctx.MoveType == 'H' {
+		// Received as it is taken (lifeAdd, v1.0.0, char.go:8730-8732; drill-helper-hits, tick 237).
+		ctx.ReceivedDamage += min(ctx.Health, ctx.PendingHitDamage)
 		ctx.Health = max(ctx.Health-ctx.PendingHitDamage, 0)
 		if ctx.Health == 0 {
 			ctx.RedLife = 0

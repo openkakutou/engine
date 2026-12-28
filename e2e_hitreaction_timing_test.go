@@ -843,12 +843,14 @@ func TestHit_HitOverrideStateTypeIsTheAttackersNotTheDefenders(t *testing.T) {
 	}
 }
 
-// receivedDmg takes each life loss once, a kept state included (char.go:8954).
-func TestHit_ReceivedDamageCountsAHitTheOverrideKeepsOnce(t *testing.T) {
+// A hit that a HitOverride catches with keepstate takes no life, so no damage is received (v1.0.0,
+// char.go:12056-12061: hoverIdx is the override's).
+func TestHit_AHitThatAnOverrideKeepsIsNoReceivedDamage(t *testing.T) {
 	s := scenarioWithOverride(t, "SCA, AA", evaluator.HitOverride{StateNo: -1, KeepState: true}, nil)
 	s.step()
-	if got := s.ctx(match.SideP2).ReceivedDamage; got != 23 {
-		t.Errorf("ReceivedDamage %d, want 23", got)
+	s.step()
+	if d := s.ctx(match.SideP2); d.ReceivedDamage != 0 || d.Health != 1000 {
+		t.Errorf("ReceivedDamage %d life %d, want 0 and 1000", d.ReceivedDamage, d.Health)
 	}
 }
 

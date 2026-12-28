@@ -38,7 +38,7 @@ func TestHit_HitCaughtByAnOverrideIsNoReceivedHitNorComboHit(t *testing.T) {
 
 // receivedDmg also takes what LifeAdd and a fall's damage take, the least of
 // the loss and the life left (lifeAdd, char.go:8954; hitFallDamage, 9572-9577):
-// the hit's 23, then LifeAdd's 5 and the fall's 10 in the defender's next action.
+// nothing as the hit lands, then LifeAdd's 5, the fall's 10 and the hit's 23 in the defender's next action.
 func TestHit_ReceivedDamageCountsLifeAddAndFallDamage(t *testing.T) {
 	s := newHitScenario(t, func(a, d map[int]cns.StateDef) {
 		setHitDefParam(a, "fall", "1")
@@ -50,8 +50,8 @@ func TestHit_ReceivedDamageCountsLifeAddAndFallDamage(t *testing.T) {
 		d[5000] = def
 	})
 	s.step()
-	if got := s.ctx(match.SideP2).ReceivedDamage; got != 23 {
-		t.Fatalf("after the hit ReceivedDamage %d, want 23", got)
+	if got := s.ctx(match.SideP2).ReceivedDamage; got != 0 {
+		t.Fatalf("after the hit ReceivedDamage %d, want 0: the life is not taken yet", got)
 	}
 	s.step()
 	d := s.ctx(match.SideP2)
