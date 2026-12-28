@@ -1,6 +1,9 @@
 package round
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 // ticksOf plays d with no key pressed and returns the ticks it stays active.
 func ticksOf(d *Dialogue) int {
@@ -58,12 +61,70 @@ func TestDialogue_CancelEndsItAndSkipTypesTheLineAndThenSwitches(t *testing.T) {
 	}
 }
 
-func TestParseDialogueLine_SideTextAndWaitOffsets(t *testing.T) {
-	l := parseDialogueLine(`<p2><p2face = self, 9000, 1>Hi<wait=30> you <wait=5>`)
+func TestParseDialogueLine_KeepsTheSideTheTextAndTheTagsWhereTheyStand(t *testing.T) {
+	l := parseDialogueLine(`<p2><p2face = self, 9000, 1>Hi<wait=30> you <map=enemy(0),Talk,1.5,add>`)
 	if l.side != 2 || l.text != "Hi you" {
 		t.Errorf("side %d text %q, want 2 and %q", l.side, l.text, "Hi you")
 	}
-	if len(l.waits) != 2 || l.waits[2][0] != 30 || l.waits[7][0] != 5 {
-		t.Errorf("waits %v, want 30 at 2 and 5 at 7", l.waits)
+	want := map[int][]DialogueTag{
+		0: {{Param: "face", Side: 2, Redirection: "self", Values: []DialogueValue{{Number: 9000, IsNumber: true}, {Number: 1, IsNumber: true}}}},
+		2: {{Param: "wait", Side: -1, Values: []DialogueValue{{Number: 30, IsNumber: true}}}},
+		7: {{Param: "map", Side: -1, Redirection: "enemy(0)", Values: []DialogueValue{{Text: "Talk"}, {Number: 1.5, IsNumber: true}, {Text: "add"}}}},
+	}
+	if !reflect.DeepEqual(l.tags, want) {
+		t.Errorf("tags %+v, want %+v", l.tags, want)
+	}
+}
+
+// parseTag takes a first value that is not a whole number as the redirection (v1.0.0, motif.go:4080-4085).
+func TestParseDialogueTag_ATimeThatIsNotWholeIsNoValue(t *testing.T) {
+	tag, ok := parseDialogueTag("wait=1.5")
+	if !ok || tag.Redirection != "1.5" || len(tag.Values) != 0 {
+		t.Errorf("got %+v, %v, want the redirection 1.5 and no value", tag, ok)
+	}
+	if _, ok := parseDialogueTag("clear"); ok {
+		t.Error("a tag without = was kept")
+	}
+}
+
+func TestDialogue_ShowsNothingBeforeItsStartThenTheTypedPartOfEachSide(t *testing.T) {
+	info := DialogueInfo{StartTime: 2, EndTime: 5, SwitchTime: 1, SkipTime: 1000, TextDelay: [2]int{1, 1}}
+	d := NewDialogue(info, []string{"<p1><p1name=self>abc", "<p2>de", "<p2>f"}, nil)
+	d.Step(false, false)
+	if d.Started() || len(d.AppliedTags()) != 0 {
+		t.Error("shown before its start time")
+	}
+	d.Step(false, false)
+	line, typed := d.Text(1)
+	if !d.Started() || line != "abc" || typed != 1 || d.TalkingSide() != 1 || d.ActiveSide() != 1 {
+		t.Errorf("started %v, %q typed %d, talking %d, active %d; want abc typed 1 by side 1", d.Started(), line, typed, d.TalkingSide(), d.ActiveSide())
+	}
+	if tags := d.AppliedTags(); len(tags) != 1 || tags[0].Param != "name" || tags[0].Side != 1 {
+		t.Errorf("tags %+v, want the name of side 1", tags)
+	}
+	d.Step(false, false)
+	if len(d.AppliedTags()) != 0 {
+		t.Error("a tag acted twice")
+	}
+	d.Step(false, false) // "abc" is typed and its switch time passed
+	d.Step(false, false)
+	if _, typed := d.Text(1); typed == 0 {
+		t.Error("the text of side 1 went while side 2 talks")
+	}
+	if line, typed := d.Text(2); line != "de" || typed != 1 || d.TalkingSide() != 2 {
+		t.Errorf("side 2 shows %q typed %d, want de typed 1", line, typed)
+	}
+	d.Step(false, false) // typed whole: on to the next line of the same side
+	if line, _ := d.Text(2); line != "" {
+		t.Errorf("side 2 still shows %q when its own next line comes", line)
+	}
+}
+
+func TestDialogue_AClearedLineIsTypedAtOnce(t *testing.T) {
+	info := DialogueInfo{StartTime: 1, EndTime: 1, SwitchTime: 10, SkipTime: 1000, TextDelay: [2]int{1, 1}}
+	d := NewDialogue(info, []string{"<p1>a<clear=1>bcdef"}, nil)
+	d.Step(false, false)
+	if line, typed := d.Text(1); line != "" || typed != 0 || d.TalkingSide() != 0 {
+		t.Errorf("shows %q typed %d, talking %d; want nothing", line, typed, d.TalkingSide())
 	}
 }

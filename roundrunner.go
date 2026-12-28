@@ -207,7 +207,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	}
 	// The dialogue's tick comes after the round's action, the intro skip included
 	// (runIntroSkip in action, system.go:2954; uiAction after it).
-	r.dialogue.after(r.Clock, r.timings, r.State.Round, in[:], []*FighterRuntime{&r.Runtimes[0], &r.Runtimes[1]}, []bool{true, true}, &r.State.RandSeed)
+	r.dialogue.after(r.Clock, r.timings, r.State.Round, in[:], r.dialoguePlayers(), &r.State.RandSeed)
 	playing := r.dialogue.d.Active()
 	switch {
 	case playing && !wasPlaying && latched:
@@ -231,10 +231,25 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 // portraits and text.
 func (r *RoundRunner) Dialogue() *round.Dialogue { return r.dialogue.d }
 
+// DialoguePlayers are the slots the dialogue playing speaks of.
+func (r *RoundRunner) DialoguePlayers() DialoguePlayers { return r.dialogue.players }
+
+// DialogueTags are the tags the dialogue came to in the last Step, in the order they act: the host shows the
+// portraits and the names they ask for and plays the sounds. The slice is the runner's, valid until the next Step.
+func (r *RoundRunner) DialogueTags() []DialogueTag { return r.dialogue.tags }
+
+func (r *RoundRunner) dialoguePlayers() []dialoguePlayer {
+	players := make([]dialoguePlayer, len(r.Runtimes))
+	for i := range players {
+		players[i] = dialoguePlayer{present: true, program: &r.Programs[i], runtime: &r.Runtimes[i], state: &r.State.Fighters[i]}
+	}
+	return players
+}
+
 // DialogueHidesBars reports the lifebars hidden by a Dialogue controller's hidebars,
 // from the tick the controller ran until the dialogue is over.
 func (r *RoundRunner) DialogueHidesBars() bool {
-	return r.dialogue.hidesBars(r.timings, []*FighterRuntime{&r.Runtimes[0], &r.Runtimes[1]}, []bool{true, true})
+	return r.dialogue.hidesBars(r.timings, r.dialoguePlayers())
 }
 
 // InFightAfterStep reports whether the coming Step leaves the clock in the

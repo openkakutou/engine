@@ -342,7 +342,7 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 	prog = newFighterProgramFromFiles(stateFiles, ch.Animations, commands, constants)
 	prog.IkemenVersion = parseIkemenVersion(ch.IkemenVersion)
 	prog.MugenVersion = parseMugenVersion(ch.MugenVersion)
-	prog.Name, prog.Author = ch.Name, ch.Author
+	prog.Name, prog.Author, prog.DisplayName = ch.Name, ch.Author, ch.DisplayName
 	prog.CommonCommandNames = commonNames
 	prog.LocalcoordWidth, prog.LocalcoordHeight = width, height
 	return prog, missing, nil

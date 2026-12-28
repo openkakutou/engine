@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.115.0] - 2026-12-28
+
+### Added
+
+- The tags of a `Dialogue` act as in Ikemen GO v1.0.0: `<map=…>`, `<state=…>` and `<anim=…>` change the player they name, for the tick after (matches `drill-dialogue` and `drill-dialogue-skip`, recorded on v1.0.0). `<state=…,-1>`, which takes a player out of the match, is not followed.
+- For a host that draws a dialogue: `RoundRunner` and `TeamRunner` give `DialoguePlayers` and `DialogueTags`, `round.Dialogue` its texts, how much of them is typed, and the side that talks. `FighterProgram.DisplayName` and `ShownName`.
+
+### Fixed
+
+- `<name=…>` and `<displayname=…>` stand in the text of a dialogue: they were dropped, so the line was shorter and the fight started too early.
+- A `<wait=…>` whose time is not a whole number waits for nothing, and a `<clear=…>` empties its line, as in Ikemen GO.
+
 ## [2.114.0] - 2026-12-28
 
 Matches built on purpose from the characters' own commands, and recordings that also hold helpers, projectiles, explods and sounds (decision `070`), showed what follows; each is played by a match recorded on Ikemen GO v1.0.0.
@@ -1419,7 +1431,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.114.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.115.0...HEAD
+[2.115.0]: https://github.com/openkakutou/engine/compare/v2.114.0...v2.115.0
 [2.114.0]: https://github.com/openkakutou/engine/compare/v2.113.0...v2.114.0
 [2.113.0]: https://github.com/openkakutou/engine/compare/v2.112.0...v2.113.0
 [2.112.0]: https://github.com/openkakutou/engine/compare/v2.111.0...v2.112.0

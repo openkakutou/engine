@@ -1,0 +1,19 @@
+# The same dialogue with its lines skipped by a: before skiptime (nothing), in the middle of a line (it is typed whole, its
+# tags with it), once it is typed (the next one), held (nothing), by the second player, and two lines in a row.
+170 - -
+1 a -
+29 - -
+2 a -
+20 - -
+1 - a
+12 - -
+1 a -
+3 - -
+6 a -
+10 - -
+1 a a
+1 - -
+1 a -
+1 - -
+1 a -
+500 - -

@@ -369,13 +369,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	}
 	// The dialogue's tick comes after the round's action, the intro skip included
 	// (runIntroSkip in action, system.go:2954; uiAction after it).
-	var dialogueRuntimes []*FighterRuntime
-	var present []bool
-	for slot := range match.MaxPlayers {
-		dialogueRuntimes = append(dialogueRuntimes, &r.Match.Runtimes[slot])
-		present = append(present, r.Match.State.IsPresent(slot))
-	}
-	r.dialogue.after(r.Clock, r.timings, r.Match.State.Round, in[:], dialogueRuntimes, present, &r.Match.State.RandSeed)
+	r.dialogue.after(r.Clock, r.timings, r.Match.State.Round, in[:], r.dialoguePlayers(), &r.Match.State.RandSeed)
 	playing := r.dialogue.d.Active()
 	switch {
 	case playing && !wasPlaying && latched:
@@ -395,17 +389,29 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 
 // DialogueHidesBars reports the lifebars hidden by a Dialogue controller's hidebars.
 func (r *TeamRunner) DialogueHidesBars() bool {
-	var runtimes []*FighterRuntime
-	var present []bool
-	for slot := range match.MaxPlayers {
-		runtimes = append(runtimes, &r.Match.Runtimes[slot])
-		present = append(present, r.Match.State.IsPresent(slot))
-	}
-	return r.dialogue.hidesBars(r.timings, runtimes, present)
+	return r.dialogue.hidesBars(r.timings, r.dialoguePlayers())
 }
 
 // Dialogue is the character dialogue playing, nil when none.
 func (r *TeamRunner) Dialogue() *round.Dialogue { return r.dialogue.d }
+
+// DialoguePlayers are the slots the dialogue playing speaks of.
+func (r *TeamRunner) DialoguePlayers() DialoguePlayers { return r.dialogue.players }
+
+// DialogueTags are the tags the dialogue came to in the last Step, in the order they act: the host shows the
+// portraits and the names they ask for and plays the sounds. The slice is the runner's, valid until the next Step.
+func (r *TeamRunner) DialogueTags() []DialogueTag { return r.dialogue.tags }
+
+func (r *TeamRunner) dialoguePlayers() []dialoguePlayer {
+	players := make([]dialoguePlayer, match.MaxPlayers)
+	for slot := range players {
+		players[slot] = dialoguePlayer{
+			present: r.Match.State.IsPresent(slot), standby: r.Match.State.IsStandby(slot),
+			program: &r.Match.Programs[slot], runtime: &r.Match.Runtimes[slot], state: &r.Match.State.Fighters[slot],
+		}
+	}
+	return players
+}
 
 // turnsMatchLost reports a Turns side that lost the decided round with no
 // member left: the match is over (system.go:1715-1719 with the match wins of

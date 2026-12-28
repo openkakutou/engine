@@ -1,0 +1,51 @@
+; States of the ninth drill character (kfm-drill9.def, of MUGEN 1.1; commands in kfm-drill.cmd), written for the matches
+; testdata/differential/drill-dialogue and drill-dialogue-skip: what the tags of a Dialogue controller do to the fighters
+; and to the time a line takes. A map that a tag writes moves its fighter, so that the trace shows the tick it was written.
+; MIT, as this repository.
+
+[Statedef -2]
+
+; One word per rule, in the order of the lines:
+; 1. the name and the display name stand in the text and are typed; a map of the speaker, and one of its enemy in the
+;    middle of the text;
+; 2. a time that is not whole is no time; of two tags at the same place the last is read first; an animation of the enemy, one
+;    it does not have; a player there is not;
+; 3. a side that is not 1 or 2 types a character a tick;
+; 4. the text cleared before its end, and a "clear" without a value, which does nothing;
+; 5. a state of the enemy, one it does not have; a map added to; one without its value.
+[State -2, Dialogue]
+type = Dialogue
+trigger1 = TeamSide = 1 && Var(50) = 0
+text1 = "<p1><map=self,talk,1,set>I am <name=self>, <map=enemy(0),talk,2,set>you are <displayname=enemy(0)>.<wait=20>"
+text2 = "<p2>Look<wait=1.5> here<wait=9><wait=31><anim=enemy(0),195><anim=self,99999><map=partner,talk,9,set>, now."
+text3 = "<p3>A line of nobody.<map=playerno(2),talk,0,set>"
+text4 = "<p1>All<clear> of this <clear=1>goes away.<wait=40><map=self,talk,7,set>"
+text5 = "<p2><state=enemy,9000><state=self,99999>Taunt.<map=self,talk,0.5,add><map=enemyname(Drill Nine),talk><wait=x><wait=self,25>"
+
+[State -2, VarSet]
+type = VarSet
+trigger1 = Var(50) = 0
+v = 50
+value = 1
+
+[State -2, PosAdd]
+type = PosAdd
+trigger1 = RoundState < 2 && Map(talk) != 0
+x = Map(talk)
+
+; The state that a tag gives: its power says how many ticks it has run.
+[Statedef 9000]
+type = C
+movetype = I
+physics = N
+anim = 195
+
+[State 9000, PowerAdd]
+type = PowerAdd
+trigger1 = 1
+value = 10
+
+[State 9000, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0

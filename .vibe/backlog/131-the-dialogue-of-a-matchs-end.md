@@ -14,7 +14,7 @@ What v1.0.0 does, by its source, not recorded:
 
 Why it was not corrected with item 129: it changes when the poses are skipped, when the fade starts and when a round is over, in `round.Clock` and in both runners, and what a host is told of the match's end; a recording must come first.
 
-No `.cns`, `.st`, `.cmd` or `.zss` file of the collection names `dialogue` (searched on 2026-12-28, `~/workspace/ikemen-quick-versus/chars`). Kung Fu Man ZSS of the repository uses it at the start of a match only.
+No character of `~/workspace/ikemen-quick-versus/chars` names `dialogue` (searched on 2026-12-28). Two of `~/retrogaming/Ikemen` do, Sonic and Aggar of SEGA vs CAPCOM, and Kung Fu Man ZSS of the repository: all at the start of a match.
 🔒 MUST: Ikemen GO v1.0.0 is the reference (roadmap decision 056).
 
 ## Acceptance Criteria

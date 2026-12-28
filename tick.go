@@ -74,8 +74,9 @@ type FighterProgram struct {
 	// ParseIkemenVersion does (common.go:931-945); all zero for a MUGEN
 	// character. A request may give it as ikemenVersion.
 	IkemenVersion [3]uint16 `json:"ikemenVersion,omitempty"`
-	// Name and Author are the .def [Info] name and author.
-	Name, Author string `json:"-"`
+	// Name and Author are the .def [Info] name and author, DisplayName the name shown, "" when the .def
+	// gives none (it is then Name).
+	Name, Author, DisplayName string `json:"-"`
 	// MugenVersion is the .def's mugenversion as Ikemen GO's
 	// ParseMugenVersion keeps it: 1.0 or 1.1, else 0.5 (WinMUGEN). The loader
 	// writes it; a program built by hand that leaves it zero follows the rules
