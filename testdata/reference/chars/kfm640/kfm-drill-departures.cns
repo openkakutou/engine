@@ -1,4 +1,4 @@
-; States of the eighth drill character (kfm-drill8.def, commands in kfm-drill.cmd), written for the matches of
+; States of the drill character of the corrected rules (kfm-drill-departures.def, commands in kfm-drill.cmd), written for the matches of
 ; testdata/nightly-4aa65050: the guard of an attack that gives no guard.hittime, hits with a p1stateno and a p2stateno
 ; that meet, and the places of the nearest enemy. MIT, as this repository.
 

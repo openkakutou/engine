@@ -1,7 +1,7 @@
 {
  "recordedOn": "nightly-4aa65050",
- "p1": "chars/kfm/kfm-drill8.def",
- "p2": "chars/kfm/kfm-drill8.def",
+ "p1": "chars/kfm/kfm-drill-departures.def",
+ "p2": "chars/kfm/kfm-drill-departures.def",
  "stage": "stages/stage0.def",
  "seed": 1234,
  "p1x": -70,

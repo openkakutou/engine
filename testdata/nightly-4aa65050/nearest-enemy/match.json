@@ -1,9 +1,9 @@
 {
  "recordedOn": "nightly-4aa65050",
- "p1": "chars/kfm640/kfm-drill8.def",
- "p2": "chars/kfm/kfm-drill8.def",
- "p3": "chars/kfm/kfm-drill8.def",
- "p4": "chars/kfm/kfm-drill8.def",
+ "p1": "chars/kfm640/kfm-drill-departures.def",
+ "p2": "chars/kfm/kfm-drill-departures.def",
+ "p3": "chars/kfm/kfm-drill-departures.def",
+ "p4": "chars/kfm/kfm-drill-departures.def",
  "tmode1": "simul",
  "tmode2": "simul",
  "stage": "stages/stage0.def",

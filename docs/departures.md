@@ -30,7 +30,7 @@ one without `recordedOn` was recorded on v1.0.0, and is played with its five rul
 
 ## The matches of the corrected rules
 
-`testdata/nightly-4aa65050/<match>`, played by our own characters (`kfm-drill5`, `kfm-drill8`): each must be the nightly's on every tick, and must not be when v1.0.0's rules play it (`differential/nightly_test.go`).
+`testdata/nightly-4aa65050/<match>`, played by our own characters (`kfm-drill5`, `kfm-drill-departures`): each must be the nightly's on every tick, and must not be when v1.0.0's rules play it (`differential/nightly_test.go`).
 They are not the reference: nothing but these five rules is taken from them.
 
 The nightly moves every day, so they can be recorded again only from the build named in `ikemen.commit`, whose checksum it holds. `record.sh -r nightly -o <folder>` writes `ikemen.jsonl`, which takes the name `nightly-4aa65050.jsonl` in the match folder:
