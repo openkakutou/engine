@@ -1,0 +1,55 @@
+# hits of one priority of which one has a p1stateno, with a third and a fourth fighter in reach
+99 - - - -
+# tick 100: a button lets the fight start
+2 z - - -
+113 - - - -
+1 s s s s
+8 - - - -
+# tick 224: P1 8400 (a plain hit of priority 3), P2 8100 (a p1stateno), P3 8000 (a plain hit)
+2 b y x -
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 305: P1 8000 (a plain hit), P2 8100 (a p1stateno), P3 8400 (a plain hit of priority 3)
+2 x y b -
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 386: P1 8100 (a p1stateno), P2 8400 (a plain hit of priority 3), P4 8000 (a plain hit)
+2 y b - x
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 467: P1 8100 (a p1stateno), P2 8000 (a plain hit), P4 8400 (a plain hit of priority 3)
+2 y x - b
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 548: P1 8000 (a plain hit), P2 8100 (a p1stateno), P3 8000 (a plain hit)
+2 x y x -
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 629: P1 8100 (a p1stateno), P2 8000 (a plain hit), P4 8000 (a plain hit)
+2 y x - x
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 710: P1 8100 (a p1stateno), P2 8100 (a p1stateno), P3 8000 (a plain hit)
+2 y y x -
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 791: P1 8100 (a p1stateno), P2 8100 (a p1stateno), P3 8400 (a plain hit of priority 3)
+2 y y b -
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 872: P1 8100 (a p1stateno), P2 8100 (a p1stateno), P3 8400 (a plain hit of priority 3), P4 8000 (a plain hit)
+2 y y b x
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 953: P1 8100 (a p1stateno), P2 8100 (a p1stateno), P3 8100 (a p1stateno), P4 8100 (a p1stateno)
+2 y y y y
+70 - - - -
