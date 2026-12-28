@@ -112,9 +112,9 @@ func fighterTrigger(name string) readFunc {
 		return func(ctx *Context) Value { return boolValue(ctx.RoundEnd.MatchOver) }
 	case "roundtime":
 		// sys.tickCount (bytecode.go:3920-3921), 0 on the first tick of the
-		// round (resetFrameTime, system.go:2695-2698); the tick count the
-		// caller gives (TickConfig.Tick) starts at 1.
-		return func(ctx *Context) Value { return intValue(float64(max(ctx.GameTime-1, 0))) }
+		// round (resetFrameTime, which resetRound calls, v1.0.0, system.go:2457, 2646); the tick
+		// count the caller gives (TickConfig.Tick) starts at 1.
+		return func(ctx *Context) Value { return intValue(float64(max(ctx.GameTime-ctx.RoundStart-1, 0))) }
 	case "pausetime":
 		return func(ctx *Context) Value { return intValue(float64(ctx.PauseTrigger)) }
 	case "timeremaining":

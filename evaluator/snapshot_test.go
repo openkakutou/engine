@@ -11,7 +11,7 @@ import (
 var notCarried = []string{
 	"FighterState", // compared field by field below
 	"P2", "P2Slot", "Parent", "Root", "Players", "ReaderScl", "ReaderHitID", "ReaderIsIkemen",
-	"Round", "RoundState", "RoundTimer", "RoundTimerMax", "GameTime", "RandSeed", "Zoom", "ZSS", "Locals",
+	"Round", "RoundStart", "RoundState", "RoundTimer", "RoundTimerMax", "GameTime", "RandSeed", "Zoom", "ZSS", "Locals",
 	// Only the engine and the fighter's own controllers read these.
 	"YAccel", "HitBy", "PosFreeze", "RoundNoDamage", "OverKO", "ReversedSlots", "Pause", "SuperPause", "HitOverrides", "TagOps",
 	"CommonAnims", "KeyCtrl", "NewHelpers", "RanHitDefs", "Dialogue", "DialogueForce", "DialogueHideBars", "NewProjectiles",

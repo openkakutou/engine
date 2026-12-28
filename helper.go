@@ -154,6 +154,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	}
 	h.Context.Helpers = rt.Context.Helpers
 	h.Context.Team, h.Context.Players = rt.Context.Team, rt.Context.Players
+	h.Context.RoundStart = rt.Context.RoundStart
 	h.Context.RoundState, h.Context.RoundEnd = rt.Context.RoundState, rt.Context.RoundEnd
 	h.Context.CheatCommand = rt.Context.CheatCommand
 	h.Context.RoundTimer, h.Context.RoundTimerMax = rt.Context.RoundTimer, rt.Context.RoundTimerMax
@@ -420,7 +421,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 		ctx.P2, ctx.P2Slot = spawner.P2, spawner.P2Slot
 		ctx.Team, ctx.Players = rt.Context.Team, rt.Context.Players
 		ctx.ScreenLeft, ctx.ScreenRight, ctx.Camera = spawner.ScreenLeft, spawner.ScreenRight, spawner.Camera
-		ctx.Round, ctx.RoundState, ctx.GameTime = spawner.Round, spawner.RoundState, spawner.GameTime
+		ctx.Round, ctx.RoundStart, ctx.RoundState, ctx.GameTime = spawner.Round, spawner.RoundStart, spawner.RoundState, spawner.GameTime
 		ctx.RandSeed = spawner.RandSeed
 	})
 	if err != nil {

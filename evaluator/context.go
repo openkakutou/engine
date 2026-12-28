@@ -127,6 +127,8 @@ type Context struct {
 	HomeSide int
 	// GameTime is the match's tick count, for GameTime.
 	GameTime int
+	// RoundStart is the match's ticks before this round, which RoundTime leaves out.
+	RoundStart int
 	// RoundState is Ikemen GO's RoundState (0 to 4), set by the engine every
 	// tick; RoundEnd is the decided round, for Win, Lose and DrawGame.
 	RoundState int

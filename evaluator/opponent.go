@@ -400,7 +400,7 @@ func enterRedirect(target *Opponent, ctx *Context, p2 redirectedP2) *Context {
 	redirectDepth++
 	redirected := &level.Context
 	target.fillContext(redirected)
-	redirected.Round, redirected.GameTime, redirected.Players = ctx.Round, ctx.GameTime, ctx.Players
+	redirected.Round, redirected.RoundStart, redirected.GameTime, redirected.Players = ctx.Round, ctx.RoundStart, ctx.GameTime, ctx.Players
 	redirected.RoundState, redirected.RoundTimer, redirected.RoundTimerMax = ctx.RoundState, ctx.RoundTimer, ctx.RoundTimerMax
 	redirected.ReaderScl, redirected.ReaderHitID = ctx.readerScl(), ctx.playerHitID()
 	redirected.ReaderIsIkemen = ctx.readerIsIkemen()

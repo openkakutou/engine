@@ -210,7 +210,7 @@ func TestEvaluate_RedirectedTriggers_LeaveTheScratchContextAsFreshlyBuilt(t *tes
 	}
 	var want Context
 	ctx.Root.fillContext(&want)
-	want.Round, want.GameTime, want.Players = ctx.Round, ctx.GameTime, ctx.Players
+	want.Round, want.RoundStart, want.GameTime, want.Players = ctx.Round, ctx.RoundStart, ctx.GameTime, ctx.Players
 	want.ReaderScl = ctx.Scl()
 	want.P2 = ctx.P2
 	if !reflect.DeepEqual(redirectContexts[0].Context, want) {

@@ -274,3 +274,46 @@ func TestRoundRunner_GameTimeGoesOnInTheNextRound(t *testing.T) {
 		t.Errorf("GameTime = %d in the tick after nine and a new round, want 10", got)
 	}
 }
+
+// RoundTime counts the ticks of the round, 0 in its first (tickCount, which resetRound puts back to 0, v1.0.0,
+// system.go:2457, 2646).
+func TestRunners_RoundTimeStartsAgainInTheNextRound(t *testing.T) {
+	roundTime := func(c evaluator.Context) int {
+		t.Helper()
+		v, err := evaluator.Evaluate("RoundTime", c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Int()
+	}
+	duel := kfmRunner(t, round.DefaultTimings)
+	team := simulRunner(t, 99*60)
+	for range 9 {
+		stepBoth(t, duel, team)
+	}
+	if err := duel.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	if err := team.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	for want := range 2 {
+		stepBoth(t, duel, team)
+		if got := roundTime(duel.Runtimes[match.SideP1].Context); got != want {
+			t.Errorf("duel: RoundTime = %d, want %d", got, want)
+		}
+		if got := roundTime(team.Match.Runtimes[0].Context); got != want {
+			t.Errorf("team: RoundTime = %d, want %d", got, want)
+		}
+	}
+}
+
+func stepBoth(t *testing.T, duel *RoundRunner, team *TeamRunner) {
+	t.Helper()
+	if err := duel.Step([2]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := team.Step([match.MaxPlayers]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+		t.Fatal(err)
+	}
+}

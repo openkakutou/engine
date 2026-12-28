@@ -60,7 +60,9 @@ type TeamRunner struct {
 	dialogue   dialogueRun
 	perfect    bool
 	win        winKind
-	tick       int
+	// tick is the match's, or in a Turns match the ticks since the last member came in; roundStart is tick as
+	// the round started.
+	tick, roundStart int
 	// Frames is the number of frames the last Step takes (see RoundRunner.Frames).
 	Frames int
 	// FadeFrames is the number of frames since the round's fade out started, -1 before it (see RoundRunner).
@@ -200,7 +202,7 @@ func (r *TeamRunner) NextRound() error {
 	r.Match.State.Standby, r.Match.State.MemberNo, r.Match.State.Leader = last.Standby, last.MemberNo, last.Leader
 	r.Match.State.TeamPower = last.TeamPower
 	if !changeover {
-		r.Match.State.HelpersMade, r.tick = last.HelpersMade, tick
+		r.Match.State.HelpersMade, r.tick, r.roundStart = last.HelpersMade, tick, tick
 	}
 	for slot := range power {
 		if !r.Match.State.IsPresent(slot) {
@@ -289,7 +291,7 @@ func (r *TeamRunner) start(roundNo int, seed int32) error {
 			m.State.Fighters[slot].StateNo = rt.Context.StateNo
 		}
 	}
-	r.Match, r.Clock, r.Decided, r.win, r.Over, r.Last, r.tick = m, round.NewClock(r.timings), round.RoundResult{}, winKind{}, false, TeamTickResult{}, 0
+	r.Match, r.Clock, r.Decided, r.win, r.Over, r.Last, r.tick, r.roundStart = m, round.NewClock(r.timings), round.RoundResult{}, winKind{}, false, TeamTickResult{}, 0, 0
 	r.pacer.Stop()
 	r.extra, r.Frames, r.FadeFrames = 0, 0, -1
 	return nil
@@ -329,6 +331,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
 	progress.MatchOver = progress.MatchOver || r.turnsMatchLost()
 	progress.TimerMax = r.roundTimer
+	progress.Start = r.roundStart
 	cfg = roundTickConfig(cfg, r.tick, &progress)
 	cfg.Frames = r.pacer.Next(r.timings.Slow)
 	res, err := TickTeams(&r.Match, &in, cfg)

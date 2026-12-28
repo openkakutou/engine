@@ -42,6 +42,8 @@ type RoundRunner struct {
 	// tick is the match's, which GameTime reads: it goes on from a round to the next (matchTime, v1.0.0,
 	// system.go:1806, 3989; the match nakoruru-cvs-moves-ko, tick 2221).
 	tick int
+	// start is tick as the round started.
+	start int
 	// starts are the fighters' round-start states, where an intro skip
 	// puts them back.
 	starts [2]match.FighterState
@@ -119,6 +121,7 @@ func (r *RoundRunner) NextRound() error {
 	}
 	r.State, r.Runtimes = *state, runtimes
 	r.Clock, r.Decided, r.Over, r.win, r.Last = round.NewClock(r.timings), round.RoundResult{}, false, winKind{}, TickResult{}
+	r.start = r.tick
 	r.pacer.Stop()
 	r.extra, r.Frames, r.FadeFrames = 0, 0, -1
 	return nil
@@ -169,6 +172,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	}
 	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
 	progress.TimerMax = r.roundTimer
+	progress.Start = r.start
 	cfg = roundTickConfig(cfg, r.tick, &progress)
 	cfg.Frames = r.pacer.Next(r.timings.Slow)
 	res, err := Tick(r.State, r.Programs, r.Runtimes, in, cfg)

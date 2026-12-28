@@ -733,6 +733,8 @@ type TickConfig struct {
 // RoundProgress is the round's state for a tick: Ikemen GO's RoundState
 // (0 to 4) and, once decided, its result.
 type RoundProgress struct {
+	// Start is the match's ticks before the round (TickConfig.Tick counts the match's), for RoundTime.
+	Start     int
 	State     int
 	Result    round.RoundResult
 	MatchOver bool
