@@ -1,0 +1,104 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+623 - -
+32 R -
+16 - -
+# tick 672: ~D, F, b, 34 ticks later ~D, B, b+y standing from 110, P2 guards crouching
+2 D DR
+2 R DR
+2 b DR
+34 - DR
+2 D DR
+2 L DR
+2 by DR
+174 - DR
+27 - -
+13 R -
+16 - -
+# tick 948: y, 5 ticks later y, 16 ticks later y, 24 ticks later y standing from 20, P2 stands
+2 y -
+5 - -
+2 y -
+16 - -
+2 y -
+24 - -
+2 y -
+29 - -
+13 R -
+16 - -
+# tick 1059: /z standing from 110, P2 stands
+2 z -
+175 - -
+13 R -
+16 - -
+# tick 1265: ~F, D, DF, c in the air, falling from 70, P2 stands
+4 UR -
+25 - -
+2 R -
+2 D -
+2 DR -
+2 c -
+362 - -
+13 R -
+16 - -
+# tick 1693: y, 5 ticks later y, 16 ticks later y, 24 ticks later y standing from 20, P2 guards
+2 y R
+5 - R
+2 y R
+16 - R
+2 y R
+24 - R
+2 y R
+330 - R
+32 - -
+13 R -
+16 - -
+# tick 2137: a+x, 46 ticks later b standing from 20, P2 attacks
+2 ax y
+1 - y
+27 - -
+3 - y
+15 - -
+2 b -
+10 - -
+3 - y
+27 - -
+3 - y
+27 - -
+3 - y
+27 - -
+3 - y
+27 - -
+3 - y
+27 - -
+3 - y
+27 - -
+3 - y
+27 - -
+3 - y
+27 - -
+3 - y
+27 - -
+3 - y
+27 - -
+3 - y
+52 - -
+13 R -
+16 - -
+# tick 2581: /z in the air from 70, P2 stands
+4 UR -
+9 - -
+2 z -
+362 - -
+13 R -
+16 - -
+# tick 2987: ~D, F, a standing from 20, P2 stands
+2 D -
+2 R -
+2 a -
+362 - -
+13 R -
+16 - -
+# tick 3384: /$D, b standing from 20, P2 stands
+2 D -
+2 Db -
+346 - -

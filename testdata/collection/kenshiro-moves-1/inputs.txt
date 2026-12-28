@@ -1,0 +1,154 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+344 - -
+75 R -
+16 - -
+# tick 436: x, z, y, c, b standing from 20, P2 stands
+2 x -
+2 z -
+2 y -
+2 c -
+2 b -
+197 - -
+63 R -
+16 - -
+# tick 722: a, b, c, x, b, b crouching from 20, P2 stands
+12 D -
+2 Da -
+2 Db -
+2 Dc -
+2 Dx -
+2 Db -
+1 D -
+2 Db -
+42 - -
+27 R -
+16 - -
+# tick 832: a, a, b, c, D standing from 20, P2 stands
+2 a -
+1 - -
+2 a -
+2 b -
+2 c -
+2 D -
+165 - -
+27 R -
+16 - -
+# tick 1051: b,a,a,b standing from 20, P2 stands
+2 b -
+2 a -
+1 - -
+2 a -
+2 b -
+69 - -
+33 L R
+16 - -
+# tick 1178: a standing from 110, P2 attacks
+2 a y
+1 - y
+48 - -
+24 R -
+16 - -
+# tick 1269: ~D, DB, B, x in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 D U
+2 DL U
+2 L U
+2 x U
+72 - U
+128 - -
+38 R -
+16 - -
+# tick 1543: a+b standing from 20, P2 stands
+2 ab -
+253 - -
+13 R -
+16 - -
+# tick 1827: x+y standing from 20, P2 stands
+2 xy -
+193 - -
+13 R -
+16 - -
+# tick 2051: y, U, y, DB, x standing from 20, P2 attacks
+2 y y
+1 U y
+1 U -
+2 y -
+2 DL -
+2 x -
+20 - -
+3 - y
+22 - -
+45 R -
+16 - -
+# tick 2167: ~F, D, DF, x standing from 20, P2 stands
+2 R -
+2 D -
+2 DR -
+2 x -
+179 - -
+13 R -
+16 - -
+# tick 2383: a with F standing from 20, P2 stands
+2 Ra -
+161 - -
+19 R -
+16 - -
+# tick 2581: ~D, DF, F, x standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 x -
+67 - -
+13 R -
+16 - -
+# tick 2685: y, U, y, DB, x crouching from 20, P2 stands
+12 D -
+2 Dy -
+2 U -
+2 Dy -
+2 DL -
+2 Dx -
+44 - -
+26 R -
+16 - -
+# tick 2793: ~D, DF, F, x+y standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 xy -
+69 - -
+22 R -
+16 - -
+# tick 2908: ~D, DF, F, b+y standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 by -
+190 - -
+59 L R
+16 - -
+# tick 3181: x standing from 110, P2 stands
+2 x -
+30 - -
+56 R -
+16 - -
+# tick 3285: b+y guarding from 20, P2 attacks
+3 L y
+6 L -
+2 by -
+19 - -
+3 - y
+27 - -
+3 - y
+115 - -
+31 R -
+16 - -
+# tick 3510: x with F standing from 20, P2 stands
+2 Rx -
+178 - -
+14 R -
+16 - -
+# tick 3720: x+a standing from 20, P2 stands
+2 ax -
+73 - -

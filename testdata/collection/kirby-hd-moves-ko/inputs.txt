@@ -1,0 +1,144 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+291 - -
+48 R -
+16 - -
+# tick 356: ~D, DF, F, a+b standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 ab -
+193 - -
+45 R -
+16 - -
+# tick 618: ~D, DF, F, a+b standing from 110, P2 stands
+2 D -
+2 DR -
+2 R -
+2 ab -
+765 - -
+48 R -
+16 - -
+# tick 1455: ~D, DF, F, a+b crouching from 20, P2 stands
+14 D -
+2 DR -
+2 R -
+2 Dab -
+187 - -
+19 R -
+16 - -
+# tick 1697: ~D, DF, F, a+b in the air from 70, P2 stands
+4 UR -
+8 - -
+2 D -
+2 DR -
+2 R -
+2 ab -
+79 - -
+12 L -
+16 - -
+# tick 1824: ~D, DF, F, a+b in the air, falling from 70, P2 stands
+4 UL -
+24 - -
+2 D -
+2 DL -
+2 L -
+2 ab -
+40 - -
+40 R -
+16 - -
+# tick 1956: ~D, DB, B, a+b standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 ab -
+146 - -
+34 L R
+16 - -
+# tick 2160: ~D, DB, B, a+b standing from 110, P2 stands
+2 D -
+2 DL -
+2 L -
+2 ab -
+167 - -
+# tick 2335: ~D, DB, B, a+b crouching from 20, P2 stands
+14 D -
+2 DL -
+2 L -
+2 Dab -
+162 - -
+# tick 2517: ~D, DF, F, a+b standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 ab -
+169 - -
+18 L R
+16 - -
+# tick 2728: ~D, DF, F, a+b standing from 110, P2 stands
+2 D -
+2 DR -
+2 R -
+2 ab -
+171 - -
+11 R -
+16 - -
+# tick 2934: ~D, DF, F, a+b crouching from 20, P2 stands
+14 D -
+2 DR -
+2 R -
+2 Dab -
+178 - -
+9 L R
+16 - -
+# tick 3157: ~D, DF, F, a+b in the air from 70, P2 stands
+4 UR -
+8 - -
+2 D -
+2 DR -
+2 R -
+2 ab -
+197 - -
+10 R -
+16 - -
+# tick 3400: ~D, DF, F, a+b in the air, falling from 70, P2 stands
+4 UR -
+24 - -
+2 D -
+2 DR -
+2 R -
+2 ab -
+75 - -
+# tick 3511: ~D, DB, B, a+b standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 ab -
+146 - -
+34 L R
+16 - -
+# tick 3715: ~D, DB, B, a+b standing from 110, P2 stands
+2 D -
+2 DL -
+2 L -
+2 ab -
+167 - -
+# tick 3890: ~D, DB, B, a+b crouching from 20, P2 stands
+14 D -
+2 DL -
+2 L -
+2 Dab -
+162 - -
+# tick 4072: ~D, DF, F, a+b standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 ab -
+169 - -
+18 L R
+16 - -
+# tick 4283: ~D, DF, F, a+b standing from 110, P2 stands
+2 D -
+2 DR -
+2 R -
+2 ab -
+548 - -

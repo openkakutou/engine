@@ -304,7 +304,7 @@ func TestRandomMatch_IsATeamMatch(t *testing.T) {
 
 // The matches of the store that play only the repository's characters run everywhere, CI
 // included. The others: go run ./cmd/ikemen-trace check testdata/collection.
-const repositoryMatches = 24
+const repositoryMatches = 30
 
 func TestCollectionStore_TheRepositorysMatchesAreAsRecorded(t *testing.T) {
 	report, err := CheckStore(storeDir, referenceDir, RepositoryMatches)

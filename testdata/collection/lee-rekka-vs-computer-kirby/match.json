@@ -1,0 +1,19 @@
+{
+  "ai": [
+    0,
+    8
+  ],
+  "leftbound": -1000,
+  "p1": "The Last Blade/Lee Rekka/Lee Rekka.def",
+  "p1x": -70,
+  "p2": "Nintendo/Kirby HD/Kirby.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 204,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

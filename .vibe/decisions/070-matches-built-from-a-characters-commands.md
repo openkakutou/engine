@@ -41,3 +41,19 @@ status: accepted
 **Followed in part, for want of a match that shows the rest:** the echo of the KO sound (`ko.echo`, `char.go:12445-12460`), whose volume a `SoundEvent` cannot tell; `HitAdd` without a target, which gives its hits to the enemies being hit (`char.go:7541-7552`).
 
 Two gaps were the comparison's own: the lengths of the common animations (`fightfx.air`) were not given to the engine, so an effect of `removetime = -2` never ended; and a match lost its settings (computer, most life, full power) in its second round.
+
+## What was recorded, and what is open
+
+49 matches were recorded (one more, zenia-valov-moves-ko, came last and is not kept): ten characters of different makes and Kung Fu Man against `kfm`, two against the computer, a Simul, a Tag and a Turns.
+42 are in the store. Seven are not, because they show no attack nor situation that another does not: ash-xiii-moves-3 and -4, homer-moves-ko, kenshiro-moves-ko, kfm-moves-ko, kfm-zss-moves-3, nakoruru-cvs-moves-3.
+
+Four differ and their cause is not found. They are in the store with that gap as their baseline:
+
+| Match | Tick | Ikemen GO | The engine |
+|---|---|---|---|
+| tag-riesz-kirby-kfm-chaka | 117 | Kirby, not leading, makes explod 9876 (his state -2 asks for no `MatchOver`, `lose` nor `NumHelper(2957)`) | none |
+| turns-ash-lee-nakoruru-kfm | 982 | P2 lands (52) | P2 enters 421 |
+| simul-lee-nakoruru-homer-ash | 1104 | an explod of Nakoruru's bird at y -49.25 | -39.5 |
+| nakoruru-cvs-moves-ko | 2981 | a KO gives 10000 to her score, `var(50)` | 30000 |
+
+`TestSameMatch` differs from its first tick for every match: its digest reads the new fields of the state too, so it tells nothing of these changes.

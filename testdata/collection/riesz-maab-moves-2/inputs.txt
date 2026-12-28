@@ -1,0 +1,113 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+623 - -
+39 R -
+16 - -
+# tick 679: b+y crouching from 20, P2 stands
+12 D -
+2 Dby -
+44 - -
+1 R -
+16 - -
+# tick 754: c with F standing from 20, P2 stands
+2 Rc -
+59 - -
+13 R -
+16 - -
+# tick 844: c standing from 20, P2 stands
+2 c -
+69 - -
+13 R -
+16 - -
+# tick 944: ~D, F, b, 16 ticks later /$D, z standing from 110, P2 stands
+2 D -
+2 R -
+2 b -
+16 - -
+2 D -
+2 Dz -
+138 - -
+13 R -
+16 - -
+# tick 1137: /$F, b+y in the air, falling from 70, P2 stands
+4 UR -
+25 - -
+2 R -
+2 Rby -
+45 - -
+13 R -
+16 - -
+# tick 1244: b in the air, falling from 70, P2 stands
+4 UR -
+25 - -
+2 b -
+47 - -
+13 R -
+16 - -
+# tick 1351: a+x in the air from 70, P2 attacks
+3 UR y
+1 UR -
+9 - -
+2 ax -
+15 - -
+3 - y
+130 - -
+13 R -
+16 - -
+# tick 1543: a+s standing from 20, P2 stands
+2 as -
+76 - -
+13 R -
+16 - -
+# tick 1650: a standing from 20, P2 stands
+2 a -
+168 - -
+13 R -
+16 - -
+# tick 1849: ~D, B, b+c standing from 20, P2 attacks
+2 D y
+1 L y
+1 L -
+2 bc -
+24 - -
+3 - y
+27 - -
+3 - y
+34 - -
+186 L -
+16 - -
+# tick 2148: c crouching from 20, P2 stands
+12 D -
+2 Dc -
+144 - -
+6 L -
+16 - -
+# tick 2328: b+c standing from 20, P2 stands
+2 bc -
+49 - -
+# tick 2379: ~D, F, x standing from 20, P2 stands
+2 D -
+2 L -
+2 x -
+100 - -
+9 L -
+16 - -
+# tick 2510: ~D, B, b+c standing from 20, P2 stands
+2 D -
+2 R -
+2 bc -
+362 - -
+3 L -
+16 - -
+# tick 2897: ~D, F, y standing from 20, P2 stands
+2 D -
+2 L -
+2 y -
+362 - -
+13 L -
+16 - -
+# tick 3294: /$D, z in the air, falling from 70, P2 stands
+4 UL -
+25 - -
+2 D -
+2 Dz -
+346 - -

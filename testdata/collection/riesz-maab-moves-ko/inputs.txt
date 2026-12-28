@@ -1,0 +1,168 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+623 - -
+39 R -
+16 - -
+# tick 679: a+x, 46 ticks later b standing from 20, P2 stands
+2 ax -
+46 - -
+2 b -
+161 - -
+10 R -
+16 - -
+# tick 916: y, 5 ticks later y, 16 ticks later y, 24 ticks later y standing from 20, P2 stands
+2 y -
+5 - -
+2 y -
+16 - -
+2 y -
+24 - -
+2 y -
+29 - -
+2 L R
+16 - -
+# tick 1016: ~D, F, c standing from 20, P2 stands
+2 D -
+2 R -
+2 c -
+86 - -
+17 L R
+16 - -
+# tick 1141: ~D, F, c standing from 110, P2 stands
+2 D -
+2 R -
+2 c -
+86 - -
+2 L R
+16 - -
+# tick 1251: ~D, F, ~c standing from 20, P2 stands
+2 D -
+2 R -
+2 c -
+86 - -
+18 L R
+16 - -
+# tick 1377: ~D, F, ~c standing from 110, P2 stands
+2 D -
+2 R -
+2 c -
+86 - -
+2 L R
+16 - -
+# tick 1487: ~F, D, DF, c standing from 20, P2 stands
+2 R -
+2 D -
+2 DR -
+2 c -
+102 - -
+# tick 1597: ~F, D, DF, c standing from 110, P2 stands
+2 R -
+2 D -
+2 DR -
+2 c -
+86 - -
+13 R -
+16 - -
+# tick 1720: a+x, 46 ticks later b standing from 20, P2 stands
+2 ax -
+46 - -
+2 b -
+161 - -
+13 R -
+16 - -
+# tick 1960: y, 5 ticks later y, 16 ticks later y, 24 ticks later y standing from 20, P2 stands
+2 y -
+5 - -
+2 y -
+16 - -
+2 y -
+24 - -
+2 y -
+29 - -
+13 R -
+16 - -
+# tick 2071: ~D, F, c standing from 20, P2 stands
+2 D -
+2 R -
+2 c -
+86 - -
+13 R -
+16 - -
+# tick 2192: ~D, F, c standing from 110, P2 stands
+2 D -
+2 R -
+2 c -
+177 - -
+13 R -
+16 - -
+# tick 2404: ~D, F, ~c standing from 20, P2 stands
+2 D -
+2 R -
+2 c -
+1247 - -
+32 R -
+16 - -
+# tick 3705: ~D, F, ~c standing from 110, P2 stands
+2 D -
+2 R -
+2 c -
+183 - -
+3 R -
+16 - -
+# tick 3913: ~F, D, DF, c standing from 20, P2 stands
+2 R -
+2 D -
+2 DR -
+2 c -
+193 - -
+# tick 4114: ~F, D, DF, c standing from 110, P2 stands
+2 R -
+2 D -
+2 DR -
+2 c -
+183 - -
+13 R -
+16 - -
+# tick 4334: a+x, 46 ticks later b standing from 20, P2 stands
+2 ax -
+46 - -
+2 b -
+161 - -
+13 R -
+16 - -
+# tick 4574: y, 5 ticks later y, 16 ticks later y, 24 ticks later y standing from 20, P2 stands
+2 y -
+5 - -
+2 y -
+16 - -
+2 y -
+24 - -
+2 y -
+29 - -
+13 R -
+16 - -
+# tick 4685: ~D, F, c standing from 20, P2 stands
+2 D -
+2 R -
+2 c -
+177 - -
+13 R -
+16 - -
+# tick 4897: ~D, F, c standing from 110, P2 stands
+2 D -
+2 R -
+2 c -
+183 - -
+13 R -
+16 - -
+# tick 5115: ~D, F, ~c standing from 20, P2 stands
+2 D -
+2 R -
+2 c -
+182 - -
+13 R -
+16 - -
+# tick 5332: ~D, F, ~c standing from 110, P2 stands
+2 D -
+2 R -
+2 c -
+531 - -

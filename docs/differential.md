@@ -29,7 +29,7 @@ flowchart TB
   engine["the engine of today"]
   yesterday["the engine of the last accepted change"]
   committed["testdata/differential<br/>characters of the repository"]
-  store["testdata/collection<br/>222 matches, 24 with characters of the repository only"]
+  store["testdata/collection<br/>264 matches, 30 with characters of the repository only"]
   same["samematch<br/>19 matches"]
   ikemen -->|traces| committed
   ikemen -->|traces, compressed| store
@@ -38,8 +38,8 @@ flowchart TB
   collection --> same
   engine --> committed & store & same
   committed -->|every match| ci["go test ./... (CI and local)"]
-  store -->|the 24| ci
-  store -->|the 222| check["ikemen-trace check (local)"]
+  store -->|the 30| ci
+  store -->|the 264| check["ikemen-trace check (local)"]
   same -->|4 in CI, 19 locally| ci
 ```
 
@@ -48,7 +48,7 @@ The diagram shows where each set's expected values come from, what it needs, and
 | Set | Says | Needs | When |
 |---|---|---|---|
 | `testdata/differential` | the engine plays as Ikemen GO | nothing | a rule shown with a character of ours or Kung Fu Man: always here first, CI holds it |
-| `testdata/collection` | the same, on real characters | the collection for 198 of the 222 | before a change of the engine is released, and after any change of a fight's rules |
+| `testdata/collection` | the same, on real characters | the collection for 234 of the 264 | before a change of the engine is released, and after any change of a fight's rules |
 | `samematch` (`docs/samematch.md`) | the engine plays as before, right or wrong, to the last bit of its state | the collection for 15 of the 19 | a change that must change nothing (speed, order of the code); it says nothing of Ikemen GO |
 
 ## The collection's matches
@@ -57,7 +57,7 @@ The diagram shows where each set's expected values come from, what it needs, and
 go run ./cmd/ikemen-trace check testdata/collection
 ```
 
-plays the 222 matches one after the other (about five minutes of processor time) and prints a line for each that is not what its
+plays the 264 matches one after the other (about seven minutes of processor time) and prints a line for each that is not what its
 baseline says, with the first tick and the first field that differ, then the count of each outcome:
 
 | outcome | meaning | fails |
@@ -77,7 +77,7 @@ A folder of the store is a match folder (below) with two changes: the trace is `
 `content.sha256` holds a checksum of each character of the collection. The checksum is of the names and the content of the
 files of the character's folder, but pictures, sounds, palettes and archives, which no fight reads.
 
-Every match of the store is identical to Ikemen GO on every tick. One that differs from its baseline is reported whichever way it goes: a gap that closes asks for its new baseline.
+Every match of the store but four is identical to Ikemen GO on every tick; the four, with a baseline accepted with their gap, are in decision `070`. One that differs from its baseline is reported whichever way it goes: a gap that closes asks for its new baseline.
 
 To record a new match there (its characters are copied from the collection into a copy of Ikemen GO, the rest as below):
 

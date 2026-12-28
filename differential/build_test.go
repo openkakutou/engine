@@ -33,8 +33,8 @@ func TestBuildMatches_ShowTheMovesOfACharacter(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(frames) != len(m.Script) {
-			t.Errorf("%s: %d frames for a script of %d: the match ends early", dir, len(frames), len(m.Script))
+		if err := CheckLength(m, frames); err != nil {
+			t.Errorf("%s: %v", dir, err)
 		}
 		if err := WriteTraceFile(filepath.Join(dir, traceFile), frames); err != nil {
 			t.Fatal(err)

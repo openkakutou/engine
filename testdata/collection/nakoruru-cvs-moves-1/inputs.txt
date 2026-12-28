@@ -1,0 +1,210 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+363 - -
+41 R -
+16 - -
+# tick 421: z with F standing from 20, P2 stands
+2 Rz -
+169 - -
+43 L -
+16 - -
+# tick 651: x, 10 ticks later z with DF standing from 110, P2 stands
+2 x -
+10 - -
+2 DLz -
+44 - -
+14 L -
+16 - -
+# tick 739: x standing from 20, P2 stands
+2 x -
+37 - -
+22 L -
+16 - -
+# tick 816: a+b standing from 20, P2 stands
+2 ab -
+38 - -
+22 L -
+16 - -
+# tick 894: y+b standing from 20, P2 stands
+2 by -
+44 - -
+13 R L
+16 - -
+# tick 969: y+b standing from 110, P2 attacks
+2 by y
+1 - y
+48 - -
+44 L -
+16 - -
+# tick 1080: b+c standing from 20, P2 stands
+2 bc -
+44 - -
+27 L -
+16 - -
+# tick 1169: a+b crouching from 20, P2 stands
+12 D -
+2 Dab -
+38 - -
+20 L -
+16 - -
+# tick 1257: x crouching from 20, P2 stands
+12 D -
+2 Dx -
+38 - -
+17 R L
+16 - -
+# tick 1342: c standing from 110, P2 attacks
+2 c y
+1 - y
+27 - -
+3 - y
+26 - -
+49 L -
+16 - -
+# tick 1466: y+b crouching from 20, P2 stands
+12 D -
+2 Dby -
+44 - -
+9 R L
+16 - -
+# tick 1549: b+c standing from 110, P2 attacks
+2 bc y
+1 - y
+27 - -
+3 - y
+20 - -
+44 L -
+16 - -
+# tick 1662: b+c crouching from 20, P2 stands
+12 D -
+2 Dbc -
+45 - -
+1 L -
+16 - -
+# tick 1738: ~D, DF, F, D, DF, a in the air from 70, P2 stands
+4 UL -
+10 - -
+2 D -
+2 DL -
+2 L -
+2 D -
+2 DL -
+2 a -
+36 - -
+8 R L
+16 - -
+# tick 1824: ~B, DB, D, x in the air from 70, P2 stands
+4 UL -
+10 - -
+2 R -
+2 DR -
+2 D -
+2 x -
+36 - -
+11 R L
+16 - -
+# tick 1909: ~D, DB, B, b in the air from 70, P2 stands
+4 UL -
+10 - -
+2 D -
+2 DR -
+2 R -
+2 b -
+43 - -
+9 R L
+16 - -
+# tick 1999: c with D in the air from 70, P2 stands
+4 UL -
+10 - -
+2 Dc -
+135 - -
+11 R L
+16 - -
+# tick 2177: ~B, DB, D, y in the air from 70, P2 stands
+4 UL -
+10 - -
+2 R -
+2 DR -
+2 D -
+2 y -
+42 - -
+9 R L
+16 - -
+# tick 2266: ~D, DB, B, c in the air from 70, P2 stands
+4 UL -
+10 - -
+2 D -
+2 DR -
+2 R -
+2 c -
+46 - -
+6 R L
+16 - -
+# tick 2356: ~B, DB, D, z in the air from 70, P2 stands
+4 UL -
+10 - -
+2 R -
+2 DR -
+2 D -
+2 z -
+47 - -
+19 L -
+16 - -
+# tick 2460: z crouching from 20, P2 stands
+12 D -
+2 Dz -
+53 - -
+29 L -
+16 - -
+# tick 2572: ~B, D, DB, x standing from 20, P2 stands
+2 R -
+2 D -
+2 DR -
+2 x -
+61 - -
+23 L -
+16 - -
+# tick 2680: ~F, DF, D, DB, B, x standing from 20, P2 stands
+2 L -
+2 DL -
+2 D -
+2 DR -
+2 R -
+2 x -
+172 - -
+16 L -
+16 - -
+# tick 2896: c crouching from 20, P2 stands
+12 D -
+2 Dc -
+134 - -
+15 L -
+16 - -
+# tick 3075: c standing from 20, P2 stands
+2 c -
+71 - -
+39 L -
+16 - -
+# tick 3203: ~B, DB, D, x standing from 20, P2 stands
+2 R -
+2 DR -
+2 D -
+2 x -
+162 - -
+25 R L
+16 - -
+# tick 3414: a+b standing from 110, P2 stands
+2 ab -
+29 - -
+34 L -
+16 - -
+# tick 3495: z standing from 20, P2 stands
+2 z -
+91 - -
+43 L -
+16 - -
+# tick 3647: ~D, DF, F, x standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 x -
+66 - -

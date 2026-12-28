@@ -20,6 +20,6 @@
 - `MeasureCoverage` gives a `Coverage`: the attacks of each character (`Moves`, who enters each: `Access`) and the situations the traces show. `Coverage.Added` is what one match adds.
 - `BuildMatches` makes matches that show a character's moves: it tries its commands on copies of a match in progress (`duel.copyOf`), keeps what enters an attack or touches in a new way, and writes the scripts (`.vibe/decisions/070`).
 
-**Data:** `testdata/collection/<match>/` holds 222 matches of real characters, which are not in the repository (decision 066): the same files, the trace compressed, and `content.sha256`. `testdata/differential/<match>/` holds `match.json`, `inputs.txt`, `ikemen.jsonl`, `ikemen.commit` (the release v1.0.0: its commit and the zip SHA-256) and `baseline.json`. `testdata/differential/fixtures/` holds a real Ikemen GO stdout.
+**Data:** `testdata/collection/<match>/` holds 264 matches of real characters, which are not in the repository (decision 066): the same files, the trace compressed, and `content.sha256`. `testdata/differential/<match>/` holds `match.json`, `inputs.txt`, `ikemen.jsonl`, `ikemen.commit` (the release v1.0.0: its commit and the zip SHA-256) and `baseline.json`. `testdata/differential/fixtures/` holds a real Ikemen GO stdout.
 
 **Depends on:** `modules/root.md` (`LoadFighterProgram`, `RoundRunner`, `DefaultComboWindow`), `modules/round.md`, `modules/match.md`, `modules/evaluator.md` (the anim element and the contact triggers are read as the state machine reads them), `modules/input.md`.
