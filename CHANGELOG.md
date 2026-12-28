@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.118.0] - 2026-12-28
+
+### Added
+
+- `Context.BeforeHits`: the combo, the hits received and the hit state as Ikemen GO v1.0.0's lifebar reads them, before the hits of the tick are found. A lifebar that reads the `Context` itself shows a combo a tick early.
+
 ## [2.117.0] - 2026-12-28
 
 ### Added
@@ -1464,7 +1470,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.117.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.118.0...HEAD
+[2.118.0]: https://github.com/openkakutou/engine/compare/v2.117.0...v2.118.0
 [2.117.0]: https://github.com/openkakutou/engine/compare/v2.116.1...v2.117.0
 [2.116.1]: https://github.com/openkakutou/engine/compare/v2.116.0...v2.116.1
 [2.116.0]: https://github.com/openkakutou/engine/compare/v2.115.0...v2.116.0

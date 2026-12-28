@@ -4680,6 +4680,10 @@ func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live []int, a
 			runtimes[i].Context.ComboCount = 0
 		}
 	}
+	forEachChar(runtimes, live, func(_ evaluator.TargetRef, rt *FighterRuntime) {
+		ctx := &rt.Context
+		ctx.BeforeHits = evaluator.BeforeHits{ComboCount: ctx.ComboCount, ReceivedHits: ctx.ReceivedHits, InHitState: ctx.MoveType == 'H'}
+	})
 }
 
 // pendingFacing is the facing a fighter turns to at the end of its next action

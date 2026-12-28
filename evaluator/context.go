@@ -563,6 +563,8 @@ type Context struct {
 	// each hit's numhits (receivedHits, char.go:12084, 12647-12679). A hit a
 	// HitOverride catches is not counted.
 	ReceivedHits int
+	// BeforeHits is what the lifebar of a host reads of the fighter: the hits of the tick itself are not in it.
+	BeforeHits BeforeHits
 	// HitDefAttr is the attr of the fighter's current HitDef, parsed by
 	// ParseAttr; HitDefAttr reads it while the move type is A.
 	HitDefAttr int32
@@ -913,6 +915,15 @@ type VarOp struct {
 	Index  int
 	Value  Value
 	Add    bool
+}
+
+// BeforeHits is a fighter's part in a combo once every fighter of the tick has acted and before the hits of the tick are
+// found, which is when Ikemen GO steps its lifebar (v1.0.0, system.go:2879-2889).
+type BeforeHits struct {
+	// ComboCount and ReceivedHits are the Context's of the same names.
+	ComboCount, ReceivedHits int
+	// InHitState is move type H.
+	InHitState bool
 }
 
 // PauseRequest is a Pause or SuperPause that ran (bytecode.go pause.Run,

@@ -23,6 +23,26 @@ func TestHit_NumHitsAreTheHitsReceivedAndTheCombo(t *testing.T) {
 	}
 }
 
+// What the lifebar of a host reads has a hit the tick after it: Ikemen GO steps its lifebar before the hits of the tick
+// are found (v1.0.0, system.go:2879-2889).
+func TestHit_TheLifebarReadsItTheTickAfter(t *testing.T) {
+	s := newHitScenario(t, nil)
+	s.step()
+	if got := s.ctx(match.SideP1).BeforeHits; got != (evaluator.BeforeHits{}) {
+		t.Errorf("the attacker on the tick of the hit: %+v, want nothing", got)
+	}
+	if got := s.ctx(match.SideP2).BeforeHits; got != (evaluator.BeforeHits{}) {
+		t.Errorf("the one hit on the tick of the hit: %+v, want nothing", got)
+	}
+	s.step()
+	if got := s.ctx(match.SideP1).BeforeHits; got != (evaluator.BeforeHits{ComboCount: 1}) {
+		t.Errorf("the attacker the tick after: %+v, want a combo of 1", got)
+	}
+	if got := s.ctx(match.SideP2).BeforeHits; got != (evaluator.BeforeHits{ReceivedHits: 1, InHitState: true}) {
+		t.Errorf("the one hit the tick after: %+v, want 1 hit received in a hit state", got)
+	}
+}
+
 // A hit a HitOverride catches counts for neither (getter.hoverIdx < 0,
 // char.go:12083).
 func TestHit_HitCaughtByAnOverrideIsNoReceivedHitNorComboHit(t *testing.T) {
