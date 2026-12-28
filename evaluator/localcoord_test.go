@@ -4,6 +4,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/openkakutou/engine/v2/match"
 )
 
 // localcoordConstants is the constants table of a character whose [Info]
@@ -154,17 +156,31 @@ func TestConstants_WidthsThatAreNotPowersOfTwo_ScaleTheDefaultsByTheirRatio(t *t
 	}
 }
 
-// A helper of a MUGEN character bound to its root counts its distances from where the bind will put it, not from
-// where it still is (distX, v1.0.0, char.go:8980-8992).
-func TestEval_P2DistXOfABoundHelper_IsFromItsBinder(t *testing.T) {
-	ctx := Context{IsHelper: true, Bind: HelperBind{Root: true, Time: 1, Pos: [2]float64{5, 0}}}
-	ctx.Root.Valid, ctx.Root.Position.X = true, 50
-	ctx.P2.Valid, ctx.P2.Position.X = true, 100
-	if got := evalFloat(t, "p2dist x", ctx); got != 45 {
-		t.Errorf("bound: p2dist x = %v, want 45", got)
-	}
-	ctx.Bind.Time = 0
-	if got := evalFloat(t, "p2dist x", ctx); got != 100 {
-		t.Errorf("free: p2dist x = %v, want 100", got)
+// A MUGEN character that a bind holds counts its distances from where the bind will put it, not from where it still
+// is, until its first update without time left (distX and distY, v1.0.0, char.go:8977-9012).
+func TestEval_TheDistancesOfABoundCharacter_AreFromItsBinder(t *testing.T) {
+	helper := Context{IsHelper: true, Bind: HelperBind{Root: true, Held: true, Pos: [2]float64{5, -20}}}
+	helper.Root.Valid, helper.Root.Position = true, match.Position{X: 50, Y: 10}
+	helper.P2.Valid, helper.P2.Position = true, match.Position{X: 100}
+	free := helper
+	free.Bind.Held = false
+	target := Context{P2Slot: 1}
+	target.GetHit.Bind = TargetBind{Held: true, Slot: 1, X: 5, Y: 20}
+	target.P2.Valid, target.P2.Position = true, match.Position{X: 100, Y: 10}
+	ikemen := helper
+	ikemen.IkemenChar = true
+	for _, tt := range []struct {
+		name string
+		ctx  Context
+		x, y float64
+	}{
+		{"a bound helper", helper, 45, 30},
+		{"a helper that is free", free, 100, 0},
+		{"a target its binder holds", target, -5, 20},
+		{"a helper of an Ikemen GO character", ikemen, 100, 0},
+	} {
+		if x, y := evalFloat(t, "p2dist x", tt.ctx), evalFloat(t, "p2dist y", tt.ctx); x != tt.x || y != tt.y {
+			t.Errorf("%s: p2dist %v, %v, want %v, %v", tt.name, x, y, tt.x, tt.y)
+		}
 	}
 }

@@ -125,7 +125,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	if h == nil || h.Context.Destroyed {
 		return nil
 	}
-	p2 := p2SlotAt(state, runtimes, slot, h.Context.Position, h.Context.Facing)
+	p2 := p2SlotAt(state, runtimes, slot, distanceX(runtimes, rt, h), h.Context.Facing)
 	if p2 < 0 {
 		return nil
 	}
@@ -629,11 +629,12 @@ func helperBinder(rt *FighterRuntime, h *Helper) *evaluator.Context {
 func bindHelper(rt *FighterRuntime, h *Helper) {
 	b := &h.Context.Bind
 	if b.Time == 0 {
+		b.Held = false
 		return
 	}
 	to := helperBinder(rt, h)
 	if to == nil {
-		b.Time = 0
+		b.Time, b.Held = 0, false
 		return
 	}
 	// The parent's place is read in the helper's space (char.go:10272-10282).

@@ -1324,3 +1324,23 @@ func TestBindHelpers_TheInterPosFollowsTheHoldOfABinderUpdatedAfter(t *testing.T
 		}
 	}
 }
+
+// The P2 of a bound helper is the enemy nearest to the place its bind gives it (enemyNear, v1.0.0,
+// char.go:14294-14302, by distX, 8977-8992).
+func TestP2OfABoundHelper_IsTheNearestToItsBinder(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(0, match.FacingRight)},
+		1: {bodyProgram(), at(300, match.FacingLeft)},
+		2: {bodyProgram(), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(30, match.FacingLeft)},
+	})
+	h := &Helper{Serial: 1}
+	h.Context.Position.X = 290
+	for held, want := range map[bool]int{true: 3, false: 1} {
+		h.Context.Bind = evaluator.HelperBind{Held: held}
+		x := distanceX(&m.Runtimes, &m.Runtimes[0], h)
+		if got := p2SlotAt(&m.State, &m.Runtimes, 0, x, match.FacingRight); got != want {
+			t.Errorf("held %v: P2 is slot %d, want %d", held, got, want)
+		}
+	}
+}

@@ -903,22 +903,47 @@ type slotsTick struct {
 // enemy on standby (Tag) the nearest of them stays the P2, where Ikemen GO
 // has none.
 func p2Slot(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int) int {
-	return p2SlotAt(state, runtimes, slot, state.Fighters[slot].Position, state.Fighters[slot].Facing)
+	ctx := &runtimes[slot].Context
+	x := match.ToCommon(state.Fighters[slot].Position.X, ctx.Scl())
+	if bind := &ctx.GetHit.Bind; bind.Held {
+		x = evaluator.DistancePlace(ctx, placementOf(binderOf(runtimes, bind))).X
+	}
+	return p2SlotAt(state, runtimes, slot, x, state.Fighters[slot].Facing)
 }
 
-// p2SlotAt is p2Slot for a character standing at pos facing facing, of the side of
+// distanceX is the x a helper counts its distances from, in the common space.
+func distanceX(runtimes *[match.MaxPlayers]FighterRuntime, rt *FighterRuntime, h *Helper) float64 {
+	if bind := &h.Context.GetHit.Bind; bind.Held {
+		return evaluator.DistancePlace(&h.Context, placementOf(binderOf(runtimes, bind))).X
+	}
+	binder := helperBinder(rt, h)
+	if binder == nil {
+		return match.ToCommon(h.Context.Position.X, h.Context.Scl())
+	}
+	return evaluator.DistancePlace(&h.Context, evaluator.Placement{Valid: true, FighterState: binder.FighterState, Scl: binder.Scl()}).X
+}
+
+// placementOf is where a fighter stands, nowhere for nil.
+func placementOf(rt *FighterRuntime) evaluator.Placement {
+	if rt == nil {
+		return evaluator.Placement{}
+	}
+	return evaluator.Placement{Valid: true, FighterState: rt.Context.FighterState, Scl: rt.Context.Scl()}
+}
+
+// p2SlotAt is p2Slot for a character at x of the common space facing facing, of the side of
 // slot: a helper has its own P2, the enemy nearest to it, not to its player
 // (enemyNear sorts from the character itself, char.go:5464, 15066-15100).
-func p2SlotAt(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int, pos match.Position, facing match.Facing) int {
-	if best := nearestEnemy(state, runtimes, slot, pos, facing, false); best >= 0 {
+func p2SlotAt(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int, x float64, facing match.Facing) int {
+	if best := nearestEnemy(state, runtimes, slot, x, facing, false); best >= 0 {
 		return best
 	}
-	return nearestEnemy(state, runtimes, slot, pos, facing, true)
+	return nearestEnemy(state, runtimes, slot, x, facing, true)
 }
 
 // nearestEnemy is p2Slot's search; withStandby counts the enemies on standby
 // too, the fallback when every enemy is on standby (Ikemen GO then has no P2).
-func nearestEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int, pos match.Position, facing match.Facing, withStandby bool) int {
+func nearestEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int, x float64, facing match.Facing, withStandby bool) int {
 	best, bestKnockedOut, bestDist := -1, false, 0.0
 	for other := 0; other < match.MaxPlayers; other++ {
 		if !state.IsPresent(other) || !(isEnemy(state, slot, other) || (withStandby && state.Fighters[other].Side >= 0 && state.Fighters[other].Side != state.Fighters[slot].Side)) {
@@ -928,7 +953,7 @@ func nearestEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRun
 		// The distance is in the searching fighter's space, and the buffer is 30 of it whatever
 		// its size (v1.0.0, char.go:14294-14302).
 		reader := &runtimes[slot].Context
-		gap := match.ToCommon(state.Fighters[other].Position.X, runtimes[other].Context.Scl()) - match.ToCommon(pos.X, reader.Scl())
+		gap := match.ToCommon(state.Fighters[other].Position.X, runtimes[other].Context.Scl()) - x
 		dist := match.FromCommon(gap, reader.Scl()) * facingSign(facing)
 		if dist < 0 {
 			dist -= 30

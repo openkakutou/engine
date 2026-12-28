@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/openkakutou/character/air"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/openkakutou/engine/v2/match"
@@ -628,7 +629,7 @@ func DistXAtTickStart(ctx *Context) float64 {
 }
 
 func distXAt(ctx *Context, otherX, otherScl float64) float64 {
-	d := match.ToCommon(otherX, otherScl) - commonX(ctx)
+	d := match.ToCommon(otherX, otherScl) - DistancePlace(ctx, binderSeen(ctx)).X
 	d = match.FromCommon(d, ctx.Scl())
 	if math.Abs(d) < distSnap {
 		return 0
@@ -636,19 +637,53 @@ func distXAt(ctx *Context, otherX, otherScl float64) float64 {
 	return d
 }
 
-// commonX is where a distance is counted from, in the common space: the fighter's place or, for a helper of a
-// MUGEN character bound to its parent or its root, the place the bind will give it (distX, v1.0.0,
-// char.go:8980-8992; the match riesz-maab-moves-1, tick 790).
-func commonX(ctx *Context) float64 {
-	binder := &ctx.Parent
-	if ctx.Bind.Root {
+// DistancePlace is where the distances of a fighter are counted from, in the common space, y up: its place or, for
+// one of a MUGEN character's states that a bind holds, the place its binder will give it (distX and distY, v1.0.0,
+// char.go:8977-9012; the match riesz-maab-moves-1, tick 790).
+func DistancePlace(ctx *Context, binder Placement) match.Position {
+	place := match.Position{X: match.ToCommon(ctx.Position.X, ctx.Scl()), Y: match.ToCommon(ctx.Position.Y, ctx.Scl())}
+	if !binder.Valid || ctx.RunsIkemenStates() {
+		return place
+	}
+	var offset match.Position
+	switch {
+	case ctx.GetHit.Bind.Held:
+		offset = match.Position{X: ctx.GetHit.Bind.X, Y: ctx.GetHit.Bind.Y}
+	case ctx.Bind.Held:
+		offset = match.Position{X: match.ToCommon(ctx.Bind.Pos[0], ctx.Scl()), Y: -match.ToCommon(ctx.Bind.Pos[1], ctx.Scl())}
+	default:
+		return place
+	}
+	return match.Position{
+		X: match.ToCommon(binder.Position.X, binder.Scl) + facingSign(binder.Facing)*offset.X,
+		Y: match.ToCommon(binder.Position.Y, binder.Scl) + offset.Y,
+	}
+}
+
+// binderSeen is what a fighter reads of the one that binds it.
+func binderSeen(ctx *Context) Placement {
+	var binder *Opponent
+	bind := &ctx.GetHit.Bind
+	switch {
+	case bind.Held && bind.Slot < len(ctx.Players):
+		binder = &ctx.Players[bind.Slot]
+	case bind.Held && bind.Slot == ctx.P2Slot:
+		binder = &ctx.P2
+	case bind.Held || !ctx.Bind.Held:
+		return Placement{}
+	case ctx.Bind.Root:
 		binder = &ctx.Root
+	default:
+		binder = &ctx.Parent
 	}
-	isBound := ctx.IsHelper && ctx.Bind.Time != 0 && binder.Valid && !ctx.RunsIkemenStates()
-	if !isBound {
-		return match.ToCommon(ctx.Position.X, ctx.Scl())
+	if bind.Held && bind.Serial != 0 {
+		i := slices.IndexFunc(binder.Helpers, func(h Opponent) bool { return h.HelperSerial == bind.Serial })
+		if i < 0 {
+			return Placement{}
+		}
+		binder = &binder.Helpers[i]
 	}
-	return match.ToCommon(binder.Position.X, binder.Scl()) + match.ToCommon(facingSign(binder.Facing)*ctx.Bind.Pos[0], ctx.Scl())
+	return placementOf(binder)
 }
 
 // distY is Char.distY (char.go:9223-9235): the content's Y points down and the
@@ -658,7 +693,7 @@ func distY(ctx *Context) float64 {
 }
 
 func distYTo(ctx *Context, other *Opponent) float64 {
-	d := match.ToCommon(ctx.Position.Y, ctx.Scl()) - match.ToCommon(other.Position.Y, other.Scl())
+	d := DistancePlace(ctx, binderSeen(ctx)).Y - match.ToCommon(other.Position.Y, other.Scl())
 	return match.FromCommon(d, ctx.Scl())
 }
 

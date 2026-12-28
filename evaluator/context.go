@@ -892,6 +892,9 @@ type HelperBind struct {
 	Pos    [2]float64
 	Facing int
 	Time   int
+	// Held is set by the bind and outlives Time until the helper's next update (updateBinding, v1.0.0,
+	// char.go:9942-9954).
+	Held bool
 }
 
 // VarOp is a write to a variable: Target (var, fvar, sysvar, sysfvar)
