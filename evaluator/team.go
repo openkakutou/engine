@@ -172,9 +172,13 @@ func lastPlayerID(present uint8, joined JoinOrder) int {
 	return last
 }
 
-// RefOfID is the player or the helper with that id, ok false for none; the fighter itself for -1.
+// RefOfID is the player or the helper with that id, ok false for none, as for any negative one (playerID, v1.0.0,
+// system.go:1643-1646).
 func (c *Context) RefOfID(id int) (ref TargetRef, ok bool) {
-	if id == -1 || id == c.playerID() {
+	if id < 0 {
+		return TargetRef{}, false
+	}
+	if id == c.playerID() {
 		return TargetRef{Slot: c.selfSlot(), Serial: c.HelperSerial}, true
 	}
 	slot, ok := slotOfID(id, c.presentSlots(), c.Team.Joined)

@@ -1,6 +1,7 @@
 package statemachine
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -202,5 +203,36 @@ func TestRedirectID_OfAHelper_NamesThatHelper(t *testing.T) {
 		if events := ctx.Events[len(ctx.Events)-1:]; !sameValues(events[0].Param("side").Values, []float64{1}) {
 			t.Errorf("id %d: LifebarAction for %v, want side 1", id, events)
 		}
+	}
+}
+
+// -1 is nobody's id: as a redirectid it warns and does nothing (playerID, v1.0.0, system.go:1643-1646), where as the
+// bindid of an Explod it is the fighter itself (bytecode.go:6398-6403).
+func TestRedirectID_OfMinusOne_IsNobody(t *testing.T) {
+	for kind, params := range map[string]map[string]string{
+		"TagIn":         {"stateno": "300"},
+		"TagOut":        {"stateno": "300"},
+		"RemapPal":      {"source": "1, 1", "dest": "1, 2"},
+		"LifebarAction": {"text": "hit"},
+	} {
+		ctx := evaluator.Context{}
+		params["redirectid"] = "-1"
+		if err := applyCtrl(t, &ctx, kind, params); err != nil {
+			t.Fatal(err)
+		}
+		messages := slices.DeleteFunc(ctx.Events, func(e evaluator.ControllerEvent) bool { return e.Type != "LifebarAction" })
+		if len(ctx.TagOps) != 0 || len(ctx.PalRemapOps) != 0 || len(messages) != 0 || ctx.StateNo == 300 {
+			t.Errorf("%s acted: %+v %+v %+v, state %d", kind, ctx.TagOps, ctx.PalRemapOps, messages, ctx.StateNo)
+		}
+		if len(ctx.Warnings) != 1 {
+			t.Errorf("%s: warnings %v, want one", kind, ctx.Warnings)
+		}
+	}
+	ctx := evaluator.Context{}
+	if err := applyCtrl(t, &ctx, "Explod", map[string]string{"anim": "0", "bindid": "-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if !ctx.NewExplods[0].BindExists {
+		t.Error("a bindid of -1 names nobody, want the fighter itself")
 	}
 }
