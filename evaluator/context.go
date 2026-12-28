@@ -584,6 +584,8 @@ type Context struct {
 	// NoRedLife turns the red life off, as the red life bar being off does: the red
 	// life then is the life (char.go:9005-9007). TickConfig.NoRedLife sets it.
 	NoRedLife bool
+	// Ikemen100Bugs plays v1.0.0's five bugs instead of the corrected rules. TickConfig.Ikemen100Bugs sets it.
+	Ikemen100Bugs bool
 	// PendingRedLife is the red life the hits of the last tick take off, applied
 	// with the damage while the fighter is in a hit state (ghv.redlife,
 	// char.go:12618-12623).

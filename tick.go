@@ -685,8 +685,12 @@ type TickConfig struct {
 	// NoKO lets nobody be knocked out, as Ikemen GO's training does (data/training.zss, v1.0.0): GlobalNoKO,
 	// NoKOFall and NoKOVelocity asserted for everyone at each tick. A fighter can have no life, and the round goes
 	// on. The host gives the life back itself, Health alone: nothing else has changed.
-	NoKO   bool
-	Bounds *stage.StageBoundaries
+	NoKO bool
+	// Ikemen100Bugs plays the five bugs of Ikemen GO v1.0.0 that the engine corrects by default
+	// (docs/departures.md), all five together. It is for checking matches recorded on v1.0.0 tick for tick:
+	// a game leaves it off.
+	Ikemen100Bugs bool
+	Bounds        *stage.StageBoundaries
 	// Screen is the left and right screen edges of this tick (Ikemen GO
 	// sys.xmin, sys.xmax, set from its camera), read by the edge distance
 	// triggers. Left not below Right means unset: the stage bounds stand in.
@@ -993,10 +997,12 @@ func tickSlots(
 		runtimes[i].Context.ScreenLeft, runtimes[i].Context.ScreenRight = screen[0], screen[1]
 		runtimes[i].Context.Camera = cfg.Camera
 		runtimes[i].Context.HomeSide = cfg.HomeSide
+		runtimes[i].Context.Ikemen100Bugs = cfg.Ikemen100Bugs
 		for h := range runtimes[i].Helpers {
 			helper := &runtimes[i].Helpers[h].Context
 			helper.ScreenLeft, helper.ScreenRight, helper.Camera = screen[0], screen[1], cfg.Camera
 			helper.HomeSide = cfg.HomeSide
+			helper.Ikemen100Bugs = cfg.Ikemen100Bugs
 		}
 		setRoundProgress(&runtimes[i].Context, cfg.Round)
 		runtimes[i].Context.ProjectileTotal = len(runtimes[i].Projectiles)

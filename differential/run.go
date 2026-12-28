@@ -34,6 +34,9 @@ const (
 // fighters stay between its screen edges, which follow them as the game's do.
 //
 // A team match plays the camera as a one-on-one one does.
+//
+// A match recorded on v1.0.0 plays its five bugs (engine.TickConfig.Ikemen100Bugs), one recorded on
+// the nightly the corrected rules, as the game does.
 func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 	if m.IsTeam() {
 		return runTeamEngine(m, referenceDir)
@@ -156,7 +159,7 @@ func (d *duel) step(inputs [2]input.TickInput) error {
 			drawForMusic(d.match, &d.runner.State.RandSeed)
 		}
 	}
-	err := d.runner.Step(inputs, engine.TickConfig{Bounds: &d.bounds, HomeSide: 1, ViewLimits: d.camera.limits(), Screen: d.camera.screen(), Camera: d.camera.view(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
+	err := d.runner.Step(inputs, engine.TickConfig{Ikemen100Bugs: d.match.onV100(), Bounds: &d.bounds, HomeSide: 1, ViewLimits: d.camera.limits(), Screen: d.camera.screen(), Camera: d.camera.view(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
 		d.camera.follow(targets)
 		return d.camera.screen()
 	}})

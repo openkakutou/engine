@@ -112,7 +112,7 @@ type Opponent struct {
 	AILevel, CustomDefence, FallDefenceMul, SuperDefenceMul                                                                                                                     float64
 	Asserted                                                                                                                                                                    AssertFlags
 	ClsnConsts                                                                                                                                                                  *Constants
-	ClsnOfMaker, ContactGuarded, CounterHit, DefenceMulOnHit, FirstAttack, HitOverridden, NoRedLife                                                                             bool
+	ClsnOfMaker, ContactGuarded, CounterHit, DefenceMulOnHit, FirstAttack, HitOverridden, Ikemen100Bugs, NoRedLife                                                              bool
 	ComboCount, GuardCount, HitCount, HomeSide, MoveReversedTime, PauseTime, SuperTime, PauseTrigger, ReceivedDamage, ReceivedHits, RedLife, RunOrder, StateOwner, UniqHitCount int
 	ExplodIDs                                                                                                                                                                   []int
 	ExplodOwnPal                                                                                                                                                                []bool
@@ -214,6 +214,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.HitOverridden = o.HitOverridden
 	c.RunOrder = o.RunOrder
 	c.HomeSide = o.HomeSide
+	c.Ikemen100Bugs = o.Ikemen100Bugs
 	c.Maps = o.Maps
 	c.ModifiedExplods = o.ModifiedExplods
 	c.MoveReversedTime = o.MoveReversedTime
@@ -817,7 +818,7 @@ func (c *Context) Snapshot() Opponent {
 		ContactGuarded: c.ContactGuarded, CounterHit: c.CounterHit, CustomDefence: c.CustomDefence, DefenceMulOnHit: c.DefenceMulOnHit,
 		ExplodIDs: c.ExplodIDs, ExplodOwnPal: c.ExplodOwnPal, ExplodSteps: c.ExplodSteps, ExtraVars: c.ExtraVars, FallDefenceMul: c.FallDefenceMul,
 		FirstAttack: c.FirstAttack, GameMode: c.GameMode, GuardCount: c.GuardCount, HitCount: c.HitCount, HitOverridden: c.HitOverridden, RunOrder: c.RunOrder,
-		HomeSide: c.HomeSide, Maps: c.Maps, ModifiedExplods: c.ModifiedExplods, MoveReversedTime: c.MoveReversedTime,
+		HomeSide: c.HomeSide, Ikemen100Bugs: c.Ikemen100Bugs, Maps: c.Maps, ModifiedExplods: c.ModifiedExplods, MoveReversedTime: c.MoveReversedTime,
 		NewExplods: c.NewExplods, NoRedLife: c.NoRedLife, PalRemapOps: c.PalRemapOps, PauseTime: c.PauseTime, SuperTime: c.SuperTime,
 		PauseTrigger: c.PauseTrigger, ProjContact: c.ProjContact, ReceivedDamage: c.ReceivedDamage, ReceivedHits: c.ReceivedHits,
 		RedLife: c.RedLife, RemovedExplods: c.RemovedExplods, Reversal: c.Reversal, RoundEnd: c.RoundEnd, StateOwner: c.StateOwner,

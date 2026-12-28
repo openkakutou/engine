@@ -135,6 +135,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	// does not run: both see the tick's screen and camera.
 	h.Context.ScreenLeft, h.Context.ScreenRight, h.Context.Camera = screen[0], screen[1], cfg.Camera
 	h.Context.HomeSide = cfg.HomeSide
+	h.Context.Ikemen100Bugs = cfg.Ikemen100Bugs
 	// A helper without move time stands frozen through a pause, once it has acted.
 	h.heldByPause = !h.unborn && pausedFor(state, h.SuperMoveTime, h.PauseMoveTime)
 	h.unborn = false
