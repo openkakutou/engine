@@ -18,7 +18,7 @@ The Product Owner (2026-12-27): the quality of the matches counts, not their num
 - [x] One command measures what the matches cover: attack states entered per character, situations (KO, rounds, teams, computer), and says what a new match adds
 - [x] A match is built from a character's own commands: each move asked for with full power, against an opponent standing, crouching, in the air, guarding
 - [x] The trace also compares helpers, projectiles, explods and sounds, as far as v1.0.0 lets them be read; what cannot be is written down
-- [x] Ten characters of different makes are recorded, each divergence has its cause and is corrected or listed
+- [ ] Ten characters of different makes are recorded, each divergence has its cause and is corrected or listed
 - [x] Only the matches that add something are kept
 
 ## Progress (2026-12-28)
