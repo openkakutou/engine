@@ -144,3 +144,18 @@ func TestSkipIntros_TheFightersEnterState0OnTheirNextTick(t *testing.T) {
 		}
 	}
 }
+
+// The skip takes the explods away, and NumExplod counts none of them in the tick that follows: a character that
+// makes one when it has none makes it again (runIntroSkip, v1.0.0, system.go:2698-2736; Kirby HD in the match
+// tag-riesz-kirby-kfm-chaka, tick 117).
+func TestSkipIntros_LeavesNoExplodToNumExplod(t *testing.T) {
+	r := kfmRunner(t, round.DefaultTimings)
+	c := &r.Runtimes[0].Context
+	c.ExplodIDs, c.ExplodOwnPal = []int{9876}, []bool{true}
+	if err := SkipIntros(r.Programs, &r.State, &r.Runtimes, r.starts); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.ExplodIDs) != 0 || len(c.ExplodOwnPal) != 0 {
+		t.Errorf("explods %v with palettes %v, want none", c.ExplodIDs, c.ExplodOwnPal)
+	}
+}
