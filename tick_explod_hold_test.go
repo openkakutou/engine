@@ -3,6 +3,7 @@ package engine
 import (
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cmd"
+	"strings"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -209,5 +210,24 @@ func TestUpdateExplods_OneHeldSinceItWasMadeDoesNotEndWithItsAnimation(t *testin
 	}
 	if len(rt.Explods) != 1 {
 		t.Error("the explod is gone")
+	}
+}
+
+// An explod placed on a fighter is where it is drawn, its size.draw.offset counted, when it is made and when it follows
+// it (v1.0.0, char.go:1773, 1990; the match lee-rekka-moves-1, tick 454).
+func TestTick_AnExplodIsPlacedWhereItsFighterIsDrawn(t *testing.T) {
+	consts, err := evaluator.ParseConstantFiles(strings.NewReader("[Size]\ndraw.offset = 3, -2\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bindTime := range []string{"0", "-1"} {
+		prog := explodProgram(map[string]string{"postype": "p1", "pos": "10, -64", "bindtime": bindTime})
+		prog.Constants = consts
+		state, progs, rts := projMatch(t, prog, 900)
+		final, _ := runProj(t, state, progs, rts, 1)
+		es := final.Explods[match.SideP1]
+		if len(es) != 1 || es[0].Position != (match.Position{X: 13, Y: 66}) {
+			t.Errorf("bindtime %s: explods = %+v, want one at 13, 66", bindTime, es)
+		}
 	}
 }

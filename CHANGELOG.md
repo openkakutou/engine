@@ -29,6 +29,7 @@ Matches built on purpose from the characters' own commands, and recordings that 
 - An explod placed on the opponent (`postype = p2`) follows it for its `bindtime`.
 - A bound explod is drawn where its fighter is once the bodies are pushed apart, no longer one push behind.
 - `postype` is read by its first letter, as in `postype = L`.
+- An explod placed on a fighter counts its `size.draw.offset` and its `Offset`, as the fighter's drawing does.
 - A `hitsound`, `sparkno` or `anim` whose file letter is before a function (`sIfElse(...)`) is read, and the `Random` in it drawn when the attack is made.
 - `HitDefAttr` reads a `HitDef` from the next controller on.
 - `HitAdd` no longer changes the target's `GetHitVar(hitcount)`.

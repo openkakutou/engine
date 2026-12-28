@@ -306,14 +306,15 @@ func follow(e *Explod, fighter *evaluator.Context) {
 	if fighter == nil {
 		return
 	}
-	x := fighter.InterPos.X
+	place := fighter.InterPos
 	if fighter.Pushed {
 		// The push sets the place it is drawn at too (setPosX with all, v1.0.0, char.go:14110).
-		x = fighter.Position.X
+		place.X = fighter.Position.X
 	}
+	place = fighter.DrawnAt(place)
 	e.Moved = match.Position{
-		X: match.FromCommon(match.ToCommon(x, fighter.Scl()), e.LocalScl()),
-		Y: match.FromCommon(match.ToCommon(fighter.InterPos.Y, fighter.Scl()), e.LocalScl()),
+		X: match.FromCommon(match.ToCommon(place.X, fighter.Scl()), e.LocalScl()),
+		Y: match.FromCommon(match.ToCommon(place.Y, fighter.Scl()), e.LocalScl()),
 	}
 }
 
