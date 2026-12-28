@@ -252,3 +252,25 @@ func TestRoundRunner_NextRoundKeepsTheVariablesItsDataSays(t *testing.T) {
 		}
 	}
 }
+
+// GameTime goes on from a round to the next (matchTime, v1.0.0, system.go:1806; the match
+// nakoruru-cvs-moves-ko, tick 2221).
+func TestRoundRunner_GameTimeGoesOnInTheNextRound(t *testing.T) {
+	r := kfmRunner(t, round.DefaultTimings)
+	gameTime := func() int {
+		t.Helper()
+		if err := r.Step([2]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+			t.Fatal(err)
+		}
+		return r.Runtimes[match.SideP1].Context.GameTime
+	}
+	for range 9 {
+		gameTime()
+	}
+	if err := r.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	if got := gameTime(); got != 10 {
+		t.Errorf("GameTime = %d in the tick after nine and a new round, want 10", got)
+	}
+}

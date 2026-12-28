@@ -38,7 +38,9 @@ type RoundRunner struct {
 	// unless the host changes it.
 	ClutchThreshold int
 	// win is what kind of win the decided round is (winKindOf).
-	win  winKind
+	win winKind
+	// tick is the match's, which GameTime reads: it goes on from a round to the next (matchTime, v1.0.0,
+	// system.go:1806, 3989; the match nakoruru-cvs-moves-ko, tick 2221).
 	tick int
 	// starts are the fighters' round-start states, where an intro skip
 	// puts them back.
@@ -116,7 +118,7 @@ func (r *RoundRunner) NextRound() error {
 		state.Fighters[i].StateNo = runtimes[i].Context.StateNo
 	}
 	r.State, r.Runtimes = *state, runtimes
-	r.Clock, r.Decided, r.Over, r.win, r.Last, r.tick = round.NewClock(r.timings), round.RoundResult{}, false, winKind{}, TickResult{}, 0
+	r.Clock, r.Decided, r.Over, r.win, r.Last = round.NewClock(r.timings), round.RoundResult{}, false, winKind{}, TickResult{}
 	r.pacer.Stop()
 	r.extra, r.Frames, r.FadeFrames = 0, 0, -1
 	return nil
