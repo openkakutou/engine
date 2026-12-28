@@ -68,6 +68,65 @@ func TestRoundRunner_TheStepAfterAKOCountsOnTheRoundTimer(t *testing.T) {
 	}
 }
 
+// Ikemen GO counts the round's time at the start of a tick, before the pauses step (action, v1.0.0, system.go:2806,
+// 2837-2851, 3318): the first tick of a pause still takes one off, the one after its last does not. Recorded on
+// v1.0.0 with a SuperPause of 44 ticks in two copies of one character: 5302 in the tick that asks for it, 5301 in
+// the 45 after it, then 5300.
+// The fight time counts in the same ticks as the timer.
+func TestRunners_ThePausesHoldTheTimeATickLate(t *testing.T) {
+	cfg := TickConfig{Bounds: testBounds()}
+	type played struct {
+		state, timer int
+		fightTime    bool
+	}
+	runners := map[string]func(t *testing.T) (step func() played, pause func(super, pause int)){
+		"one on one": func(t *testing.T) (func() played, func(int, int)) {
+			r := timerRunner(t, 6000)
+			return func() played {
+				if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+					t.Fatal(err)
+				}
+				return played{r.Clock.State(), r.State.RoundTimer, r.Last.FightTime}
+			}, func(super, pause int) { r.State.SuperTime, r.State.PauseTime = super, pause }
+		},
+		"team": func(t *testing.T) (func() played, func(int, int)) {
+			r := simulRunner(t, 6000)
+			return func() played {
+				if err := r.Step([match.MaxPlayers]input.TickInput{}, cfg); err != nil {
+					t.Fatal(err)
+				}
+				return played{r.Clock.State(), r.Match.State.RoundTimer, r.Last.FightTime}
+			}, func(super, pause int) { r.Match.State.SuperTime, r.Match.State.PauseTime = super, pause }
+		},
+	}
+	pauses := map[string][2]int{"super pause": {3, 0}, "pause": {0, 3}}
+	for runner, start := range runners {
+		for name, length := range pauses {
+			t.Run(runner+" "+name, func(t *testing.T) {
+				step, pause := start(t)
+				last := step()
+				for last.state != 2 {
+					last = step()
+				}
+				asked := last.timer
+				pause(length[0], length[1])
+				var taken [5]int
+				var counted [5]bool
+				for i := range taken {
+					last = step()
+					taken[i], counted[i] = asked-last.timer, last.fightTime
+				}
+				if want := [5]int{1, 1, 1, 1, 2}; taken != want {
+					t.Errorf("time taken off since the tick that asked for the pause: %v, want %v", taken, want)
+				}
+				if want := [5]bool{true, false, false, false, true}; counted != want {
+					t.Errorf("ticks of fight time: %v, want %v", counted, want)
+				}
+			})
+		}
+	}
+}
+
 // The step that brings the timer to 0 decides the round before the clock steps, and so leaves the fight at once
 // (stepRoundState, v1.0.0, system.go:3316-3330; the matches drill-timeover and drill-timeover-draw): the 60th tick
 // of the time is out of the fight and still counts.

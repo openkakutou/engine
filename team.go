@@ -30,8 +30,10 @@ type TeamTickResult struct {
 	Round round.RoundResult
 	// FightTime is whether this tick counted as fight time, as TickResult.FightTime.
 	FightTime bool
-	Sounds    [match.MaxPlayers][]evaluator.SoundEvent
-	Warnings  [match.MaxPlayers][]string
+	// paused is whether a pause or a super pause ran in this tick.
+	paused   bool
+	Sounds   [match.MaxPlayers][]evaluator.SoundEvent
+	Warnings [match.MaxPlayers][]string
 }
 
 // TickTeams advances a team match one tick: every fighter on the field steps,
@@ -62,7 +64,7 @@ func TickTeams(m *TeamMatch, inputs *[match.MaxPlayers]input.TickInput, cfg Tick
 		return TeamTickResult{}, err
 	}
 	m.State = out.State
-	result := TeamTickResult{State: out.State, FightTime: out.FightTime, Sounds: out.Sounds, Warnings: out.Warnings}
+	result := TeamTickResult{State: out.State, FightTime: out.FightTime, paused: out.Paused, Sounds: out.Sounds, Warnings: out.Warnings}
 	if out.Fighting {
 		result.Round = withoutTimeout(round.CheckTeamOutcome(&out.State), out.Untimed)
 	}

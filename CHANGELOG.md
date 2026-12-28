@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.116.1] - 2026-12-28
+
+### Fixed
+
+- The round timer stops a tick after a `Pause` or a `SuperPause` begins and starts again a tick after it ends, as in Ikemen GO v1.0.0, which counts the time before the pauses. The fight time (`TickResult.FightTime`) follows the timer, and `TimerFreeze` holds it too. In a match played by a `RoundRunner` or a `TeamRunner`; `Tick` alone has no clock to order them and stops at once.
+
 ## [2.116.0] - 2026-12-28
 
 ### Fixed
@@ -1448,7 +1454,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.116.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.116.1...HEAD
+[2.116.1]: https://github.com/openkakutou/engine/compare/v2.116.0...v2.116.1
 [2.116.0]: https://github.com/openkakutou/engine/compare/v2.115.0...v2.116.0
 [2.115.0]: https://github.com/openkakutou/engine/compare/v2.114.0...v2.115.0
 [2.114.0]: https://github.com/openkakutou/engine/compare/v2.113.0...v2.114.0

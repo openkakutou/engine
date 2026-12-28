@@ -631,9 +631,11 @@ type TickResult struct {
 	Round    round.RoundResult
 	// FightTime is whether this tick counted as fight time: the round timer ran
 	// in it (a round without a timer counts it as well), which includes the tick
-	// after a KO and no tick of a pause. A host that adds up the time a round was
+	// after a KO; a pause or a TimerFreeze holds it as it holds the timer. A host that adds up the time a round was
 	// fought reads it here.
 	FightTime bool
+	// paused is whether a pause or a super pause ran in this tick.
+	paused bool
 	// Sounds is each fighter's PlaySnd events recorded this tick, indexed
 	// by match.Side like every other per-side result here -- nil for a
 	// side that triggered none, matching this package's idiomatic Go API
@@ -781,6 +783,9 @@ type RoundProgress struct {
 	// a KO: it still counts on the round timer (system.go:3377), though it
 	// decides nothing more.
 	CountsTime bool
+	// TimeHeld is set while neither the round timer nor the fight time counts: after a tick played under a
+	// pause, or with TimerFreeze (v1.0.0, system.go:3318-3322).
+	TimeHeld bool
 	// DialogueHeld is set while a character dialogue holds the round: nothing of the
 	// round clock moves, so neither the timer nor the decision (stepRoundState does
 	// not run, system.go:3333-3336).
@@ -825,7 +830,7 @@ func Tick(
 	if err != nil {
 		return TickResult{}, err
 	}
-	result := TickResult{State: matchStateOf(out.State), FightTime: out.FightTime}
+	result := TickResult{State: matchStateOf(out.State), FightTime: out.FightTime, paused: out.Paused}
 	if out.Fighting {
 		teams := teamStateWithLives(result.State, slotRuntimes[:])
 		result.Round = withoutTimeout(round.CheckTeamOutcome(&teams), out.Untimed)
@@ -898,9 +903,11 @@ type slotsTick struct {
 	// decides the round; Untimed one where the round timer did not count.
 	Fighting, Untimed bool
 	// FightTime is a tick that counts as fight time: the fight, or the tick a KO
-	// takes the clock out of it (system.go:3377), with no pause running. It does
+	// takes the clock out of it (system.go:3377), unless the time is held. It does
 	// not depend on the round timer, an untimed round has fight time as well.
 	FightTime bool
+	// Paused is a tick a pause or a super pause ran in.
+	Paused bool
 }
 
 // p2Slot is the slot of the fighter's P2, Ikemen GO's "p2": the nearest enemy
@@ -1392,7 +1399,12 @@ func tickSlots(
 	held := cfg.Round != nil && cfg.Round.DialogueHeld
 	result.Fighting = (cfg.Round == nil || cfg.Round.State == 2) && !held
 	counts := result.Fighting || (cfg.Round != nil && cfg.Round.CountsTime && !held)
-	result.FightTime = counts && !paused
+	timeHeld := paused
+	if cfg.Round != nil {
+		timeHeld = cfg.Round.TimeHeld
+	}
+	result.FightTime = counts && !timeHeld
+	result.Paused = paused
 	result.Untimed = state.RoundTimer <= 0 || !counts || paused
 	// A round runner has counted the tick before it, as Ikemen GO does (stepTimer).
 	if !result.Untimed && cfg.Round == nil {

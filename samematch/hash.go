@@ -108,6 +108,8 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.RoundRunner{}), field: "timings", reason: "the round's timings (item 095), kept for the next round and the same as the clock's own, which is hashed"},
 	{typ: reflect.TypeOf(engine.TickResult{}), field: "FightTime", reason: "whether the last tick counted as fight time (item 099), derived from the clock's step and the pause, which are hashed; read by the host that adds the time up"},
 	{typ: reflect.TypeOf(engine.TeamTickResult{}), field: "FightTime", reason: "whether the last tick counted as fight time (item 099), as TickResult.FightTime"},
+	{typ: reflect.TypeOf(engine.TickResult{}), field: "paused", reason: "whether a pause ran in the last tick, read by the next one for the round timer; the pause times it comes from and the timer it holds are hashed"},
+	{typ: reflect.TypeOf(engine.TeamTickResult{}), field: "paused", reason: "whether a pause ran in the last tick, as TickResult.paused"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "UniqHitCount", reason: "a counter read only by a character's own triggers (item 102); what a character does with it is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "GuardCount", reason: "a counter read only by a character's own triggers (item 102); what a character does with it is hashed"},
 	{typ: reflect.TypeOf(round.Clock{}), field: "inputsFree", reason: "whether the step after the poses has passed (item 102), derived from the clock's own posed flag, which is hashed; what it decides, whether the inputs are read, is hashed in the fighters"},

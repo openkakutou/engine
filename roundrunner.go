@@ -168,6 +168,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	r.Clock.CountFrames(r.extra)
 	r.Clock.SetPoseSkip(anyButton(in), IntroSkipForbidden(&r.Runtimes[0]) || IntroSkipForbidden(&r.Runtimes[1]),
 		globalAsserted(&r.Runtimes[0], "roundnotover") || globalAsserted(&r.Runtimes[1], "roundnotover"))
+	timeHeld := r.timeHeld()
 	timeUp := r.stepTimer()
 	if !timeUp {
 		r.decideAgain()
@@ -179,6 +180,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
 	progress.Wins = winsWith(r.wins, r.Clock, r.Decided)
 	progress.TimerMax = r.roundTimer
+	progress.TimeHeld = timeHeld
 	timeOver := r.roundTimer > 0 && r.State.RoundTimer <= 0
 	progress.InputWait = timeOver || r.Clock.InputWait()
 	progress.Start = r.start
@@ -269,9 +271,7 @@ func (r *RoundRunner) InFightAfterStep() bool {
 func (r *RoundRunner) stepTimer() (timeUp bool) {
 	intro := IntroAsserted(&r.Runtimes[0]) || IntroAsserted(&r.Runtimes[1])
 	settled := Settled(&r.Runtimes[0]) && Settled(&r.Runtimes[1])
-	frozen := globalAsserted(&r.Runtimes[0], "timerfreeze") || globalAsserted(&r.Runtimes[1], "timerfreeze")
-	paused := r.State.PauseTime > 0 || r.State.SuperTime > 0
-	if r.State.RoundTimer <= 0 || frozen || paused || !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
+	if r.State.RoundTimer <= 0 || r.timeHeld() || !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
 		return false
 	}
 	r.State.RoundTimer--
@@ -281,6 +281,13 @@ func (r *RoundRunner) stepTimer() (timeUp bool) {
 	teams := teamStateWithLives(r.State, r.Runtimes[:])
 	r.latch(round.CheckTeamOutcome(&teams))
 	return true
+}
+
+// timeHeld is whether the round's time stands still, asked before the tick is played: Ikemen GO counts it before the
+// pauses step (action, v1.0.0, system.go:2806, 2837-2851), so a pause asked for in the last tick has not started, and
+// one the last tick was played under still holds it.
+func (r *RoundRunner) timeHeld() bool {
+	return r.Last.paused || globalAsserted(&r.Runtimes[0], "timerfreeze") || globalAsserted(&r.Runtimes[1], "timerfreeze")
 }
 
 // decideAgain is the round's decision taken again before the clock steps, as Ikemen GO does until over.hittime has

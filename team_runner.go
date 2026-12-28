@@ -323,6 +323,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	}
 	r.Clock.SetPoseSkip(pressed, forbidden, notOver)
 	r.Clock.CountFrames(r.extra)
+	timeHeld := r.timeHeld()
 	timeUp := r.stepTimer()
 	if !timeUp {
 		r.decideAgain()
@@ -335,6 +336,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	progress.MatchOver = progress.MatchOver || (r.Clock.Won() && r.turnsMatchLost())
 	progress.Wins = winsWith(r.wins, r.Clock, r.Decided)
 	progress.TimerMax = r.roundTimer
+	progress.TimeHeld = timeHeld
 	timeOver := r.roundTimer > 0 && r.Match.State.RoundTimer <= 0
 	progress.InputWait = timeOver || r.Clock.InputWait()
 	progress.Start = r.roundStart
@@ -452,12 +454,16 @@ func (r *TeamRunner) InFightAfterStep() bool {
 	return next.State() == 2
 }
 
+// timeHeld is RoundRunner.timeHeld over every present slot.
+func (r *TeamRunner) timeHeld() bool {
+	return r.Last.paused || r.anyAsserted("timerfreeze")
+}
+
 // stepTimer is RoundRunner.stepTimer over every present slot.
 func (r *TeamRunner) stepTimer() (timeUp bool) {
 	state := &r.Match.State
 	intro, settled, _ := r.clockArguments()
-	paused := state.PauseTime > 0 || state.SuperTime > 0
-	if state.RoundTimer <= 0 || r.anyAsserted("timerfreeze") || paused || !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
+	if state.RoundTimer <= 0 || r.timeHeld() || !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
 		return false
 	}
 	state.RoundTimer--
