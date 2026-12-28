@@ -833,6 +833,8 @@ type RoundEnd struct {
 	// WinSpecial and WinHyper (v1.0.0, char.go:6376-6382).
 	Clutch, Special, Hyper bool
 	MatchOver              bool
+	// Wins are the rounds each side has won in the match, for RoundsWon.
+	Wins [2]int
 }
 
 // TargetOp is a Target* controller that ran (TargetBind, TargetFacing,

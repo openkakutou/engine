@@ -81,3 +81,33 @@ func TestRoundRunner_TheDecisionFollowsWhatHappensJustAfterIt(t *testing.T) {
 		})
 	}
 }
+
+// The round is won over.hittime after it is decided: RoundsWon counts it and MatchOver holds from that tick on,
+// where Win holds at once (stepRoundState, v1.0.0, system.go:3331-3349; matchOver, 1629; roundsWon,
+// char.go:6109).
+func TestRoundRunner_ARoundIsWonOverHitTimeAfterItsDecision(t *testing.T) {
+	r := timerRunner(t, 60)
+	r.EndsMatch = func(round.RoundResult) bool { return r.State.Round == 2 }
+	for roundNo := 1; roundNo <= 2; roundNo++ {
+		r.State.Fighters[1].Health, r.Runtimes[1].Context.Health = 500, 500
+		for !r.Over {
+			if err := r.Step([2]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+				t.Fatal(err)
+			}
+			end := r.Runtimes[0].Context.RoundEnd
+			won := r.Clock.Intro() <= -10
+			wins := [2]int{roundNo - 1, 0}
+			if won {
+				wins[0]++
+			}
+			if end.Wins != wins || end.MatchOver != (won && roundNo == 2) {
+				t.Fatalf("round %d, intro %d: wins %v, match over %v, want %v and %v", roundNo, r.Clock.Intro(), end.Wins, end.MatchOver, wins, won && roundNo == 2)
+			}
+		}
+		if roundNo == 1 {
+			if err := r.NextRound(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

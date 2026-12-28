@@ -63,6 +63,8 @@ type TeamRunner struct {
 	// tick is the match's, or in a Turns match the ticks since the last member came in; roundStart is tick as
 	// the round started.
 	tick, roundStart int
+	// wins are the rounds each side won before this one.
+	wins [2]int
 	// Frames is the number of frames the last Step takes (see RoundRunner.Frames).
 	Frames int
 	// FadeFrames is the number of frames since the round's fade out started, -1 before it (see RoundRunner).
@@ -195,10 +197,11 @@ func (r *TeamRunner) NextRound() error {
 		entering[side], changeover = true, true
 		r.joined[side] = uint8(r.retired[0] + r.retired[1])
 	}
-	tick := r.tick
+	tick, wins := r.tick, winsWith(r.wins, r.Clock, r.Decided)
 	if err := r.start(last.Round+1, last.RandSeed); err != nil {
 		return err
 	}
+	r.wins = wins
 	r.Match.State.Standby, r.Match.State.MemberNo, r.Match.State.Leader = last.Standby, last.MemberNo, last.Leader
 	r.Match.State.TeamPower = last.TeamPower
 	if !changeover {
@@ -329,7 +332,8 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		in = [match.MaxPlayers]input.TickInput{}
 	}
 	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
-	progress.MatchOver = progress.MatchOver || r.turnsMatchLost()
+	progress.MatchOver = progress.MatchOver || (r.Clock.Won() && r.turnsMatchLost())
+	progress.Wins = winsWith(r.wins, r.Clock, r.Decided)
 	progress.TimerMax = r.roundTimer
 	progress.Start = r.roundStart
 	cfg = roundTickConfig(cfg, r.tick, &progress)

@@ -167,6 +167,7 @@ func TestTeamRunner_TurnsLastMemberKnockedOut_MatchIsLost(t *testing.T) {
 	r.setHealth(1, 0)
 	r.stepUntil(t, 100, func() bool { return r.Clock.State() == 3 })
 	r.stepUntil(t, 1, func() bool { return r.Match.Runtimes[0].Context.RoundState == 3 })
+	r.stepUntil(t, 10, func() bool { return r.Clock.Intro() <= -10 })
 	if left := r.MembersLeft(match.SideP2); left != 0 {
 		t.Errorf("members left = %d, want 0", left)
 	}

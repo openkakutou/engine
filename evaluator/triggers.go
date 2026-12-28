@@ -99,6 +99,14 @@ func fighterTrigger(name string) readFunc {
 		// sys.roundsExisted (char.go:6338-6343): the rounds finished, the
 		// round number less one for a one-on-one fighter.
 		return func(ctx *Context) Value { return intValue(float64(max(ctx.Round-1, 0))) }
+	case "roundswon":
+		// The wins of the player's side, none for a fighter of no team (roundsWon, v1.0.0, char.go:6109-6114).
+		return func(ctx *Context) Value {
+			if ctx.Side < 0 {
+				return intValue(0)
+			}
+			return intValue(float64(ctx.RoundEnd.Wins[ctx.Team.Slot&1]))
+		}
 	case "ishometeam":
 		// teamside == sys.home (bytecode.go:3428-3429).
 		return func(ctx *Context) Value { return boolValue(int(ctx.Side) == ctx.HomeSide) }

@@ -512,6 +512,9 @@ func TestEval_RoundEndTriggers(t *testing.T) {
 		{lost, map[string]float64{"win": 0, "lose": 1, "loseko": 1, "losetime": 0}},
 		{draw, map[string]float64{"win": 0, "lose": 0, "drawgame": 1}},
 		{fighting, map[string]float64{"win": 0, "lose": 0, "drawgame": 0, "matchover": 0}},
+		{Context{RoundEnd: RoundEnd{Wins: [2]int{2, 1}}}, map[string]float64{"roundswon": 2}},
+		{Context{RoundEnd: RoundEnd{Wins: [2]int{2, 1}}, FighterState: match.FighterState{Side: 1}, Team: TeamInfo{Slot: 3}}, map[string]float64{"roundswon": 1}},
+		{Context{RoundEnd: RoundEnd{Wins: [2]int{2, 1}}, FighterState: match.FighterState{Side: -1}}, map[string]float64{"roundswon": 0}},
 	}
 	for i, c := range cases {
 		for expr, want := range c.want {

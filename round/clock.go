@@ -147,6 +147,10 @@ func (c *Clock) overHitTime() int {
 // system.go:1796-1798).
 func (c *Clock) Ended() bool { return c.intro < -c.overHitTime() }
 
+// Won reports that the decided round counts among those its winner has won, from over.hittime after the decision
+// on (stepRoundState, v1.0.0, system.go:3331-3349).
+func (c *Clock) Won() bool { return c.intro <= -c.overHitTime() }
+
 // Intro is Ikemen GO's sys.intro: the ticks left before the fight starts,
 // 0 during it, then the ticks since the round was decided, negated. The
 // lifebar's round and fight calls start once it reaches ctrl.time.

@@ -44,6 +44,8 @@ type RoundRunner struct {
 	tick int
 	// start is tick as the round started.
 	start int
+	// wins are the rounds each side won before this one.
+	wins [2]int
 	// starts are the fighters' round-start states, where an intro skip
 	// puts them back.
 	starts [2]match.FighterState
@@ -105,6 +107,7 @@ func (r *RoundRunner) NextRound() error {
 	for i := range starts {
 		starts[i].Power = min(last.Fighters[i].Power, r.Runtimes[i].Context.PowerMax())
 	}
+	wins := winsWith(r.wins, r.Clock, r.Decided)
 	state, err := round.ResetRound(last.Round+1, r.roundTimer, starts[0], starts[1])
 	if err != nil {
 		return err
@@ -121,7 +124,7 @@ func (r *RoundRunner) NextRound() error {
 	}
 	r.State, r.Runtimes = *state, runtimes
 	r.Clock, r.Decided, r.Over, r.win, r.Last = round.NewClock(r.timings), round.RoundResult{}, false, winKind{}, TickResult{}
-	r.start = r.tick
+	r.start, r.wins = r.tick, wins
 	r.pacer.Stop()
 	r.extra, r.Frames, r.FadeFrames = 0, 0, -1
 	return nil
@@ -171,6 +174,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 		in = [2]input.TickInput{}
 	}
 	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
+	progress.Wins = winsWith(r.wins, r.Clock, r.Decided)
 	progress.TimerMax = r.roundTimer
 	progress.Start = r.start
 	cfg = roundTickConfig(cfg, r.tick, &progress)
@@ -320,10 +324,22 @@ func roundProgressOf(clock *round.Clock, decided round.RoundResult, win winKind,
 	// The step that leaves the fight still counts as fight time (v1.0.0, system.go:3316-3323).
 	progress.CountsTime = clock.LeftFight()
 	progress.DialogueHeld = clock.DialogueHeld()
-	if endsMatch != nil {
+	if endsMatch != nil && clock.Won() {
 		progress.MatchOver = decided.Outcome != round.OutcomeNone && endsMatch(decided)
 	}
 	return progress
+}
+
+// winsWith are the wins of the sides, given those before this round: a decided round that is no draw adds one
+// once the clock counts it (Clock.Won).
+// shortcut: as the draws of a match are not counted, a drawn round is won by nobody (maxDrawsReached, v1.0.0,
+// system.go:3336).
+func winsWith(before [2]int, clock *round.Clock, decided round.RoundResult) [2]int {
+	hasWinner := decided.Outcome == round.OutcomeKO || decided.Outcome == round.OutcomeTimeout
+	if hasWinner && clock.Won() {
+		before[decided.Winner]++
+	}
+	return before
 }
 
 // roundTickConfig is cfg for tick number tick of a round in the given
