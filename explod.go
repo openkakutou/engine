@@ -120,12 +120,11 @@ type Explod struct {
 	// modifies, then updates, so a ModifyExplod's relative times read the time before
 	// that update (char.go:7158-7560, 2147-2154).
 	aged bool
-	// movedBefore is Moved as the tick's update found it, which a ModifyExplod of
-	// the tick with bindtime 0 gives back (the update does not bind then).
-	movedBefore match.Position
-	// bindBefore is BindTime as that update found it, which a ModifyExplod of the tick
-	// changes.
-	bindBefore int
+	// movedBefore and bindBefore are Moved and BindTime as the tick's update found them, and next the place that
+	// update gives it when nothing binds it (Ikemen GO's pos, bindtime and newPos): a ModifyExplod changes them, and
+	// the update is made again after it.
+	movedBefore, next match.Position
+	bindBefore        int
 	// unstarted is an explod made while something held it: its first update is still to come, so
 	// its time is 0. stalled is one a pause or its owner's hit pause has just held: Ikemen GO
 	// forgets the step it had prepared (v1.0.0, char.go:2149-2154).
@@ -168,7 +167,11 @@ func updateExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntim
 	for i := range rt.Explods {
 		e := &rt.Explods[i]
 		e.aged, e.followed = false, false
-		e.movedBefore, e.bindBefore = e.Moved, e.BindTime
+		e.movedBefore, e.next, e.bindBefore = e.Moved, e.Moved, e.BindTime
+		if !e.unstarted && !e.stalled {
+			e.next.X += e.Vel[0] * facingSign(e.BaseFacing)
+			e.next.Y -= e.Vel[1]
+		}
 		owner := explodOwner(rt, e.Owner)
 		// An explod whose animation is missing (one a ModifyExplod gave it) is removed at
 		// its next update (char.go:2136-2139, 2070-2078).
@@ -192,20 +195,7 @@ func updateExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntim
 			kept = append(kept, *e)
 			continue
 		}
-		// A p1 or p2 explod with bind time follows the interPos of the fighter it was placed
-		// on, in the stage and, by the same rule, on the screen (char.go:2181-2186).
-		switch {
-		case e.keepsPlace(rt):
-			follow(e, boundFighter(rt, runtimes, e))
-			e.followed = true
-		case !e.unstarted && !e.stalled:
-			e.Moved.X += e.Vel[0] * facingSign(e.BaseFacing)
-			e.Moved.Y -= e.Vel[1]
-		}
-		e.place(camera)
-		if e.BindTime > 0 {
-			e.BindTime--
-		}
+		bindOrMove(e, rt, runtimes, camera)
 		e.Time++
 		if !e.unstarted {
 			// The velocity grows while the explod is bound too (char.go:2117-2123).
@@ -484,9 +474,15 @@ func modifyExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntim
 				ops = m.PalFXOpsEach[reached]
 			}
 			reached++
-			rebound := modifyExplod(e, m, ops, owner, camera)
-			if rebound {
-				bindFirst(e, boundFighter(rt, runtimes, e), camera)
+			// Ikemen GO modifies before the tick's update: the place and the bind time it changes are those that
+			// update has not read yet (bytecode.go:6588-7196, char.go:1980-2006).
+			if e.aged {
+				e.Moved, e.BindTime = e.movedBefore, e.bindBefore
+			}
+			modifyExplod(e, m, ops, owner, camera)
+			if e.aged {
+				e.movedBefore, e.bindBefore = e.Moved, e.BindTime
+				bindOrMove(e, rt, runtimes, camera)
 			}
 		}
 	}
@@ -558,25 +554,26 @@ func makeExplod(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, 
 		e.bindTo(s.Bind, s.BindExists)
 	}
 	setPos(&e, s.Owner, ctx.SelfSlot(), ctx.Scl(), s.P2, camera)
-	e.movedBefore, e.bindBefore = e.Moved, e.BindTime
+	e.movedBefore, e.next, e.bindBefore = e.Moved, e.Moved, e.BindTime
 	if heldExplod(&e, 0, ctx, pause) {
 		// Its first update waits for the end of the pause (char.go:1981-1992, 2099-2107).
 		e.unstarted, e.aged, e.Time = true, false, 0
 	} else {
-		bindFirst(&e, boundFighter(rt, runtimes, &e), camera)
+		bindOrMove(&e, rt, runtimes, camera)
 	}
 	rt.Explods = append(rt.Explods, e)
 }
 
-// bindFirst is the bind of an explod made or modified in the tick: Ikemen GO's update comes
-// after the controllers, in that very tick, puts a bound explod on its fighter and counts one tick
-// of its bindtime (v1.0.0, char.go:1987-1992, 2099-2107).
-func bindFirst(e *Explod, fighter *evaluator.Context, camera evaluator.Camera) {
-	if e.BindTime != 0 {
-		follow(e, fighter)
-		e.followed = true
-		e.place(camera)
+// bindOrMove is the place the tick's update gives an explod that nothing holds: on the fighter it is bound to, or
+// moved by its velocity; it counts one tick of its bindtime (v1.0.0, char.go:1980-2006, 2099-2107).
+func bindOrMove(e *Explod, rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, camera evaluator.Camera) {
+	e.followed = e.keepsPlace(rt)
+	if e.followed {
+		follow(e, boundFighter(rt, runtimes, e))
+	} else {
+		e.Moved = e.next
 	}
+	e.place(camera)
 	if e.BindTime > 0 {
 		e.BindTime--
 	}
@@ -636,7 +633,7 @@ func placeOnFighter(e *Explod, fighter match.FighterState, fighterScl float64, c
 		e.Anchor = fighter.Position
 		return
 	}
-	e.Moved = fighter.Position
+	e.Moved, e.next = fighter.Position, fighter.Position
 }
 
 // spaceOfPosType is the space of an explod that has no space parameter: the
@@ -670,8 +667,8 @@ func edgeIsRight(posType string, facing match.Facing) bool {
 // order (bytecode.go:7741-7782): a MUGEN character's postype first clears the
 // explod's place, velocity and bind and gives the space and facing back their
 // defaults, then the parameters are written, then a postype places the explod
-// again. It reports one that must be put on its fighter again (bindFirst).
-func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluator.PalFXOp, owner *evaluator.Context, camera evaluator.Camera) (rebinds bool) {
+// again.
+func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluator.PalFXOp, owner *evaluator.Context, camera evaluator.Camera) {
 	// Only an explod with a palette of its own takes a new remap or palfx parameters;
 	// the remap comes before any parameter (bytecode.go:7710-7717, 7733-7735).
 	for i := 0; i < m.ShadowSet; i++ {
@@ -688,14 +685,10 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 			evaluator.ApplyPalFXOp(&e.PalFX, op)
 		}
 	}
-	// Ikemen GO modifies before the tick's update: the bind time it changes is the one that
-	// update has not counted yet.
-	rebinds = e.aged && (m.ResetPlacement || m.SetBindTime || m.SetPosType || m.HasBind)
-	if rebinds {
-		e.BindTime = e.bindBefore
-	}
 	if m.ResetPlacement {
 		e.Moved, e.Anchor, e.Rel, e.Vel, e.Accel = match.Position{}, match.Position{}, [2]float64{}, [2]float64{}, [2]float64{}
+		// It is bound to nobody until its postype binds it again (bindId = -2).
+		e.next, e.isBoundTo = match.Position{}, false
 		if e.BindTime == 0 {
 			e.BindTime = 1
 		}
@@ -742,12 +735,7 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 	}
 	if m.SetBindTime {
 		e.BindTime = relativeTime(e, m.BindTime, m.Relative)
-		// Ikemen GO modifies before it updates: with no bind time left the update
-		// does not bind it this tick (char.go:2181-2186).
-		if e.BindTime == 0 && e.aged && e.isBoundTo {
-			e.Moved, e.followed = e.movedBefore, false
-			e.place(camera)
-		}
+		e.next = e.Moved // setAllPos: the step it had prepared is forgotten
 	}
 	if m.SetRemoveTime {
 		e.RemoveTime = relativeTime(e, m.RemoveTime, m.Relative)
@@ -796,10 +784,6 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 	} else {
 		e.place(camera)
 	}
-	if rebinds {
-		e.bindBefore = e.BindTime
-	}
-	return rebinds
 }
 
 // relativeTime is a modified bindtime or removetime: from the explod's age

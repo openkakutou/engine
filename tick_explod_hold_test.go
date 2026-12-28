@@ -231,3 +231,60 @@ func TestTick_AnExplodIsPlacedWhereItsFighterIsDrawn(t *testing.T) {
 		}
 	}
 }
+
+// explodXs is where the first explod of P1 is at each tick.
+func explodXs(t *testing.T, prog FighterProgram, ticks int) []float64 {
+	t.Helper()
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, ticks)
+	var xs []float64
+	for tick, res := range all {
+		if len(res.Explods[match.SideP1]) == 0 {
+			t.Fatalf("tick %d: no explod", tick+1)
+		}
+		xs = append(xs, res.Explods[match.SideP1][0].Position.X)
+	}
+	return xs
+}
+
+// A MUGEN character's ModifyExplod with a postype frees the explod, puts it at 0 and binds it to nobody unless the
+// postype is p1 or p2 (modifyExplod.Run, v1.0.0, bytecode.go:6643-6673).
+func TestTick_AModifiedPosTypeFreesABoundExplod(t *testing.T) {
+	prog := explodProgram(map[string]string{"id": "3", "pos": "20, 0", "bindtime": "-1", "removetime": "-1"},
+		ctrlWith("VelSet", "1", map[string]string{"x": "10"}),
+		ctrlWith("ModifyExplod", "Time = 2", map[string]string{"id": "3", "postype": "none", "pos": "7, 0"}))
+	xs := explodXs(t, prog, 5)
+	if xs[1] != 40 || xs[2] != 7 || xs[4] != 7 {
+		t.Errorf("x %v, want 40 on its owner at tick 2, then 7", xs)
+	}
+}
+
+// On the screen, a bindid holds no explod of a MUGEN 1.1 character that no fighter placed there, from the tick it
+// is made on (Explod.update, v1.0.0, char.go:1978-1987).
+func TestTick_AScreenExplodOfMugen11IsNotBoundInTheTickItIsMade(t *testing.T) {
+	for version, bound := range map[[2]uint16]bool{{1, 1}: false, {1, 0}: true} {
+		prog := explodProgram(map[string]string{"id": "3", "postype": "left", "pos": "5, 0", "bindid": "-1", "bindtime": "-1", "removetime": "-1"},
+			ctrlWith("VelSet", "1", map[string]string{"x": "10"}))
+		prog.MugenVersion = version
+		xs := explodXs(t, prog, 2)
+		if want := -160.0 + 5; !bound && (xs[0] != want || xs[1] != want) {
+			t.Errorf("version %v: x %v, want %v", version, xs, want)
+		}
+		if bound && xs[1]-xs[0] != 10 {
+			t.Errorf("version %v: x %v, want it to follow its owner", version, xs)
+		}
+	}
+}
+
+// A ModifyExplod with a bindtime makes the explod forget the step it was about to make, one bound to nobody too
+// (setAllPos, v1.0.0, bytecode.go:6815-6828).
+func TestTick_AModifiedBindTimeHoldsAnExplodForATick(t *testing.T) {
+	prog := explodProgram(map[string]string{"id": "3", "postype": "none", "vel": "5, 0", "removetime": "-1"},
+		ctrlWith("ModifyExplod", "Time = 3", map[string]string{"id": "3", "bindtime": "0"}))
+	xs := explodXs(t, prog, 6)
+	for i, want := range []float64{0, 5, 10, 10, 15, 20} {
+		if xs[i] != want {
+			t.Fatalf("x %v, want 0, 5, 10, 10, 15, 20", xs)
+		}
+	}
+}
