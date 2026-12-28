@@ -127,6 +127,8 @@ type Context struct {
 	HomeSide int
 	// GameTime is the match's tick count, for GameTime.
 	GameTime int
+	// InputWait is set while the round lets no key act (see RoundProgress.InputWait).
+	InputWait bool
 	// RoundStart is the match's ticks before this round, which RoundTime leaves out.
 	RoundStart int
 	// RoundState is Ikemen GO's RoundState (0 to 4), set by the engine every

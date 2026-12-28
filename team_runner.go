@@ -328,13 +328,12 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		return err
 	}
 	r.FadeFrames = r.Clock.FadeFrames()
-	if r.Clock.InputWait() {
-		in = [match.MaxPlayers]input.TickInput{}
-	}
 	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
 	progress.MatchOver = progress.MatchOver || (r.Clock.Won() && r.turnsMatchLost())
 	progress.Wins = winsWith(r.wins, r.Clock, r.Decided)
 	progress.TimerMax = r.roundTimer
+	timeOver := r.roundTimer > 0 && r.Match.State.RoundTimer <= 0
+	progress.InputWait = timeOver || r.Clock.InputWait()
 	progress.Start = r.roundStart
 	cfg = roundTickConfig(cfg, r.tick, &progress)
 	cfg.Frames = r.pacer.Next(r.timings.Slow)

@@ -750,6 +750,9 @@ type RoundProgress struct {
 	// TimerMax is the round's timer at its start, in ticks, for the
 	// TimeElapsed and TimeRemaining triggers; 0 reads as an untimed round.
 	TimerMax int
+	// InputWait is set while the players' keys do nothing: once the time is over, and from over.waittime
+	// after the decision to the poses (inputWait, v1.0.0, char.go:9297-9310).
+	InputWait bool
 	// NoDamage is set while the fighters still alive cannot lose life
 	// (roundNoDamage, system.go:1887-1889), the clock's NoDamage.
 	NoDamage bool
@@ -1020,13 +1023,19 @@ func tickSlots(
 			break
 		}
 	}
+	// keys are the inputs the fighters themselves act on.
+	var keys [match.MaxPlayers]input.TickInput
 	for _, i := range live {
 		drawCheatCommand(state, &programs[i], &runtimes[i])
 		if runtimes[i].JamAI && runtimes[i].Context.AILevel > 0 {
 			jammed[i] = jamAIInput(state, &runtimes[i])
 			jamHelpers(state, &runtimes[i])
 		}
-		stepCommands(state, programs, runtimes, inputs, i, tickStart, cfg.Tick)
+		keys[i] = inputs[i]
+		if ignoresKeys(&runtimes[i].Context, &runtimes[i].Context) {
+			keys[i] = input.TickInput{}
+		}
+		stepCommands(state, programs, runtimes, &keys, i, tickStart, cfg.Tick)
 		stepHelperCommands(state, &programs[i], &runtimes[i], inputs[i], cfg.Tick)
 	}
 	countDownUnhittable(runtimes, live)
@@ -1065,7 +1074,7 @@ func tickSlots(
 		runtimes[i].hooks.forTurn(&runtimes[i], i, programs[i], 0, state.HelpersMade, &runtimes[i].Context)
 		runtimes[i].hooks.runnerHit = runtimes[i].gotHitTick
 		runtimes[i].hooks.lendTargets(&runtimes[i], state, runtimes)
-		out, err := tickOrFreeze(state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, inputs[i], cfg.Tick, screen, cfg.Camera, state.Round, state.RandSeed)
+		out, err := tickOrFreeze(state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, keys[i], cfg.Tick, screen, cfg.Camera, state.Round, state.RandSeed)
 		if err != nil {
 			return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 		}
@@ -1405,17 +1414,36 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	if !held {
 		autoTurn(ctx)
 	}
-	next, active := input.StepWith(rt.Input, tick, ctx.Facing, inputs[i], programs[i].Commands, commandRules(state, rt, held))
+	if ignoresKeys(ctx, ctx) {
+		rt.forgetKeys()
+	} else {
+		rt.Input, rt.Context.ActiveCommands = input.StepWith(rt.Input, tick, ctx.Facing, inputs[i], programs[i].Commands, commandRules(state, rt, held))
+	}
 	if cheated := rt.Context.CheatCommand; cheated != "" && rt.Context.AILevel > 0 && !ctx.Asserted.Has("noaicheat") {
 		if first, ok := firstCommandNamed(programs[i].Commands, cheated); ok && input.Cheatable(first) {
-			active[cheated] = true
+			rt.Context.ActiveCommands[cheated] = true
 		}
 	}
-	rt.Input, rt.Context.ActiveCommands, rt.inputStepped = next, active, true
+	rt.inputStepped = true
 	rt.prepared = nil
 	if !held && !ctx.IsHelper {
-		rt.prepared = prepareBasicActions(ctx, programs[i], inputs[i].Directions(ctx.Facing), next.UpPressed())
+		rt.prepared = prepareBasicActions(ctx, programs[i], inputs[i].Directions(ctx.Facing), rt.Input.UpPressed())
 	}
+}
+
+// ignoresKeys reports a player or helper whose keys do nothing this tick: the round has them wait (InputWait, of
+// its player) and it does not assert postroundinput, or it asserts noinput (commandUpdate, v1.0.0,
+// char.go:13280-13285; the match turns-ash-lee-nakoruru-kfm, tick 982).
+func ignoresKeys(ctx, player *evaluator.Context) bool {
+	if player.InputWait && !ctx.Asserted.Has("postroundinput") {
+		return true
+	}
+	return ctx.Asserted.Has("noinput")
+}
+
+// forgetKeys empties the keys and the commands of a player or helper whose keys do nothing.
+func (rt *FighterRuntime) forgetKeys() {
+	rt.Input, rt.Context.ActiveCommands = rt.Input.Emptied(), map[string]bool{}
 }
 
 // commandCtx is the Context stepCommands reads the commands of a fighter with, one
@@ -1444,10 +1472,16 @@ func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *Fighte
 			}
 		}
 		held := pausedFor(state, h.SuperMoveTime, h.PauseMoveTime)
-		rules := commandRules(state, &h.FighterRuntime, held)
-		h.Input, h.Context.ActiveCommands = input.StepWith(h.Input, tick, h.Context.Facing, in, prog.Commands, rules)
+		keys := in
+		if ignoresKeys(&h.Context, &rt.Context) {
+			keys = input.TickInput{}
+			h.forgetKeys()
+		} else {
+			rules := commandRules(state, &h.FighterRuntime, held)
+			h.Input, h.Context.ActiveCommands = input.StepWith(h.Input, tick, h.Context.Facing, keys, prog.Commands, rules)
+		}
 		if !held && hasBasicActions(&h.Context) {
-			h.prepared = prepareBasicActions(&h.Context, *prog, in.Directions(h.Context.Facing), h.Input.UpPressed())
+			h.prepared = prepareBasicActions(&h.Context, *prog, keys.Directions(h.Context.Facing), h.Input.UpPressed())
 			changes = changes || h.prepared != nil
 		}
 	}

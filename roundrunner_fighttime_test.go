@@ -317,3 +317,47 @@ func stepBoth(t *testing.T, duel *RoundRunner, team *TeamRunner) {
 		t.Fatal(err)
 	}
 }
+
+// Once the time is over the keys do nothing until the next round (inputWait, v1.0.0, char.go:9297-9304; the match
+// turns-ash-lee-nakoruru-kfm, tick 982), but for a fighter asserting postroundinput; noinput stops them at any
+// time (13280).
+func TestRunners_TheKeysDoNothingOnceTheTimeIsOver(t *testing.T) {
+	const crouching = 10
+	for _, tt := range []struct {
+		name       string
+		assert     string
+		timeIsOver bool
+		crouches   bool
+	}{
+		{name: "in the fight", crouches: true},
+		{name: "in the fight with noinput", assert: "noinput"},
+		{name: "time over", timeIsOver: true},
+		{name: "time over with postroundinput", assert: "postroundinput", timeIsOver: true, crouches: true},
+	} {
+		r := timerRunner(t, 600)
+		step := func(keys input.TickInput) {
+			t.Helper()
+			c := &r.Runtimes[0].Context
+			if tt.assert != "" {
+				if err := c.Asserted.Set(tt.assert, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := r.Step([2]input.TickInput{keys}, TickConfig{Bounds: testBounds()}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for r.Clock.State() < 2 || !r.Runtimes[0].Context.Ctrl {
+			step(input.TickInput{})
+		}
+		if tt.timeIsOver {
+			r.State.RoundTimer = 1
+		}
+		step(input.TickInput{})
+		step(input.TickInput{Down: true})
+		step(input.TickInput{Down: true})
+		if state := r.Runtimes[0].Context.StateNo; (state == crouching) != tt.crouches {
+			t.Errorf("%s: state %d with down held, crouches should be %v", tt.name, state, tt.crouches)
+		}
+	}
+}

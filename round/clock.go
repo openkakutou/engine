@@ -156,10 +156,8 @@ func (c *Clock) Won() bool { return c.intro <= -c.overHitTime() }
 // lifebar's round and fight calls start once it reaches ctrl.time.
 func (c *Clock) Intro() int { return c.intro }
 
-// InputWait reports the players' inputs ignored (Ikemen GO inputWait,
-// char.go:9526-9540): from over.waittime after the decision until the poses.
-// shortcut: the time-over case and the winners' input during the poses are
-// not modelled.
+// InputWait reports the players' inputs ignored from over.waittime after the decision until the poses (Ikemen GO
+// inputWait, v1.0.0, char.go:9297-9310, which has a time over ignore them too).
 func (c *Clock) InputWait() bool {
 	return c.intro <= -c.t.OverWaitTime && !c.inputsFree
 }

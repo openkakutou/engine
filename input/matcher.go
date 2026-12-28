@@ -99,6 +99,10 @@ type State struct {
 	buf buffers
 }
 
+// Emptied is the State with nothing held, begun nor recognized: a key still held is pressed anew at the next tick
+// (BufReset, v1.0.0, input.go:2911-2920).
+func (s State) Emptied() State { return State{compiled: s.compiled, file: s.file} }
+
 // Step advances every command defined in cmds by one simulation tick,
 // given tick (the current simulation tick number, expected to increase by
 // exactly 1 between successive calls for the same logical stream of

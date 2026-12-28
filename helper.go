@@ -173,6 +173,9 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		}
 		h.jammed = false
 	}
+	if ignoresKeys(&h.Context, &rt.Context) {
+		helperIn = input.TickInput{}
+	}
 	h.Context.P2Slot = p2
 	prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
 	// Its power is its player's, which a PowerAdd of its own changes.

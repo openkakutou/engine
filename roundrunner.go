@@ -170,12 +170,11 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 		return err
 	}
 	r.FadeFrames = r.Clock.FadeFrames()
-	if r.Clock.InputWait() {
-		in = [2]input.TickInput{}
-	}
 	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
 	progress.Wins = winsWith(r.wins, r.Clock, r.Decided)
 	progress.TimerMax = r.roundTimer
+	timeOver := r.roundTimer > 0 && r.State.RoundTimer <= 0
+	progress.InputWait = timeOver || r.Clock.InputWait()
 	progress.Start = r.start
 	cfg = roundTickConfig(cfg, r.tick, &progress)
 	cfg.Frames = r.pacer.Next(r.timings.Slow)
