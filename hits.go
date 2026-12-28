@@ -119,12 +119,31 @@ func (p *hitPhase) hits() error {
 		}
 		return p.idOrder(one) - p.idOrder(other)
 	})
+	p.reversals()
 	for _, ref := range p.getters {
 		if err := p.hitsOn(p.char(ref)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// reversals lands every ReversalDef before the first HitDef: an attack that is reversed hits nobody else (nightly
+// 4aa65050, char.go:14696, 15519-15569). In v1.0.0 it still hits those looked at before its own fighter
+// (char.go:13445-13657), see hitsOn.
+func (p *hitPhase) reversals() {
+	for _, ref := range p.getters {
+		getter := p.char(ref)
+		if getter.rt.Context.Ikemen100Bugs {
+			return
+		}
+		for _, other := range p.chars {
+			reverser := p.char(other)
+			if other != ref && reverser.rt.Context.ReversalAttr != 0 {
+				p.reverse(reverser, getter)
+			}
+		}
+	}
 }
 
 // attackRank is 2 for a char whose ReversalDef stands, 1 for one whose HitDef does, else 0
@@ -161,7 +180,9 @@ func (p *hitPhase) hitsOn(getter hitGetter) error {
 		}
 		attacker := p.char(ref)
 		if attacker.rt.Context.ReversalAttr != 0 {
-			p.reverse(attacker, getter)
+			if attacker.rt.Context.Ikemen100Bugs {
+				p.reverse(attacker, getter)
+			}
 			continue
 		}
 		if !p.canHit(attacker, getter) || !p.beats(attacker, getter) || !p.boxesTouch(attacker, getter) {

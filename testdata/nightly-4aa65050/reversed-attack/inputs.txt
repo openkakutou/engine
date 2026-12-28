@@ -1,0 +1,20 @@
+# an attack that a ReversalDef reverses hits nobody else in that tick
+99 - - - -
+# tick 100: a button lets the fight start
+2 z - - -
+113 - - - -
+1 s s s s
+8 - - - -
+# tick 224: P1 8000 (a plain hit), P2 9000 (a helper whose ReversalDef has a p1stateno), P3 8000
+2 x Db x -
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 305: P1 8200 (a ReversalDef of hitonce = 1), P2 8000, P3 8000
+2 z x x -
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 386: P1 8600 (a ReversalDef with an attr, pausetime 6, 6), P2 8000, P3 8000
+2 Dx x x -
+70 - - - -
