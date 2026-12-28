@@ -20,6 +20,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REFERENCE = os.path.join(HERE, "..", "..", "testdata", "reference")
 IMAGE = "mugen-wine"
 RECORDER = 7777
+# The animation the explods show when they are looked at alone: one sprite that does not change.
+MARK = 7778
 # The ids MUGEN gives to P1, P2, P3 and P4: the members of a side follow each other.
 IDS = {2: [56, 57], 4: [56, 58, 57, 59]}
 CLOCK = 59
@@ -49,8 +51,9 @@ NOTES = [
     ("mc", "MoveContact", "var(36)", "%d"),
     ("mh", "MoveHit", "var(37)", "%d"),
     ("mg", "MoveGuarded", "var(38)", "%d"),
+    ("over", "MatchOver", "var(39)", "%d"),
 ]
-NOT_PRINTED_FOR_FOUR = {"time", "an", "mg"}
+NOT_PRINTED_FOR_FOUR = {"time", "an", "mg", "over"}
 
 KEYS = [{"U": "Up", "D": "Down", "L": "Left", "R": "Right"}, {"U": "w", "D": "s", "L": "a", "R": "k"}]
 
@@ -59,13 +62,15 @@ KEYS = [{"U": "Up", "D": "Down", "L": "Left", "R": "Right"}, {"U": "w", "D": "s"
 # characters are told that the fight begins with control, as in Ikemen GO.
 TRANSLATIONS = [
     (r"\bRoundState\b", "(RoundState - (RoundState = 2 && var(58) < 50))"),
+    (r"\(EnemyNear, PlayerNo\)", "(2 + 2 * ((EnemyNear, ID) = 59))"),
     (r"\bPlayerNo\b", "PLAYER"),
+    (r"100 \* ComboCount \+ EnemyNear, ReceivedHits", "EnemyNear, GetHitVar(hitcount)"),
     (r"\bTimeRemaining\b", "(TIMELIMIT - var(58))"),
     (r" \+ 64 \* WinClutch", ""),
     (r"\(EnemyNear, EnemyNear, StateNo\)", "0"),
 ]
 # Controllers that hold one of these are left out of the copy.
-IKEMEN_ONLY = re.compile(r"\bmap\s*\(|= *MapSet|= *ModifyPlayer|\bGlobalNoKO\b|\bRunOrder\b|\bScreenWidth\b|\(P2, ", re.IGNORECASE)
+IKEMEN_ONLY = re.compile(r"\bmap\s*\(|= *MapSet|= *ModifyPlayer|\bGlobalNoKO\b|\bRunOrder\b|\bScreenWidth\b|\(P2, |\bRoundsWon\b|\bRoundTime\b|= *TagIn|\bSfloor\b", re.IGNORECASE)
 
 
 def read(path):
@@ -89,9 +94,13 @@ class Script:
     def __init__(self, folder):
         self.actions, self.holds, self.recoveries = [], [], []
         text = read(os.path.join(folder, "inputs.txt"))
+        text, *later = text.split("# the second round:")
+        self.later_state = int(later[0].split()[0]) if later else None
         for tick, rest in re.findall(r"^# tick (\d+): (.*)$", text, re.MULTILINE):
-            for player, state in re.findall(r"\bP(\d) (\d+)", re.sub(r"\([^()]*(\([^()]*\)[^()]*)*\)", "", rest)):
-                self.actions.append((int(tick), int(player), int(state)))
+            rest = re.sub(r"\([^()]*(\([^()]*\)[^()]*)*\)", "", rest)
+            for first, last, state in re.findall(r"\bP(\d)(?: to P(\d))? (\d{4,5})\b", rest):
+                for player in range(int(first), int(last or first) + 1):
+                    self.actions.append((int(tick), player, int(state)))
         acting = {(t + d, p) for t, p, _ in self.actions for d in (0, 1)}
         self.length = 0
         before = {}
@@ -136,7 +145,9 @@ class Match:
         self.settings = json.loads(read(os.path.join(folder, "match.json")))
         self.script = Script(folder)
         self.players = [self.settings[f"p{n}"] for n in range(1, 5) if f"p{n}" in self.settings]
-        with open(os.path.join(folder, "ikemen.jsonl")) as trace:
+        # A match of the corrected rules is recorded on a nightly, and its trace has the nightly's name.
+        recorded = self.settings.get("recordedOn", "ikemen")
+        with open(os.path.join(folder, recorded + ".jsonl")) as trace:
             self.ikemen = [json.loads(line) for line in trace]
         self.fight = next(f["t"] for f in self.ikemen if f["rs"] == 2)
 
@@ -196,15 +207,24 @@ def notes_printed(match, player):
     acted = f"(PlayerID({player}), var({TAG})) = GameTime"
     text = controller("AppendToClipboard", ['text = "%d "', f"params = {acted}"])
     for _, expression, variable, form in match.notes():
-        names = re.sub(r"\b(CameraPos X|MoveContact|MoveHit|MoveGuarded|StateNo|Time|Anim|Pos X|Pos Y|Vel X|Vel Y|Life"
+        names = re.sub(r"\b(CameraPos X|MoveContact|MoveHit|MoveGuarded|MatchOver|StateNo|Time|Anim|Pos X|Pos Y|Vel X|Vel Y|Life"
                        r"|Power|ctrl|movetype = \w|statetype = \w)", rf"(PlayerID({player}), \1)", expression)
         value = f"ifelse({acted}, (PlayerID({player}), {variable}), {names})"
         text += controller("AppendToClipboard", [f'text = "{form} "', f"params = {value}"])
     return text
 
 
+def later_rounds(state):
+    """In a round after the first the fighter is placed, then acts, as soon as it has the control."""
+    head = "[State -1, a later round]\ntype = ChangeState\ntriggerall = RoundNo > 1 && RoundState = 2 && ctrl\n"
+    return (head + f"trigger1 = PrevStateNo = {PLACE}\nvalue = {state}\n\n"
+            + head + f"trigger1 = PrevStateNo != {PLACE}\nvalue = {PLACE}\n\n")
+
+
 def actions_of(match, player):
     text = "[Statedef -1]\n\n[State -1, MUGEN wants one controller at least]\ntype = Null\ntrigger1 = 1\n\n"
+    if player == 1 and match.script.later_state:
+        text += later_rounds(match.script.later_state)
     for tick, who, state in match.script.actions:
         if who == player:
             text += (f"[State -1, tick {tick}]\ntype = ChangeState\nvalue = {state}\ntriggerall = ctrl\n"
@@ -229,7 +249,13 @@ def without_ikemen(text, player, match):
     return text.replace("PLAYER", str(player))
 
 
-def write_character(match, number, mugen):
+def explods_alone():
+    """Hides everything but the explods, so that player.py finds where they are: no trigger tells it."""
+    return (controller("AssertSpecial", ["flag = invisible", "flag2 = nobardisplay", "flag3 = noshadow"])
+            + controller("AssertSpecial", ["flag = nobg", "flag2 = nofg"]))
+
+
+def write_character(match, number, mugen, options):
     """A copy of the player's character whose actions are triggered by the time of the match, and that notes its state."""
     source = os.path.join(REFERENCE, match.players[number - 1])
     folder = os.path.join(mugen, "chars", f"witness{number}")
@@ -245,10 +271,14 @@ def write_character(match, number, mugen):
     if "[Statedef -2]" not in states:
         states += "\n[Statedef -2]\n"
     notes = notes_of_a_fighter(match) + recorder(match)
+    if options.explods:
+        notes += explods_alone()
+        states = re.sub(r"(?m)^(type = Explod\n(?:(?!\[).*\n)*?anim = )200$", rf"\g<1>{MARK}", states)
     states = states.replace("[Statedef -2]", "[Statedef -2]\n\n" + notes.replace("PLAYER", str(number)), 1)
     write(os.path.join(folder, files["st"]), states + "\n" + recorder_state(match))
     write(os.path.join(folder, files["stcommon"]), common_states(match, number, mugen))
     animations = read(os.path.join(origin, files["anim"])) + f"\n[Begin Action {RECORDER}]\n0,99, 0,0, -1\n"
+    animations += f"\n[Begin Action {MARK}]\n0,0, 0,0, -1\n"
     write(os.path.join(folder, files["anim"]), animations)
     write(os.path.join(folder, f"witness{number}.def"), definition)
 
@@ -292,8 +322,9 @@ def play(match, options):
     mugen = os.path.join(work, "m")
     shutil.copytree(options.mugen, mugen)
     for number in range(1, len(match.players) + 1):
-        write_character(match, number, mugen)
-    speed = options.speed or (20 if match.script.holds else 60)
+        write_character(match, number, mugen, options)
+    usual = 20 if match.script.holds else 60
+    speed = options.speed or (12 if options.explods else usual)
     set_options(mugen, match, speed, options)
     runs = []
     for number in range(1, options.most_runs + 1):
@@ -305,13 +336,24 @@ def play(match, options):
         sys.exit(f"{match.name}: no two runs agree on every tick")
     keep(match, lines, work)
     print(f"{match.name}: {len(lines)} ticks, the same in two runs of {len(runs)}")
+    if options.explods:
+        print_shapes(match, work, len(runs))
     shutil.rmtree(mugen)
+
+
+def print_shapes(match, work, runs):
+    """Where the explods are in each tick, in pixels of a screen of 640 by 480: left, top, right and bottom."""
+    seen = [json.loads(read(os.path.join(work, f"run{number}-shapes.json"))) for number in range(1, runs + 1)]
+    for tick in sorted(set(seen[0]) & set(seen[1]), key=int):
+        first, second = seen[0][tick], seen[1][tick]
+        if int(tick) >= match.fight and (first or second):
+            print(f"  {tick}: {first}" + ("" if first == second else f" and {second}: NOT THE SAME"))
 
 
 def run(match, options, work, number):
     plan = {"arguments": arguments(match, options), "keys": match.script.key_events(), "out": f"/r/run{number}",
             "last": options.last or (0 if match.settings.get("rounds", 1) > 1 else match.script.length),
-            "rounds": len(ikemen_rounds(match.ikemen)), "patience": options.patience, "shots": options.shot}
+            "rounds": len(ikemen_rounds(match.ikemen)), "patience": options.patience, "shots": options.shot, "shapes": match.script.actions[0][0] if options.explods else 0}
     with open(os.path.join(work, "plan.json"), "w") as out:
         json.dump(plan, out)
     home = os.path.abspath(options.home)
@@ -391,7 +433,7 @@ def keep(match, lines, work):
             out.write(json.dumps(frame) + "\n")
 
 
-COMPARED = ["st", "life", "pow", "ctrl", "mc", "mg"]
+COMPARED = ["st", "life", "pow", "ctrl", "mc", "mg", "over"]
 
 
 def by_round(frames, round_of):
@@ -470,7 +512,7 @@ class Values:
 def compare_fighter(name, mugen, ikemen):
     for field in COMPARED:
         ours, theirs = mugen.changes(field), ikemen.changes(field)
-        if not ours:
+        if not ours or not theirs:
             continue
         if ours == theirs:
             if field == "st":
@@ -537,10 +579,11 @@ def main():
     parser.add_argument("-m", "--mugen", help="a folder with MUGEN 1.1 beta 1, only read")
     parser.add_argument("-w", "--work", default=".", help="where the copies and the traces go")
     parser.add_argument("--home", help="the home folder of Wine (by default <work>/home)")
-    parser.add_argument("--speed", type=int, help="ticks a second; 20 when keys are held, else 60")
+    parser.add_argument("--speed", type=int, help="ticks a second; 20 when keys are held, 12 to look for explods, else 60")
     parser.add_argument("--seed", type=int, help="another seed than the match's")
     parser.add_argument("--later", type=int, default=0,
                         help="start the fight this many ticks later: who wins some clashes changes with it")
+    parser.add_argument("--explods", action="store_true", help="hide the rest and tell where the explods are drawn")
     parser.add_argument("--last", type=int, help="stop at this tick")
     parser.add_argument("--most-runs", type=int, default=8, help="give up when no two of this many runs agree")
     parser.add_argument("--patience", type=int, default=12, help="seconds without a new tick that end a match")

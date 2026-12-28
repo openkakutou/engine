@@ -21,6 +21,7 @@ TEXT_LEFT = 10
 LINES = (466, 472)
 FRAMES_LINE = 437
 CELLS = 156
+SHAPES_APART = 6
 WHITE = bytes(1 if v == 255 else 0 for v in range(256))
 FONT = {
     "0": "###/#.#/#.#/#.#/###", "1": "##./.#./.#./.#./###", "2": "##./..#/###/#../###",
@@ -29,6 +30,8 @@ FONT = {
     "9": "###/#.#/###/..#/##.", "-": ".../.../###/.../...", ".": ".../.../.../.../.#.",
     " ": ".../.../.../.../...",
 }
+# The fourth byte of a pixel holds nothing; 0 and 255 are the background and the debug text.
+NOT_ALPHA = bytes(range(255)) + b"\0"
 GLYPHS = {bytes(1 if c == "#" else 0 for c in rows if c != "/"): char for char, rows in FONT.items()}
 
 
@@ -63,6 +66,29 @@ class Screen:
             return None
         glyph = b"".join(row[filled[-1] - 2:filled[-1] + 1] for row in rows)
         return GLYPHS.get(glyph, "A")
+
+    def shapes(self):
+        """The boxes of what is drawn above the debug text and is neither black nor its white: left, top, right, bottom."""
+        rows = []
+        for y in range(FRAMES_LINE - 5):
+            at = self.start + (self.top + y) * self.stride + self.left * 4
+            row = self.map[at:at + WIDTH * 4]
+            red, green, blue = (row[c::4] for c in (0, 1, 2))
+            rows.append(bytes(bool(a | b | c) and (a & b & c) < 255 for a, b, c in zip(red, green, blue))
+                        if any(row.translate(NOT_ALPHA)) else b"")
+        drawn = [(y, row) for y, row in enumerate(rows) if any(row)]
+        columns = sorted({x for _, row in drawn for x, on in enumerate(row) if on})
+        boxes = []
+        for x in columns:
+            if boxes and x - boxes[-1][1] <= SHAPES_APART:
+                boxes[-1][1] = x
+            else:
+                boxes.append([x, x])
+        found = []
+        for left, right in boxes:
+            heights = [y for y, row in drawn if any(row[left:right + 1])]
+            found.append([left, heights[0], right, heights[-1]])
+        return found
 
     def picture(self, path):
         rows = []
@@ -164,6 +190,7 @@ def record(screen, keyboard, plan):
     for t, key, down in plan["keys"]:
         keys.setdefault(t, []).append((key, down))
     shots = set(plan["shots"])
+    shapes = {}
     seen, clock, last_new, last_change = {}, -1, time.time(), time.time()
     while time.time() - last_new < plan["patience"]:
         time.sleep(0.0008)
@@ -188,10 +215,15 @@ def record(screen, keyboard, plan):
                     keyboard.send(key, down)
             keyboard.flush()
         clock = now
+        if plan["shapes"] and now >= plan["shapes"]:
+            shapes[now] = screen.shapes()
         if now in shots:
             screen.picture(f"{plan['out']}-{now:04d}.png")
         if plan["last"] and now >= plan["last"]:
             break
+    if plan["shapes"]:
+        with open(plan["out"] + "-shapes.json", "w") as out:
+            json.dump(shapes, out)
     return [seen[t] for t in sorted(seen)]
 
 
@@ -213,7 +245,7 @@ def main():
         show_error(screen, plan["out"] + "-error.png")
         sys.exit("MUGEN refused the match, see " + plan["out"] + "-error.png")
     window = output("xdotool", "search", "--name", "M.U.G.E.N").split()[-1]
-    output("xdotool", "windowfocus", window)
+    output("xdotool", "windowfocus", window, "mousemove", "1020", "760")
     place = dict(l.split("=") for l in output("xdotool", "getwindowgeometry", "--shell", window).split())
     screen.left, screen.top = int(place["X"]), int(place["Y"])
     keyboard = Keyboard()
