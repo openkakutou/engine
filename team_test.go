@@ -514,14 +514,17 @@ func TestTickTeams_PowerShare_FighterMovedToAnotherTeamFeedsThatTeam(t *testing.
 	}
 }
 
-// Ikemen GO clamps the pooled power once, on the owner's powerMax
-// (setPower, char.go:9022-9039), and every member reads that value.
-func TestTickTeams_PowerShare_PowerAddIsClampedOnTheOwnersPowerMax(t *testing.T) {
-	m := powerMatch(t, [4]string{"0", "0", "2000", "0"})
-	withPowerMax(t, m, 0, 1000)
-	res := tickTeams(t, m, 1, noInput)
-	if got, want := powers(m, res), [4]int{1000, 0, 1000, 0}; got != want {
-		t.Errorf("powers = %v, want %v (P1's cap of 1000 holds for P3 too)", got, want)
+// Members that share their power have the highest cap of the team, whoever adds to it (SetupCharRoundStart, v1.0.0,
+// system.go:4231-4244; the match simul-lee-nakoruru-homer-ash, tick 1345: Lee's 1000, Homer's 4000).
+func TestTickTeams_PowerShare_ThePowerIsClampedOnTheHighestCapOfTheTeam(t *testing.T) {
+	for _, tt := range []struct{ first, last, want int }{{1000, 1500, 1500}, {1500, 1000, 1500}, {1000, 1000, 1000}} {
+		m := powerMatch(t, [4]string{"0", "0", "2000", "0"})
+		withPowerMax(t, m, 0, tt.first)
+		withPowerMax(t, m, 2, tt.last)
+		res := tickTeams(t, m, 1, noInput)
+		if got, want := powers(m, res), [4]int{tt.want, 0, tt.want, 0}; got != want {
+			t.Errorf("caps %d and %d: powers = %v, want %v", tt.first, tt.last, got, want)
+		}
 	}
 }
 
@@ -538,13 +541,14 @@ func hitPowerMatch(t *testing.T, header int, defenders ...int) *TeamMatch {
 	return newTeamMatch(t, simul2v2, slots)
 }
 
-func TestTickTeams_PowerShare_HitPhaseGainIsClampedOnTheOwnersPowerMax(t *testing.T) {
+func TestTickTeams_PowerShare_HitPhaseGainIsClampedOnTheTeamsPowerMax(t *testing.T) {
 	m := hitPowerMatch(t, 40)
 	withPowerMax(t, m, 1, 50)
+	withPowerMax(t, m, 3, 50)
 	tickTeams(t, m, 1, noInput)
 	res := tickTeams(t, m, 2, noInput)
 	if got, want := powers(m, res), [4]int{0, 50, 0, 50}; got != want {
-		t.Errorf("powers = %v, want %v (two gains of 40 capped by P2's 50, P4 reads the same)", got, want)
+		t.Errorf("powers = %v, want %v (two gains of 40 capped by their team's 50)", got, want)
 	}
 }
 

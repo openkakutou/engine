@@ -12,6 +12,8 @@ import (
 // tables sys.tmode, numSimul and numTurns). Its zero value is player 1 of a
 // one-on-one match.
 type TeamInfo struct {
+	// PowerMax is the power cap of a side whose members share their power, 0 for a fighter with its own.
+	PowerMax int
 	// Slot is the fighter's player number less one, its root's for a helper
 	// (match.TeamState's slot).
 	Slot int

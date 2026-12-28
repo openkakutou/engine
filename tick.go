@@ -1017,6 +1017,7 @@ func tickSlots(
 		setTeamPlace(state, &runtimes[i], i)
 		pullPower(state, &runtimes[i], &given[i], i)
 	}
+	sharePowerMax(state, runtimes)
 	// Every command is updated before anyone acts (char.go:13924-14003, 14066-
 	// 14072): a fighter that acts first reads its enemy's commands of this tick.
 	var jammed [match.MaxPlayers]input.TickInput
@@ -1695,14 +1696,11 @@ const roundEndedState = 3
 
 // settlePower folds what the fighters did to their power since they were
 // given it into the pools: each side's members' changes are added to its
-// TeamPower, clamped once on its owner's powerMax (powerAdd, setPower,
+// TeamPower, clamped once on the team's powerMax (powerAdd, setPower,
 // char.go:9022-9044), and the pool is written to every member of the side. A
 // side is written whenever a member changed its power, even when the changes
 // cancel. A fighter that changed teamside since it was given its power takes
 // the pool of its new side, without a change of its own.
-// shortcut: a PowerAdd is clamped on the acting member's own powerMax before it
-// reaches the pool, where Ikemen GO clamps on the owner's only; upgrade when
-// members of one team have different power caps and it matters.
 // shortcut: a fighter moved to another teamside loses a power change it
 // made in the same tick (Ikemen GO adds it to the new pool); upgrade when
 // content changes teams and power in one tick.
@@ -1738,6 +1736,27 @@ func settlePower(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 			if runtimes[i].Context.Side == match.Side(side) {
 				pullPower(state, &runtimes[i], &given[i], i)
 			}
+		}
+	}
+}
+
+// sharePowerMax gives the members of each side that shares its power one power cap: the higher of its first
+// member's and its last one's (SetupCharRoundStart, v1.0.0, system.go:4231-4244, where each member after the first
+// writes over what the one before it wrote).
+func sharePowerMax(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime) {
+	if !state.Options.PowerShare {
+		return
+	}
+	var most [2]int
+	for slot := range match.MaxPlayers {
+		if state.IsPresent(slot) && state.Fighters[slot].Side >= 0 {
+			first := &runtimes[slot&1].Context
+			most[slot&1] = max(first.OwnPowerMax(), runtimes[slot].Context.OwnPowerMax())
+		}
+	}
+	for slot := range match.MaxPlayers {
+		if state.IsPresent(slot) {
+			runtimes[slot].Context.Team.PowerMax = most[slot&1]
 		}
 	}
 }

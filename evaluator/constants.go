@@ -632,8 +632,16 @@ const DefaultPowerMax = 3000
 
 // PowerMax is the fighter's power cap, its [Data] power, to which Ikemen GO
 // clamps every power change (setPower, char.go:9019-9029; powerMax,
-// char.go:4148).
+// char.go:4148), or its team's when it shares its power.
 func (c *Context) PowerMax() int {
+	if c.Team.PowerMax > 0 {
+		return c.Team.PowerMax
+	}
+	return c.OwnPowerMax()
+}
+
+// OwnPowerMax is its [Data] power, whatever its team.
+func (c *Context) OwnPowerMax() int {
 	if p := c.Consts.Lookup("data.power").Int(); p > 0 {
 		return p
 	}

@@ -294,6 +294,7 @@ func (r *TeamRunner) start(roundNo int, seed int32) error {
 			m.State.Fighters[slot].StateNo = rt.Context.StateNo
 		}
 	}
+	sharePowerMax(&m.State, &m.Runtimes)
 	r.Match, r.Clock, r.Decided, r.win, r.Over, r.Last, r.tick, r.roundStart = m, round.NewClock(r.timings), round.RoundResult{}, winKind{}, false, TeamTickResult{}, 0, 0
 	r.pacer.Stop()
 	r.extra, r.Frames, r.FadeFrames = 0, 0, -1

@@ -62,8 +62,8 @@ func TestMatchCamera_FollowsTheHighestFighterThenIsHeldByTheStage(t *testing.T) 
 func TestMatchCamera_ItsZoomIsThatOfItsFloat32Edges(t *testing.T) {
 	var camera matchCamera
 	below := 0
-	for step := range 400 {
-		x := -100 - 0.3*float64(step)
+	for step := range 4000 {
+		x := -100 - 0.013*float64(step)
 		camera.follow([match.MaxPlayers]engine.CameraTarget{
 			{Present: true, MoveCamera: [2]bool{true, true}, Left: x, Right: x, VelX: -0.3},
 			{Present: true, MoveCamera: [2]bool{true, true}, Left: x + 100, Right: x + 100},
