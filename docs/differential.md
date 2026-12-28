@@ -34,7 +34,7 @@ flowchart TB
   committed["testdata/differential<br/>characters of the repository"]
   store["testdata/collection<br/>264 matches, 30 with characters of the repository only"]
   same["samematch<br/>19 matches"]
-  nightly["testdata/nightly-4aa65050<br/>5 matches, one for each corrected rule"]
+  nightly["testdata/nightly-4aa65050<br/>7 matches of the corrected rules"]
   build["the nightly 4aa65050 (Docker, once)"]
   ikemen -->|traces| committed
   ikemen -->|traces, compressed| store

@@ -1,0 +1,45 @@
+# a ReversalDef that reverses one attack while another, that it does not reverse, touches its fighter
+99 - - - -
+# tick 100: a button lets the fight start
+2 z - - -
+113 - - - -
+1 s s s s
+8 - - - -
+# tick 224: P1 8500 (a ReversalDef with a p1stateno, against normal attacks), P2 8000 (a plain hit), P4 8800 (a special attack)
+2 c x - Dz
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 305: P1 8500 (a ReversalDef with a p1stateno, against normal attacks), P2 8800 (a special attack), P4 8000 (a plain hit)
+2 c Dz - x
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 386: P1 8000 (a plain hit), P2 8500 (a ReversalDef with a p1stateno, against normal attacks), P3 8800 (a special attack)
+2 x c Dz -
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 467: P1 8800 (a special attack), P2 8500 (a ReversalDef with a p1stateno, against normal attacks), P3 8000 (a plain hit)
+2 Dz c x -
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 548: P1 8900 (the same without a p1stateno), P2 8000 (a plain hit), P4 8800 (a special attack)
+2 Da x - Dz
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 629: P1 8900 (the same without a p1stateno), P2 8800 (a special attack), P4 8000 (a plain hit)
+2 Da Dz - x
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 710: P1 8000 (a plain hit), P2 8900 (the same without a p1stateno), P3 8800 (a special attack)
+2 x Da Dz -
+70 - - - -
+1 s s s s
+8 - - - -
+# tick 791: P1 8800 (a special attack), P2 8900 (the same without a p1stateno), P3 8000 (a plain hit)
+2 Dz Da x -
+70 - - - -

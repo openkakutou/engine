@@ -6,8 +6,8 @@ Ikemen GO v1.0.0 (81c6da71) is the reference (`docs/differential.md`). Five of i
 | | Rule | v1.0.0 (`src/`) | The engine, as the nightly 4aa65050 (`src/`) | In the engine | Match |
 |---|---|---|---|---|---|
 | B1 | How long a guard holds when the attack gives no `guard.hittime`, its owner in the states of a character without an `ikemenversion` | `ground.slidetime` (`char.go:878-884`) | `ground.hittime` (`char.go:982`) | `setGuardTimes`, `tick.go` | `guard-hittime` |
-| B2 | A hit with a `p1stateno` that is not a throw, against a hit of the same priority | only the first one looked at lands (`char.go:10831`) | both land, and nobody enters the `p1stateno` (`char.go:11778-11817, 11964, 12105, 12731`) | `hitPhase.trades` and `land`, `hits.go` | `traded-p1stateno` |
-| B3 | An attack that a `ReversalDef` reverses | still hits the partner, or the owner of the helper that reverses it (`char.go:13445-13657`) | hits nobody else: the `ReversalDef`s are looked at first (`char.go:14696-14950, 15519-15569`) | `hitPhase.reversals`, `hits.go` | `reversed-attack` |
+| B2 | A hit with a `p1stateno` that is not a throw, against a hit of the same priority | only the first one looked at lands (`char.go:10831`) | both land, and nobody enters the `p1stateno` (`char.go:11778-11817, 11964, 12105, 12731`) | `hitPhase.trades` and `land`, `hits.go` | `traded-p1stateno`, `traded-p1stateno-team` |
+| B3 | An attack that a `ReversalDef` reverses | still hits the partner, or the owner of the helper that reverses it (`char.go:13445-13657`) | hits nobody else: the `ReversalDef`s are looked at first (`char.go:14696-14950, 15519-15569`) | `hitPhase.reversals`, `hits.go` | `reversed-attack`, `reversed-and-touched` |
 | B4 | A `ReversalDef` with `hitonce = 1` that has reversed one attack | the second attacker hits one tick later (same lines) | it hits in the same tick (`char.go:11677-11680`) | `hitPhase.reversals`, `hits.go` | `spent-reversal` |
 | B5 | How much farther the enemy behind counts when the nearest is chosen (`P2` and what reads it, the turn) | 30 of the character's own units (`char.go:14301`) | 30 of the common units, 60 for a character of 640 by 480 (`char.go:4319`) | `Context.BehindBuffer`, `evaluator/team.go` | `nearest-enemy` |
 
@@ -21,7 +21,7 @@ flowchart LR
   config["TickConfig.Ikemen100Bugs"] -->|"false, the zero value"| corrected["the five corrected rules"]
   config -->|true| bugs["v1.0.0's five rules"]
   corrected --> game["a game, the WebAssembly build"]
-  corrected --> nightly["testdata/nightly-4aa65050<br/>5 matches, nightly-4aa65050.jsonl"]
+  corrected --> nightly["testdata/nightly-4aa65050<br/>7 matches, nightly-4aa65050.jsonl"]
   bugs --> reference["testdata/differential and testdata/collection<br/>every match recorded on v1.0.0, ikemen.jsonl"]
 ```
 
@@ -41,9 +41,13 @@ check that `ikemen.commit` still says 4aa65050.
 - **B1.** Only the time the guard holds changes. `guard.slidetime` keeps the default it has in v1.0.0 (`char.go:886`), so `ground.slidetime` here, and `guard.ctrltime` follows it: the guard slides no farther, and the control comes back when it did. The guard is longer
   for most attacks, and shorter for one whose `ground.slidetime` is above its `ground.hittime`.
 - **B2.** The `p2stateno` of the attack with the `p1stateno` is not entered either, one written alone is. A throw, or any attack that makes its fighter unhittable, is still decided as in v1.0.0.
+  In a tick with such a trade the hits land attacker by attacker, by id, as in the nightly (`char.go:14696-14950`), so that a third fighter in reach is hit, or not, as there: the one that has beaten another attack and entered its `p1stateno`
+  is no longer hit by the one it traded with, and the one already hit does not beat the third (`traded-p1stateno-team`). Every other tick keeps v1.0.0's order, each fighter in turn taking the hits that reach it.
   MUGEN is not the same here: the plain hit always lands, but the other fighter enters its `p1stateno` unhurt or is hit, by the tick. The nightly is followed.
-- **B3.** The attacker reversed cannot be hit by a third one in that tick, for its `unhittabletime` has begun. A fighter whose `ReversalDef` reverses one attack while an attack it does not reverse touches it has reversed before it is hit
-  (read in the nightly's source; no match shows it).
+- **B3.** The attacker reversed cannot be hit by a third one in that tick, for its `unhittabletime` has begun.
+  When another attack, that the `ReversalDef` does not reverse, touches its fighter in the same tick, the reversal now comes first. **With a `p1stateno`, that other attack misses the fighter**, which is on its way to that state:
+  a `ReversalDef` against normal attacks, a normal attack from P2 and a special one from P4. v1.0.0 lands P4's on it and nothing is reversed (`char.go:10831`). Without a `p1stateno` the attack is reversed and the other lands, as in v1.0.0.
+  The nightly does all this (`reversed-and-touched`). It follows from B3 and was not decided for itself; what MUGEN does with an attack whose `attr` the `ReversalDef` refuses is not known yet.
 - **B4.** Which of two attackers a `ReversalDef` reverses stays v1.0.0's choice, the first one looked at; the nightly takes the nearest.
 
 ## What they change in the matches of the store
