@@ -127,3 +127,15 @@ func TestApplyController_AnAnimationNumberMayBeginWithATrigger(t *testing.T) {
 		}
 	}
 }
+
+// The value of a GameMakeAnim is optional: without it, the fighter's own animation 0 is shown (v1.0.0,
+// compiler_functions.go:1181-1192, bytecode.go:7214-7271).
+func TestApplyController_AGameMakeAnimWithoutValueShowsAnimation0(t *testing.T) {
+	ctx := evaluator.Context{}
+	if _, err := ApplyController(cns.Controller{Type: "GameMakeAnim", Parameters: map[string]string{"pos": "3, 4"}}, &ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(ctx.NewExplods) != 1 || ctx.NewExplods[0].Anim != 0 || ctx.NewExplods[0].Common {
+		t.Errorf("explods %+v, want the fighter's own animation 0", ctx.NewExplods)
+	}
+}

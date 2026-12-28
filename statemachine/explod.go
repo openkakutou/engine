@@ -115,13 +115,16 @@ func applyGameMakeAnim(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if under != 0 {
 		e.LayerNo = 0
 	}
-	prefix, number := splitAnimPrefix(ctrl.Parameters["value"])
-	e.Common = !strings.EqualFold(prefix, "s")
-	v, err := evalPart(ctrl, "value", number, ctx)
-	if err != nil {
-		return err
+	// Without a value it is the fighter's own animation 0 (compiler_functions.go:1183-1193: value is optional).
+	if value := strings.TrimSpace(ctrl.Parameters["value"]); value != "" {
+		prefix, number := splitAnimPrefix(value)
+		e.Common = !strings.EqualFold(prefix, "s")
+		v, err := evalPart(ctrl, "value", number, ctx)
+		if err != nil {
+			return err
+		}
+		e.Anim = v.Int()
 	}
-	e.Anim = v.Int()
 	for i, key := range [2]string{"size.draw.offset.x", "size.draw.offset.y"} {
 		drawn := float32(ctx.Consts.Lookup(key).Float())
 		e.Pos[i] = float64(float32(e.Pos[i]) + float32(offset[i]) - drawn)
