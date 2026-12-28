@@ -164,7 +164,7 @@ func TestEval_TheDistancesOfABoundCharacter_AreFromItsBinder(t *testing.T) {
 	helper.P2.Valid, helper.P2.Position = true, match.Position{X: 100}
 	free := helper
 	free.Bind.Time = 0
-	target := Context{P2Slot: 1}
+	target := Context{}
 	target.GetHit.Bind = TargetBind{Held: true, Slot: 1, X: 5, Y: 20}
 	target.P2.Valid, target.P2.Position = true, match.Position{X: 100, Y: 10}
 	ikemen := helper
@@ -181,6 +181,19 @@ func TestEval_TheDistancesOfABoundCharacter_AreFromItsBinder(t *testing.T) {
 	} {
 		if x, y := evalFloat(t, "p2dist x", tt.ctx), evalFloat(t, "p2dist y", tt.ctx); x != tt.x || y != tt.y {
 			t.Errorf("%s: p2dist %v, %v, want %v, %v", tt.name, x, y, tt.x, tt.y)
+		}
+	}
+}
+
+// So it is for one read through a redirection, whichever side it is on: its binder is the player that reads it.
+func TestEval_TheDistancesOfAHeldEnemy_AreFromItsBinderForBothSides(t *testing.T) {
+	for reader := range 2 {
+		held := Context{FighterState: match.FighterState{Side: match.Side(1 - reader), Position: match.Position{X: 90}}, Team: TeamInfo{Slot: 1 - reader}}
+		held.GetHit.Bind = TargetBind{Held: true, Slot: reader, X: 30}
+		binder := Context{FighterState: match.FighterState{Side: match.Side(reader), Position: match.Position{X: 40}}, Team: TeamInfo{Slot: reader}}
+		binder.P2, binder.P2Slot = held.Snapshot(), 1-reader
+		if got := evalFloat(t, "enemy, p2dist x", binder); got != -30 {
+			t.Errorf("read by player %d: enemy, p2dist x = %v, want -30", reader+1, got)
 		}
 	}
 }

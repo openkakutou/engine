@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"github.com/openkakutou/character/air"
 	"math"
-	"slices"
 	"strings"
 
 	"github.com/openkakutou/engine/v2/match"
@@ -660,28 +659,22 @@ func DistancePlace(ctx *Context, binder Placement) match.Position {
 	}
 }
 
-// binderSeen is what a fighter reads of the one that binds it.
+// binderSeen is what a fighter, or one read through a redirection, reads of the one that binds it.
 func binderSeen(ctx *Context) Placement {
-	var binder *Opponent
 	bind := &ctx.GetHit.Bind
+	var binder *Opponent
 	switch {
-	case bind.Held && bind.Slot < len(ctx.Players):
-		binder = &ctx.Players[bind.Slot]
-	case bind.Held && bind.Slot == ctx.P2Slot:
-		binder = &ctx.P2
-	case bind.Held || ctx.Bind.Time == 0:
+	case bind.Held:
+		binder = ctx.charOf(TargetRef{Slot: bind.Slot, Serial: bind.Serial})
+	case ctx.Bind.Time == 0:
 		return Placement{}
 	case ctx.Bind.Root:
 		binder = &ctx.Root
 	default:
 		binder = &ctx.Parent
 	}
-	if bind.Held && bind.Serial != 0 {
-		i := slices.IndexFunc(binder.Helpers, func(h Opponent) bool { return h.HelperSerial == bind.Serial })
-		if i < 0 {
-			return Placement{}
-		}
-		binder = &binder.Helpers[i]
+	if binder == nil {
+		return Placement{}
 	}
 	return placementOf(binder)
 }
