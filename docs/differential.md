@@ -77,7 +77,7 @@ A folder of the store is a match folder (below) with two changes: the trace is `
 `content.sha256` holds a checksum of each character of the collection. The checksum is of the names and the content of the
 files of the character's folder, but pictures, sounds, palettes and archives, which no fight reads.
 
-Every match of the store but four is identical to Ikemen GO on every tick; the four, with a baseline accepted with their gap, are in decision `070`. One that differs from its baseline is reported whichever way it goes: a gap that closes asks for its new baseline.
+Every match of the store is identical to Ikemen GO on every tick. One that differs from its baseline is reported whichever way it goes: a gap that closes asks for its new baseline.
 
 To record a new match there (its characters are copied from the collection into a copy of Ikemen GO, the rest as below):
 

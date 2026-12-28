@@ -14,7 +14,11 @@ Matches built on purpose from the characters' own commands, and recordings that 
 - `bindid` of `Explod` and `ModifyExplod`.
 - The sound of a KO (11,0, unless `AssertSpecial` `nokosnd`) and the `sound` of a `SuperPause` are among the sounds a tick asks for.
 - The variables from `IntPersistIndex` and `FloatPersistIndex` on, and the named ones (`map`), go on to the next round: a gauge a character keeps in a variable is no longer empty at each round.
-- For a host: `Context.MaxPowerMode` keeps a fighter's power full (Ikemen GO's `-maxpowermode`), and `Context.LifeMax` set by a host in a match of two is kept.
+- For a host: `Context.MaxPowerMode` keeps a fighter's power full (Ikemen GO's `-maxpowermode`), and `Context.LifeMax` set by a host in a match of two is kept; both last the whole match.
+- The trigger `RoundsWon`: it used to stop a match.
+- `AssertSpecial` `noinput` and `postroundinput`.
+- A `redirectid` may name a helper in `RemapPal`, `TagIn`, `TagOut` and `LifebarAction`.
+- For a host: `FighterProgram.GoFxAnimLengths`, the animations of `data/gofx/gofx.def` with their length, and `Explod.GoFx`: with them, the explods whose animation has `GO` before its number are made, as the one of a Tag change.
 - `ikemen-trace coverage` tells what the recorded matches show, `build` makes matches from a character's commands, and `new` makes team matches and matches against the computer.
 
 ### Changed
@@ -23,6 +27,9 @@ Matches built on purpose from the characters' own commands, and recordings that 
 - For a host: `Explod.SuperMoveTime` and `PauseMoveTime` replace `MovesInPause`: `supermovetime` lets an explod go on in a `SuperPause` only, `pausemovetime` in a `Pause` only, each until the explod is that old.
 - `ScreenWidth` and `ScreenHeight` are decimal numbers: half of 641 is 320.5.
 - An explod with bind time does not move by its velocity.
+- `MatchOver` holds from `over.hittime` after the decision of the round, no longer at once.
+- Members of a team that share their power have the highest power cap of the team.
+- Nobody jumps between the decision of a round and `over.waittime`, and the keys do nothing once the time is over.
 
 ### Fixed
 
@@ -32,11 +39,17 @@ Matches built on purpose from the characters' own commands, and recordings that 
 - An explod placed on a fighter counts its `size.draw.offset` and its `Offset`, as the fighter's drawing does.
 - A `hitsound`, `sparkno` or `anim` whose file letter is before a function (`sIfElse(...)`) is read, and the `Random` in it drawn when the attack is made.
 - `HitDefAttr` reads a `HitDef` from the next controller on.
-- `HitAdd` no longer changes the target's `GetHitVar(hitcount)`.
+- `HitAdd` no longer changes the target's `GetHitVar(hitcount)`; it counts in the combo of its side and, without a target, for the enemies being hit.
 - A hit that makes a fighter of another `localcoord` fall gives it the same small speed as in Ikemen GO.
 - Once a round is decided, a fighter whose opponent is behind it turns, control or not.
 - `GameTime` goes on from a round to the next.
-- `P2Dist X` and the like of a helper bound to its player no longer read its place of the tick before.
+- `RoundTime` starts again at each round.
+- `P2Dist` and the like of a character that a bind holds no longer read its place of the tick before.
+- A helper bound to a fighter that was pushed is no longer drawn a tick behind.
+- The skip of the intros leaves no explod to `NumExplod`: a character makes its gauge again.
+- A `ModifyExplod` with a `postype` frees a bound explod, and one with a `bindtime` holds it for a tick.
+- The effect of a `SuperPause` follows the `localcoord` and the `size.draw.offset` of the fighter.
+- An `anim` that begins with a trigger (`stateno + 1`) or a `GameMakeAnim` without `value` no longer stops a match.
 - An explod made during a pause no longer disappears before it has played.
 
 ## [2.113.0] - 2026-12-27
