@@ -206,10 +206,13 @@ func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	c := &rt.Context
 	root.Context.Power = root.Context.ClampPower(root.Context.Power + r.PowerAdd)
 	if r.Anim >= 0 && len(root.Explods) < explodMax {
-		// bytecode.go:11226-11240: layer 1, its own palette, no id.
+		// A p1 explod of the fighter with no id, on layer 1 with its own palette, in the fighter's space and where it
+		// is drawn (superPause.Run, v1.0.0, bytecode.go:10534-10550; setPos and update, char.go:1768-1777, 1986-1992).
 		effect := newExplod(asker.serial)
 		effect.Anim, effect.Common, effect.BaseFacing = r.Anim, r.AnimCommon, c.Facing
-		effect.Moved, effect.Rel = c.Position, [2]float64{r.Pos[0] * facingSign(c.Facing), r.Pos[1]}
+		effect.Scl = c.Scl()
+		follow(&effect, c)
+		effect.Rel = [2]float64{r.Pos[0] * facingSign(c.Facing), r.Pos[1]}
 		effect.RemoveTime, effect.OnTop, effect.PosType, effect.Space = -2, true, "p1", "stage"
 		effect.SuperMoveTime, effect.PauseMoveTime = -1, -1
 		effect.OwnPal, effect.LayerNo = true, 1

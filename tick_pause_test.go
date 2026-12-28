@@ -1,10 +1,12 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -126,4 +128,27 @@ func TestTick_AHelperMadeInAPauseActsOnce(t *testing.T) {
 	if last := all[len(all)-1].Helpers[0][0].Context.Time; made == 0 || last <= 1 {
 		t.Errorf("after the pause the helper is at time %d, want it to go on", last)
 	}
+}
+
+// The effect of a SuperPause is an explod of the fighter: written in its space and placed where it is drawn, its
+// size.draw.offset included (v1.0.0, bytecode.go:10534-10550, char.go:1768-1777, 1986-1992).
+func TestTick_TheEffectOfASuperPauseIsInTheSpaceOfTheFighterWhereItIsDrawn(t *testing.T) {
+	consts, err := evaluator.ParseConstantFilesAt(640, 480, strings.NewReader("[Size]\ndraw.offset = 6, -4\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog := explodProgram(nil, ctrlWith("SuperPause", "Time = 0", map[string]string{"time": "10", "anim": "S100", "pos": "20, -30"}))
+	prog.Constants = consts
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 1)
+	for _, e := range all[0].Explods[match.SideP1] {
+		if e.ID >= 0 {
+			continue
+		}
+		if e.LocalScl() != 0.5 || e.Position.X != 26 || e.Position.Y != 34 {
+			t.Errorf("effect at %v, ratio %v, want 26,34 and 0.5", e.Position, e.LocalScl())
+		}
+		return
+	}
+	t.Fatal("no effect")
 }
