@@ -203,6 +203,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		applyTagOps(state, programs, runtimes, &h.Context, &out.warnings)
 		syncTeamPlaces(state, runtimes, live)
 	}
+	forgetHitsReceived(&h.FighterRuntime)
 	settleInterPos(&h.Context, res)
 	holdInside(&h.Context, cfg.Bounds, cfg.Screen)
 	if err := applyRootVarOps(rt, h); err != nil {

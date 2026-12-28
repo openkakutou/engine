@@ -53,6 +53,8 @@ Matches built on purpose from the characters' own commands, and recordings that 
 - `GameTime` goes on from a round to the next.
 - `RoundTime` starts again at each round.
 - `P2Dist` and the like of a character that a bind holds no longer read its place of the tick before.
+- `ReceivedHits` and `ReceivedDamage` of a helper go back to 0 once it is no longer hit, a combo goes on while only a helper is hit, and the damage of a hit counts when it is taken, a tick after the hit.
+- With several enemies, a `PosSet`, a `PosAdd` or a `BindToTarget` that goes past one changes `P2` at once.
 - A helper bound to a fighter that was pushed is no longer drawn a tick behind.
 - The skip of the intros leaves no explod to `NumExplod`: a character makes its gauge again.
 - A `ModifyExplod` with a `postype` frees a bound explod, and one with a `bindtime` holds it for a tick.

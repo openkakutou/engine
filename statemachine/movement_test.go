@@ -638,3 +638,24 @@ func TestApplyController_StateTypeSet_ValueStandsForStateType(t *testing.T) {
 		t.Errorf("with both given, state type %c, want C (statetype wins)", both.StateType)
 	}
 }
+
+// A PosSet or a PosAdd past the nearest of two enemies makes the other one the P2 at once (setPosX, v1.0.0,
+// char.go:7465-7478).
+func TestApplyController_MovingPastTheNearestEnemyChangesTheP2(t *testing.T) {
+	enemy := func(slot int, x float64) evaluator.Opponent {
+		return evaluator.Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideP2, Position: match.Position{X: x}}, Team: evaluator.TeamInfo{Slot: slot}}
+	}
+	for kind, x := range map[string]string{"PosSet": "90", "PosAdd": "160"} {
+		ctx := evaluator.Context{P2Slot: 1}
+		ctx.Position.X = -70
+		self := ctx.Snapshot()
+		ctx.Players = []evaluator.Opponent{self, enemy(1, 70), {}, enemy(3, 95), {}, {}, {}, {}}
+		ctx.P2 = ctx.Players[1]
+		if _, err := ApplyController(cns.Controller{Type: kind, Parameters: map[string]string{"x": x}}, &ctx, nil); err != nil {
+			t.Fatal(err)
+		}
+		if ctx.P2Slot != 3 || ctx.P2.Position.X != 95 {
+			t.Errorf("%s: P2 is slot %d at %v, want 3 at 95", kind, ctx.P2Slot, ctx.P2.Position.X)
+		}
+	}
+}

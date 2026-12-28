@@ -187,6 +187,7 @@ func applyPosSet(c *ResolvedController, ctx *evaluator.Context) error {
 	if a.hasX {
 		ctx.Position.X = match.Float32(noNegativeZero(a.x + ctx.CameraPosX()))
 		ctx.PosMoved[0] = true
+		ctx.ChooseP2()
 	}
 	if a.hasY {
 		ctx.Position.Y = match.Float32(worldY(a.y))
@@ -205,6 +206,7 @@ func applyPosAdd(c *ResolvedController, ctx *evaluator.Context) error {
 	if a.hasX {
 		ctx.Position.X = match.Float32(ctx.Position.X + worldX(a.x, ctx.Facing))
 		ctx.PosMoved[0] = true
+		ctx.ChooseP2()
 	}
 	if a.hasY {
 		ctx.Position.Y = match.Float32(ctx.Position.Y - a.y)

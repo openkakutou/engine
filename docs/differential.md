@@ -146,7 +146,7 @@ The diagram shows the search: each box makes attempts from a copy of the match, 
 `drill-*` are played by characters of our own (`testdata/reference/chars/kfm/kfm-drill*.def`, decision `065`): Kung Fu
 Man's sprites with states made to show one rule each. A button, alone or with a direction held, enters one state; start
 puts everyone back at 25 from the centre. `inputs.txt` says, before each line that presses a button, in which tick who
-enters which state and what it is; the states and their notes are in `kfm-drill.cns`, `kfm-drill2.cns`, `kfm-drill3.cns` (projectiles that meet), `kfm-drill7.cns` (whose version a rule follows, what is read of a fighter before it acts), `kfm-drill8.cns` (HitAdd, explods that are modified, distances of a bound character, rounds won) and `kfm-drill-departures.cns` (the matches of the corrected rules, `docs/departures.md`). To show a new
+enters which state and what it is; the states and their notes are in `kfm-drill.cns`, `kfm-drill2.cns`, `kfm-drill3.cns` (projectiles that meet), `kfm-drill7.cns` (whose version a rule follows, what is read of a fighter before it acts), `kfm-drill8.cns` (HitAdd, explods that are modified, distances of a bound character, rounds won, hits on a helper, the nearest enemy after a PosSet) and `kfm-drill-departures.cns` (the matches of the corrected rules, `docs/departures.md`). To show a new
 rule, add a state to one of them and a few lines to a script: no sprite nor animation is needed, the third frame of
 the light punch (animation 200) is shown for the whole attack and its boxes reach 61 in front. What the trace does not
 hold is written into what it holds: state 8000 of `kfm-drill2.cns` gives its `power` the value of a trigger.
@@ -291,11 +291,11 @@ number of fighters than the engine's is a divergence of field `p`. Tag loads
 
 Things a team recording needs, found while recording:
 
-- A team match's round announcement waits for a button: in 800 idle frames, or with directions
-  only, the round state stays at 1. A button of any player once the character intros
-  are over (`z` of P1 at frame 100, which no character uses) lets the fight start at tick 211.
-  The cause is not identified (`runIntroSkip`, `system.go:2750`, and `FightScreenRound.act`,
-  `fightscreen.go:3563` were read). A one-on-one match needs none.
+- A team match needs no button to start: with Kung Fu Man four times the fight starts at tick 208, as in a one-on-one
+  match (recorded for 1500 frames, not kept). What holds the round is the dialogue that Kung Fu Man ZSS, on side 1, first
+  or second member, starts with a Kung Fu Man in front (`kfm.zss`, state 191): a cancel button ends it (the `z` of P1 at
+  frame 100 of `kfm_zss-tag`, whose fight starts at tick 211), and without one it plays until tick 1030
+  (`kfm-tag-dialogue`). As a member of side 2 it starts none.
 - A Tag switch is the button `w` (`TagShiftFwd`, `common.cmd:23`) of a leader with control;
   Ikemen GO's replay carries it as input bit 4096 (`IB_W`, `input.go:373`). It needs no
   other Tag setting of Ikemen GO's quick versus.

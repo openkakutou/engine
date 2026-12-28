@@ -1,0 +1,10 @@
+# The hits a helper of P2 receives, twice, then none, and the combo of P1.
+214 - -
+1 s -
+8 - -
+# tick 224: P2 9200 (a helper that can be hit)
+2 - Lx
+8 - -
+# tick 234: P1 9300 (a hit of the helper)
+2 Ry -
+90 - -
