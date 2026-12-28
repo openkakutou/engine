@@ -1567,12 +1567,15 @@ func commandRules(state *match.TeamState, rt *FighterRuntime, held bool) input.R
 	return rules
 }
 
-// countDownUnhittable takes a tick off the unhittable time of every char before anyone acts,
+// countDownUnhittable takes a tick off the unhittable and the undarkened times of every char before anyone acts,
 // a pause or a hit pause holding it or not (actionPrepare, char.go:12483-12489).
 func countDownUnhittable(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	forEachChar(runtimes, live, func(_ evaluator.TargetRef, rt *FighterRuntime) {
 		if rt.Context.UnhittableTime > 0 {
 			rt.Context.UnhittableTime--
+		}
+		if rt.Context.UndarkenedTime > 0 {
+			rt.Context.UndarkenedTime--
 		}
 	})
 }

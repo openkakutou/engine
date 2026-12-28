@@ -130,6 +130,8 @@ type MatchState struct {
 	PauseTime   int  `json:"pauseTime"`
 	SuperTime   int  `json:"superTime"`
 	SuperDarken bool `json:"superDarken"`
+	// SuperBrightness is how bright the SuperPause that darkens leaves the screen, 0 to 1.
+	SuperBrightness float64 `json:"superBrightness"`
 	// HelpersMade counts the helpers made, whoever made them: the order of their
 	// creation, which gives their player id in Ikemen GO (char.go:7187, 14057) and orders
 	// the chars of one priority in a tick. It goes on from a round to the next, but when a

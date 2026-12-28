@@ -147,6 +147,44 @@ func unhittableForItsPause(ctx *evaluator.Context) {
 	}
 }
 
+// undarkenForItsPause leaves the char ref, whose SuperPause just ran, out of its darkening, and with it the chars that
+// share its palette: its makers up to the first with a palette of its own, and every helper made from there without one
+// (propagateIgnoreDarkenTime, v1.0.0, char.go:9197-9253).
+func undarkenForItsPause(runtimes *[match.MaxPlayers]FighterRuntime, ref evaluator.TargetRef) {
+	r := &runtimeOf(runtimes, ref).Context.SuperPause
+	if !r.Set {
+		return
+	}
+	time := r.Time
+	if time > 0 {
+		time++
+	}
+	root := &runtimes[ref.Slot]
+	top := ref.Serial
+	for h := findHelper(root.Helpers, top); h != nil && !h.OwnPal; h = findHelper(root.Helpers, top) {
+		if h.Parent != 0 && findHelper(root.Helpers, h.Parent) == nil {
+			// Its maker is gone (parent, char.go:4863-4872).
+			break
+		}
+		top = h.Parent
+	}
+	undarken(root, top, time)
+}
+
+// undarken gives time to the char of serial and to the helpers it made that share its palette, theirs included.
+func undarken(root *FighterRuntime, serial, time int) {
+	rt := root
+	if h := findHelper(root.Helpers, serial); h != nil {
+		rt = &h.FighterRuntime
+	}
+	rt.Context.UndarkenedTime = time
+	for i := range root.Helpers {
+		if h := &root.Helpers[i]; h.Parent == serial && !h.OwnPal && h.Serial != serial {
+			undarken(root, h.Serial, time)
+		}
+	}
+}
+
 // runningPauses are the Pause and the SuperPause the chars asked for in a tick, so far.
 type runningPauses struct {
 	pause, super askedPause
@@ -192,16 +230,20 @@ func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	if pause.Set {
 		rt.PauseMoveTime = moveTimeInside(pause.MoveTime, running.inPause)
 		if running.pause.takes(slot, pause.Time, &rt.Context) {
-			state.PauseTime, state.PauseEndCmdBufTime = pause.Time, pause.EndCmdBufTime
+			state.PauseTime = pause.Time
 		}
+		// Set as the controller runs, even by one that does not replace the pause asked before it, as are the
+		// darkening and the command buffer of a SuperPause (bytecode.go:10427, 10473-10475).
+		state.PauseEndCmdBufTime = pause.EndCmdBufTime
 	}
 	if !r.Set {
 		return
 	}
 	rt.SuperMoveTime = moveTimeInside(r.MoveTime, running.inSuper)
 	if running.super.takes(slot, r.Time, &rt.Context) {
-		state.SuperTime, state.SuperDarken, state.SuperEndCmdBufTime = r.Time, r.Darken, r.EndCmdBufTime
+		state.SuperTime = r.Time
 	}
+	state.SuperDarken, state.SuperBrightness, state.SuperEndCmdBufTime = r.Darken, r.Brightness, r.EndCmdBufTime
 	// A helper's power and explods are its player's.
 	c := &rt.Context
 	root.Context.Power = root.Context.ClampPower(root.Context.Power + r.PowerAdd)

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.117.0] - 2026-12-28
+
+### Added
+
+- What a host needs to darken the screen during a `SuperPause` as Ikemen GO v1.0.0 does: how bright it leaves the screen (`SuperBrightness` of the state: half with `darken`, or the `brightness` parameter over 256, now applied), and who is left out of it (`Context.UndarkenedTime`: the fighter or the helper that asked for it and those that share its palette).
+
+### Fixed
+
+- When two chars ask for a `Pause` or a `SuperPause` in the same tick, the last one to run gives the `endcmdbuftime`, the darkening and the brightness, even when the pause that runs is the other's, as in Ikemen GO v1.0.0.
+
 ## [2.116.1] - 2026-12-28
 
 ### Fixed
@@ -1454,7 +1464,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.116.1...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.117.0...HEAD
+[2.117.0]: https://github.com/openkakutou/engine/compare/v2.116.1...v2.117.0
 [2.116.1]: https://github.com/openkakutou/engine/compare/v2.116.0...v2.116.1
 [2.116.0]: https://github.com/openkakutou/engine/compare/v2.115.0...v2.116.0
 [2.115.0]: https://github.com/openkakutou/engine/compare/v2.114.0...v2.115.0

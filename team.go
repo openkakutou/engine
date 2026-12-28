@@ -83,6 +83,7 @@ func teamStateOf(ms match.MatchState) match.TeamState {
 		SuperTime:   ms.SuperTime,
 		SuperDarken: ms.SuperDarken,
 
+		SuperBrightness:    ms.SuperBrightness,
 		PauseEndCmdBufTime: ms.PauseEndCmdBufTime,
 		SuperEndCmdBufTime: ms.SuperEndCmdBufTime,
 		HelpersMade:        ms.HelpersMade,
@@ -111,6 +112,7 @@ func matchStateOf(ts match.TeamState) match.MatchState {
 		SuperTime:   ts.SuperTime,
 		SuperDarken: ts.SuperDarken,
 
+		SuperBrightness:    ts.SuperBrightness,
 		PauseEndCmdBufTime: ts.PauseEndCmdBufTime,
 		SuperEndCmdBufTime: ts.SuperEndCmdBufTime,
 		HelpersMade:        ts.HelpersMade,

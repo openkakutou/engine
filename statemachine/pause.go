@@ -2,6 +2,7 @@ package statemachine
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/openkakutou/character/cns"
@@ -17,6 +18,24 @@ func init() {
 	})
 }
 
+// askBrightness is how bright the screen stays during the SuperPause r: brightness goes before darken, which the compiler
+// reads first (superPause, v1.0.0, compiler_functions.go:3475-3482, bytecode.go:10493-10502).
+func askBrightness(ctrl cns.Controller, ctx *evaluator.Context, r *evaluator.PauseRequest) error {
+	r.Brightness = 1
+	if r.Darken {
+		r.Brightness = 0.5
+	}
+	v, ok, err := evalOptional(ctrl, "brightness", ctx)
+	if err != nil {
+		return err
+	}
+	if ok {
+		r.Brightness = min(max(math.Trunc(v)/256, 0), 1)
+		r.Darken = r.Brightness < 1
+	}
+	return nil
+}
+
 // applyPause records a Pause or SuperPause (bytecode.go pause.Run and
 // superPause.Run, 11160-11245): time (30 for a SuperPause), movetime (0);
 // a SuperPause also darkens (darken, 1), adds poweradd, shows anim (100 of
@@ -27,8 +46,8 @@ func init() {
 // movetime, pausebg and endcmdbuftime of a SuperPause in a .cns are read
 // loosely (see readsLoosely).
 // Its sound (askPauseSound) is played too.
-// shortcut: pausebg and brightness are checked for Ikemen GO's
-// compile errors but their value is not evaluated or applied; upgrade when the engine models them.
+// shortcut: pausebg is checked for Ikemen GO's
+// compile errors but its value is not applied; upgrade when the engine models it.
 func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 	r := evaluator.PauseRequest{Set: true, Darken: super, Unhittable: super, Anim: -1}
 	if super {
@@ -74,6 +93,11 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 		}
 		if ok {
 			*p.dst = v != 0
+		}
+	}
+	if super {
+		if err := askBrightness(ctrl, ctx, &r); err != nil {
+			return err
 		}
 	}
 	if raw, ok := ctrl.Parameters["anim"]; ok && super {

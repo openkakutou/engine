@@ -621,6 +621,10 @@ type Context struct {
 	// or a SuperPause and counted down before every action, a pause's included
 	// (char.go:11038-11041, 12487-12489).
 	UnhittableTime int
+	// UndarkenedTime is the ticks the darkening of a SuperPause leaves out the fighter, its explods and its projectiles:
+	// those of the SuperPause it asked for and one more, counted down as UnhittableTime (ignoreDarkenTime, v1.0.0,
+	// char.go:9197-9199, 11904-11906). Drawn with by the host, read by nothing here.
+	UndarkenedTime int
 	// PlayerType is a helper made with helpertype = player: it runs its character's states -3 and
 	// -2 without a keyctrl, stands on the screen, is followed by the camera and pushes as a
 	// player does, and takes the power its strikers give (isPlayerType, v1.0.0,
@@ -923,10 +927,13 @@ type PauseRequest struct {
 	// the commands of the fighters it holds are buffered through it.
 	EndCmdBufTime      int
 	Darken, Unhittable bool
-	PowerAdd           int
-	Anim               int
-	AnimCommon         bool
-	Pos                [2]float64
+	// Brightness is how bright the screen stays, 0 to 1: 0.5 with darken, 1 without, or the brightness parameter / 256
+	// (superPause.Run, v1.0.0, bytecode.go:10473, 10493-10502).
+	Brightness float64
+	PowerAdd   int
+	Anim       int
+	AnimCommon bool
+	Pos        [2]float64
 	// P2DefMul multiplies the defence of an opponent being hit (Const
 	// super.targetdefencemul unless a positive p2defmul is given).
 	P2DefMul float64

@@ -96,8 +96,9 @@ opponent's animation (a thrown fighter in the thrower's state, after
 ChangeAnim2): draw it with the opponent's animations and sprites.
 
 The match `state` carries `pauseTime` and `superTime`, the ticks left of a
-Pause and a SuperPause, and `superDarken`: darken the screen while
-`superTime` runs.
+Pause and a SuperPause, `superDarken`: darken the screen while
+`superTime` runs, and `superBrightness`: what to multiply its colours by (0 to
+1). The fighter that asked for the SuperPause keeps its own.
 
 `helpers` is each player's helpers after the tick, always an array: `id`
 (the helper id), `stateNo`, `anim` (one of the player's animations) and

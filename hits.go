@@ -79,6 +79,7 @@ func (p *hitPhase) begin() {
 	for _, ref := range p.chars {
 		rt := p.char(ref).rt
 		unhittableForItsPause(&rt.Context)
+		undarkenForItsPause(p.runtimes, ref)
 		rt.hitTmp = hitTmp(rt)
 		rt.fellBefore = rt.Context.GetHit.Fall
 		rt.acts = !rt.heldByPause && rt.HitPause == 0

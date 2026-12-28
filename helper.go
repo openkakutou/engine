@@ -462,6 +462,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 		hrt.Context.PalRemaps = maker.AfterForce(s.RemapPal)
 	} else {
 		holder = palFXHolder(rt, serial)
+		hrt.Context.UndarkenedTime = spawner.UndarkenedTime
 	}
 	b.helpers = append(b.helpers, Helper{FighterRuntime: hrt, Serial: b.nextHelper, Parent: serial,
 		OwnPal: s.OwnPal, RemapPal: s.RemapPal, PalFXOwner: holder})

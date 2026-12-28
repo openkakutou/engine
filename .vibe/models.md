@@ -190,7 +190,7 @@ Defined in: `round/round.go`
 | TeamPower | `[2]int` | A side's shared power under `Options.PowerShare`, mirrored into members' `Power` |
 | Options | `TeamOptions` | `LifeShare`, `PowerShare`, `SingleVsTeamLife`, `TurnsRecoveryBase`, `TurnsRecoveryBonus`; `DefaultTeamOptions()` is Ikemen GO's |
 | LifeMax | `[MaxPlayers]int` | Each slot's life max, set by `StartLife` |
-| RandSeed, PauseTime, SuperTime, SuperDarken | | Match-wide, as `MatchState` |
+| RandSeed, PauseTime, SuperTime, SuperDarken, SuperBrightness | | Match-wide, as `MatchState` |
 Built by `NewTeamState(round, roundTimer, teams, fighters...)`, which validates modes and sizes and forces power to 0.
 Defined in: `match/team.go`
 
