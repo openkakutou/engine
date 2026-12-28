@@ -83,7 +83,8 @@ comma-separated parts evaluated, or is absent when one does not evaluate (an
 A landed or guarded hit adds a `HitSpark` event on the attacker's side:
 `anim` is the HitDef's `sparkno` (`guard.sparkno` when guarded) as written —
 no prefix is the common `fightfx`, `S` the character's own animations — and
-`x`, `y` the spark's world position (Y up). Its `hitsound` / `guardsound` is a
+`x`, `y` the spark's world position (Y up), the drawing offset (`size.draw.offset`, `Offset`) of the fighter or helper that hits included, and
+`facing` the way it is drawn, 1 right, -1 left: that of the one that hits, or, for a ReversalDef, of the one it reverses. Its `hitsound` / `guardsound` is a
 sound event, `common` unless prefixed `S`.
 
 `projectiles` is each side's live projectiles after the tick, always an

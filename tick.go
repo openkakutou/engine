@@ -2277,6 +2277,17 @@ func hitSpark(attacker, defender *evaluator.Context, params map[string]string, g
 	}}
 }
 
+// placeSpark moves a spark of the space of ratio scl by the drawing offset of the char it is placed on, and has it face
+// as that char does (Explod.setPos, v1.0.0, char.go:1768-1777): a host adds nothing to the event's place.
+func placeSpark(spark evaluator.ControllerEvent, on *evaluator.Context, scl float64) evaluator.ControllerEvent {
+	offset := on.DrawnAt(match.Position{})
+	x, y := spark.Param("x").Values, spark.Param("y").Values
+	x[0] += match.Rescale(offset.X, on.Scl(), scl)
+	y[0] += match.Rescale(offset.Y, on.Scl(), scl)
+	spark.Params = append(spark.Params, evaluator.EventParam{Name: "facing", Values: []float64{facingSign(on.Facing)}})
+	return spark
+}
+
 // sparkXY is the sparkxy of a HitDef.
 func sparkXY(params map[string]string, ctx *evaluator.Context) (offset [2]float64) {
 	for i, part := range evaluator.SplitList(params["sparkxy"]) {

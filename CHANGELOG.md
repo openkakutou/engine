@@ -40,6 +40,7 @@ Matches built on purpose from the characters' own commands, and recordings that 
 
 ### Fixed
 
+- A hit's spark is moved by the drawing offset (`size.draw.offset`, `Offset`) of who hits, a helper's own included, and a reversal's by that of the fighter reversed. For a host: the place of a `HitSpark` event includes it, so a host that added the fighter's offset stops doing so; its new `facing` (1, -1) is the way to draw it.
 - An explod placed on the opponent (`postype = p2`) follows it for its `bindtime`.
 - A bound explod is drawn where its fighter is once the bodies are pushed apart, no longer one push behind.
 - `postype` is read by its first letter, as in `postype = L`.

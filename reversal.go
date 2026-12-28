@@ -250,7 +250,7 @@ func reversedGetHit(params combat.HitDefParams, attacker *evaluator.Context, rev
 
 // reversalSpark is the spark of a ReversalDef, whose roles are the other way round (hitspark(getter, c), v1.0.0,
 // char.go:11468-11515, 11540-11542): it is on the edge of the reverser that faces the attacker, sparkxy towards the
-// attacker's back, at the height of the attacker, the y of its own HitDef's sparkxy added.
+// attacker's back, at the height of the attacker, the y of its own HitDef's sparkxy added. It is placed on the attacker.
 func reversalSpark(rev *evaluator.Context, attacker *FighterRuntime, params map[string]string) evaluator.ControllerEvent {
 	att := &attacker.Context
 	spark := hitSpark(rev, att, params, false, false)
@@ -263,5 +263,5 @@ func reversalSpark(rev *evaluator.Context, attacker *FighterRuntime, params map[
 	x := rev.Position.X + edge*facingSign(rev.Facing) - own[0]*facingSign(att.Facing)
 	y := match.FromCommon(match.ToCommon(att.Position.Y, att.Scl()), rev.Scl()) - own[1] - its[1]
 	spark.Params[1].Values, spark.Params[2].Values = []float64{x}, []float64{y}
-	return spark
+	return placeSpark(spark, att, rev.Scl())
 }

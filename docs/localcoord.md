@@ -24,7 +24,7 @@ the one the stage, the camera (`Camera`, `Screen`) and the edges are in.
 | helper | the space it was made in (its spawner's) | `x * Scl` | `DrawScale` (`DrawScl` times its own `size.xscale`, `size.yscale`) | `Helpers[h].Context.Scl()`, `.DrawScale()`; WASM `helpers[i][].scl`, `.drawScale` |
 | projectile | its thrower's, when thrown | `x * Scl` | `DrawScale` (`Scl` times `projscale`, and the thrower's `size.xscale`, `size.yscale` with `size.proj.doscale`) | `Projectile.LocalScl()`, `.DrawScale()`; WASM `projectiles[i][].scl`, `.drawScale` |
 | explod | its owner's, when made | `x * Scl` | `Scl` | `Explod.LocalScl()`; WASM `explods[i][].scl`, `.drawScl` |
-| hit spark (`HitSpark` event) | the attacker's | `x * Scl` of the attacker | the attacker's `DrawScl` times the event's `sparkscale` (`guard.sparkscale` when guarded; 1, 1 without) | the `Events` of the attacker's `Context` |
+| hit spark (`HitSpark` event) | the attacker's | `x * Scl` of the attacker, nothing to add (the drawing offset is in it); facing the event's `facing` | the attacker's `DrawScl` times the event's `sparkscale` (`guard.sparkscale` when guarded; 1, 1 without) | the `Events` of the attacker's `Context` |
 
 - A fighter in a custom state (thrown, `TargetState`, `p2stateno`) stands in its
   state owner's space and is drawn at its own character's size: `Scl` is the owner's,
