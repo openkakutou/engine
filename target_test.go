@@ -26,7 +26,7 @@ func boundPair() (attacker, defender evaluator.Context) {
 // 1), the end of the binder's action included.
 func runOps(t *testing.T, attacker, defender *evaluator.Context, ctrls ...cns.Controller) {
 	t.Helper()
-	var state match.TeamState
+	state := match.TeamState{Present: 1<<0 | 1<<1}
 	var runtimes [match.MaxPlayers]FighterRuntime
 	attacker.P2Slot = 1
 	runtimes[0] = FighterRuntime{Context: *attacker}
@@ -518,6 +518,35 @@ func TestTickTeams_ATargetDropFreesATargetAnotherFighterBound(t *testing.T) {
 			if got := m.Runtimes[1].Context.GetHit.Bind.Held; got != want {
 				t.Errorf("excludeid %s, tick %d: slot 1 bound %v, want %v", exclude, tick+1, got, want)
 			}
+		}
+	}
+}
+
+// HitAdd (v1.0.0, char.go:7521-7553) gives its hits to the first target or, for a fighter without a target, to the
+// players of the other side that are being hit, and to the combo of its own side.
+func TestHitAdd_CountsForTheHitsReceivedAndForTheCombo(t *testing.T) {
+	hitAdd := cns.Controller{Type: "HitAdd", Parameters: map[string]string{"value": "2"}}
+	for _, tt := range []struct {
+		name             string
+		target           bool
+		moveType         byte
+		received         int
+		wants, wantCombo int
+	}{
+		{name: "a target", target: true, moveType: 'H', received: 1, wants: 3, wantCombo: 2},
+		{name: "no target, an enemy in a hit state", moveType: 'H', wants: 2, wantCombo: 2},
+		{name: "no target, an enemy hit before", moveType: 'I', received: 1, wants: 3, wantCombo: 2},
+		{name: "no target, an enemy never hit", moveType: 'I'},
+	} {
+		a, d := boundPair()
+		if !tt.target {
+			a.Targets, d.TargetedBy = nil, nil
+		}
+		d.MoveType, d.ReceivedHits, d.Side = tt.moveType, tt.received, match.SideP2
+		a.P2 = d.Snapshot()
+		runOps(t, &a, &d, hitAdd)
+		if d.ReceivedHits != tt.wants || a.ComboCount != tt.wantCombo || a.P2.ReceivedHits != tt.wants {
+			t.Errorf("%s: received %d (read as %d), combo %d, want %d and %d", tt.name, d.ReceivedHits, a.P2.ReceivedHits, a.ComboCount, tt.wants, tt.wantCombo)
 		}
 	}
 }

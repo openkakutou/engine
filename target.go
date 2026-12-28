@@ -204,6 +204,73 @@ func (m *turnHooks) takeTargetsBack(state *match.TeamState, runtimes *[match.Max
 		}
 	}
 	m.targets = m.targets[:0]
+	m.giveAddedHits(state, runtimes)
+}
+
+// addHits is hitAdd for the hits received (v1.0.0, char.go:7521-7553): the first target takes them or, for a
+// fighter without a target, each player of the other side that is being hit; the combo of the fighter's side counts
+// them each time.
+func (m *turnHooks) addHits(attacker *evaluator.Context, hits int) {
+	if len(attacker.Targets) > 0 {
+		for _, target := range m.chosenTargets(attacker, evaluator.TargetOp{Kind: "hitadd", Value: hits}) {
+			target.ctx.ReceivedHits += hits
+			target.changed = true
+			showTarget(attacker, target)
+			m.countComboHits(attacker, hits)
+		}
+		return
+	}
+	if attacker.Side < 0 {
+		return
+	}
+	for slot := range match.MaxPlayers {
+		enemy := playerSeenBy(attacker, slot)
+		isEnemySlot := match.Side(slot&1) != attacker.Side
+		if enemy == nil || !isEnemySlot || (enemy.ReceivedHits == 0 && enemy.MoveType != 'H') {
+			continue
+		}
+		enemy.ReceivedHits += hits
+		if slot == attacker.P2Slot {
+			attacker.P2.ReceivedHits = enemy.ReceivedHits
+		}
+		m.addedHits[slot] += hits
+		m.countComboHits(attacker, hits)
+	}
+}
+
+// playerSeenBy is what a fighter reads of the player of slot, nil when there is none.
+func playerSeenBy(ctx *evaluator.Context, slot int) *evaluator.Opponent {
+	if len(ctx.Players) > 0 && ctx.Players[slot].Valid {
+		return &ctx.Players[slot]
+	}
+	if len(ctx.Players) == 0 && slot == ctx.P2Slot {
+		return &ctx.P2
+	}
+	return nil
+}
+
+// countComboHits is addComboHits (v1.0.0, fightscreen.go:6059); a fighter of no team has no combo.
+func (m *turnHooks) countComboHits(attacker *evaluator.Context, hits int) {
+	if attacker.Side < 0 {
+		return
+	}
+	attacker.ComboCount += hits
+	m.comboHits += hits
+}
+
+// giveAddedHits gives the match what the HitAdds of the turn counted.
+func (m *turnHooks) giveAddedHits(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime) {
+	for slot := range runtimes {
+		if !state.IsPresent(slot) {
+			continue
+		}
+		runtimes[slot].Context.ReceivedHits += m.addedHits[slot]
+		countedInTurn := slot == m.slot && m.serial == 0
+		if slot&1 == m.slot&1 && !countedInTurn {
+			runtimes[slot].Context.ComboCount += m.comboHits
+		}
+	}
+	m.addedHits, m.comboHits = [match.MaxPlayers]int{}, 0
 }
 
 // lent is the target of the turn ref names, nil when it is gone.
@@ -225,6 +292,10 @@ func actOnTarget(attacker *evaluator.Context, op evaluator.TargetOp) {
 		m.dropTargets(attacker, op)
 		return
 	}
+	if op.Kind == "hitadd" {
+		m.addHits(attacker, op.Value)
+		return
+	}
 	for _, target := range m.chosenTargets(attacker, op) {
 		lifeBefore := target.ctx.Health
 		m.act(attacker, target, op)
@@ -237,8 +308,6 @@ func actOnTarget(attacker *evaluator.Context, op evaluator.TargetOp) {
 // chosenTargets is getTarget(id, index), all of them, those of a hit id, or the one of an
 // index among those (char.go:8561-8586); BindToTarget takes the first (8618), and HitAdd the first of
 // any id (v1.0.0, char.go:7521-7553).
-// shortcut: without a target, HitAdd also gives its hits to the players of the other side that are being hit
-// (7541-7552); the turn only has the targets of the fighter at hand.
 func (m *turnHooks) chosenTargets(attacker *evaluator.Context, op evaluator.TargetOp) []*lentTarget {
 	m.chosen = m.chosen[:0]
 	for _, ref := range attacker.Targets {
@@ -341,8 +410,6 @@ func (m *turnHooks) act(attacker *evaluator.Context, lent *lentTarget, op evalua
 		target.Power = target.ClampPower(target.Power + op.Value)
 	case "targetvelset", "targetveladd":
 		targetVelocity(attacker, target, op)
-	case "hitadd":
-		target.ReceivedHits += op.Value
 	}
 }
 

@@ -154,7 +154,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	}
 	h.Context.Helpers = rt.Context.Helpers
 	h.Context.Team, h.Context.Players = rt.Context.Team, rt.Context.Players
-	h.Context.RoundStart = rt.Context.RoundStart
+	h.Context.RoundStart, h.Context.ComboCount = rt.Context.RoundStart, rt.Context.ComboCount
 	h.Context.RoundState, h.Context.RoundEnd = rt.Context.RoundState, rt.Context.RoundEnd
 	h.Context.CheatCommand = rt.Context.CheatCommand
 	h.Context.RoundTimer, h.Context.RoundTimerMax = rt.Context.RoundTimer, rt.Context.RoundTimerMax
@@ -276,6 +276,10 @@ type turnHooks struct {
 	// targets are the fighter's targets while its turn lasts, chosen a scratch list of them.
 	targets []lentTarget
 	chosen  []*lentTarget
+	// addedHits are what the HitAdds of the turn gave each player without being its target, comboHits what they
+	// gave the combo of the fighter's side.
+	addedHits [match.MaxPlayers]int
+	comboHits int
 	// runnerHit is that the fighter of the turn is flagged as hit (CSF_gethit).
 	runnerHit bool
 }
