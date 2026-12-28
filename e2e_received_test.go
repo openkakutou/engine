@@ -63,7 +63,7 @@ func TestHit_ReceivedDamageCountsLifeAddAndFallDamage(t *testing.T) {
 // The damage and hits received are forgotten when the fighter guards or is
 // no longer in a hit state, and kept while it is hit (char.go:12646-12649,
 // 12676-12680).
-func TestUpdateActionFlags_ReceivedDamageAndHitsEndWithTheHitOrAGuard(t *testing.T) {
+func TestForgetHitsReceived_EndsThemWithTheHitOrAGuard(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		moveType byte
@@ -74,11 +74,11 @@ func TestUpdateActionFlags_ReceivedDamageAndHitsEndWithTheHitOrAGuard(t *testing
 		{"hit and guarded", 'H', true, 0},
 		{"idle", 'I', false, 0},
 	} {
-		var runtimes [match.MaxPlayers]FighterRuntime
-		ctx := &runtimes[match.SideP2].Context
+		var rt FighterRuntime
+		ctx := &rt.Context
 		ctx.MoveType, ctx.GetHit.Guarded = tc.moveType, tc.guarded
 		ctx.ReceivedDamage, ctx.ReceivedHits = 40, 4
-		updateActionFlags(&runtimes, []int{int(match.SideP2)}, []int{int(match.SideP2)})
+		forgetHitsReceived(&rt)
 		if ctx.ReceivedHits != tc.want || ctx.ReceivedDamage != tc.want*10 {
 			t.Errorf("%s: ReceivedHits %d ReceivedDamage %d, want %d and %d", tc.name, ctx.ReceivedHits, ctx.ReceivedDamage, tc.want, tc.want*10)
 		}
@@ -133,9 +133,29 @@ func TestUpdateActionFlags_TheComboEndsWhenTheKnockedOutFighterReachesOverKO(t *
 		defender.MoveType, defender.ReceivedHits, defender.ReceivedDamage = 'H', 3, 30
 		defender.Health, defender.KnockedOut, defender.OverKO = tc.health, tc.health == 0, tc.overKO
 		live := []int{int(match.SideP1), int(match.SideP2)}
-		updateActionFlags(&runtimes, live, live)
+		updateActionFlags(&runtimes, live, []actor{{slot: 0}, {slot: 1}})
 		if attacker.ComboCount != tc.want {
 			t.Errorf("%s: ComboCount %d, want %d", tc.name, attacker.ComboCount, tc.want)
+		}
+	}
+}
+
+// A side's combo goes on while a helper of the other side is being hit, whatever happens to its player, and a hit on
+// a helper is the first attack of the round as one on a player is (FightScreen.step, v1.0.0, fightscreen.go:5466-5488;
+// Char.update, char.go:12366-12372).
+func TestUpdateActionFlags_AHelperBeingHitKeepsTheCombo(t *testing.T) {
+	for hits, combo := range map[int]int{2: 2, 0: 0} {
+		var runtimes [match.MaxPlayers]FighterRuntime
+		attacker, defender := &runtimes[match.SideP1].Context, &runtimes[match.SideP2]
+		attacker.ComboCount = 2
+		defender.Context.MoveType = 'I'
+		helper := Helper{Serial: 1}
+		helper.Context.Side, helper.Context.MoveType, helper.Context.ReceivedHits = match.SideP2, 'H', hits
+		defender.Helpers = []Helper{helper}
+		live := []int{int(match.SideP1), int(match.SideP2)}
+		updateActionFlags(&runtimes, live, []actor{{slot: 0}, {slot: 1}, {slot: 1, serial: 1}})
+		if attacker.ComboCount != combo || !attacker.FirstAttack {
+			t.Errorf("%d hits: combo %d, first attack %v, want %d and true", hits, attacker.ComboCount, attacker.FirstAttack, combo)
 		}
 	}
 }
