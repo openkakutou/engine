@@ -628,12 +628,27 @@ func DistXAtTickStart(ctx *Context) float64 {
 }
 
 func distXAt(ctx *Context, otherX, otherScl float64) float64 {
-	d := match.ToCommon(otherX, otherScl) - match.ToCommon(ctx.Position.X, ctx.Scl())
+	d := match.ToCommon(otherX, otherScl) - commonX(ctx)
 	d = match.FromCommon(d, ctx.Scl())
 	if math.Abs(d) < distSnap {
 		return 0
 	}
 	return d
+}
+
+// commonX is where a distance is counted from, in the common space: the fighter's place or, for a helper of a
+// MUGEN character bound to its parent or its root, the place the bind will give it (distX, v1.0.0,
+// char.go:8980-8992; the match riesz-maab-moves-1, tick 790).
+func commonX(ctx *Context) float64 {
+	binder := &ctx.Parent
+	if ctx.Bind.Root {
+		binder = &ctx.Root
+	}
+	isBound := ctx.IsHelper && ctx.Bind.Time != 0 && binder.Valid && !ctx.RunsIkemenStates()
+	if !isBound {
+		return match.ToCommon(ctx.Position.X, ctx.Scl())
+	}
+	return match.ToCommon(binder.Position.X, binder.Scl()) + match.ToCommon(facingSign(binder.Facing)*ctx.Bind.Pos[0], ctx.Scl())
 }
 
 // distY is Char.distY (char.go:9223-9235): the content's Y points down and the

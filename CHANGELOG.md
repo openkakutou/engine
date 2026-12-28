@@ -35,6 +35,8 @@ Matches built on purpose from the characters' own commands, and recordings that 
 - `HitAdd` no longer changes the target's `GetHitVar(hitcount)`.
 - A hit that makes a fighter of another `localcoord` fall gives it the same small speed as in Ikemen GO.
 - Once a round is decided, a fighter whose opponent is behind it turns, control or not.
+- `GameTime` goes on from a round to the next.
+- `P2Dist X` and the like of a helper bound to its player no longer read its place of the tick before.
 - An explod made during a pause no longer disappears before it has played.
 
 ## [2.113.0] - 2026-12-27
