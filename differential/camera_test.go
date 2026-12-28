@@ -55,3 +55,28 @@ func TestMatchCamera_FollowsTheHighestFighterThenIsHeldByTheStage(t *testing.T) 
 		t.Errorf("height with nobody to follow = %v, want -25 still", got)
 	}
 }
+
+// The view of a stage that does not zoom is still a hair under 1 when its float32 edges are more than its width
+// apart (newScale, v1.0.0, camera.go:487), which CameraZoom reads: tag.zss places the waiting fighter by it
+// (tag-riesz-kirby-kfm-chaka, tick 1077).
+func TestMatchCamera_ItsZoomIsThatOfItsFloat32Edges(t *testing.T) {
+	var camera matchCamera
+	below := 0
+	for step := range 400 {
+		x := -100 - 0.3*float64(step)
+		camera.follow([match.MaxPlayers]engine.CameraTarget{
+			{Present: true, MoveCamera: [2]bool{true, true}, Left: x, Right: x, VelX: -0.3},
+			{Present: true, MoveCamera: [2]bool{true, true}, Left: x + 100, Right: x + 100},
+		})
+		zoom := camera.view().Zoom
+		if zoom > 1 || zoom < 0.99999 {
+			t.Fatalf("step %d: zoom %v, want 1 or a hair less", step, zoom)
+		}
+		if zoom < 1 {
+			below++
+		}
+	}
+	if below == 0 {
+		t.Error("the zoom was never under 1")
+	}
+}

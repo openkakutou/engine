@@ -1297,3 +1297,30 @@ func TestSpawnHelpers_ThePlaceIsAFloat32(t *testing.T) {
 		t.Errorf("place %v, want %v", got, want)
 	}
 }
+
+// A bound helper is drawn at its own place when its binder was updated before it, even while the push of the tick
+// before holds what the binder is drawn at (interPos); updated first, it keeps that hold (Char.update, v1.0.0,
+// char.go:9981-10015, 12431-12470).
+func TestBindHelpers_TheInterPosFollowsTheHoldOfABinderUpdatedAfter(t *testing.T) {
+	player, helper := actor{slot: 0}, actor{slot: 0, serial: 1}
+	for _, tt := range []struct {
+		name   string
+		actors []actor
+		want   float64
+	}{
+		{"binder first", []actor{player, helper}, 49.25},
+		{"helper first", []actor{helper, player}, 39.5},
+	} {
+		var runtimes [match.MaxPlayers]FighterRuntime
+		c := &runtimes[0].Context
+		c.Position.Y, c.InterPos.Y = 58.25, 48.5
+		h := Helper{Serial: 1}
+		h.Context.Bind = evaluator.HelperBind{Pos: [2]float64{0, 9}, Time: 1}
+		runtimes[0].Helpers = []Helper{h}
+		bindHelpers(&runtimes, tt.actors)
+		got := runtimes[0].Helpers[0].Context
+		if got.Position.Y != 49.25 || got.InterPos.Y != tt.want {
+			t.Errorf("%s: at %v, drawn at %v, want 49.25 and %v", tt.name, got.Position.Y, got.InterPos.Y, tt.want)
+		}
+	}
+}

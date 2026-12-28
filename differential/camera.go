@@ -60,6 +60,9 @@ type matchCamera struct {
 	// kept from a round to the next (prevHighest, camera.go:220-224).
 	y, freeY, highest float32
 	stepped           bool
+	// scale is sys.cam.Scale: 1, or a hair less when the float32 edges of the view are more than its width
+	// apart (newScale, camera.go:487). 0 before the first step reads 1.
+	scale float32
 	// groundSet is true once the match's first camera step has run: Camera.Update sets
 	// zoff then (camera.go:279-280) and no reset clears it, so the ground level is 0 only
 	// before that step, in round 1.
@@ -85,7 +88,16 @@ func (c matchCamera) nextRound() matchCamera {
 // sys.xmax, system.go:2871-2876).
 func (c *matchCamera) screen() [2]float64 {
 	margin := c.bounds().ScreenMargin
-	return [2]float64{float64(c.x - cameraHalfWidth + margin), float64(c.x + cameraHalfWidth - margin)}
+	left := c.x - cameraHalfWidth/c.zoom()
+	return [2]float64{float64(left + margin), float64(left + 2*cameraHalfWidth/c.zoom() - margin)}
+}
+
+// zoom is the scale, 1 before the first step.
+func (c *matchCamera) zoom() float32 {
+	if c.scale == 0 {
+		return 1
+	}
+	return c.scale
 }
 
 // limits is how far the edges of the view can go on the stage.
@@ -101,7 +113,7 @@ func (c *matchCamera) view() evaluator.Camera {
 	if c.groundSet {
 		ground = float64(c.bounds().GroundLevel)
 	}
-	return evaluator.Camera{Pos: [2]float64{float64(c.x), float64(c.y)}, Zoom: 1, GroundLevel: ground}
+	return evaluator.Camera{Pos: [2]float64{float64(c.x), float64(c.y)}, Zoom: float64(c.zoom()), GroundLevel: ground}
 }
 
 // follow moves the camera toward the fighters of runtimes the camera follows
@@ -125,14 +137,18 @@ func (c *matchCamera) follow(players [match.MaxPlayers]engine.CameraTarget) {
 	if follows {
 		c.leftest, c.rightest = left, right
 	}
-	oldLeft, oldRight := c.x-cameraHalfWidth, c.x+cameraHalfWidth
+	oldLeft, oldRight := c.x-cameraHalfWidth/c.zoom(), c.x+cameraHalfWidth/c.zoom()
 	targetLeft, targetRight := c.followEdges(oldLeft, oldRight)
 	targetLeft, targetRight = c.fitEdges(targetLeft, targetRight)
 	newLeft, newRight := targetLeft, targetRight
 	if c.stepped {
 		newLeft, newRight = easeEdges(oldLeft, oldRight, targetLeft, targetRight, leftVel, rightVel)
 	}
+	scale := min(cameraHalfWidth*2/(newRight-newLeft), 1)
+	c.y /= c.zoom()
 	c.followHeight(targets)
+	c.y *= scale
+	c.scale = scale
 	c.stepped = true
 	c.groundSet = true
 	// Ikemen GO lowers the precision of x to prevent errors (system.go:2957-2960).

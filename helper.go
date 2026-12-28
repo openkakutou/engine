@@ -550,13 +550,26 @@ func applyParentVarOps(rt *FighterRuntime, h *Helper) error {
 // bindHelpers puts each bound helper on its parent or root once everyone has acted, in run order,
 // but one held by a pause (updateBinding in Char.update, char.go:12892-12894).
 func bindHelpers(runtimes *[match.MaxPlayers]FighterRuntime, actors []actor) {
-	for _, a := range actors {
+	for n, a := range actors {
 		if a.serial == 0 {
 			continue
 		}
 		rt := &runtimes[a.slot]
-		if h := findHelper(rt.Helpers, a.serial); h != nil && !h.heldByPause {
-			bindHelper(rt, h)
+		h := findHelper(rt.Helpers, a.serial)
+		if h == nil || h.heldByPause {
+			continue
+		}
+		bindHelper(rt, h)
+		binder := actor{slot: a.slot, serial: h.Parent}
+		if h.Context.Bind.Root {
+			binder.serial = 0
+		}
+		// A binder updated before it has forgotten the push of the tick before, that holds its interPos: the
+		// helper is drawn at its own place (Char.update, v1.0.0, char.go:12431-12470; the match
+		// simul-lee-nakoruru-homer-ash, tick 1104).
+		isBound, acts := h.Context.Bind.Time != 0, h.HitPause <= 0 && !h.Context.PosFreeze
+		if isBound && acts && slices.Contains(actors[:n], binder) {
+			h.Context.InterPos, h.Context.HeldPos = h.Context.Position, h.Context.Position
 		}
 	}
 }
@@ -573,7 +586,7 @@ func rebindPushedHelpers(runtimes *[match.MaxPlayers]FighterRuntime, actors []ac
 		if h == nil || h.Context.Bind.Time == 0 {
 			continue
 		}
-		if to := helperBinder(rt, h); to != nil && to.Pushed {
+		if to := helperBinder(rt, h); to != nil && to.Pushed && !h.Context.Pushed {
 			bindHelper(rt, h)
 			h.Context.Pushed = true // what is bound to it follows
 		}
