@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 depends_on: []
 ---
 # Reference matches built to show every move, not drawn at random
@@ -27,3 +27,4 @@ The Product Owner (2026-12-27): the quality of the matches counts, not their num
 - `ikemen-trace build` makes matches from a character's `.cmd` on the engine.
 - The matches recorded so far showed what decision 070 lists, each corrected with a test.
 - 42 matches kept of 50 recorded, all identical to their end: the four that were not showed ten more causes (decision 070). A second reading found ten defects in the corrections, corrected and most of them shown by drill-explods and drill-wins. To decide: the other characters.
+- A third reading corrected three more defects of these corrections; a dialogue at a match's end is item 131.

@@ -49,11 +49,11 @@ status: accepted
 | A `ModifyExplod` acts before the update of the tick: a postype frees the explod and puts it back at 0, a `bindtime` cancels its step | `bytecode.go:6648-6673, 6821-6835` | drill-explods | bound still, one step ahead |
 | On the screen, no bind holds an explod of a MUGEN 1.1 character placed from an edge | `char.go:1980-1987` | drill-explods | held in the tick it is made |
 | `GameMakeAnim` without `value` shows animation 0; the `anim` of an `Explod` or a `SuperPause` may begin with a trigger | `compiler_functions.go:1181-1192`, `compiler.go:6071-6115` | drill-explods (510, 514) | an error, which stops a match |
-| A `redirectid` may be the id of a helper: `RemapPal`, `TagIn`, `TagOut`, `LifebarAction` | `bytecode.go:4858-4874` | drill-explods (`TagIn`; the others by a test only) | nobody |
+| A `redirectid` may be the id of a helper: `RemapPal`, `TagIn`, `TagOut`, `LifebarAction` | `bytecode.go:4858-4874` | drill-explods (`TagIn`; the others by a test only) | nobody; -1, which is nobody's id (`system.go:1643-1646`), is so again |
 | The effect of a `SuperPause` is in the space of the fighter, where it is drawn | `bytecode.go:10534-10550` | no recording: it has no id, which v1.0.0's Lua cannot read | 1 of scale, at the fighter's position |
 | The max power mode and the most life of a host last the match | `system.go:4249-4303` | a test only | for the first round |
 
-**Not followed:** the echo of the KO sound (`ko.echo`, `char.go:12445-12460`), whose volume a `SoundEvent` cannot tell; a helper that a `TagOut` puts on standby; a drawn round that `maxdraws` gives to a side (`system.go:3336`).
+**Not followed:** the echo of the KO sound (`ko.echo`, `char.go:12445-12460`), whose volume a `SoundEvent` cannot tell; a helper that a `TagOut` puts on standby; a drawn round that `maxdraws` gives to a side (`system.go:3336`); a dialogue at the end of a match (`motif.go:3160-3172`, `system.go:3226-3271`, backlog item 131).
 
 Two gaps were the comparison's own: the lengths of the common animations (`fightfx.air`) were not given to the engine, so an effect of `removetime = -2` never ended; and a match lost its settings (computer, most life, full power) in its second round.
 
