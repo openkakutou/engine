@@ -1609,12 +1609,15 @@ func firstCommandNamed(f cmd.CommandFile, name string) (cmd.Command, bool) {
 // the round is fought, RandF32(0, aiLevel/2 + 32) above 32, then the index of
 // one of its command names, by Rand(0, count - 1); else none. Both draws come
 // from the match's seed, player by player, before anyone acts. A human
-// (AILevel 0) draws nothing. shortcut: a fighter held by an inputWait or
-// noinput keeps the command it had in Ikemen GO; here it is drawn anyway.
+// (AILevel 0) draws nothing. One whose keys do nothing keeps the command it had, the draws being made all
+// the same (v1.0.0, char.go:13280-13315).
 func drawCheatCommand(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime) {
 	ctx := &rt.Context
 	if ctx.AILevel <= 0 {
 		return
+	}
+	if ignoresKeys(ctx, ctx) {
+		defer func(kept string) { ctx.CheatCommand = kept }(ctx.CheatCommand)
 	}
 	ctx.CheatCommand = ""
 	if ctx.RoundState != 2 {

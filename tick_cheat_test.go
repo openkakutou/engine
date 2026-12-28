@@ -50,6 +50,18 @@ func TestDrawCheatCommand_WhenTheFirstDrawIsBelow32_TakesOneDrawAndNone(t *testi
 	}
 }
 
+// A computer whose keys do nothing keeps the command it was given (v1.0.0, char.go:13280-13315).
+func TestDrawCheatCommand_KeepsTheCommandWhileTheKeysDoNothing(t *testing.T) {
+	for name, state := range map[string]int{"in the fight": 2, "time over": 3} {
+		rt, st, prog := cheatFixture(8, state, cheatSeed, "n0", "n1", "n2")
+		rt.Context.CheatCommand, rt.Context.InputWait = "n0", true
+		drawCheatCommand(st, &prog, rt)
+		if rt.Context.CheatCommand != "n0" {
+			t.Errorf("%s: cheated %q, want n0 kept", name, rt.Context.CheatCommand)
+		}
+	}
+}
+
 func TestDrawCheatCommand_DrawsNothingForAHumanOrOutOfTheFight(t *testing.T) {
 	for name, tc := range map[string]struct {
 		level float64
