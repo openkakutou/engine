@@ -286,13 +286,11 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 		if usesGoFx(ctrl) {
 			e.Common, e.GoFx, raw = true, true, raw[len("go"):]
 		}
-		if len(raw) > 1 && (raw[0] == 'F' || raw[0] == 'f') {
-			e.Common, raw = true, raw[1:]
+		prefix, number := splitAnimPrefix(raw)
+		if strings.EqualFold(prefix, "f") {
+			e.Common = true
 		}
-		if len(raw) > 1 && (raw[0] == 'S' || raw[0] == 's') {
-			raw = raw[1:]
-		}
-		v, err := evaluator.EvaluateMut(raw, ctx)
+		v, err := evaluator.EvaluateMut(number, ctx)
 		if err != nil {
 			return err
 		}

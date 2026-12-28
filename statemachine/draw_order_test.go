@@ -95,3 +95,35 @@ func TestHitDef_ItsAttrIsReadByTheControllersAfterIt(t *testing.T) {
 		t.Errorf("HitDefAttr = SCA, HP: %v (%v), want true", got, err)
 	}
 }
+
+// The letter of a file is one only before a number or a trigger (getDataPrefix, v1.0.0, compiler.go:6071-6115): the
+// first letter of a trigger is not. Joker's Explod is of animation stateno+1.
+func TestApplyController_AnAnimationNumberMayBeginWithATrigger(t *testing.T) {
+	for _, tt := range []struct {
+		anim              string
+		number            int
+		common, pauseOwns bool
+	}{
+		{"stateno+1", 201, false, false},
+		{"floor(3.5)", 3, false, false},
+		{"S stateno", 200, false, true},
+		{"sstateno", 200, false, true},
+		{"Ffloor(3.5)", 3, true, false},
+	} {
+		ctx := evaluator.Context{}
+		ctx.StateNo = 200
+		for _, kind := range []string{"Explod", "SuperPause"} {
+			ctrl := cns.Controller{Type: kind, Parameters: map[string]string{"anim": tt.anim}}
+			if _, err := ApplyController(ctrl, &ctx, nil); err != nil {
+				t.Fatalf("%s, anim = %s: %v", kind, tt.anim, err)
+			}
+		}
+		if e := ctx.NewExplods[0]; e.Anim != tt.number || e.Common != tt.common {
+			t.Errorf("Explod, anim = %s: %d (common %v), want %d (%v)", tt.anim, e.Anim, e.Common, tt.number, tt.common)
+		}
+		// Without a letter a SuperPause's is the common file's.
+		if p := ctx.SuperPause; p.Anim != tt.number || p.AnimCommon == tt.pauseOwns {
+			t.Errorf("SuperPause, anim = %s: %d (common %v), want %d (%v)", tt.anim, p.Anim, p.AnimCommon, tt.number, !tt.pauseOwns)
+		}
+	}
+}
