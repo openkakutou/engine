@@ -130,7 +130,8 @@ func (p *hitPhase) hits() error {
 
 // reversals lands every ReversalDef before the first HitDef: an attack that is reversed hits nobody else (nightly
 // 4aa65050, char.go:14696, 15519-15569). In v1.0.0 it still hits those looked at before its own fighter
-// (char.go:13445-13657), see hitsOn.
+// (char.go:13445-13657), see hitsOn. A ReversalDef of hitonce 1 then stops no second attack: that one hits in the same
+// tick (hitPrecheck, char.go:11677), where v1.0.0 makes it wait for the next.
 func (p *hitPhase) reversals() {
 	for _, ref := range p.getters {
 		getter := p.char(ref)
@@ -142,6 +143,12 @@ func (p *hitPhase) reversals() {
 			if other != ref && reverser.rt.Context.ReversalAttr != 0 {
 				p.reverse(reverser, getter)
 			}
+		}
+	}
+	for _, ref := range p.chars {
+		rt := p.char(ref).rt
+		if rt.Context.ReversalSpent {
+			rt.reversalStood = false
 		}
 	}
 }

@@ -484,7 +484,8 @@ type FighterRuntime struct {
 	// tradeLost is a throw that lost its draw against another in the tick (atktmp = -1); hitBefore and
 	// helpersHitBefore are HitDefHits and the length of hitDefHelpers as the tick's hits begin.
 	tradeLost bool
-	// reversalStood is that the fighter's ReversalDef was not spent before the tick's hits.
+	// reversalStood is that the fighter's ReversalDef was not spent before the tick's hits, nor by a
+	// reversal once those have landed.
 	reversalStood    bool
 	hitBefore        uint8
 	helpersHitBefore int

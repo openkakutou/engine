@@ -1,0 +1,10 @@
+# a ReversalDef of hitonce = 1 that has reversed one attack: the second attacker hits in the same tick
+99 - - - -
+# tick 100: a button lets the fight start
+2 z - - -
+113 - - - -
+1 s s s s
+8 - - - -
+# tick 224: P1 8000 (a plain hit), P2 8200 (a ReversalDef of hitonce = 1), P3 8000: P1 is the nearer and the first
+2 x z x -
+70 - - - -
