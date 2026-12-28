@@ -349,11 +349,21 @@ func (c *Context) partner(n int) *Opponent {
 	return other
 }
 
+// BehindBuffer is how much farther an enemy behind the fighter counts when its P2 is looked for, in the fighter's
+// space: 30 of the common space (nightly 4aa65050, char.go:4319), 30 of the fighter's own in v1.0.0 (char.go:14301).
+func (c *Context) BehindBuffer() float64 {
+	const buffer = 30
+	if c.Ikemen100Bugs {
+		return buffer
+	}
+	return match.FromCommon(buffer, c.Scl())
+}
+
 // sortedEnemies is the slots of the enemies in the order of the nearest-enemy
 // lists (enemyNear, v1.0.0, char.go:14247-14330): the root players by distance along
 // the fighter's facing, ties to the lower slot (the lower player id). The p2
 // list (p2list, true for P2 and the P4, P6 and P8 triggers) puts an enemy
-// behind the fighter 30 of its own space farther and leaves out the knocked out ones; the
+// behind the fighter BehindBuffer farther and leaves out the knocked out ones; the
 // other list (enemyNear(n)) keeps every root player. It returns the slots
 // and how many.
 func (c *Context) sortedEnemies(p2list bool) (slots [match.MaxPlayers]int, count int) {
@@ -369,7 +379,7 @@ func (c *Context) sortedEnemies(p2list bool) (slots [match.MaxPlayers]int, count
 		gap := match.ToCommon(other.Position.X, other.Scl()) - match.ToCommon(c.Position.X, c.Scl())
 		dist := match.FromCommon(gap, c.Scl()) * facingSign(c.Facing)
 		if p2list && dist < 0 {
-			dist -= 30
+			dist -= c.BehindBuffer()
 		}
 		dist = math.Abs(dist)
 		at := count

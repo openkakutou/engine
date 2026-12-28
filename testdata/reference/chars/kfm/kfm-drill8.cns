@@ -213,7 +213,7 @@ trigger1 = Time = 30
 value = 0
 ctrl = 1
 
-; down x: P1 at the centre, P2 112 in front of it, P4 83 behind it, P3 far behind; each gives as its power what it reads of its nearest enemy.
+; down x: P1 at the centre, P2 100 in front of it, P4 71 behind it, P3, its partner, between P1 and P2; P1 gives as its power what it reads of its nearest enemy.
 [Statedef 8600]
 type = S
 movetype = I
@@ -225,21 +225,21 @@ anim = 0
 [State 8600, PosSet]
 type = PosSet
 trigger1 = Time <= 40
-x = ifelse(PlayerNo = 1, 0, ifelse(PlayerNo = 2, 112, ifelse(PlayerNo = 4, -83, -200)))
+x = ifelse(PlayerNo = 1, 0, ifelse(PlayerNo = 2, 100, ifelse(PlayerNo = 4, -71, 50)))
 
 [State 8600, PowerSet]
 type = PowerSet
-trigger1 = Time = 20
+trigger1 = PlayerNo = 1 && Time = 20
 value = 1000 + floor(P2Dist X)
 
 [State 8600, PowerSet]
 type = PowerSet
-trigger1 = Time = 24
+trigger1 = PlayerNo = 1 && Time = 24
 value = (P2, PlayerNo) * 100
 
 [State 8600, PowerSet]
 type = PowerSet
-trigger1 = Time = 28
+trigger1 = PlayerNo = 1 && Time = 28
 value = (EnemyNear, PlayerNo) * 100 + 1
 
 [State 8600, ChangeState]
@@ -248,7 +248,7 @@ trigger1 = Time = 42
 value = 0
 ctrl = 1
 
-; down y: P1 at the centre, P2 112 in front of it, P4 81 behind it, P3 far behind; each gives as its power what it reads of its nearest enemy.
+; down y: P1 at the centre, P2 100 in front of it, P4 69 behind it, P3, its partner, between P1 and P2; P1 gives as its power what it reads of its nearest enemy.
 [Statedef 8700]
 type = S
 movetype = I
@@ -260,21 +260,21 @@ anim = 0
 [State 8700, PosSet]
 type = PosSet
 trigger1 = Time <= 40
-x = ifelse(PlayerNo = 1, 0, ifelse(PlayerNo = 2, 112, ifelse(PlayerNo = 4, -81, -200)))
+x = ifelse(PlayerNo = 1, 0, ifelse(PlayerNo = 2, 100, ifelse(PlayerNo = 4, -69, 50)))
 
 [State 8700, PowerSet]
 type = PowerSet
-trigger1 = Time = 20
+trigger1 = PlayerNo = 1 && Time = 20
 value = 1000 + floor(P2Dist X)
 
 [State 8700, PowerSet]
 type = PowerSet
-trigger1 = Time = 24
+trigger1 = PlayerNo = 1 && Time = 24
 value = (P2, PlayerNo) * 100
 
 [State 8700, PowerSet]
 type = PowerSet
-trigger1 = Time = 28
+trigger1 = PlayerNo = 1 && Time = 28
 value = (EnemyNear, PlayerNo) * 100 + 1
 
 [State 8700, ChangeState]

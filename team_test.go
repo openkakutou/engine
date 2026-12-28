@@ -110,6 +110,35 @@ func TestP2Slot_EnemyBehind_CountsThirtyFartherThanItsDistance(t *testing.T) {
 	}
 }
 
+// An enemy behind counts 30 of the common units farther (nightly 4aa65050, char.go:4319), so 60 for a character of 640
+// by 480; 30 with v1.0.0's bugs (char.go:14301). The place of the enemy behind is in the common units.
+func TestP2Slot_EnemyBehindACharacterOf640By480_CountsSixtyFarther(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		behind float64
+		bugs   bool
+		want   int
+	}{
+		{"71 behind: 142 + 60 against 200", -71, false, 1},
+		{"69 behind: 138 + 60", -69, false, 3},
+		{"71 behind, v1.0.0's bugs: 142 + 30", -71, true, 3},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+				0: {bodyProgram(), at(0, match.FacingRight)},
+				1: {bodyProgram(), at(100, match.FacingLeft)},
+				2: {bodyProgram(), at(-300, match.FacingRight)},
+				3: {bodyProgram(), at(tt.behind, match.FacingLeft)},
+			})
+			m.Runtimes[0].Context.LocalScl = 0.5
+			m.Runtimes[0].Context.Ikemen100Bugs = tt.bugs
+			if got := p2Slot(&m.State, &m.Runtimes, 0); got != tt.want {
+				t.Errorf("P2 of slot 0 = slot %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestP2Slot_NearestEnemyKnockedOut_IsSkipped(t *testing.T) {
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
 		0: {bodyProgram(), at(0, match.FacingRight)},

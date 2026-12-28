@@ -1,0 +1,11 @@
+# the nearest enemy of a character of 640 by 480: the one behind it counts 30 of the common units farther, 60 of its own
+99 - - - -
+# tick 100: a button lets the fight start
+2 z - - -
+113 - - - -
+# tick 215: P1 to P4 8600: P2 100 in front of P1, P4 71 behind it: 200 against 142 + 60, P2 is the nearer
+2 Dx Dx Dx Dx
+60 - - - -
+# tick 277: P1 to P4 8700: P4 69 behind it: 200 against 138 + 60, P4 is the nearer
+2 Dy Dy Dy Dy
+60 - - - -

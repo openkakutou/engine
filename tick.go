@@ -882,7 +882,7 @@ type slotsTick struct {
 }
 
 // p2Slot is the slot of the fighter's P2, Ikemen GO's "p2": the nearest enemy
-// by distance along the fighter's facing, an enemy behind counting 30 farther
+// by distance along the fighter's facing, an enemy behind counting BehindBuffer farther
 // so the fighter turns less when surrounded, ties to the lower slot; enemies
 // that are over KO (state 5150) are skipped (enemyNear with the p2 list,
 // char.go:15015-15080, 3973-4040, SCF_over_ko at 12807). It is -1 when the
@@ -918,13 +918,12 @@ func nearestEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRun
 			continue
 		}
 		knockedOut := runtimes[other].Context.StateNo == 5150
-		// The distance is in the searching fighter's space, and the buffer is 30 of it whatever
-		// its size (v1.0.0, char.go:14294-14302).
+		// The distance is in the searching fighter's space.
 		reader := &runtimes[slot].Context
 		gap := match.ToCommon(state.Fighters[other].Position.X, runtimes[other].Context.Scl()) - match.ToCommon(pos.X, reader.Scl())
 		dist := match.FromCommon(gap, reader.Scl()) * facingSign(facing)
 		if dist < 0 {
-			dist -= 30
+			dist -= reader.BehindBuffer()
 		}
 		dist = math.Abs(dist)
 		if best >= 0 && knockedOut && !bestKnockedOut {
