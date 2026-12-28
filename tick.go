@@ -3704,7 +3704,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 			getter.rt.changing = false
 		}
 		getter.rt.gotHit, getter.rt.gotHitTick = true, true
-		params.GuardHitTime = guardHitTime(&params, &by.rt.Context)
+		setGuardTimes(&params, &by.rt.Context)
 		target := guardReaction(ctx, defender, params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
 		snapToAttacker(by, ctx, &params, false)
 		holdsPauseMoveTime(state, getter.rt)
@@ -4008,16 +4008,23 @@ func pendGivenState(ctx *evaluator.Context, number int) {
 	ctx.StateEntryPending = true
 }
 
-// guardHitTime is guard.hittime, by default ground.slidetime for an attacker in the states of a
-// MUGEN character, ground.hittime in those of an Ikemen GO one (v1.0.0, char.go:878-884).
-func guardHitTime(params *combat.HitDefParams, attacker *evaluator.Context) int {
+// setGuardTimes gives an attack without a guard.hittime its ground.hittime (nightly 4aa65050, char.go:982). v1.0.0
+// gives the ground.slidetime of an attacker in the states of a MUGEN character (char.go:878-884), which stays the
+// default of guard.slidetime, and so of guard.ctrltime, for that attacker.
+func setGuardTimes(params *combat.HitDefParams, attacker *evaluator.Context) {
 	if params.GuardHitTime >= 0 {
-		return params.GuardHitTime
+		return
 	}
+	params.GuardHitTime = params.GroundHitTime
 	if attacker.RunsIkemenStates() {
-		return params.GroundHitTime
+		return
 	}
-	return params.GroundSlideTime
+	if params.GuardSlideTime < 0 {
+		params.GuardSlideTime = params.GroundSlideTime
+	}
+	if attacker.Ikemen100Bugs {
+		params.GuardHitTime = params.GroundSlideTime
+	}
 }
 
 // guardReaction is a guarded hit's effect on the defender, Ikemen GO

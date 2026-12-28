@@ -100,14 +100,29 @@ func TestTick_AHitThatSendsIntoAState_GivesItsLengthsInThatSpace(t *testing.T) {
 	}
 }
 
-// The default of guard.hittime follows the attacker's version, not the defender's (v1.0.0,
-// char.go:878-884).
-func TestGuardHitTime_TheDefaultIsTheAttackersVersion(t *testing.T) {
-	params := combat.HitDefParams{GuardHitTime: -1, GroundSlideTime: 7, GroundHitTime: 12}
-	if got := guardHitTime(&params, &evaluator.Context{}); got != 7 {
-		t.Errorf("MUGEN attacker = %d, want ground.slidetime, 7", got)
-	}
-	if got := guardHitTime(&params, &evaluator.Context{IkemenChar: true}); got != 12 {
-		t.Errorf("Ikemen GO attacker = %d, want ground.hittime, 12", got)
+// Without a guard.hittime a guard holds for the ground.hittime; in v1.0.0 for the ground.slidetime when the attacker
+// is a MUGEN character (char.go:878-884), whose guard slides for the ground.slidetime either way.
+func TestSetGuardTimes_TheDefaults(t *testing.T) {
+	const unwritten = -1
+	for _, tc := range []struct {
+		name                   string
+		attacker               evaluator.Context
+		hitTime, slideTime     int
+		wantHitTime, wantSlide int
+	}{
+		{"MUGEN attacker", evaluator.Context{}, unwritten, unwritten, 12, 7},
+		{"MUGEN attacker, v1.0.0's bugs", evaluator.Context{Ikemen100Bugs: true}, unwritten, unwritten, 7, 7},
+		{"MUGEN attacker, slidetime written", evaluator.Context{}, unwritten, 3, 12, 3},
+		{"MUGEN attacker, hittime written", evaluator.Context{}, 20, unwritten, 20, unwritten},
+		{"Ikemen GO attacker", evaluator.Context{IkemenChar: true}, unwritten, unwritten, 12, unwritten},
+		{"Ikemen GO attacker, v1.0.0's bugs", evaluator.Context{IkemenChar: true, Ikemen100Bugs: true}, unwritten, unwritten, 12, unwritten},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			params := combat.HitDefParams{GuardHitTime: tc.hitTime, GuardSlideTime: tc.slideTime, GroundSlideTime: 7, GroundHitTime: 12}
+			setGuardTimes(&params, &tc.attacker)
+			if params.GuardHitTime != tc.wantHitTime || params.GuardSlideTime != tc.wantSlide {
+				t.Errorf("guard.hittime %d, guard.slidetime %d; want %d, %d (-1: the guard.hittime)", params.GuardHitTime, params.GuardSlideTime, tc.wantHitTime, tc.wantSlide)
+			}
+		})
 	}
 }

@@ -1,0 +1,284 @@
+; States of the eighth drill character (kfm-drill8.def, commands in kfm-drill.cmd), written for the matches of
+; testdata/nightly-4aa65050: the guard of an attack that gives no guard.hittime, hits with a p1stateno and a p2stateno
+; that meet, and the places of the nearest enemy. MIT, as this repository.
+
+; Back to 25 from the centre, on its own side, with all its life and nothing left of the last drill.
+[Statedef 7900]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7900, PosSet]
+type = PosSet
+trigger1 = Time = 0
+x = ifelse(TeamSide = 1, -25 - 25 * (PlayerNo = 3), 25 - 10 * (PlayerNo = 4))
+y = 0
+
+[State 7900, LifeSet]
+type = LifeSet
+trigger1 = Time = 0
+value = 1000
+
+[State 7900, PowerSet]
+type = PowerSet
+trigger1 = Time = 0
+value = 0
+
+[State 7900, ChangeState]
+type = ChangeState
+trigger1 = Time = 3
+value = 0
+ctrl = 1
+
+; x: a plain hit, priority 4 (Hit), that gives no guard.hittime.
+[Statedef 8000]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8000, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8000, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8000, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; y: a hit with a p1stateno that is not a throw.
+[Statedef 8100]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8100, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8100, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+p1stateno = 8110
+
+[State 8100, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+[Statedef 8110]
+type = S
+movetype = A
+physics = N
+velset = 1.5,0
+ctrl = 0
+anim = 0
+
+[State 8110, ChangeState]
+type = ChangeState
+trigger1 = Time = 16
+value = 0
+ctrl = 1
+
+; z: the same with a p2stateno.
+[Statedef 8200]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8200, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8200, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+p1stateno = 8110
+p2stateno = 8210
+
+[State 8200, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+[Statedef 8210]
+type = S
+movetype = H
+physics = N
+velset = -1,0
+ctrl = 0
+anim = 5000
+
+[State 8210, SelfState]
+type = SelfState
+trigger1 = Time = 25
+value = 0
+ctrl = 1
+
+; a: a hit with a p2stateno alone.
+[Statedef 8300]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8300, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8300, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+p2stateno = 8210
+
+[State 8300, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; down x: P1 at the centre, P2 112 in front of it, P4 83 behind it, P3 far behind; each gives as its power what it reads of its nearest enemy.
+[Statedef 8600]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8600, PosSet]
+type = PosSet
+trigger1 = Time <= 40
+x = ifelse(PlayerNo = 1, 0, ifelse(PlayerNo = 2, 112, ifelse(PlayerNo = 4, -83, -200)))
+
+[State 8600, PowerSet]
+type = PowerSet
+trigger1 = Time = 20
+value = 1000 + floor(P2Dist X)
+
+[State 8600, PowerSet]
+type = PowerSet
+trigger1 = Time = 24
+value = (P2, PlayerNo) * 100
+
+[State 8600, PowerSet]
+type = PowerSet
+trigger1 = Time = 28
+value = (EnemyNear, PlayerNo) * 100 + 1
+
+[State 8600, ChangeState]
+type = ChangeState
+trigger1 = Time = 42
+value = 0
+ctrl = 1
+
+; down y: P1 at the centre, P2 112 in front of it, P4 81 behind it, P3 far behind; each gives as its power what it reads of its nearest enemy.
+[Statedef 8700]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8700, PosSet]
+type = PosSet
+trigger1 = Time <= 40
+x = ifelse(PlayerNo = 1, 0, ifelse(PlayerNo = 2, 112, ifelse(PlayerNo = 4, -81, -200)))
+
+[State 8700, PowerSet]
+type = PowerSet
+trigger1 = Time = 20
+value = 1000 + floor(P2Dist X)
+
+[State 8700, PowerSet]
+type = PowerSet
+trigger1 = Time = 24
+value = (P2, PlayerNo) * 100
+
+[State 8700, PowerSet]
+type = PowerSet
+trigger1 = Time = 28
+value = (EnemyNear, PlayerNo) * 100 + 1
+
+[State 8700, ChangeState]
+type = ChangeState
+trigger1 = Time = 42
+value = 0
+ctrl = 1
