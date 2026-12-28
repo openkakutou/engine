@@ -1,0 +1,26 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "Which enemy is the `P2` after a `PosSet` or a `PosAdd`, in the same tick",
+      "at": "236, 246",
+      "verdict": "a choice of Ikemen GO",
+      "seen": "The one of the start of the turn: `P2Dist X` is -20, then 182. In Ikemen GO the nearest one from the new place, 5 and 120",
+      "source": "`char.go:3612`: \"In Mugen, EnemyNear is updated instantly when the character uses PosAdd, but \\\"P2\\\" is not\", and `14246, 7467-7470`: known, and one way for both"
+    },
+    {
+      "rule": "The one it is in the next tick",
+      "at": "237, 247",
+      "verdict": "both agree",
+      "seen": "P4 in both"
+    },
+    {
+      "rule": "How far fighters standing in one place are pushed apart",
+      "at": "236",
+      "verdict": "not known",
+      "seen": "P1 is put at 84.5, 82.75 in Ikemen GO: see drill-readings",
+      "source": "not found"
+    }
+  ]
+}

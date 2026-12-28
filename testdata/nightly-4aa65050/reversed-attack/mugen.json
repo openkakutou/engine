@@ -1,0 +1,12 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "B3. An attack that a `ReversalDef` reverses hits nobody else in that tick",
+      "at": "230, 311, 392",
+      "verdict": "both agree",
+      "seen": "The states and lives of the four fighters are the nightly's, and the same when the fight starts a tick later"
+    }
+  ]
+}

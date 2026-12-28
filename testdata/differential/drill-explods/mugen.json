@@ -1,0 +1,70 @@
+{
+  "played": "part",
+  "leftOut": "`TagIn` (721), `ComboCount` and `ReceivedHits` are Ikemen GO's. MUGEN refuses the animation `Sfloor(200.5)` (514): \"Invalid trigger: Sfloor\"; it takes `stateno - 8000`. The combo was read on the lifebar and the explods on the screen, everything else hidden (`--explods`).",
+  "rules": [
+    {
+      "rule": "A `HitAdd` adds to the combo of a target",
+      "at": "235",
+      "verdict": "both agree",
+      "seen": "\"3 COMBO\" for a hit and a `HitAdd` of 2; `GetHitVar(hitcount)` stays 1"
+    },
+    {
+      "rule": "A `HitAdd` with no target left",
+      "at": "307",
+      "verdict": "not known",
+      "seen": "It counts, but the hit before it does not: \"3 COMBO\" for a hit, a `TargetDrop` and a `HitAdd` of 3. Ikemen GO counts 4",
+      "source": "`char.go:7540-7551` adds to the hits of each enemy still being hit: \"In Mugen, HitAdd can increase combo count even without targets\"",
+      "visible": true
+    },
+    {
+      "rule": "Where a new explod is, where a `ModifyExplod` with a `postype` puts it, bound then free, and when it goes",
+      "at": "366-396",
+      "verdict": "both agree",
+      "seen": "The same place in every tick read"
+    },
+    {
+      "rule": "An explod of MUGEN 1.1 placed from an edge of the screen is not held by its `bindid`",
+      "at": "437-466",
+      "verdict": "both agree",
+      "seen": "It moves 2 a tick from the first one; MUGEN warns that \"explod in screen space cannot be bound to a player\""
+    },
+    {
+      "rule": "A `ModifyExplod` with a `bindtime` alone, on an explod that is free",
+      "at": "445, 451-453",
+      "verdict": "not known",
+      "seen": "Nothing: it goes on 3 a tick. In Ikemen GO `bindtime = 0` costs it the step of that tick, and `bindtime = 3` holds it for three",
+      "source": "`bytecode.go:6821-6835` puts it back at its place, `char.go:1986` binds it; no comment says it is wanted, and the later source is the same (`bytecode.go:7363-7375`)"
+    },
+    {
+      "rule": "The animation of a `GameMakeAnim` without `value`",
+      "at": "510",
+      "verdict": "not known",
+      "seen": "Animation 0 of `fightfx`, a small hit spark, gone after 12 ticks, as MUGEN's documentation says. Ikemen GO shows the character's own animation 0, its stance, for 151 ticks",
+      "source": "`compiler_functions.go:1184-1194` gives the prefix of `fightfx` only to a `value` that is written; the later source is not different (`compiler_functions.go:1205`)",
+      "visible": true
+    },
+    {
+      "rule": "An `anim` that begins with a trigger",
+      "at": "514",
+      "verdict": "both agree",
+      "seen": "`stateno - 8000` is animation 400"
+    },
+    {
+      "rule": "The distances of a helper bound to its player, read by the helper",
+      "at": "580-588",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "The same once the player pushes the enemy",
+      "at": "589-601",
+      "verdict": "not known",
+      "seen": "`P2Dist X` is 41, 42 in Ikemen GO",
+      "source": "not found"
+    },
+    {
+      "rule": "The distances of a thrown one, held by a `TargetBind`",
+      "at": "653-677",
+      "verdict": "both agree"
+    }
+  ]
+}

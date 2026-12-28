@@ -1,0 +1,26 @@
+{
+  "played": "part",
+  "leftOut": "The redirection `P2,` is Ikemen GO's: the enemy was told by `P2Dist X`.",
+  "rules": [
+    {
+      "rule": "B5. The enemy behind counts farther by a length of the common space",
+      "at": "235",
+      "verdict": "both agree",
+      "seen": "P4 71 behind (142) is not taken before P2 100 in front (200)"
+    },
+    {
+      "rule": "How much farther",
+      "at": "297",
+      "verdict": "not known",
+      "seen": "More than 30: P4 69 behind is not taken either. With other distances: not at 68, taken at 67, for this character and for one of 320 by 240, so between 32 and 33 of the common units",
+      "source": "v1.0.0 `char.go:14301` and `30.0 / c.localscl` in 54d4148a (`char.go:3994`); where MUGEN's figure comes from is not known",
+      "visible": true
+    },
+    {
+      "rule": "`EnemyNear` is the nearest whichever side it is on",
+      "at": "243, 305",
+      "verdict": "both agree",
+      "seen": "P4 in both scenes"
+    }
+  ]
+}

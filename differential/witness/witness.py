@@ -64,13 +64,14 @@ TRANSLATIONS = [
     (r"\bRoundState\b", "(RoundState - (RoundState = 2 && var(58) < 50))"),
     (r"\(EnemyNear, PlayerNo\)", "(2 + 2 * ((EnemyNear, ID) = 59))"),
     (r"\bPlayerNo\b", "PLAYER"),
+    (r"100 \* ReceivedHits \+ ReceivedDamage", "100 * GetHitVar(hitcount)"),
     (r"100 \* ComboCount \+ EnemyNear, ReceivedHits", "EnemyNear, GetHitVar(hitcount)"),
     (r"\bTimeRemaining\b", "(TIMELIMIT - var(58))"),
     (r" \+ 64 \* WinClutch", ""),
     (r"\(EnemyNear, EnemyNear, StateNo\)", "0"),
 ]
 # Controllers that hold one of these are left out of the copy.
-IKEMEN_ONLY = re.compile(r"\bmap\s*\(|= *MapSet|= *ModifyPlayer|\bGlobalNoKO\b|\bRunOrder\b|\bScreenWidth\b|\(P2, |\bRoundsWon\b|\bRoundTime\b|= *TagIn|\bSfloor\b", re.IGNORECASE)
+IKEMEN_ONLY = re.compile(r"\bmap\s*\(|= *MapSet|= *ModifyPlayer|\bGlobalNoKO\b|\bRunOrder\b|\bScreenWidth\b|\(P2, |\bRoundsWon\b|\bRoundTime\b|= *TagIn|\bSfloor\b|\bFirstAttack\b", re.IGNORECASE)
 
 
 def read(path):
@@ -215,16 +216,18 @@ def notes_printed(match, player):
 
 
 def later_rounds(state):
-    """In a round after the first the fighter is placed, then acts, as soon as it has the control."""
+    """In a round after the first both fighters are placed, then P1 acts, as soon as they have the control."""
     head = "[State -1, a later round]\ntype = ChangeState\ntriggerall = RoundNo > 1 && RoundState = 2 && ctrl\n"
-    return (head + f"trigger1 = PrevStateNo = {PLACE}\nvalue = {state}\n\n"
-            + head + f"trigger1 = PrevStateNo != {PLACE}\nvalue = {PLACE}\n\n")
+    placed = head + f"trigger1 = PrevStateNo != {PLACE}\nvalue = {PLACE}\n\n"
+    if state == PLACE:
+        return placed
+    return head + f"trigger1 = PrevStateNo = {PLACE}\nvalue = {state}\n\n" + placed
 
 
 def actions_of(match, player):
     text = "[Statedef -1]\n\n[State -1, MUGEN wants one controller at least]\ntype = Null\ntrigger1 = 1\n\n"
-    if player == 1 and match.script.later_state:
-        text += later_rounds(match.script.later_state)
+    if match.script.later_state:
+        text += later_rounds(match.script.later_state if player == 1 else PLACE)
     for tick, who, state in match.script.actions:
         if who == player:
             text += (f"[State -1, tick {tick}]\ntype = ChangeState\nvalue = {state}\ntriggerall = ctrl\n"

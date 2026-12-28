@@ -1,0 +1,18 @@
+{
+  "played": "part",
+  "leftOut": "`ReceivedHits`, `ReceivedDamage`, `ComboCount` and `FirstAttack` are Ikemen GO's: what the helper has received, when it forgets it, and who hit first cannot be read. The combo was read on the lifebar.",
+  "rules": [
+    {
+      "rule": "The hits of a helper count in the combo, by the `numhits` of the attack",
+      "at": "236, 249",
+      "verdict": "both agree",
+      "seen": "\"4 COMBO\" for two hits of `numhits` 2"
+    },
+    {
+      "rule": "Who gets the power of a hit on a helper",
+      "at": "237, 250",
+      "verdict": "both agree",
+      "seen": "The attacker, 4 a hit"
+    }
+  ]
+}

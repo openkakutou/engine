@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The verdicts of roadmap decision 057, written beside each drill match (docs/mugen-witness.md).
+// The verdicts of roadmap decision 057, written beside each drill match and each match of the corrected rules (docs/mugen-witness.md).
 var knownVerdicts = map[string]bool{
 	"both agree":            true,
 	"a choice of Ikemen GO": true,
@@ -23,12 +23,15 @@ type witnessedMatch struct {
 }
 
 func TestDrillMatches_HaveAVerdictOnEachRule(t *testing.T) {
-	folders, err := filepath.Glob(filepath.Join(matchesDir, "drill-*"))
-	if err != nil || len(folders) == 0 {
-		t.Fatalf("no drill match found: %v", err)
-	}
-	for _, folder := range folders {
-		t.Run(filepath.Base(folder), func(t *testing.T) { checkVerdicts(t, folder) })
+	corrected := filepath.Join("..", "testdata", "nightly-4aa65050", "*")
+	for _, pattern := range []string{filepath.Join(matchesDir, "drill-*"), corrected} {
+		folders, err := filepath.Glob(pattern)
+		if err != nil || len(folders) == 0 {
+			t.Fatalf("no match found in %s: %v", pattern, err)
+		}
+		for _, folder := range folders {
+			t.Run(filepath.Base(folder), func(t *testing.T) { checkVerdicts(t, folder) })
+		}
 	}
 }
 

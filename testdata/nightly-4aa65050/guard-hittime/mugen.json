@@ -1,0 +1,18 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "B1. A guard holds for `ground.hittime` when the attack gives no `guard.hittime`, standing",
+      "at": "230-253",
+      "verdict": "both agree",
+      "seen": "14 ticks, on the same ticks as the nightly"
+    },
+    {
+      "rule": "The two other scenes: no attack touches a guard in either program",
+      "at": "303, 384",
+      "verdict": "both agree",
+      "seen": "Crouching the attack is out of reach; the one that jumps is hit as it rises"
+    }
+  ]
+}

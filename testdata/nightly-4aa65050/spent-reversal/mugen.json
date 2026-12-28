@@ -1,0 +1,12 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "B4. A `ReversalDef` of `hitonce` 1 that has reversed one attack: the second attacker hits in the same tick",
+      "at": "230",
+      "verdict": "both agree",
+      "seen": "The same when the fight starts a tick later"
+    }
+  ]
+}

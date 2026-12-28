@@ -43,6 +43,7 @@ class Screen:
         self.stride = header[12]
         self.start = header[0] + header[19] * 12
         self.left = self.top = 0
+        self.pictures = {}
 
     def white_row(self, y, x, width):
         at = self.start + (self.top + y) * self.stride + (self.left + x) * 4
@@ -91,15 +92,21 @@ class Screen:
         return found
 
     def picture(self, path):
-        rows = []
-        for y in range(HEIGHT):
-            at = self.start + (self.top + y) * self.stride + self.left * 4
-            row = bytearray(self.map[at:at + WIDTH * 4])
-            row[0::4], row[2::4] = row[2::4], row[0::4]
-            row[3::4] = b"\xff" * WIDTH
-            rows.append(bytes(row))
-        command = ["convert", "-size", f"{WIDTH}x{HEIGHT}", "-depth", "8", "rgba:-", path]
-        subprocess.run(command, input=b"".join(rows), check=True)
+        """Keeps the bytes only: a picture made now would take the time of the next ticks."""
+        at = self.start + self.top * self.stride
+        self.pictures[path] = self.map[at:at + HEIGHT * self.stride]
+
+    def write_pictures(self):
+        for path, pixels in self.pictures.items():
+            rows = []
+            for y in range(HEIGHT):
+                at = y * self.stride + self.left * 4
+                row = bytearray(pixels[at:at + WIDTH * 4])
+                row[0::4], row[2::4] = row[2::4], row[0::4]
+                row[3::4] = b"\xff" * WIDTH
+                rows.append(bytes(row))
+            command = ["convert", "-size", f"{WIDTH}x{HEIGHT}", "-depth", "8", "rgba:-", path]
+            subprocess.run(command, input=b"".join(rows), check=True)
 
 
 class Keyboard:
@@ -253,9 +260,11 @@ def main():
     lines = record(screen, keyboard, plan)
     if not lines:
         screen.picture(plan["out"] + "-error.png")
+        screen.write_pictures()
         sys.exit("nothing could be read, see " + plan["out"] + "-error.png")
     with open(plan["out"] + ".txt", "w") as out:
         out.write("\n".join(lines) + "\n")
+    screen.write_pictures()
     output("wineserver", "-k")
 
 

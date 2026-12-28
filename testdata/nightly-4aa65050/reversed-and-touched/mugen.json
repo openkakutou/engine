@@ -1,0 +1,25 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "A `ReversalDef` against normal attacks, touched in one tick by a normal and by a special attack: the normal one is reversed",
+      "at": "230-797, eight scenes",
+      "verdict": "both agree",
+      "seen": "It does nothing, to anybody, in either order, and the same when the fight starts a tick later"
+    },
+    {
+      "rule": "What the special attack does, without a `p1stateno`",
+      "at": "554, 635, 716, 797",
+      "verdict": "both agree",
+      "seen": "It hits in the same tick"
+    },
+    {
+      "rule": "What it does when the `ReversalDef` has a `p1stateno`",
+      "at": "230, 311, 392, 473",
+      "verdict": "not known",
+      "seen": "It hits in the same tick as well: the fighter goes to 5000 and never to its `p1stateno`. In the nightly it enters it, and the special attack, still there, hits it in the next tick: the same life in the end, one tick later",
+      "source": "`docs/departures.md`, B3, for the nightly; in v1.0.0 (`char.go:10831`) nothing is reversed, the special attack lands, and the normal one too a tick later"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "B2 with a third fighter: every attack without a `p1stateno`, of an equal priority, lands on the one that has it, or finds it in its `p1stateno`",
+      "at": "230-959",
+      "verdict": "not known",
+      "seen": "The fighters without a `p1stateno` are hit in all ten scenes; one with it is hit, or enters it unhurt, by the tick. The nightly's lives and states are found again in three scenes of ten (392 and 635, and 473 when the fight starts a tick later)",
+      "source": "as in traded-p1stateno",
+      "visible": true
+    },
+    {
+      "rule": "An attack of priority 3 beaten by one of priority 4 whose fighter trades with a third",
+      "at": "230, 311, 797",
+      "verdict": "not known",
+      "seen": "The fighter of priority 3 is hit. In the nightly it is not: the one already hit does not beat it",
+      "source": "the nightly's `char.go:14696-14950` (`docs/departures.md`, B2), the order the attacks land in; no comment about this case",
+      "visible": true
+    }
+  ]
+}

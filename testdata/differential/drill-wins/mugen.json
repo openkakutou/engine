@@ -1,0 +1,23 @@
+{
+  "played": "part",
+  "leftOut": "`RoundsWon` and `RoundTime` are Ikemen GO's. The second round is acted as soon as the fighters have the control.",
+  "rules": [
+    {
+      "rule": "`MatchOver` comes ten ticks after the hit that wins the match, not with the decision",
+      "at": "926",
+      "verdict": "both agree",
+      "seen": "9 ticks after the first tick of `RoundState` 3 in both"
+    },
+    {
+      "rule": "The winner, who has the control back, does not jump between the decision and `over.waittime`",
+      "at": "240-293",
+      "verdict": "both agree",
+      "seen": "Up was held 60 frames as in the script, then in another run until the pose: it stays in state 0"
+    },
+    {
+      "rule": "The KO, the control taken away and the pose, in both rounds",
+      "at": "224-338",
+      "verdict": "both agree"
+    }
+  ]
+}

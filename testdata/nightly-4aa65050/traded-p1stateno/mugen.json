@@ -1,0 +1,34 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "B2. A hit with a `p1stateno` does not keep a plain hit from landing",
+      "at": "230, 301",
+      "verdict": "both agree",
+      "seen": "Both fighters are hit, as in the nightly, or the one with the `p1stateno` enters it unhurt: the other one when the fight starts a tick later. The plain hit lands each time"
+    },
+    {
+      "rule": "Two hits with a `p1stateno`",
+      "at": "372",
+      "verdict": "not known",
+      "seen": "One fighter is hit and the other enters its `p1stateno` unhurt; the two change places when the fight starts a tick later. In the nightly both are hit and nobody enters it",
+      "source": "the source of 54d4148a, `char.go:11453`: \"Skipped in a hit trade so that both hits land regardless of order\", and \"In a hit trade the attacker won't enter p1stateno\"",
+      "visible": true
+    },
+    {
+      "rule": "The `p2stateno` of an attack that has a `p1stateno`",
+      "at": "443, 514, 585, 798, 869",
+      "verdict": "a choice of Ikemen GO",
+      "seen": "The fighter hit enters it. In the nightly it does not",
+      "source": "the source of 54d4148a, `hitResultCheck`: \"a p2stateno that relies on it is skipped. Mugen: p2stateno is always entered\"",
+      "visible": true
+    },
+    {
+      "rule": "A `p2stateno` alone, against a hit with a `p1stateno`",
+      "at": "727, 940",
+      "verdict": "both agree",
+      "seen": "Entered by the fighter that is hit. The scene of tick 650 is not played: P2 is still in P1's states, where MUGEN does not read its state -1"
+    }
+  ]
+}
