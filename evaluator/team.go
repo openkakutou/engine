@@ -364,6 +364,7 @@ func (c *Context) partner(n int) *Opponent {
 // and how many.
 func (c *Context) sortedEnemies(p2list bool) (slots [match.MaxPlayers]int, count int) {
 	var dists [match.MaxPlayers]float64
+	x := DistancePlace(c, binderSeen(c)).X
 	for slot := 0; slot < match.MaxPlayers; slot++ {
 		other, self, ok := c.rootAt(slot)
 		if !ok || self || !c.isEnemy(other) {
@@ -372,7 +373,7 @@ func (c *Context) sortedEnemies(p2list bool) (slots [match.MaxPlayers]int, count
 		if p2list && other.StateNo == knockedOutState {
 			continue
 		}
-		gap := match.ToCommon(other.Position.X, other.Scl()) - match.ToCommon(c.Position.X, c.Scl())
+		gap := match.ToCommon(other.Position.X, other.Scl()) - x
 		dist := match.FromCommon(gap, c.Scl()) * facingSign(c.Facing)
 		if p2list && dist < 0 {
 			dist -= 30
@@ -387,6 +388,21 @@ func (c *Context) sortedEnemies(p2list bool) (slots [match.MaxPlayers]int, count
 		count++
 	}
 	return slots, count
+}
+
+// ChooseP2 looks again for the P2 of a fighter that has moved on x in the middle of its turn, with several enemies on
+// the field: the nearest from where it now stands (setPosX, enemyNear, v1.0.0, char.go:7465-7478, 14251-14330; the
+// match drill-nearest-again, tick 236). It keeps the one it had when every enemy is knocked out.
+// shortcut: the step its velocity makes at the end of the turn does not look again, nor does an enemy it binds.
+func (c *Context) ChooseP2() {
+	if len(c.Players) == 0 {
+		return
+	}
+	slots, count := c.sortedEnemies(true)
+	if count == 0 || slots[0] == c.P2Slot {
+		return
+	}
+	c.P2Slot, c.P2 = slots[0], c.Players[slots[0]]
 }
 
 // nthEnemy is enemy(n) (char.go:5428-5449): the n-th enemy in player-number
