@@ -1,0 +1,57 @@
+# hits with a p1stateno that are not throws, against hits of the same priority: both land
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000 (a plain hit), P2 8100 (a p1stateno)
+2 x y
+60 - -
+1 s s
+8 - -
+# tick 295: P1 8100 (a p1stateno), P2 8000 (a plain hit)
+2 y x
+60 - -
+1 s s
+8 - -
+# tick 366: P1 8100 (a p1stateno), P2 8100 (a p1stateno)
+2 y y
+60 - -
+1 s s
+8 - -
+# tick 437: P1 8000 (a plain hit), P2 8200 (a p1stateno and a p2stateno)
+2 x z
+60 - -
+1 s s
+8 - -
+# tick 508: P1 8200 (a p1stateno and a p2stateno), P2 8000 (a plain hit)
+2 z x
+60 - -
+1 s s
+8 - -
+# tick 579: P1 8200 (a p1stateno and a p2stateno), P2 8200 (a p1stateno and a p2stateno)
+2 z z
+60 - -
+1 s s
+8 - -
+# tick 650: P1 8300 (a p2stateno alone), P2 8100 (a p1stateno)
+2 a y
+60 - -
+1 s s
+8 - -
+# tick 721: P1 8100 (a p1stateno), P2 8300 (a p2stateno alone)
+2 y a
+60 - -
+1 s s
+8 - -
+# tick 792: P1 8300 (a p2stateno alone), P2 8200 (a p1stateno and a p2stateno)
+2 a z
+60 - -
+1 s s
+8 - -
+# tick 863: P1 8200 (a p1stateno and a p2stateno), P2 8300 (a p2stateno alone)
+2 z a
+60 - -
+1 s s
+8 - -
+# tick 934: P1 8300 (a p2stateno alone), P2 8000 (a plain hit)
+2 a x
+60 - -

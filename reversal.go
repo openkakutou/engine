@@ -93,7 +93,7 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 	params := combat.ParseHitDefAt(hitDef.Parameters, originLs(rev))
 	params.Attr, _ = evaluator.ParseAttr(hitDef.Parameters["attr"], true)
 	unhittable := reversalUnhittableTime(&params)
-	if p.refuses(reverser, attacker, &params) {
+	if p.refuses(reverser, attacker, &params, false) {
 		return
 	}
 	override, _, caught := catchingOverride(att, params, rev, false)
