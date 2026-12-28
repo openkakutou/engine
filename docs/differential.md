@@ -203,12 +203,12 @@ A line is a tick: `t` the tick, `rs` the round state, `p` the fighters (`differe
 |---|---|---|---|
 | `h`, helpers | player, helper id, state, animation, place, speed, life, move and state type | `helper(-1, n)` | its variables |
 | `pr`, projectiles | player, id, animation, place, speed, facing, hits left | `projVar` | one that has hit or is being removed (`isActive`, v1.0.0, `char.go:2559, 7679`) |
-| `ex`, explods | player, which of its fighters made it, id, animation, place, facing, age | `explodVar` | one without an id, hit sparks included (`matchId`, `char.go:1849`); one whose helper is gone |
+| `ex`, explods | player, which of its fighters made it, id, animation, place, facing, age | `explodVar` | those the program makes itself, which have no id: hit sparks, dust, the effect of a SuperPause (`matchId`, `char.go:1849`; an `Explod` that writes no id has 0); one whose helper is gone |
 | `snd`, sounds | player, group, number, channel | `soundVar` | below |
 
 - The place of a projectile or an explod is in the space of who made it, as the program keeps it.
 - **Sounds.** `soundVar` tells the first sound of a player and its helpers, and the one of each channel 0 to 15 of the player. The recorder stops them all once read, so that the next tick's are told apart. So the
-  comparison asks that each sound of the trace is one the engine asks for in that tick, and that the engine asks for none when the trace has none. A second sound without a channel in one tick is not seen; whether it is of the character or common is not told; a sound the file does not hold is never played.
+  comparison asks that each sound of the trace is one the engine asks for in that tick, and that the engine asks for none when the trace has none. A second sound without a channel in one tick is not seen; whether it is of the character or common is not told; a sound the file does not hold is never played. A sound of channel 0 of a fighter hit in the same tick is stopped by the hit, and left out on both sides.
 - The recorder replaces the sounds of its copies by a tenth of a second of silence under the same numbers: mixing the real ones made the program late, and a late frame is skipped. No rule reads a sound but the trigger `SoundVar`, which no character of the collection has (`grep`, 2026-12-27).
 - The tick after the match's end has no `d` on the engine's side: the real program has taken the helpers and explods away before it plays it (`chaka-moves-ko`).
 - The reading changes nothing: `sagat-cvs2-vs-kfm` (helpers, projectiles and explods all along) and the Simul match of the store recorded again with it have, on every tick, the fighters of the traces recorded without it. `OK_DETAIL=0` in the recorder's environment leaves it out.

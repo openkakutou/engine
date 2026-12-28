@@ -57,7 +57,11 @@ func (p playerDetail) addTo(detail *Detail) {
 	for i := range p.runtime.Helpers {
 		p.addExplods(detail, i+1, p.runtime.Helpers[i].Serial)
 	}
+	justHit := p.runtime.Context.MoveType == 'H' && p.runtime.Context.Time == 0
 	for _, sound := range p.sounds {
+		if sound.Channel == 0 && justHit {
+			continue // the hit stops it in the same tick (stopOnGetHit, v1.0.0, bytecode.go:5129, char.go:11034-11042)
+		}
 		id := soundID{sound.Group, sound.Sample}
 		held := p.held
 		if sound.Common {
