@@ -2,11 +2,10 @@
 # One line per run: <frames> <p1> <p2> <p3> <p4>; P1 and P3 are one team, P2
 # and P4 the other; P1 and P2 lead, P3 and P4 wait outside the screen. The tag
 # command TagShiftFwd of data/common.cmd is the button w, held by the leader
-# with control. Ikemen GO's round announcement of a team
-# match waits for a button (nothing starts the fight in 800 idle frames,
-# neither do directions): the z of P1 at frame 100, once the character intros
-# are over, releases it and the fight starts at tick 211 (208 in a one-on-one
-# match, which needs no button).
+# with control. The dialogue Kung Fu Man ZSS starts
+# with a Kung Fu Man in front holds the round (kfm-tag-dialogue: until tick 1030): the z of
+# P1 at frame 100, once the character intros are over, ends it and the fight starts at tick 211
+# (208 without a dialogue).
 100 - - - -
 2 z - - -
 111 - - - -
