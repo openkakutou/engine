@@ -10,6 +10,13 @@ var ikemenFightFx = map[int]int{
 	100: 30, 101: 31, 102: 31, 120: 27, 130: 22,
 }
 
+// ikemenGoFx are those of data/gofx/gofx.air in the same zip, that tag.zss and others make with GO before the number.
+var ikemenGoFx = map[int]int{
+	5300: 1, 5301: 1, 5302: 1, 5303: 1, 5304: 1, 5305: 1, 5306: 1, 5307: 1, 5308: 1, 5400: 32, 5401: 32,
+	5402: 32, 5410: 16, 5600: 76, 5601: 76, 5602: 76, 5603: 76, 5604: 76, 5605: 76, 5606: 76, 5607: 76,
+	5608: 76,
+}
+
 // commonAnims is the numbers of ikemenFightFx as the set the engine reads.
 func commonAnims() map[int]bool {
 	anims := make(map[int]bool, len(ikemenFightFx))

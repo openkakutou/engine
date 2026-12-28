@@ -242,6 +242,7 @@ func loadPlayer(m Match, def, referenceDir string, load programLoader) (loaded, 
 		return loaded{}, fmt.Errorf("%s: state files not found: %v", def, missing)
 	}
 	prog.CommonAnims, prog.CommonAnimLengths = commonAnims(), ikemenFightFx
+	prog.GoFxAnimLengths = ikemenGoFx
 	return loaded{program: prog, sounds: soundsHeldBy(ch)}, nil
 }
 

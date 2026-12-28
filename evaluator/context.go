@@ -228,6 +228,8 @@ type Context struct {
 	// invalid and not made (commitExplod, char.go:7385-7394); nil means the
 	// engine does not know the file, and every F animation is made.
 	CommonAnims map[int]bool
+	// GoFxAnims are those of the gofx file, with the ticks each lasts; nil when the host has none.
+	GoFxAnims map[int]int
 	// IsHelper is set on a helper, HelperID its helper id.
 	IsHelper bool
 	HelperID int

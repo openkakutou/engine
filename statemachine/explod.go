@@ -37,7 +37,7 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if ctx.StatesMugenVersion() == [2]int{1, 1} {
 		e.PosType = ""
 	}
-	if usesGoFx(ctrl) {
+	if usesGoFx(ctrl) && ctx.GoFxAnims == nil {
 		reportUnsupported(ctx, "explod:gofx")
 		return nil
 	}
@@ -73,7 +73,12 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 // its random draws (commitExplod, char.go:7385-7394). A context that knows no animation, common or its
 // character's, takes them all.
 func queueValid(e *evaluator.ExplodSpawn, ctx *evaluator.Context) {
-	if e.Common && ctx.CommonAnims != nil && !ctx.CommonAnims[e.Anim] {
+	if e.GoFx {
+		if _, exists := ctx.GoFxAnims[e.Anim]; !exists {
+			return
+		}
+	}
+	if e.Common && !e.GoFx && ctx.CommonAnims != nil && !ctx.CommonAnims[e.Anim] {
 		return
 	}
 	if _, own := ctx.Anims[e.Anim]; !e.Common && len(ctx.Anims) > 0 && !own {
@@ -177,8 +182,8 @@ func readExplodColours(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator
 // usesGoFx reports an Explod whose anim names the GO fightfx, "GO 5", the
 // prefix of Ikemen GO's data/gofx/gofx.def (defaultConfig.ini Common.Fx, used
 // by tag.zss:46-60).
-// shortcut: the engine loads no gofx.def, so such an Explod is not spawned and
-// is reported in Unsupported as "explod:gofx".
+// The engine loads no gofx.def: without the animations a host gives (FighterProgram.GoFxAnimLengths) such an
+// Explod is not made and is reported in Unsupported as "explod:gofx".
 func usesGoFx(ctrl cns.Controller) bool {
 	raw := strings.TrimSpace(ctrl.Parameters["anim"])
 	return len(raw) > 2 && strings.EqualFold(raw[:2], "go") && !isASCIILetter(raw[2])
@@ -278,6 +283,9 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 	}
 	if raw, ok := ctrl.Parameters["anim"]; ok {
 		raw = strings.TrimSpace(raw)
+		if usesGoFx(ctrl) {
+			e.Common, e.GoFx, raw = true, true, raw[len("go"):]
+		}
 		if len(raw) > 1 && (raw[0] == 'F' || raw[0] == 'f') {
 			e.Common, raw = true, raw[1:]
 		}

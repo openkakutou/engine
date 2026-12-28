@@ -629,6 +629,37 @@ func TestTick_ACommonExplodGoesWhenItsAnimationEnds(t *testing.T) {
 	}
 }
 
+// An animation with GO before its number is one of data/gofx/gofx.def, that the host gives with its length; the
+// tag's own code makes one (tag.zss; the match tag-riesz-kirby-kfm-chaka, tick 411).
+func TestTick_AnExplodOfTheGoFx(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		lengths map[int]int
+		made    bool
+	}{
+		{"of a host that has none", nil, false},
+		{"that the file lacks", map[int]int{5600: 76}, false},
+		{"of six ticks", map[int]int{5601: 6}, true},
+	} {
+		prog := explodProgram(map[string]string{"anim": "GO 5600 + 1", "removetime": "-2"})
+		prog.GoFxAnimLengths, prog.CommonAnims = tt.lengths, map[int]bool{1: true}
+		state, progs, rts := projMatch(t, prog, 900)
+		_, all := runProj(t, state, progs, rts, 12)
+		alive := 0
+		for _, tick := range all {
+			for _, e := range tick.Explods[match.SideP1] {
+				if !e.Common || !e.GoFx || e.Anim != 5601 {
+					t.Errorf("%s: explod %+v, want animation 5601 of the gofx", tt.name, e)
+				}
+				alive++
+			}
+		}
+		if (alive > 0) != tt.made || alive > 6 {
+			t.Errorf("%s: alive on %d ticks", tt.name, alive)
+		}
+	}
+}
+
 // An explod is placed where its owner stands when the Explod controller runs
 // (explod.Run, char.go:7309-7324, setPos 1960-2043), not where it stands at the
 // end of the tick: the owner of this one is thrown 10 to the right by the VelSet

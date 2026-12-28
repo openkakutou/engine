@@ -13,8 +13,8 @@ type ExplodSpawn struct {
 	Owner match.FighterState
 	// P2 is the opponent as the controller ran, which a postype p2 binds to.
 	P2 Placement
-	// Common is an F anim, the common fightfx's.
-	Common bool
+	// Common is an F anim, the common fightfx's, or with GoFx a GO one, that of data/gofx/gofx.def.
+	Common, GoFx bool
 	// PosType is postype as written, lower-cased ("p1" when not given, ""
 	// for "none").
 	PosType string

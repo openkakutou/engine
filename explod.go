@@ -19,7 +19,7 @@ func (e *Explod) LocalScl() float64 {
 }
 
 // Explod is a live explod (Ikemen GO Explod, char.go:1876-2330): an
-// animation of its owner's (or, Common, of the common fightfx) at a position,
+// animation of its owner's (or, Common, of the common fightfx, with GoFx of data/gofx) at a position,
 // Time ticks old. Owner is the serial of the helper that made it, 0 for the
 // player.
 //
@@ -38,7 +38,7 @@ type Explod struct {
 	// (char.go:1967-1992); a consumer draws it with this ratio. 0 reads 1.
 	Scl                      float64
 	ID, Anim, AnimTime, Time int
-	Common                   bool
+	Common, GoFx             bool
 	Position                 match.Position
 	// Facing is the way it is drawn: BaseFacing times RelFacing (trueFacing,
 	// char.go:2613-2620).
@@ -181,7 +181,7 @@ func updateExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntim
 		if e.RemoveTime >= 0 && e.Time >= e.RemoveTime {
 			continue
 		}
-		if e.RemoveTime <= -2 && explodAnimEnded(e, anims, prog.CommonAnimLengths) {
+		if e.RemoveTime <= -2 && explodAnimEnded(e, anims, prog) {
 			continue
 		}
 		// A pause holds every explod but those that move in it; the camera's
@@ -335,8 +335,8 @@ func followBounds(runtimes *[match.MaxPlayers]FighterRuntime, live []int, camera
 }
 
 // explodAnimEnded reports the explod's animation played through once: its
-// owner's, or the common fightfx's, by the length the host gave.
-func explodAnimEnded(e *Explod, anims map[int]air.Animation, commonLengths map[int]int) bool {
+// owner's, or that of a common file, by the length the host gave.
+func explodAnimEnded(e *Explod, anims map[int]air.Animation, prog FighterProgram) bool {
 	// The animation has had one tick of Action in the tick the explod is made, which
 	// AnimTime does not count (the picture drawn is the one before the update).
 	played := e.AnimTime + 1
@@ -347,7 +347,11 @@ func explodAnimEnded(e *Explod, anims map[int]air.Animation, commonLengths map[i
 	if !e.Common {
 		return animationEnded(anims[e.Anim], played)
 	}
-	length := commonLengths[e.Anim]
+	lengths := prog.CommonAnimLengths
+	if e.GoFx {
+		lengths = prog.GoFxAnimLengths
+	}
+	length := lengths[e.Anim]
 	return length > 0 && played >= length
 }
 
@@ -535,7 +539,7 @@ func makeExplod(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, 
 	// Time 1: Ikemen GO updates an explod in the tick it is made
 	// (char.go:2147-2154), so it lives removetime ticks.
 	e := newExplod(serial)
-	e.ID, e.Anim, e.Common, e.BindTime, e.RemoveTime = s.ID, s.Anim, s.Common, s.BindTime, s.RemoveTime
+	e.ID, e.Anim, e.Common, e.GoFx, e.BindTime, e.RemoveTime = s.ID, s.Anim, s.Common, s.GoFx, s.BindTime, s.RemoveTime
 	e.Rel, e.Vel, e.Accel, e.PosType, e.RemoveOnGetHit = s.Pos, s.Vel, s.Accel, s.PosType, s.RemoveOnGetHit
 	e.Shadow, e.Reflection = s.Shadow, s.Reflection
 	e.SprPriority, e.OnTop, e.VFlip = s.SprPriority, s.OnTop, s.VFacing < 0
@@ -776,7 +780,7 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 		e.Trans, e.Alpha = m.Trans, m.Alpha
 	}
 	if m.SetAnim {
-		e.Anim, e.Common, e.AnimTime = m.Anim, m.Common, 0
+		e.Anim, e.Common, e.GoFx, e.AnimTime = m.Anim, m.Common, m.GoFx, 0
 	}
 	if m.SetSuperMoveTime {
 		e.SuperMoveTime = relativeTime(e, m.SuperMoveTime, m.Relative)

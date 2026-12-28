@@ -93,6 +93,10 @@ type FighterProgram struct {
 	// time of -2 goes when its animation ends (char.go:2151). Without it (nil) such
 	// an explod stays until something else removes it.
 	CommonAnimLengths map[int]int `json:"-"`
+	// GoFxAnimLengths are the same for the animations of data/gofx/gofx.def, that a character's code calls with
+	// GO before their number. Nil, the default, stands for a host that has none: such an explod is not made, and
+	// is reported in Unsupported as "explod:gofx".
+	GoFxAnimLengths map[int]int `json:"-"`
 
 	// script is the compiled .zss of the character, set by WithScripts; the
 	// zero value defines no state. Unexported like animIndex: a program
@@ -574,7 +578,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	ctx := evaluator.Context{FighterState: fighter, InterPos: fighter.Position, HeldPos: fighter.Position, Consts: p.Constants, Anims: p.animationTable(), ScreenBound: true, StageBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}}
 	ctx.IkemenChar = p.IkemenVersion[0] != 0 || p.IkemenVersion[1] != 0
 	ctx.Name, ctx.AuthorName = p.Name, p.Author
-	ctx.CommonAnims = p.CommonAnims
+	ctx.CommonAnims, ctx.GoFxAnims = p.CommonAnims, p.GoFxAnimLengths
 	ctx.MugenVersion = [2]int{int(p.MugenVersion[0]), int(p.MugenVersion[1])}
 	if p.MugenVersion == [2]uint16{} {
 		ctx.MugenVersion = [2]int{1, 0}
