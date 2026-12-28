@@ -351,6 +351,11 @@ func projectileHitPause(params combat.HitDefParams, guarded bool, mugenVersion [
 func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hitGetter, hitDef cns.Controller, from *evaluator.Context, projectile bool, clock comboClock, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) (combat.HitResult, bool, combat.HitDefParams) {
 	rt := &runtimes[attacker]
 	defender := &getter.rt.Context
+	owner := from
+	if projectile {
+		// shortcut: a helper with ownprojectile owns its own (char.go:2539-2543).
+		owner = &rt.Context
+	}
 	params := parseHitDef(hitDef, from)
 	multiplier := damageMultiplier(from, defender)
 	damage := combat.DamageParams{Damage: hitDef.Parameters["damage"], Multiplier: multiplier, ZeroMultiplier: multiplier == 0}
@@ -388,7 +393,7 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 	// char.go:11660-12060 are for a positive result); it shows its spark, or its
 	// guard spark when guarded, and plays its sound (char.go:12099-12130).
 	if typeNone {
-		rt.Context.Events = append(rt.Context.Events, hitSpark(from, defender, hitDef.Parameters, damage.Guarded, projectile))
+		rt.Context.Events = append(rt.Context.Events, placeSpark(hitSpark(from, defender, hitDef.Parameters, damage.Guarded, projectile), owner, from.Scl()))
 		key := "hitsound"
 		if damage.Guarded {
 			key = "guardsound"
@@ -409,8 +414,6 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 	}
 	defender.PendingHitDamage += lifeBefore - life
 	noteRedLife(defender, from, &params, hitDef.Parameters, redLifeMultiplier(from, defender), damage.Guarded, lifeBefore)
-	// Each life loss is received once, whatever the hit then does (char.go:8954).
-	defender.ReceivedDamage += lifeBefore - life
 	// The default power follows the HitDef's damage as written, not the one
 	// the defence scales (char.go:1013-1044 reads hd.hitdamage).
 	writtenDamage, _ := combat.Damages(combat.DamageParams{Damage: hitDef.Parameters["damage"]})
@@ -418,7 +421,7 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 	if !damage.Guarded {
 		rt.Combo = newCombo
 	}
-	rt.Context.Events = append(rt.Context.Events, hitSpark(from, defender, hitDef.Parameters, damage.Guarded, projectile))
+	rt.Context.Events = append(rt.Context.Events, placeSpark(hitSpark(from, defender, hitDef.Parameters, damage.Guarded, projectile), owner, from.Scl()))
 	key := "hitsound"
 	if damage.Guarded {
 		key = "guardsound"

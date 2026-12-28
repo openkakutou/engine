@@ -52,8 +52,11 @@ status: accepted
 | A `redirectid` may be the id of a helper: `RemapPal`, `TagIn`, `TagOut`, `LifebarAction` | `bytecode.go:4858-4874` | drill-explods (`TagIn`; the others by a test only) | nobody; -1, which is nobody's id (`system.go:1643-1646`), is so again |
 | The effect of a `SuperPause` is in the space of the fighter, where it is drawn | `bytecode.go:10534-10550` | no recording: it has no id, which v1.0.0's Lua cannot read | 1 of scale, at the fighter's position |
 | The max power mode and the most life of a host last the match | `system.go:4249-4303` | a test only | for the first round |
+| A helper forgets the hits it received as a player does, keeps the combo of the other side, and can be hit first | `char.go:12085-12121, 12366-12372`, `fightscreen.go:5466-5480` | drill-helper-hits (240 on) | never forgotten, not counted |
+| The damage of a hit is received when it is taken, a tick after the hit; none for one a `HitOverride` keeps | `char.go:8730, 12056-12061` | drill-helper-hits (237) | as the hit lands |
+| A fighter that a controller moves on x looks again for the nearest of its enemies | `char.go:7465-7478, 14251-14330` | drill-nearest-again (236) | the P2 of the start of its turn |
 
-**Not followed:** the echo of the KO sound (`ko.echo`, `char.go:12445-12460`), whose volume a `SoundEvent` cannot tell; a helper that a `TagOut` puts on standby; a drawn round that `maxdraws` gives to a side (`system.go:3336`); a dialogue at the end of a match (`motif.go:3160-3172`, `system.go:3226-3271`, backlog item 131).
+**Not followed:** the echo of the KO sound (`ko.echo`, `char.go:12445-12460`), whose volume a `SoundEvent` cannot tell; a helper that a `TagOut` puts on standby; a drawn round that `maxdraws` gives to a side (`system.go:3336`); the nearest enemy looked for again after the step of the velocity or when a bind moves an enemy, in the middle of a turn; a dialogue at the end of a match (`motif.go:3160-3172`, `system.go:3226-3271`, backlog item 131).
 
 Two gaps were the comparison's own: the lengths of the common animations (`fightfx.air`) were not given to the engine, so an effect of `removetime = -2` never ended; and a match lost its settings (computer, most life, full power) in its second round.
 

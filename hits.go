@@ -120,6 +120,9 @@ func (p *hitPhase) hits() error {
 		return p.idOrder(one) - p.idOrder(other)
 	})
 	p.reversals()
+	if p.hasTrade() {
+		return p.hitsByAttacker()
+	}
 	for _, ref := range p.getters {
 		if err := p.hitsOn(p.char(ref)); err != nil {
 			return err
@@ -192,15 +195,65 @@ func (p *hitPhase) hitsOn(getter hitGetter) error {
 			}
 			continue
 		}
-		if !p.canHit(attacker, getter) || !p.beats(attacker, getter) || !p.boxesTouch(attacker, getter) {
-			continue
-		}
-		traded := p.trades(attacker, getter)
-		if p.refuses(attacker, getter, attacker.rt.hitParams(), traded) {
-			continue
-		}
-		if err := p.land(attacker, getter, traded); err != nil {
+		if err := p.hitOne(attacker, getter); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// hitOne lands the attacker's HitDef on the getter when it reaches it and nothing stops it.
+func (p *hitPhase) hitOne(attacker, getter hitGetter) error {
+	if !p.canHit(attacker, getter) || !p.beats(attacker, getter) || !p.boxesTouch(attacker, getter) {
+		return nil
+	}
+	traded := p.trades(attacker, getter)
+	if p.refuses(attacker, getter, attacker.rt.hitParams(), traded) {
+		return nil
+	}
+	return p.land(attacker, getter, traded)
+}
+
+// hasTrade reports that two attacks of the tick trade (trades), before any has landed.
+func (p *hitPhase) hasTrade() bool {
+	for _, ref := range p.chars {
+		attacker := p.char(ref)
+		if attacker.rt.Context.Ikemen100Bugs {
+			return false
+		}
+		if attacker.rt.Context.ReversalAttr != 0 || !attacker.rt.standingAttack() || attacker.rt.hitParams().P1StateNo < 0 {
+			continue
+		}
+		for _, other := range p.chars {
+			getter := p.char(other)
+			if other == ref || !p.canHit(attacker, getter) || !p.boxesTouch(attacker, getter) {
+				continue
+			}
+			if p.trades(attacker, getter) {
+				p.traded = p.traded[:0]
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hitsByAttacker lands the hits of a tick with a trade: those of each attacker in turn, by id (nightly 4aa65050,
+// char.go:14696-14950). With a third fighter in reach, who enters its p1stateno depends on that order. Every other tick
+// keeps v1.0.0's, where each char in turn takes the hits that reach it.
+func (p *hitPhase) hitsByAttacker() error {
+	for _, ref := range p.getters {
+		attacker := p.char(ref)
+		if attacker.rt.Context.ReversalAttr != 0 {
+			continue
+		}
+		for _, other := range p.getters {
+			if other == ref {
+				continue
+			}
+			if err := p.hitOne(attacker, p.char(other)); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

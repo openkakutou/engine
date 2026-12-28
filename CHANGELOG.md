@@ -26,7 +26,7 @@ Matches built on purpose from the characters' own commands, and recordings that 
 - Five bugs of Ikemen GO v1.0.0 are corrected, as in its development version and in MUGEN 1.1 (`docs/departures.md`, roadmap decision `058`). They are the only wanted departures from v1.0.0:
   - A guard holds for the attack's `ground.hittime` when it gives no `guard.hittime`, for characters without an `ikemenversion` too: they held for the `ground.slidetime`, most often shorter.
   - A hit with a `p1stateno` that is not a throw and a hit of the same priority both land, whichever is looked at first.
-  - An attack that a `ReversalDef` reverses hits nobody else: neither the partner nor the owner of the helper that reverses it.
+  - An attack that a `ReversalDef` reverses hits nobody else: neither the partner nor the owner of the helper that reverses it. When the `ReversalDef` has a `p1stateno`, another attack that touches its fighter in the same tick misses it.
   - The second attacker of a fighter whose `ReversalDef` of `hitonce = 1` has reversed the first one hits in the same tick, not in the next.
   - The enemy behind counts 30 of the common units farther when the nearest is chosen, 60 for a character of 640 by 480.
 - For a host: `TickConfig.Ikemen100Bugs` plays v1.0.0's five rules, to check matches recorded on it. A game leaves it off.
@@ -40,6 +40,7 @@ Matches built on purpose from the characters' own commands, and recordings that 
 
 ### Fixed
 
+- A hit's spark is moved by the drawing offset (`size.draw.offset`, `Offset`) of who hits, a helper's own included, and a reversal's by that of the fighter reversed. For a host: the place of a `HitSpark` event includes it, so a host that added the fighter's offset stops doing so; its new `facing` (1, -1) is the way to draw it.
 - An explod placed on the opponent (`postype = p2`) follows it for its `bindtime`.
 - A bound explod is drawn where its fighter is once the bodies are pushed apart, no longer one push behind.
 - `postype` is read by its first letter, as in `postype = L`.
@@ -52,6 +53,8 @@ Matches built on purpose from the characters' own commands, and recordings that 
 - `GameTime` goes on from a round to the next.
 - `RoundTime` starts again at each round.
 - `P2Dist` and the like of a character that a bind holds no longer read its place of the tick before.
+- `ReceivedHits` and `ReceivedDamage` of a helper go back to 0 once it is no longer hit, a combo goes on while only a helper is hit, and the damage of a hit counts when it is taken, a tick after the hit.
+- With several enemies, a `PosSet`, a `PosAdd` or a `BindToTarget` that goes past one changes `P2` at once.
 - A helper bound to a fighter that was pushed is no longer drawn a tick behind.
 - The skip of the intros leaves no explod to `NumExplod`: a character makes its gauge again.
 - A `ModifyExplod` with a `postype` frees a bound explod, and one with a `bindtime` holds it for a tick.

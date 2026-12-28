@@ -1,0 +1,3 @@
+# The dialogue that Kung Fu Man ZSS, second member of its side, starts with a Kung Fu Man in front: nobody presses a button, it
+# plays to its end and the fight starts at tick 1030.
+1100 - - - -

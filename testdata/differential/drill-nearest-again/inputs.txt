@@ -1,0 +1,5 @@
+# The enemy that is the P2 after a PosSet and a PosAdd in the middle of the turn.
+230 - - - -
+# tick 231: P1 9400
+2 Rz - - -
+40 - - - -

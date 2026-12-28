@@ -283,9 +283,9 @@ func TestCoverage_PrintsWhatTheMatchesShow(t *testing.T) {
 	if !strings.Contains(out, "chars/kfm/kfm.def") || !strings.Contains(out, "KO: ") {
 		t.Errorf("coverage printed:\n%s", out)
 	}
-	out, err = runCmd("coverage", "-ref", reference, "-adds", "kfm_zss-tag", matches)
-	if err != nil || !strings.Contains(out, "situation: tag") {
-		t.Errorf("-adds printed %q (%v), want the only Tag match", out, err)
+	out, err = runCmd("coverage", "-ref", reference, "-adds", "drill-turns", matches)
+	if err != nil || !strings.Contains(out, "situation: turns") {
+		t.Errorf("-adds printed %q (%v), want the only Turns match", out, err)
 	}
 	out, err = runCmd("coverage", "-ref", reference, "-character", "chars/kfm/kfm.def", matches)
 	if err != nil || !strings.Contains(out, "1000: the player") {

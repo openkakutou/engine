@@ -723,6 +723,7 @@ func bindToTarget(c, target *evaluator.Context, op evaluator.TargetOp) {
 	if op.HasX {
 		c.Position.X = match.Float32(match.Rescale(target.Position.X, tScl, cScl) + x*facingSign(target.Facing))
 		c.PosMoved[0] = true
+		c.ChooseP2()
 	}
 	if op.HasY {
 		c.Position.Y = match.Float32(match.Rescale(target.Position.Y, tScl, cScl) - y)

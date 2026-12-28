@@ -1140,6 +1140,7 @@ func tickSlots(
 		state.Fighters[i] = runtimes[i].Context.FighterState
 		// The camera follows the fighter from where its movement ended, which
 		// the explods bound to it read as well (char.go:13004-13016, 2181-2186).
+		forgetHitsReceived(&runtimes[i])
 		settleInterPos(&runtimes[i].Context, outs[i])
 		// The fighter is clamped to the screen and the stage when its own actions end, with
 		// the edges of the tick before (the end of actionRun, v1.0.0, char.go:12170):
@@ -1215,7 +1216,7 @@ func tickSlots(
 	}
 	settleSnaps(runtimes, live)
 	exitTargets(runtimes, live)
-	updateActionFlags(runtimes, live, runOrder)
+	updateActionFlags(runtimes, live, actors)
 	// Then the explods: the live ones update, the new ones appear.
 	for _, i := range live {
 		tickExplods(&runtimes[i], runtimes, programs[i], cfg.Camera.OrDefault(screen[0], screen[1]), pause)
@@ -2275,6 +2276,17 @@ func hitSpark(attacker, defender *evaluator.Context, params map[string]string, g
 		{Name: "y", Values: []float64{y}},
 		{Name: "sparkscale", Values: scale[:]},
 	}}
+}
+
+// placeSpark moves a spark of the space of ratio scl by the drawing offset of the char it is placed on, and has it face
+// as that char does (Explod.setPos, v1.0.0, char.go:1768-1777): a host adds nothing to the event's place.
+func placeSpark(spark evaluator.ControllerEvent, on *evaluator.Context, scl float64) evaluator.ControllerEvent {
+	offset := on.DrawnAt(match.Position{})
+	x, y := spark.Param("x").Values, spark.Param("y").Values
+	x[0] += match.Rescale(offset.X, on.Scl(), scl)
+	y[0] += match.Rescale(offset.Y, on.Scl(), scl)
+	spark.Params = append(spark.Params, evaluator.EventParam{Name: "facing", Values: []float64{facingSign(on.Facing)}})
+	return spark
 }
 
 // sparkXY is the sparkxy of a HitDef.
@@ -4502,16 +4514,28 @@ func currentFrame(anim air.Animation, animTime int) air.Frame {
 	return anim.Frames[elem]
 }
 
+// forgetHitsReceived ends the count of the hits and the damage a player or a helper has received once it is out of
+// its hit states, or guards: as its own actions end, unless a pause or its hit pause holds it (v1.0.0,
+// char.go:12085-12121).
+func forgetHitsReceived(rt *FighterRuntime) {
+	ctx := &rt.Context
+	if rt.heldByPause || rt.HitPause > 0 {
+		return
+	}
+	if ctx.MoveType != 'H' || ctx.GetHit.Guarded {
+		ctx.ReceivedDamage, ctx.ReceivedHits = 0, 0
+	}
+}
+
 // updateActionFlags is what a fighter's update leaves for the next tick's
 // actions to read, in run order (charUpdate, system.go:2935; update,
 // char.go:12875-12985): a fighter in a get-hit move type that was not guarded
 // gives the opposing side the round's first attack, unless a side already has it
 // from an earlier tick (char.go:12938-12946, system.go:2721-2723); the
-// HitOverride that caught a hit is forgotten (hoverIdx = -1, char.go:12985); a
-// fighter that is not hit has taken no damage (char.go:12668-12680); and the
+// HitOverride that caught a hit is forgotten (hoverIdx = -1, char.go:12985); and the
 // combo count of a side is the hits the opposing side has taken in a row (the
-// lifebar's count, fightscreen.go:6188-6190).
-func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live, runOrder []int) {
+// lifebar's count, fightscreen.go:6188-6190). The helpers of a side count as its players do.
+func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live []int, actors []actor) {
 	var firstAttackTaken bool
 	var sideHasIt [2]bool
 	for _, i := range live {
@@ -4520,12 +4544,13 @@ func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live, runOrde
 			sideHasIt[match.SideOfSlot(i)] = true
 		}
 	}
-	for _, i := range runOrder {
-		defender := &runtimes[i].Context
-		defender.HitOverridden, defender.HoverSlot = false, 0
-		if defender.MoveType != 'H' || defender.GetHit.Guarded {
-			defender.ReceivedDamage, defender.ReceivedHits = 0, 0
+	for _, a := range actors {
+		rt := runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
+		if rt == nil {
+			continue
 		}
+		defender := &rt.Context
+		defender.HitOverridden, defender.HoverSlot = false, 0
 		if defender.MoveType != 'H' {
 			continue
 		}
@@ -4537,23 +4562,22 @@ func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live, runOrde
 			continue
 		}
 		strikerSide := match.SideOfSlot(striker)
-		if strikerSide == match.SideOfSlot(i) || sideHasIt[strikerSide] {
+		if strikerSide == match.SideOfSlot(a.slot) || sideHasIt[strikerSide] {
 			continue
 		}
 		runtimes[striker].Context.FirstAttack = true
 		sideHasIt[strikerSide] = true
 	}
-	// A side whose opponents are all out of a hit state has no combo (the
-	// lifebar resets it, fightscreen.go:2628-2631).
+	// A side whose opponents have received no hit that counts has no combo (the lifebar resets it, v1.0.0,
+	// fightscreen.go:2505-2508).
 	var hit [2]bool
-	for _, i := range live {
-		ctx := &runtimes[i].Context
-		// Only the fighters alive, or dead but not yet in state 5150, count
-		// (fightscreen.go:5590).
-		if ctx.MoveType == 'H' && !ctx.GetHit.Guarded && (!ctx.KnockedOut || !ctx.OverKO) {
-			hit[match.SideOfSlot(i)] = true
+	forEachChar(runtimes, live, func(ref evaluator.TargetRef, rt *FighterRuntime) {
+		// Only the fighters alive, or dead but not yet in state 5150, count (5466-5480).
+		ctx := &rt.Context
+		if ctx.ReceivedHits > 0 && (!ctx.KnockedOut || !ctx.OverKO) {
+			hit[match.SideOfSlot(ref.Slot)] = true
 		}
-	}
+	})
 	for _, i := range live {
 		if !hit[1-match.SideOfSlot(i)] {
 			runtimes[i].Context.ComboCount = 0

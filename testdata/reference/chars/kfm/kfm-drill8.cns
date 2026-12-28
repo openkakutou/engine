@@ -1,6 +1,7 @@
 ; States of the eighth drill character (kfm-drill8.def, of MUGEN 1.1; commands in kfm-drill.cmd), written for the matches
-; testdata/differential/drill-explods and drill-wins: what a HitAdd counts, how a ModifyExplod moves an explod, the
-; distances of a character that a bind holds, the rounds won. The power or the id of an explod shows what is read.
+; testdata/differential/drill-explods, drill-wins, drill-helper-hits and drill-nearest-again: what a HitAdd counts, how a
+; ModifyExplod moves an explod, the distances of a character that a bind holds, the rounds won, the hits a helper
+; receives, the enemy that is the nearest after a PosSet. The power or the id of an explod shows what is read.
 ; MIT, as this repository.
 
 [Statedef -2]
@@ -506,5 +507,142 @@ sparkno = -1
 [State 8800, ChangeState]
 type = ChangeState
 trigger1 = Time = 12
+value = 0
+ctrl = 1
+
+; forward and x: makes a helper that can be hit, 40 in front.
+[Statedef 9200]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 9200, Helper]
+type = Helper
+trigger1 = Time = 0
+stateno = 9201
+id = 9201
+pos = 40,0
+
+[State 9200, ChangeState]
+type = ChangeState
+trigger1 = Time = 3
+value = 0
+ctrl = 1
+
+; The helper: its power, which is its player's, is a hundred a hit received and the damage received.
+[Statedef 9201]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 9201, PowerSet]
+type = PowerSet
+trigger1 = 1
+value = 100 * ReceivedHits + ReceivedDamage
+
+[State 9201, DestroySelf]
+type = DestroySelf
+trigger1 = Time = 80
+
+; forward and y: a hit of a helper, which goes to state 9311; the power is the combo and the hits the helper has received,
+; as the attacker reads them.
+[Statedef 9300]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9300, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9300, HitDef]
+type = HitDef
+trigger1 = Time = 2 || Time = 12
+attr = S, NA
+damage = 7,0
+hitflag = MAF
+guardflag =
+numhits = 2
+pausetime = 3,3
+sparkno = -1
+p2stateno = 9311
+
+[State 9300, PowerSet]
+type = PowerSet
+trigger1 = 1
+value = 1000 * FirstAttack + 100 * ComboCount
+
+[State 9300, ChangeState]
+type = ChangeState
+trigger1 = Time = 50
+value = 0
+ctrl = 1
+
+; What the helper does once hit: 16 ticks in a hit state, then out of it.
+[Statedef 9311]
+type = S
+movetype = H
+physics = N
+velset = 0,0
+anim = 0
+
+[State 9311, PowerSet]
+type = PowerSet
+trigger1 = 1
+value = 100 * ReceivedHits + ReceivedDamage
+
+[State 9311, StateTypeSet]
+type = StateTypeSet
+trigger1 = Time >= 16
+movetype = I
+
+[State 9311, DestroySelf]
+type = DestroySelf
+trigger1 = Time = 30
+
+; forward and z: goes behind the enemy that is the nearest, in the middle of its turn, and reads P2Dist X before and after.
+[Statedef 9400]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 9400, VarSet]
+type = VarSet
+trigger1 = 1
+v = 20
+value = floor(P2Dist X)
+
+[State 9400, PosSet]
+type = PosSet
+trigger1 = Time = 5
+x = 90
+
+[State 9400, PosAdd]
+type = PosAdd
+trigger1 = Time = 15
+x = -150
+
+[State 9400, PowerSet]
+type = PowerSet
+trigger1 = 1
+value = 1000 + ifelse(Time % 2, P2Dist X, var(20))
+
+[State 9400, ChangeState]
+type = ChangeState
+trigger1 = Time = 25
 value = 0
 ctrl = 1
