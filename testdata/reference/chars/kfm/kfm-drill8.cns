@@ -1,0 +1,510 @@
+; States of the eighth drill character (kfm-drill8.def, of MUGEN 1.1; commands in kfm-drill.cmd), written for the matches
+; testdata/differential/drill-explods and drill-wins: what a HitAdd counts, how a ModifyExplod moves an explod, the
+; distances of a character that a bind holds, the rounds won. The power or the id of an explod shows what is read.
+; MIT, as this repository.
+
+[Statedef -2]
+
+; What a HitAdd counts: a hundred a hit of the combo, one a hit received.
+[State -2, PowerSet]
+type = PowerSet
+trigger1 = StateNo = 8000 || StateNo = 8100
+value = 100 * ComboCount + EnemyNear, ReceivedHits
+
+; The rounds: 100000 once the match is over, 10000 a round won, and the time of the round.
+[State -2, Explod]
+type = Explod
+triggerall = EnemyNear, Name = "Drill" && TeamSide = 1
+trigger1 = StateNo != [8000, 8799]
+trigger1 = RoundState >= 3 || RoundTime < 5
+anim = 0
+id = 100000 * MatchOver + 10000 * RoundsWon + RoundTime
+postype = none
+removetime = 1
+
+; Back to 25 from the centre, with all its life and nothing left of the last drill.
+[Statedef 7900]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7900, PosSet]
+type = PosSet
+trigger1 = Time = 0
+x = ifelse(TeamSide = 1, -25, 25)
+y = 0
+
+[State 7900, LifeSet]
+type = LifeSet
+trigger1 = Time = 0
+value = 1000
+
+[State 7900, PowerSet]
+type = PowerSet
+trigger1 = Time = 0
+value = 0
+
+[State 7900, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 10
+value = 0
+
+[State 7900, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 11
+value = 0
+
+[State 7900, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 12
+value = 0
+
+[State 7900, ChangeState]
+type = ChangeState
+trigger1 = Time = 3
+value = 0
+ctrl = 1
+
+; x: a hit, then a HitAdd that its target receives.
+[Statedef 8000]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8000, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8000, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = 
+pausetime = 4,4
+ground.type = High
+ground.hittime = 30
+ground.slidetime = 6
+ground.velocity = -1
+sparkno = -1
+
+[State 8000, HitAdd]
+type = HitAdd
+trigger1 = Time = 6
+value = 2
+
+[State 8000, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; y: a hit, then a HitAdd with no target left: the enemy still being hit receives it.
+[Statedef 8100]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8100, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8100, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = 
+pausetime = 4,4
+ground.type = High
+ground.hittime = 30
+ground.slidetime = 6
+ground.velocity = -1
+sparkno = -1
+
+[State 8100, TargetDrop]
+type = TargetDrop
+trigger1 = Time = 5
+
+[State 8100, HitAdd]
+type = HitAdd
+trigger1 = Time = 7
+value = 3
+
+[State 8100, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; z: an explod bound to its fighter, which moves; a ModifyExplod with a postype frees it.
+[Statedef 8200]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8200, VelSet]
+type = VelSet
+trigger1 = 1
+x = 1
+
+[State 8200, Explod]
+type = Explod
+trigger1 = Time = 0
+anim = 200
+id = 1
+pos = 20,-10
+bindtime = -1
+removetime = 30
+
+[State 8200, ModifyExplod]
+type = ModifyExplod
+trigger1 = Time = 8
+id = 1
+postype = none
+pos = 30,-40
+
+[State 8200, ModifyExplod]
+type = ModifyExplod
+trigger1 = Time = 16
+id = 1
+postype = p1
+pos = -5,-20
+bindtime = 4
+vel = 2,0
+
+[State 8200, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; a: on the screen, a bindid does not hold an explod of MUGEN 1.1; a bindtime cancels the step of one that is free.
+[Statedef 8300]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8300, VelSet]
+type = VelSet
+trigger1 = 1
+x = 1
+
+[State 8300, Explod]
+type = Explod
+trigger1 = Time = 0
+anim = 200
+id = 2
+postype = left
+pos = 20,50
+bindid = ID
+bindtime = -1
+vel = 2,0
+removetime = 30
+
+[State 8300, Explod]
+type = Explod
+trigger1 = Time = 0
+anim = 200
+id = 3
+postype = none
+pos = 0,-50
+vel = 3,0
+removetime = 30
+
+[State 8300, ModifyExplod]
+type = ModifyExplod
+trigger1 = Time = 8
+id = 3
+bindtime = 0
+
+[State 8300, ModifyExplod]
+type = ModifyExplod
+trigger1 = Time = 14
+id = 3
+bindtime = 3
+
+[State 8300, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; b: a GameMakeAnim with no value, and an animation whose number begins with a trigger.
+[Statedef 8400]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8400, GameMakeAnim]
+type = GameMakeAnim
+trigger1 = Time = 2
+pos = 10,-20
+
+[State 8400, Explod]
+type = Explod
+trigger1 = Time = 6
+anim = stateno - 8000
+id = 4
+pos = 0,-10
+bindtime = -1
+
+[State 8400, Explod]
+type = Explod
+trigger1 = Time = 6
+anim = Sfloor(200.5)
+id = 5
+pos = 0,-30
+bindtime = -1
+
+[State 8400, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; c: a helper bound to its player, which moves, gives its distances as its power.
+[Statedef 8500]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8500, VelSet]
+type = VelSet
+trigger1 = 1
+x = 2
+y = ifelse(Time < 15, -3, 3)
+
+[State 8500, Helper]
+type = Helper
+trigger1 = Time = 0
+stateno = 8501
+id = 8501
+pos = 0,0
+
+[State 8500, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 7900
+
+; Its power: 1000 more than ten times P2Dist Y, then P2Dist X, by turns. Read before the bind of the tick.
+[Statedef 8501]
+type = A
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8501, PowerSet]
+type = PowerSet
+trigger1 = Time > 0
+value = ifelse(Time % 2, 1000 + 10 * P2Dist Y, 1000 + 10 * P2Dist X)
+
+[State 8501, BindToRoot]
+type = BindToRoot
+trigger1 = 1
+time = 1
+pos = -10,-20
+
+[State 8501, DestroySelf]
+type = DestroySelf
+trigger1 = Time = 25
+
+; down and x: a throw whose target, held by a TargetBind, gives its distance to the thrower, which moves.
+[Statedef 8600]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8600, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8600, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NT
+damage = 0,0
+hitflag = MAF
+guardflag = 
+pausetime = 0,0
+sparkno = -1
+p1stateno = 8610
+p2stateno = 8611
+
+[State 8600, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; The thrower.
+[Statedef 8610]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8610, VelSet]
+type = VelSet
+trigger1 = 1
+x = 2
+
+[State 8610, TargetBind]
+type = TargetBind
+trigger1 = 1
+time = 1
+pos = 30,-15
+
+[State 8610, ChangeState]
+type = ChangeState
+trigger1 = Time = 20
+value = 0
+ctrl = 1
+
+; The thrown one.
+[Statedef 8611]
+type = A
+movetype = H
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8611, PowerSet]
+type = PowerSet
+trigger1 = Time > 0
+value = 1000 + 10 * P2Dist X + P2Dist Y
+
+[State 8611, SelfState]
+type = SelfState
+trigger1 = Time = 25
+value = 0
+ctrl = 1
+
+; down and y: a helper gives itself a state by its own id.
+[Statedef 8700]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8700, Helper]
+type = Helper
+trigger1 = Time = 0
+stateno = 8701
+id = 8701
+pos = -20,0
+
+[State 8700, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; The helper.
+[Statedef 8701]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8701, TagIn]
+type = TagIn
+trigger1 = Time = 5
+stateno = 8702
+redirectid = ID
+
+[State 8701, DestroySelf]
+type = DestroySelf
+trigger1 = Time = 20
+
+; Where it goes.
+[Statedef 8702]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8702, DestroySelf]
+type = DestroySelf
+trigger1 = Time = 10
+
+; down and z: a hit that knocks out.
+[Statedef 8800]
+type = S
+movetype = A
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8800, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8800, HitDef]
+type = HitDef
+trigger1 = Time = 2
+attr = S, NA
+damage = 2000,0
+hitflag = MAF
+guardflag = 
+pausetime = 4,4
+ground.type = High
+ground.hittime = 30
+ground.slidetime = 6
+ground.velocity = -1
+sparkno = -1
+
+[State 8800, ChangeState]
+type = ChangeState
+trigger1 = Time = 12
+value = 0
+ctrl = 1

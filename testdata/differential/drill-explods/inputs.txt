@@ -1,0 +1,42 @@
+# What a HitAdd counts, how a ModifyExplod moves an explod, the distances of a character that a bind holds.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000 (a hit, then a HitAdd that its target receives)
+2 x -
+60 - -
+1 s s
+8 - -
+# tick 295: P1 8100 (a hit, then a HitAdd with no target)
+2 y -
+60 - -
+1 s s
+8 - -
+# tick 366: P1 8200 (a bound explod that a postype frees)
+2 z -
+60 - -
+1 s s
+8 - -
+# tick 437: P1 8300 (a bindid on the screen, a bindtime on a free explod)
+2 a -
+60 - -
+1 s s
+8 - -
+# tick 508: P1 8400 (a GameMakeAnim with no value, animations whose number begins with a trigger)
+2 b -
+60 - -
+1 s s
+8 - -
+# tick 579: P1 8500 (the distances of a bound helper)
+2 c -
+60 - -
+1 s s
+8 - -
+# tick 650: P1 8600 (the distances of a thrown one)
+2 Dx -
+60 - -
+1 s s
+8 - -
+# tick 721: P1 8700 (a helper that names itself)
+2 Dy -
+60 - -

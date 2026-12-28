@@ -139,7 +139,7 @@ The diagram shows the search: each box makes attempts from a copy of the match, 
 `drill-*` are played by characters of our own (`testdata/reference/chars/kfm/kfm-drill*.def`, decision `065`): Kung Fu
 Man's sprites with states made to show one rule each. A button, alone or with a direction held, enters one state; start
 puts everyone back at 25 from the centre. `inputs.txt` says, before each line that presses a button, in which tick who
-enters which state and what it is; the states and their notes are in `kfm-drill.cns`, `kfm-drill2.cns`, `kfm-drill3.cns` (projectiles that meet) and `kfm-drill7.cns` (whose version a rule follows, what is read of a fighter before it acts). To show a new
+enters which state and what it is; the states and their notes are in `kfm-drill.cns`, `kfm-drill2.cns`, `kfm-drill3.cns` (projectiles that meet) `kfm-drill7.cns` (whose version a rule follows, what is read of a fighter before it acts) and `kfm-drill8.cns` (HitAdd, explods that are modified, distances of a bound character, rounds won). To show a new
 rule, add a state to one of them and a few lines to a script: no sprite nor animation is needed, the third frame of
 the light punch (animation 200) is shown for the whole attack and its boxes reach 61 in front. What the trace does not
 hold is written into what it holds: state 8000 of `kfm-drill2.cns` gives its `power` the value of a trigger.
