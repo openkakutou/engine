@@ -24,7 +24,7 @@
     {
       "rule": "A hit with a `p1stateno` that is not a throw, against a plain hit or its like",
       "at": "635, 716, 797",
-      "verdict": "a bug of v1.0.0",
+      "verdict": "a bug of v1.0.0, corrected in OpenKakutou",
       "seen": "The plain hit always lands too: the other goes into its `p1stateno` unhurt or is hit, by the tick. In v1.0.0 only the first one looked at lands",
       "source": "`char.go:10831`; the later version: \"Skipped in a hit trade so that both hits land regardless of order\" (`char.go:11453`). In the nightly both are hit",
       "visible": true

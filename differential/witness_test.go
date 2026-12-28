@@ -12,7 +12,8 @@ var knownVerdicts = map[string]bool{
 	"both agree":            true,
 	"a choice of Ikemen GO": true,
 	"a bug of v1.0.0":       true,
-	"not known":             true,
+	"a bug of v1.0.0, corrected in OpenKakutou": true,
+	"not known": true,
 }
 
 type witnessedMatch struct {

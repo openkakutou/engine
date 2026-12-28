@@ -49,6 +49,7 @@ go get -u github.com/openkakutou/engine/v2
 - [docs/architecture.md](docs/architecture.md) — how the engine's packages fit together, how a tick runs, and how team matches share the one-on-one core
 - [docs/conformance.md](docs/conformance.md) — the tool that runs real characters through the engine and reports what it does not support yet
 - [docs/differential.md](docs/differential.md) — how matches recorded in Ikemen GO are replayed through the engine and compared frame by frame, team matches included
+- [docs/departures.md](docs/departures.md) — the five bugs of Ikemen GO v1.0.0 that the engine corrects, and how to play them to check a recording
 - [docs/wasm.md](docs/wasm.md) — the WebAssembly module's JavaScript API, how to build it locally, and the release pipeline that publishes it
 <!-- vibe:end:docs-index -->
 

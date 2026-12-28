@@ -6,6 +6,9 @@ Ikemen GO v1.0.0 play the same scripted match;
 the `differential` package compares their state frame by frame and reports
 the first frame where they differ.
 
+The engine corrects five bugs of v1.0.0 (`docs/departures.md`). A match recorded on v1.0.0 is played with these bugs
+(`TickConfig.Ikemen100Bugs`), so that it stays comparable on every tick: `RunEngine` asks for them.
+
 ```
 inputs.txt + seed ──► cmd/ikemen-trace replay ──► .replay ──► Ikemen GO (Docker) ──► stdout
                                                                                       │ extract
@@ -31,13 +34,17 @@ flowchart TB
   committed["testdata/differential<br/>characters of the repository"]
   store["testdata/collection<br/>264 matches, 30 with characters of the repository only"]
   same["samematch<br/>19 matches"]
+  nightly["testdata/nightly-4aa65050<br/>5 matches, one for each corrected rule"]
+  build["the nightly 4aa65050 (Docker, once)"]
   ikemen -->|traces| committed
   ikemen -->|traces, compressed| store
   yesterday -->|digest of the whole state| same
   collection --> store
   collection --> same
-  engine --> committed & store & same
-  committed -->|every match| ci["go test ./... (CI and local)"]
+  engine -->|"v1.0.0's five bugs"| committed & store
+  engine -->|"as the game plays"| same & nightly
+  build -->|traces| nightly
+  committed & nightly -->|every match| ci["go test ./... (CI and local)"]
   store -->|the 30| ci
   store -->|the 264| check["ikemen-trace check (local)"]
   same -->|4 in CI, 19 locally| ci
@@ -139,7 +146,7 @@ The diagram shows the search: each box makes attempts from a copy of the match, 
 `drill-*` are played by characters of our own (`testdata/reference/chars/kfm/kfm-drill*.def`, decision `065`): Kung Fu
 Man's sprites with states made to show one rule each. A button, alone or with a direction held, enters one state; start
 puts everyone back at 25 from the centre. `inputs.txt` says, before each line that presses a button, in which tick who
-enters which state and what it is; the states and their notes are in `kfm-drill.cns`, `kfm-drill2.cns`, `kfm-drill3.cns` (projectiles that meet) and `kfm-drill7.cns` (whose version a rule follows, what is read of a fighter before it acts). To show a new
+enters which state and what it is; the states and their notes are in `kfm-drill.cns`, `kfm-drill2.cns`, `kfm-drill3.cns` (projectiles that meet) and `kfm-drill7.cns` (whose version a rule follows, what is read of a fighter before it acts), and `kfm-drill8.cns` (the matches of the corrected rules, `docs/departures.md`). To show a new
 rule, add a state to one of them and a few lines to a script: no sprite nor animation is needed, the third frame of
 the light punch (animation 200) is shown for the whole attack and its boxes reach 61 in front. What the trace does not
 hold is written into what it holds: state 8000 of `kfm-drill2.cns` gives its `power` the value of a trigger.
@@ -153,7 +160,7 @@ They are played in MUGEN 1.1 too, and `mugen.json` beside each says what was see
 | file | content |
 |---|---|
 | `inputs.txt` | (a line `sync` stands where a Turns match loads the next member, see Turns) the input script: one line per run, `<frames> <p1> <p2>` (`<frames> <p1> <p2> <p3> <p4>` in a team match; a two-player line leaves P3 and P4 at rest); a player is `-` or letters, directions `U D L R` (screen directions, not facing-relative) and buttons `a b c x y z s w` (`w` is the tag command of `data/common.cmd`); `#` starts a comment |
-| `match.json` | both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ..., `overHitTime`, `overForceWinTime`; 0 is Ikemen GO's default), and for a one-on-one match `rounds` (how many rounds it plays, passed as `-rounds`: P1 must win each) and `p1life`, `p2life` (a fighter's life in round 1, passed as `-p<n>.life`), `p1lifeMax`, `p2lifeMax` (its most life, `-p<n>.lifeMax`), `p1power`, `p2power` (its power at the start, `-p<n>.power`), `maxPower` (the power always full, `-maxpowermode`), `ai` (the level of each computer, `-p<n>.ai`), `time` (the round's seconds, passed as `-time`; without it no script is long enough for the 99 of the program to run out), and for a stage other than stage0 `camera` (`boundLeft`, `boundRight`, `tension`, `screenMargin`, `boundHigh`, `boundLow`, `verticalFollow`, `floorTension`, `groundLevel`, checked against the stage) and `stageMusic` (the stage names a music: Ikemen GO draws one of the match's random numbers each time a round starts, `music.go:390-466`) |
+| `match.json` | `recordedOn` (absent for v1.0.0; `nightly-4aa65050` for the matches of the corrected rules, whose trace is `nightly-4aa65050.jsonl`, `docs/departures.md`), both characters (`.def` paths under `testdata/reference`; a team match adds `p3`, `p4`, `p3x`, `p4x`, `tmode1`, `tmode2`, see Team matches), `stage` (the stage `.def` as Ikemen GO names it, passed to `-s`), `seed`, start x of each fighter, `leftbound`/`rightbound`, round `timings` (`startWaitTime`, `ctrlTime`, ..., `overHitTime`, `overForceWinTime`; 0 is Ikemen GO's default), and for a one-on-one match `rounds` (how many rounds it plays, passed as `-rounds`: P1 must win each) and `p1life`, `p2life` (a fighter's life in round 1, passed as `-p<n>.life`), `p1lifeMax`, `p2lifeMax` (its most life, `-p<n>.lifeMax`), `p1power`, `p2power` (its power at the start, `-p<n>.power`), `maxPower` (the power always full, `-maxpowermode`), `ai` (the level of each computer, `-p<n>.ai`), `time` (the round's seconds, passed as `-time`; without it no script is long enough for the 99 of the program to run out), and for a stage other than stage0 `camera` (`boundLeft`, `boundRight`, `tension`, `screenMargin`, `boundHigh`, `boundLow`, `verticalFollow`, `floorTension`, `groundLevel`, checked against the stage) and `stageMusic` (the stage names a music: Ikemen GO draws one of the match's random numbers each time a round starts, `music.go:390-466`) |
 | `ikemen.jsonl` | the recorded Ikemen GO trace, one JSON frame per line, one line per tick; as long as the script unless the match has a KO (see Conventions) |
 | `ikemen.commit` | provenance: `commit <sha>` of the build, `release <tag>` when it is a stable release, `zip-sha256 <sha>` of the zip used |
 | `baseline.json` | `{"identicalFrames": N, "matchingFrames": M}`: the two figures the engine must keep |
