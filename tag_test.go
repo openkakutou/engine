@@ -302,3 +302,21 @@ func TestTickTeams_TagInInvalidMemberNo_WarnsAsIkemenGoDoes(t *testing.T) {
 		t.Errorf("MemberNo = %d, %d, want 0, 1 unchanged", m.State.MemberNo[0], m.State.MemberNo[2])
 	}
 }
+
+// A TagIn whose redirectid is a helper's id sends that helper into the state, its player staying in its own.
+func TestApplyTagOps_OnAHelper_LeavesItsPlayerAlone(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {wakeProgram(), at(-300, match.FacingRight)},
+		1: {bodyProgram(), at(300, match.FacingLeft)},
+		2: {bodyProgram(), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	m.Programs[0].States[300] = standing(300)
+	m.Runtimes[0].Helpers = []Helper{{Serial: 7}}
+	ctx := evaluator.Context{TagOps: []evaluator.TagOp{{Serial: 7, State: 300, Ctrl: 1, Standby: 1, Partner: -1}}}
+	applyTagOps(&m.State, &m.Programs, &m.Runtimes, &ctx, &[]string{})
+	helper, player := m.Runtimes[0].Helpers[0].Context, m.Runtimes[0].Context
+	if helper.StateNo != 300 || !helper.Ctrl || player.StateNo == 300 || m.State.IsStandby(0) || len(ctx.TagOps) != 0 {
+		t.Errorf("helper in %d (control %v), player in %d (standby %v)", helper.StateNo, helper.Ctrl, player.StateNo, m.State.IsStandby(0))
+	}
+}

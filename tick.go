@@ -1123,7 +1123,7 @@ func tickSlots(
 		settlePower(state, runtimes, &given, live)
 		if len(runtimes[i].Context.TagOps) > 0 {
 			state.Fighters[i] = runtimes[i].Context.FighterState
-			applyTagOps(state, programs, runtimes, i, &outs[i].Warnings)
+			applyTagOps(state, programs, runtimes, &runtimes[i].Context, &outs[i].Warnings)
 			state.Fighters[i] = runtimes[i].Context.FighterState
 			syncTeamPlaces(state, runtimes, live)
 		}

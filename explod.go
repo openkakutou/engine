@@ -513,17 +513,30 @@ func palRemapsOf(rt *FighterRuntime, holder int) *evaluator.PalRemaps {
 
 // remapPalFX applies a RemapPal that ran (remapPal.Run, bytecode.go:12060-12085)
 // to the PalFX it is for: the one of the fighter that ran it, the player's or the
-// helper it shares (getPalfx, char.go:9484-9500), or the one of the player a
+// helper it shares (getPalfx, char.go:9484-9500), or the one of the player or helper a
 // redirectid named.
 func remapPalFX(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, holder int, op evaluator.PalRemapOp) {
 	remaps := palRemapsOf(rt, holder)
 	if op.Target >= 0 {
-		remaps = &runtimes[op.Target].Context.PalRemaps
+		remaps = redirectedRemaps(&runtimes[op.Target], op.Serial)
 	}
 	if remaps == nil {
 		return
 	}
 	*remaps = remaps.AfterRemapPal(op.Source, op.Dest)
+}
+
+// redirectedRemaps are the remaps of the PalFX a player or, with its serial, a helper of its is drawn with; nil for
+// a helper that is gone.
+func redirectedRemaps(rt *FighterRuntime, serial int) *evaluator.PalRemaps {
+	if serial == 0 {
+		return &rt.Context.PalRemaps
+	}
+	h := findHelper(rt.Helpers, serial)
+	if h == nil {
+		return nil
+	}
+	return palRemapsOf(rt, h.PalFXOwner)
 }
 
 // makeExplod appends the explod an Explod controller of the owner asked for,

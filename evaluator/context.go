@@ -962,8 +962,8 @@ type TagOp struct {
 	// In is TagIn; false is TagOut.
 	In bool
 	// Target is the slot of the fighter (redirectid) the controller acts
-	// on, the running fighter's own without one.
-	Target int
+	// on, the running fighter's own without one; Serial its helper it acts on, 0 for the player itself.
+	Target, Serial int
 	// State, when not -1, sends a target other than the running fighter into
 	// that state (the running fighter's own is changed at once).
 	State int

@@ -43,20 +43,20 @@ func applyTag(ctrl cns.Controller, ctx *evaluator.Context, in bool, params []str
 	if in {
 		name = "TagIn"
 	}
-	op := evaluator.TagOp{In: in, Target: ctx.SelfSlot(), State: -1, Ctrl: -1, Standby: -1, Partner: -1, PartnerState: -1, PartnerCtrl: -1}
+	op := evaluator.TagOp{In: in, Target: ctx.SelfSlot(), Serial: ctx.HelperSerial, State: -1, Ctrl: -1, Standby: -1, Partner: -1, PartnerState: -1, PartnerCtrl: -1}
 	if raw, ok := ctrl.Parameters["redirectid"]; ok {
 		v, err := evaluator.EvaluateMut(raw, ctx)
 		if err != nil {
 			return fmt.Errorf("%s redirectid %q: %w", name, raw, err)
 		}
-		slot, found := ctx.SlotOfID(v.Int())
+		ref, found := ctx.RefOfID(v.Int())
 		if !found {
 			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid RedirectID for %s: %d", name, v.Int()))
 			return nil
 		}
-		op.Target = slot
+		op.Target, op.Serial = ref.Slot, ref.Serial
 	}
-	onSelf := op.Target == ctx.SelfSlot()
+	onSelf := op.Target == ctx.SelfSlot() && op.Serial == ctx.HelperSerial
 	self := -1
 	partnerState := -1
 	partnerCtrl := -1

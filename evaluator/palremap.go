@@ -88,7 +88,9 @@ func (r PalRemaps) with(remap PalRemap) PalRemaps {
 // player a redirectid names, -1 for the fighter itself (its own palfx, or the
 // one it shares).
 type PalRemapOp struct {
+	// Target is the slot of the player, or with Serial of its helper, redirectid names; -1 without one.
 	Target       int
+	Serial       int
 	Source, Dest [2]int
 }
 

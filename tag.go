@@ -1,20 +1,26 @@
 package engine
 
 import (
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
 
-// applyTagOps applies the TagIn and TagOut controllers the fighter of slot ran
+// applyTagOps applies the TagIn and TagOut controllers a fighter or a helper ran
 // this tick, after its turn, as Ikemen GO's controllers do (bytecode.go:
 // 5827-5978): on the fighter they target, its state (stateno), the order of
 // its team (memberno), its control, the team leader (leader) and its
 // standby; then on its partnerTag(n) the standby, state and control. A
 // warning of the tick, such as an invalid member number, goes to warnings.
-func applyTagOps(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slot int, warnings *[]string) {
-	ops := runtimes[slot].Context.TagOps
-	runtimes[slot].Context.TagOps = nil
+func applyTagOps(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, ctx *evaluator.Context, warnings *[]string) {
+	ops := ctx.TagOps
+	ctx.TagOps = nil
 	for _, op := range ops {
 		target := op.Target
+		if op.Serial != 0 {
+			tagHelper(programs[target], &runtimes[target], op)
+			// shortcut: a helper on standby, which nothing hits, is not modelled, nor its place in the team.
+			op.State, op.Ctrl, op.Standby, op.HasMember = -1, -1, -1, false
+		}
 		if op.State >= 0 {
 			enterOtherState(state, programs, runtimes, target, op.State)
 		}
@@ -44,6 +50,20 @@ func applyTagOps(state *match.TeamState, programs *[match.MaxPlayers]FighterProg
 				runtimes[partner].Context.Ctrl = op.PartnerCtrl == 1
 			}
 		}
+	}
+}
+
+// tagHelper gives a helper the state and the control of a Tag controller whose redirectid is its id.
+func tagHelper(program FighterProgram, rt *FighterRuntime, op evaluator.TagOp) {
+	h := findHelper(rt.Helpers, op.Serial)
+	if h == nil {
+		return
+	}
+	if op.State >= 0 {
+		pendStateChange(program, &h.Context, op.State)
+	}
+	if op.Ctrl >= 0 {
+		h.Context.Ctrl = op.Ctrl == 1
 	}
 }
 

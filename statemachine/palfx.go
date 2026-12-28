@@ -35,8 +35,6 @@ func applyPalFX(ctrl cns.Controller, ctx *evaluator.Context) error {
 // without ownpal) or the player redirectid names. source and dest are read as
 // the controller does: a second number not written is 0, and a dest not written
 // is -1, which resets the source to itself.
-// shortcut: the id of a helper is not a redirectid (helper ids are not
-// modelled, evaluator.slotOfID): it names nobody, with a warning.
 func applyRemapPal(ctrl cns.Controller, ctx *evaluator.Context) error {
 	// The remap is read from the event's values: evaluating the parameters a
 	// second time would draw a random palette twice.
@@ -53,12 +51,12 @@ func applyRemapPal(ctrl cns.Controller, ctx *evaluator.Context) error {
 		if len(values) == 0 {
 			return fmt.Errorf("RemapPal redirectid %q does not evaluate", ctrl.Parameters["redirectid"])
 		}
-		slot, found := ctx.SlotOfID(int(values[0]))
+		ref, found := ctx.RefOfID(int(values[0]))
 		if !found {
 			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid RedirectID for RemapPal: %d", int(values[0])))
 			return nil
 		}
-		op.Target = slot
+		op.Target, op.Serial = ref.Slot, ref.Serial
 	}
 	ctx.QueuePalRemap(op)
 	return nil

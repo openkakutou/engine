@@ -198,6 +198,10 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	rt.hooks.endTurn(&h.Context)
 	rt.hooks.takeTargetsBack(state, runtimes)
 	givePowerToRoot(state, rt, slot, h.Context.Power)
+	if len(h.Context.TagOps) > 0 {
+		applyTagOps(state, programs, runtimes, &h.Context, &out.warnings)
+		syncTeamPlaces(state, runtimes, live)
+	}
 	settleInterPos(&h.Context, res)
 	holdInside(&h.Context, cfg.Bounds, cfg.Screen)
 	if err := applyRootVarOps(rt, h); err != nil {

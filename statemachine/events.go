@@ -225,8 +225,6 @@ func applyScreenBound(ctrl cns.Controller, ctx *evaluator.Context) error {
 // side of the player it is for, 1 or 2 as the TeamSide trigger numbers it. That
 // player is the one redirectid names, a player id (getRedirectedChar,
 // bytecode.go:5416-5432: an id nobody has warns and reports nothing).
-// shortcut: the id of a helper is not a redirectid (helper ids are not
-// modelled, evaluator.slotOfID): it names nobody.
 func applyLifebarAction(ctrl cns.Controller, ctx *evaluator.Context) error {
 	side := ctx.Side
 	if raw, redirected := ctrl.Parameters["redirectid"]; redirected {
@@ -234,12 +232,12 @@ func applyLifebarAction(ctrl cns.Controller, ctx *evaluator.Context) error {
 		if err != nil {
 			return fmt.Errorf("LifebarAction redirectid %q does not evaluate: %w", raw, err)
 		}
-		slot, found := ctx.SlotOfID(int(id.Float()))
+		ref, found := ctx.RefOfID(int(id.Float()))
 		if !found {
 			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid RedirectID for LifebarAction: %d", int(id.Float())))
 			return nil
 		}
-		side = match.SideOfSlot(slot)
+		side = match.SideOfSlot(ref.Slot)
 	}
 	var names []string
 	for _, name := range slices.Sorted(maps.Keys(ctrl.Parameters)) {

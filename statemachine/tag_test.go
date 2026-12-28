@@ -1,6 +1,7 @@
 package statemachine
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -167,5 +168,39 @@ func TestTagOut_PartnerAndMemberNo_AreRecorded(t *testing.T) {
 	_, op, _ := runTag(t, "TagOut", map[string]string{"partner": "1", "memberno": "2", "partnerstateno": "9"})
 	if op.Partner != 1 || op.PartnerState != 9 || !op.HasMember || op.Member != 1 || op.Standby != -1 {
 		t.Errorf("op = %+v, want partner 1, state 9, member 1, own standby untouched", op)
+	}
+}
+
+// A redirectid may be the id of a helper, its own among them: the controller acts on that helper, not on its player
+// (getRedirectedChar, v1.0.0, bytecode.go:4858-4874).
+func TestRedirectID_OfAHelper_NamesThatHelper(t *testing.T) {
+	const own, other = 58, 59
+	helper := evaluator.Context{IsHelper: true, HelperSerial: 4, MadeOrder: 1}
+	helper.P2 = evaluator.Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideP2}}
+	helper.Helpers = []evaluator.Opponent{{Valid: true, HelperSerial: 9, MadeOrder: 2}}
+	for id, serial := range map[int]int{own: 4, other: 9} {
+		ctx := helper
+		redirect := strconv.Itoa(id)
+		if err := applyCtrl(t, &ctx, "TagIn", map[string]string{"stateno": "300", "redirectid": redirect}); err != nil {
+			t.Fatal(err)
+		}
+		if err := applyCtrl(t, &ctx, "RemapPal", map[string]string{"source": "1, 1", "dest": "1, 2", "redirectid": redirect}); err != nil {
+			t.Fatal(err)
+		}
+		if err := applyCtrl(t, &ctx, "LifebarAction", map[string]string{"text": "hit", "redirectid": redirect}); err != nil {
+			t.Fatal(err)
+		}
+		if len(ctx.Warnings) != 0 {
+			t.Fatalf("id %d: warnings %v", id, ctx.Warnings)
+		}
+		if op := ctx.TagOps[0]; op.Serial != serial || (ctx.StateNo == 300) != (id == own) {
+			t.Errorf("id %d: TagIn on helper %d, own state %d", id, op.Serial, ctx.StateNo)
+		}
+		if op := ctx.PalRemapOps[0]; op.Target != 0 || op.Serial != serial {
+			t.Errorf("id %d: RemapPal on %d of player %d", id, op.Serial, op.Target)
+		}
+		if events := ctx.Events[len(ctx.Events)-1:]; !sameValues(events[0].Param("side").Values, []float64{1}) {
+			t.Errorf("id %d: LifebarAction for %v, want side 1", id, events)
+		}
 	}
 }
