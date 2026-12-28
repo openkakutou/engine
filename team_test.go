@@ -759,3 +759,21 @@ func TestTickTeams_HelperWinAndLose_FollowTheSlotOfItsRoot(t *testing.T) {
 		}
 	}
 }
+
+// The cap of a team that shares its power holds through a tag change of the tick (SetupCharRoundStart writes it once
+// a round, v1.0.0, system.go:4231-4244).
+func TestTickTeams_PowerShare_ATagChangeKeepsTheCapOfTheTeam(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {wakeProgram(cns.Controller{Type: "TagIn", TriggerGroups: [][]string{{"Time = 0"}}}), at(-300, match.FacingRight)},
+		1: {bodyProgram(), at(300, match.FacingLeft)},
+		2: {wakeProgram(powerAddAt("Time = 0", "10")), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	withPowerMax(t, m, 0, 3000)
+	withPowerMax(t, m, 2, 5000)
+	m.State.TeamPower[match.SideP1] = 4500
+	res := tickTeams(t, m, 1, noInput)
+	if got, want := powers(m, res), [4]int{4510, 0, 4510, 0}; got != want {
+		t.Errorf("powers = %v, want %v", got, want)
+	}
+}

@@ -1803,7 +1803,8 @@ func powerOwner(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 func setTeamPlace(state *match.TeamState, rt *FighterRuntime, slot int) {
 	team := state.Teams[match.SideOfSlot(slot)]
 	rt.Context.Team = evaluator.TeamInfo{
-		Slot: slot, Mode: team.Effective(), Size: team.Size, Joined: state.Joined,
+		PowerMax: rt.Context.Team.PowerMax, // sharePowerMax gives it
+		Slot:     slot, Mode: team.Effective(), Size: team.Size, Joined: state.Joined,
 		LifeShare:         state.Options.LifeShare,
 		TurnsRecoveryBase: state.Options.TurnsRecoveryBase, TurnsRecoveryBonus: state.Options.TurnsRecoveryBonus,
 	}
