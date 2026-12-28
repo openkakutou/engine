@@ -3003,8 +3003,9 @@ func hasBasicActions(ctx *evaluator.Context) bool {
 // not a hold (char.go:12313), at movement.airjump.height or more above the
 // ground (the engine counts Y up, Ikemen GO down: its pos y <= -height) and with fewer than movement.airjump.num
 // jumps made; a second tick in state 45 does not repeat it (char.go:12316).
+// A fighter does not jump in RoundState 3, without postroundinput (v1.0.0, char.go:11746-11747).
 // shortcut: the guard entry does not check for a lying fighter
-// (char.go:12306); the round-over jump lock (char.go:12309) is not done.
+// (char.go:12306).
 func basicActions(ctx *evaluator.Context, prog FighterProgram, d input.Directions, upPressed bool, asserted evaluator.AssertFlags) {
 	if asserted.Has("nohardcodedkeys") || ctx.Standby {
 		return
@@ -3019,9 +3020,10 @@ func basicActions(ctx *evaluator.Context, prog FighterProgram, d input.Direction
 	// Back walks outside guard distance, or when standing guard was off two
 	// ticks ago (char.go:12332).
 	backWalks := d.Back && (!ctx.InGuardDist || ctx.PrevNoStandGuard)
+	jumps := !asserted.Has("nojump") && (ctx.RoundState != 3 || asserted.Has("postroundinput"))
 	if ctx.Ctrl {
 		switch {
-		case ctx.StateType == 'S' && d.Up && !asserted.Has("nojump"):
+		case ctx.StateType == 'S' && d.Up && jumps:
 			if ctx.StateNo != 40 {
 				basicChangeState(ctx, prog, 40)
 			}

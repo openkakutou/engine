@@ -361,3 +361,44 @@ func TestRunners_TheKeysDoNothingOnceTheTimeIsOver(t *testing.T) {
 		}
 	}
 }
+
+// A fighter on the ground does not jump between the decision and over.waittime (v1.0.0, char.go:11746-11747).
+func TestRoundRunner_NobodyJumpsInRoundState3(t *testing.T) {
+	const jumping = 40
+	for _, tt := range []struct {
+		name, assert string
+		decided      bool
+		jumps        bool
+	}{
+		{name: "in the fight", jumps: true},
+		{name: "decided", decided: true},
+		{name: "decided, with postroundinput", assert: "postroundinput", decided: true, jumps: true},
+	} {
+		r := timerRunner(t, 600)
+		for r.Clock.State() < 2 || !r.Runtimes[0].Context.Ctrl {
+			if err := r.Step([2]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if tt.decided {
+			r.State.Fighters[1].Health, r.Runtimes[1].Context.Health = 0, 0
+		}
+		jumped := false
+		for range 5 {
+			c := &r.Runtimes[0].Context
+			if tt.assert != "" {
+				if err := c.Asserted.Set(tt.assert, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			keys := input.TickInput{Up: r.Clock.State() == 3 || !tt.decided}
+			if err := r.Step([2]input.TickInput{keys}, TickConfig{Bounds: testBounds()}); err != nil {
+				t.Fatal(err)
+			}
+			jumped = jumped || r.Runtimes[0].Context.StateNo == jumping
+		}
+		if jumped != tt.jumps {
+			t.Errorf("%s: jumped %v, want %v", tt.name, jumped, tt.jumps)
+		}
+	}
+}
