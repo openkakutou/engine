@@ -1,0 +1,35 @@
+{
+  "played": "part",
+  "leftOut": "`map()`, `RunOrder`, `ScreenWidth` and the redirection `P2,` are Ikemen GO's.",
+  "rules": [
+    {
+      "rule": "`P2BodyDist` X and Y, `P2Dist` X and Y, `GameWidth`, the ids",
+      "at": "225-252, 300-327",
+      "verdict": "both agree",
+      "seen": "`P2BodyDist Y` is `P2Dist Y`; the first ids are 56 and 57"
+    },
+    {
+      "rule": "A slide stops by the friction of the ground",
+      "at": "360-420",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "Wide bodies, then no `PlayerPush`",
+      "at": "522-562",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A `PlayerPush` that affects both sides",
+      "at": "603-714",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "How far two fighters standing in one place are pushed apart",
+      "at": "563",
+      "verdict": "not known",
+      "seen": "To 40 from each other in one tick, 32 in Ikemen GO, the sum of their widths",
+      "source": "not found",
+      "visible": true
+    }
+  ]
+}

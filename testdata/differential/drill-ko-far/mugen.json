@@ -1,0 +1,17 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "A KO that throws the fighter out: its flight, its fall and the camera that follows it",
+      "at": "230-464",
+      "verdict": "both agree",
+      "seen": "Within 0.25 of a unit"
+    },
+    {
+      "rule": "The ticks of the round's end: control taken away, win pose",
+      "at": "299, 344",
+      "verdict": "both agree"
+    }
+  ]
+}

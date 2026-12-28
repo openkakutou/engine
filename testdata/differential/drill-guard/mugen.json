@@ -1,0 +1,34 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "A fighter that holds back guards an attack in reach, standing, crouching or in the air",
+      "at": "236, 327, 509, 603",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "The tick a guard ends when the attack is over",
+      "at": "355, 537",
+      "verdict": "not known",
+      "seen": "In the tick the attacker leaves its attack, in the next one in Ikemen GO",
+      "source": "`char.go:13445-13490`: `inguarddist` is set by the hit detection, at the end of a tick; no comment about it"
+    },
+    {
+      "rule": "The speed of a fighter that walks back when its guard starts",
+      "at": "235, 417, 703, 794, 885",
+      "verdict": "not known",
+      "seen": "Gone at once, so that the attack reaches it: the six attacks of drill-guard on one that has walked back land, on its guard or through it. In Ikemen GO it slides on for four ticks, 6 units, and none of the six touches it",
+      "source": "`char.go:11745, 11976` change to state 120 and leave the speed; the nightly slides on too",
+      "visible": true
+    },
+    {
+      "rule": "How long a guard holds when the attack does not say (`guard.hittime`)",
+      "at": "drill-projectiles, 987",
+      "verdict": "a bug of v1.0.0, corrected in OpenKakutou",
+      "seen": "The `ground.hittime`, 14 ticks, as MUGEN's documentation says. v1.0.0 takes the `ground.slidetime`, 6",
+      "source": "`char.go:878-884` says MUGEN \"acts different from the documentation\": MUGEN 1.1 beta 1 does not. Corrected later: the nightly 4aa65050 takes `ground.hittime` for all (its `char.go:982`) and holds as long as MUGEN (seen on drill-projectiles, 993)",
+      "visible": true
+    }
+  ]
+}

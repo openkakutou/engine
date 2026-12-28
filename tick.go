@@ -488,7 +488,8 @@ type FighterRuntime struct {
 	// tradeLost is a throw that lost its draw against another in the tick (atktmp = -1); hitBefore and
 	// helpersHitBefore are HitDefHits and the length of hitDefHelpers as the tick's hits begin.
 	tradeLost bool
-	// reversalStood is that the fighter's ReversalDef was not spent before the tick's hits.
+	// reversalStood is that the fighter's ReversalDef was not spent before the tick's hits, nor by a
+	// reversal once those have landed.
 	reversalStood    bool
 	hitBefore        uint8
 	helpersHitBefore int
@@ -689,8 +690,12 @@ type TickConfig struct {
 	// NoKO lets nobody be knocked out, as Ikemen GO's training does (data/training.zss, v1.0.0): GlobalNoKO,
 	// NoKOFall and NoKOVelocity asserted for everyone at each tick. A fighter can have no life, and the round goes
 	// on. The host gives the life back itself, Health alone: nothing else has changed.
-	NoKO   bool
-	Bounds *stage.StageBoundaries
+	NoKO bool
+	// Ikemen100Bugs plays the five bugs of Ikemen GO v1.0.0 that the engine corrects by default
+	// (docs/departures.md), all five together. It is for checking matches recorded on v1.0.0 tick for tick:
+	// a game leaves it off.
+	Ikemen100Bugs bool
+	Bounds        *stage.StageBoundaries
 	// Screen is the left and right screen edges of this tick (Ikemen GO
 	// sys.xmin, sys.xmax, set from its camera), read by the edge distance
 	// triggers. Left not below Right means unset: the stage bounds stand in.
@@ -889,7 +894,7 @@ type slotsTick struct {
 }
 
 // p2Slot is the slot of the fighter's P2, Ikemen GO's "p2": the nearest enemy
-// by distance along the fighter's facing, an enemy behind counting 30 farther
+// by distance along the fighter's facing, an enemy behind counting BehindBuffer farther
 // so the fighter turns less when surrounded, ties to the lower slot; enemies
 // that are over KO (state 5150) are skipped (enemyNear with the p2 list,
 // char.go:15015-15080, 3973-4040, SCF_over_ko at 12807). It is -1 when the
@@ -950,13 +955,12 @@ func nearestEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRun
 			continue
 		}
 		knockedOut := runtimes[other].Context.StateNo == 5150
-		// The distance is in the searching fighter's space, and the buffer is 30 of it whatever
-		// its size (v1.0.0, char.go:14294-14302).
+		// The distance is in the searching fighter's space.
 		reader := &runtimes[slot].Context
 		gap := match.ToCommon(state.Fighters[other].Position.X, runtimes[other].Context.Scl()) - x
 		dist := match.FromCommon(gap, reader.Scl()) * facingSign(facing)
 		if dist < 0 {
-			dist -= 30
+			dist -= reader.BehindBuffer()
 		}
 		dist = math.Abs(dist)
 		if best >= 0 && knockedOut && !bestKnockedOut {
@@ -1030,10 +1034,12 @@ func tickSlots(
 		runtimes[i].Context.ScreenLeft, runtimes[i].Context.ScreenRight = screen[0], screen[1]
 		runtimes[i].Context.Camera = cfg.Camera
 		runtimes[i].Context.HomeSide = cfg.HomeSide
+		runtimes[i].Context.Ikemen100Bugs = cfg.Ikemen100Bugs
 		for h := range runtimes[i].Helpers {
 			helper := &runtimes[i].Helpers[h].Context
 			helper.ScreenLeft, helper.ScreenRight, helper.Camera = screen[0], screen[1], cfg.Camera
 			helper.HomeSide = cfg.HomeSide
+			helper.Ikemen100Bugs = cfg.Ikemen100Bugs
 		}
 		setRoundProgress(&runtimes[i].Context, cfg.Round)
 		runtimes[i].Context.ProjectileTotal = len(runtimes[i].Projectiles)
@@ -3791,7 +3797,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 			getter.rt.changing = false
 		}
 		getter.rt.gotHit, getter.rt.gotHitTick = true, true
-		params.GuardHitTime = guardHitTime(&params, &by.rt.Context)
+		setGuardTimes(&params, &by.rt.Context)
 		target := guardReaction(ctx, defender, params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
 		snapToAttacker(by, ctx, &params, false)
 		holdsPauseMoveTime(state, getter.rt)
@@ -4095,16 +4101,23 @@ func pendGivenState(ctx *evaluator.Context, number int) {
 	ctx.StateEntryPending = true
 }
 
-// guardHitTime is guard.hittime, by default ground.slidetime for an attacker in the states of a
-// MUGEN character, ground.hittime in those of an Ikemen GO one (v1.0.0, char.go:878-884).
-func guardHitTime(params *combat.HitDefParams, attacker *evaluator.Context) int {
+// setGuardTimes gives an attack without a guard.hittime its ground.hittime (nightly 4aa65050, char.go:982). v1.0.0
+// gives the ground.slidetime of an attacker in the states of a MUGEN character (char.go:878-884), which stays the
+// default of guard.slidetime, and so of guard.ctrltime, for that attacker.
+func setGuardTimes(params *combat.HitDefParams, attacker *evaluator.Context) {
 	if params.GuardHitTime >= 0 {
-		return params.GuardHitTime
+		return
 	}
+	params.GuardHitTime = params.GroundHitTime
 	if attacker.RunsIkemenStates() {
-		return params.GroundHitTime
+		return
 	}
-	return params.GroundSlideTime
+	if params.GuardSlideTime < 0 {
+		params.GuardSlideTime = params.GroundSlideTime
+	}
+	if attacker.Ikemen100Bugs {
+		params.GuardHitTime = params.GroundSlideTime
+	}
 }
 
 // guardReaction is a guarded hit's effect on the defender, Ikemen GO

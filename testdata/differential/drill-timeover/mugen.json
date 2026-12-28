@@ -1,0 +1,19 @@
+{
+  "played": "part",
+  "leftOut": "`map()`, `RunOrder`, `ScreenWidth` and the redirection `P2,` are Ikemen GO's.",
+  "rules": [
+    {
+      "rule": "The end of the time gives the round: 45 ticks later control is taken away, 44 more and the poses come",
+      "at": "440, 485, 529",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "When the time is over",
+      "at": "549, 440",
+      "verdict": "not known",
+      "seen": "The count 0 lasts its second like the others: the fight goes on 60 ticks under a clock that shows 0. In Ikemen GO it ends as 0 shows",
+      "source": "`system.go:3316-3330`; no comment says why, and the nightly 4aa65050 counts the same way (its `system.go:3721-3726, 4035`)",
+      "visible": true
+    }
+  ]
+}

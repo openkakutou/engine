@@ -112,3 +112,60 @@ func TestBeats_WhatIsNoAttackLosesToAny(t *testing.T) {
 		}
 	}
 }
+
+// Two attacks of one priority trade when one has a p1stateno (nightly 4aa65050, char.go:11778), whichever is looked at
+// first; never by v1.0.0's bugs, with a throw, or against an attack that does not reach back.
+func TestTrades_AP1StateNoAgainstAnAttackOfItsPriority(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		p1, p2 map[string]string
+		change func(p *hitPhase)
+		want   bool
+	}{
+		{"p1stateno against a plain hit", map[string]string{"p1stateno": "10"}, map[string]string{}, nil, true},
+		{"plain hit against a p1stateno", map[string]string{}, map[string]string{"p1stateno": "10"}, nil, true},
+		{"two plain hits need no trade", map[string]string{}, map[string]string{}, nil, false},
+		{"a higher priority wins", map[string]string{"p1stateno": "10", "priority": "5"}, map[string]string{}, nil, false},
+		{"a Miss loses", map[string]string{"p1stateno": "10"}, map[string]string{"priority": "4, Miss"}, nil, false},
+		{"a throw is drawn", map[string]string{"p1stateno": "10"}, map[string]string{"attr": "S, NT"}, nil, false},
+		{"v1.0.0's bugs", map[string]string{"p1stateno": "10"}, map[string]string{}, func(p *hitPhase) {
+			p.runtimes[0].Context.Ikemen100Bugs, p.runtimes[1].Context.Ikemen100Bugs = true, true
+		}, false},
+		{"the other cannot hit back", map[string]string{"p1stateno": "10"}, map[string]string{}, func(p *hitPhase) {
+			p.runtimes[0].Context.UnhittableTime = 1
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := attackingPair(t, tc.p1, tc.p2)
+			if tc.change != nil {
+				tc.change(p)
+			}
+			p1, p2 := p.char(evaluator.TargetRef{}), p.char(evaluator.TargetRef{Slot: 1})
+			if got := p.trades(p1, p2); got != tc.want {
+				t.Errorf("trades = %v, want %v", got, tc.want)
+			}
+			if got := len(p.traded) == 1; got != tc.want {
+				t.Errorf("the pair is noted: %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// The first hit of a trade leaves the other to land: it is no longer decided from what has changed since.
+func TestTrades_ThePairIsDecidedOnce(t *testing.T) {
+	p := attackingPair(t, map[string]string{"p1stateno": "10"}, map[string]string{})
+	p1, p2 := p.char(evaluator.TargetRef{}), p.char(evaluator.TargetRef{Slot: 1})
+	if !p.trades(p1, p2) {
+		t.Fatal("no trade")
+	}
+	p1.rt.gotHitTick, p1.rt.HitDefHits = true, 1<<1
+	if !p.trades(p2, p1) {
+		t.Error("the second look at the pair does not find the trade")
+	}
+	if p.refuses(p1, p2, p1.rt.hitParams(), true) {
+		t.Error("an attack with a p1stateno of a fighter already hit is refused in a trade")
+	}
+	if !p.refuses(p1, p2, p1.rt.hitParams(), false) {
+		t.Error("an attack with a p1stateno of a fighter already hit lands out of a trade")
+	}
+}

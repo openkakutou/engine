@@ -1,0 +1,22 @@
+# how long a guard holds when the attack gives no guard.hittime: standing, crouching, in the air
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000 (a plain hit), P2 holds back from the fifth tick on: it guards standing, without a step back
+2 x -
+3 - -
+40 - R
+25 - -
+1 s s
+8 - -
+# tick 303: P1 8000, P2 guards crouching
+2 x DR
+45 - DR
+25 - -
+1 s s
+8 - -
+# tick 384: P1 8000, P2 jumps, then holds back
+2 x U
+5 - -
+40 - R
+25 - -

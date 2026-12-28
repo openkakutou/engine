@@ -23,6 +23,13 @@ Matches built on purpose from the characters' own commands, and recordings that 
 
 ### Changed
 
+- Five bugs of Ikemen GO v1.0.0 are corrected, as in its development version and in MUGEN 1.1 (`docs/departures.md`, roadmap decision `058`). They are the only wanted departures from v1.0.0:
+  - A guard holds for the attack's `ground.hittime` when it gives no `guard.hittime`, for characters without an `ikemenversion` too: they held for the `ground.slidetime`, most often shorter.
+  - A hit with a `p1stateno` that is not a throw and a hit of the same priority both land, whichever is looked at first.
+  - An attack that a `ReversalDef` reverses hits nobody else: neither the partner nor the owner of the helper that reverses it.
+  - The second attacker of a fighter whose `ReversalDef` of `hitonce = 1` has reversed the first one hits in the same tick, not in the next.
+  - The enemy behind counts 30 of the common units farther when the nearest is chosen, 60 for a character of 640 by 480.
+- For a host: `TickConfig.Ikemen100Bugs` plays v1.0.0's five rules, to check matches recorded on it. A game leaves it off.
 - `GameMakeAnim` makes an explod, that `NumExplod` counts. For a host: it is in `TickResult.Explods`, no longer an event.
 - For a host: `Explod.SuperMoveTime` and `PauseMoveTime` replace `MovesInPause`: `supermovetime` lets an explod go on in a `SuperPause` only, `pausemovetime` in a `Pause` only, each until the explod is that old.
 - `ScreenWidth` and `ScreenHeight` are decimal numbers: half of 641 is 320.5.

@@ -110,6 +110,9 @@ const (
 	tmodeTurns = "turns"
 )
 
+// nightly4aa65050 is the one nightly a match of testdata is recorded on, as match.json names it.
+const nightly4aa65050 = "nightly-4aa65050"
+
 // MaxPlayers is how many players a match has: a team match is two against two.
 const MaxPlayers = 4
 
@@ -122,12 +125,15 @@ const MaxPlayers = 4
 // TMode1 and TMode2: "simul", "tag" or "turns". P3X and P4X are the partners' start x
 // positions as the stage gives them; the second member of a Turns side starts where the first did.
 type Match struct {
-	P1     string `json:"p1"`
-	P2     string `json:"p2"`
-	P3     string `json:"p3"`
-	P4     string `json:"p4"`
-	TMode1 string `json:"tmode1"`
-	TMode2 string `json:"tmode2"`
+	// RecordedOn is the program the match was recorded on when it is not v1.0.0: nightly4aa65050, which
+	// has the five rules the engine corrects (docs/departures.md).
+	RecordedOn string `json:"recordedOn"`
+	P1         string `json:"p1"`
+	P2         string `json:"p2"`
+	P3         string `json:"p3"`
+	P4         string `json:"p4"`
+	TMode1     string `json:"tmode1"`
+	TMode2     string `json:"tmode2"`
 	// Stage is the stage .def as Ikemen GO names it (record.sh passes it to
 	// -s and checks the bounds and start positions below against it).
 	Stage      string  `json:"stage"`
@@ -231,6 +237,17 @@ func (m Match) checkTeam(path string) error {
 	return nil
 }
 
+// onV100 reports a match recorded on v1.0.0, the reference.
+func (m Match) onV100() bool { return m.RecordedOn == "" }
+
+// traceName is the file of the match's trace: one of the nightly bears its name.
+func (m Match) traceName() string {
+	if m.onV100() {
+		return traceFile
+	}
+	return m.RecordedOn + ".jsonl"
+}
+
 // LoadMatch reads match.json and inputs.txt of a match folder.
 func LoadMatch(dir string) (Match, error) {
 	var m Match
@@ -245,6 +262,9 @@ func LoadMatch(dir string) (Match, error) {
 	}
 	if m.P1 == "" || m.P2 == "" {
 		return m, fmt.Errorf("%s: p1 and p2 are required", filepath.Join(dir, matchFile))
+	}
+	if !m.onV100() && m.RecordedOn != nightly4aa65050 {
+		return m, fmt.Errorf("%s: recordedOn %q must be %q, or absent for v1.0.0", filepath.Join(dir, matchFile), m.RecordedOn, nightly4aa65050)
 	}
 	if err := m.checkTeam(filepath.Join(dir, matchFile)); err != nil {
 		return m, err
@@ -333,7 +353,7 @@ func CompareMatch(dir, referenceDir string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	ikemen, err := readTraceFile(filepath.Join(dir, traceFile))
+	ikemen, err := readTraceFile(filepath.Join(dir, m.traceName()))
 	if err != nil {
 		return Result{}, err
 	}

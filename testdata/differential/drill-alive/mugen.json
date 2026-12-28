@@ -1,0 +1,32 @@
+{
+  "played": "part",
+  "leftOut": "Round 4: `GlobalNoKO` is a flag of Ikemen GO, MUGEN refuses it.",
+  "rules": [
+    {
+      "rule": "A fighter killed in a pause, or in its own hit pause, is knocked out when that ends",
+      "at": "rounds 1, 2",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "`NoKO` keeps a fighter without life going until it stops",
+      "at": "round 3",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "One knocked out that gets life back has it for one tick; `kill = 0` leaves it 1",
+      "at": "round 5",
+      "verdict": "both agree",
+      "seen": "50, 0, 1, 0, 300, 0 at the same ticks"
+    },
+    {
+      "rule": "Nobody alive loses life from the 12th tick after the time",
+      "at": "round 6",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "One that dies while a hit holds it falls when the hit is over, not at once",
+      "at": "rounds 1, 7",
+      "verdict": "both agree"
+    }
+  ]
+}

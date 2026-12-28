@@ -1,0 +1,36 @@
+{
+  "played": "part",
+  "leftOut": "`keepstate` of a `HitOverride` (770 to 1125) and `teamside` of a `ReversalDef` (679) are Ikemen GO's.",
+  "rules": [
+    {
+      "rule": "A `ReversalDef` against two attackers, with a `p1stateno`, with an attr that is a throw",
+      "at": "230, 321, 594",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "Two `ReversalDef`s that meet, and one that is spent",
+      "at": "1139, 1230, 1321, 1412, 2141, 2232",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A `ReversalDef` against throws only",
+      "at": "1959, 2050",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "An attack that is reversed hits nobody else in that tick",
+      "at": "1686, 1777, 1868",
+      "verdict": "a bug of v1.0.0, corrected in OpenKakutou",
+      "seen": "It hits nobody. In v1.0.0 it still hits the partner behind the one that reverses it, or the owner of the helper that does",
+      "source": "`char.go:13445-13657`, by the order the fighters are looked at. The nightly 4aa65050 gives MUGEN's states and lives at each of these ticks",
+      "visible": true
+    },
+    {
+      "rule": "A `ReversalDef` of `hitonce` 1 that has reversed one attack: the second attacker hits",
+      "at": "412, 503",
+      "verdict": "a bug of v1.0.0, corrected in OpenKakutou",
+      "seen": "In the same tick, one tick later in v1.0.0",
+      "source": "as above: the nightly does as MUGEN"
+    }
+  ]
+}

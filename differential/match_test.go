@@ -55,6 +55,7 @@ func TestLoadMatch_Errors(t *testing.T) {
 		"no stage":       {`{"p1":"a","p2":"b","leftbound":-1,"rightbound":1}`, "1 - -\n", "stage"},
 		"bad inputs":     {sampleMatchJSON, "1 Q -\n", "inputs.txt"},
 		"empty inputs":   {sampleMatchJSON, "# none\n", "no frame"},
+		"other nightly":  {strings.Replace(sampleMatchJSON, "{", `{"recordedOn":"nightly",`, 1), "1 - -\n", "recordedOn"},
 		"missing inputs": {sampleMatchJSON, "", "inputs.txt"},
 	}
 	for name, c := range cases {
@@ -72,6 +73,18 @@ func TestLoadMatch_Errors(t *testing.T) {
 	}
 	if _, err := LoadMatch(filepath.Join(t.TempDir(), "absent")); err == nil {
 		t.Error("a folder without match.json must fail")
+	}
+}
+
+// The trace of a match recorded on the nightly has its own name, so that none is taken for one of v1.0.0.
+func TestCompareMatch_ReadsTheTraceOfTheProgramTheMatchIsRecordedOn(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "match.json", strings.Replace(sampleMatchJSON, "{", `{"recordedOn":"nightly-4aa65050",`, 1))
+	writeFile(t, dir, "inputs.txt", "5 - -\n")
+	writeFile(t, dir, "ikemen.jsonl", "")
+	_, err := CompareMatch(dir, referenceDir)
+	if err == nil || !strings.Contains(err.Error(), "nightly-4aa65050.jsonl") {
+		t.Errorf("error = %v, want one naming nightly-4aa65050.jsonl", err)
 	}
 }
 

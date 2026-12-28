@@ -1,0 +1,18 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "The persistent counters start again when the hit pause ends",
+      "at": "241, 322",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A state entered in a hit pause runs twice a tick until the pause ends",
+      "at": "230-240, 311-321",
+      "verdict": "not known",
+      "seen": "Once a tick",
+      "source": "`char.go:11990-11994` runs the state again after state +1 when a change of state is waiting, which it is for the whole hit pause: its comment (\"If State +1 changed the current state, run the next one as well\") is about another case. The nightly 4aa65050 runs it once a tick too, but its fighter then never leaves state 9110"
+    }
+  ]
+}

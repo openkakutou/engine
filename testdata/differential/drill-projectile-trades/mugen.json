@@ -1,0 +1,51 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "One projectile against one: both are cancelled, one made with no hit left too",
+      "at": "646, 746",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "Two of one fighter that hit the enemies only do not meet",
+      "at": "938, 1038",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "One against two, two against two: each cancels one",
+      "at": "246, 346, 446, 1546",
+      "verdict": "not known",
+      "seen": "One of the two goes on whoever made it, and two against two leave none. In Ikemen GO one of P1 cancels both of P2, one of P2 cancels one of P1, and one of P1 is left of two against two",
+      "source": "`char.go:2742-2822`: a projectile with 0 hits left still meets the others of the same tick, and each pair is looked at from the first player's side only; \"Projectiles can trade even if they are spawned with 0 hits\". Same in the later version",
+      "visible": true
+    },
+    {
+      "rule": "One of two hits against two of one",
+      "at": "1346, 1446",
+      "verdict": "not known",
+      "seen": "One of the two goes on. In Ikemen GO none does",
+      "source": "as above",
+      "visible": true
+    },
+    {
+      "rule": "One of priority 2 against two of priority 1: all are cancelled",
+      "at": "1147, 1246",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "Two of one fighter that hit both sides meet",
+      "at": "546, 846, 1646",
+      "verdict": "a choice of Ikemen GO",
+      "seen": "They never do",
+      "source": "`char.go:2763`: \"In Mugen, projectiles just never hit other projectiles from the same player\"; content for MUGEN has no reason to say `affectteam = B` for it"
+    },
+    {
+      "rule": "`ProjCancelTime` is 1 in the second tick after",
+      "at": "247",
+      "verdict": "not known",
+      "seen": "It never was 1 in this match, whoever lost",
+      "source": "not found"
+    }
+  ]
+}

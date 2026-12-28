@@ -1,0 +1,40 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "Two hits of one priority both land; the higher priority wins; Dodge: nobody is hit; Miss loses",
+      "at": "230, 878, 959, 1040, 1121, 1202, 1364, 1526",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A throw against a plain hit of the same priority",
+      "at": "311, 392, 1445",
+      "verdict": "not known",
+      "seen": "The throw lands, whichever side it is on and whatever the tick the fight starts in. In Ikemen GO the first one looked at lands: P1's throw fails (392), P2's succeeds (311)",
+      "source": "`char.go:10774-10782`; the later version draws lots (`resolveHitTrade`, `char.go:11219`: \"Mugen: same\"), which was not seen here",
+      "visible": true
+    },
+    {
+      "rule": "Two throws against each other: one lands",
+      "at": "473, 554, 1607",
+      "verdict": "both agree",
+      "seen": "Not always the same one: starting the fight a tick later gives the other winner each time, another seed changes nothing. Ikemen GO draws lots"
+    },
+    {
+      "rule": "A hit with a `p1stateno` that is not a throw, against a plain hit or its like",
+      "at": "635, 716, 797",
+      "verdict": "a bug of v1.0.0, corrected in OpenKakutou",
+      "seen": "The plain hit always lands too: the other goes into its `p1stateno` unhurt or is hit, by the tick. In v1.0.0 only the first one looked at lands",
+      "source": "`char.go:10831`; the later version: \"Skipped in a hit trade so that both hits land regardless of order\" (`char.go:11453`). In the nightly both are hit",
+      "visible": true
+    },
+    {
+      "rule": "How long a hit holds the fighter",
+      "at": "253",
+      "verdict": "a choice of Ikemen GO",
+      "seen": "The fighter is free a tick earlier than in Ikemen GO, in every match with a hit",
+      "source": "`char.go:11179-11182`: \"This compensates for characters being able to guard one frame sooner in Ikemen than in Mugen\", for characters without an `ikemenversion`; the later version keeps it"
+    }
+  ]
+}

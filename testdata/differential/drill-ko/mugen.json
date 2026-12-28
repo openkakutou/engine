@@ -1,0 +1,18 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "A KO by a projectile: the states, the fall and the pose of the winner",
+      "at": "234-346",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "The tick a fighter leaves state 5035",
+      "at": "254",
+      "verdict": "not known",
+      "seen": "One tick later here, one earlier in drill-forcenofall",
+      "source": "not found"
+    }
+  ]
+}

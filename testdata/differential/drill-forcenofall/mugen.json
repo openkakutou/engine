@@ -1,0 +1,28 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "`forcenofall` ends the fall of a fighter hit in the air",
+      "at": "257",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "Without it the fall goes on",
+      "at": "438",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "A `ReversalDef` with `forcenofall` against an attacker that falls",
+      "at": "586-632",
+      "verdict": "both agree"
+    },
+    {
+      "rule": "The tick a fighter leaves state 5035 after a second hit in the air",
+      "at": "257, 438",
+      "verdict": "not known",
+      "seen": "State 5040 or 5050 comes one tick earlier, and with it one tick of gravity: 0.35 lower from then on",
+      "source": "not found"
+    }
+  ]
+}
