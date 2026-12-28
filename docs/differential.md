@@ -57,7 +57,7 @@ The diagram shows where each set's expected values come from, what it needs, and
 go run ./cmd/ikemen-trace check testdata/collection
 ```
 
-plays the 264 matches one after the other (about seven minutes of processor time) and prints a line for each that is not what its
+plays the 264 matches one after the other (five minutes of processor time for 222 matches; not timed since) and prints a line for each that is not what its
 baseline says, with the first tick and the first field that differ, then the count of each outcome:
 
 | outcome | meaning | fails |

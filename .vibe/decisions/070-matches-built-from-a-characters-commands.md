@@ -56,4 +56,8 @@ Four differ and their cause is not found. They are in the store with that gap as
 | simul-lee-nakoruru-homer-ash | 1104 | an explod of Nakoruru's bird at y -49.25 | -39.5 |
 | nakoruru-cvs-moves-ko | 2981 | a KO gives 10000 to her score, `var(50)` | 30000 |
 
-`TestSameMatch` differs from its first tick for every match: its digest reads the new fields of the state too, so it tells nothing of these changes.
+`TestSameMatch` fails, its matches differing from tick 1. Its digest reads the state by reflection, so the fields added here are enough to change it, but that they are the only cause was not checked.
+
+The ticks given above for chaka-moves-1 are those of a first recording, not kept: the match of that name in the store has another script. The store's chaka-moves-ko is the first recording.
+
+Three kept matches add no attack nor situation by the measure (chaka-moves-ko, lee-rekka-moves-ko, nakoruru-cvs-moves-ko): each showed a divergence of the engine. So did simul-lee-nakoruru-homer-ash, whose gap is open.
