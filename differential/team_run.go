@@ -81,10 +81,14 @@ var teamModes = map[string]match.TeamMode{tmodeSimul: match.TeamSimul, tmodeTag:
 // teamSetups builds the two sides: member i of a side is player 2i+1+side.
 // Ikemen GO loads tag.zss and common.cmd for every character of a Tag match
 // (their code acts only in the Tag mode); here a match with a Tag side loads
-// them for the four. With them come the sounds the characters of each side hold.
-func teamSetups(m Match, referenceDir string) ([2]engine.TeamSetup, [2]map[soundID]bool, error) {
+// them for the four. With them come the sounds each player's character holds, in a
+// Turns side those of its two members.
+func teamSetups(m Match, referenceDir string) ([2]engine.TeamSetup, [match.MaxPlayers]map[soundID]bool, error) {
 	var sides [2]engine.TeamSetup
-	sounds := [2]map[soundID]bool{{}, {}}
+	var sounds [match.MaxPlayers]map[soundID]bool
+	for player := range sounds {
+		sounds[player] = map[soundID]bool{}
+	}
 	modes := m.TModes()
 	load := programLoader(engine.LoadFighterProgram)
 	if modes[0] == tmodeTag || modes[1] == tmodeTag {
@@ -101,7 +105,11 @@ func teamSetups(m Match, referenceDir string) ([2]engine.TeamSetup, [2]map[sound
 				return sides, sounds, err
 			}
 			prog := loaded.program
-			maps.Copy(sounds[side], loaded.sounds)
+			slot := player
+			if mode == match.TeamTurns {
+				slot = side
+			}
+			maps.Copy(sounds[slot], loaded.sounds)
 			x := xs[player]
 			if mode == match.TeamTurns {
 				x = xs[side]
@@ -122,7 +130,7 @@ func teamSetups(m Match, referenceDir string) ([2]engine.TeamSetup, [2]map[sound
 
 // teamFrame is the frame after a tick: every present slot, in player order. The one after the match's
 // end has no Detail (duel.frame).
-func teamFrame(tick int, runner *engine.TeamRunner, sounds [2]map[soundID]bool, matchOver bool) Frame {
+func teamFrame(tick int, runner *engine.TeamRunner, sounds [match.MaxPlayers]map[soundID]bool, matchOver bool) Frame {
 	frame := Frame{Tick: tick, RoundState: runner.Clock.State()}
 	if !matchOver {
 		frame.Detail = &Detail{}
@@ -134,7 +142,7 @@ func teamFrame(tick int, runner *engine.TeamRunner, sounds [2]map[soundID]bool, 
 			if matchOver {
 				continue
 			}
-			playerDetail{player: len(frame.P), runtime: runtime, sounds: runner.Last.Sounds[slot], held: sounds[slot%2]}.addTo(frame.Detail)
+			playerDetail{player: len(frame.P), runtime: runtime, sounds: runner.Last.Sounds[slot], held: sounds[slot]}.addTo(frame.Detail)
 		}
 	}
 	return frame
