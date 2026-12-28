@@ -68,6 +68,8 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "ClsnConsts", reason: "the constants whose size scales a helper's boxes, its player's, fixed when it is made; what they scale, the hits, is read"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "CheatCommand", reason: "the command the computer is given, drawn only for a fighter with an AILevel, which no match here sets; what it decides, the commands read, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "ClsnOfMaker", reason: "whether a helper's boxes follow its player's size, fixed when it is made by its Helper controller; what it scales, the hits, is read"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "DustSpacing", reason: "the ticks since the last MakeDust, read by MakeDust alone; what it decides, the explods made, is read"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "DustX", reason: "where the ground dust last found the fighter, a copy of its position before the move; what it decides, the explods made, is read"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "CornerDist", reason: "the corner push of a tick, found before the fighter acts from the fighters it hit and spent in the same tick; what it moves, the position, is read"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "CornerMul", reason: "what the corner push is multiplied by after the tick, found with CornerDist and spent in the same tick; what it changes, the push of the next ticks, is read in the position"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "CornerVelOff", reason: "the distance a hit left to push the attacker back, which only moves its position when the fighter hit is at the screen's edge; what it moves, the position, is read"},

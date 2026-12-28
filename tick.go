@@ -2861,6 +2861,9 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		}
 		warnings, unsupported, skippedCalls = runs.warnings, runs.unsupported, runs.skippedCalls
 	}
+	if !frozen {
+		statemachine.GroundDust(ctx)
+	}
 	// A change of state waits for the end of a hit pause to be entered, and as long as it waits the
 	// state runs a second time here, its ignorehitpause controllers (v1.0.0, char.go:11990-11994;
 	// stateChange2, 6722-6745).

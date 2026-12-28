@@ -140,7 +140,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.heldByPause = !h.unborn && pausedFor(state, h.SuperMoveTime, h.PauseMoveTime)
 	h.unborn = false
 	if h.heldByPause {
-		settleBodyInPause(&h.FighterRuntime)
+		settleInPause(&h.FighterRuntime)
 		holdInside(&h.FighterRuntime, cfg.Bounds, cfg.Screen)
 		return nil
 	}
@@ -194,6 +194,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	takeHitDamage(&res.Runtime.Context)
 	holdLifeOfTheAlive(&res.Runtime.Context, lifeBefore)
 	spendMoveTime(state, &res.Runtime, inHitPause)
+	res.Runtime.Context.DustSpacing++
 	h.FighterRuntime, h.Frame = res.Runtime, res.Frame
 	h.prepared = nil
 	rt.hooks.endTurn(&h.Context)

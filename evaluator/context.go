@@ -167,6 +167,10 @@ type Context struct {
 	// ProjCancelTime and ProjContactTime.
 	ProjectileIDs []int
 	ProjContact   ProjContact
+	// DustSpacing is the ticks it acted since its last MakeDust (makeDustSpacing, v1.0.0, char.go:12158).
+	DustSpacing int
+	// DustX is where its ground dust last found it (_iksys_dustposx, v1.0.0, data/system.zss:40).
+	DustX float32
 	// Name and AuthorName are the character's .def [Info] name and author,
 	// for the Name, P1Name and AuthorName triggers.
 	Name, AuthorName string

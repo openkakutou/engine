@@ -179,6 +179,10 @@ func (c *Context) QueueExplod(s ExplodSpawn) {
 	}
 	c.NewExplods = append(c.NewExplods, s)
 	c.ExplodSteps = append(c.ExplodSteps, ExplodStepMake)
+	// One that was given no id, a dust, is counted by nothing (Explod.matchId, v1.0.0, char.go:1849-1851).
+	if s.ID < 0 {
+		return
+	}
 	// Full slice expression: a copy of the Context from the tick before shares
 	// the array, and must not see this id.
 	c.ExplodIDs = append(c.ExplodIDs[:len(c.ExplodIDs):len(c.ExplodIDs)], s.ID)

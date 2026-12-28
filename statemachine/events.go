@@ -15,7 +15,7 @@ import (
 // eventControllers are reported as events with their parameters, for the
 // game to draw (backlog item 052); the full Explod and helper lifecycle is
 // item 029.
-var eventControllers = [...]string{"MakeDust", "ForceFeedback", "AfterImage", "AfterImageTime",
+var eventControllers = [...]string{"ForceFeedback", "AfterImage", "AfterImageTime",
 	"EnvColor", "BGPalFX", "AllPalFX", "VictoryQuote"}
 
 func init() {
@@ -29,6 +29,7 @@ func init() {
 	RegisterController("RemapPal", applyRemapPal)
 	RegisterController("LifebarAction", applyLifebarAction)
 	RegisterController("GameMakeAnim", applyGameMakeAnim)
+	RegisterController("MakeDust", applyMakeDust)
 	registerResolved("SprPriority", applySprPriority)
 	registerResolved("Width", applyWidth)
 	registerResolved("Height", applyHeight)

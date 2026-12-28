@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.119.0] - 2026-12-28
+
+### Changed
+
+- A `MakeDust` is an explod of the engine (`TickResult.Explods`), as in Ikemen GO v1.0.0, no longer an event: the common dust 120, at most one every `spacing` ticks, none with the `nomakedust` flag. It has no id: neither `NumExplod` nor `RemoveExplod` reaches it.
+- Every fighter that slides on the ground in a hit state, or lands, makes the ground dust of Ikemen GO v1.0.0's common states (`data/system.zss`), in every mode.
+
 ## [2.118.0] - 2026-12-28
 
 ### Added
@@ -1470,7 +1477,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.118.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.119.0...HEAD
+[2.119.0]: https://github.com/openkakutou/engine/compare/v2.118.0...v2.119.0
 [2.118.0]: https://github.com/openkakutou/engine/compare/v2.117.0...v2.118.0
 [2.117.0]: https://github.com/openkakutou/engine/compare/v2.116.1...v2.117.0
 [2.116.1]: https://github.com/openkakutou/engine/compare/v2.116.0...v2.116.1
