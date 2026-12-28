@@ -1283,3 +1283,17 @@ func TestTick_KeepsTheLifeMaxItsHostGave(t *testing.T) {
 		t.Errorf("the helper's life = %d, want 20000", got)
 	}
 }
+
+// The place a helper is made at is a float32, as every position of v1.0.0 (Char.pos): its distance to what made it
+// is then a whole number when its pos is one (tag-riesz-kirby-kfm-chaka, tick 1063).
+func TestSpawnHelpers_ThePlaceIsAFloat32(t *testing.T) {
+	prog := spawnerProgram(map[string]string{})
+	var rt FighterRuntime
+	from := match.FighterState{Position: match.Position{X: 0.1, Y: 0.1}}
+	spawner := &evaluator.Context{NewHelpers: []evaluator.HelperSpawn{{ID: 1, StateNo: 1000, PosType: "p1", Pos: [2]float64{0, -28.5}, Facing: 1, From: from.Position}}}
+	spawnHelpers(&rt, spawner, 0, prog, nil, new(int32))
+	got := rt.Helpers[0].Context.Position
+	if want := (match.Position{X: float64(float32(0.1)), Y: float64(float32(28.6))}); got != want {
+		t.Errorf("place %v, want %v", got, want)
+	}
+}

@@ -382,6 +382,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 	// The helper is written in the spawner's current space (char.go:7197-7198); a
 	// p2 origin is in the opponent's (char.go:7262).
 	pos, facing := spawnPlace(s.PosType, s.Pos, s.From, s.FromFacing, s.P2From, s.ScreenLeft, s.ScreenRight, spawner.Scl(), false)
+	pos = pos.Float32()
 	if s.Facing < 0 {
 		facing = 1 - facing
 	}
