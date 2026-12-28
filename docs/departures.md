@@ -45,10 +45,12 @@ check that `ikemen.commit` still says 4aa65050.
   is no longer hit by the one it traded with, and the one already hit does not beat the third (`traded-p1stateno-team`). Every other tick keeps v1.0.0's order, each fighter in turn taking the hits that reach it.
   MUGEN is not the same here: the plain hit always lands, but the other fighter enters its `p1stateno` unhurt or is hit, by the tick. The nightly is followed.
 - **B3.** The attacker reversed cannot be hit by a third one in that tick, for its `unhittabletime` has begun.
-  When another attack, that the `ReversalDef` does not reverse, touches its fighter in the same tick, the reversal now comes first. **With a `p1stateno`, that other attack misses the fighter**, which is on its way to that state:
+  When another attack, that the `ReversalDef` does not reverse, touches its fighter in the same tick, the reversal now comes first. **With a `p1stateno`, that other attack misses the fighter in that tick**, which is on its way to that state:
   a `ReversalDef` against normal attacks, a normal attack from P2 and a special one from P4. v1.0.0 lands P4's on it and nothing is reversed (`char.go:10831`). Without a `p1stateno` the attack is reversed and the other lands, as in v1.0.0.
-  The nightly does all this (`reversed-and-touched`). It follows from B3 and was not decided for itself; what MUGEN does with an attack whose `attr` the `ReversalDef` refuses is not known yet.
+  An attack that still stands then hits it one tick later, so that it does not escape: the life lost is the one MUGEN 1.1 takes, where the attack lands at once and the `p1stateno` is never entered (`testdata/nightly-4aa65050/reversed-and-touched/mugen.json`).
+  The nightly does all this. It follows from B3 and was not decided for itself.
 - **B4.** Which of two attackers a `ReversalDef` reverses stays v1.0.0's choice, the first one looked at; the nightly takes the nearest.
+- **B5.** In MUGEN 1.1 the enemy behind counts between 32 and 33 common units farther, not 30 (`testdata/nightly-4aa65050/nearest-enemy/mugen.json`). The nightly's 30 is followed.
 
 ## What they change in the matches of the store
 
