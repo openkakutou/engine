@@ -1,6 +1,7 @@
 package statemachine
 
 import (
+	"math"
 	"strings"
 
 	"github.com/openkakutou/character/cns"
@@ -63,18 +64,64 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		e.Pos[0] = float64(float32(e.Pos[0]) + float32(offset[0]))
 		e.Pos[1] = float64(float32(e.Pos[1]) + float32(offset[1]))
 	}
-	// An explod of an animation the common fightfx lacks is invalid, after its
-	// random draws (commitExplod, char.go:7385-7394).
-	if e.Common && ctx.CommonAnims != nil && !ctx.CommonAnims[e.Anim] {
-		return nil
-	}
-	// The same for the character's own animations (a context with no table at
-	// all stands for animations the engine does not know).
-	if _, own := ctx.Anims[e.Anim]; !e.Common && len(ctx.Anims) > 0 && !own {
-		return nil
-	}
 	e.ID = max(e.ID, 0)
+	queueValid(e, ctx)
+	return nil
+}
+
+// queueValid gives the explod to the engine, unless its animation does not exist: it is then invalid, after
+// its random draws (commitExplod, char.go:7385-7394). A context that knows no animation, common or its
+// character's, takes them all.
+func queueValid(e *evaluator.ExplodSpawn, ctx *evaluator.Context) {
+	if e.Common && ctx.CommonAnims != nil && !ctx.CommonAnims[e.Anim] {
+		return
+	}
+	if _, own := ctx.Anims[e.Anim]; !e.Common && len(ctx.Anims) > 0 && !own {
+		return
+	}
 	ctx.QueueExplod(*e)
+}
+
+// applyGameMakeAnim is GameMakeAnim, an explod of the fighter with the id 0, that NumExplod counts (gameMakeAnim.Run,
+// v1.0.0, bytecode.go:7214-7271): its value is an animation of the common fightfx unless S is before it, at pos from the
+// fighter less its size.draw.offset, over everything or, with under, among the fighters.
+func applyGameMakeAnim(ctrl cns.Controller, ctx *evaluator.Context) error {
+	e := &readSpawn
+	*e = evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1},
+		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, Reflection: -1, OwnPal: true, LayerNo: 1, SprPriority: math.MinInt32}
+	for i, part := range evaluator.SplitList(ctrl.Parameters["pos"]) {
+		if i >= len(e.Pos) || part == "" {
+			break
+		}
+		v, err := evalPart(ctrl, "pos", part, ctx)
+		if err != nil {
+			return err
+		}
+		e.Pos[i] = v.Float()
+	}
+	offset, err := drawRandomOffset(ctrl, ctx)
+	if err != nil {
+		return err
+	}
+	under, _, err := evalOptional(ctrl, "under", ctx)
+	if err != nil {
+		return err
+	}
+	if under != 0 {
+		e.LayerNo = 0
+	}
+	prefix, number := splitAnimPrefix(ctrl.Parameters["value"])
+	e.Common = !strings.EqualFold(prefix, "s")
+	v, err := evalPart(ctrl, "value", number, ctx)
+	if err != nil {
+		return err
+	}
+	e.Anim = v.Int()
+	for i, key := range [2]string{"size.draw.offset.x", "size.draw.offset.y"} {
+		drawn := float32(ctx.Consts.Lookup(key).Float())
+		e.Pos[i] = float64(float32(e.Pos[i]) + float32(offset[i]) - drawn)
+	}
+	queueValid(e, ctx)
 	return nil
 }
 
@@ -246,7 +293,8 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 	ints := []struct {
 		key string
 		dst *int
-	}{{"id", &e.ID}, {"bindtime", &e.BindTime}, {"removetime", &e.RemoveTime}, {"sprpriority", &e.SprPriority}}
+	}{{"id", &e.ID}, {"bindtime", &e.BindTime}, {"removetime", &e.RemoveTime}, {"sprpriority", &e.SprPriority},
+		{"supermovetime", &e.SuperMoveTime}, {"pausemovetime", &e.PauseMoveTime}}
 	for _, p := range ints {
 		v, ok, err := evalOptional(ctrl, p.key, ctx)
 		if err != nil {
@@ -261,14 +309,21 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 	} else if ok {
 		e.HoldsInHitPause = v == 0
 	}
-	for _, key := range [...]string{"supermovetime", "pausemovetime"} {
-		v, ok, err := evalOptional(ctrl, key, ctx)
-		if err != nil {
-			return err
-		}
-		if ok && v != 0 {
-			e.MovesInPause = true
-		}
+	bindID, hasBind, err := evalOptional(ctrl, "bindid", ctx)
+	if err != nil {
+		return err
+	}
+	if hasBind {
+		e.HasBind = true
+		e.Bind, e.BindExists = ctx.RefOfID(int(bindID))
+	}
+	superMove, hasSuperMove, err := evalOptional(ctrl, "supermove", ctx)
+	if err != nil {
+		return err
+	}
+	_, hasTime := ctrl.Parameters["supermovetime"]
+	if hasSuperMove && superMove != 0 && !hasTime {
+		e.SuperMoveTime = -1
 	}
 	flags := []struct {
 		key string
@@ -286,7 +341,7 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 	bools := []struct {
 		key string
 		dst *bool
-	}{{"ontop", &e.OnTop}, {"removeongethit", &e.RemoveOnGetHit}, {"supermove", &e.MovesInPause}}
+	}{{"ontop", &e.OnTop}, {"removeongethit", &e.RemoveOnGetHit}}
 	for _, p := range bools {
 		v, ok, err := evalOptional(ctrl, p.key, ctx)
 		if err != nil {
@@ -300,7 +355,7 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 		return err
 	}
 	if raw, ok := ctrl.Parameters["postype"]; ok {
-		e.PosType = strings.ToLower(strings.TrimSpace(raw))
+		e.PosType = posTypeOf(raw)
 		if e.PosType == "none" {
 			e.PosType = ""
 		}
@@ -372,6 +427,21 @@ func explodSpace(raw string) string {
 		return space
 	}
 	return ""
+}
+
+// posTypeOf reads a postype by its first letter, "p2" apart: a character that writes
+// "postype = L" means left (paramPostype, v1.0.0, compiler.go:6270-6297).
+func posTypeOf(raw string) string {
+	written := strings.ToLower(strings.TrimSpace(raw))
+	if strings.HasPrefix(written, "p2") {
+		return "p2"
+	}
+	for _, name := range []string{"p1", "front", "back", "left", "right", "none"} {
+		if written != "" && written[0] == name[0] {
+			return name
+		}
+	}
+	return written
 }
 
 // applyRemoveExplod is RemoveExplod (bytecode.go:12321-12340): it removes
@@ -458,7 +528,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m.ResetPlacement = !ctx.RunsIkemenStates() && m.SetPosType
 	m.SetTrans = m.Trans != ""
 	m.SetHoldsInHitPause = has("ignorehitpause")
-	m.SetMovesInPause = has("supermove") || has("supermovetime") || has("pausemovetime")
+	m.SetSuperMoveTime, m.SetPauseMoveTime = has("supermove") || has("supermovetime"), has("pausemovetime")
 	ctx.QueueExplodModification(*m)
 	return nil
 }

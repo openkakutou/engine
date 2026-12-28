@@ -6,9 +6,11 @@
 //	ikemen-trace setup -match DIR -ikemen DIR
 //	ikemen-trace compare [-ref DIR] [-update-baseline [-allow-gap]] MATCHDIR...
 //	ikemen-trace check [-ref DIR] STOREDIR
-//	ikemen-trace new -match DIR -p1 DEF -p2 DEF [-seed N] [-idle N] [-frames N]
+//	ikemen-trace new -match DIR -p1 DEF -p2 DEF [-p3 DEF -p4 DEF -tmode MODE] [-time N] [-ai2 N] [-seed N] [-idle N] [-frames N]
 //	ikemen-trace install -match DIR -ikemen DIR
 //	ikemen-trace checksums -match DIR -out DIR
+//	ikemen-trace build -store DIR -name NAME -p1 DEF [-p2 DEF] [-matches N] [-ticks N] [-seed N]
+//	ikemen-trace coverage [-ref DIR] [-adds MATCH] [-character DEF] STOREDIR...
 package main
 
 import (
@@ -28,9 +30,11 @@ const usage = `usage:
   ikemen-trace setup -match DIR -ikemen DIR
   ikemen-trace compare [-ref DIR] [-update-baseline [-allow-gap]] MATCHDIR...
   ikemen-trace check [-ref DIR] STOREDIR
-  ikemen-trace new -match DIR -p1 DEF -p2 DEF [-seed N] [-idle N] [-frames N]
+  ikemen-trace new -match DIR -p1 DEF -p2 DEF [-p3 DEF -p4 DEF -tmode MODE] [-time N] [-ai2 N] [-seed N] [-idle N] [-frames N]
   ikemen-trace install -match DIR -ikemen DIR
-  ikemen-trace checksums -match DIR -out DIR`
+  ikemen-trace checksums -match DIR -out DIR
+  ikemen-trace build -store DIR -name NAME -p1 DEF [-p2 DEF] [-matches N] [-ticks N] [-seed N]
+  ikemen-trace coverage [-ref DIR] [-adds MATCH] [-character DEF] STOREDIR...`
 
 var errUsage = errors.New(usage)
 
@@ -68,6 +72,10 @@ func run(args []string, stdout io.Writer) error {
 		return runInstall(args[1:])
 	case "checksums":
 		return runChecksums(args[1:])
+	case "build":
+		return runBuild(args[1:], stdout)
+	case "coverage":
+		return runCoverage(args[1:], stdout)
 	}
 	return errUsage
 }
@@ -104,7 +112,7 @@ func runReplay(args []string, stdout io.Writer) error {
 // runSetup checks an unpacked Ikemen GO against the match (its stage and
 // round timings) and prints what the recorder passes to it, key=value lines:
 // p1 to p4 (the players the match has), stage, tmode1 and tmode2 for a team
-// match, rounds when it plays several, time when its rounds have one, and life1, life2, ai1 and ai2 for the
+// match, rounds when it plays several, time when its rounds have one, and life1, life2, lifemax1, lifemax2, power1, power2, maxpower, ai1 and ai2 for the
 // fighters that have one.
 func runSetup(args []string, stdout io.Writer) error {
 	flags := newFlags("setup")
@@ -143,6 +151,19 @@ func runSetup(args []string, stdout io.Writer) error {
 		if life > 0 {
 			fmt.Fprintf(stdout, "life%d=%d\n", player+1, life)
 		}
+	}
+	for player, lifeMax := range [2]int{m.P1LifeMax, m.P2LifeMax} {
+		if lifeMax > 0 {
+			fmt.Fprintf(stdout, "lifemax%d=%d\n", player+1, lifeMax)
+		}
+	}
+	for player, power := range [2]int{m.P1Power, m.P2Power} {
+		if power > 0 {
+			fmt.Fprintf(stdout, "power%d=%d\n", player+1, power)
+		}
+	}
+	if m.MaxPower {
+		fmt.Fprintln(stdout, "maxpower=1")
 	}
 	for player, level := range m.AI {
 		if level > 0 {

@@ -123,6 +123,10 @@ func TestEval_ScreenWidthAndHeight_AreTheCharactersOwn(t *testing.T) {
 		if got := evalFloat(t, "screenheight", ctx); got != tc.wantH {
 			t.Errorf("width %d: screenheight = %v, want %v", tc.width, got, tc.wantH)
 		}
+		// Decimal numbers: Ash's explod at ceil(ScreenHeight / 2) is at 321 (ash-xiii-moves-ko, tick 609).
+		if got := evalFloat(t, "screenheight / 2", ctx); got != tc.wantH/2 {
+			t.Errorf("width %d: screenheight / 2 = %v, want %v", tc.width, got, tc.wantH/2)
+		}
 	}
 }
 
@@ -147,5 +151,20 @@ func TestConstants_WidthsThatAreNotPowersOfTwo_ScaleTheDefaultsByTheirRatio(t *t
 		if got := c.Lookup("size.ground.front").Number; math.Abs(got-want) > 1e-4 {
 			t.Errorf("width %d: Const(size.ground.front) = %v, want %v", width, got, want)
 		}
+	}
+}
+
+// A helper of a MUGEN character bound to its root counts its distances from where the bind will put it, not from
+// where it still is (distX, v1.0.0, char.go:8980-8992).
+func TestEval_P2DistXOfABoundHelper_IsFromItsBinder(t *testing.T) {
+	ctx := Context{IsHelper: true, Bind: HelperBind{Root: true, Time: 1, Pos: [2]float64{5, 0}}}
+	ctx.Root.Valid, ctx.Root.Position.X = true, 50
+	ctx.P2.Valid, ctx.P2.Position.X = true, 100
+	if got := evalFloat(t, "p2dist x", ctx); got != 45 {
+		t.Errorf("bound: p2dist x = %v, want 45", got)
+	}
+	ctx.Bind.Time = 0
+	if got := evalFloat(t, "p2dist x", ctx); got != 100 {
+		t.Errorf("free: p2dist x = %v, want 100", got)
 	}
 }

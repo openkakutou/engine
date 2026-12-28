@@ -39,13 +39,17 @@ type ExplodSpawn struct {
 	SetReflection   bool
 	Facing, VFacing int
 	BindTime        int
-	RemoveTime      int
-	SprPriority     int
-	OnTop           bool
-	RemoveOnGetHit  bool
-	// MovesInPause is a supermove, supermovetime or pausemovetime: the explod
-	// goes on during a pause.
-	MovesInPause bool
+	// Bind is the fighter its bindid names, when it has one (HasBind) and it names somebody (BindExists).
+	Bind                TargetRef
+	HasBind, BindExists bool
+	RemoveTime          int
+	SprPriority         int
+	OnTop               bool
+	RemoveOnGetHit      bool
+	// SuperMoveTime and PauseMoveTime are supermovetime (or supermove, -1) and
+	// pausemovetime: until what age the explod goes on in a SuperPause and in a Pause, for
+	// ever with -1 or -2 (Explod.pauseStatus, v1.0.0, char.go:1911-1933).
+	SuperMoveTime, PauseMoveTime int
 	// HoldsInHitPause is ignorehitpause = 0: the hit pause of the fighter that made
 	// the explod holds it too (Explod.pauseStatus, v1.0.0, char.go:1911-1933).
 	HoldsInHitPause bool
@@ -74,13 +78,35 @@ type Placement struct {
 	Valid bool
 	match.FighterState
 	Scl float64
+	// Slot is the fighter's player.
+	Slot int
 }
 
 func placementOf(o *Opponent) Placement {
 	if !o.Valid {
 		return Placement{}
 	}
-	return Placement{Valid: true, FighterState: o.FighterState, Scl: o.Scl()}
+	placement := Placement{Valid: true, FighterState: o.FighterState, Scl: o.Scl(), Slot: o.Team.Slot}
+	// shortcut: what an Offset controller of the opponent moves it by is not known here; an explod with bind time
+	// is put in its place at its first update.
+	placement.Position = drawnAt(o.Position, o.Facing, o.Consts, [2]float64{})
+	return placement
+}
+
+// DrawnAt is where a fighter at pos is drawn, its boxes and the explods placed on it with it: moved by its
+// size.draw.offset, x toward its facing, and by what its Offset controller gave it this tick (offsetX and offsetY,
+// v1.0.0, char.go:10141-10147; explods: 1773, 1990, the match lee-rekka-moves-1, tick 454).
+func (c *Context) DrawnAt(pos match.Position) match.Position {
+	return drawnAt(pos, c.Facing, c.Consts, c.DrawOffset)
+}
+
+func drawnAt(pos match.Position, facing match.Facing, consts *Constants, offset [2]float64) match.Position {
+	x := consts.Lookup("size.draw.offset.x").Float()*facingSign(facing) + offset[0]
+	y := consts.Lookup("size.draw.offset.y").Float() + offset[1]
+	if x == 0 && y == 0 {
+		return pos
+	}
+	return match.Position{X: pos.X + x, Y: pos.Y - y}.Float32()
 }
 
 // ExplodRemoval is a RemoveExplod that ran: the fighter's explods with that
@@ -94,7 +120,8 @@ type ExplodModification struct {
 	ExplodSpawn
 	SetPosType, SetFacing, SetVFacing, SetPos, SetVel, SetAccel bool
 	SetBindTime, SetRemoveTime, SetSprPriority, SetOnTop        bool
-	SetRemoveOnGetHit, SetAnim, SetMovesInPause, SetScale       bool
+	SetRemoveOnGetHit, SetAnim, SetScale                        bool
+	SetSuperMoveTime, SetPauseMoveTime                          bool
 	SetTrans, SetHoldsInHitPause                                bool
 	// SetRemapPal is remappal written: a ModifyExplod remaps the palette of the explods
 	// it reaches that have their own (bytecode.go:7207-7213, 7710-7717).
@@ -135,6 +162,7 @@ const (
 // until the tick ends; upgrade when a character fills the 512.
 func (c *Context) QueueExplod(s ExplodSpawn) {
 	s.Owner, s.P2 = c.FighterState, placementOf(&c.P2)
+	s.Owner.Position = c.DrawnAt(c.Position)
 	if c.NewExplods == nil {
 		c.NewExplods = spareSpawns.take()
 	}
@@ -165,6 +193,7 @@ func (c *Context) QueueExplodRemoval(r ExplodRemoval) {
 // QueueExplodModification records a ModifyExplod that ran.
 func (c *Context) QueueExplodModification(m ExplodModification) {
 	m.Owner, m.P2 = c.FighterState, placementOf(&c.P2)
+	m.Owner.Position = c.DrawnAt(c.Position)
 	if c.ModifiedExplods == nil {
 		c.ModifiedExplods = spareModifications.take()
 	}

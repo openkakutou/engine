@@ -2,6 +2,7 @@ package differential
 
 import (
 	"fmt"
+	"maps"
 
 	"github.com/openkakutou/engine/v2"
 	"github.com/openkakutou/engine/v2/input"
@@ -16,7 +17,7 @@ const teamSize = 2
 // runTeamEngine is RunEngine for a team match: the four players go through
 // engine.TeamRunner, slot i being player i+1.
 func runTeamEngine(m Match, referenceDir string) ([]Frame, error) {
-	sides, err := teamSetups(m, referenceDir)
+	sides, sounds, err := teamSetups(m, referenceDir)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +70,7 @@ func runTeamEngine(m Match, referenceDir string) ([]Frame, error) {
 		if line > len(m.Script) {
 			break // the replay ends inside this tick, which the recording lacks
 		}
-		frames = append(frames, teamSnapshot(tick, runner))
+		frames = append(frames, teamFrame(tick, runner, sounds, matchOver))
 	}
 	return frames, nil
 }
@@ -80,9 +81,14 @@ var teamModes = map[string]match.TeamMode{tmodeSimul: match.TeamSimul, tmodeTag:
 // teamSetups builds the two sides: member i of a side is player 2i+1+side.
 // Ikemen GO loads tag.zss and common.cmd for every character of a Tag match
 // (their code acts only in the Tag mode); here a match with a Tag side loads
-// them for the four.
-func teamSetups(m Match, referenceDir string) ([2]engine.TeamSetup, error) {
+// them for the four. With them come the sounds each player's character holds, in a
+// Turns side those of its two members.
+func teamSetups(m Match, referenceDir string) ([2]engine.TeamSetup, [match.MaxPlayers]map[soundID]bool, error) {
 	var sides [2]engine.TeamSetup
+	var sounds [match.MaxPlayers]map[soundID]bool
+	for player := range sounds {
+		sounds[player] = map[soundID]bool{}
+	}
 	modes := m.TModes()
 	load := programLoader(engine.LoadFighterProgram)
 	if modes[0] == tmodeTag || modes[1] == tmodeTag {
@@ -94,10 +100,16 @@ func teamSetups(m Match, referenceDir string) ([2]engine.TeamSetup, error) {
 		sides[side].Team = match.Team{Mode: mode, Size: teamSize}
 		for member := 0; member < teamSize; member++ {
 			player := member*2 + side
-			prog, err := loadProgram(m, defs[player], referenceDir, load)
+			loaded, err := loadPlayer(m, defs[player], referenceDir, load)
 			if err != nil {
-				return sides, err
+				return sides, sounds, err
 			}
+			prog := loaded.program
+			slot := player
+			if mode == match.TeamTurns {
+				slot = side
+			}
+			maps.Copy(sounds[slot], loaded.sounds)
 			x := xs[player]
 			if mode == match.TeamTurns {
 				x = xs[side]
@@ -113,15 +125,24 @@ func teamSetups(m Match, referenceDir string) ([2]engine.TeamSetup, error) {
 			sides[side].Members = append(sides[side].Members, fighter)
 		}
 	}
-	return sides, nil
+	return sides, sounds, nil
 }
 
-// teamSnapshot is the frame after a tick: every present slot, in player order.
-func teamSnapshot(tick int, runner *engine.TeamRunner) Frame {
+// teamFrame is the frame after a tick: every present slot, in player order. The one after the match's
+// end has no Detail (duel.frame).
+func teamFrame(tick int, runner *engine.TeamRunner, sounds [match.MaxPlayers]map[soundID]bool, matchOver bool) Frame {
 	frame := Frame{Tick: tick, RoundState: runner.Clock.State()}
+	if !matchOver {
+		frame.Detail = &Detail{}
+	}
 	for slot := 0; slot < match.MaxPlayers; slot++ {
 		if runner.Match.State.IsPresent(slot) {
-			frame.P = append(frame.P, FighterOf(runner.Match.Runtimes[slot].Context))
+			runtime := &runner.Match.Runtimes[slot]
+			frame.P = append(frame.P, FighterOf(runtime.Context))
+			if matchOver {
+				continue
+			}
+			playerDetail{player: len(frame.P), runtime: runtime, sounds: runner.Last.Sounds[slot], held: sounds[slot]}.addTo(frame.Detail)
 		}
 	}
 	return frame

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -111,6 +112,25 @@ func TestApplyController_SuperPauseEmptyLooseParameter_IsIgnoredWithoutWarning(t
 		ctx := apply(t, controller("SuperPause", "time", "20", param, " "), fighterCtx(match.FacingRight, match.Position{}, match.Velocity{}))
 		if ctx.SuperPause.MoveTime != 0 || len(ctx.Warnings) != 0 {
 			t.Errorf("SuperPause %s empty: movetime %d warnings %q, want 0 and none", param, ctx.SuperPause.MoveTime, ctx.Warnings)
+		}
+	}
+}
+
+// A SuperPause asks for its sound: one of the character with S, of the common file without a letter (v1.0.0,
+// bytecode.go:10521-10529; the match homer-moves-2, tick 988).
+func TestApplyController_ASuperPauseAsksForItsSound(t *testing.T) {
+	for raw, want := range map[string][]evaluator.SoundEvent{
+		"s3, 16":  {{Group: 3, Sample: 16, Channel: -1}},
+		"20, 0":   {{Group: 20, Common: true, Channel: -1}},
+		"F5, 1+1": {{Group: 5, Sample: 2, Common: true, Channel: -1}},
+		"-1, 0":   nil,
+	} {
+		var ctx evaluator.Context
+		if _, err := ApplyController(controller("SuperPause", "sound", raw), &ctx, func(int) bool { return true }); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(ctx.Sounds, want) {
+			t.Errorf("sound = %s: asked for %+v, want %+v", raw, ctx.Sounds, want)
 		}
 	}
 }

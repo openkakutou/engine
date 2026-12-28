@@ -128,7 +128,7 @@ func takeHitPower(ctx *evaluator.Context) {
 	if ctx.PendingHitPower == 0 {
 		return
 	}
-	ctx.Power = min(max(ctx.Power+ctx.PendingHitPower, 0), ctx.PowerMax())
+	ctx.Power = ctx.ClampPower(ctx.Power + ctx.PendingHitPower)
 	ctx.PendingHitPower = 0
 }
 
@@ -204,13 +204,14 @@ func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	}
 	// A helper's power and explods are its player's.
 	c := &rt.Context
-	root.Context.Power = min(max(root.Context.Power+r.PowerAdd, 0), root.Context.PowerMax())
+	root.Context.Power = root.Context.ClampPower(root.Context.Power + r.PowerAdd)
 	if r.Anim >= 0 && len(root.Explods) < explodMax {
 		// bytecode.go:11226-11240: layer 1, its own palette, no id.
 		effect := newExplod(asker.serial)
 		effect.Anim, effect.Common, effect.BaseFacing = r.Anim, r.AnimCommon, c.Facing
 		effect.Moved, effect.Rel = c.Position, [2]float64{r.Pos[0] * facingSign(c.Facing), r.Pos[1]}
-		effect.RemoveTime, effect.OnTop, effect.MovesInPause, effect.PosType, effect.Space = -2, true, true, "p1", "stage"
+		effect.RemoveTime, effect.OnTop, effect.PosType, effect.Space = -2, true, "p1", "stage"
+		effect.SuperMoveTime, effect.PauseMoveTime = -1, -1
 		effect.OwnPal, effect.LayerNo = true, 1
 		effect.place(evaluator.Camera{})
 		root.Explods = append(root.Explods, effect)

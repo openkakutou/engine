@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in-progress
 depends_on: []
 ---
 # Reference matches built to show every move, not drawn at random
@@ -15,8 +15,15 @@ The Product Owner (2026-12-27): the quality of the matches counts, not their num
 🔒 MUST: Ikemen GO v1.0.0 is the reference (roadmap decision 056).
 
 ## Acceptance Criteria
-- [ ] One command measures what the matches cover: attack states entered per character, situations (KO, rounds, teams, computer), and says what a new match adds
-- [ ] A match is built from a character's own commands: each move asked for with full power, against an opponent standing, crouching, in the air, guarding
-- [ ] The trace also compares helpers, projectiles, explods and sounds, as far as v1.0.0 lets them be read; what cannot be is written down
+- [x] One command measures what the matches cover: attack states entered per character, situations (KO, rounds, teams, computer), and says what a new match adds
+- [x] A match is built from a character's own commands: each move asked for with full power, against an opponent standing, crouching, in the air, guarding
+- [x] The trace also compares helpers, projectiles, explods and sounds, as far as v1.0.0 lets them be read; what cannot be is written down
 - [ ] Ten characters of different makes are recorded, each divergence has its cause and is corrected or listed
-- [ ] Only the matches that add something are kept
+- [x] Only the matches that add something are kept
+
+## Progress (2026-12-28)
+- `ikemen-trace coverage` reproduces the measure of the need: 191 characters of the collection, 2714 attack states entered of 13186 (the need said 13180; the 6 more are not explained). The four characters of the repository are counted too: 2754 of 13334.
+- A trace also holds helpers, projectiles, explods and sounds (docs/differential.md, What a trace holds). Two matches of the store recorded again give the same fighters.
+- `ikemen-trace build` makes matches from a character's `.cmd` on the engine.
+- The matches recorded so far showed what decision 070 lists, each corrected with a test.
+- 42 matches kept of 50 recorded; four of them have a gap whose cause is open (decision 070). To decide: the other characters.

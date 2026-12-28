@@ -1,0 +1,22 @@
+{
+  "leftbound": -1000,
+  "p1": "King of Fighters/Ash (XIII)/Ash.def",
+  "p1x": -70,
+  "p2": "The Last Blade/Lee Rekka/Lee Rekka.def",
+  "p2x": 70,
+  "p3": "Samurai Shodown/Nakoruru (CVS)/Nakoruru.def",
+  "p3x": -95,
+  "p4": "chars/kfm/kfm.def",
+  "p4x": 95,
+  "rightbound": 1000,
+  "seed": 203,
+  "stage": "stages/stage0.def",
+  "time": 12,
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  },
+  "tmode1": "turns",
+  "tmode2": "turns"
+}

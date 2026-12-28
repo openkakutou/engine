@@ -157,6 +157,17 @@ type Match struct {
 	// (0: its character's own), as -p<n>.life gives it.
 	P1Life int `json:"p1life"`
 	P2Life int `json:"p2life"`
+	// P1LifeMax and P2LifeMax are the most life of each one-on-one fighter, and what it
+	// starts with (0: its character's own), as -p<n>.lifeMax gives it.
+	P1LifeMax int `json:"p1lifeMax"`
+	P2LifeMax int `json:"p2lifeMax"`
+	// P1Power and P2Power are what each one-on-one fighter starts with (0: none), as
+	// -p<n>.power gives it, brought down to its cap (system.go:4336).
+	P1Power int `json:"p1power"`
+	P2Power int `json:"p2power"`
+	// MaxPower keeps the power of both fighters of a one-on-one match at its cap, as
+	// Ikemen GO's -maxpowermode does (v1.0.0, main.lua:234, char.go:8802, system.go:4333).
+	MaxPower bool `json:"maxPower"`
 
 	// Camera is what the camera reads of the stage; absent, it is stage0's.
 	Camera *StageCamera `json:"camera"`

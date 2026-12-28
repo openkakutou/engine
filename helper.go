@@ -285,6 +285,8 @@ type helperBatch struct {
 	snaps      []evaluator.Opponent
 	warnings   []string
 	nextHelper int
+	// made is how many helpers the round has made before the next one of the batch.
+	made int
 }
 
 // forTurn readies the hooks of rt for a turn of the fighter serial (0: the
@@ -309,6 +311,7 @@ func spawnFromTurn(spawner *evaluator.Context, s evaluator.HelperSpawn) {
 		m.b = helperBatch{snaps: helperSnapshots(nil, m.rt.Helpers), nextHelper: m.rt.NextHelper}
 	}
 	made := len(m.b.helpers)
+	m.b.made = m.born
 	spawnHelper(&m.rt, &m.b, spawner, m.serial, m.prog, s)
 	if len(m.b.helpers) > made {
 		m.b.helpers[made].Born = firstHelperBorn + m.born
@@ -399,6 +402,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 		ctx.IsHelper, ctx.HelperID, ctx.KeyCtrl = true, s.ID, s.KeyCtrl
 		ctx.ScreenBound, ctx.MoveCamera = false, [2]bool{}
 		ctx.HelperSerial = b.nextHelper + 1
+		ctx.MadeOrder = b.made + 1
 		ctx.LifeMax = spawner.LifeMax
 		ctx.AILevel = rt.Context.AILevel
 		ctx.IkemenChar, ctx.MugenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion

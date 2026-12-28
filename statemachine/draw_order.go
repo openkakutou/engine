@@ -53,13 +53,12 @@ func drawnInOrder(ctrl cns.Controller, ctx *evaluator.Context, order []string) (
 	return ctrl, nil
 }
 
-// splitAnimPrefix parts an animation or sound number from the S or F before it.
+// splitAnimPrefix parts an animation or sound number from the letter of its file before it, as
+// playSndPrefix tells it: "sIfElse(var(1), 310, 300)" is IfElse of the S file.
 func splitAnimPrefix(raw string) (prefix, rest string) {
 	raw = strings.TrimSpace(raw)
-	if len(raw) > 1 && strings.ContainsRune("SsFf", rune(raw[0])) && !isLetter(raw[1]) {
-		return raw[:1], raw[1:]
-	}
-	return "", raw
+	_, rest = playSndPrefix(raw)
+	return raw[:len(raw)-len(rest)], rest
 }
 
 // drawsRandom reports a parameter whose text names Random.

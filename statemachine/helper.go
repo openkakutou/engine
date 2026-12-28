@@ -51,7 +51,7 @@ func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 		}
 	}
 	if raw, ok := ctrl.Parameters["postype"]; ok {
-		s.PosType = strings.ToLower(strings.TrimSpace(raw))
+		s.PosType = posTypeOf(raw)
 	}
 	if raw, ok := ctrl.Parameters["pos"]; ok {
 		for i, part := range evaluator.SplitList(raw) {

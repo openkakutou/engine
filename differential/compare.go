@@ -13,7 +13,7 @@ const floatTolerance = 1e-3
 // Divergence is the first field that differs between the two traces. Side is
 // "P1" to "P4", or "" for a field of the round. Field is the JSON name of the
 // field, "frame" for a frame one trace lacks, "t" for frames of different
-// ticks.
+// ticks, "h[1].x" for the second helper, and so on for what a Detail holds.
 type Divergence struct {
 	Tick           int
 	Side           string
@@ -76,12 +76,20 @@ func compareFrame(ikemen, engine []Frame, i int) *Divergence {
 			return &Divergence{Tick: ik.Tick, Side: fmt.Sprintf("P%d", player+1), Field: field, Ikemen: a, Engine: b}
 		}
 	}
+	if ik.Detail == nil || en.Detail == nil {
+		return nil // a trace recorded before the details were read
+	}
+	difference, differs := firstDetailDifference(ik.Detail, en.Detail)
+	if differs {
+		difference.Tick = ik.Tick
+		return &difference
+	}
 	return nil
 }
 
 // firstFieldDifference finds the first field of a and b, in declaration
 // order, that is not equal: floats within floatTolerance, the rest exactly.
-func firstFieldDifference(a, b Fighter) (field string, av, bv any, differs bool) {
+func firstFieldDifference(a, b any) (field string, av, bv any, differs bool) {
 	va, vb := reflect.ValueOf(a), reflect.ValueOf(b)
 	typ := va.Type()
 	for i := 0; i < typ.NumField(); i++ {

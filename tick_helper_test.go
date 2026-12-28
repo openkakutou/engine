@@ -1244,3 +1244,42 @@ func TestTick_TheHelpersHandedInStayAsTheyWere(t *testing.T) {
 		}
 	}
 }
+
+// The helpers of a round take the ids after the last player's (56 and 57 one on one), in the order they are
+// made (newCharId, v1.0.0, system.go:2196-2265): PlayerIDExist and playerid(n) find them until they are
+// destroyed. A character that keeps a list of its helpers' ids reads them so (Chaka, in chaka-moves-1).
+func TestTick_AHelperHasAPlayerIDOfItsOwn(t *testing.T) {
+	prog := spawnerProgram(nil,
+		ctrlWith("Helper", "Time = 1", map[string]string{"id": "6", "stateno": "1002", "pos": "0, 0"}),
+		ctrlWith("VarSet", "1", map[string]string{"var(3)": "playeridexist(58) + 10 * playeridexist(59) + 100 * playeridexist(60)"}),
+		ctrlWith("VarSet", "1", map[string]string{"var(4)": "helper(6), ID"}),
+		ctrlWith("VarSet", "1", map[string]string{"var(5)": "playerid(59), var(6)"}),
+		ctrlWith("VarSet", "1", map[string]string{"var(7)": "ID"}),
+	)
+	prog.States[1002] = cns.StateDef{Number: 1002, Type: cns.StateTypeStanding, Anim: 100, Controllers: []cns.Controller{
+		ctrlWith("VarSet", "1", map[string]string{"var(6)": "ID"}),
+	}}
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 6)
+	third, last := all[2].Fighters[match.SideP1].Context.Vars, all[5].Fighters[match.SideP1].Context.Vars
+	if third[3] != 11 || third[4] != 59 || third[5] != 59 || third[7] != 56 {
+		t.Errorf("tick 3: ids found %d, helper(6) is %d, playerid(59) reads its own as %d, the player is %d; want 11, 59, 59 and 56", third[3], third[4], third[5], third[7])
+	}
+	if last[3] != 10 {
+		t.Errorf("tick 6: ids found %d, want 10: the first helper is destroyed", last[3])
+	}
+}
+
+// A match of two gives no life max: a fighter keeps the one its host gave it, and its helpers have it too
+// (helperInit, v1.0.0, char.go:6900).
+func TestTick_KeepsTheLifeMaxItsHostGave(t *testing.T) {
+	state, progs, rts := projMatch(t, spawnerProgram(nil), 900)
+	rts[match.SideP1].Context.LifeMax = 20000
+	_, all := runProj(t, state, progs, rts, 2)
+	if got := all[1].Fighters[match.SideP1].Context.LifeMax; got != 20000 {
+		t.Errorf("life max = %d, want 20000", got)
+	}
+	if got := all[1].Helpers[match.SideP1][0].Context.Health; got != 20000 {
+		t.Errorf("the helper's life = %d, want 20000", got)
+	}
+}

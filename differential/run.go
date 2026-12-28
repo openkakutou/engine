@@ -38,72 +38,150 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 	if m.IsTeam() {
 		return runTeamEngine(m, referenceDir)
 	}
-	programs, err := loadPrograms(m, referenceDir)
+	players, err := loadPlayers(m, referenceDir)
 	if err != nil {
 		return nil, err
 	}
+	duel, err := newDuel(m, players)
+	if err != nil {
+		return nil, err
+	}
+	frames := make([]Frame, 0, len(m.Script))
+	line := 0
+	for line < len(m.Script) && !duel.over {
+		err := duel.step([2]input.TickInput{m.Script[line][0], m.Script[line][1]})
+		if err != nil {
+			return nil, err
+		}
+		line += duel.runner.Frames
+		if line > len(m.Script) {
+			break // the replay ends inside this tick, which the recording lacks
+		}
+		frames = append(frames, duel.frame())
+	}
+	return frames, nil
+}
+
+// duel is a one-on-one match being played, one tick after the other.
+type duel struct {
+	match    Match
+	players  [2]loaded
+	runner   *engine.RoundRunner
+	progress round.Progress
+	bounds   stage.StageBoundaries
+	camera   matchCamera
+	tick     int
+	// over is set once a side has won the rounds the match is played to, and the tick after played.
+	over bool
+}
+
+func newDuel(m Match, players [2]loaded) (*duel, error) {
+	programs := [2]engine.FighterProgram{players[0].program, players[1].program}
 	runner, err := engine.NewRoundRunner(programs, startingFighters(m, programs), roundTimer(m), m.Timings.round(), m.Seed)
 	if err != nil {
 		return nil, err
 	}
 	// The match ends when a side has won the rounds it is played to: a drawn round
 	// (a double KO) awards no win, and the real program plays another round.
-	rounds := max(m.Rounds, 1)
-	progress, err := round.NewProgress(2*rounds - 1)
+	progress, err := round.NewProgress(2*max(m.Rounds, 1) - 1)
 	if err != nil {
 		return nil, err
 	}
-	runner.EndsMatch = func(result round.RoundResult) bool {
-		decided, _ := progress.RecordRoundResult(result).MatchOutcome()
-		return decided
+	d := &duel{
+		match: m, players: players, runner: runner, progress: progress, camera: matchCamera{stage: m.Camera},
+		bounds: stage.StageBoundaries{Left: m.LeftBound, Right: m.RightBound},
 	}
-	for i, level := range m.AI {
-		if level > 0 {
-			runner.Runtimes[i].Context.AILevel = float64(level)
-			runner.Runtimes[i].JamAI = true
-		}
+	runner.EndsMatch = d.endsMatch
+	for i := range runner.Runtimes {
+		d.startRound(i)
+		d.startMatch(i)
 	}
-	for i, life := range [2]int{m.P1Life, m.P2Life} {
-		if life > 0 {
-			runner.State.Fighters[i].Health = life
-			runner.Runtimes[i].Context.Health = life
-		}
-	}
-	bounds := stage.StageBoundaries{Left: m.LeftBound, Right: m.RightBound}
 	drawForMusic(m, &runner.State.RandSeed)
+	return d, nil
+}
 
-	camera := matchCamera{stage: m.Camera}
-	frames := make([]Frame, 0, len(m.Script))
-	matchOver := false
-	line := 0
-	for tick := 1; line < len(m.Script) && !matchOver; tick++ {
-		if runner.Over {
-			progress = progress.RecordRoundResult(runner.Decided)
-			matchOver, _ = progress.MatchOutcome()
-			runner.Over = false
-			if !matchOver {
-				if err := runner.NextRound(); err != nil {
-					return nil, fmt.Errorf("tick %d: %w", tick, err)
-				}
-				camera = camera.nextRound()
-				drawForMusic(m, &runner.State.RandSeed)
-			}
-		}
-		inputs := [2]input.TickInput{m.Script[line][0], m.Script[line][1]}
-		err := runner.Step(inputs, engine.TickConfig{Bounds: &bounds, HomeSide: 1, ViewLimits: camera.limits(), Screen: camera.screen(), Camera: camera.view(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
-			camera.follow(targets)
-			return camera.screen()
-		}})
-		if err != nil {
-			return nil, fmt.Errorf("tick %d: %w", tick, err)
-		}
-		line += runner.Frames
-		if line > len(m.Script) {
-			break // the replay ends inside this tick, which the recording lacks
-		}
-		frames = append(frames, snapshot(tick, runner.Clock.State(), runner.Runtimes))
+func (d *duel) endsMatch(result round.RoundResult) bool {
+	decided, _ := d.progress.RecordRoundResult(result).MatchOutcome()
+	return decided
+}
+
+// startRound gives a fighter what match.json sets of it for every round: the computer's level,
+// its most life and the max power mode (v1.0.0, system.go:4190-4303).
+func (d *duel) startRound(i int) {
+	context := &d.runner.Runtimes[i].Context
+	context.MaxPowerMode = d.match.MaxPower
+	if d.match.AI[i] > 0 {
+		context.AILevel = float64(d.match.AI[i])
+		d.runner.Runtimes[i].JamAI = true
 	}
-	return frames, nil
+	lifeMax := [2]int{d.match.P1LifeMax, d.match.P2LifeMax}[i]
+	if lifeMax > 0 {
+		context.LifeMax = lifeMax
+		d.setLife(i, lifeMax)
+	}
+}
+
+// startMatch gives a fighter what match.json sets of it for the first round: its life and its
+// power (system.go:4321-4341).
+func (d *duel) startMatch(i int) {
+	context := &d.runner.Runtimes[i].Context
+	life := [2]int{d.match.P1Life, d.match.P2Life}[i]
+	if life > 0 {
+		d.setLife(i, life)
+	}
+	context.Power = context.ClampPower([2]int{d.match.P1Power, d.match.P2Power}[i])
+	d.runner.State.Fighters[i].Power = context.Power
+}
+
+func (d *duel) setLife(i, life int) {
+	d.runner.State.Fighters[i].Health = life
+	d.runner.Runtimes[i].Context.Health = life
+}
+
+// step plays the next tick, starting the next round when one is over.
+func (d *duel) step(inputs [2]input.TickInput) error {
+	d.tick++
+	if d.runner.Over {
+		d.progress = d.progress.RecordRoundResult(d.runner.Decided)
+		d.over, _ = d.progress.MatchOutcome()
+		d.runner.Over = false
+		if !d.over {
+			if err := d.runner.NextRound(); err != nil {
+				return fmt.Errorf("tick %d: %w", d.tick, err)
+			}
+			for i := range d.runner.Runtimes {
+				d.startRound(i)
+			}
+			d.camera = d.camera.nextRound()
+			drawForMusic(d.match, &d.runner.State.RandSeed)
+		}
+	}
+	err := d.runner.Step(inputs, engine.TickConfig{Bounds: &d.bounds, HomeSide: 1, ViewLimits: d.camera.limits(), Screen: d.camera.screen(), Camera: d.camera.view(), FollowCamera: func(targets [match.MaxPlayers]engine.CameraTarget) [2]float64 {
+		d.camera.follow(targets)
+		return d.camera.screen()
+	}})
+	if err != nil {
+		return fmt.Errorf("tick %d: %w", d.tick, err)
+	}
+	return nil
+}
+
+// frame is what the trace holds of the tick just played. The one after the match's end has no
+// Detail: Ikemen GO has taken the helpers and the explods away before it plays it (chaka-moves-ko).
+func (d *duel) frame() Frame {
+	frame := Frame{Tick: d.tick, RoundState: d.runner.Clock.State()}
+	if !d.over {
+		frame.Detail = &Detail{}
+	}
+	for i := range d.runner.Runtimes {
+		runtime := &d.runner.Runtimes[i]
+		frame.P = append(frame.P, FighterOf(runtime.Context))
+		if d.over {
+			continue
+		}
+		playerDetail{player: i + 1, runtime: runtime, sounds: d.runner.Last.Sounds[i], held: d.players[i].sounds}.addTo(frame.Detail)
+	}
+	return frame
 }
 
 // roundTimer is the ticks of the match's round clock.
@@ -125,40 +203,46 @@ func drawForMusic(m Match, seed *int32) {
 	*seed = draw.RandSeed
 }
 
-func loadPrograms(m Match, referenceDir string) ([2]engine.FighterProgram, error) {
-	var programs [2]engine.FighterProgram
+// loaded is a character as a run needs it: its program and the sounds its file holds.
+type loaded struct {
+	program engine.FighterProgram
+	sounds  map[soundID]bool
+}
+
+func loadPlayers(m Match, referenceDir string) ([2]loaded, error) {
+	var players [2]loaded
 	for i, def := range [2]string{m.P1, m.P2} {
-		prog, err := loadProgram(m, def, referenceDir, engine.LoadFighterProgram)
+		player, err := loadPlayer(m, def, referenceDir, engine.LoadFighterProgram)
 		if err != nil {
-			return programs, err
+			return players, err
 		}
-		programs[i] = prog
+		players[i] = player
 	}
-	return programs, nil
+	return players, nil
 }
 
 // programLoader is one of the engine's loaders of a fighter's program:
 // LoadFighterProgram, LoadTagFighterProgram...
 type programLoader func(ch *character.Character, defPath string, searchDirs ...string) (engine.FighterProgram, []string, error)
 
-func loadProgram(m Match, def, referenceDir string, load programLoader) (engine.FighterProgram, error) {
+func loadPlayer(m Match, def, referenceDir string, load programLoader) (loaded, error) {
 	path, err := m.characterPath(def, referenceDir)
 	if err != nil {
-		return engine.FighterProgram{}, err
+		return loaded{}, err
 	}
 	ch, err := character.Load(path)
 	if err != nil {
-		return engine.FighterProgram{}, fmt.Errorf("loading %s: %w", def, err)
+		return loaded{}, fmt.Errorf("loading %s: %w", def, err)
 	}
 	prog, missing, err := load(ch, path, referenceDir)
 	if err != nil {
-		return prog, fmt.Errorf("loading the states of %s: %w", def, err)
+		return loaded{}, fmt.Errorf("loading the states of %s: %w", def, err)
 	}
 	if len(missing) != 0 {
-		return prog, fmt.Errorf("%s: state files not found: %v", def, missing)
+		return loaded{}, fmt.Errorf("%s: state files not found: %v", def, missing)
 	}
-	prog.CommonAnims = commonAnims()
-	return prog, nil
+	prog.CommonAnims, prog.CommonAnimLengths = commonAnims(), ikemenFightFx
+	return loaded{program: prog, sounds: soundsHeldBy(ch)}, nil
 }
 
 func startingFighters(m Match, programs [2]engine.FighterProgram) [2]match.FighterState {
@@ -182,15 +266,6 @@ func startingFighter(prog engine.FighterProgram, side match.Side, x float64) mat
 		life = defaultLife
 	}
 	return match.FighterState{Side: side, Position: match.Position{X: prog.StartX(x)}, Facing: facing, Health: life}
-}
-
-// snapshot is the frame after a tick, in Ikemen GO's conventions.
-func snapshot(tick, roundState int, runtimes [2]engine.FighterRuntime) Frame {
-	frame := Frame{Tick: tick, RoundState: roundState}
-	for i := range runtimes {
-		frame.P = append(frame.P, FighterOf(runtimes[i].Context))
-	}
-	return frame
 }
 
 // FighterOf converts a context to Ikemen GO's conventions: the engine's y

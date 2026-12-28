@@ -288,19 +288,7 @@ func (rt *FighterRuntime) attackAttr() int32 {
 // shortcut: p2clsncheck and p2clsnrequire are not read.
 func (p *hitPhase) boxesTouch(attacker, getter hitGetter) bool {
 	a, g := &attacker.rt.Context, &getter.rt.Context
-	return hitdetect.BoxesOverlapIn(boxPlace(a), a.Facing, p.frame(attacker).Clsn1, spaceOf(a), boxPlace(g), g.Facing, p.frame(getter).Clsn2, spaceOf(g))
-}
-
-// boxPlace is where the boxes of a char stand: its position moved by its size.draw.offset, x
-// toward its facing, and by what its Offset controller gave it this tick (offsetX, offsetY,
-// char.go:10440-10446, 10943-10948).
-func boxPlace(ctx *evaluator.Context) match.Position {
-	x := ctx.Consts.Lookup("size.draw.offset.x").Float()*facingSign(ctx.Facing) + ctx.DrawOffset[0]
-	y := ctx.Consts.Lookup("size.draw.offset.y").Float() + ctx.DrawOffset[1]
-	if x == 0 && y == 0 {
-		return ctx.Position
-	}
-	return match.Position{X: ctx.Position.X + x, Y: ctx.Position.Y - y}.Float32()
+	return hitdetect.BoxesOverlapIn(a.DrawnAt(a.Position), a.Facing, p.frame(attacker).Clsn1, spaceOf(a), g.DrawnAt(g.Position), g.Facing, p.frame(getter).Clsn2, spaceOf(g))
 }
 
 // draw is a Random between lo and hi from the match's seed.
@@ -448,7 +436,7 @@ func (p *hitPhase) cancelsProjectile(getter hitGetter, owner *FighterRuntime, pr
 		return false
 	}
 	ctx := &rt.Context
-	if !hitdetect.BoxesOverlapIn(boxPlace(ctx), ctx.Facing, p.frame(getter).Clsn1, spaceOf(ctx), proj.Position, proj.Facing, frame.Clsn2, proj.space()) {
+	if !hitdetect.BoxesOverlapIn(ctx.DrawnAt(ctx.Position), ctx.Facing, p.frame(getter).Clsn1, spaceOf(ctx), proj.Position, proj.Facing, frame.Clsn2, proj.space()) {
 		return false
 	}
 	if params.P1StateNo >= 0 {

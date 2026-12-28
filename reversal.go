@@ -60,7 +60,7 @@ func ignoresReversal(hitDef cns.Controller) bool {
 // attacksTouch reports that the attack boxes of the two chars touch (a ReversalDef's p2clsncheck is 1).
 func (p *hitPhase) attacksTouch(reverser, attacker hitGetter) bool {
 	a, b := &reverser.rt.Context, &attacker.rt.Context
-	return hitdetect.BoxesOverlapIn(boxPlace(a), a.Facing, p.frame(reverser).Clsn1, spaceOf(a), boxPlace(b), b.Facing, p.frame(attacker).Clsn1, spaceOf(b))
+	return hitdetect.BoxesOverlapIn(a.DrawnAt(a.Position), a.Facing, p.frame(reverser).Clsn1, spaceOf(a), b.DrawnAt(b.Position), b.Facing, p.frame(attacker).Clsn1, spaceOf(b))
 }
 
 // hasReversed reports that the char's ReversalDef has already reversed ref.

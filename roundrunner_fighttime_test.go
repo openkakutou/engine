@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
@@ -215,5 +217,60 @@ func TestRoundRunner_TimerFreezeStopsTheTime(t *testing.T) {
 	}
 	if r.State.RoundTimer != before-1 {
 		t.Errorf("the timer is %d after the freeze, want %d", r.State.RoundTimer, before-1)
+	}
+}
+
+// The variables from intpersistindex and floatpersistindex on go on to the next round, those before start again at 0,
+// as all do without the two; the named ones go on (resetRoundState, v1.0.0, system.go:2516-2526; the match
+// ash-xiii-moves-ko, tick 1491, whose gauge is in var(20)).
+func TestRoundRunner_NextRoundKeepsTheVariablesItsDataSays(t *testing.T) {
+	for _, tc := range []struct {
+		data                 string
+		kept, cleared, fkept float64
+	}{
+		{"[Data]\nIntPersistIndex = 20\nFloatPersistIndex = 5\n", 7, 0, 1.5},
+		{"[Data]\nlife = 1000\n", 0, 0, 0},
+	} {
+		r := kfmRunner(t, round.DefaultTimings)
+		consts, err := evaluator.ParseConstantFiles(strings.NewReader(tc.data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		last := &r.Runtimes[match.SideP1].Context
+		last.Consts = consts
+		last.Vars[20], last.Vars[19], last.FVars[5] = 7, 7, 1.5
+		last.Maps = map[string]evaluator.Value{"gauge": evaluator.IntValue(3)}
+		if err := r.NextRound(); err != nil {
+			t.Fatal(err)
+		}
+		next := r.Runtimes[match.SideP1].Context
+		if float64(next.Vars[20]) != tc.kept || float64(next.Vars[19]) != tc.cleared || float64(next.FVars[5]) != tc.fkept {
+			t.Errorf("%q: var(20) %v, var(19) %v, fvar(5) %v, want %v, %v, %v", tc.data, next.Vars[20], next.Vars[19], next.FVars[5], tc.kept, tc.cleared, tc.fkept)
+		}
+		if next.Maps["gauge"].Int() != 3 {
+			t.Errorf("map(gauge) = %v, want 3", next.Maps["gauge"])
+		}
+	}
+}
+
+// GameTime goes on from a round to the next (matchTime, v1.0.0, system.go:1806; the match
+// nakoruru-cvs-moves-ko, tick 2221).
+func TestRoundRunner_GameTimeGoesOnInTheNextRound(t *testing.T) {
+	r := kfmRunner(t, round.DefaultTimings)
+	gameTime := func() int {
+		t.Helper()
+		if err := r.Step([2]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+			t.Fatal(err)
+		}
+		return r.Runtimes[match.SideP1].Context.GameTime
+	}
+	for range 9 {
+		gameTime()
+	}
+	if err := r.NextRound(); err != nil {
+		t.Fatal(err)
+	}
+	if got := gameTime(); got != 10 {
+		t.Errorf("GameTime = %d in the tick after nine and a new round, want 10", got)
 	}
 }

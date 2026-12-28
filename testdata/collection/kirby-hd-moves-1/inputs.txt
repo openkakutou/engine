@@ -1,0 +1,140 @@
+# built from the character's own commands (docs/differential.md, Matches built on purpose)
+291 - -
+48 R -
+16 - -
+# tick 356: a with B, 5 ticks later a with B standing from 20, P2 stands
+2 La -
+5 - -
+2 La -
+47 - -
+5 R -
+16 - -
+# tick 433: a, 5 ticks later a standing from 20, P2 stands
+2 a -
+5 - -
+2 a -
+67 - -
+7 R -
+16 - -
+# tick 532: b standing from 20, P2 stands
+2 b -
+121 - -
+15 R -
+16 - -
+# tick 686: a crouching from 20, P2 stands
+12 D -
+2 Da -
+46 - -
+6 L R
+16 - -
+# tick 768: z in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 z U
+95 - U
+70 - -
+28 R -
+16 - -
+# tick 991: b in the air from 70, P2 stands
+4 UR -
+8 - -
+2 b -
+76 - -
+# tick 1081: ~D, DF, F, a standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 a -
+185 - -
+# tick 1274: b crouching from 20, P2 stands
+12 D -
+2 Db -
+145 - -
+27 R -
+16 - -
+# tick 1476: c crouching from 20, P2 stands
+12 D -
+2 Dc -
+139 - -
+# tick 1629: ~D, DB, B, a standing from 20, P2 stands
+2 D -
+2 DL -
+2 L -
+2 a -
+146 - -
+17 L R
+16 - -
+# tick 1816: ~D, DF, F, a in the air, falling from 70, P2 jumps
+4 UR U
+24 - U
+2 D U
+2 DR U
+2 R U
+2 a U
+31 - U
+28 - -
+17 L R
+16 - -
+# tick 1944: a with D in the air from 70, P2 stands
+4 UR -
+8 - -
+2 Da -
+87 - -
+27 L R
+16 - -
+# tick 2088: ~D, DF, F, c standing from 110, P2 stands
+2 D -
+2 DR -
+2 R -
+2 c -
+197 - -
+56 R -
+16 - -
+# tick 2365: y+z standing from 20, P2 stands
+2 yz -
+202 - -
+5 R -
+16 - -
+# tick 2590: c standing from 20, P2 stands
+2 c -
+209 - -
+17 L R
+16 - -
+# tick 2834: b in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 b U
+52 - U
+110 - -
+34 L R
+16 - -
+# tick 3060: z standing from 110, P2 stands
+2 z -
+54 - -
+12 R -
+16 - -
+# tick 3144: ~F, D, DF, a in the air from 70, P2 jumps
+4 UR U
+8 - U
+2 R U
+2 D U
+2 DR U
+2 a U
+42 - U
+96 - -
+34 L R
+16 - -
+# tick 3352: ~F, D, DF, a standing from 110, P2 stands
+2 R -
+2 D -
+2 DR -
+2 a -
+196 - -
+33 R -
+16 - -
+# tick 3605: ~D, DF, F, a+b standing from 20, P2 stands
+2 D -
+2 DR -
+2 R -
+2 ab -
+118 - -

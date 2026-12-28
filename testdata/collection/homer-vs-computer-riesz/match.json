@@ -1,0 +1,19 @@
+{
+  "ai": [
+    0,
+    6
+  ],
+  "leftbound": -1000,
+  "p1": "Simpson/Homer/Homer Simpson.def",
+  "p1x": -70,
+  "p2": "Square Enix/Riesz MAAB/Riesz MAAB.def",
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 205,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

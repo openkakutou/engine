@@ -1,0 +1,21 @@
+{
+  "leftbound": -1000,
+  "p1": "The Last Blade/Lee Rekka/Lee Rekka.def",
+  "p1x": -70,
+  "p2": "Samurai Shodown/Nakoruru (CVS)/Nakoruru.def",
+  "p2x": 70,
+  "p3": "Simpson/Homer/Homer Simpson.def",
+  "p3x": -95,
+  "p4": "King of Fighters/Ash (XIII)/Ash.def",
+  "p4x": 95,
+  "rightbound": 1000,
+  "seed": 201,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  },
+  "tmode1": "simul",
+  "tmode2": "simul"
+}

@@ -640,6 +640,15 @@ func (c *Context) PowerMax() int {
 	return DefaultPowerMax
 }
 
+// ClampPower is what a power of v becomes, within 0 and the fighter's cap; in
+// Ikemen GO's max power mode it is the cap whatever v is (setPower, v1.0.0, char.go:8796-8807).
+func (c *Context) ClampPower(v int) int {
+	if c.MaxPowerMode {
+		return c.PowerMax()
+	}
+	return min(max(v, 0), c.PowerMax())
+}
+
 // FinalDefence is the fighter's defence over 100, Ikemen GO's finalDefense
 // (v1.0.0, char.go:12428), in float32 as there, which decides how a half rounds: a damage of 2
 // over a defence of 80 is a little under 2.5. It is [Data] defence times its DefenceMulSet multiplier,

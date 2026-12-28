@@ -139,7 +139,7 @@ func idOf(slot int, present uint8, joined JoinOrder) int {
 }
 
 // slotOfID is the slot of the player with that id, ok false for none
-// (playerID, system.go:1732-1749; the helpers' ids are not modelled).
+// (playerID, system.go:1732-1749); helperOfID finds a helper.
 func slotOfID(id int, present uint8, joined JoinOrder) (slot int, ok bool) {
 	for _, s := range slotsInIDOrder {
 		if present&(1<<s) != 0 && idOf(s, present, joined) == id {
@@ -149,9 +149,65 @@ func slotOfID(id int, present uint8, joined JoinOrder) (slot int, ok bool) {
 	return 0, false
 }
 
-// playerID is the fighter's own player id, the one of its root for a helper.
+// playerID is the fighter's own player id. The helpers of a round take the ids after the last
+// player's, in the order they are made, and none is given twice (newCharId and pruneCharId,
+// v1.0.0, system.go:2196-2265).
 func (c *Context) playerID() int {
+	if c.IsHelper {
+		return lastPlayerID(c.presentSlots(), c.Team.Joined) + c.MadeOrder
+	}
 	return idOf(c.selfSlot(), c.presentSlots(), c.Team.Joined)
+}
+
+// lastPlayerID is the highest id of the players present.
+func lastPlayerID(present uint8, joined JoinOrder) int {
+	last := firstPlayerID
+	for slot := range match.MaxPlayers {
+		if present&slotBit(slot) != 0 {
+			last = max(last, idOf(slot, present, joined))
+		}
+	}
+	return last
+}
+
+// RefOfID is the player or the helper with that id, ok false for none; the fighter itself for -1.
+func (c *Context) RefOfID(id int) (ref TargetRef, ok bool) {
+	if id == -1 || id == c.playerID() {
+		return TargetRef{Slot: c.selfSlot(), Serial: c.HelperSerial}, true
+	}
+	slot, ok := slotOfID(id, c.presentSlots(), c.Team.Joined)
+	if ok {
+		return TargetRef{Slot: slot}, true
+	}
+	helper, _ := c.helperOfID(id)
+	if helper == nil {
+		return TargetRef{}, false
+	}
+	return TargetRef{Slot: helper.Team.Slot, Serial: helper.HelperSerial}, true
+}
+
+// helperOfID is the helper with that id, of any player; self when it is the fighter. One that ran
+// DestroySelf has none any more (playerID, v1.0.0, system.go:1643-1662).
+func (c *Context) helperOfID(id int) (helper *Opponent, self bool) {
+	order := id - lastPlayerID(c.presentSlots(), c.Team.Joined)
+	if order <= 0 {
+		return nil, false
+	}
+	if c.IsHelper && c.MadeOrder == order {
+		return nil, true
+	}
+	lists := [][]Opponent{c.Helpers, c.P2.Helpers}
+	for slot := range c.Players {
+		lists = append(lists, c.Players[slot].Helpers)
+	}
+	for _, helpers := range lists {
+		for i := range helpers {
+			if helpers[i].MadeOrder == order && !helpers[i].Destroyed {
+				return &helpers[i], false
+			}
+		}
+	}
+	return nil, false
 }
 
 // teamSize is TeamSize (char.go:6430-6443); a neutral player has no team.
@@ -362,14 +418,16 @@ func (c *Context) nthNearest(n int, p2list bool) *Opponent {
 
 // compilePlayerExists is PlayerIDExist(id) (system.go:1752-1758), PlayerNoExist(n)
 // (system.go:1805-1813) and PlayerIndexExist(i) (system.go:1785-1791).
-// shortcut: helpers have no id of their own yet, so PlayerIDExist knows only
-// the players.
 func compilePlayerExists(n callNode) code {
 	return compileUnary(n, func(ctx *Context, arg Value) Value {
 		found := false
 		switch n.name {
 		case "playeridexist":
 			_, found = slotOfID(arg.Int(), ctx.presentSlots(), ctx.Team.Joined)
+			if !found {
+				helper, self := ctx.helperOfID(arg.Int())
+				found = helper != nil || self
+			}
 		case "playernoexist":
 			_, _, found = ctx.rootAt(arg.Int() - 1)
 		default:

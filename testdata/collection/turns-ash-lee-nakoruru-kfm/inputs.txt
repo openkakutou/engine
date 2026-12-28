@@ -1,0 +1,816 @@
+# random, seed 203
+100 - -
+2 z -
+298 - -
+14 L R - R
+10 UL U DRa DR
+12 Lcx - - -
+7 URz R DL L
+10 D - UR Dx
+2 R Ub
+2 D DRx
+2 DRa URxz
+3 - -
+2 Lxc Dbc UL L
+12 L UL UR UL
+7 DL D - L
+6 Lyb Rb Rcy D
+12 L UR La U
+8 UR UR DLbx DL
+10 L UL Da R
+2 D UL URby DR
+3 Lxz Uc ULz DLa
+3 L R UR a
+2 R DLay URyz U
+13 DR URza ULb DR
+8 DR DR - La
+2 Ryx L - DRyb
+11 Ub DL Dz DRa
+12 UL ab DR ULb
+7 Dx L - Dbc
+13 U R URxa DLy
+6 URc - DR DLy
+3 R DL R -
+6 D DLz URy DL
+2 R ULz D Rzx
+11 UL DLxb R UR
+8 Lz U DL -
+12 b U DR DRbz
+2 D DLyx
+2 DR DR
+2 R Lay
+2 D c
+2 DR Ly
+2 Rc -
+3 - -
+2 L D DLb Dz
+2 - DRx Lby L
+9 URx Lxy Dxa -
+8 UL Ua - Da
+6 D Dax DR Rz
+12 U Uay DL Lbz
+10 DLa DL DLzy DL
+5 DL DR - UL
+8 UL - az L
+12 R UL U UR
+7 DL ULyz R U
+6 DR U Ub -
+11 UL L - -
+12 D UR Lc DR
+8 DL Rb D DLyb
+7 DRcb Dac URa R
+6 DLa U U DR
+2 Lyx DR L DRxc
+7 UR L U DL
+2 D Dx
+2 DR -
+2 Rz DL
+3 - -
+10 R R DR D
+7 UL U DRbz UL
+2 L Dyx U L
+7 La cz DRxb DRa
+14 Rx URz ULa a
+8 URxc D UR L
+7 UL DL R y
+2 D DRz
+2 DR ULz
+2 Rz D
+3 - -
+3 L U - DR
+9 Lzy D - URa
+14 Rxc UL Ucy Dz
+7 Ray DL z DR
+2 L L
+2 D D
+2 DLa DRxa
+3 - -
+2 D UR
+2 DL L
+2 Lb D
+3 - -
+9 Dc - UR Lb
+2 D URc
+2 DR R
+2 Ra DLz
+3 - -
+8 - UL UL ab
+6 Uxc Uac R DL
+2 R DR UL Uy
+12 D R DL ULa
+2 L ULc
+2 DL UL
+2 D D
+2 DR UL
+2 Ry URy
+3 - -
+10 DLb DLzy R DL
+9 Rz DL D U
+7 Ub U DL DLb
+2 D UL
+2 DL U
+2 Ly xc
+3 - -
+2 D DL
+2 DL Raz
+2 Lz DR
+3 - -
+2 - Lcb DL DR
+2 L L
+2 DL -
+2 D -
+2 DR DLy
+2 Rb DL
+3 - -
+4 Lb DR UL DR
+13 DR ULaz R UL
+12 U DLc UL UL
+6 L ULa UL DR
+2 L DL
+2 DL DR
+2 D DL
+2 DR UL
+2 Rx cz
+3 - -
+3 L D - ULy
+12 L DRb U DL
+2 UR U DLay Ub
+9 DRz U DL R
+4 D - - yx
+2 DRz b D Rbz
+2 D UL
+2 DR DL
+2 Ra Lc
+3 - -
+6 DRx Lb UR z
+9 DR URx DLz L
+9 DL ULzc DL D
+14 UL L ULx DLc
+2 D DLb
+2 DL Ux
+2 Lb Rba
+3 - -
+13 - Uaz DLy Dzb
+8 UL Lb Rz ULbx
+9 Lb Lab DR URx
+13 R L DL -
+8 Dc Rz Uyb DRxb
+5 Lab D L Db
+9 R UR Uyx DRb
+2 D UL DR D
+6 U - DR R
+10 Lc R R DR
+2 DRxc ULz DR Rc
+12 Uz UR U z
+8 URzx Uc Ucx UR
+2 D ULyx
+2 DL DL
+2 Lb UL
+3 - -
+10 UR ULy Lxa U
+4 DL Lzx U R
+2 DL URzc Uxy Dxy
+5 ULz UR UR Rz
+10 Dc DR U DR
+10 ULc D DLz D
+5 UR zb DL R
+12 DLxb UR Ry ULxc
+13 - UL z L
+11 U ax URa UR
+7 U L Uba Uab
+4 Lac D Uy Dcx
+3 Uab L D Uy
+9 b Lb U -
+2 D ULby
+2 DR R
+2 Rb DR
+3 - -
+12 Uac Dza L D
+4 UL UR - DL
+4 UL R DR ULxa
+2 DL UL Rab U
+2 R L
+2 D D
+2 DRa DRy
+3 - -
+4 ULa URcb D UR
+6 DRay - U -
+2 L ULac
+2 D U
+2 DLc UR
+3 - -
+14 DRb Dz L L
+5 - Ub D D
+11 L URby L R
+2 URxz ULb ULa D
+14 L UL ULz DL
+12 UL L UR ULxb
+8 UL U DR DL
+2 D -
+2 DL U
+2 La R
+3 - -
+4 DRxb D DR L
+12 La DR L L
+11 UR xz DR yb
+7 Rza DLb DL DR
+6 DL z L Lcz
+2 R DR
+2 D DRax
+2 DRx DLc
+3 - -
+2 Lxb U DL DL
+5 DR DL L Dby
+9 DR Uz U xy
+6 Lxb R Lx DRa
+5 DR R x xa
+8 ULa Ryx UR Rcx
+5 DLy DLbx U -
+11 UL URba - -
+7 DLyc L ULcx U
+8 UR URxc DR DR
+6 R D U D
+12 L U Dyb Uby
+10 DL DLzb U DR
+8 DL UR U Lx
+2 D U
+2 DL UR
+2 Lb UL
+3 - -
+8 L Dc Ryz DRz
+2 R -
+2 DR DR
+2 D UR
+2 DL Dc
+2 Lx Lxa
+3 - -
+13 Lxc DLaz UR DL
+12 UL UR DR Rb
+13 DRxc UR DL UR
+2 R URza
+2 D DR
+2 DRz R
+3 - -
+6 UL ULyz D R
+9 - - Ub Lc
+12 z D Dy UL
+13 - Dz R DRcz
+3 Rc D U Dz
+5 Rac D DR UL
+3 DL - D R
+2 D DR
+2 DL D
+2 L D
+2 D UL
+2 DL UL
+2 Lx Lax
+3 - -
+13 UL D R UL
+13 R Uc L DL
+2 R ULac
+2 D Dyz
+2 DRx ULc
+3 - -
+2 D c
+2 DR U
+2 Rx U
+3 - -
+9 Da xy L D
+4 U L U D
+12 D UR L L
+4 Ry ULb Lc URcb
+2 D DR
+2 DL UL
+2 L DR
+2 D DL
+2 DL L
+2 Ly ULa
+3 - -
+sync
+100 - -
+2 z -
+298 - -
+2 DR DLzy R -
+14 DLx R L URby
+11 DR Dyb U R
+11 UR - Db UL
+5 UR U R DR
+2 D U
+2 DL UL
+2 La DL
+3 - -
+13 Dbx DR DRb Lyz
+7 DR - DRb U
+2 R R
+2 DR Lcb
+2 D DLb
+2 DL DL
+2 Lz DRz
+3 - -
+11 Ra U ULc U
+13 Lxb UL URx UL
+10 U Ua UR UR
+6 Rz URa DLac UL
+7 URz UL URy Uxc
+12 DRz DRcy URy UL
+8 DLac L - U
+4 DL U - UR
+2 D UR
+2 DL -
+2 Lx -
+3 - -
+2 R D
+2 D Lx
+2 DRc R
+3 - -
+9 - Dzx Dc Lyc
+3 Lby D URx -
+6 Rzb UR D UR
+12 U Dxa DL Rz
+13 - UL DLc DR
+7 UR - L U
+4 R UL Rb Lc
+14 Dc Day Lc Lc
+3 L L Uz DL
+9 DRz xb UR URb
+13 R DRac R Dcb
+2 D UR
+2 DL Lby
+2 L UL
+2 D ya
+2 DL U
+2 Ly URyz
+3 - -
+6 DR DRy DR L
+5 DRcy - DL U
+10 DR R D UR
+7 - Lx DLxc R
+8 - ULb UL L
+7 DL UL Db R
+2 D Lay
+2 DR URx
+2 R L
+2 D Uz
+2 DR D
+2 Rb -
+3 - -
+12 UR UL UL L
+2 D Day
+2 DL -
+2 Lc UL
+3 - -
+3 - DLyz URx ULbc
+2 D ULxb
+2 DR UR
+2 R U
+2 D ULzc
+2 DR R
+2 Ry -
+3 - -
+14 U DRz UL ULb
+10 UL UL DLb Db
+8 D U Dyc DRa
+9 - - Rzy DL
+10 L cy - UL
+5 Ryc UR - Lc
+2 Lcb L - Ray
+9 La DLx L URx
+14 ULz ULxz UR DLaz
+7 Rz Lzy U L
+2 L URaz
+2 DL Rcz
+2 D Uy
+2 DR DR
+2 Rz UL
+3 - -
+12 UL b Dx Lc
+4 DLzb L ULbx DRy
+5 UR UL D Dab
+12 R L D UR
+11 DL UR Uay L
+13 ULzb - D L
+10 DL U L UR
+10 Dyx x Dc Uc
+4 - Da - U
+12 ULzx L UR ULcz
+3 DR DL Rc UR
+6 UL Dac - Rz
+5 Rb U DLy DRzy
+2 D ULz
+2 DL UL
+2 Lc DL
+3 - -
+13 c DL UL URcx
+9 D D U UR
+2 R R
+2 D R
+2 DRx U
+3 - -
+2 R Rxy
+2 D Dba
+2 DRy R
+3 - -
+14 Ly DR DR Uza
+4 DRcz DR UR DL
+7 DRzb DL R ca
+4 URcx Dzc DR D
+9 L Rb D DR
+9 - DLy - Uxy
+12 UL Uzc ULz Lx
+12 U URax ULz Lz
+4 UR L D -
+9 ULxy y DLxz DLzy
+9 L L DLx URyz
+9 U D Dxa -
+3 DRc DRcb ULb URc
+7 Raz UL ULxz DLxy
+11 DLz DR UL D
+14 DR ULyz Ly UR
+3 URx UL D L
+6 UL L Lz U
+2 UL Daz a U
+2 - UR DRa D
+8 UL - UR Ly
+5 DL a Rxy L
+10 UR D ULzc Lb
+5 Uzb U - DR
+6 R URxc Uay Lyb
+13 ULa R Uya -
+2 UL Lc UL La
+9 Ry R U Ucy
+10 UR URby URzb U
+12 DL Rxz D DR
+11 DR R DL UR
+10 bz b Ux Dy
+9 DL zb U URx
+8 Uxz Ua DL -
+14 U Ua UL DR
+10 D - UL DR
+9 L L UL URay
+7 Raz UR URyc UR
+10 D - DR DRxb
+12 - L Dz D
+13 DRxy DL - -
+14 - Ra ULba -
+11 L U DL R
+3 L Rxa DR -
+2 D U
+2 DR L
+2 Rx L
+3 - -
+11 UR UR URb UL
+5 URyz U UR Db
+2 D UR
+2 DR UR
+2 Rc DR
+3 - -
+2 D x
+2 DL D
+2 Lx Dzy
+3 - -
+10 R - DR Dbc
+8 U U DR R
+7 L - U R
+2 R -
+2 D URcz
+2 DRy DRx
+3 - -
+3 cy Uca DRa DR
+13 DLz UR ULz R
+8 DR Ly DL L
+8 UL U DR U
+7 R DRb U L
+10 UR R URy D
+8 - D UR ULxb
+7 Rzy UL Laz Lz
+9 D DR U UR
+7 L - URbx Rcz
+3 D Dbc DR DL
+2 D DL
+2 DL UL
+2 Lz D
+3 - -
+8 Lcx U Ua Rx
+2 D Uyx
+2 DL UL
+2 La D
+3 - -
+4 DL DL DL -
+6 L U D a
+2 UL zc La UR
+6 R D DR R
+11 DL y ULz Dbx
+2 - U UL DR
+2 D DLyz
+2 DL DLz
+2 Ly U
+3 - -
+4 DR Lac - UL
+2 R UR
+2 DR DR
+2 D D
+2 DL DRc
+2 Lc ULb
+3 - -
+12 UR DLa DLc UR
+4 L UL L DR
+8 Uz Ux DRby L
+9 D U Dbx zy
+11 R D UL -
+9 U D D UL
+5 Ry R - UL
+3 U UL L c
+2 D Uab
+2 DL D
+2 Lb Db
+3 - -
+14 DR L DR -
+8 Uyx DL U UR
+9 L DRcx DRbz U
+7 Rby DR Lyx UL
+13 DL - R UR
+5 UL L U L
+7 DL L R U
+3 URx D DR DR
+4 Ryc UL UR DL
+7 URxy - - UL
+13 b DR DR DLc
+5 Rxa x UL DL
+10 U DR L -
+14 R URcy UR UL
+6 URc ULca U L
+2 R URyz
+2 DR L
+2 D R
+2 DL UR
+2 Lb R
+3 - -
+8 DLc D DL R
+11 U URb - -
+2 D DR
+2 DL -
+2 L Ry
+2 D D
+2 DL Uac
+2 Lb UR
+3 - -
+5 U R La Lz
+4 D zx zx Da
+sync
+100 - -
+2 z -
+298 - -
+10 x L D -
+4 DRzc Ux DRa UR
+2 D Lay
+2 DR R
+2 Ry ULy
+3 - -
+13 UL - Rz Rx
+6 D DL R DRz
+6 DLz UL L UR
+4 URc Rb UL DRc
+12 ULz DLax D Dzb
+2 D D
+2 DR ya
+2 Rc D
+3 - -
+9 DLzb Ray UL DR
+13 L ULba R URbz
+9 DL U R UR
+2 DL ULx xy DL
+11 DL UR R Ucx
+2 L -
+2 D L
+2 DLb UL
+3 - -
+9 DL - ULcz UR
+2 D ULzc
+2 DL zc
+2 Lb D
+3 - -
+13 La ULax Uxz Uy
+3 R cx DR UL
+2 R UL U L
+4 ULxa UR ULc Uyx
+11 UR L DL UR
+8 R Lc Dya Uya
+2 L L
+2 D L
+2 DLx DLca
+3 - -
+13 UL x UR R
+7 Dyc R Daz URy
+13 Rc DL La R
+8 URy D R R
+10 DRy UR - U
+2 L Dbc
+2 D Dx
+2 DLa Rb
+3 - -
+3 D Laz D DL
+5 UR ULb URb DR
+7 Dxa L URzy L
+3 D Dx ULz U
+2 D UR
+2 DR DR
+2 Rb DLa
+3 - -
+6 U L - D
+8 DRx UL - URy
+12 Lyx Lb b ULy
+2 UL R U L
+5 Rz UL - U
+2 D Dz
+2 DL DLxa
+2 Lc UR
+3 - -
+2 ULx DLyc Rbz Da
+5 R UR ULy -
+3 UR Ux U R
+2 DR Rb R DLz
+2 D DL
+2 DL U
+2 La ya
+3 - -
+8 U Lac U DL
+14 R Rby ax U
+7 DL Rzc - Uc
+9 DL UL yx ULba
+8 R DR U UL
+6 y URy URx ULx
+14 U DLbx DLab R
+12 UL Dx - UR
+13 - DL DL ULxz
+9 Db DRb URy L
+4 U Dz UL Ubx
+10 DLcz Dxa URb D
+8 DRca b DR DR
+2 D DL
+2 DL L
+2 L Ux
+2 D DR
+2 DL Uzy
+2 Lc Uz
+3 - -
+5 URb URb DRyx U
+13 DRa D UR R
+6 Ly Rba DR L
+2 D UR
+2 DR DLxc
+2 R Rx
+2 D -
+2 DR DRbz
+2 Rc R
+3 - -
+7 D a UL L
+7 D DR ULy Dac
+12 Uc DL Uz Dyc
+12 Dyb URx URy UL
+9 L URbx L URx
+6 L Dc L L
+10 UL - D URza
+2 y URz DR Ryx
+7 DR D UL ba
+4 L U DRy URy
+2 U D L DLby
+4 DL D R z
+11 R UL DRbz DL
+2 ULyc DR - R
+4 - D DL URz
+11 - Rbc DLax DL
+6 UL URx UR DR
+4 Rz DR URcy Lzx
+6 DR UL Lz DR
+2 DRz Dza - DRby
+3 UL R DR Uc
+3 DL DLz UL URba
+2 L Ubx
+2 DL Dcz
+2 D Laz
+2 DR Rca
+2 Ry URac
+3 - -
+3 L Lxb DR -
+9 URx Uzb L -
+2 D DR
+2 DR UR
+2 Rz -
+3 - -
+8 UR U ULb DR
+2 L -
+2 D -
+2 DLa UR
+3 - -
+3 R URyx D ULyz
+9 DR L y ULya
+6 R D Ray Uyb
+3 - L DL D
+2 R ULb UR Dy
+6 Ry UL ULb UR
+11 R Ra UL L
+12 U Db L L
+12 L Laz - Rzc
+4 DR L L UR
+7 R URy DRyc R
+13 DL DR D D
+9 R - R Uz
+6 ULca R L UR
+11 UR DLby R Uaz
+6 Rxb L R L
+9 UL b DL Lyc
+12 DL D Rcb U
+10 ULy DL D URxz
+9 URcy UL DRac DLyc
+11 Lx UR R D
+6 URcb U ya DLxz
+8 D Lbc D Uay
+12 DL DL URz UL
+12 U ULzc R U
+12 Rbc D DLac -
+3 U Dxa URc Ux
+2 R URy
+2 D -
+2 DRx Dx
+3 - -
+3 R - L DL
+2 U D Dc yz
+7 DL UL UR URzc
+5 DL R D UR
+9 DLa R D DLxb
+2 - UL DLby URxc
+4 Uac - URy U
+10 DRbx DL ULy DRc
+6 DL R DLzb R
+14 DRz xy - D
+3 URac UL R L
+4 - DL UR DR
+14 DR Rx L ULxc
+11 - DLzc UL U
+6 Da L - L
+2 ULx - R URbc
+7 ca DR DRy R
+3 UL URzy Day D
+11 R DLxy Rb -
+9 DLz D Rcx URby
+3 - UR DR DL
+11 UR D - U
+10 D Ly Rxc R
+2 D L
+2 DR Dxb
+2 Ra R
+3 - -
+5 UL DLyx L -
+12 R R Rbc DLz
+14 UR L Lx -
+12 D D R za
+9 D - UL DL
+10 D z DRca ULc
+2 D DL
+2 DR UL
+2 Rc Uc
+3 - -
+7 UR DR L U
+6 UR Uy DL DR
+11 DR ULz D URzy
+12 Ryx URbz R DL
+13 URza D D -
+5 U L R Dy
+13 DLxa L ULc URzc
+11 R L Ub L
+7 DLx Uax R R
+11 DR DL D -
+6 DL DL zy L
+14 U U UL Dx
+13 R Lz UL U
+14 URx b ULz Lac
+10 L D D URca
+4 y Uy Dx DL
+13 DRxb R U UR
+2 D R
+2 DR Da
+2 Ra UR
+3 - -
+2 L URy
+2 D cx
+2 DLc DLa
+3 - -
+11 Rx DRx DR URc
+3 DL URax Db ULa
+12 U - DR D
+7 L - D L
+6 ULc U R UR
+13 UL R U Ra
+12 - Lcb - Uyx
+13 U Lcb - DLxy
+8 - R U L
+2 D R
+2 DR URcb
+2 Rc UL
+3 - -
+5 R Ua ULcz UR
+7 L D DR UL
+8 DR D DLbx DRzy
+3 DRa Daz x Rax
+11 U ULxz R U
+10 Ux U ULa U

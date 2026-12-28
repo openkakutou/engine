@@ -390,7 +390,7 @@ func TestFighterOf_AnimElemIsTheElementOfTheTickBefore(t *testing.T) {
 // whose actions are the only F animations an Explod can make (commitExplod,
 // char.go:7385-7394): 60 is a hit dust of it, 701 is not there.
 func TestLoadProgram_KnowsTheAnimationsOfIkemenGOsStockFightFx(t *testing.T) {
-	prog, err := loadProgram(Match{}, "chars/kfm/kfm.def", referenceDir, engine.LoadFighterProgram)
+	kfm, err := loadPlayer(Match{}, "chars/kfm/kfm.def", referenceDir, engine.LoadFighterProgram)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -398,7 +398,7 @@ func TestLoadProgram_KnowsTheAnimationsOfIkemenGOsStockFightFx(t *testing.T) {
 		anim int
 		want bool
 	}{{60, true}, {100, true}, {130, true}, {701, false}, {13, false}} {
-		if got := prog.CommonAnims[tc.anim]; got != tc.want {
+		if got := kfm.program.CommonAnims[tc.anim]; got != tc.want {
 			t.Errorf("F%d made = %v, want %v", tc.anim, got, tc.want)
 		}
 	}

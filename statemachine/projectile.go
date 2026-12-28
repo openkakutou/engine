@@ -2,7 +2,6 @@ package statemachine
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -190,7 +189,7 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	s.From, s.FromFacing = ctx.Position, ctx.Facing
 	s.PosType = "p1"
 	if raw, ok := ctrl.Parameters["postype"]; ok {
-		s.PosType = strings.ToLower(strings.TrimSpace(raw))
+		s.PosType = posTypeOf(raw)
 	}
 	s.P2From = ctx.P2
 	s.ScreenLeft, s.ScreenRight = ctx.ViewEdges()

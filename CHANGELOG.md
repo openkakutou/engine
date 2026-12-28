@@ -6,6 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+Matches built on purpose from the characters' own commands, and recordings that also hold helpers, projectiles, explods and sounds (decision `070`), showed what follows; each is played by a match recorded on Ikemen GO v1.0.0.
+
+### Added
+
+- A helper has a player id of its own: `ID`, `PlayerIDExist` and `playerid(n)` read it.
+- `bindid` of `Explod` and `ModifyExplod`.
+- The sound of a KO (11,0, unless `AssertSpecial` `nokosnd`) and the `sound` of a `SuperPause` are among the sounds a tick asks for.
+- The variables from `IntPersistIndex` and `FloatPersistIndex` on, and the named ones (`map`), go on to the next round: a gauge a character keeps in a variable is no longer empty at each round.
+- For a host: `Context.MaxPowerMode` keeps a fighter's power full (Ikemen GO's `-maxpowermode`), and `Context.LifeMax` set by a host in a match of two is kept.
+- `ikemen-trace coverage` tells what the recorded matches show, `build` makes matches from a character's commands, and `new` makes team matches and matches against the computer.
+
+### Changed
+
+- `GameMakeAnim` makes an explod, that `NumExplod` counts. For a host: it is in `TickResult.Explods`, no longer an event.
+- For a host: `Explod.SuperMoveTime` and `PauseMoveTime` replace `MovesInPause`: `supermovetime` lets an explod go on in a `SuperPause` only, `pausemovetime` in a `Pause` only, each until the explod is that old.
+- `ScreenWidth` and `ScreenHeight` are decimal numbers: half of 641 is 320.5.
+- An explod with bind time does not move by its velocity.
+
+### Fixed
+
+- An explod placed on the opponent (`postype = p2`) follows it for its `bindtime`.
+- A bound explod is drawn where its fighter is once the bodies are pushed apart, no longer one push behind.
+- `postype` is read by its first letter, as in `postype = L`.
+- An explod placed on a fighter counts its `size.draw.offset` and its `Offset`, as the fighter's drawing does.
+- A `hitsound`, `sparkno` or `anim` whose file letter is before a function (`sIfElse(...)`) is read, and the `Random` in it drawn when the attack is made.
+- `HitDefAttr` reads a `HitDef` from the next controller on.
+- `HitAdd` no longer changes the target's `GetHitVar(hitcount)`.
+- A hit that makes a fighter of another `localcoord` fall gives it the same small speed as in Ikemen GO.
+- Once a round is decided, a fighter whose opponent is behind it turns, control or not.
+- `GameTime` goes on from a round to the next.
+- `P2Dist X` and the like of a helper bound to its player no longer read its place of the tick before.
+- An explod made during a pause no longer disappears before it has played.
+
 ## [2.113.0] - 2026-12-27
 
 The rules that still followed the development version of Ikemen GO, each shown by a match recorded on v1.0.0 (decision `065`). 30 recorded matches are added, played by characters of our own: from now on every one of them must be played tick for tick. A second reading of these rules, and 19 more matches of real characters, corrected more (decision `067`), then a hundred matches of real characters recorded at random, of which 95 are kept: they are played tick for tick as well (decision `068`). A third reading corrected some of these corrections (decision `069`).

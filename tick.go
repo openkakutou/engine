@@ -1028,7 +1028,8 @@ func tickSlots(
 	dropTargets(runtimes, live)
 	resetForAction(state, runtimes, live)
 	shareSnapshots(state, runtimes, live)
-	paused := state.PauseTime > 0 || state.SuperTime > 0
+	pause := pauseOf(state)
+	paused := pause != noPause
 	var outs [match.MaxPlayers]fighterTickOutput
 	var p2 [match.MaxPlayers]int
 	// The players act in run order: the ones asserting runfirst, then the
@@ -1151,7 +1152,7 @@ func tickSlots(
 	for _, i := range live {
 		departedPausing = dropDestroyedHelpers(&runtimes[i], i, departedPausing)
 	}
-	finishActions(state, runtimes, live, cfg.NoKO)
+	finishActions(state, runtimes, live, cfg.NoKO, hitSounds)
 	bindHelpers(runtimes, actors)
 	for _, i := range live {
 		runtimes[i].Context.Helpers = helperSnapshots(nil, runtimes[i].Helpers)
@@ -1167,7 +1168,7 @@ func tickSlots(
 	updateActionFlags(runtimes, live, runOrder)
 	// Then the explods: the live ones update, the new ones appear.
 	for _, i := range live {
-		tickExplods(&runtimes[i], runtimes, programs[i], cfg.Camera.OrDefault(screen[0], screen[1]), paused)
+		tickExplods(&runtimes[i], runtimes, programs[i], cfg.Camera.OrDefault(screen[0], screen[1]), pause)
 	}
 
 	for _, i := range live {
@@ -1251,6 +1252,7 @@ func tickSlots(
 		clamp = cfg.FollowCamera(targets)
 	}
 	holdAllInside(runtimes, live, cfg.Bounds, clamp)
+	followBounds(runtimes, live, cfg.Camera.OrDefault(screen[0], screen[1]))
 	// The explods of a fighter that got hit in this tick's hit detection that were made to go
 	// with removeongethit go: Explod.update reads CSF_gethit after the hits (system.go:2976,
 	// char.go:2160-2166), a guard state excepted.
@@ -1685,7 +1687,7 @@ func settlePower(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 			continue
 		}
 		owner := powerOwner(state, runtimes, live, match.Side(side))
-		state.TeamPower[side] = min(max(state.TeamPower[side]+delta[side], 0), runtimes[owner].Context.PowerMax())
+		state.TeamPower[side] = runtimes[owner].Context.ClampPower(state.TeamPower[side] + delta[side])
 		for _, i := range live {
 			if runtimes[i].Context.Side == match.Side(side) {
 				pullPower(state, &runtimes[i], &given[i], i)
@@ -1718,7 +1720,10 @@ func setTeamPlace(state *match.TeamState, rt *FighterRuntime, slot int) {
 	rt.Context.RoundTimer = state.RoundTimer
 	rt.Context.PauseTime, rt.Context.SuperTime = state.PauseTime, state.SuperTime
 	rt.Context.PauseTrigger = pauseTrigger(state, rt)
-	rt.Context.LifeMax = state.LifeMax[slot]
+	if state.LifeMax[slot] > 0 {
+		// A match without teams tells none: a fighter keeps the one its host gave it.
+		rt.Context.LifeMax = state.LifeMax[slot]
+	}
 	rt.Context.Standby = state.IsStandby(slot)
 	rt.Context.Team.MemberNo = state.MemberNo[slot]
 	rt.Context.Team.Leader = state.Leader[match.SideOfSlot(slot)]
@@ -2913,15 +2918,16 @@ func land(ctx *evaluator.Context, prog FighterProgram, runs *stateRuns) error {
 }
 
 // autoTurn turns a fighter toward an opponent behind it, Ikemen GO's
-// autoTurn (char.go:6731-6745) as its main loop calls it (system.go:
-// 13953-13958): with control, in state 0, 11 or 20, or 52 on its first
+// autoTurn (char.go:6731-6745) as its main loop calls it (v1.0.0, char.go:
+// 13261-13267): with control, or without it once the fight is over, in state 0, 11 or 20, or 52 on its first
 // animation tick (any tick for an Ikemen GO character), unless the previous
 // tick asserted noautoturn; standing it shows the turn animation 5,
 // crouching 6.
 // shortcut: the opponent's noturntarget and the stage's autoturn switch are
 // not done.
 func autoTurn(ctx *evaluator.Context) {
-	if !ctx.Ctrl || ctx.Asserted.Has("noautoturn") || !ctx.P2.Valid {
+	canTurn := ctx.Ctrl || ctx.RoundState > 2
+	if !canTurn || ctx.Asserted.Has("noautoturn") || !ctx.P2.Valid {
 		return
 	}
 	switch ctx.StateNo {
@@ -3229,7 +3235,7 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	if hasPower {
 		add = power.Int()
 	}
-	ctx.Power = min(max(ctx.Power+add, 0), ctx.PowerMax())
+	ctx.Power = ctx.ClampPower(ctx.Power + add)
 	return animRestarted, nil
 }
 
@@ -4153,7 +4159,7 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 		g.Fall = g.Fall || params.GroundFall
 		g.CtrlTime = params.GroundHitTime
 		if g.Fall && g.Yvel == 0 {
-			g.Yvel = -0.001 // char.go:11796-11799, "some form of internal workaround"
+			g.Yvel = match.Rescale(-0.001, attackerScl, defenderScl) // v1.0.0, char.go:11166-11169, "some form of internal workaround"
 		}
 	}
 	const animTypeBack = 3

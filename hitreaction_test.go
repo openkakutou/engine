@@ -735,3 +735,13 @@ func TestTick_LandedHit_FromBehind_SwapsLowAndHighHitTypes(t *testing.T) {
 		}
 	}
 }
+
+// A fall without a vertical speed gets -0.001 of the attacker's space, as its other speeds are (v1.0.0,
+// char.go:11166-11169; the match ash-xiii-moves-2, tick 1982, whose attacker is 854 wide).
+func TestGetHitFor_TheLeastFallIsInTheAttackersSpace(t *testing.T) {
+	params := combat.ParseHitDef(map[string]string{"fall": "1", "ground.velocity": "-5, 0"})
+	defender := evaluator.Context{StateType: 'S'}
+	if got := getHitFor(params, &defender, true, match.FacingRight, 0.5, 1).Yvel; !approx(got, -0.0005) {
+		t.Errorf("yvel = %v, want -0.0005", got)
+	}
+}

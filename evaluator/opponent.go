@@ -79,6 +79,8 @@ type Opponent struct {
 	HelperID int
 	// HelperSerial is its Context.HelperSerial.
 	HelperSerial int
+	// MadeOrder is its Context.MadeOrder.
+	MadeOrder int
 	// TickStart is where it was when the tick began, which the turn toward the
 	// opponent reads (Ikemen GO turns every fighter before any acts); HasTickStart
 	// tells it was given, else the turn reads Position.
@@ -164,7 +166,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.Name = o.Name
 	c.AuthorName = o.AuthorName
 	c.IsHelper = o.IsHelper
-	c.HelperID, c.HelperSerial = o.HelperID, o.HelperSerial
+	c.HelperID, c.HelperSerial, c.MadeOrder = o.HelperID, o.HelperSerial, o.MadeOrder
 	c.Helpers = o.Helpers
 	// A scratch Context is refilled: what an earlier redirection left stays no longer.
 	if o.ParentSnap != nil {
@@ -530,8 +532,7 @@ func ifValid(o *Opponent) *Opponent {
 // playerRedirectTarget is player(n) (the player of that number, char.go:
 // 5496-5503), playerid(id) (system.go:1732-1749) and playerindex(i)
 // (system.go:1760-1780): the fighter itself (self), its root for a helper, or
-// another player, nil for any other.
-// shortcut: helpers have no id of their own yet.
+// another player, nil for any other. playerid also names a helper, of any player.
 func playerRedirectTarget(kind string, value int, ctx *Context) (target *Opponent, self bool) {
 	found := false
 	switch kind {
@@ -542,7 +543,7 @@ func playerRedirectTarget(kind string, value int, ctx *Context) (target *Opponen
 	default:
 		slot, ok := slotOfID(value, ctx.presentSlots(), ctx.Team.Joined)
 		if !ok {
-			return nil, false
+			return ctx.helperOfID(value)
 		}
 		target, self, found = ctx.rootAt(slot)
 	}
@@ -627,12 +628,27 @@ func DistXAtTickStart(ctx *Context) float64 {
 }
 
 func distXAt(ctx *Context, otherX, otherScl float64) float64 {
-	d := match.ToCommon(otherX, otherScl) - match.ToCommon(ctx.Position.X, ctx.Scl())
+	d := match.ToCommon(otherX, otherScl) - commonX(ctx)
 	d = match.FromCommon(d, ctx.Scl())
 	if math.Abs(d) < distSnap {
 		return 0
 	}
 	return d
+}
+
+// commonX is where a distance is counted from, in the common space: the fighter's place or, for a helper of a
+// MUGEN character bound to its parent or its root, the place the bind will give it (distX, v1.0.0,
+// char.go:8980-8992; the match riesz-maab-moves-1, tick 790).
+func commonX(ctx *Context) float64 {
+	binder := &ctx.Parent
+	if ctx.Bind.Root {
+		binder = &ctx.Root
+	}
+	isBound := ctx.IsHelper && ctx.Bind.Time != 0 && binder.Valid && !ctx.RunsIkemenStates()
+	if !isBound {
+		return match.ToCommon(ctx.Position.X, ctx.Scl())
+	}
+	return match.ToCommon(binder.Position.X, binder.Scl()) + match.ToCommon(facingSign(binder.Facing)*ctx.Bind.Pos[0], ctx.Scl())
 }
 
 // distY is Char.distY (char.go:9223-9235): the content's Y points down and the
@@ -794,7 +810,7 @@ func (c *Context) Snapshot() Opponent {
 		ProjectileIDs: c.ProjectileIDs, ProjectileTotal: c.ProjectileTotal, Name: c.Name, AuthorName: c.AuthorName,
 		HitPauseTime: c.HitPauseTime, AnimElapsed: c.AnimElapsed, PalNo: c.PalNo, Anims: c.Anims, OpponentAnims: c.OpponentAnims,
 		AnimFromOpponent: c.AnimFromOpponent, Helpers: c.Helpers, ActiveCommands: c.ActiveCommands,
-		IsHelper: c.IsHelper, HelperID: c.HelperID, HelperSerial: c.HelperSerial, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
+		IsHelper: c.IsHelper, HelperID: c.HelperID, HelperSerial: c.HelperSerial, MadeOrder: c.MadeOrder, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
 		InGuardDist: c.InGuardDist, ReversalAttr: c.ReversalAttr, Vars: c.Vars, FVars: c.FVars, SysVars: c.SysVars,
 		Consts: c.Consts, Team: c.Team, LifeMax: c.LifeMax,
 		AILevel: c.AILevel, Asserted: c.Asserted, ClsnConsts: c.ClsnConsts, ClsnOfMaker: c.ClsnOfMaker, ComboCount: c.ComboCount,

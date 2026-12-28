@@ -145,12 +145,13 @@ func fighterTrigger(name string) readFunc {
 		// bytecode.go:2540-2541
 		return func(ctx *Context) Value { return floatValue(viewCamera(ctx).Zoom) }
 	case "screenwidth":
-		// char.go:6381-6383: the character's localcoord width.
-		return func(ctx *Context) Value { return intValue(float64(screenWidth(ctx))) }
+		// char.go:6381-6383: the character's localcoord width, a decimal number: half of an odd
+		// one has its half (OC_screenwidth, OC_screenheight, v1.0.0, bytecode.go:2336).
+		return func(ctx *Context) Value { return floatValue(float64(screenWidth(ctx))) }
 	case "screenheight":
 		// char.go:6367-6379: the width over the fight's aspect.
 		// shortcut: the aspect is 4:3.
-		return func(ctx *Context) Value { return intValue(float64(screenHeight(ctx))) }
+		return func(ctx *Context) Value { return floatValue(float64(screenHeight(ctx))) }
 	case "gamewidth":
 		// char.go:5790-5792: the screen's over the camera's scale, unless a
 		// MUGEN 1.0 character asks for the unzoomed screen (bytecode.go:2591-2598).
@@ -201,7 +202,7 @@ func fighterTrigger(name string) readFunc {
 		return func(ctx *Context) Value { return intValue(float64(ctx.NumProjectiles)) }
 	case "id":
 		// The players' IDs start at HelperMax, 56, odd player numbers first
-		// (initPlayerID, system.go:2235-2262).
+		// (initPlayerID, system.go:2235-2262), then the helpers'.
 		return func(ctx *Context) Value { return intValue(float64(ctx.playerID())) }
 	case "standby":
 		// bytecode.go:3936-3937 reads SCF_standby, which only Tag mode sets

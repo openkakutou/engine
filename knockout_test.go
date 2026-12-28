@@ -158,3 +158,26 @@ func TestTick_NoKOOfAMugenCharacterSparesItsEnemy(t *testing.T) {
 		}
 	}
 }
+
+// A KO asks for sound 11,0 of the one knocked out, once, unless someone has nokosnd (actionFinish, v1.0.0,
+// char.go:12221-12231; the match chaka-moves-ko, tick 1058).
+func TestTick_AKOAsksForItsSound(t *testing.T) {
+	for flag, want := range map[string]int{"": 1, "nokosnd": 0, "noko": 0} {
+		m := lifeless(t, flag)
+		asked := 0
+		for tick := 1; tick <= 3; tick++ {
+			res, err := TickTeams(m, noInput, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, sound := range res.Sounds[1] {
+				if sound.Group == 11 && sound.Sample == 0 && !sound.Common {
+					asked++
+				}
+			}
+		}
+		if asked != want {
+			t.Errorf("flag %q: asked %d times, want %d", flag, asked, want)
+		}
+	}
+}

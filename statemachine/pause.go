@@ -26,7 +26,8 @@ func init() {
 // opponent already being hit; a value not above 0 keeps the default.
 // movetime, pausebg and endcmdbuftime of a SuperPause in a .cns are read
 // loosely (see readsLoosely).
-// shortcut: pausebg, brightness and sound are checked for Ikemen GO's
+// Its sound (askPauseSound) is played too.
+// shortcut: pausebg and brightness are checked for Ikemen GO's
 // compile errors but their value is not evaluated or applied; upgrade when the engine models them.
 func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 	r := evaluator.PauseRequest{Set: true, Darken: super, Unhittable: super, Anim: -1}
@@ -104,6 +105,11 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 			r.Pos[i] = v.Float()
 		}
 	}
+	if raw, ok := ctrl.Parameters["sound"]; ok && super {
+		if err := askPauseSound(raw, ctx); err != nil {
+			return err
+		}
+	}
 	r.Time = max(r.Time, 0)
 	r.MoveTime = max(r.MoveTime, 0)
 	if r.MoveTime > r.Time {
@@ -117,6 +123,28 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 		ctx.SuperPause = r
 	} else {
 		ctx.Pause = r
+	}
+	return nil
+}
+
+// askPauseSound records the sound of a SuperPause (superPause_sound, v1.0.0, bytecode.go:10521-10529): one of the
+// character with the prefix S, a common one with F or none (getDataPrefix with ffxDefault,
+// compiler_functions.go:3475); none for a group below 0 (playSound, char.go:6399).
+func askPauseSound(raw string, ctx *evaluator.Context) error {
+	value, err := splitPlaySndValue(raw)
+	if err != nil {
+		return err
+	}
+	var numbers [2]int
+	for i, part := range value.halves {
+		v, err := evaluator.EvaluateMut(part, ctx)
+		if err != nil {
+			return fmt.Errorf("SuperPause sound %q: %w", part, err)
+		}
+		numbers[i] = v.Int()
+	}
+	if numbers[0] >= 0 && value.prefix != 'm' {
+		ctx.Sounds = append(ctx.Sounds, evaluator.SoundEvent{Group: numbers[0], Sample: numbers[1], Common: value.prefix != 's', Channel: -1})
 	}
 	return nil
 }

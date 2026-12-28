@@ -127,11 +127,7 @@ var hitDefEvalOrder = []string{"attr", "guardflag", "hitflag", "ground.type", "a
 // F prefix ("S8210+(random%8)", Sakura CVS), keeping the prefix; changed is
 // false for a literal or a value that does not evaluate.
 func resolveSparkNo(raw string, ctx *evaluator.Context) (value string, changed bool) {
-	raw = strings.TrimSpace(raw)
-	prefix, rest := "", raw
-	if len(raw) > 1 && strings.ContainsRune("SsFf", rune(raw[0])) && !isLetter(raw[1]) {
-		prefix, rest = raw[:1], raw[1:]
-	}
+	prefix, rest := splitAnimPrefix(raw)
 	if isLiteral(strings.TrimSpace(rest)) {
 		return raw, false
 	}
@@ -140,10 +136,6 @@ func resolveSparkNo(raw string, ctx *evaluator.Context) (value string, changed b
 		return raw, false
 	}
 	return prefix + strconv.Itoa(v.Int()), true
-}
-
-func isLetter(c byte) bool {
-	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
 func allLiterals(parts []string) bool {
@@ -184,6 +176,9 @@ func init() {
 		// (v1.0.0, bytecode.go:10986-10991; drill-prepared, tick 676).
 		if attr, err := evaluator.ParseAttr(resolved.Parameters["attr"], true); err == nil && attr > 0 {
 			ctx.HitDefGuardDist = GuardDist(resolved, ctx)
+			// The controllers after it read it at once: HitDefAttr (hitDef.Run writes the fighter's own
+			// HitDef, v1.0.0, bytecode.go:7966-8000; homer-vs-computer-riesz, tick 710).
+			ctx.HitDefAttr = attr
 		}
 		ctx.RanHitDefs = append(ctx.RanHitDefs[:len(ctx.RanHitDefs):len(ctx.RanHitDefs)], resolved)
 		return nil
@@ -195,11 +190,7 @@ func init() {
 // or a value that does not evaluate (hitDefSub reads them as prefixed values with
 // two parts, compiler_functions.go:1863, 1870).
 func resolveSoundNo(raw string, ctx *evaluator.Context) (value string, changed bool) {
-	raw = strings.TrimSpace(raw)
-	prefix, rest := "", raw
-	if len(raw) > 1 && strings.ContainsRune("SsFf", rune(raw[0])) && !isLetter(raw[1]) {
-		prefix, rest = raw[:1], raw[1:]
-	}
+	prefix, rest := splitAnimPrefix(raw)
 	parts := evaluator.SplitList(rest)
 	out := make([]string, len(parts))
 	for i, part := range parts {

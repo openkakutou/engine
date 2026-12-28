@@ -1,6 +1,7 @@
 package statemachine
 
 import (
+	"github.com/openkakutou/character/cns"
 	"strings"
 	"testing"
 
@@ -48,5 +49,18 @@ func TestPowerMaxTrigger_IsTheSameCap(t *testing.T) {
 	none := evaluator.Context{}
 	if none.PowerMax() != DefaultMaxPower {
 		t.Errorf("no constants: PowerMax() = %d, want %d", none.PowerMax(), DefaultMaxPower)
+	}
+}
+
+// In Ikemen GO's max power mode any change of the power fills it (setPower, v1.0.0, char.go:8802).
+func TestPowerAdd_MaxPowerModeKeepsItFull(t *testing.T) {
+	ctx := evaluator.Context{MaxPowerMode: true}
+	ctx.Power = 1000
+	ctrl := cns.Controller{Type: "PowerAdd", Parameters: map[string]string{"value": "-1000"}}
+	if _, err := ApplyController(ctrl, &ctx, func(int) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Power != DefaultMaxPower {
+		t.Errorf("Power = %d, want %d", ctx.Power, DefaultMaxPower)
 	}
 }

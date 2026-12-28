@@ -1,0 +1,20 @@
+{
+  "leftbound": -1000,
+  "maxPower": true,
+  "p1": "Nintendo/Kirby HD/Kirby.def",
+  "p1lifeMax": 20000,
+  "p1power": 100000,
+  "p1x": -70,
+  "p2": "chars/kfm/kfm.def",
+  "p2lifeMax": 20000,
+  "p2power": 100000,
+  "p2x": 70,
+  "rightbound": 1000,
+  "seed": 1234,
+  "stage": "stages/stage0.def",
+  "timings": {
+    "ctrlTime": 50,
+    "overTime": 300,
+    "startWaitTime": 30
+  }
+}

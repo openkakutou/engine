@@ -147,28 +147,34 @@ func TestTick_ModifyExplodChangesThatIDsExplods(t *testing.T) {
 	}
 }
 
-// An explod is placed when its controller runs (explod.Run, char.go:7309-7324),
-// so a postype p2 explod made by P2 appears where P1 stands then: P2's
-// TargetBind of the same tick has not moved P1 yet.
-func TestTick_P2sPostypeP2ExplodIsPlacedWhereP1StoodWhenItsControllerRan(t *testing.T) {
-	binder := explodProgram(map[string]string{"postype": "p2", "pos": "0, 0"},
-		ctrlWith("TargetBind", "1", map[string]string{"pos": "30, 0", "time": "1"}))
-	state, progs, rts := projMatch(t, hurtProgram(), 900)
-	progs[match.SideP2] = binder
-	p2, err := binder.NewRuntime(state.Fighters[match.SideP2])
-	if err != nil {
-		t.Fatal(err)
-	}
-	p2.Context.Targets = []evaluator.TargetRef{{Slot: 0}}
-	rts[match.SideP2] = p2
-	rts[match.SideP1].Context.MoveType = 'H'
-	final, _ := runProj(t, state, progs, rts, 1)
-	if x := final.State.Fighters[match.SideP1].Position.X; x != 870 {
-		t.Fatalf("P1 at x %v, want 870 (bound 30 in front of P2)", x)
-	}
-	es := final.Explods[match.SideP2]
-	if len(es) != 1 || es[0].Position.X != 0 {
-		t.Errorf("P2's explods = %+v, want one at x 0 (P1 before the bind)", es)
+// An explod is placed when its controller runs (explod.Run, char.go:7309-7324), so a postype p2
+// explod made by P2 appears where P1 stands then: P2's TargetBind of the same tick has not moved P1 yet. Its
+// first update, at the end of the tick, binds it to P1 for its bindtime, 1 when not written (Explod.update,
+// v1.0.0, char.go:1987-1994; the match homer-moves-1, tick 1048).
+func TestTick_APostypeP2ExplodFollowsTheOpponentForItsBindTime(t *testing.T) {
+	for _, tc := range []struct {
+		bindTime string
+		want     float64
+	}{{"0", 0}, {"1", 870}, {"-1", 870}} {
+		binder := explodProgram(map[string]string{"postype": "p2", "pos": "0, 0", "bindtime": tc.bindTime},
+			ctrlWith("TargetBind", "1", map[string]string{"pos": "30, 0", "time": "1"}))
+		state, progs, rts := projMatch(t, hurtProgram(), 900)
+		progs[match.SideP2] = binder
+		p2, err := binder.NewRuntime(state.Fighters[match.SideP2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		p2.Context.Targets = []evaluator.TargetRef{{Slot: 0}}
+		rts[match.SideP2] = p2
+		rts[match.SideP1].Context.MoveType = 'H'
+		final, _ := runProj(t, state, progs, rts, 1)
+		if x := final.State.Fighters[match.SideP1].Position.X; x != 870 {
+			t.Fatalf("P1 at x %v, want 870 (bound 30 in front of P2)", x)
+		}
+		es := final.Explods[match.SideP2]
+		if len(es) != 1 || es[0].Position.X != tc.want {
+			t.Errorf("bindtime %s: P2's explods = %+v, want one at x %v", tc.bindTime, es, tc.want)
+		}
 	}
 }
 
@@ -544,7 +550,7 @@ func TestSetPos_PostypeP2OfAnotherSpace_IsConvertedToTheExplodsSpace(t *testing.
 	}{{nil, 1, 60}, {wide, 0.5, 110}} {
 		e := Explod{PosType: "p2", Rel: [2]float64{10, 0}, Scl: tc.scl, RelFacing: match.FacingRight}
 		owner := &evaluator.Context{Consts: tc.owner}
-		setPos(&e, owner.FighterState, owner.Scl(), seen, camera)
+		setPos(&e, owner.FighterState, 0, owner.Scl(), seen, camera)
 		if e.Position.X != tc.want {
 			t.Errorf("owner of localscl %v: explod x = %v, want %v", tc.scl, e.Position.X, tc.want)
 		}
@@ -559,8 +565,8 @@ func TestUpdateExplods_BoundExplodOfAnotherSpaceThanItsOwner_FollowsTheOwnerConv
 	rt := &FighterRuntime{}
 	rt.Context.LocalScl = 0.5
 	rt.Context.InterPos = match.Position{X: 100, Y: -40}
-	rt.Explods = []Explod{{PosType: "p1", BindTime: 2, RemoveTime: -1, Scl: 1}}
-	updateExplods(rt, FighterProgram{}, false, evaluator.Camera{}.OrDefault(-160, 160))
+	rt.Explods = []Explod{{PosType: "p1", isBoundTo: true, BindTime: 2, RemoveTime: -1, Scl: 1}}
+	updateExplods(rt, nil, FighterProgram{}, noPause, evaluator.Camera{}.OrDefault(-160, 160))
 	if got := rt.Explods[0].Moved; got.X != 50 || got.Y != -20 {
 		t.Errorf("bound explod at %v, want 50, -20", got)
 	}
@@ -647,7 +653,7 @@ func TestUpdateExplods_ABoundExplodWhoseHelperIsGoneHoldsStill(t *testing.T) {
 	e := newExplod(3)
 	e.PosType, e.BindTime, e.RemoveTime, e.Vel, e.Moved = "p1", -1, -1, [2]float64{2, 0}, match.Position{X: 10, Y: 0}
 	rt := &FighterRuntime{Explods: []Explod{e}}
-	updateExplods(rt, FighterProgram{}, false, evaluator.Camera{})
+	updateExplods(rt, nil, FighterProgram{}, noPause, evaluator.Camera{})
 	if got := rt.Explods[0].Moved.X; got != 10 {
 		t.Errorf("explod x = %v, want 10 (held)", got)
 	}
@@ -700,7 +706,7 @@ func TestUpdateExplods_AnExplodWithAMissingAnimationGoesAtOnce(t *testing.T) {
 	rt := FighterRuntime{}
 	rt.Explods = []Explod{{Anim: 999, RemoveTime: -1}, {Anim: 101, RemoveTime: -1}}
 	prog := FighterProgram{Animations: []air.Animation{{Number: 101, Frames: []air.Frame{{Time: -1}}}}}
-	updateExplods(&rt, prog, false, evaluator.Camera{})
+	updateExplods(&rt, nil, prog, noPause, evaluator.Camera{})
 	if len(rt.Explods) != 1 || rt.Explods[0].Anim != 101 {
 		t.Errorf("explods %+v, want only the one with anim 101", rt.Explods)
 	}
@@ -712,7 +718,7 @@ func TestUpdateExplods_AnExplodOnAnAnimationOfNoTimeGoesAtOnce(t *testing.T) {
 	rt := FighterRuntime{}
 	rt.Explods = []Explod{{Anim: 102, RemoveTime: -2}}
 	prog := FighterProgram{Animations: []air.Animation{{Number: 102, Frames: []air.Frame{{Time: 0}}}, {Number: 101, Frames: []air.Frame{{Time: -1}}}}}
-	updateExplods(&rt, prog, false, evaluator.Camera{})
+	updateExplods(&rt, nil, prog, noPause, evaluator.Camera{})
 	if len(rt.Explods) != 0 {
 		t.Errorf("explods %d, want 0", len(rt.Explods))
 	}

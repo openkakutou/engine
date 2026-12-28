@@ -130,9 +130,10 @@ type MatchState struct {
 	PauseTime   int  `json:"pauseTime"`
 	SuperTime   int  `json:"superTime"`
 	SuperDarken bool `json:"superDarken"`
-	// HelpersMade counts the helpers the round has made, whoever made them: the
-	// order of their creation, which is their char id in Ikemen GO (char.go:7187,
-	// 14057) and orders the chars of one priority in a tick.
+	// HelpersMade counts the helpers made, whoever made them: the order of their
+	// creation, which gives their player id in Ikemen GO (char.go:7187, 14057) and orders
+	// the chars of one priority in a tick. It goes on from a round to the next, but when a
+	// member joins a Turns side (initPlayerID, v1.0.0, script.go:3089, system.go:2162-2213).
 	HelpersMade int `json:"helpersMade"`
 	// PauseEndCmdBufTime and SuperEndCmdBufTime are the last ticks of a Pause
 	// and a SuperPause in which the commands of the fighters it holds are

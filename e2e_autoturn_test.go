@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -41,5 +42,19 @@ func TestE2E_AJumpOverTheOpponentEndsFacingEachOther(t *testing.T) {
 	towardA := b.Facing == match.FacingRight == (a.Position.X > b.Position.X)
 	if !towardB || !towardA {
 		t.Errorf("P1 at %v facing %v, P2 at %v facing %v: want both facing each other", a.Position.X, a.Facing, b.Position.X, b.Facing)
+	}
+}
+
+// Once the fight is over a fighter turns without control too (v1.0.0, char.go:13263; the match
+// lee-rekka-moves-ko, tick 945).
+func TestTick_AFighterWithoutControlTurnsOnceTheFightIsOver(t *testing.T) {
+	for state, want := range map[int]match.Facing{2: match.FacingRight, 3: match.FacingLeft, 4: match.FacingLeft} {
+		ctx := evaluator.Context{RoundState: state}
+		ctx.Facing, ctx.Position.X, ctx.StateType = match.FacingRight, 100, 'S'
+		ctx.P2.Valid = true
+		autoTurn(&ctx)
+		if ctx.Facing != want {
+			t.Errorf("in RoundState %d: facing %v, want %v", state, ctx.Facing, want)
+		}
 	}
 }

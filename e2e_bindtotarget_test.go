@@ -32,7 +32,7 @@ func TestE2E_BlankaBindsHimselfToTheThrownKfm(t *testing.T) {
 			t.Fatal(err)
 		}
 		b, k := m.state.Fighters[match.SideP1], m.state.Fighters[match.SideP2]
-		maxHits = max(maxHits, m.runtimes[match.SideP2].Context.GetHit.HitCount)
+		maxHits = max(maxHits, m.runtimes[match.SideP2].Context.ReceivedHits)
 		// From 810's second tick: kfm, ticking after Blanka, moves in the
 		// tick Blanka enters it and the one after.
 		if b.StateNo != 810 || k.StateNo != 820 || m.runtimes[match.SideP1].Context.Time < 2 {
@@ -48,8 +48,9 @@ func TestE2E_BlankaBindsHimselfToTheThrownKfm(t *testing.T) {
 	if bound == 0 {
 		t.Fatal("Blanka never held kfm in 810 / 820")
 	}
-	// 811's HitAdd (value 1, each bite) adds to kfm's combo (char.go:7814).
+	// 811's HitAdd (value 1, each bite) adds to the hits kfm has received, not to its GetHitVar(hitcount)
+	// (v1.0.0, char.go:7521-7540; the match kenshiro-moves-2, tick 1107).
 	if maxHits < 2 {
-		t.Errorf("kfm's hit count peaked at %d, want Blanka's HitAdd to add to it", maxHits)
+		t.Errorf("kfm's received hits peaked at %d, want Blanka's HitAdd to add to it", maxHits)
 	}
 }
