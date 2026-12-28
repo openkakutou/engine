@@ -34,6 +34,7 @@ Matches built on purpose from the characters' own commands, and recordings that 
 - `HitDefAttr` reads a `HitDef` from the next controller on.
 - `HitAdd` no longer changes the target's `GetHitVar(hitcount)`.
 - A hit that makes a fighter of another `localcoord` fall gives it the same small speed as in Ikemen GO.
+- Once a round is decided, a fighter whose opponent is behind it turns, control or not.
 - An explod made during a pause no longer disappears before it has played.
 
 ## [2.113.0] - 2026-12-27

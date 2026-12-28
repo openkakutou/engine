@@ -34,6 +34,7 @@ status: accepted
 | `HitAdd` adds to the hits received by the first target | `char.go:7521-7540` | kenshiro-moves-2 (1107) | to the `GetHitVar(hitcount)` of all |
 | An explod held since it was made does not end with its animation | `char.go:1955-1962` | kenshiro-moves-1 (3296) | it ended |
 | An explod placed on a fighter is where the fighter is drawn: `size.draw.offset` and `Offset` count | `char.go:1773, 1990, 10141-10147` | lee-rekka-moves-1 (454) | at its position |
+| Once the fight is over, a fighter turns toward the other without control too | `char.go:13261-13267` | lee-rekka-moves-ko (945) | only with control |
 
 **Followed in part, for want of a match that shows the rest:** the echo of the KO sound (`ko.echo`, `char.go:12445-12460`), whose volume a `SoundEvent` cannot tell; `HitAdd` without a target, which gives its hits to the enemies being hit (`char.go:7541-7552`).
 

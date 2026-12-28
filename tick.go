@@ -2918,15 +2918,16 @@ func land(ctx *evaluator.Context, prog FighterProgram, runs *stateRuns) error {
 }
 
 // autoTurn turns a fighter toward an opponent behind it, Ikemen GO's
-// autoTurn (char.go:6731-6745) as its main loop calls it (system.go:
-// 13953-13958): with control, in state 0, 11 or 20, or 52 on its first
+// autoTurn (char.go:6731-6745) as its main loop calls it (v1.0.0, char.go:
+// 13261-13267): with control, or without it once the fight is over, in state 0, 11 or 20, or 52 on its first
 // animation tick (any tick for an Ikemen GO character), unless the previous
 // tick asserted noautoturn; standing it shows the turn animation 5,
 // crouching 6.
 // shortcut: the opponent's noturntarget and the stage's autoturn switch are
 // not done.
 func autoTurn(ctx *evaluator.Context) {
-	if !ctx.Ctrl || ctx.Asserted.Has("noautoturn") || !ctx.P2.Valid {
+	canTurn := ctx.Ctrl || ctx.RoundState > 2
+	if !canTurn || ctx.Asserted.Has("noautoturn") || !ctx.P2.Valid {
 		return
 	}
 	switch ctx.StateNo {
