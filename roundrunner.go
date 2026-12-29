@@ -207,6 +207,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 		if err := SkipIntros(r.Programs, &r.State, &r.Runtimes, r.starts); err != nil {
 			return err
 		}
+		r.Last.IntrosSkipped = true
 	}
 	// The dialogue's tick comes after the round's action, the intro skip included
 	// (runIntroSkip in action, system.go:2954; uiAction after it).

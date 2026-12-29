@@ -30,6 +30,9 @@ func TestRoundRunner_AButtonDuringTheIntroSendsTheFightersToState0AfterTheShutte
 		if tick == 54 && state != 191 {
 			t.Errorf("tick 54: state %d, the shutter is still closing, want the intro 191", state)
 		}
+		if skipped := r.Last.IntrosSkipped; skipped != (tick == 55) {
+			t.Errorf("tick %d: IntrosSkipped %v, want it on tick 55 only", tick, skipped)
+		}
 		if tick == 55 && state != 0 {
 			t.Errorf("tick 55: state %d, want 0 once the shutter has closed", state)
 		}

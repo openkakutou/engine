@@ -30,6 +30,8 @@ type TeamTickResult struct {
 	Round round.RoundResult
 	// FightTime is whether this tick counted as fight time, as TickResult.FightTime.
 	FightTime bool
+	// IntrosSkipped is whether a TeamRunner skipped the intros at the end of this tick, as TickResult.IntrosSkipped.
+	IntrosSkipped bool
 	// paused is whether a pause or a super pause ran in this tick.
 	paused   bool
 	Sounds   [match.MaxPlayers][]evaluator.SoundEvent

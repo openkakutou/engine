@@ -634,6 +634,9 @@ type TickResult struct {
 	// after a KO; a pause or a TimerFreeze holds it as it holds the timer. A host that adds up the time a round was
 	// fought reads it here.
 	FightTime bool
+	// IntrosSkipped is whether a RoundRunner skipped the intros at the end of this tick: a game then ends the effects
+	// of the screen it draws, palette, shake, zoom and colour (resetGblEffect, v1.0.0, system.go:2256-2264, 2722).
+	IntrosSkipped bool
 	// paused is whether a pause or a super pause ran in this tick.
 	paused bool
 	// Sounds is each fighter's PlaySnd events recorded this tick, indexed
@@ -1111,7 +1114,13 @@ func tickSlots(
 	sortSlots(runOrder, &runPriorities, state.Joined)
 	var acted [match.MaxPlayers]bool
 	var helpers [match.MaxPlayers]helperTick
+	// The events are reported for the tick they happen in. A helper may act before its player, whose turn keeps what it
+	// reported.
+	for _, i := range live {
+		runtimes[i].Context.Events = nil
+	}
 	playerTurn := func(i int) error {
+		helpersEvents := runtimes[i].Context.Events
 		p2[i] = p2Slot(state, runtimes, i)
 		runtimes[i].Context.P2Slot, runtimes[i].Context.P2Last = p2[i], isOutOfFight(state, runtimes, p2[i])
 		if p2[i] < 0 {
@@ -1143,6 +1152,9 @@ func tickSlots(
 		outs[i] = out
 		acted[i] = true
 		runtimes[i] = out.Runtime
+		if len(helpersEvents) > 0 {
+			runtimes[i].Context.Events = append(helpersEvents, runtimes[i].Context.Events...)
+		}
 		runtimes[i].hooks.endTurn(&runtimes[i].Context)
 		runtimes[i].hooks.takeTargetsBack(state, runtimes)
 		holdLifeOfTheAlive(&runtimes[i].Context, lifeBefore)
@@ -2316,13 +2328,16 @@ func hitSpark(attacker, defender *evaluator.Context, params map[string]string, g
 	}}
 }
 
-// placeSpark moves a spark of the space of ratio scl by the drawing offset of the char it is placed on, and has it face
-// as that char does (Explod.setPos, v1.0.0, char.go:1768-1777): a host adds nothing to the event's place.
+// placeSpark moves a spark of the space of ratio scl from where the char it is placed on stands to where that char is
+// drawn, and has it face as that char does: a spark is an explod bound to it for a tick (Explod.setPos and update,
+// v1.0.0, char.go:1768-1777, 1990). The two places are apart by the drawing offset, and by the tick's movement when
+// the char was pushed in the tick before. A host adds nothing to the event's place.
+// shortcut: a char held inside the screen after its hit does not take the spark along.
 func placeSpark(spark evaluator.ControllerEvent, on *evaluator.Context, scl float64) evaluator.ControllerEvent {
-	offset := on.DrawnAt(match.Position{})
+	shown := shownPlace(on)
 	x, y := spark.Param("x").Values, spark.Param("y").Values
-	x[0] += match.Rescale(offset.X, on.Scl(), scl)
-	y[0] += match.Rescale(offset.Y, on.Scl(), scl)
+	x[0] += match.Rescale(shown.X-on.Position.X, on.Scl(), scl)
+	y[0] += match.Rescale(shown.Y-on.Position.Y, on.Scl(), scl)
 	spark.Params = append(spark.Params, evaluator.EventParam{Name: "facing", Values: []float64{facingSign(on.Facing)}})
 	return spark
 }
@@ -2670,7 +2685,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	ctx.HitPauseTime = runtime.HitPause
 	ctx.PosFreeze = false // a PosFreeze controller holds for the tick it runs
 	ctx.PosMoved = [2]bool{}
-	ctx.Events = nil // events are reported for the tick they happen in
+	ctx.Events = nil // those of its turn: a helper that acted before keeps its own aside
 	// Its PalFX ages with the tick; a PalFX controller of this tick sets it afresh
 	// (PalFX.step in actionFinish, char.go:12758-12760).
 	if ctx.PalFX.Time != 0 {

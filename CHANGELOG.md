@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.121.0] - 2026-12-29
+
+### Added
+
+- `Zoom`: reported as an event, its `pos` in the common space, for the game to draw the match nearer.
+- `TickResult.IntrosSkipped` and `TeamTickResult.IntrosSkipped`: the intros were skipped in this tick, and the effects of the screen end, as in Ikemen GO.
+
+### Fixed
+
+- What a helper asks of the screen (`EnvShake`, `EnvColor`, `BGPalFX`, `Zoom`...) is no longer lost when the helper acts before its player, as an attacking helper of an idle player does.
+- The `AfterImage` of a helper is no longer reported as its player's.
+- The spark of a hit is where the fighter is drawn, no longer where it is going: a fighter pushed in the tick before, whose blow jumps as it lands, had its spark too high (Ikemen GO v1.0.0, a spark is an explod bound to it).
+
 ## [2.120.1] - 2026-12-29
 
 ### Fixed
@@ -1490,7 +1503,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.120.1...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.121.0...HEAD
+[2.121.0]: https://github.com/openkakutou/engine/compare/v2.120.1...v2.121.0
 [2.120.1]: https://github.com/openkakutou/engine/compare/v2.120.0...v2.120.1
 [2.120.0]: https://github.com/openkakutou/engine/compare/v2.119.0...v2.120.0
 [2.119.0]: https://github.com/openkakutou/engine/compare/v2.118.0...v2.119.0

@@ -34,6 +34,7 @@ func init() {
 	registerResolved("Width", applyWidth)
 	registerResolved("Height", applyHeight)
 	RegisterController("EnvShake", applyEnvShake)
+	RegisterController("Zoom", applyZoom)
 	RegisterController("FallEnvShake", applyFallEnvShake)
 	RegisterController("ScreenBound", applyScreenBound)
 }
@@ -181,6 +182,39 @@ func applyEnvShake(ctrl cns.Controller, ctx *evaluator.Context) error {
 			*v = max(*v, 0)
 		case "phase":
 			*v = min(max(*v, -180), 180)
+		}
+	}
+	ctx.Events = append(ctx.Events, event)
+	return nil
+}
+
+// applyZoom is zoom.Run (v1.0.0, bytecode.go:11687-11746): the event of the parameters written, pos
+// brought to the common space. A scale that is not above 0 and a lag or an endlag out of 0 to 1 are left
+// out, with a warning.
+func applyZoom(ctrl cns.Controller, ctx *evaluator.Context) error {
+	event := controllerEvent("Zoom", ctrl, ctx)
+	event.Params = slices.DeleteFunc(event.Params, func(p evaluator.EventParam) bool {
+		if len(p.Values) == 0 {
+			return false
+		}
+		value, valid := p.Values[0], true
+		switch p.Name {
+		case "scale":
+			valid = value > 0
+		case "lag", "endlag":
+			valid = value >= 0 && value <= 1
+		}
+		if !valid {
+			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid Zoom %s value: %v", p.Name, value))
+		}
+		return !valid
+	})
+	for _, p := range event.Params {
+		if p.Name != "pos" {
+			continue
+		}
+		for i := range p.Values {
+			p.Values[i] = match.ToCommon(p.Values[i], ctx.Scl())
 		}
 	}
 	ctx.Events = append(ctx.Events, event)

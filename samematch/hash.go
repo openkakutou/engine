@@ -189,6 +189,8 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.TickResult{}), field: "Helpers", reason: "the runtimes' own slices, already read"},
 	{typ: reflect.TypeOf(engine.TickResult{}), field: "Explods", reason: "the runtimes' own slices, already read"},
 	{typ: reflect.TypeOf(engine.TeamTickResult{}), field: "State", reason: "the team match's own State, already read"},
+	{typ: reflect.TypeOf(engine.TickResult{}), field: "IntrosSkipped", reason: "read by the game only; what the skip does to the fighters is read"},
+	{typ: reflect.TypeOf(engine.TeamTickResult{}), field: "IntrosSkipped", reason: "read by the game only; what the skip does to the fighters is read"},
 	{typ: reflect.TypeOf(engine.RoundRunner{}), field: "EndsMatch", reason: "a function the caller sets, not state"},
 	{typ: reflect.TypeOf(engine.RoundRunner{}), field: "starts", reason: "the fighters' round-start states the caller gave, kept to send them back when the intros are skipped, never written during a match"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "P2Last", reason: "whether the enemy P2 reads is out of the fight, set by the engine each tick from the enemies' over KO and standby; what the triggers read of it changes is hashed"},

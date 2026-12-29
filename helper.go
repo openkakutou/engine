@@ -217,7 +217,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	armHitDef(&h.FighterRuntime, res, slot)
 	out.sounds = append(out.sounds, res.Sounds...)
 	out.warnings = append(out.warnings, res.Warnings...)
-	rt.Context.Events = append(rt.Context.Events, h.Context.Events...)
+	handOnEvents(rt, h.Context.Events)
 	if len(h.Context.NewProjectiles) > 0 || len(h.Context.ProjectileChanges) > 0 {
 		spawnProjectiles(&h.Context, rt, runtimes)
 	}
@@ -724,4 +724,16 @@ func spawnPlace(postype string, offset [2]float64, from match.Position, fromFaci
 		return match.Position{X: offset[0], Y: -offset[1]}, facing
 	}
 	return match.Position{X: from.X + offset[0]*facingSign(fromFacing), Y: from.Y - offset[1]}, fromFacing
+}
+
+// handOnEvents reports a helper's events of the tick with its player's.
+// shortcut: its AfterImage and AfterImageTime are left out: an event does not say whose it is, and the game would put the
+// trail on the player (game item 196).
+func handOnEvents(rt *FighterRuntime, events []evaluator.ControllerEvent) {
+	for _, event := range events {
+		if event.Type == "AfterImage" || event.Type == "AfterImageTime" {
+			continue
+		}
+		rt.Context.Events = append(rt.Context.Events, event)
+	}
 }

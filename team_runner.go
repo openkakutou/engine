@@ -369,6 +369,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		if err := r.skipIntros(); err != nil {
 			return err
 		}
+		r.Last.IntrosSkipped = true
 	}
 	// The dialogue's tick comes after the round's action, the intro skip included
 	// (runIntroSkip in action, system.go:2954; uiAction after it).

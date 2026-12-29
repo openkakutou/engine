@@ -51,7 +51,7 @@ func TestTick_TheSparkOfAHelpersHitCountsTheHelpersOffsetAndFacing(t *testing.T)
 // of that one, in the space of the reverser, whose explod it is.
 func TestReversalSpark_CountsTheOffsetOfTheFighterReversed(t *testing.T) {
 	reverser := &evaluator.Context{FighterState: match.FighterState{Facing: match.FacingRight}, LocalScl: 1}
-	attacker := &FighterRuntime{Context: evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 60}, Facing: match.FacingLeft}, LocalScl: 0.5}}
+	attacker := &FighterRuntime{Context: evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 60}, Facing: match.FacingLeft}, InterPos: match.Position{X: 60}, LocalScl: 0.5}}
 	plain := reversalSpark(reverser, attacker, map[string]string{})
 	attacker.Context.DrawOffset = [2]float64{8, -10}
 	reverser.DrawOffset = [2]float64{100, 100}
@@ -78,5 +78,18 @@ func TestPlaceSpark_OfAProjectile_TakesThePlayersFacingAndOffset(t *testing.T) {
 	}
 	if facing := placed.Param("facing").Values[0]; facing != -1 {
 		t.Errorf("spark facing %v, want -1, the player's", facing)
+	}
+}
+
+// A fighter pushed in the tick before is drawn where its movement started (spd = 0, v1.0.0, char.go:12431-12441), and the
+// spark of its hit with it (char.go:1990): the last blow of Kakou's super, which jumps as it lands.
+func TestPlaceSpark_IsWhereTheFighterIsDrawnWhenItWasPushed(t *testing.T) {
+	jumping := &evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 5, Y: 30}, Facing: match.FacingRight}}
+	spark := hitSpark(jumping, &evaluator.Context{}, map[string]string{}, false, false)
+	x, y := spark.Param("x").Values[0], spark.Param("y").Values[0]
+	placed := placeSpark(spark, jumping, 1)
+	dx, dy := placed.Param("x").Values[0]-x, placed.Param("y").Values[0]-y
+	if dx != -5 || dy != -30 {
+		t.Errorf("spark moved by %v, %v; want -5, -30", dx, dy)
 	}
 }
