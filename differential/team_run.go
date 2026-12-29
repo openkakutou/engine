@@ -36,16 +36,20 @@ func runTeamEngine(m Match, referenceDir string) ([]Frame, error) {
 	matchOver := false
 	line := 0
 	syncs := m.Syncs
+	members := membersLeft(runner)
 	for tick := 1; line < len(m.Script) && !matchOver; tick++ {
 		if runner.Over {
 			matchOver = !turns || runner.MembersLeft(match.SideP1) == 0 || runner.MembersLeft(match.SideP2) == 0
 			runner.Over = false
+			left := membersLeft(runner)
+			changes := left < members
+			members = left
 			if !matchOver {
 				if err := runner.NextRound(); err != nil {
 					return nil, fmt.Errorf("tick %d: %w", tick, err)
 				}
 				camera = camera.nextRound()
-				if len(syncs) > 0 {
+				if changes && len(syncs) > 0 {
 					// The next member is loaded: a new sequence of random numbers, the frames
 					// after the sync line, and the ticks counted from 1 again.
 					line, syncs, tick = syncs[0], syncs[1:], 1
@@ -73,6 +77,11 @@ func runTeamEngine(m Match, referenceDir string) ([]Frame, error) {
 		frames = append(frames, teamFrame(tick, runner, sounds, matchOver))
 	}
 	return frames, nil
+}
+
+// membersLeft counts the members of both sides that can still fight.
+func membersLeft(runner *engine.TeamRunner) int {
+	return runner.MembersLeft(match.SideP1) + runner.MembersLeft(match.SideP2)
 }
 
 // teamModes are the engine's modes of match.json's names.

@@ -323,3 +323,31 @@ func posesSkipEndTick(t *testing.T, timings round.Timings) int {
 	}
 	return tick
 }
+
+// A single fighter against a Turns side, two draws: the same two fight again after the first, each with its life full;
+// the second takes the Turns member away, and the single fighter has its life full again (v1.0.0, system.go:4388-4403).
+func TestTeamRunner_NextRound_AfterDraws(t *testing.T) {
+	r := turnsRunner(t, 60)
+	for i, want := range []struct {
+		left   int
+		health [2]int
+	}{{3, [2]int{1000, 1000}}, {2, [2]int{1000, 800}}} {
+		r.setHealth(0, 500)
+		r.setHealth(1, 500)
+		for !r.Over {
+			if err := r.Step([match.MaxPlayers]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if r.Decided.Outcome != round.OutcomeTimeoutDraw {
+			t.Fatalf("round %d ended by %v, want a draw", i+1, r.Decided.Outcome)
+		}
+		if err := r.NextRound(); err != nil {
+			t.Fatal(err)
+		}
+		health := [2]int{r.Match.State.Fighters[0].Health, r.Match.State.Fighters[1].Health}
+		if left := r.MembersLeft(match.SideP2); left != want.left || health != want.health {
+			t.Errorf("after draw %d: %d members left, lives %v, want %d, %v", i+1, left, health, want.left, want.health)
+		}
+	}
+}

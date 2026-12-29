@@ -151,10 +151,9 @@ type Match struct {
 	// both drawn from the match's seed (FighterRuntime.JamAI); the script's
 	// keys for it are not read.
 	AI [2]int `json:"ai"`
-	// Rounds is how many rounds a one-on-one match plays (0 and 1: one): the
-	// engine goes on to the next round when one is over, the fighters keeping
-	// their power. record.sh passes it as -rounds, so the script must have P1
-	// win every round.
+	// Rounds is how many rounds a side of a one-on-one match needs to win (0 and
+	// 1: one): the engine goes on to the next round when one is over, the
+	// fighters keeping their power. record.sh passes it as -rounds.
 	Rounds int `json:"rounds"`
 	// Time is the round's time in seconds (0: it never runs out within the script);
 	// record.sh passes it as -time.

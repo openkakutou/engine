@@ -1,0 +1,4 @@
+# Three rounds whose time runs out with the same life, in a match of two rounds to win: the first is won by nobody, as a
+# match allows one draw; each side wins the next two, and the match ends at 2 to 2. The rounds won and the match over are
+# the ids of explods.
+2400 - -

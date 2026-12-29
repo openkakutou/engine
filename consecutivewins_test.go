@@ -50,3 +50,28 @@ func TestRoundRunner_ConsecutiveWins(t *testing.T) {
 		})
 	}
 }
+
+// Two draws: the first changes nothing, the second is won by both sides, which ends the match and both streaks.
+func TestRoundRunner_ConsecutiveWins_ADrawBothSidesWinEndsBoth(t *testing.T) {
+	r := timerRunner(t, 60)
+	r.EndsMatch = func(round.RoundResult) bool { return r.State.Round == 2 }
+	r.ConsecutiveWins = [2]int{2, 1}
+	for i, want := range [][2]int{{2, 1}, {0, 0}} {
+		if i > 0 {
+			if err := r.NextRound(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for !r.Over {
+			if err := r.Step([2]input.TickInput{}, TickConfig{Bounds: testBounds()}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if r.ConsecutiveWins != want {
+			t.Errorf("after draw %d: %v, want %v", i+1, r.ConsecutiveWins, want)
+		}
+	}
+	if got := r.Runtimes[0].Context.RoundEnd.Wins; got != [2]int{1, 1} {
+		t.Errorf("wins %v, want one each", got)
+	}
+}

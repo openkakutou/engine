@@ -1,0 +1,62 @@
+# Two against two in Turns, every round a double KO: the first is won by nobody and the same members fight again, the
+# second takes both away, and the third, between the last two, ends the match at 2 to 2.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 and P2 8800, two hits that knock out on the same tick
+2 Dz Dz
+4 - -
+400 - -
+300 - -
+# the second round: 8800 as soon as they have the control
+1 s s
+8 - -
+2 Dz Dz
+4 - -
+40 - -
+1 s s
+8 - -
+2 Dz Dz
+4 - -
+40 - -
+1 s s
+8 - -
+2 Dz Dz
+4 - -
+40 - -
+1 s s
+8 - -
+2 Dz Dz
+4 - -
+40 - -
+1 s s
+8 - -
+2 Dz Dz
+4 - -
+40 - -
+1 s s
+8 - -
+2 Dz Dz
+4 - -
+40 - -
+1 s s
+8 - -
+2 Dz Dz
+4 - -
+40 - -
+1 s s
+8 - -
+2 Dz Dz
+4 - -
+40 - -
+700 - -
+# the next members of both sides: the ticks count from 1 again
+sync
+214 - -
+1 s s
+8 - -
+# tick 224: P1 and P2 8800, two hits that knock out on the same tick
+2 Dz Dz
+4 - -
+400 - -
+400 - -

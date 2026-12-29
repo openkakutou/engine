@@ -312,7 +312,7 @@ Things a team recording needs, found while recording:
 the keys of the first. The real program loads the next member between two rounds and synchronizes its replay again
 (`ReplayFile.Synchronize`, `netplay.go:1102-1160`): it looks for the next sync chunk, which the line `sync` of the script writes,
 takes the match's seed from it, and counts `gameTime` from 1 again. The frames before the line that the round did not use
-are skipped, so a part only has to be long enough. `drill-turns` is the example.
+are skipped, so a part only has to be long enough. `drill-turns` is the example. A drawn round that takes nobody away has no `sync` line after it (`drill-turns-draws`).
 
 ## Comparing
 

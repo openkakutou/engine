@@ -71,7 +71,7 @@ How a round ends: a knockout (one fighter's health reaches zero), a double knock
 _Sources: `round/round.go`, `round/team.go`_
 
 ## Best-of-N match
-A match played to a fixed, always-odd number of rounds, decided outright once either side has won more than half of them — so a match can never end in a tie at the round level. Each round's own outcome is recorded into a running count of rounds won per side; a drawn round (a double knockout or a timeout draw) advances the round count without awarding either side a win toward that total.
+A match played to a fixed, always-odd number of rounds, decided outright once either side has won more than half of them . Each round's own outcome is recorded into a running count of rounds won per side; a drawn round (a double knockout or a timeout draw) advances the round count without awarding either side a win, until the match has had the draws it allows: both sides win the next ones, so a match can end in a draw.
 **Do not confuse with:** Round outcome (how one single round ends, the input a best-of-N match's own running tally is built from).
 _Sources: `round/round.go`_
 

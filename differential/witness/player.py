@@ -142,7 +142,7 @@ def output(*command):
     return subprocess.run(command, capture_output=True, text=True).stdout
 
 
-def wait_for_match(log, limit=90):
+def wait_for_match(log, limit=300):  # the first run in a home folder has Wine fill it, for minutes
     end = time.time() + limit
     while time.time() < end:
         time.sleep(0.3)

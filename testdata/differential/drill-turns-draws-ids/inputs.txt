@@ -1,0 +1,56 @@
+# Two against two in Turns, every round a double KO, as drill-turns-draws: the run order and the ids the fighters read,
+# as the next members of both sides come in together after the second round.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000, P2 8000 (what each character reads, given as its power)
+2 x x
+60 - -
+# tick 286: P1 and P2 9600, two hits that kill on the same tick
+2 Rb Lb
+700 - -
+# the second round: 9600 as soon as they have the control
+1 s s
+8 - -
+2 Rb Lb
+40 - -
+1 s s
+8 - -
+2 Rb Lb
+40 - -
+1 s s
+8 - -
+2 Rb Lb
+40 - -
+1 s s
+8 - -
+2 Rb Lb
+40 - -
+1 s s
+8 - -
+2 Rb Lb
+40 - -
+1 s s
+8 - -
+2 Rb Lb
+40 - -
+1 s s
+8 - -
+2 Rb Lb
+40 - -
+1 s s
+8 - -
+2 Rb Lb
+40 - -
+700 - -
+# the next members of both sides: the ticks count from 1 again
+sync
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000, P2 8000 (what each character reads, given as its power)
+2 x x
+60 - -
+# tick 286: P1 and P2 9600, two hits that kill on the same tick
+2 Rb Lb
+800 - -

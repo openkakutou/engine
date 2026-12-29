@@ -56,7 +56,7 @@ status: accepted
 | The damage of a hit is received when it is taken, a tick after the hit; none for one a `HitOverride` keeps | `char.go:8730, 12056-12061` | drill-helper-hits (237) | as the hit lands |
 | A fighter that a controller moves on x looks again for the nearest of its enemies | `char.go:7465-7478, 14251-14330` | drill-nearest-again (236) | the P2 of the start of its turn |
 
-**Not followed:** the echo of the KO sound (`ko.echo`, `char.go:12445-12460`), whose volume a `SoundEvent` cannot tell; a helper that a `TagOut` puts on standby; a drawn round that `maxdraws` gives to a side (`system.go:3336`); the nearest enemy looked for again after the step of the velocity or when a bind moves an enemy, in the middle of a turn; a dialogue at the end of a match (`motif.go:3160-3172`, `system.go:3226-3271`, backlog item 131).
+**Not followed:** the echo of the KO sound (`ko.echo`, `char.go:12445-12460`), whose volume a `SoundEvent` cannot tell; a helper that a `TagOut` puts on standby; a drawn round that `maxdraws` gives to a side (`system.go:3336`; done on 2026-12-29, backlog item 139); the nearest enemy looked for again after the step of the velocity or when a bind moves an enemy, in the middle of a turn; a dialogue at the end of a match (`motif.go:3160-3172`, `system.go:3226-3271`, backlog item 131).
 
 Two gaps were the comparison's own: the lengths of the common animations (`fightfx.air`) were not given to the engine, so an effect of `removetime = -2` never ended; and a match lost its settings (computer, most life, full power) in its second round.
 

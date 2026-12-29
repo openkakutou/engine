@@ -284,8 +284,8 @@ func TestCoverage_PrintsWhatTheMatchesShow(t *testing.T) {
 		t.Errorf("coverage printed:\n%s", out)
 	}
 	out, err = runCmd("coverage", "-ref", reference, "-adds", "drill-turns", matches)
-	if err != nil || !strings.Contains(out, "situation: turns") {
-		t.Errorf("-adds printed %q (%v), want the only Turns match", out, err)
+	if err != nil || !strings.Contains(out, "kfm-drill2.def: attack 9600 touches") {
+		t.Errorf("-adds printed %q (%v), want the only match where the attack 9600 of kfm-drill2 lands", out, err)
 	}
 	out, err = runCmd("coverage", "-ref", reference, "-character", "chars/kfm/kfm.def", matches)
 	if err != nil || !strings.Contains(out, "1000: the player") {

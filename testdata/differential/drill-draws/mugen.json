@@ -1,0 +1,12 @@
+{
+  "played": "whole",
+  "leftOut": "",
+  "rules": [
+    {
+      "rule": "The first drawn round is won by nobody; each side wins the next ones, and the third ends a match of two rounds to win",
+      "at": "rounds 1-3",
+      "verdict": "both agree",
+      "seen": "`MatchOver` comes in the third round, nine ticks after its `RoundState` 3; `match.maxdrawgames` is 1 in the `fight.def` of MUGEN"
+    }
+  ]
+}

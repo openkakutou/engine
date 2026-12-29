@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.126.0] - 2026-12-29
+
+### Added
+
+- `RoundRunner.MaxDraws`, `TeamRunner.MaxDraws` and `Progress.MaxDraws`: the draws a match allows, 1 by default as in Ikemen GO v1.0.0. `Progress.Draws` counts them, `RoundResult.Winners` tells who wins a round.
+
+### Changed
+
+- `Progress.MatchOutcome` gives `NoWinner` (-1) for a match that ends in a draw.
+
+### Fixed
+
+- A round drawn after the one draw a match allows is won by both sides, and both Turns sides lose their member, as in Ikemen GO v1.0.0. Two Turns teams knocked out together each round never ended their match.
+- A fighter that stays against a Turns side has its life full again after such a draw.
+
 ## [2.125.0] - 2026-12-29
 
 ### Added
@@ -1554,7 +1569,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.125.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.126.0...HEAD
+[2.126.0]: https://github.com/openkakutou/engine/compare/v2.125.0...v2.126.0
 [2.125.0]: https://github.com/openkakutou/engine/compare/v2.124.1...v2.125.0
 [2.124.1]: https://github.com/openkakutou/engine/compare/v2.124.0...v2.124.1
 [2.124.0]: https://github.com/openkakutou/engine/compare/v2.123.0...v2.124.0

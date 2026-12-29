@@ -266,3 +266,37 @@ func TestProgress_MatchOutcome_NotDecided_OnFreshProgress(t *testing.T) {
 		t.Fatal("a fresh Progress must not report the match as decided")
 	}
 }
+
+func TestProgress_RecordRoundResult_BothSidesWinTheDrawsTheMatchNoLongerAllows(t *testing.T) {
+	draw, won := RoundResult{Outcome: OutcomeTimeoutDraw}, RoundResult{Outcome: OutcomeKO, Winner: match.SideP2}
+	for _, tt := range []struct {
+		name     string
+		maxDraws int
+		rounds   []RoundResult
+		wins     [2]int
+		draws    int
+		decided  bool
+		winner   match.Side
+	}{
+		{"one draw", DefaultMaxDraws, []RoundResult{draw}, [2]int{0, 0}, 1, false, 0},
+		{"three draws", DefaultMaxDraws, []RoundResult{draw, draw, {Outcome: OutcomeDoubleKO}}, [2]int{2, 2}, 1, true, NoWinner},
+		{"a win, then two draws", DefaultMaxDraws, []RoundResult{won, draw, draw}, [2]int{1, 2}, 1, true, match.SideP2},
+		{"no draw allowed", 0, []RoundResult{draw}, [2]int{1, 1}, 0, false, 0},
+		{"any number of draws", -1, []RoundResult{draw, draw, draw}, [2]int{0, 0}, 3, false, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p, err := NewProgress(3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.MaxDraws = tt.maxDraws
+			for _, r := range tt.rounds {
+				p = p.RecordRoundResult(r)
+			}
+			decided, winner := p.MatchOutcome()
+			if p.Wins != tt.wins || p.Draws != tt.draws || decided != tt.decided || winner != tt.winner {
+				t.Errorf("wins %v, draws %d, decided %v, winner %v, want %v, %d, %v, %v", p.Wins, p.Draws, decided, winner, tt.wins, tt.draws, tt.decided, tt.winner)
+			}
+		})
+	}
+}

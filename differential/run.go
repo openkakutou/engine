@@ -84,8 +84,7 @@ func newDuel(m Match, players [2]loaded) (*duel, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The match ends when a side has won the rounds it is played to: a drawn round
-	// (a double KO) awards no win, and the real program plays another round.
+	// The match ends when a side has won the rounds it is played to; nobody wins the first drawn round.
 	progress, err := round.NewProgress(2*max(m.Rounds, 1) - 1)
 	if err != nil {
 		return nil, err

@@ -33,6 +33,10 @@ type RoundRunner struct {
 	// ConsecutiveWins are the matches each side has won in a row, all their rounds won, this one from the moment
 	// it is won. A host sets it before the first Step to those won before this match.
 	ConsecutiveWins [2]int
+	// MaxDraws is the draws the match allows, any number if negative (round.DefaultMaxDraws unless the host sets it).
+	MaxDraws int
+	// draws are the drawn rounds won by neither side before this one.
+	draws int
 	// winCounted says that ConsecutiveWins holds what the running round changes in it.
 	winCounted bool
 	// Last is the last Step's tick result: its sounds, events and round
@@ -90,7 +94,7 @@ func NewRoundRunner(programs [2]FighterProgram, starts [2]match.FighterState, ro
 		return nil, err
 	}
 	state.RandSeed = seed
-	r := &RoundRunner{ClutchThreshold: DefaultClutchThreshold, Programs: programs, State: *state, FadeFrames: -1, Clock: round.NewClock(timings), starts: starts, roundTimer: roundTimer, timings: timings}
+	r := &RoundRunner{ClutchThreshold: DefaultClutchThreshold, MaxDraws: round.DefaultMaxDraws, Programs: programs, State: *state, FadeFrames: -1, Clock: round.NewClock(timings), starts: starts, roundTimer: roundTimer, timings: timings}
 	for i := range r.Runtimes {
 		r.Runtimes[i], err = programs[i].NewRoundRuntime(starts[i])
 		if err != nil {
@@ -113,7 +117,11 @@ func (r *RoundRunner) NextRound() error {
 	for i := range starts {
 		starts[i].Power = min(last.Fighters[i].Power, r.Runtimes[i].Context.PowerMax())
 	}
-	wins := winsWith(r.wins, r.Clock, r.Decided)
+	winners := r.Decided.Winners(r.draws, r.MaxDraws)
+	wins := winsWith(r.wins, r.Clock, winners)
+	if r.Decided.IsDraw() && winners == [2]bool{} {
+		r.draws++
+	}
 	state, err := round.ResetRound(last.Round+1, r.roundTimer, starts[0], starts[1])
 	if err != nil {
 		return err
@@ -187,7 +195,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	}
 	r.FadeFrames = r.Clock.FadeFrames()
 	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
-	progress.Wins = winsWith(r.wins, r.Clock, r.Decided)
+	progress.Wins = winsWith(r.wins, r.Clock, r.Decided.Winners(r.draws, r.MaxDraws))
 	countConsecutiveWins(&r.ConsecutiveWins, &r.winCounted, r.wins, &progress)
 	progress.TimerMax = r.roundTimer
 	progress.TimeHeld = timeHeld
@@ -369,31 +377,33 @@ func roundProgressOf(clock *round.Clock, decided round.RoundResult, win winKind,
 	return progress
 }
 
-// winsWith are the wins of the sides, given those before this round: a decided round that is no draw adds one
-// once the clock counts it (Clock.Won).
-// shortcut: as the draws of a match are not counted, a drawn round is won by nobody (maxDrawsReached, v1.0.0,
-// system.go:3336).
-func winsWith(before [2]int, clock *round.Clock, decided round.RoundResult) [2]int {
-	hasWinner := decided.Outcome == round.OutcomeKO || decided.Outcome == round.OutcomeTimeout
-	if hasWinner && clock.Won() {
-		before[decided.Winner]++
+// winsWith are the wins of the sides, given those before this round and its winners (RoundResult.Winners), who gain
+// one once the clock counts it (Clock.Won).
+func winsWith(before [2]int, clock *round.Clock, winners [2]bool) [2]int {
+	if !clock.Won() {
+		return before
+	}
+	for side, won := range winners {
+		if won {
+			before[side]++
+		}
 	}
 	return before
 }
 
 // countConsecutiveWins counts in streak the round that progress has just added to the wins before it, once: the round
 // lost ends the loser's, the match won without losing a round adds one to the winner's (stepRoundState, v1.0.0,
-// system.go:3331-3349). It gives progress the result.
+// system.go:3331-3349); a draw both sides win ends both. It gives progress the result.
 func countConsecutiveWins(streak *[2]int, counted *bool, before [2]int, progress *RoundProgress) {
-	for side := range streak {
-		if *counted || progress.Wins[side] == before[side] {
-			continue
-		}
+	if !*counted && progress.Wins != before {
 		*counted = true
-		if progress.MatchOver && progress.Wins[1-side] == 0 {
-			streak[side]++
+		for side := range streak {
+			if progress.Wins[1-side] > before[1-side] {
+				streak[side] = 0
+			} else if progress.MatchOver && progress.Wins[1-side] == 0 {
+				streak[side]++
+			}
 		}
-		streak[1-side] = 0
 	}
 	progress.ConsecutiveWins = *streak
 }

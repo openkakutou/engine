@@ -51,6 +51,31 @@ type RoundResult struct {
 	Winner  match.Side `json:"winner"`
 }
 
+// DefaultMaxDraws is the draws a match allows (Options.Match.MaxDrawGames, v1.0.0, defaultConfig.ini:43).
+const DefaultMaxDraws = 1
+
+// NoWinner is the winner of a match that ends in a draw.
+const NoWinner match.Side = -1
+
+// IsDraw reports a round that ended without a winner.
+func (r RoundResult) IsDraw() bool {
+	return r.Outcome == OutcomeDoubleKO || r.Outcome == OutcomeTimeoutDraw
+}
+
+// Winners are the sides that count a win for the round, given the draws of the match before it and those the match
+// allows (negative: any number): one the match no longer allows is lost, so won, by both sides (effectiveLoss,
+// v1.0.0, system.go:3595-3611).
+func (r RoundResult) Winners(draws, maxDraws int) [2]bool {
+	switch r.Outcome {
+	case OutcomeKO, OutcomeTimeout:
+		return [2]bool{r.Winner == match.SideP1, r.Winner == match.SideP2}
+	case OutcomeDoubleKO, OutcomeTimeoutDraw:
+		tooMany := maxDraws >= 0 && draws >= maxDraws
+		return [2]bool{tooMany, tooMany}
+	}
+	return [2]bool{}
+}
+
 // CheckOutcome inspects state for a round-ending condition as of this
 // tick: a KO when either or both fighters are knocked out, which the engine
 // says of one without life at the end of a tick (match.FighterState.KnockedOut),
@@ -119,8 +144,8 @@ func ResetRound(nextRound, roundTimer int, p1Start, p2Start match.FighterState) 
 // Its zero value is not usable directly; build one with NewProgress.
 type Progress struct {
 	// BestOf is the total number of rounds the match is played to decide
-	// a winner; always a positive odd number, so a match can never end in
-	// a tie at the round level.
+	// a winner; always a positive odd number. A match can still end in a
+	// draw, by the draws that both sides win.
 	BestOf int `json:"bestOf"`
 	// Wins is the number of rounds each side has won so far, indexed by
 	// match.Side.
@@ -128,6 +153,10 @@ type Progress struct {
 	// RoundsPlayed is the total number of rounds recorded so far,
 	// including drawn rounds that awarded neither side a win.
 	RoundsPlayed int `json:"roundsPlayed"`
+	// Draws is the number of drawn rounds won by neither side so far.
+	Draws int `json:"draws"`
+	// MaxDraws is the number of those the match allows, any if negative.
+	MaxDraws int `json:"maxDraws"`
 }
 
 // NewProgress builds a fresh Progress for a match played to bestOf rounds.
@@ -137,7 +166,7 @@ func NewProgress(bestOf int) (Progress, error) {
 	if bestOf < 1 || bestOf%2 == 0 {
 		return Progress{}, fmt.Errorf("round: NewProgress requires a positive odd bestOf, got %d", bestOf)
 	}
-	return Progress{BestOf: bestOf}, nil
+	return Progress{BestOf: bestOf, MaxDraws: DefaultMaxDraws}, nil
 }
 
 // RoundsToWin is the number of round wins either side needs to win the
@@ -149,23 +178,32 @@ func (p Progress) RoundsToWin() int {
 // RecordRoundResult returns p advanced by one more played round: result's
 // winner (if any) gains one round win, and RoundsPlayed always advances by
 // one. A drawn round (OutcomeDoubleKO or OutcomeTimeoutDraw) awards no
-// round win to either side, matching real MUGEN/Ikemen behavior -- p
-// itself is never mutated.
+// round win until MaxDraws of them were played, then one to each side
+// (RoundResult.Winners) -- p itself is never mutated.
 func (p Progress) RecordRoundResult(result RoundResult) Progress {
 	out := p
 	out.RoundsPlayed++
-	switch result.Outcome {
-	case OutcomeKO, OutcomeTimeout:
-		out.Wins[result.Winner]++
+	winners := result.Winners(p.Draws, p.MaxDraws)
+	for side, won := range winners {
+		if won {
+			out.Wins[side]++
+		}
+	}
+	if result.IsDraw() && winners == [2]bool{} {
+		out.Draws++
 	}
 	return out
 }
 
 // MatchOutcome reports whether the match is decided yet: decided is true
 // once either side has reached RoundsToWin round wins, and winner is only
-// meaningful when decided is true.
+// meaningful when decided is true: NoWinner when both sides have (winnerTeam,
+// v1.0.0, system.go:1927-1940).
 func (p Progress) MatchOutcome() (decided bool, winner match.Side) {
 	toWin := p.RoundsToWin()
+	if p.Wins[match.SideP1] >= toWin && p.Wins[match.SideP2] >= toWin {
+		return true, NoWinner
+	}
 	if p.Wins[match.SideP1] >= toWin {
 		return true, match.SideP1
 	}

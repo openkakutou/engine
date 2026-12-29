@@ -67,6 +67,7 @@ The seven of `testdata/nightly-4aa65050` (`guard-hittime` to `traded-p1stateno-t
 | drill-corner | 334, 692 | The corner push of a hit on the ground: 9.1, then 0.7 of it each tick | both agree |  |
 | drill-corner | 513 | An attack in the air is not pushed back by a hit on a fighter in the corner | both agree |  |
 | drill-corner | 350, 699 | When that push stops | a choice of Ikemen GO | It goes on for two or three ticks, 1.3 more in all (190.89, 192.16 in Ikemen GO). `char.go:9859-9863`: "In Mugen 1.1 this is actually 0.3333, but that would be different from normal friction"; the later version is the same |
+| drill-draws | rounds 1-3 | The first drawn round is won by nobody; each side wins the next ones, and the third ends a match of two rounds to win | both agree | `MatchOver` comes in the third round, nine ticks after its `RoundState` 3; `match.maxdrawgames` is 1 in the `fight.def` of MUGEN |
 | drill-explods | 235 | A `HitAdd` adds to the combo of a target | both agree | "3 COMBO" for a hit and a `HitAdd` of 2; `GetHitVar(hitcount)` stays 1 |
 | drill-explods | 307 | A `HitAdd` with no target left | not known **(a player can see it)** | It counts, but the hit before it does not: "3 COMBO" for a hit, a `TargetDrop` and a `HitAdd` of 3. Ikemen GO counts 4. `char.go:7540-7551` adds to the hits of each enemy still being hit: "In Mugen, HitAdd can increase combo count even without targets" |
 | drill-explods | 366-396 | Where a new explod is, where a `ModifyExplod` with a `postype` puts it, bound then free, and when it goes | both agree | The same place in every tick read |
@@ -188,6 +189,8 @@ The seven of `testdata/nightly-4aa65050` (`guard-hittime` to `traded-p1stateno-t
 |---|---|---|
 | drill-alive | a part | Round 4: `GlobalNoKO` is a flag of Ikemen GO, MUGEN refuses it. |
 | drill-corner-ik | the match | Its characters have an `ikemenversion`: the match shows a rule Ikemen GO keeps for its own characters, and MUGEN has no such characters. The same states without it are drill-corner. |
+| drill-dialogue | the match | The controller `Dialogue` and its tags are of Ikemen GO: MUGEN has none. |
+| drill-dialogue-skip | the match | The controller `Dialogue` and its tags are of Ikemen GO: MUGEN has none. |
 | drill-explods | a part | `TagIn` (721), `ComboCount` and `ReceivedHits` are Ikemen GO's. MUGEN refuses the animation `Sfloor(200.5)` (514): "Invalid trigger: Sfloor"; it takes `stateno - 8000`. The combo was read on the lifebar and the explods on the screen, everything else hidden (`--explods`). |
 | drill-helper-hits | a part | `ReceivedHits`, `ReceivedDamage`, `ComboCount` and `FirstAttack` are Ikemen GO's: what the helper has received, when it forgets it, and who hit first cannot be read. The combo was read on the lifebar. |
 | drill-lying | a part | `movement.down.gethit.offset` is a constant of Ikemen GO: MUGEN does not read the 12, 20 of these characters. |
@@ -200,9 +203,12 @@ The seven of `testdata/nightly-4aa65050` (`guard-hittime` to `traded-p1stateno-t
 | drill-reversals | a part | `unhittabletime` (710) is Ikemen GO's. |
 | drill-round-end | a part | `WinClutch` is Ikemen GO's; `TimeRemaining` too, counted by hand in the copy. |
 | drill-round-end-life | a part | `TimeRemaining` is Ikemen GO's, counted by hand in the copy. |
+| drill-score | the match | The points of a match (`ScoreAdd`, `TargetScoreAdd`, `score` of a HitDef, `data/score.zss`) are of Ikemen GO: MUGEN has none. |
 | drill-timeover | a part | `map()`, `RunOrder`, `ScreenWidth` and the redirection `P2,` are Ikemen GO's. |
 | drill-trades-ik | the match | Its characters have an `ikemenversion`: the match shows a rule Ikemen GO keeps for its own characters, and MUGEN has no such characters. The same states without it are drill-trades. |
 | drill-turns | the match | The command line of MUGEN has no Turns mode (its `-h` gives `-p<n>`, a Simul match), and the match reads `RunOrder`, a trigger of Ikemen GO. |
+| drill-turns-draws | the match | The command line of MUGEN has no Turns mode (its `-h` gives `-p<n>`, a Simul match). |
+| drill-turns-draws-ids | the match | The command line of MUGEN has no Turns mode (its `-h` gives `-p<n>`, a Simul match), and the match reads `RunOrder`, a trigger of Ikemen GO. |
 | drill-versions | a part | The nested redirection `(EnemyNear, EnemyNear, StateNo)` (366 to 371) is Ikemen GO's. |
 | drill-versions-ik | the match | Its characters have an `ikemenversion`: the match shows a rule Ikemen GO keeps for its own characters, and MUGEN has no such characters. The same states without it are drill-versions. One of its two characters has it. |
 | drill-wins | a part | `RoundsWon` and `RoundTime` are Ikemen GO's. The second round is acted as soon as the fighters have the control. |

@@ -596,6 +596,8 @@ def main():
         write_table(options.matches)
         return
     options.home = options.home or os.path.join(options.work, "home")
+    if options.home:
+        os.makedirs(options.home, exist_ok=True)  # Docker would make it, for root alone
     for folder in options.matches:
         match = Match(folder)
         if options.command == "play":

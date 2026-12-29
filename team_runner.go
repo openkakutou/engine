@@ -48,6 +48,10 @@ type TeamRunner struct {
 	// ConsecutiveWins are the matches each side has won in a row (see RoundRunner).
 	ConsecutiveWins [2]int
 	winCounted      bool
+	// MaxDraws is the draws the match allows, any number if negative (round.DefaultMaxDraws unless the host sets it).
+	MaxDraws int
+	// draws are the drawn rounds won by neither side before this one.
+	draws int
 	// ClutchThreshold is the lifebar's clutch.threshold (see RoundRunner).
 	ClutchThreshold int
 	// Last is the last Step's tick result, kept until the next Step.
@@ -90,7 +94,7 @@ func NewTeamRunner(sides [2]TeamSetup, options match.TeamOptions, roundTimer int
 			return nil, fmt.Errorf("engine: NewTeamRunner: side %v: %w", match.Side(side), err)
 		}
 	}
-	r := &TeamRunner{ClutchThreshold: DefaultClutchThreshold, FadeFrames: -1, sides: sides, options: options, roundTimer: roundTimer, timings: timings}
+	r := &TeamRunner{ClutchThreshold: DefaultClutchThreshold, MaxDraws: round.DefaultMaxDraws, FadeFrames: -1, sides: sides, options: options, roundTimer: roundTimer, timings: timings}
 	if err := r.start(1, seed); err != nil {
 		return nil, err
 	}
@@ -150,15 +154,13 @@ func (r *TeamRunner) TurnsMatchWins(side match.Side) (wins int, ok bool) {
 
 // turnsSideLost reports a Turns side that lost the decided round, by KO or on
 // time: its member leaves for the next one of its queue, whether or not it is
-// alive (effectiveLoss, system.go:3659-3670, 4480-4505). A drawn round loses
-// no side.
-// shortcut: maxDrawsReached is not modelled, so a draw never loses a side.
+// alive (effectiveLoss, system.go:3659-3670, 4480-4505). Both sides lose a
+// drawn round the match no longer allows.
 func (r *TeamRunner) turnsSideLost(side match.Side) bool {
 	if r.sides[side].Team.Mode != match.TeamTurns {
 		return false
 	}
-	outcome := r.Decided.Outcome
-	return (outcome == round.OutcomeKO || outcome == round.OutcomeTimeout) && r.Decided.Winner != side
+	return r.Decided.Winners(r.draws, r.MaxDraws)[1-side]
 }
 
 // NextRound starts the next round: every member back at its starting state
@@ -173,8 +175,8 @@ func (r *TeamRunner) turnsSideLost(side match.Side) bool {
 // its queue comes in at its starting position with its life max and the power
 // of the member that left, up to its power max (system.go:4417-4433,
 // 6304-6320, 6450-6454), while the members of the other sides keep their life
-// (system.go:4480-4505). It returns an error if such a side has no member
-// left.
+// (system.go:4480-4505), or have it full again after a draw. It returns an
+// error if such a side has no member left.
 func (r *TeamRunner) NextRound() error {
 	var power [match.MaxPlayers]int
 	var health, redLife [match.MaxPlayers]int
@@ -200,7 +202,11 @@ func (r *TeamRunner) NextRound() error {
 		entering[side], changeover = true, true
 		r.joined[side] = uint8(r.retired[0] + r.retired[1])
 	}
-	tick, wins := r.tick, winsWith(r.wins, r.Clock, r.Decided)
+	winners, drawn := r.Decided.Winners(r.draws, r.MaxDraws), r.Decided.IsDraw()
+	tick, wins := r.tick, winsWith(r.wins, r.Clock, winners)
+	if drawn && winners == [2]bool{} {
+		r.draws++
+	}
 	if err := r.start(last.Round+1, last.RandSeed); err != nil {
 		return err
 	}
@@ -228,7 +234,7 @@ func (r *TeamRunner) NextRound() error {
 		fighter.Power = power[slot]
 		if entering[match.SideOfSlot(slot)] {
 			fighter.Power = min(power[slot], rt.Context.PowerMax())
-		} else if changeover {
+		} else if changeover && !drawn {
 			// Never starts knocked out: system.go:4490-4492 gives it 1 at least.
 			fighter.Health = max(health[slot], 1)
 			rt.Context.Health = fighter.Health
@@ -341,7 +347,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	r.FadeFrames = r.Clock.FadeFrames()
 	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
 	progress.MatchOver = progress.MatchOver || (r.Clock.Won() && r.turnsMatchLost())
-	progress.Wins = winsWith(r.wins, r.Clock, r.Decided)
+	progress.Wins = winsWith(r.wins, r.Clock, r.Decided.Winners(r.draws, r.MaxDraws))
 	countConsecutiveWins(&r.ConsecutiveWins, &r.winCounted, r.wins, &progress)
 	progress.TimerMax = r.roundTimer
 	progress.TimeHeld = timeHeld

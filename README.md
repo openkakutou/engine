@@ -387,6 +387,7 @@ const { matchId } = JSON.parse(created.data);
 
 const advanced = OpenKakutouEngine.tick(JSON.stringify({ matchId, inputs: [p1Input, p2Input] }));
 const { state, round, matchOver, matchWinner, animations, sounds } = JSON.parse(advanced.data);
+// matchWinner — 0 or 1 once matchOver, -1 when the match ends in a draw
 // animations[0]/animations[1] — each fighter's current animation number (animNo) and
 // how many ticks it's been playing (animTime), enough to resolve the right sprite frame
 // sounds[0]/sounds[1] — each fighter's sound events triggered this tick, as

@@ -175,7 +175,9 @@ Defined in: `round/round.go`
 | BestOf | `int` | Always a positive odd number |
 | Wins | `[2]int` | Indexed by `match.Side` |
 | RoundsPlayed | `int` | Includes drawn rounds |
-Built via: `round.NewProgress(bestOf int) (Progress, error)`. `RoundsToWin()` is `BestOf/2 + 1`; `RecordRoundResult(result RoundResult) Progress` advances it; `MatchOutcome() (decided bool, winner match.Side)` reports whether either side has won outright.
+| Draws | `int` | Drawn rounds won by neither side |
+| MaxDraws | `int` | Those the match allows, 1 by default, any if negative |
+Built via: `round.NewProgress(bestOf int) (Progress, error)`. `RoundsToWin()` is `BestOf/2 + 1`; `RecordRoundResult(result RoundResult) Progress` advances it; `MatchOutcome() (decided bool, winner match.Side)` reports whether either side has won outright, `NoWinner` when both have.
 Defined in: `round/round.go`
 
 ## match.TeamState
