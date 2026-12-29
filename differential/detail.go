@@ -131,7 +131,16 @@ func firstDetailDifference(ikemen, engine *Detail) (difference Divergence, diffe
 	if differs {
 		return difference, true
 	}
-	return firstSoundDifference(ikemen.Sounds, engine.Sounds)
+	difference, differs = firstSoundDifference(ikemen.Sounds, engine.Sounds)
+	if differs || ikemen.Score == nil || engine.Score == nil {
+		return difference, differs
+	}
+	for side := range ikemen.Score {
+		if !equalValues(ikemen.Score[side], engine.Score[side]) {
+			return Divergence{Field: fmt.Sprintf("sc[%d]", side), Ikemen: ikemen.Score[side], Engine: engine.Score[side]}, true
+		}
+	}
+	return Divergence{}, false
 }
 
 func firstListDifference[T any](name string, ikemen, engine []T) (Divergence, bool) {

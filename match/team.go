@@ -163,6 +163,9 @@ type TeamState struct {
 	SuperBrightness float64 `json:"superBrightness"`
 	// HelpersMade is MatchState's.
 	HelpersMade int `json:"helpersMade"`
+	// Score and ScoreBefore are MatchState's.
+	Score       [numSides]float32 `json:"score"`
+	ScoreBefore [numSides]float32 `json:"scoreBefore"`
 	// PauseEndCmdBufTime and SuperEndCmdBufTime are MatchState's.
 	PauseEndCmdBufTime int `json:"pauseEndCmdBufTime"`
 	SuperEndCmdBufTime int `json:"superEndCmdBufTime"`

@@ -9,7 +9,7 @@ import (
 
 func init() {
 	RegisterController("ChangeAnim2", applyChangeAnim2)
-	for _, t := range [...]string{"BindToTarget", "TargetBind", "TargetFacing", "TargetState", "TargetLifeAdd", "TargetRedLifeAdd", "TargetPowerAdd", "TargetVelSet", "TargetVelAdd", "TargetDrop"} {
+	for _, t := range [...]string{"BindToTarget", "TargetBind", "TargetFacing", "TargetState", "TargetLifeAdd", "TargetRedLifeAdd", "TargetPowerAdd", "TargetScoreAdd", "TargetVelSet", "TargetVelAdd", "TargetDrop"} {
 		RegisterController(t, applyTargetOp)
 	}
 }
@@ -102,12 +102,22 @@ func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if hasY {
 		op.Y, op.HasY = y, true
 	}
+	if op.Kind == "targetscoreadd" {
+		points, _, err := evalOptional(ctrl, "value", ctx)
+		if err != nil {
+			return err
+		}
+		op.Score = float32(points)
+	}
 	ints := []struct {
 		key string
 		dst *int
 	}{{"value", &op.Value}, {"time", &op.Time}}
 	if op.Kind == "targetbind" || op.Kind == "bindtotarget" {
 		ints = ints[1:] // neither has a value: one written is not read (compiler_functions.go:2979-3004)
+	}
+	if op.Kind == "targetscoreadd" {
+		ints = ints[1:] // read above, once: a Random in it draws once
 	}
 	for _, p := range ints {
 		v, ok, err := evalOptional(ctrl, p.key, ctx)

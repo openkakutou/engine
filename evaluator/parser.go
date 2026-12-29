@@ -406,15 +406,10 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 		return p.parseAnimElem()
 	}
 	if strings.EqualFold(name, "hitdefattr") && p.peekIsOp("=", "!=") {
-		return p.parseHitDefAttr()
+		return p.parseHitDefAttr(attrOfHitDef)
 	}
 	if strings.EqualFold(name, "reversaldefattr") && p.peekIsOp("=", "!=") {
-		n, err := p.parseHitDefAttr()
-		if attrNode, ok := n.(hitDefAttrNode); ok {
-			attrNode.reversal = true
-			return attrNode, err
-		}
-		return n, err
+		return p.parseHitDefAttr(attrOfReversalDef)
 	}
 	lower := strings.ToLower(name)
 	if lower == "teammode" && p.peekIsOp("=", "!=") && p.pos+1 < len(p.toks) && p.toks[p.pos+1].kind == tokIdent {
@@ -460,11 +455,14 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 		return identifierNode{name: strings.ToLower(name)}, nil
 	}
 
+	if lower == "gethitvar" && p.namesOneWord() {
+		return p.parseGetHitVar()
+	}
 	args, err := p.parseCallArgs(name)
 	if err != nil {
 		return nil, err
 	}
-	call := callNode{name: strings.ToLower(name), args: args}
+	call := callNode{name: lower, args: args}
 	if !p.peekIsOp(":=") {
 		return call, nil
 	}
@@ -736,12 +734,28 @@ func (p *parser) intervalInt() (int, error) {
 	return sign * v, nil
 }
 
-// parseHitDefAttr parses what follows the HitDefAttr trigger: "= attr" or
+// namesOneWord reports "(word)" next.
+func (p *parser) namesOneWord() bool {
+	return p.pos+2 < len(p.toks) && p.toks[p.pos].kind == tokLParen && p.toks[p.pos+1].kind == tokIdent && p.toks[p.pos+2].kind == tokRParen
+}
+
+// parseGetHitVar parses "(variable)" after GetHitVar: a name, even one that is a redirection elsewhere, as playerid.
+func (p *parser) parseGetHitVar() (node, error) {
+	p.next()
+	variable := strings.ToLower(p.next().text)
+	p.next()
+	if variable == "attr" && p.peekIsOp("=", "!=") {
+		return p.parseHitDefAttr(attrOfHitTaken)
+	}
+	return callNode{name: "gethitvar", args: []node{identifierNode{name: variable}}}, nil
+}
+
+// parseHitDefAttr parses what follows the HitDefAttr trigger, or another that compares the attr of: "= attr" or
 // "!= attr", the attr being a word of state types and any number of attack
 // classes after commas, bare or in quotes (Ikemen GO compiler.go:1510-1535,
 // 830-897). A comma followed by a word that is no attack class ends the
 // attribute, as trgAttr stops there.
-func (p *parser) parseHitDefAttr() (node, error) {
+func (p *parser) parseHitDefAttr(of attrSource) (node, error) {
 	not := p.next().text == "!="
 	tok := p.next()
 	var text string
@@ -777,7 +791,7 @@ func (p *parser) parseHitDefAttr() (node, error) {
 	if err != nil {
 		return nil, err
 	}
-	return hitDefAttrNode{attr: attr, not: not}, nil
+	return hitDefAttrNode{attr: attr, not: not, of: of}, nil
 }
 
 // parseRedirect parses a redirection keyword already consumed: an optional

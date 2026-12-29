@@ -68,6 +68,7 @@ const (
 	ControllerTypeNull         = "Null"
 	ControllerTypePlayerPush   = "PlayerPush"
 	ControllerTypeModifyPlayer = "ModifyPlayer"
+	ControllerTypeScoreAdd     = "ScoreAdd"
 	ControllerTypeGetHitVarSet = "GetHitVarSet"
 )
 

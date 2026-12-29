@@ -419,6 +419,11 @@ func (m *turnHooks) act(attacker *evaluator.Context, lent *lentTarget, op evalua
 		if lent.ref.Serial != 0 {
 			m.addedPower[lent.ref.Slot] += op.Value // its power is its player's (char.go:8461-8469)
 		}
+	case "targetscoreadd":
+		// v1.0.0, char.go:8503-8512
+		if !target.IsHelper || target.PlayerType {
+			statemachine.AddScore(&attacker.Score, target.Side, target.Asserted, op.Score)
+		}
 	case "targetvelset", "targetveladd":
 		targetVelocity(attacker, target, op)
 	}

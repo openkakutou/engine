@@ -1,0 +1,560 @@
+; States of the tenth drill character (kfm-drill10.def, of MUGEN 1.1; commands in kfm-drill.cmd), written for the match
+; testdata/differential/drill-score: who a controller and a hit give points to. The trace holds the points of each side; the
+; power says what the triggers read. MIT, as this repository.
+; Every attack shows the third frame of Kung Fu Man's light punch (its boxes reach 61 before it) for as long as it lasts.
+
+[Statedef -2]
+
+; What the hit gave, in hundredths, while it is held.
+[State -2, PowerSet]
+type = PowerSet
+trigger1 = MoveType = H && GetHitVar(score) != 0
+value = floor(100 * GetHitVar(score))
+
+; Back to 25 from the centre, on its own side (a partner at 50 on the left, at 15 on the right), with all its life and nothing left of the last drill.
+[Statedef 7900]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7900, PosSet]
+type = PosSet
+trigger1 = Time = 0
+x = ifelse(TeamSide = 1, -25 - 25 * (PlayerNo = 3), 25 - 10 * (PlayerNo = 4))
+y = 0
+
+[State 7900, LifeSet]
+type = LifeSet
+trigger1 = Time = 0
+value = 1000
+
+[State 7900, PowerSet]
+type = PowerSet
+trigger1 = Time = 0
+value = 0
+
+[State 7900, ChangeState]
+type = ChangeState
+trigger1 = Time = 3
+value = 0
+ctrl = 1
+
+; x: a hit with both of its points, which are no whole numbers.
+[Statedef 8000]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8000, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8000, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, SA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+score = 12.5, 3.25
+
+[State 8000, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; y: a hit without points, which gets those of its damage (data/score.zss).
+[Statedef 8100]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8100, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8100, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, SA
+damage = 37,5
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8100, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; z: points taken away, given to the enemy, to nobody, then none.
+[Statedef 8200]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8200, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8200, ScoreAdd]
+type = ScoreAdd
+trigger1 = Time = 1
+value = -40
+
+[State 8200, ScoreAdd]
+type = ScoreAdd
+trigger1 = Time = 2
+value = 70
+redirectid = enemy, ID
+
+[State 8200, ScoreAdd]
+type = ScoreAdd
+trigger1 = Time = 3
+value = 5
+redirectid = 9999
+
+[State 8200, ScoreAdd]
+type = ScoreAdd
+trigger1 = Time = 4
+value = 0
+
+[State 8200, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; a: under noscore, a ScoreAdd and the first points of a hit are for nobody; the second are for who is hit.
+[Statedef 8300]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8300, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8300, AssertSpecial]
+type = AssertSpecial
+trigger1 = 1
+flag = noscore
+
+[State 8300, ScoreAdd]
+type = ScoreAdd
+trigger1 = Time = 1
+value = 1000
+
+[State 8300, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, SA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+score = 50, 60
+
+[State 8300, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; b: points for the target, by the id of the hit, after a hit without damage.
+[Statedef 8400]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8400, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8400, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, SA
+damage = 0,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+id = 4
+
+[State 8400, TargetScoreAdd]
+type = TargetScoreAdd
+trigger1 = Time = 8
+value = 8.75
+
+[State 8400, TargetScoreAdd]
+type = TargetScoreAdd
+trigger1 = Time = 9
+value = 100
+id = 5
+
+[State 8400, TargetScoreAdd]
+type = TargetScoreAdd
+trigger1 = Time = 10
+value = 2
+id = 4
+
+[State 8400, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; c: a helper that gives points and hits with some.
+[Statedef 8500]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8500, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8500, Helper]
+type = Helper
+trigger1 = Time = 1
+stateno = 8550
+id = 5
+pos = 0,0
+postype = p1
+
+[State 8500, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; down x: a projectile with points.
+[Statedef 8600]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8600, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8600, Projectile]
+type = Projectile
+trigger1 = Time = 2
+projanim = 200
+projid = 7
+projremovetime = 40
+velocity = 4,0
+offset = 0,0
+projhits = 1
+attr = S, SP
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+score = 9, 1
+
+[State 8600, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; down y: the power is what Score, ScoreTotal and the enemy's Score read, one after the other.
+[Statedef 8700]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8700, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8700, PowerSet]
+type = PowerSet
+trigger1 = Time = 1
+value = floor(Score)
+
+[State 8700, PowerSet]
+type = PowerSet
+trigger1 = Time = 2
+value = floor(ScoreTotal)
+
+[State 8700, PowerSet]
+type = PowerSet
+trigger1 = Time = 3
+value = floor(enemy, Score)
+
+[State 8700, PowerSet]
+type = PowerSet
+trigger1 = Time = 4
+value = floor(enemy, ScoreTotal)
+
+[State 8700, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; down z: a hyper that knocks out.
+[Statedef 8800]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8800, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8800, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, HA
+damage = 2000,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 8800, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; down a: a hit with the first points only.
+[Statedef 8900]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8900, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8900, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, SA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+score = 20
+
+[State 8900, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; down b: a reversal with points.
+[Statedef 9000]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9000, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9000, ReversalDef]
+type = ReversalDef
+trigger1 = Time = 0
+reversal.attr = SCA, AA
+pausetime = 8,8
+sparkno = -1
+score = 11, 2
+
+[State 9000, ChangeState]
+type = ChangeState
+trigger1 = Time = 30
+value = 0
+ctrl = 1
+
+; down c: three hits, which are a combo.
+[Statedef 9100]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 9100, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 9100, HitDef]
+type = HitDef
+trigger1 = Time = 6 || Time = 14 || Time = 22
+attr = S, NA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 0,4
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = 0
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+
+[State 9100, ChangeState]
+type = ChangeState
+trigger1 = Time = 40
+value = 0
+ctrl = 1
+
+; The helper of 8500.
+[Statedef 8550]
+type = S
+movetype = A
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 200
+
+[State 8550, ChangeAnim]
+type = ChangeAnim
+trigger1 = 1
+value = 200
+elem = 3
+
+[State 8550, ScoreAdd]
+type = ScoreAdd
+trigger1 = Time = 2
+value = 4
+
+[State 8550, HitDef]
+type = HitDef
+trigger1 = Time = 6
+attr = S, SA
+damage = 20,0
+hitflag = MAF
+guardflag = MA
+pausetime = 8,8
+ground.type = High
+ground.hittime = 14
+ground.slidetime = 6
+ground.velocity = -4
+air.velocity = -3,-4
+air.hittime = 20
+sparkno = -1
+score = 6
+
+[State 8550, DestroySelf]
+type = DestroySelf
+trigger1 = Time = 30

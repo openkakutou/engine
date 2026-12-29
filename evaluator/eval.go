@@ -335,6 +335,17 @@ func getHitVariable(name string) readFunc {
 	switch name {
 	case "hittime":
 		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.HitTime)) }
+	case "score":
+		return func(ctx *Context) Value { return floatValue(float64(ctx.GetHit.Score)) }
+	case "playerid", "id":
+		return func(ctx *Context) Value { return intValue(float64(ctx.strikerID())) }
+	case "playerno":
+		return func(ctx *Context) Value {
+			if !ctx.GetHit.HasStriker {
+				return intValue(-1) // v1.0.0, char.go:1135
+			}
+			return intValue(float64(ctx.GetHit.StrikerSlot + 1))
+		}
 	case "slidetime":
 		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.SlideTime)) }
 	case "hitshaketime":

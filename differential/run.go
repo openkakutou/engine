@@ -175,6 +175,10 @@ func (d *duel) frame() Frame {
 	frame := Frame{Tick: d.tick, RoundState: d.runner.Clock.State()}
 	if !d.over {
 		frame.Detail = &Detail{}
+		if d.match.Score {
+			points := d.runner.State.Score
+			frame.Detail.Score = &[2]float64{float64(points[0]), float64(points[1])}
+		}
 	}
 	for i := range d.runner.Runtimes {
 		runtime := &d.runner.Runtimes[i]
@@ -214,8 +218,12 @@ type loaded struct {
 
 func loadPlayers(m Match, referenceDir string) ([2]loaded, error) {
 	var players [2]loaded
+	load := programLoader(engine.LoadFighterProgram)
+	if m.Score {
+		load = engine.LoadActionFighterProgram
+	}
 	for i, def := range [2]string{m.P1, m.P2} {
-		player, err := loadPlayer(m, def, referenceDir, engine.LoadFighterProgram)
+		player, err := loadPlayer(m, def, referenceDir, load)
 		if err != nil {
 			return players, err
 		}

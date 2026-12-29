@@ -276,13 +276,21 @@ type redirectNode struct {
 
 func (redirectNode) isNode() {}
 
-// hitDefAttrNode is "HitDefAttr = attr" or "HitDefAttr != attr"; reversal
-// makes it Ikemen GO's "ReversalDefAttr = attr".
+// hitDefAttrNode is "HitDefAttr = attr" or "HitDefAttr != attr", or the same comparison of another attr.
 type hitDefAttrNode struct {
-	attr     int32
-	not      bool
-	reversal bool
+	attr int32
+	not  bool
+	of   attrSource
 }
+
+// attrSource is whose attr a hitDefAttrNode compares.
+type attrSource int
+
+const (
+	attrOfHitDef      attrSource = iota // HitDefAttr
+	attrOfReversalDef                   // Ikemen GO's ReversalDefAttr
+	attrOfHitTaken                      // Ikemen GO's GetHitVar(attr)
+)
 
 func (hitDefAttrNode) isNode() {}
 
@@ -405,6 +413,7 @@ func enterRedirect(target *Opponent, ctx *Context, p2 redirectedP2) *Context {
 	redirected := &level.Context
 	target.fillContext(redirected)
 	redirected.Round, redirected.RoundStart, redirected.GameTime, redirected.Players = ctx.Round, ctx.RoundStart, ctx.GameTime, ctx.Players
+	redirected.Score, redirected.ScoreBefore = ctx.Score, ctx.ScoreBefore
 	redirected.RoundState, redirected.RoundTimer, redirected.RoundTimerMax = ctx.RoundState, ctx.RoundTimer, ctx.RoundTimerMax
 	redirected.ReaderScl, redirected.ReaderHitID = ctx.readerScl(), ctx.playerHitID()
 	redirected.ReaderIsIkemen = ctx.readerIsIkemen()

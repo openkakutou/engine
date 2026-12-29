@@ -175,6 +175,10 @@ type Match struct {
 	// Ikemen GO's -maxpowermode does (v1.0.0, main.lua:234, char.go:8802, system.go:4333).
 	MaxPower bool `json:"maxPower"`
 
+	// Score compares the points of each side (Detail.Score): the fighters load data/functions.zss, action.zss and
+	// score.zss, whose bonuses the real program always gives. Only a one-on-one match can ask for it.
+	Score bool `json:"score"`
+
 	// Camera is what the camera reads of the stage; absent, it is stage0's.
 	Camera *StageCamera `json:"camera"`
 	// StageMusic is a stage that names a music: Ikemen GO draws one of the

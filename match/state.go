@@ -137,6 +137,10 @@ type MatchState struct {
 	// the chars of one priority in a tick. It goes on from a round to the next, but when a
 	// member joins a Turns side (initPlayerID, v1.0.0, script.go:3089, system.go:2162-2213).
 	HelpersMade int `json:"helpersMade"`
+	// Score is, per side, the points of the round (sys.scorePoints, v1.0.0, system.go:120), and ScoreBefore
+	// those of the rounds before and of what came before the match, which a host may set (sys.scoreStart, sys.scoreRounds).
+	Score       [numSides]float32 `json:"score"`
+	ScoreBefore [numSides]float32 `json:"scoreBefore"`
 	// PauseEndCmdBufTime and SuperEndCmdBufTime are the last ticks of a Pause
 	// and a SuperPause in which the commands of the fighters it holds are
 	// buffered through it (the endcmdbuftime of the controller, Ikemen GO

@@ -114,6 +114,10 @@ func (r *RoundRunner) NextRound() error {
 		return err
 	}
 	state.RandSeed, state.HelpersMade = last.RandSeed, last.HelpersMade
+	// The points of the round played go with those before it (system.go:4364).
+	for side := range last.Score {
+		state.ScoreBefore[side] = last.ScoreBefore[side] + last.Score[side]
+	}
 	var runtimes [2]FighterRuntime
 	for i := range runtimes {
 		runtimes[i], err = r.Programs[i].NewRoundRuntime(starts[i])

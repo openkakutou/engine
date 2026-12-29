@@ -21,6 +21,8 @@ var notCarried = []string{"SoundCuts",
 	"CornerMul", "MoveCamera", "InterPos", "HeldPos", "PosMoved", "Pushed", "Shadow", "Reflection", "Bind", "Angle",
 	"AngleDraw", "AngleDrawScale", "DrawOffset", "ParentVarOps", "RootVarOps", "AttackMuls",
 	"PushPriority", "PushAffectTeam", "PendingFacing", "HoverSlot", "HitDefGuardDist",
+	// enterRedirect gives them: they are the match's.
+	"Score", "ScoreBefore",
 	"PendingHitDamage", "PendingRedLife", "PendingHitPower", "StateChanged", "StateEntryPending", "Persistent", "PersistentPlaces", "Juggle", "UnhittableTime", "UndarkenedTime", "DustSpacing", "DustX", "BeforeHits", "HitStateChange", "Spent", "CountersCarried", "Drawn", "ReversedHelpers", "ReversalOwner", "ReversalSpent", "RoundEnded", "NoKO", "MaxPowerMode",
 }
 

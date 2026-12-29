@@ -345,7 +345,10 @@ type HitDefParams struct {
 	// HasGivePower tell the first value is written; without it the default is
 	// the damage times a constant of the attacker (char.go:1013-1044), which
 	// the caller fills in. An absent second value is half the first.
-	GetPower, GivePower       [2]int
+	GetPower, GivePower [2]int
+	// Score is what a hit gives the side of the attacker and that of the defender, 0 for a value that is not written
+	// (hitDef.score, v1.0.0, char.go:674, 784).
+	Score                     [2]float32
 	HasGetPower, HasGivePower bool
 	// RedLife is redlife, {on hit, on guard}: the red life the hit takes, each
 	// value written when its Has is set (bytecode.go:8576-8580); the others are the
@@ -570,6 +573,7 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	airGuardX, airGuardY, _ := strings.Cut(params["airguard.velocity"], ",")
 	p.AirGuardVelocityX = parseFloatOr(airGuardX, p.AirVelocityX*1.5)
 	p.AirGuardVelocityY = parseFloatOr(airGuardY, p.AirVelocityY*0.5)
+	p.Score = scorePair(params["score"])
 	p.RedLife, p.HasRedLife = redLifePair(params["redlife"])
 	p.GetPower, p.HasGetPower = powerPair(params["getpower"])
 	p.GivePower, p.HasGivePower = powerPair(params["givepower"])
@@ -905,6 +909,24 @@ func DefaultYAccel(originLs float64) float64 { return atScale(defaultYAccel, ori
 
 // DefaultFallYVelocity is the same for fall.yvelocity (v1.0.0, char.go:1141).
 func DefaultFallYVelocity(originLs float64) float64 { return atScale(defaultFallYVelocity, originLs) }
+
+// scorePair reads score's "attacker[, defender]", 0 for a value that is not a number.
+func scorePair(raw string) [2]float32 {
+	first, second, _ := strings.Cut(raw, ",")
+	return [2]float32{scoreOf(first), scoreOf(second)}
+}
+
+func scoreOf(raw string) float32 {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0
+	}
+	value, err := strconv.ParseFloat(raw, 32)
+	if err != nil {
+		return 0
+	}
+	return float32(value)
+}
 
 // redLifePair reads redlife's "hit[, guard]": the value on hit, then the one on guard,
 // each written when it is a number.

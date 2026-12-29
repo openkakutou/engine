@@ -177,8 +177,10 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 	}
 	// After the change of space (v1.0.0, char.go:10969-10976, then 13556).
 	att.Context.GetHit = reversedGetHit(params, &att.Context, rev.Scl())
+	att.Context.GetHit.HasStriker = true
 	att.Context.GetHit.StrikerSlot, att.Context.GetHit.StrikerSerial = reverser.ref.Slot, reverser.ref.Serial
 	att.Context.GetHit.TeamSide = int(hitDefSide(hitDef, rev)) + 2
+	p.score(rev, attacker, params, false)
 	// The reversed fighter cannot be hit for a while, nor the reverser when unhittabletime says so
 	// (v1.0.0, char.go:13549-13551, 13645-13647).
 	if unhittable[1] >= 0 {

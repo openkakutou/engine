@@ -1,0 +1,114 @@
+# Who gets the points, one rule after the other, then two rounds won by a KO: the second starts from 0 and ScoreTotal keeps the first.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000 (points of a hit)
+2 x -
+60 - -
+1 s s
+8 - -
+# tick 295: P1 8100 (points of its damage)
+2 y -
+60 - -
+1 s s
+8 - -
+# tick 366: P1 8200 (ScoreAdd)
+2 z -
+60 - -
+1 s s
+8 - -
+# tick 437: P1 8300 (noscore)
+2 a -
+60 - -
+1 s s
+8 - -
+# tick 508: P1 8400 (TargetScoreAdd)
+2 b -
+60 - -
+1 s s
+8 - -
+# tick 579: P1 8500 (a helper)
+2 c -
+60 - -
+1 s s
+8 - -
+# tick 650: P1 8600 (a projectile)
+2 Dx -
+60 - -
+1 s s
+8 - -
+# tick 721: P1 8900 (the first points only)
+2 Da -
+60 - -
+1 s s
+8 - -
+# tick 792: P1 9100 (a combo)
+2 Dc -
+60 - -
+1 s s
+8 - -
+# tick 863: P1 8700 (what the triggers read)
+2 Dy -
+60 - -
+1 s s
+8 - -
+10 - R
+# tick 944: P1 8000 (points of a hit), guarded: no points
+2 x R
+40 - R
+60 - -
+1 s s
+8 - -
+10 - R
+# tick 1065: P1 8100 (points of its damage), guarded: no points
+2 y R
+40 - R
+60 - -
+1 s s
+8 - -
+# tick 1176: P1 9000 (a reversal) of P2's 8000
+2 Db x
+60 - -
+1 s s
+8 - -
+# tick 1247: P1 8000 (points of a hit), both at the same time
+2 x x
+60 - -
+1 s s
+8 - -
+# tick 1318: P1 8700 (what the triggers read)
+2 Dy -
+60 - -
+1 s s
+8 - -
+# P1 8800 (a hyper that knocks out)
+2 Dz -
+4 - -
+760 - -
+# the second round
+1 s s
+8 - -
+# P1 8700 (what the triggers read)
+2 Dy -
+60 - -
+1 s s
+8 - -
+# P1 8000 (points of a hit)
+2 x -
+60 - -
+1 s s
+8 - -
+# P1 9100 (a combo)
+2 Dc -
+60 - -
+1 s s
+8 - -
+# P1 8700 (what the triggers read)
+2 Dy -
+60 - -
+1 s s
+8 - -
+# P1 8800
+2 Dz -
+4 - -
+760 - -

@@ -81,7 +81,7 @@ func TestReverse_TheAttackerHasTheGetHitVariablesOfTheReversalDef(t *testing.T) 
 		t.Fatal(err)
 	}
 	want := evaluator.GetHit{
-		Active: true, HitTime: -1, Yaccel: 0.35, Attr: attr, HitID: 42, TeamSide: 2,
+		Active: true, HitTime: -1, Yaccel: 0.35, Attr: attr, HitID: 42, HasStriker: true, TeamSide: 2,
 		Fall: true, AnimType: 4, FallXvel: 3, HasFallXvel: true, FallYvel: -6, FallRecoverTime: 20, FallDamage: 70, DownRecoverTime: 11,
 		FallEnvShake: evaluator.EnvShake{Time: 8, Freq: 90, Ampl: -5, Phase: 30},
 		Damage:       33, HitCount: 3, FallCount: 2, XOff: 1.5,

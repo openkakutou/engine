@@ -43,6 +43,7 @@ func init() {
 	registerResolved(ControllerTypeLifeSet, applyLifeSet)
 	registerResolved(ControllerTypeRedLifeAdd, applyRedLifeAdd)
 	registerResolved(ControllerTypeRedLifeSet, applyRedLifeSet)
+	registerResolved(ControllerTypeScoreAdd, applyScoreAdd)
 	registerResolved(ControllerTypeGravity, applyGravity)
 	RegisterController(ControllerTypeNull, applyNull)
 	RegisterController(ControllerTypePlayerPush, applyPlayerPush)

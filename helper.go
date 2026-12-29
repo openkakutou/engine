@@ -183,6 +183,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.Context.Power = rt.Context.Power
 	rt.hooks.forTurn(rt, slot, prog, h.Serial, state.HelpersMade, &h.Context)
 	rt.hooks.runnerHit = h.gotHitTick
+	h.Context.Score, h.Context.ScoreBefore = state.Score, state.ScoreBefore
 	rt.hooks.lendTargets(&h.FighterRuntime, state, runtimes)
 	inHitPause := h.HitPause > 0
 	lifeBefore := h.Context.Health
@@ -191,6 +192,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
 	*seed = res.Runtime.Context.RandSeed
+	state.Score = res.Runtime.Context.Score
 	takeHitDamage(&res.Runtime.Context)
 	holdLifeOfTheAlive(&res.Runtime.Context, lifeBefore)
 	spendMoveTime(state, &res.Runtime, inHitPause)
@@ -462,12 +464,14 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 		ctx.ScreenLeft, ctx.ScreenRight, ctx.Camera = spawner.ScreenLeft, spawner.ScreenRight, spawner.Camera
 		ctx.Round, ctx.RoundStart, ctx.RoundState, ctx.GameTime = spawner.Round, spawner.RoundStart, spawner.RoundState, spawner.GameTime
 		ctx.RandSeed = spawner.RandSeed
+		ctx.Score, ctx.ScoreBefore = spawner.Score, spawner.ScoreBefore
 	})
 	if err != nil {
 		b.warnings = append(b.warnings, fmt.Sprintf("helper %d: %v", s.ID, err))
 		return
 	}
 	spawner.RandSeed = hrt.Context.RandSeed
+	spawner.Score = hrt.Context.Score
 	spawner.Power = hrt.Context.Power
 	hrt.PauseMoveTime, hrt.SuperMoveTime = s.PauseMoveTime, s.SuperMoveTime
 	b.nextHelper++

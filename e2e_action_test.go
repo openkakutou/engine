@@ -222,3 +222,35 @@ func TestE2E_ActionDangerIsReportedOnceWithItsTimeMultiplier(t *testing.T) {
 		t.Errorf("Danger on fight tick %d, want the tick after life fell to 250 of 1000 (20-22)", danger[0].tick)
 	}
 }
+
+// The points of data/score.zss, read as Ikemen GO v1.0.0 ships it: 1500 for the first attack and, for each hit of kfm's
+// light punch, 8 times its damage rounded to the hundred (23 gives 200, the 7 left give 100); 15000 for a win without a
+// scratch (WinPerfect); then, once the round is over, 10000 for the life left times 5 for a round won that fast.
+func TestE2E_TheHitsAndTheWinGiveTheirPoints(t *testing.T) {
+	program := loadActionReferenceProgram(t, "chars/kfm/kfm.def")
+	starts := [2]match.FighterState{
+		{Side: match.SideP1, Position: match.Position{X: -20}, Facing: match.FacingRight, Health: 1000},
+		{Side: match.SideP2, Position: match.Position{X: 20}, Facing: match.FacingLeft, Health: 30},
+	}
+	r, err := NewRoundRunner([2]FighterProgram{program, program}, starts, 99*60, round.DefaultTimings, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scores [][2]float32
+	for tick := 1; tick <= 1500 && !r.Over; tick++ {
+		var in [2]input.TickInput
+		if r.Clock.State() == 2 && tick%2 == 1 {
+			in[0] = input.TickInput{Buttons: map[string]bool{"x": true}}
+		}
+		if err := r.Step(in, TickConfig{Bounds: testBounds(), ComboWindow: 60}); err != nil {
+			t.Fatalf("tick %d: %v", tick, err)
+		}
+		if len(scores) == 0 || r.State.Score != scores[len(scores)-1] {
+			scores = append(scores, r.State.Score)
+		}
+	}
+	want := [][2]float32{{}, {1700, 0}, {16800, 0}, {66800, 0}}
+	if !slices.Equal(scores, want) {
+		t.Errorf("the scores follow each other as %v, want %v", scores, want)
+	}
+}

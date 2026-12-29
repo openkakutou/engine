@@ -285,6 +285,23 @@ func fighterTrigger(name string) readFunc {
 		return func(ctx *Context) Value { return intValue(float64(ctx.ComboCount)) }
 	case "receiveddamage":
 		return func(ctx *Context) Value { return intValue(float64(ctx.ReceivedDamage)) }
+	case "score":
+		// char.go:8888-8893 (v1.0.0)
+		return func(ctx *Context) Value {
+			if ctx.Side < 0 {
+				return floatValue(0)
+			}
+			return floatValue(float64(ctx.Score[ctx.Side]))
+		}
+	case "scoretotal":
+		// char.go:8902-8915 (v1.0.0): the points of a round go to those before it when the next one starts here, at the
+		// round's end there, where they are no more added.
+		return func(ctx *Context) Value {
+			if ctx.Side < 0 {
+				return floatValue(0)
+			}
+			return floatValue(float64(ctx.ScoreBefore[ctx.Side] + ctx.Score[ctx.Side]))
+		}
 	case "receivedhits":
 		return func(ctx *Context) Value { return intValue(float64(ctx.ReceivedHits)) }
 	case "consecutivewins":

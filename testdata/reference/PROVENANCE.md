@@ -2,7 +2,7 @@
 
 Unmodified third-party files, committed whatever their licence (roadmap decision 044), except chars/kfm640: Kung Fu Man with every length doubled for a 640 by 480 localcoord (item 116), made by chars/kfm640/double.py from chars/kfm; its kfm.sff and kfm.snd are unmodified copies; and chars/kfm/kfm-targets.def, .cmd and .cns: Kung Fu Man with five grabs of our own (item 117, round 19); and chars/kfm640/kfm-projectile.def, .cns and .air: the doubled one with a projectile of our own; and the drill characters (item 127, decision 065): kfm-drill*.cns, their states, and kfm-drill.cmd are ours, their .def and their constants (kfm-drill.const) are Kung Fu Man's. A test checks every SHA-256 below and that no file is unlisted.
 
-- Ikemen GO: github.com/ikemen-engine/Ikemen-GO @ 54d4148a728153c2097a0fb899a06812b2d3e193; system.zss, functions.zss and common.const @ 81c6da71d689625e20db79586815b695da00dd6d, the release v1.0.0
+- Ikemen GO: github.com/ikemen-engine/Ikemen-GO @ 54d4148a728153c2097a0fb899a06812b2d3e193; system.zss, functions.zss, score.zss and common.const @ 81c6da71d689625e20db79586815b695da00dd6d, the release v1.0.0
 - Ikemen GO Screenpack: github.com/ikemen-engine/Ikemen-GO-Screenpack @ c3d5059a6b70f863bda906e39d1a9c8f73c4082e (Elecbyte content under Elecbyte's non-commercial terms, see its README)
 - MUGEN 1.1 install: data/common1.cns (Elecbyte)
 
@@ -31,6 +31,8 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | chars/kfm/kfm-drill6.def | 70c3daf838632e2d01da9c5d9cf0a9720c4e5e9bb30a3d99d5e8764e37b66835 | chars/kfm/kfm.def with the files of the drill character | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/kfm-drill8.cns | dda3c5ec0ec6c8a6d4cd45d277a0de1c8db09f0163dfa9649ec648e918ab8f55 | written for testdata/differential/drill-explods, drill-wins, drill-helper-hits and drill-nearest-again | MIT, as this repository |
 | chars/kfm/kfm-drill8.def | 88a954eb4c57d59d8062c3f997176029eea82c6adf91e212fb618ad50166fb54 | chars/kfm/kfm.def with the files of the drill character and mugenversion 1.1 | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
+| chars/kfm/kfm-drill10.cns | bf88068e9ce0ea0d18f4fe69a8b50a31af0e4fbd6614bf66225516424bdd2109 | written for testdata/differential/drill-score | MIT, as this repository |
+| chars/kfm/kfm-drill10.def | e3ad4f242fb59d1f70bb60fdde3da05c2710e6615631fa83ac20f24ee4004d05 | chars/kfm/kfm.def with the files of the drill character, names of its own and mugenversion 1.1 | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/kfm-drill9.cns | a4397b9305d4248ad7b1c9978a1b9a5d94cb4f96b8795827d64193a1f485a114 | written for testdata/differential/drill-dialogue and drill-dialogue-skip | MIT, as this repository |
 | chars/kfm/kfm-drill9.def | dc6f98c3fbaf6f22ada455e5962536df62fdda50c9bafe298c9bc26f35c4f6d8 | chars/kfm/kfm.def with the files of the drill character, names of its own and mugenversion 1.1 | Elecbyte non-commercial terms (see readme.txt and Screenpack README) |
 | chars/kfm/kfm-drill7.cns | d2fc79b191fdbe8cc0cb0de42e5ccfe31041ed53446e4010a40f1db110ab3597 | written for testdata/differential/drill-versions, drill-versions-ik, drill-lying, drill-born-in-pause and drill-prepared | MIT, as this repository |
@@ -81,6 +83,7 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | tag.zss | 4fd31fe4e5bdb3a6a2d3b4d3dd5b7173abd5ef58f1bfc2fc4704098358039104 | Ikemen-GO @ 54d4148a data/tag.zss | MIT (LICENCE-ikemen-go.txt) |
 | system.zss | 8782d1ed6832d7dc1866ed7bbcb9c1a85e9a56ff65a9445b534d74d543eeb892 | Ikemen-GO @ 81c6da71 (v1.0.0) data/system.zss | MIT (LICENCE-ikemen-go.txt) |
 | action.zss | 5b47c678f5824806998bc0d48cd9a0fc64adcd4dda9a5dea26c3cb4349fdc60e | Ikemen-GO @ 54d4148a data/action.zss | MIT (LICENCE-ikemen-go.txt) |
+| score.zss | cf8d0a8d63fe579415a9d6775e8a3cf1a353075ffdc88f2072e101ace0753707 | Ikemen-GO @ 81c6da71 (v1.0.0) data/score.zss | MIT (LICENCE-ikemen-go.txt) |
 | functions.zss | eb93b5c79136799b21da509dbdcd7e897bd182819ee06f6683829602e9cbc00b | Ikemen-GO @ 81c6da71 (v1.0.0) data/functions.zss | MIT (LICENCE-ikemen-go.txt) |
 | LICENCE-ikemen-go-screenpack.txt | 231698bd8541d1a4503cec171bdc88c1dbbd92c146840730d5e840a1adb095f5 | Ikemen-GO-Screenpack @ c3d5059a LICENCE.txt | as stated in the file |
 | LICENCE-ikemen-go.txt | 0779202d0207f16bb50a76f04da4d5458c78d69e48a423f75536154006a1f558 | Ikemen-GO @ 54d4148a LICENCE.txt | MIT |

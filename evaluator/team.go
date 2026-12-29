@@ -157,6 +157,23 @@ func (c *Context) playerID() int {
 	return idOf(c.selfSlot(), c.presentSlots(), c.Team.Joined)
 }
 
+// strikerID is the player id of who landed the hit last taken (ghv.playerid), -1 without one.
+// shortcut: -1 too for a helper that is gone, whose id Ikemen GO keeps: PlayerIDExist is false for both.
+func (c *Context) strikerID() int {
+	if !c.GetHit.HasStriker {
+		return -1
+	}
+	present := c.presentSlots()
+	if c.GetHit.StrikerSerial == 0 {
+		return idOf(c.GetHit.StrikerSlot, present, c.Team.Joined)
+	}
+	helper := c.charOf(TargetRef{Slot: c.GetHit.StrikerSlot, Serial: c.GetHit.StrikerSerial})
+	if helper == nil {
+		return -1
+	}
+	return lastPlayerID(present, c.Team.Joined) + helper.MadeOrder
+}
+
 // lastPlayerID is the highest id of the players present.
 func lastPlayerID(present uint8, joined JoinOrder) int {
 	last := firstPlayerID
@@ -186,6 +203,30 @@ func (c *Context) RefOfID(id int) (ref TargetRef, ok bool) {
 		return TargetRef{}, false
 	}
 	return TargetRef{Slot: helper.Team.Slot, Serial: helper.HelperSerial}, true
+}
+
+// OfID is the player or the helper with that id as the fighter sees it now, the fighter itself included, nil for an id
+// nobody has.
+func (c *Context) OfID(id int) *Opponent {
+	ref, ok := c.RefOfID(id)
+	if !ok {
+		return nil
+	}
+	if ref == (TargetRef{Slot: c.selfSlot(), Serial: c.HelperSerial}) {
+		self := c.Snapshot()
+		return &self
+	}
+	if ref.Serial != 0 {
+		helper, _ := c.helperOfID(id)
+		return helper
+	}
+	if len(c.Players) > ref.Slot {
+		return &c.Players[ref.Slot]
+	}
+	if c.IsHelper && ref.Slot == c.selfSlot() {
+		return &c.Root
+	}
+	return &c.P2
 }
 
 // helperOfID is the helper with that id, of any player; self when it is the fighter. One that ran

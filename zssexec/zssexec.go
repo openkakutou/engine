@@ -16,8 +16,7 @@
 //   - EXPR;                        -- an expression with an assignment, e.g.
 //     sysVar(1) := 0;
 //
-// for/while/switch return a "not supported yet" error, as does any other
-// construct; errors name the block and the offending text.
+// while returns a "not supported yet" error, as does any other construct; errors name the block and the offending text.
 package zssexec
 
 import (

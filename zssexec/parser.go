@@ -53,6 +53,8 @@ type blockStmt struct {
 	loop     bool
 	forSlot  int
 	forExprs [3]string
+	// isCase is a case or the default of a switch: the next one, or the '}' of the switch, ends its body.
+	isCase bool
 }
 
 func (*blockStmt) isStmt() {}
@@ -446,8 +448,8 @@ func hasAssign(text string) bool {
 	return false
 }
 
-// stmts parses statements until the '}' closing parent (consumed), or until
-// the end of the body when parent is nil.
+// stmts parses statements until the '}' closing parent (consumed), until the next case, default or '}' (left)
+// when parent is a case of a switch, or until the end of the body when parent is nil.
 func (p *parser) stmts(parent *blockStmt) ([]stmt, error) {
 	var out []stmt
 	for {
@@ -463,7 +465,9 @@ func (p *parser) stmts(parent *blockStmt) ([]stmt, error) {
 			if parent == nil {
 				return nil, fmt.Errorf("unexpected \"}\" with no open block")
 			}
-			p.pos++
+			if !parent.isCase {
+				p.pos++
+			}
 			return out, nil
 		}
 		var (
@@ -471,12 +475,13 @@ func (p *parser) stmts(parent *blockStmt) ([]stmt, error) {
 			err error
 		)
 		w := p.peekWord()
+		if parent != nil && parent.isCase && (w == "case" || w == "default") {
+			return out, nil
+		}
 		switch {
-		case c == '{' || w == "if" || w == "ignorehitpause" || w == "persistent":
+		case c == '{' || w == "if" || w == "ignorehitpause" || w == "persistent" || w == "for" || w == "switch":
 			s, err = p.subBlock(parent)
-		case w == "for":
-			s, err = p.subBlock(parent)
-		case w == "while" || w == "switch":
+		case w == "while":
 			err = fmt.Errorf("%q blocks are not supported yet", w)
 		case w == "break" || w == "continue":
 			p.pos += len(w)
@@ -562,7 +567,13 @@ func (p *parser) block(inherit bool) (*blockStmt, error) {
 		if err := p.forHeader(b); err != nil {
 			return nil, err
 		}
-	case w == "while" || w == "switch":
+	case w == "switch":
+		p.pos += len(w)
+		if err := p.switchCases(b); err != nil {
+			return nil, err
+		}
+		return b, nil
+	case w == "while":
 		return nil, fmt.Errorf("%q blocks are not supported yet", w)
 	default:
 		return nil, fmt.Errorf("expected \"if\" or \"{\" after the block attributes, found %q", snip(p.rest()))
@@ -584,6 +595,116 @@ func (p *parser) block(inherit bool) (*blockStmt, error) {
 		b.els = els
 	}
 	return b, nil
+}
+
+// switchCases parses `HEADER { case A; B: ... default: ... }` after the "switch" word into the chain of if and else
+// that Ikemen GO makes of it, the only statement of b (switchBlock, v1.0.0, compiler.go): `HEADER = A || HEADER = B`
+// for a case, and the default, wherever it is written, for the last else.
+func (p *parser) switchCases(b *blockStmt) error {
+	header, term := p.sentence()
+	if term != '{' {
+		return fmt.Errorf("\"switch %s\" is not followed by \"{\"", snip(header))
+	}
+	if header == "" {
+		return fmt.Errorf("\"switch\" without an expression")
+	}
+	var cases []*blockStmt
+	var byDefault *blockStmt
+	for closed := false; !closed; closed = p.closesSwitch() {
+		c, err := p.switchCase(header, b.ctrlsIgnoreHitPause)
+		if err != nil {
+			return err
+		}
+		if c.hasCond {
+			cases = append(cases, c)
+			continue
+		}
+		if byDefault != nil {
+			return fmt.Errorf("\"switch %s\" has two \"default\"", snip(header))
+		}
+		byDefault = c
+	}
+	if byDefault != nil {
+		cases = append(cases, byDefault)
+	}
+	b.ignoreHitPause = b.ignoreHitPause || cases[0].ignoreHitPause
+	for i := range len(cases) - 1 {
+		cases[i].els = cases[i+1]
+	}
+	b.body = []stmt{cases[0]}
+	return nil
+}
+
+// closesSwitch consumes the '}' that ends a switch, if it is there.
+func (p *parser) closesSwitch() bool {
+	if p.src[p.pos] != '}' {
+		return false
+	}
+	p.pos++
+	return true
+}
+
+// switchCase parses one case, or the default, which has no condition, and leaves what ends it.
+func (p *parser) switchCase(header string, ignoreHitPause bool) (*blockStmt, error) {
+	c := &blockStmt{persistIdx: -1, persistN: 1, isCase: true, ignoreHitPause: ignoreHitPause, ctrlsIgnoreHitPause: ignoreHitPause}
+	switch p.peekWord() {
+	case "case":
+		p.word()
+		cond, err := p.caseCondition(header)
+		if err != nil {
+			return nil, err
+		}
+		c.hasCond, c.cond = true, cond
+	case "default":
+		p.word()
+		value, end := p.caseValue()
+		if value != "" || end != ':' {
+			return nil, fmt.Errorf("\"default\" is not followed by \":\"")
+		}
+	default:
+		return nil, fmt.Errorf("expected \"case\" or \"default\" in \"switch %s\", found %q", snip(header), snip(p.rest()))
+	}
+	body, err := p.stmts(c)
+	if err != nil {
+		return nil, err
+	}
+	c.body = body
+	return c, nil
+}
+
+// caseCondition parses the values of a case up to its ':' and compares header with each, as text.
+func (p *parser) caseCondition(header string) (string, error) {
+	var comparisons []string
+	for {
+		value, end := p.caseValue()
+		if value == "" || (end != ';' && end != ':') {
+			return "", fmt.Errorf("\"case %s\" is not a value followed by \":\"", snip(value))
+		}
+		comparisons = append(comparisons, header+" = "+value)
+		if end == ':' {
+			break
+		}
+	}
+	cond := strings.Join(comparisons, " || ")
+	return cond, p.checkLocals(cond)
+}
+
+// caseValue is sentence that a ':' ends too, unless it starts a ":=".
+func (p *parser) caseValue() (string, byte) {
+	start := p.pos
+	for ; p.pos < len(p.src); p.pos++ {
+		switch c := p.src[p.pos]; c {
+		case '"':
+			p.pos += strings.IndexByte(p.src[p.pos+1:], '"') + 1
+		case ':', ';', '{', '}':
+			if strings.HasPrefix(p.src[p.pos:], ":=") {
+				continue
+			}
+			p.pos++
+			return strings.TrimSpace(p.src[start : p.pos-1]), c
+		}
+	}
+	return strings.TrimSpace(p.src[start:]), 0
 }
 
 // forHeader parses `i = begin; end; step {` after the "for" word (compiler.go:

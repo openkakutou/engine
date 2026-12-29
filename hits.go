@@ -13,6 +13,7 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/hitdetect"
 	"github.com/openkakutou/engine/v2/match"
+	"github.com/openkakutou/engine/v2/statemachine"
 )
 
 // hitGetter is a char in the hit detection: a player or a helper, with its runtime.
@@ -479,10 +480,27 @@ func (p *hitPhase) land(attacker, getter hitGetter, traded bool) error {
 	if err := applyHitReaction(p.state, p.programs, p.runtimes, by, getter, params, hit, guarded); err != nil {
 		return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(attacker.ref.Slot), err)
 	}
+	p.score(&rt.Context, getter, params, guarded)
 	if params.UnhittableTime[0] >= 0 {
 		rt.Context.UnhittableTime = params.UnhittableTime[0]
 	}
 	return nil
+}
+
+// score gives the points of a hit, which a guard does not give: the first value to the side of who hits, the second to
+// that of the player hit (v1.0.0, char.go:11456-11465).
+func (p *hitPhase) score(attacker *evaluator.Context, getter hitGetter, params combat.HitDefParams, guarded bool) {
+	if guarded {
+		return
+	}
+	hit := &getter.rt.Context
+	if !attacker.Asserted.Has("noscore") && params.Score[0] != 0 {
+		statemachine.AddScore(&p.state.Score, attacker.Side, attacker.Asserted, params.Score[0])
+		hit.GetHit.Score = params.Score[0]
+	}
+	if getter.isPlayerType() {
+		statemachine.AddScore(&p.state.Score, hit.Side, hit.Asserted, params.Score[1])
+	}
 }
 
 // hitDefHas reports that the fighter's HitDef has already hit ref (hitdefTargets,
@@ -646,6 +664,7 @@ func (p *hitPhase) projectilesOn(getter hitGetter, slot int) error {
 		if err := applyHitReaction(p.state, p.programs, p.runtimes, by, getter, params, hit, guarded); err != nil {
 			return err
 		}
+		p.score(&rt.Context, getter, params, guarded)
 	}
 	return nil
 }

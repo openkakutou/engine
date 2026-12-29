@@ -53,6 +53,9 @@ type Detail struct {
 	Projectiles []Projectile `json:"pr"`
 	Explods     []Explod     `json:"ex"`
 	Sounds      []Sound      `json:"snd"`
+	// Score is the points of the round of each side; nil in a trace recorded before it was read, and for the engine
+	// in a match whose bonuses it does not load (Match.Score).
+	Score *[2]float64 `json:"sc,omitempty"`
 }
 
 // Sound is a sound asked for in the tick, of a character or of the common ones. The first of

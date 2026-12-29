@@ -1146,6 +1146,7 @@ func tickSlots(
 		}
 		runtimes[i].hooks.forTurn(&runtimes[i], i, programs[i], 0, state.HelpersMade, &runtimes[i].Context)
 		runtimes[i].hooks.runnerHit = runtimes[i].gotHitTick
+		runtimes[i].Context.Score, runtimes[i].Context.ScoreBefore = state.Score, state.ScoreBefore
 		runtimes[i].hooks.lendTargets(&runtimes[i], state, runtimes)
 		out, err := tickOrFreeze(state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, keys[i], cfg.Tick, screen, cfg.Camera, state.Round, state.RandSeed)
 		if err != nil {
@@ -1155,6 +1156,7 @@ func tickSlots(
 		// GO's single seed is advanced in player order; the seed rides in
 		// match state.
 		state.RandSeed = out.Runtime.Context.RandSeed
+		state.Score = out.Runtime.Context.Score
 		out.Runtime.prepared = nil
 		outs[i] = out
 		acted[i] = true
@@ -3884,16 +3886,19 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	}
 	// One an earlier hit of the tick sent into a state takes nothing of this one but its damage
 	// (ghvset, v1.0.0, char.go:10993, 11606-11609). A guarded hit does not shake the screen (char.go:11637-11690).
-	if !caught && !guarded && !getter.rt.sentByAHit() {
+	alreadySent := getter.rt.sentByAHit()
+	if !caught && !guarded && !alreadySent {
 		shakeScreen(&runtimes[by.slot].Context, attackerCtx, params.EnvShake)
 	}
-	if by.projectile == nil {
-		giveSprPriority(attackerCtx, params)
+	if !alreadySent {
+		if by.projectile == nil {
+			giveSprPriority(attackerCtx, params)
+		}
+		ctx.SprPriority = params.P2SprPriority
+		// Every hit that sets the get-hit variables forgets the turn an earlier one
+		// asked, a guard and a caught hit too (getter.p1facing = 0, char.go:12168).
+		ctx.PendingFacing = 0
 	}
-	ctx.SprPriority = params.P2SprPriority
-	// Every hit that sets the get-hit variables forgets the turn an earlier one
-	// asked, a guard and a caught hit too (getter.p1facing = 0, char.go:12168).
-	ctx.PendingFacing = 0
 	// The hit adds its numhits to the defender's received hits and to the
 	// side's combo count (addComboHits, char.go:12080-12085), unless a
 	// HitOverride caught it or its type is none for the defender's stance.
@@ -3907,7 +3912,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	}
 	// p2stateno sends the defender into the attacker's state of that number
 	// instead of its get-hit state.
-	sentIntoState := !caught && params.P2StateNo >= 0 && programs[by.slot].hasState(params.P2StateNo) && !getter.rt.sentByAHit()
+	sentIntoState := !caught && params.P2StateNo >= 0 && programs[by.slot].hasState(params.P2StateNo) && !alreadySent
 	if sentIntoState && !guarded {
 		getter.rt.hitMoveType = 'H'
 	}
@@ -3929,8 +3934,15 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		hitCount++
 	}
 	defer func() {
+		if alreadySent {
+			// Of a later hit it keeps the damage alone (ghvset, v1.0.0, char.go:10993-11068, 11346).
+			if !hit.TypeNone {
+				ctx.GetHit.Damage = ctx.PendingHitDamage
+			}
+			return
+		}
 		ctx.GetHit.TeamSide = int(by.hitSide()) + 2
-		ctx.GetHit.StrikerSlot, ctx.GetHit.StrikerSerial = by.slot, by.serial
+		ctx.GetHit.HasStriker, ctx.GetHit.StrikerSlot, ctx.GetHit.StrikerSerial = true, by.slot, by.serial
 		ctx.GetHit.ByProjectile = by.projectile != nil
 		if hit.TypeNone {
 			// A hit of type none writes only the variables set by default
@@ -4004,7 +4016,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	// attacker's facing as its own p1facing -1 flips it (byf, char.go:11644-11656,
 	// 12194-12209); a hit a HitOverride caught turns nobody and gives no p1stateno
 	// (char.go:12187-12190).
-	if !caught {
+	if !caught && !alreadySent {
 		byf := attackerCtx.Facing
 		if by.projectile != nil {
 			byf = by.projectile.Facing
@@ -4680,6 +4692,7 @@ func forgetHitsReceived(rt *FighterRuntime) {
 	}
 	if ctx.MoveType != 'H' || ctx.GetHit.Guarded {
 		ctx.ReceivedDamage, ctx.ReceivedHits = 0, 0
+		ctx.GetHit.Score = 0
 	}
 }
 

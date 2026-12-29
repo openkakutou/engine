@@ -89,6 +89,8 @@ func teamStateOf(ms match.MatchState) match.TeamState {
 		PauseEndCmdBufTime: ms.PauseEndCmdBufTime,
 		SuperEndCmdBufTime: ms.SuperEndCmdBufTime,
 		HelpersMade:        ms.HelpersMade,
+		Score:              ms.Score,
+		ScoreBefore:        ms.ScoreBefore,
 	}
 	ts.Fighters[match.SideP1], ts.Fighters[match.SideP2] = ms.Fighters[match.SideP1], ms.Fighters[match.SideP2]
 	return ts
@@ -118,5 +120,7 @@ func matchStateOf(ts match.TeamState) match.MatchState {
 		PauseEndCmdBufTime: ts.PauseEndCmdBufTime,
 		SuperEndCmdBufTime: ts.SuperEndCmdBufTime,
 		HelpersMade:        ts.HelpersMade,
+		Score:              ts.Score,
+		ScoreBefore:        ts.ScoreBefore,
 	}
 }

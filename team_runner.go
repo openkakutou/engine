@@ -204,6 +204,10 @@ func (r *TeamRunner) NextRound() error {
 	r.wins = wins
 	r.Match.State.Standby, r.Match.State.MemberNo, r.Match.State.Leader = last.Standby, last.MemberNo, last.Leader
 	r.Match.State.TeamPower = last.TeamPower
+	// The points of the round played go with those before it (system.go:4364).
+	for side := range last.Score {
+		r.Match.State.ScoreBefore[side] = last.ScoreBefore[side] + last.Score[side]
+	}
 	if !changeover {
 		r.Match.State.HelpersMade, r.tick, r.roundStart = last.HelpersMade, tick, tick
 	}

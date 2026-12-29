@@ -511,6 +511,8 @@ type Context struct {
 	// caller loads it from match state before evaluating a fighter and
 	// stores it back afterwards; EvalMut advances it.
 	RandSeed int32
+	// Score and ScoreBefore are the match's (match.TeamState), carried from a turn to the next as RandSeed is.
+	Score, ScoreBefore [2]float32
 	// GetHit is the hit the fighter most recently took, as the engine
 	// recorded it when the hit landed (see .vibe/decisions/018). Its zero
 	// value is "no hit taken yet".
@@ -696,6 +698,8 @@ type GetHit struct {
 	// Active reports that a hit has been taken: false on the zero value,
 	// where HitOver reads true (MUGEN initializes hittime to -1).
 	Active bool
+	// Score is the points the hit gave its attacker (ghv.score).
+	Score float32
 	// HitShakeTime is the remaining ticks of the defender's shake, which the
 	// defender spends acting (decision 039).
 	HitShakeTime int
@@ -766,6 +770,9 @@ type GetHit struct {
 	// fighter hit by a char itself makes it push back.
 	StrikerSlot, StrikerSerial int
 	ByProjectile               bool
+	// HasStriker is false for a fighter no hit has met, whose StrikerSlot names nobody. A hit of type None
+	// sets it, though it does not make the fighter Active.
+	HasStriker bool
 	// TeamSide is Ikemen GO's ghv.teamside plus 2 (the HitDef's teamside the
 	// hit carried, -1 for neutral, 0 or 1; GetHitVarSet sets it), so that its
 	// zero value reads ghv's default of -2: GetHitVar(teamside) reads it less 1
@@ -915,6 +922,8 @@ type TargetOp struct {
 	Kill, Absolute bool
 	// NoRedLife is a TargetLifeAdd with redlife = 0: it leaves the red life alone.
 	NoRedLife bool
+	// Score is TargetScoreAdd's value.
+	Score float32
 	// ID and Index choose the target among the fighter's (getTarget, char.go:8561-8586): the
 	// ones its hit had that HitDef id, then the one at that index; -1 is any.
 	ID, Index int

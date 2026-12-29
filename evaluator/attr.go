@@ -144,10 +144,14 @@ func attrMatches(want, have int32) bool {
 // compiler.go:3030-3057).
 //
 // ReversalDefAttr (Ikemen GO) tests the armed ReversalDef's attr the same
-// way, in any move type (char.go:1109-1112, 6330).
+// way, in any move type (char.go:1109-1112, 6330), and GetHitVar(attr) the hit
+// last taken (GetHitVar.testAttr, v1.0.0, char.go:1239-1242).
 func evalHitDefAttr(n hitDefAttrNode, ctx *Context) Value {
-	if n.reversal {
+	switch n.of {
+	case attrOfReversalDef:
 		return boolValue(attrMatches(n.attr, ctx.ReversalAttr) != n.not)
+	case attrOfHitTaken:
+		return boolValue(attrMatches(n.attr, ctx.GetHit.Attr) != n.not)
 	}
 	matches := ctx.MoveType == 'A' && attrMatches(n.attr, ctx.HitDefAttr)
 	return boolValue(matches != n.not)

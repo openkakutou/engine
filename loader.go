@@ -114,10 +114,10 @@ type commonData struct {
 var (
 	tagCommon   = &commonData{states: []string{"tag.zss"}, commands: true}
 	turnsCommon = &commonData{states: []string{"system.zss"}}
-	// actionCommon is data/functions.zss then data/action.zss, in the order of
+	// actionCommon is data/functions.zss, data/action.zss and data/score.zss, in the order of
 	// defaultConfig.ini's Common.States: the functions that find each message's
-	// condition, and the Statedef -4 that reports the message.
-	actionCommon = &commonData{states: []string{"functions.zss", "action.zss"}, commands: true}
+	// condition, the Statedef -4 that reports the message, and the one that gives its points.
+	actionCommon = &commonData{states: []string{"functions.zss", "action.zss", "score.zss"}, commands: true}
 )
 
 const (
@@ -152,12 +152,13 @@ func LoadTurnsFighterProgram(ch *character.Character, defPath string, searchDirs
 
 // LoadActionFighterProgramFS is LoadFighterProgramFS for a host that shows the
 // lifebar's action messages ("First attack", "Counter hit"...): the program
-// also holds Ikemen GO's data/functions.zss and data/action.zss, searched in the
+// also holds Ikemen GO's data/functions.zss, data/action.zss and data/score.zss, searched in the
 // same folders (searchDirs: data/) and loaded last, and the constants of
-// data/common.const (Msg*, State*). The Statedef -4 of action.zss reports each
-// message as a "LifebarAction" event (see evaluator.ControllerEvent). A
+// data/common.const (Msg*, State*, Default.Enable.Score). The Statedef -4 of action.zss reports each
+// message as a "LifebarAction" event (see evaluator.ControllerEvent), that of score.zss gives the points of the
+// hits, the combos and the wins (match.TeamState.Score). A
 // file that is not found is named in missing and nothing is reported for it;
-// the other loaders load neither file, so a match whose host does not ask for
+// the other loaders load none of them, so a match whose host does not ask for
 // the messages is not changed.
 func LoadActionFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := []string{path.Dir(slashed(defName))}

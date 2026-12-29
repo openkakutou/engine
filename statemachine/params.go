@@ -111,6 +111,9 @@ const (
 	sprPriorityValue   = 2
 )
 
+// redirectIDIndex is the place of redirectIDParam in every table that has it.
+const redirectIDIndex = 0
+
 var redirectIDParam = ParamSpec{Name: "redirectid", Mode: ReadValue, Args: 1}
 
 // requiredValueParam is the "value" every one of the controllers of
@@ -195,6 +198,7 @@ var controllerSpecs = map[string]ControllerSpec{
 	"lifeset":    valueSpec,
 	"poweradd":   valueSpec,
 	"powerset":   valueSpec,
+	"scoreadd":   valueSpec,
 	"ctrlset":    valueSpec,
 	"turn":       redirectSpec,
 	"gravity":    redirectSpec,

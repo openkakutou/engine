@@ -83,7 +83,11 @@ local function readSounds(players)
 end
 
 local function readDetail(players)
-	local detail = {h = {}, pr = {}, ex = {}, snd = readSounds(players)}
+	local detail = {h = {}, pr = {}, ex = {}, snd = readSounds(players), sc = {}}
+	for side = 1, 2 do
+		player(side)
+		detail.sc[side] = score()
+	end
 	for i = 1, players do
 		player(i)
 		local helpers = numHelper()

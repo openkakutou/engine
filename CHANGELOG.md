@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.123.0] - 2026-12-29
+
+### Added
+
+- The score of a match, as Ikemen GO v1.0.0 counts it, compared with it tick by tick (`drill-score`): `MatchState.Score` and `TeamState.Score`, the points of the round of each side, and `ScoreBefore`, those of the rounds before, which a host may set. In a match with a Tag or a Turns side, the bonuses of `score.zss` are not given yet.
+- `ScoreAdd` (with its `redirectid`), `TargetScoreAdd` (without it), and `score` of a HitDef, a ReversalDef and a Projectile; none gives points under `AssertSpecial noscore`.
+- The triggers `Score` and `ScoreTotal`, and of `GetHitVar`: `score`, `playerid` (or `id`), `playerno` and the comparison `GetHitVar(attr) = SCA, NA`.
+- `switch` in a `.zss` file, with its `case`, of one or several values, and its `default`.
+
+### Changed
+
+- `LoadActionFighterProgram` also loads Ikemen GO's `data/score.zss`, which gives the points of the first attack, the counters, the damage, the combos and the wins: a host must ship it next to `action.zss`, or it is named among the files not found.
+
+### Fixed
+
+- A hit that follows, in the same tick, the one that sent a fighter into a state (a throw, a `p2stateno`) gives it its damage and nothing else, as in Ikemen GO v1.0.0: it no longer changes its hit count, its attr, its drawing priority nor the way it turns, and its attacker does not enter its `p1stateno`.
+
 ## [2.122.0] - 2026-12-29
 
 ### Added
@@ -1517,7 +1534,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.122.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.123.0...HEAD
+[2.123.0]: https://github.com/openkakutou/engine/compare/v2.122.0...v2.123.0
 [2.122.0]: https://github.com/openkakutou/engine/compare/v2.121.0...v2.122.0
 [2.121.0]: https://github.com/openkakutou/engine/compare/v2.120.1...v2.121.0
 [2.120.1]: https://github.com/openkakutou/engine/compare/v2.120.0...v2.120.1
