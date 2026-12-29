@@ -1,0 +1,20 @@
+---
+status: todo
+depends_on: []
+---
+# The score of a match
+
+## Description
+`ScoreAdd` is the next controller by use (item 135: 12 folders of the user's collections name it). It is worth nothing alone: the engine parses `score` of a HitDef and the triggers `Score` and `ScoreTotal` without a score behind them, and the game's lifebar draws `[Score]` (`lifebar/view`, `State.Scores`) from numbers nobody fills. Read in Ikemen GO v1.0.0:
+
+- each side has the points of the round (`scorePoints`), put back to 0 when a round starts (`system.go:2469`); those of each round played are kept when it ends (`system.go:4364`); `ScoreTotal` adds a start value, the rounds played and, until the match is over, the round's (`char.go:8902-8915`);
+- `ScoreAdd` adds to the side of the one it names, nothing for 0, a stage's character or under `AssertSpecial noscore` (`char.go:8895`), and takes `redirectid` (`bytecode.go:12847`);
+- a hit or a guard gives `score`'s first value to the attacker, also read by `GetHitVar(score)`, and the second to a player who is hit (`char.go:11456-11464`);
+- `TargetScoreAdd` adds to the side of each target that is a player (`char.go:8503-8512`);
+- the bonuses (first attack, counter, damage, combo, time and life) are in `data/score.zss`, which does nothing unless the constant `Default.Enable.Score` is set.
+
+## Acceptance Criteria
+- [ ] `ScoreAdd`, `TargetScoreAdd`, `score` of a HitDef, `GetHitVar(score)`, `Score`, `ScoreTotal` and `noscore` follow the rules above, each with a test citing its line
+- [ ] The score is in the match's state, so a match played again gives the same
+- [ ] One of our characters has a move that gives points, and a match recorded on Ikemen GO v1.0.0 compares the score of both sides at each tick
+- [ ] The game gives the score to the lifebar (item in `game`'s backlog)
