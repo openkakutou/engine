@@ -1,7 +1,7 @@
 # Where OpenKakutou departs from Ikemen GO v1.0.0
 
 Ikemen GO v1.0.0 (81c6da71) is the reference (`docs/differential.md`). Five of its rules are bugs: MUGEN 1.1 beta 1 and the nightly `4aa65050`
-(2026-12-26) agree against it (`docs/mugen-witness.md`). The engine plays the corrected rules (roadmap decision `058`). There is no other wanted departure in the engine, and a sixth needs a decision of its own. The game has one of its own, in the script `score.zss` it ships (roadmap decision `061`).
+(2026-12-26) agree against it (`docs/mugen-witness.md`). The engine plays the corrected rules (roadmap decision `058`). There is no other wanted departure in the engine, and a sixth needs a decision of its own. The game has two of its own, for the points of a run (roadmap decision `061`).
 
 | | Rule | v1.0.0 (`src/`) | The engine, as the nightly 4aa65050 (`src/`) | In the engine | Match |
 |---|---|---|---|---|---|
