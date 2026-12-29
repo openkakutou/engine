@@ -522,11 +522,7 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 	// guard spark when guarded, and plays its sound (char.go:12099-12130).
 	if typeNone {
 		rt.Context.Events = append(rt.Context.Events, placeSpark(hitSpark(from, defender, hitDef.Parameters, damage.Guarded, projectile), owner, from.Scl()))
-		key := "hitsound"
-		if damage.Guarded {
-			key = "guardsound"
-		}
-		if snd, ok := hitSound(hitDef.Parameters[key], from); ok {
+		if snd, ok := hitSound(hitDef, damage.Guarded, from, getter.ref); ok {
 			hitSounds[attacker] = append(hitSounds[attacker], snd)
 		}
 		return combat.HitResult{Hit: true, HealthAfter: lifeBefore, TypeNone: true}, damage.Guarded, params
@@ -550,11 +546,10 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 		rt.Combo = newCombo
 	}
 	rt.Context.Events = append(rt.Context.Events, placeSpark(hitSpark(from, defender, hitDef.Parameters, damage.Guarded, projectile), owner, from.Scl()))
-	key := "hitsound"
-	if damage.Guarded {
-		key = "guardsound"
+	if !damage.Guarded {
+		defender.SoundCuts.GotHit = true
 	}
-	if snd, ok := hitSound(hitDef.Parameters[key], from); ok {
+	if snd, ok := hitSound(hitDef, damage.Guarded, from, getter.ref); ok {
 		hitSounds[attacker] = append(hitSounds[attacker], snd)
 	}
 	return hit, damage.Guarded, params

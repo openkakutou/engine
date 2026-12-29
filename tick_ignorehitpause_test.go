@@ -211,7 +211,7 @@ func TestTick_IgnoreHitPausePlaySnd_IsReturnedWhileFrozen(t *testing.T) {
 	states := state0(withFlag(ctrl("PlaySnd", "value", "2, 4"), "1"))
 	result := tickFrozenP1(t, states)
 	want := []evaluator.SoundEvent{{Group: 2, Sample: 4, Channel: -1}}
-	if !reflect.DeepEqual(result.Sounds[match.SideP1], want) {
+	if !sameSounds(result.Sounds[match.SideP1], want) {
 		t.Errorf("Sounds = %v, want %v", result.Sounds[match.SideP1], want)
 	}
 }

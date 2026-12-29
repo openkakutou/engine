@@ -394,6 +394,8 @@ type Context struct {
 	// TurnSounds are those of the states the fighter has run earlier in its turn, kept here for a
 	// StopSnd to take out; nil between the turns.
 	TurnSounds []SoundEvent
+	// SoundCuts says which of the char's sounds that already play this tick ended.
+	SoundCuts SoundCuts
 	// Unsupported lists, lower-cased and deduplicated, the controller types
 	// whose trigger conditions held during the current statemachine.Step
 	// call but which the engine does not implement. Like Sounds it is a
@@ -794,7 +796,10 @@ func (b TargetBind) IsBy(slot, serial int) bool {
 
 // TargetRef names a char that is a target: the player of Slot (Serial 0) or its helper
 // of Serial.
-type TargetRef struct{ Slot, Serial int }
+type TargetRef struct {
+	Slot   int `json:"slot"`
+	Serial int `json:"serial"`
+}
 
 // TargetedBy is a char whose target the fighter is, with the juggle points it has left.
 type TargetedBy struct {
@@ -828,6 +833,44 @@ type SoundEvent struct {
 	// does not play if the fighter's channel is still busy instead of
 	// stopping it (src/sound.go:1253-1256).
 	LowPriority bool `json:"lowPriority"`
+	// From is the HelperSerial of the helper that plays the sound, 0 for the player. A char's channels are its own.
+	From int `json:"from,omitempty"`
+	// At is the char whose place the sound comes from when it is another one's (AtOther): a hit's, the one it hit.
+	At      TargetRef `json:"at"`
+	AtOther bool      `json:"atOther"`
+	// Mix is how loud, how fast, how often and on which side it plays.
+	Mix SoundMix `json:"mix"`
+}
+
+// SoundCuts are the reasons a char's flagged sounds end: it was hit (SoundMix.StopOnGetHit), it changed state
+// (StopOnChangeState).
+type SoundCuts struct {
+	GotHit, ChangedState bool
+}
+
+// SoundMix is how a sound plays, as Ikemen GO works it out when it starts (v1.0.0, bytecode.go:5103-5183 and
+// char.go:6398-6488).
+type SoundMix struct {
+	// Volume is 256 for the sound as it is in its file, 0 to 512.
+	Volume int `json:"volume"`
+	// Pan moves the sound to the right by that many units of the common space, from the place of the char that plays
+	// it, or from the middle of the screen with AbsPan.
+	Pan    float64 `json:"pan"`
+	AbsPan bool    `json:"absPan"`
+	// FreqMul multiplies its speed, so its pitch, 0.01 to 5.
+	FreqMul float64 `json:"freqMul"`
+	// Plays is how many times it plays, -1 for ever. The first time starts at sample StartPosition, the others at
+	// LoopStart; each ends at LoopEnd (0: the end of the file) but the last, which goes to the end of the file.
+	Plays         int `json:"plays"`
+	LoopStart     int `json:"loopStart"`
+	LoopEnd       int `json:"loopEnd"`
+	StartPosition int `json:"startPosition"`
+	// Priority lets the sound cut one of a lower or equal priority; once it plays, it is kept from those of a lower one
+	// if it has a channel (char.go:6471-6475).
+	Priority int `json:"priority"`
+	// StopOnGetHit and StopOnChangeState end it when its char is hit, or changes state.
+	StopOnGetHit      bool `json:"stopOnGetHit"`
+	StopOnChangeState bool `json:"stopOnChangeState"`
 }
 
 // MapValue is the named variable name (any case), 0 when unset: a decimal number always, so that

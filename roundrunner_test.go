@@ -156,7 +156,7 @@ func TestRoundRunner_LastCarriesTheSoundsOfTheTickThenIsReplaced(t *testing.T) {
 	// ticks after tick 29.
 	stepTo(t, r, 77)
 	want := []evaluator.SoundEvent{{Group: 5, Sample: 2, Common: true, Channel: -1}}
-	if !reflect.DeepEqual(r.Last.Sounds[match.SideP1], want) {
+	if !sameSounds(r.Last.Sounds[match.SideP1], want) {
 		t.Fatalf("Last.Sounds[P1] = %+v, want %+v", r.Last.Sounds[match.SideP1], want)
 	}
 	stepTo(t, r, 1)

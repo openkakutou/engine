@@ -240,6 +240,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 func dropDestroyedHelpers(rt *FighterRuntime, slot int, pausing []departedHelper) []departedHelper {
 	kept := rt.Helpers[:0]
 	rt.departedAsserted = evaluator.AssertFlags{}
+	rt.departedCuts = nil
 	for _, h := range rt.Helpers {
 		if !h.Context.Destroyed {
 			kept = append(kept, h)
@@ -247,6 +248,9 @@ func dropDestroyedHelpers(rt *FighterRuntime, slot int, pausing []departedHelper
 		}
 		for i := range rt.departedAsserted {
 			rt.departedAsserted[i] |= h.Context.Asserted[i]
+		}
+		if h.Context.SoundCuts != (evaluator.SoundCuts{}) {
+			rt.departedCuts = append(rt.departedCuts, helperSoundCuts{h.Serial, h.Context.SoundCuts})
 		}
 		if len(h.Context.ExplodSteps) > 0 {
 			rt.departed = append(rt.departed, h)
@@ -258,6 +262,23 @@ func dropDestroyedHelpers(rt *FighterRuntime, slot int, pausing []departedHelper
 	}
 	rt.Helpers = kept
 	return pausing
+}
+
+type helperSoundCuts struct {
+	serial int
+	cuts   evaluator.SoundCuts
+}
+
+// EachSoundCuts calls do with why sounds of the player (serial 0) and of each of its helpers end this tick, those
+// destroyed in it included.
+func (rt *FighterRuntime) EachSoundCuts(do func(serial int, cuts evaluator.SoundCuts)) {
+	do(0, rt.Context.SoundCuts)
+	for i := range rt.Helpers {
+		do(rt.Helpers[i].Serial, rt.Helpers[i].Context.SoundCuts)
+	}
+	for _, gone := range rt.departedCuts {
+		do(gone.serial, gone.cuts)
+	}
 }
 
 // departedHelper is a helper destroyed in the tick, as it left.

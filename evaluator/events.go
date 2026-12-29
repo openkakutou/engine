@@ -6,6 +6,8 @@ package evaluator
 type ControllerEvent struct {
 	Type   string       `json:"type"`
 	Params []EventParam `json:"params"`
+	// From is the HelperSerial of the helper a StopSnd or a SndPan is from, 0 for the player and for the other types.
+	From int `json:"from,omitempty"`
 }
 
 // EventParam is one parameter of a ControllerEvent: its text as written and,

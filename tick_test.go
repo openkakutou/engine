@@ -342,7 +342,7 @@ func TestTick_PlaySndController_RecordsEventForTriggeringFighterOnly(t *testing.
 	}
 
 	wantP1 := []evaluator.SoundEvent{{Group: 1, Sample: 3, Channel: -1}}
-	if !reflect.DeepEqual(result.Sounds[match.SideP1], wantP1) {
+	if !sameSounds(result.Sounds[match.SideP1], wantP1) {
 		t.Errorf("Sounds[SideP1] = %v, want %v", result.Sounds[match.SideP1], wantP1)
 	}
 	if len(result.Sounds[match.SideP2]) != 0 {
@@ -439,10 +439,10 @@ func TestTick_BothFightersPlaySnd_EventsDoNotCrossSides(t *testing.T) {
 
 	wantP1 := []evaluator.SoundEvent{{Group: 1, Sample: 0, Channel: -1}}
 	wantP2 := []evaluator.SoundEvent{{Group: 9, Sample: 9, Channel: -1}}
-	if !reflect.DeepEqual(result.Sounds[match.SideP1], wantP1) {
+	if !sameSounds(result.Sounds[match.SideP1], wantP1) {
 		t.Errorf("Sounds[SideP1] = %v, want %v", result.Sounds[match.SideP1], wantP1)
 	}
-	if !reflect.DeepEqual(result.Sounds[match.SideP2], wantP2) {
+	if !sameSounds(result.Sounds[match.SideP2], wantP2) {
 		t.Errorf("Sounds[SideP2] = %v, want %v", result.Sounds[match.SideP2], wantP2)
 	}
 }

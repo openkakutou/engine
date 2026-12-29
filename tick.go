@@ -464,6 +464,8 @@ type FighterRuntime struct {
 	// departedAsserted are the flags the helpers destroyed this tick had asserted in it: the
 	// global ones hold for the tick whoever set them (sys.specialFlag).
 	departedAsserted evaluator.AssertFlags
+	// departedCuts are the SoundCuts of the helpers destroyed this tick.
+	departedCuts []helperSoundCuts
 	// gotHit is a hit taken in this tick's hit detection (CSF_gethit).
 	gotHit bool
 	// downHitOffset is a hit that throws up the fighter, lying on the ground: its next movement lowers it.
@@ -512,6 +514,8 @@ type FighterRuntime struct {
 	// heldByPause is a Pause or SuperPause holding the fighter this tick
 	// (pauseBool, char.go:12287-12299), set as its turn comes.
 	heldByPause bool
+	// koEchoTimer counts the ticks since the KO of a character with ko.echo, from 1; 0: no echo (koEcho).
+	koEchoTimer int
 	// shown is the animation frame its boxes are those of since the fighter last acted, once
 	// hasShown: in a pause or a hit pause they stay those of that tick, though the animation
 	// stepped once more at its end (curFrame, char.go:12607-12610, 13055-13061).
@@ -1117,7 +1121,10 @@ func tickSlots(
 	// The events are reported for the tick they happen in. A helper may act before its player, whose turn keeps what it
 	// reported.
 	for _, i := range live {
-		runtimes[i].Context.Events = nil
+		runtimes[i].Context.Events, runtimes[i].Context.SoundCuts = nil, evaluator.SoundCuts{}
+		for h := range runtimes[i].Helpers {
+			runtimes[i].Helpers[h].Context.SoundCuts = evaluator.SoundCuts{}
+		}
 	}
 	playerTurn := func(i int) error {
 		helpersEvents := runtimes[i].Context.Events
@@ -1241,7 +1248,7 @@ func tickSlots(
 	for _, i := range live {
 		departedPausing = dropDestroyedHelpers(&runtimes[i], i, departedPausing)
 	}
-	finishActions(state, runtimes, live, cfg.NoKO, hitSounds)
+	finishActions(state, runtimes, live, cfg, hitSounds)
 	bindHelpers(runtimes, actors)
 	for _, i := range live {
 		runtimes[i].Context.Helpers = helperSnapshots(nil, runtimes[i].Helpers)
@@ -1369,7 +1376,8 @@ func tickSlots(
 	var result slotsTick
 	for _, i := range live {
 		state.Fighters[i] = runtimes[i].Context.FighterState
-		result.Sounds[i] = append(append(outs[i].Sounds, helpers[i].sounds...), hitSounds[i]...)
+		asked := soundsThatOutliveTheHits(&runtimes[i], append(outs[i].Sounds, helpers[i].sounds...))
+		result.Sounds[i] = append(asked, hitSounds[i]...)
 		result.Warnings[i] = append(outs[i].Warnings, helpers[i].warnings...)
 	}
 
@@ -2237,11 +2245,14 @@ func endGuard(ctx *evaluator.Context, progs fighterPrograms, runs *stateRuns) er
 
 // hitSound is a HitDef's hitsound or guardsound, char.go:12100-12130: none
 // by default; "S" reads the character's own sounds, no prefix or "F" the
-// common sound file; played on the character's hit sound channel (-1).
-// shortcut: hitsound.channel and the data.hitsound.channel constant are not
-// read.
-func hitSound(raw string, ctx *evaluator.Context) (evaluator.SoundEvent, bool) {
-	raw = strings.TrimSpace(raw)
+// common sound file. It plays on the HitDef's hitsound.channel (guardsound.channel), by default the character's
+// data.hitsound.channel, from the place of the char that is hit (v1.0.0, char.go:11546-11573).
+func hitSound(hitDef cns.Controller, guarded bool, ctx *evaluator.Context, hit evaluator.TargetRef) (evaluator.SoundEvent, bool) {
+	key := "hitsound"
+	if guarded {
+		key = "guardsound"
+	}
+	raw := strings.TrimSpace(hitDef.Parameters[key])
 	if raw == "" {
 		return evaluator.SoundEvent{}, false
 	}
@@ -2269,7 +2280,15 @@ func hitSound(raw string, ctx *evaluator.Context) (evaluator.SoundEvent, bool) {
 		}
 		sample = v.Int()
 	}
-	return evaluator.SoundEvent{Group: group.Int(), Sample: sample, Common: common, Channel: -1}, true
+	channel := ctx.Consts.Lookup("data." + key + ".channel").Int()
+	if expr, written := hitDef.Parameters[key+".channel"]; written {
+		v, err := evaluator.EvaluateMut(expr, ctx)
+		if err == nil {
+			channel = v.Int()
+		}
+	}
+	return evaluator.SoundEvent{Group: group.Int(), Sample: sample, Common: common, Channel: channel, From: ctx.HelperSerial,
+		At: hit, AtOther: true, Mix: statemachine.DefaultMix()}, true
 }
 
 // hitSpark is the spark a landed (or guarded) hit shows, Ikemen GO hitspark
@@ -3299,6 +3318,27 @@ func appendMissing(dst, src []string) []string {
 	return dst
 }
 
+// soundsThatOutliveTheHits are the sounds the player and its helpers asked for in their turn, less those that end when
+// their char is hit, if it was hit since (v1.0.0, char.go:11035-11043).
+func soundsThatOutliveTheHits(rt *FighterRuntime, sounds []evaluator.SoundEvent) []evaluator.SoundEvent {
+	return slices.DeleteFunc(sounds, func(s evaluator.SoundEvent) bool {
+		if !s.Mix.StopOnGetHit {
+			return false
+		}
+		if s.From == 0 {
+			return rt.Context.SoundCuts.GotHit
+		}
+		return slices.ContainsFunc(rt.Helpers, func(h Helper) bool { return h.Serial == s.From && h.Context.SoundCuts.GotHit })
+	})
+}
+
+// cutSoundsOfState ends the sounds the char asked to stop with its state (stoponchangestate; stateChange2, v1.0.0,
+// char.go:6714-6720), those of this turn included.
+func cutSoundsOfState(ctx *evaluator.Context) {
+	ctx.SoundCuts.ChangedState = true
+	ctx.TurnSounds = slices.DeleteFunc(ctx.TurnSounds, func(s evaluator.SoundEvent) bool { return s.Mix.StopOnChangeState })
+}
+
 // enterState applies the bookkeeping of entering the state def to ctx,
 // whose StateNo is already the new state's, in Ikemen GO's order:
 // stateChange1 restarted the persistent counters, StateBytecode.init
@@ -3310,6 +3350,7 @@ func appendMissing(dst, src []string) []string {
 // get-hit entry.
 func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, err error) {
 	ctx.FollowStateOwner()
+	cutSoundsOfState(ctx)
 	ctx.Time = 0
 	// An omitted physics is N (Ikemen GO newStateBytecode); U or an unknown
 	// letter keeps the previous one (StateBytecode.init).

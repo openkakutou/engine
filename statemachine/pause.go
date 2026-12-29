@@ -162,7 +162,8 @@ func askPauseSound(raw string, ctx *evaluator.Context) error {
 		numbers[i] = v.Int()
 	}
 	if numbers[0] >= 0 && value.prefix != 'm' {
-		ctx.Sounds = append(ctx.Sounds, evaluator.SoundEvent{Group: numbers[0], Sample: numbers[1], Common: value.prefix != 's', Channel: -1})
+		common := value.prefix != 's'
+		ctx.Sounds = append(ctx.Sounds, evaluator.SoundEvent{Group: numbers[0], Sample: numbers[1], Common: common, Channel: -1, From: ctx.HelperSerial, Mix: DefaultMix()})
 	}
 	return nil
 }

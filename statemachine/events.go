@@ -26,6 +26,7 @@ func init() {
 		})
 	}
 	RegisterController("StopSnd", applyStopSnd)
+	RegisterController("SndPan", applySndPan)
 	RegisterController("RemapPal", applyRemapPal)
 	RegisterController("LifebarAction", applyLifebarAction)
 	RegisterController("GameMakeAnim", applyGameMakeAnim)
@@ -69,12 +70,13 @@ func eventOf(typ string, ctrl cns.Controller, ctx *evaluator.Context, names []st
 	return e
 }
 
-// applyStopSnd is stopSnd.Run (v1.0.0, bytecode.go:11302-11325): the sounds of the channel stop, those of every channel for
-// -1. One the fighter asked for earlier in the tick is stopped before anyone hears it: it is taken out, so a host
+// applyStopSnd is stopSnd.Run (v1.0.0, bytecode.go:11302-11325): the sounds of the channel stop, those of every player for
+// -1, all the caller's under -1. One the fighter asked for earlier in the tick is stopped before anyone hears it: it is taken out, so a host
 // stops first, then plays the sounds of the tick.
 // shortcut: a channel of -1 leaves the sounds the other players asked for in the same tick.
 func applyStopSnd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	event := controllerEvent("StopSnd", ctrl, ctx)
+	event.From = ctx.HelperSerial
 	ctx.Events = append(ctx.Events, event)
 	channel := -1
 	if v := event.Param("channel").Values; len(v) > 0 {

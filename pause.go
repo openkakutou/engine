@@ -28,7 +28,7 @@ func pausedFor(state *match.TeamState, superMoveTime, pauseMoveTime int) bool {
 func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime FighterRuntime, fighter match.FighterState, opponent evaluator.Opponent, in input.TickInput, tick int, screen [2]float64, camera evaluator.Camera, round int, seed int32) (fighterTickOutput, error) {
 	if pausedFor(state, runtime.SuperMoveTime, runtime.PauseMoveTime) {
 		runtime.Context.FighterState = fighter
-		runtime.Context.Events = nil
+		runtime.Context.Events, runtime.Context.SoundCuts = nil, evaluator.SoundCuts{}
 		settleInPause(&runtime)
 		// Its commands were updated for the tick (stepCommands).
 		runtime.inputStepped = false

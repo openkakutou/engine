@@ -8,7 +8,7 @@ import (
 
 // notCarried are the Context fields a snapshot leaves out: what the redirection sets from the
 // reader or the match, what only the fighter's own turn uses, and what no trigger reads.
-var notCarried = []string{
+var notCarried = []string{"SoundCuts",
 	"FighterState", // compared field by field below
 	"P2", "P2Slot", "P2Last", "PlayerType", "Parent", "Root", "Players", "ReaderScl", "ReaderHitID", "ReaderIsIkemen",
 	"Round", "RoundStart", "InputWait", "RoundState", "RoundTimer", "RoundTimerMax", "GameTime", "RandSeed", "Zoom", "ZSS", "Locals",

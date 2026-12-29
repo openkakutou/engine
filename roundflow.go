@@ -5,6 +5,7 @@ import (
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
+	"github.com/openkakutou/engine/v2/statemachine"
 )
 
 // roundStartState is the state a fighter enters at a round's start
@@ -277,23 +278,45 @@ func Settled(rt *FighterRuntime) bool {
 // koState is the state a knocked out fighter ends in (SCF_over_ko).
 const koState = 5150
 
-// koSound is the sound of a KO (actionFinish, v1.0.0, char.go:12221-12231).
-// shortcut: its echo, 60 and 120 ticks later for a character with ko.echo, is not asked for: a
-// SoundEvent has no volume, and the echo is at half then a quarter of it (char.go:12445-12460).
-var koSound = evaluator.SoundEvent{Group: 11, Channel: -1}
+// koSound is the sound of a KO, 11,0 at percent of its volume (actionFinish, v1.0.0, char.go:12221-12231).
+func koSound(ctx *evaluator.Context, percent int) evaluator.SoundEvent {
+	return evaluator.SoundEvent{Group: 11, Channel: -1, From: ctx.HelperSerial, Mix: statemachine.OwnMix(ctx, percent)}
+}
+
+// koEcho counts the frames since the KO of a character with ko.echo, and gives the volume its sound is heard again at:
+// half, then a quarter, 59 and 119 frames later, whatever the slow motion (v1.0.0, char.go:12445-12460, updated on
+// every frame, system.go:2879). 0 when it is not heard this tick, which takes frames.
+func (rt *FighterRuntime) koEcho(silent bool, frames int) (percent int) {
+	if rt.koEchoTimer == 0 {
+		return 0
+	}
+	if silent || !rt.Context.KnockedOut {
+		rt.koEchoTimer = 0
+		return 0
+	}
+	for range max(frames, 1) {
+		switch rt.koEchoTimer {
+		case 60:
+			percent = 50
+		case 120:
+			percent = 25
+		}
+		rt.koEchoTimer++
+	}
+	return percent
+}
 
 // finishActions is the end of the action of every player and helper, once all have acted (actionFinish, v1.0.0,
-// char.go:12194-12255, 13396-13399): who has no life left is knocked out, unless a NoKO spares it. noKO is
-// TickConfig.NoKO. A KO asks for the sound of its char, added to sounds.
-func finishActions(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, noKO bool, sounds *[match.MaxPlayers][]evaluator.SoundEvent) {
-	spared, silent := noKO, false
+// char.go:12194-12255, 13396-13399): who has no life left is knocked out, unless a NoKO spares it. A KO asks for the sound of its char, added to sounds.
+func finishActions(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, cfg TickConfig, sounds *[match.MaxPlayers][]evaluator.SoundEvent) {
+	spared, silent := cfg.NoKO, false
 	for _, i := range live {
 		spared = spared || globalAssertedNow(&runtimes[i], "globalnoko")
 		silent = silent || globalAssertedNow(&runtimes[i], "nokosnd")
 	}
 	finish := func(ref evaluator.TargetRef, rt *FighterRuntime) {
 		ctx := &rt.Context
-		if noKO {
+		if cfg.NoKO {
 			ctx.Asserted = ctx.Asserted.With(trainingFlags)
 		}
 		ctx.NoKO = spared || ctx.Asserted.Has("noko")
@@ -301,8 +324,14 @@ func finishActions(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRu
 			before := ctx.KnockedOut
 			knockOutLifeless(ctx)
 			if ctx.KnockedOut && !before && !silent {
-				sounds[ref.Slot] = append(sounds[ref.Slot], koSound)
+				sounds[ref.Slot] = append(sounds[ref.Slot], koSound(ctx, 100))
+				if ctx.Consts.Lookup("data.ko.echo").Int() != 0 {
+					rt.koEchoTimer = 1
+				}
 			}
+		}
+		if percent := rt.koEcho(silent, cfg.Frames); percent > 0 {
+			sounds[ref.Slot] = append(sounds[ref.Slot], koSound(ctx, percent))
 		}
 		markOverKO(ctx)
 	}

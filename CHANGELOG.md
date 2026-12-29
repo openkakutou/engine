@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.122.0] - 2026-12-29
+
+### Added
+
+- `SoundEvent.Mix`: how a sound plays, as Ikemen GO v1.0.0 computes it from `PlaySnd`: volume, speed, repeats, side, priority, and what ends it. A hit's sound, a super pause's and a K.O.'s have theirs.
+- `SoundEvent.At`: the character a hit's sound is heard from, the one hit; `SoundEvent.From` and `ControllerEvent.From`: the helper that asked for the sound, whose channels are its own (`inheritchannels` is not read).
+- `SndPan`: reported as an event, for the sounds that already play; it also moves those asked for earlier in the tick.
+- `Context.SoundCuts`: the fighter was hit or changed state in this tick, which ends the sounds that ask for it (`stopongethit`, on by itself on channel 0, and `stoponchangestate`); `FighterRuntime.EachSoundCuts` gives those of a player and of its helpers.
+- The echo of a K.O. (`ko.echo`): its sound again at 50 % then 25 %, 59 and 119 frames later, slow motion or not.
+
+### Fixed
+
+- The channel of a hit's sound (`hitsound.channel`, `guardsound.channel`) is read.
+
 ## [2.121.0] - 2026-12-29
 
 ### Added
@@ -1503,7 +1517,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.121.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.122.0...HEAD
+[2.122.0]: https://github.com/openkakutou/engine/compare/v2.121.0...v2.122.0
 [2.121.0]: https://github.com/openkakutou/engine/compare/v2.120.1...v2.121.0
 [2.120.1]: https://github.com/openkakutou/engine/compare/v2.120.0...v2.120.1
 [2.120.0]: https://github.com/openkakutou/engine/compare/v2.119.0...v2.120.0

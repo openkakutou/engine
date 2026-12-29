@@ -267,7 +267,7 @@ func scenarioAttackSound(t *testing.T, prog FighterProgram, button string, state
 			return err
 		}
 	}
-	if len(heard) != 1 || heard[0] != want {
+	if len(heard) != 1 || onlyWhich(heard[0]) != want {
 		return fmt.Errorf("P1 sounds over state %d's first ticks = %v, want exactly [%v]", stateNo, heard, want)
 	}
 	return nil

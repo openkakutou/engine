@@ -997,13 +997,9 @@ func isASCIILetter(b byte) bool {
 // appended to ctx.Sounds -- engine only records which sample was triggered;
 // it never decodes or plays the audio itself (see .vibe/decisions/017).
 //
-// Of the parameters Ikemen GO's playSnd.Run reads (src/bytecode.go:
-// 5671-5717), the event carries channel and lowpriority, which decide
-// whether the sound stops the one playing on its channel. Ignored for now, but for the Random
-// they draw:
-// redirectid, pan, abspan, volume, volumescale, freqmul, loop, priority,
-// loopstart, loopend, startposition, loopcount, stopongethit,
-// stoponchangestate.
+// The event carries every parameter Ikemen GO's playSnd.Run reads (v1.0.0,
+// bytecode.go:5103-5183) but redirectid, how the sound plays in its Mix
+// (playSndMix).
 func applyPlaySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	raw, ok := ctrl.Parameters["value"]
 	if !ok {
@@ -1023,7 +1019,7 @@ func applyPlaySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if err != nil {
 		return fmt.Errorf("PlaySnd value sample %q: %w", parts[1], err)
 	}
-	event := evaluator.SoundEvent{Group: groupVal.Int(), Sample: sampleVal.Int(), Common: value.prefix == 'f', Channel: -1}
+	event := evaluator.SoundEvent{Group: groupVal.Int(), Sample: sampleVal.Int(), Common: value.prefix == 'f', Channel: -1, From: ctx.HelperSerial}
 	if expr, ok := ctrl.Parameters["channel"]; ok {
 		channel, err := evaluator.EvaluateMut(expr, ctx)
 		if err != nil {
@@ -1038,9 +1034,11 @@ func applyPlaySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
 		}
 		event.LowPriority = lowPriority.Bool()
 	}
-	if _, err := drawnInOrder(ctrl, ctx, playSndUnread); err != nil {
+	mix, err := playSndMix(ctrl, ctx, value.prefix != 0, event.Channel)
+	if err != nil {
 		return err
 	}
+	event.Mix = mix
 	// The M prefix reads sys.ffx["m"] (Ikemen GO src/char.go:6660), which
 	// nothing sets at commit 54d4148a: no sound plays, so none is recorded.
 	if value.prefix == 'm' {

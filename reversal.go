@@ -140,7 +140,7 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 		att.HitPause = attackerHitPause(rev, params.PauseTime[1])
 	}
 	rev.Events = append(rev.Events, reversalSpark(rev, att, hitDef.Parameters))
-	if snd, ok := hitSound(hitDef.Parameters["hitsound"], rev); ok {
+	if snd, ok := hitSound(hitDef, false, rev, attacker.ref); ok {
 		p.sounds[reverser.ref.Slot] = append(p.sounds[reverser.ref.Slot], snd)
 	}
 	// The turns are asked for the end of the next action (setFacing(p1facing),

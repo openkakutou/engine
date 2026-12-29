@@ -71,7 +71,7 @@ func TestE2E_TheLightKickReportsItsHitSpark(t *testing.T) {
 		}
 		found := false
 		for _, s := range heard {
-			found = found || s == want
+			found = found || onlyWhich(s) == want
 		}
 		if !found {
 			t.Errorf("guard %v: sounds %v, want %v among them", guard, heard, want)

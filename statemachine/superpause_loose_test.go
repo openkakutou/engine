@@ -129,7 +129,7 @@ func TestApplyController_ASuperPauseAsksForItsSound(t *testing.T) {
 		if _, err := ApplyController(controller("SuperPause", "sound", raw), &ctx, func(int) bool { return true }); err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(ctx.Sounds, want) {
+		if !soundEventsEqual(ctx.Sounds, want) {
 			t.Errorf("sound = %s: asked for %+v, want %+v", raw, ctx.Sounds, want)
 		}
 	}

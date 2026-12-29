@@ -18,7 +18,7 @@ What Ikemen GO v1.0.0 does, read in its source:
 - `ModifySnd` and `SndPan` change a sound that plays.
 
 ## Acceptance Criteria
-- [ ] The event carries each parameter as Ikemen GO v1.0.0 computes it, with a test for each
+- [x] The event carries each parameter as Ikemen GO v1.0.0 computes it, with a test for each
 - [ ] The game plays them in both builds (native and web)
 - [ ] `SndPan` moves the sound that plays on its channel
 - [ ] A move of one of our characters (item 053) uses each, and the sound of its match is compared with the one Ikemen GO v1.0.0 puts out

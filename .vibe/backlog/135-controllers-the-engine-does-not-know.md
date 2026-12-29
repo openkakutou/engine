@@ -5,11 +5,11 @@ depends_on: []
 # The controllers of Ikemen GO v1.0.0 the engine does not know
 
 ## Description
-Checked on 2026-12-29: of the 159 controllers in the table of Ikemen GO v1.0.0 (`src/compiler.go`), `IsSupportedController` answers no for these 56 (`Zoom` was done since: 55 are left). A character that uses one plays on without its effect.
+Checked on 2026-12-29: of the 159 controllers in the table of Ikemen GO v1.0.0 (`src/compiler.go`), `IsSupportedController` answers no for these 56 (`Zoom` and `SndPan` were done since: 54 are left). A character that uses one plays on without its effect.
 
 - **Texts and output:** Text, ModifyText, RemoveText, AppendToClipboard, ClearClipboard, DisplayToClipboard, PrintToConsole
 - **Camera and stage:** Camera, Depth, GroundLevelOffset, ModifyBGCtrl, ModifyBGCtrl3D, ModifyStageBG, ModifyStageVar
-- **Sound:** SndPan, ModifySnd, ModifyBGM, PlayBGM
+- **Sound:** ModifySnd, ModifyBGM, PlayBGM
 - **Dizziness, guard, score:** DizzySet, DizzyPointsAdd, DizzyPointsSet, GuardBreakSet, GuardPointsAdd, GuardPointsSet, ScoreAdd, TargetAdd, TargetDizzyPointsAdd, TargetGuardPointsAdd, TargetScoreAdd
 - **Attacks and boxes:** ModifyHitDef, ModifyReversalDef, OverrideClsn, TransformClsn
 - **Inputs:** AssertAnalogVector, AssertCommand, AssertInput, ShiftInput, ChangeMovelist
@@ -21,7 +21,7 @@ The `ZoomVar` trigger is not read either: the zoom's state is the game's (no cha
 
 Some may be read by the game instead: not checked.
 
-**Use, counted on 2026-12-29** in the user's collections (folders whose `.cns`, `.st`, `.cmd` or `.zss` files name it): DisplayToClipboard 481, AppendToClipboard 125, SndPan 90, PrintToConsole 15, ScoreAdd 12, Text 4, the dizziness and guard points 2, RemoveText 2, and 1 each for ClearClipboard, MatchRestart, ModifySnd, TeamMapAdd, TeamMapSet, ModifyBGCtrl, GroundLevelOffset, ModifyStageBG, TransformClsn and ModifyStageVar. The others: none. The clipboard and the console only write text for the author of a character, so the next ones are **SndPan** (with item 136, the sound of a move), **ScoreAdd, Text**.
+**Use, counted on 2026-12-29** in the user's collections (folders whose `.cns`, `.st`, `.cmd` or `.zss` files name it): DisplayToClipboard 481, AppendToClipboard 125, SndPan 90, PrintToConsole 15, ScoreAdd 12, Text 4, the dizziness and guard points 2, RemoveText 2, and 1 each for ClearClipboard, MatchRestart, ModifySnd, TeamMapAdd, TeamMapSet, ModifyBGCtrl, GroundLevelOffset, ModifyStageBG, TransformClsn and ModifyStageVar. The others: none. The clipboard and the console only write text for the author of a character, so the next ones are **ScoreAdd, Text**.
 
 ## Acceptance Criteria
 - [ ] The use of each in the collection is counted, and they are done in that order, each shown by a move of one of our characters (item 053) and a match recorded on Ikemen GO v1.0.0

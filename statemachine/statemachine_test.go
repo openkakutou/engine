@@ -823,16 +823,22 @@ func intSlicesEqual(a, b []int) bool {
 	return true
 }
 
+// soundEventsEqual compares which sounds are asked for, not how they play (sound_mix_test.go).
 func soundEventsEqual(a, b []evaluator.SoundEvent) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for i := range a {
-		if a[i] != b[i] {
+		if onlyWhich(a[i]) != onlyWhich(b[i]) {
 			return false
 		}
 	}
 	return true
+}
+
+func onlyWhich(s evaluator.SoundEvent) evaluator.SoundEvent {
+	s.Mix = evaluator.SoundMix{}
+	return s
 }
 
 func TestIsSupportedController(t *testing.T) {

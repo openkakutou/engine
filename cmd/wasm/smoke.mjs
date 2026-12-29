@@ -174,7 +174,9 @@ assert(hitTick.data?.state?.fighters?.[0]?.power === 2000, `P1's PowerAdd contro
 assert(hitTick.data?.round?.outcome === 0, `hit tick reports OutcomeNone (got: ${hitTick.data?.round?.outcome})`);
 assert(hitTick.data?.animations?.[0]?.animNo === 200, `hit tick: P1 stays in animNo 200, no further transition (got: ${hitTick.data?.animations?.[0]?.animNo})`);
 assert(hitTick.data?.animations?.[0]?.animTime === 2, `hit tick: P1's animTime advances to 2 within animNo 200 (got: ${hitTick.data?.animations?.[0]?.animTime})`);
-assert(JSON.stringify(hitTick.data?.sounds?.[0]) === JSON.stringify([{ group: 1, sample: 3, common: false, channel: -1, lowPriority: false }]), `hit tick: P1's PlaySnd controller triggers group 1 sample 3 (got: ${JSON.stringify(hitTick.data?.sounds?.[0])})`);
+const [sound, ...otherSounds] = hitTick.data?.sounds?.[0] ?? [];
+assert(sound?.group === 1 && sound.sample === 3 && sound.channel === -1 && otherSounds.length === 0, `hit tick: P1's PlaySnd controller triggers group 1 sample 3 (got: ${JSON.stringify(hitTick.data?.sounds?.[0])})`);
+assert(sound?.mix?.volume === 256 && sound.mix.plays === 1, `hit tick: the sound plays once, as loud as in its file (got: ${JSON.stringify(sound?.mix)})`);
 assert(Array.isArray(hitTick.data?.sounds?.[1]) && hitTick.data.sounds[1].length === 0, `hit tick: P2 (no PlaySnd controller of its own) has an empty sounds array, not null (got: ${JSON.stringify(hitTick.data?.sounds?.[1])})`);
 
 assert(JSON.stringify(hitTick.data?.unsupported?.[0]) === JSON.stringify(["displaytoclipboard"]), `hit tick: P1's DisplayToClipboard is reported as unsupported (got: ${JSON.stringify(hitTick.data?.unsupported?.[0])})`);
