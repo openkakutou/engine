@@ -45,6 +45,9 @@ type TeamRunner struct {
 	// EndsMatch tells whether a decided round ends the match (the fighters
 	// see it as RoundProgress.MatchOver); nil means it never does.
 	EndsMatch func(round.RoundResult) bool
+	// ConsecutiveWins are the matches each side has won in a row (see RoundRunner).
+	ConsecutiveWins [2]int
+	winCounted      bool
 	// ClutchThreshold is the lifebar's clutch.threshold (see RoundRunner).
 	ClutchThreshold int
 	// Last is the last Step's tick result, kept until the next Step.
@@ -201,7 +204,7 @@ func (r *TeamRunner) NextRound() error {
 	if err := r.start(last.Round+1, last.RandSeed); err != nil {
 		return err
 	}
-	r.wins = wins
+	r.wins, r.winCounted = wins, false
 	r.Match.State.Standby, r.Match.State.MemberNo, r.Match.State.Leader = last.Standby, last.MemberNo, last.Leader
 	r.Match.State.TeamPower = last.TeamPower
 	// The points of the round played go with those before it (system.go:4364).
@@ -339,6 +342,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
 	progress.MatchOver = progress.MatchOver || (r.Clock.Won() && r.turnsMatchLost())
 	progress.Wins = winsWith(r.wins, r.Clock, r.Decided)
+	countConsecutiveWins(&r.ConsecutiveWins, &r.winCounted, r.wins, &progress)
 	progress.TimerMax = r.roundTimer
 	progress.TimeHeld = timeHeld
 	timeOver := r.roundTimer > 0 && r.Match.State.RoundTimer <= 0

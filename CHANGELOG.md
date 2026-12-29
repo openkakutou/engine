@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-## [2.124.0] - 2026-12-29
+## [2.124.1] - 2026-12-29
 
 ### Added
 
@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - The trigger `ConsecutiveWins` read 0 always.
+
+## [2.124.0] - 2026-12-29
+
+Released by mistake without its code: use 2.124.1.
 
 ## [2.123.0] - 2026-12-29
 
@@ -1544,7 +1548,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.124.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.124.1...HEAD
+[2.124.1]: https://github.com/openkakutou/engine/compare/v2.124.0...v2.124.1
 [2.124.0]: https://github.com/openkakutou/engine/compare/v2.123.0...v2.124.0
 [2.123.0]: https://github.com/openkakutou/engine/compare/v2.122.0...v2.123.0
 [2.122.0]: https://github.com/openkakutou/engine/compare/v2.121.0...v2.122.0

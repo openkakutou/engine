@@ -19,6 +19,7 @@ func TestEval_ActionTriggers_ReadWhatTheEngineKeeps(t *testing.T) {
 		ComboCount:      5,
 		ReceivedDamage:  37,
 		ReceivedHits:    3,
+		RoundEnd:        RoundEnd{ConsecutiveWins: [2]int{2, 0}},
 	}
 	for expr, want := range map[string]float64{
 		"FirstAttack":       1,
@@ -27,7 +28,7 @@ func TestEval_ActionTriggers_ReadWhatTheEngineKeeps(t *testing.T) {
 		"ComboCount":        5,
 		"ReceivedDamage":    37,
 		"ReceivedHits":      3,
-		"ConsecutiveWins":   0,
+		"ConsecutiveWins":   2,
 		"Dizzy":             0,
 		"GuardBreak":        0,
 		"MoveCountered = 4": 1,
@@ -36,7 +37,7 @@ func TestEval_ActionTriggers_ReadWhatTheEngineKeeps(t *testing.T) {
 			t.Errorf("%s = %v, want %v", expr, got, want)
 		}
 	}
-	for _, expr := range []string{"FirstAttack", "MoveCountered", "HitOverridden", "ComboCount", "ReceivedDamage", "ReceivedHits"} {
+	for _, expr := range []string{"FirstAttack", "MoveCountered", "HitOverridden", "ComboCount", "ReceivedDamage", "ReceivedHits", "ConsecutiveWins"} {
 		if got := evalFloat(t, expr, Context{MoveContactTime: 4}); got != 0 {
 			t.Errorf("%s of a fresh fighter = %v, want 0", expr, got)
 		}

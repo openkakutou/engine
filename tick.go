@@ -769,6 +769,8 @@ type RoundProgress struct {
 	// Wins are the rounds each side has won in the match, this one from over.hittime after its decision
 	// on, as MatchOver.
 	Wins [2]int
+	// ConsecutiveWins are RoundRunner.ConsecutiveWins.
+	ConsecutiveWins [2]int
 	// Perfect is whether every member of the winning team was at full life
 	// when the round was decided (system.go:3555-3564), for WinPerfect.
 	Perfect bool

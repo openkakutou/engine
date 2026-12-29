@@ -909,6 +909,8 @@ type RoundEnd struct {
 	MatchOver              bool
 	// Wins are the rounds each side has won in the match, for RoundsWon.
 	Wins [2]int
+	// ConsecutiveWins are the matches each side has won in a row without losing a round.
+	ConsecutiveWins [2]int
 }
 
 // TargetOp is a Target* controller that ran (TargetBind, TargetFacing,

@@ -305,8 +305,13 @@ func fighterTrigger(name string) readFunc {
 	case "receivedhits":
 		return func(ctx *Context) Value { return intValue(float64(ctx.ReceivedHits)) }
 	case "consecutivewins":
-		// shortcut: the engine plays one match, with no win streak behind it.
-		return func(ctx *Context) Value { return intValue(0) }
+		// char.go:8916-8921 (v1.0.0).
+		return func(ctx *Context) Value {
+			if ctx.Side < 0 {
+				return intValue(0)
+			}
+			return intValue(float64(ctx.RoundEnd.ConsecutiveWins[ctx.Side]))
+		}
 	case "dizzy", "guardbreak":
 		// shortcut: the engine has no dizzy or guard break state (SCF_dizzy and
 		// SCF_guardbreak are set by the dizzy and guard points it lacks).

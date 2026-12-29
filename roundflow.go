@@ -35,7 +35,7 @@ func setRoundProgress(ctx *evaluator.Context, p *RoundProgress) {
 	case round.OutcomeTimeoutDraw:
 		ctx.RoundEnd = evaluator.RoundEnd{Decided: true, Draw: true, MatchOver: p.MatchOver}
 	}
-	ctx.RoundEnd.Wins = p.Wins
+	ctx.RoundEnd.Wins, ctx.RoundEnd.ConsecutiveWins = p.Wins, p.ConsecutiveWins
 }
 
 // everyWinner reports a round one side won whose present members, those a character made neutral

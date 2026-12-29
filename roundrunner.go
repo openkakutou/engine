@@ -30,6 +30,11 @@ type RoundRunner struct {
 	// EndsMatch tells whether a decided round ends the match (the fighters
 	// see it as RoundProgress.MatchOver); nil means it never does.
 	EndsMatch func(round.RoundResult) bool
+	// ConsecutiveWins are the matches each side has won in a row, all their rounds won, this one from the moment
+	// it is won. A host sets it before the first Step to those won before this match.
+	ConsecutiveWins [2]int
+	// winCounted says that ConsecutiveWins holds what the running round changes in it.
+	winCounted bool
 	// Last is the last Step's tick result: its sounds, events and round
 	// result, kept until the next Step.
 	Last TickResult
@@ -134,7 +139,7 @@ func (r *RoundRunner) NextRound() error {
 	}
 	r.State, r.Runtimes = *state, runtimes
 	r.Clock, r.Decided, r.Over, r.win, r.Last = round.NewClock(r.timings), round.RoundResult{}, false, winKind{}, TickResult{}
-	r.start, r.wins = r.tick, wins
+	r.start, r.wins, r.winCounted = r.tick, wins, false
 	r.pacer.Stop()
 	r.extra, r.Frames, r.FadeFrames = 0, 0, -1
 	return nil
@@ -183,6 +188,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	r.FadeFrames = r.Clock.FadeFrames()
 	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
 	progress.Wins = winsWith(r.wins, r.Clock, r.Decided)
+	countConsecutiveWins(&r.ConsecutiveWins, &r.winCounted, r.wins, &progress)
 	progress.TimerMax = r.roundTimer
 	progress.TimeHeld = timeHeld
 	timeOver := r.roundTimer > 0 && r.State.RoundTimer <= 0
@@ -373,6 +379,23 @@ func winsWith(before [2]int, clock *round.Clock, decided round.RoundResult) [2]i
 		before[decided.Winner]++
 	}
 	return before
+}
+
+// countConsecutiveWins counts in streak the round that progress has just added to the wins before it, once: the round
+// lost ends the loser's, the match won without losing a round adds one to the winner's (stepRoundState, v1.0.0,
+// system.go:3331-3349). It gives progress the result.
+func countConsecutiveWins(streak *[2]int, counted *bool, before [2]int, progress *RoundProgress) {
+	for side := range streak {
+		if *counted || progress.Wins[side] == before[side] {
+			continue
+		}
+		*counted = true
+		if progress.MatchOver && progress.Wins[1-side] == 0 {
+			streak[side]++
+		}
+		streak[1-side] = 0
+	}
+	progress.ConsecutiveWins = *streak
 }
 
 // roundTickConfig is cfg for tick number tick of a round in the given
