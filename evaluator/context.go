@@ -125,6 +125,8 @@ type Context struct {
 	// HomeSide is sys.home, the side IsHomeTeam is true for: 0 is P1's, 1 is P2's
 	// (docs/home-side.md).
 	HomeSide int
+	// MatchNo is the match's number in its run, for the trigger MatchNo; 0 reads as the first.
+	MatchNo int
 	// GameTime is the match's tick count, for GameTime.
 	GameTime int
 	// InputWait is set while the round lets no key act (see RoundProgress.InputWait).

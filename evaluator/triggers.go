@@ -144,7 +144,8 @@ func fighterTrigger(name string) readFunc {
 			return intValue(float64(ctx.RoundTimerMax - ctx.RoundTimer))
 		}
 	case "matchno":
-		return func(ctx *Context) Value { return intValue(1) }
+		// sys.matchNo, 1 for the first (v1.0.0, bytecode.go:3025-3026).
+		return func(ctx *Context) Value { return intValue(float64(max(ctx.MatchNo, 1))) }
 	case "lifemax":
 		return func(ctx *Context) Value { return intValue(float64(ctx.MaxLife())) }
 	case "powermax":

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.125.0] - 2026-12-29
+
+### Added
+
+- `TickConfig.MatchNo`: the number of the match in its run, that the trigger `MatchNo` reads. It read 1 always.
+
 ## [2.124.1] - 2026-12-29
 
 ### Added
@@ -1548,7 +1554,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.124.1...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.125.0...HEAD
+[2.125.0]: https://github.com/openkakutou/engine/compare/v2.124.1...v2.125.0
 [2.124.1]: https://github.com/openkakutou/engine/compare/v2.124.0...v2.124.1
 [2.124.0]: https://github.com/openkakutou/engine/compare/v2.123.0...v2.124.0
 [2.123.0]: https://github.com/openkakutou/engine/compare/v2.122.0...v2.123.0

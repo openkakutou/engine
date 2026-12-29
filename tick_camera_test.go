@@ -273,6 +273,40 @@ func TestTick_IsHomeTeam_FollowsTheConfiguredHomeSide(t *testing.T) {
 	}
 }
 
+// Every fighter reads the number of the match, its own and through a redirection.
+func TestTick_MatchNo_IsTheOneOfTheConfiguration(t *testing.T) {
+	read := map[int]cns.StateDef{0: standing(0, fvarSet("0", "MatchNo * 10 + (P2, MatchNo)"))}
+	for _, c := range []struct {
+		matchNo int
+		want    float64
+	}{{0, 11}, {1, 11}, {3, 33}} {
+		p1 := match.FighterState{Side: match.SideP1, Facing: match.FacingRight, Health: 1000}
+		p2 := match.FighterState{Side: match.SideP2, Facing: match.FacingLeft, Position: match.Position{X: 60}, Health: 1000}
+		rt1, err := NewFighterRuntime(p1, read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt2, err := NewFighterRuntime(p2, read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, err := match.NewMatchState(1, 1000, p1, p2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := Tick(*st, [2]FighterProgram{{States: read}, {States: read}}, [2]FighterRuntime{rt1, rt2}, [2]input.TickInput{},
+			TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, MatchNo: c.matchNo})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got1 := float64(res.Fighters[match.SideP1].Context.FVars[0])
+		got2 := float64(res.Fighters[match.SideP2].Context.FVars[0])
+		if got1 != c.want || got2 != c.want {
+			t.Errorf("match %d: P1 reads %v, P2 %v, want %v", c.matchNo, got1, got2, c.want)
+		}
+	}
+}
+
 // system.go:2933-2974: the camera moves, and holds the fighters between its new edges, once the hits are resolved:
 // a P2 out of reach that the camera brings within reach is not hit in that tick.
 func TestTick_TheCameraMovesAfterTheHits(t *testing.T) {

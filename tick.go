@@ -732,6 +732,8 @@ type TickConfig struct {
 	// of Ikemen GO's modes have (main.lua:2145); versus, training and watch have 0. See
 	// docs/home-side.md for the side of each mode.
 	HomeSide int
+	// MatchNo is the match's number in its run, from 1, that the trigger MatchNo reads; 0 is the first too.
+	MatchNo int
 	// FollowCamera, when set, is called once the fighters have moved and
 	// pushed each other, and returns the screen edges to clamp them with. Ikemen
 	// GO moves its camera there and clamps with the new edges (system.go:
@@ -1063,12 +1065,12 @@ func tickSlots(
 		// acts first: the snapshots the first one reads of the others have them.
 		runtimes[i].Context.ScreenLeft, runtimes[i].Context.ScreenRight = screen[0], screen[1]
 		runtimes[i].Context.Camera = cfg.Camera
-		runtimes[i].Context.HomeSide = cfg.HomeSide
+		runtimes[i].Context.HomeSide, runtimes[i].Context.MatchNo = cfg.HomeSide, cfg.MatchNo
 		runtimes[i].Context.Ikemen100Bugs = cfg.Ikemen100Bugs
 		for h := range runtimes[i].Helpers {
 			helper := &runtimes[i].Helpers[h].Context
 			helper.ScreenLeft, helper.ScreenRight, helper.Camera = screen[0], screen[1], cfg.Camera
-			helper.HomeSide = cfg.HomeSide
+			helper.HomeSide, helper.MatchNo = cfg.HomeSide, cfg.MatchNo
 			helper.Ikemen100Bugs = cfg.Ikemen100Bugs
 		}
 		setRoundProgress(&runtimes[i].Context, cfg.Round)
