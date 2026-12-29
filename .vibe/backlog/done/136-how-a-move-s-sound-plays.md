@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # How the sound of a move plays: volume, speed, loop, side
@@ -19,6 +19,6 @@ What Ikemen GO v1.0.0 does, read in its source:
 
 ## Acceptance Criteria
 - [x] The event carries each parameter as Ikemen GO v1.0.0 computes it, with a test for each
-- [ ] The game plays them in both builds (native and web)
-- [ ] `SndPan` moves the sound that plays on its channel
-- [ ] A move of one of our characters (item 053) uses each, and the sound of its match is compared with the one Ikemen GO v1.0.0 puts out
+- [x] The game plays them in both builds (native and web)
+- [x] `SndPan` moves the sound that plays on its channel
+- [x] A move of one of our characters (item 053) uses each, and the sound of its match is compared with the one Ikemen GO v1.0.0 puts out
