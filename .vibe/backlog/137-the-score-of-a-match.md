@@ -11,10 +11,11 @@ depends_on: []
 - `ScoreAdd` adds to the side of the one it names, nothing for 0, a stage's character or under `AssertSpecial noscore` (`char.go:8895`), and takes `redirectid` (`bytecode.go:12847`);
 - a hit or a guard gives `score`'s first value to the attacker, also read by `GetHitVar(score)`, and the second to a player who is hit (`char.go:11456-11464`);
 - `TargetScoreAdd` adds to the side of each target that is a player (`char.go:8503-8512`);
-- the bonuses (first attack, counter, damage, combo, time and life) are in `data/score.zss`, which does nothing unless the constant `Default.Enable.Score` is set.
+- the bonuses (first attack, counter, damage, combo, time and life) are in `data/score.zss`, loaded for every match (`States` of `config.ini`) and on as shipped (`Default.Enable.Score = 1`, `data/common.const:11`): the game's `common/` has the constant and not the file.
 
 ## Acceptance Criteria
 - [ ] `ScoreAdd`, `TargetScoreAdd`, `score` of a HitDef, `GetHitVar(score)`, `Score`, `ScoreTotal` and `noscore` follow the rules above, each with a test citing its line
 - [ ] The score is in the match's state, so a match played again gives the same
 - [ ] One of our characters has a move that gives points, and a match recorded on Ikemen GO v1.0.0 compares the score of both sides at each tick
+- [ ] `score.zss` runs as shipped, and its bonuses are in the recorded comparison
 - [ ] The game gives the score to the lifebar (item in `game`'s backlog)
