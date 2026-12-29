@@ -21,7 +21,7 @@ The `ZoomVar` trigger is not read either: the zoom's state is the game's (no cha
 
 Some may be read by the game instead: not checked.
 
-**Use, counted on 2026-12-29** in the user's collections (folders whose `.cns`, `.st`, `.cmd` or `.zss` files name it): DisplayToClipboard 481, AppendToClipboard 125, SndPan 90, PrintToConsole 15, ScoreAdd 12, Text 4, the dizziness and guard points 2, RemoveText 2, and 1 each for ClearClipboard, MatchRestart, ModifySnd, TeamMapAdd, TeamMapSet, ModifyBGCtrl, GroundLevelOffset, ModifyStageBG, TransformClsn and ModifyStageVar. The others: none. The clipboard and the console only write text for the author of a character, so the next ones are **SndPan, ScoreAdd, Text**.
+**Use, counted on 2026-12-29** in the user's collections (folders whose `.cns`, `.st`, `.cmd` or `.zss` files name it): DisplayToClipboard 481, AppendToClipboard 125, SndPan 90, PrintToConsole 15, ScoreAdd 12, Text 4, the dizziness and guard points 2, RemoveText 2, and 1 each for ClearClipboard, MatchRestart, ModifySnd, TeamMapAdd, TeamMapSet, ModifyBGCtrl, GroundLevelOffset, ModifyStageBG, TransformClsn and ModifyStageVar. The others: none. The clipboard and the console only write text for the author of a character, so the next ones are **SndPan** (with item 136, the sound of a move), **ScoreAdd, Text**.
 
 ## Acceptance Criteria
 - [ ] The use of each in the collection is counted, and they are done in that order, each shown by a move of one of our characters (item 053) and a match recorded on Ikemen GO v1.0.0
