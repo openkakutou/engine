@@ -3,6 +3,7 @@ package statemachine
 import (
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -224,8 +225,9 @@ func readProjectile(ctrl cns.Controller, ctx *evaluator.Context, s *evaluator.Pr
 // applyModifyProjectile is ModifyProjectile (modifyProjectile.Run, v1.0.0, bytecode.go): it records a
 // change the engine makes to the active projectiles of the player redirectid names, the
 // fighter itself without one. A helper has none of its own: those it throws are its player's.
-// shortcut: with a redirectid the values are read even when the player has no projectile to change; a
-// Random in them then draws. What Projectile does not read is not changed.
+// shortcut: with a redirectid the values are read even when the player has no projectile to change (a
+// Random in them then draws), and a projid it writes is counted by NumProjID from the end of the turn.
+// What Projectile does not read is not changed.
 func applyModifyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	player, found, err := projectilesPlayer(ctrl, ctx)
 	if err != nil || !found {
@@ -244,7 +246,14 @@ func applyModifyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 			*selector.dst = int(v)
 		}
 	}
+	own := player < 0
+	matched := matchingProjectiles(ctx.ProjectileIDs, change.ID, change.Index)
+	if own && len(matched) == 0 {
+		return nil
+	}
 	params := maps.Clone(ctrl.Parameters)
+	// It is not the id of the HitDef: the compiler takes it out once read (stateParam, compiler.go:6063).
+	delete(params, "id")
 	delete(params, "index")
 	delete(params, "redirectid")
 	for name := range params {
@@ -254,8 +263,33 @@ func applyModifyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if err := readProjectile(cns.Controller{Type: ctrl.Type, Parameters: params}, ctx, &change.Values); err != nil {
 		return err
 	}
+	if own && change.Written["projid"] {
+		// Cloned: the list may be shared with the snapshots taken of it.
+		ctx.ProjectileIDs = slices.Clone(ctx.ProjectileIDs)
+		for _, i := range matched {
+			ctx.ProjectileIDs[i] = change.Values.ID
+		}
+	}
 	ctx.ProjectileChanges = append(ctx.ProjectileChanges, change)
 	return nil
+}
+
+// matchingProjectiles are the places in ids of those id and index name, any for one below 0
+// (getMultipleProjs, v1.0.0, char.go:7664).
+func matchingProjectiles(ids []int, id, index int) []int {
+	var places []int
+	for i, projectile := range ids {
+		if id < 0 || projectile == id {
+			places = append(places, i)
+		}
+	}
+	if index < 0 {
+		return places
+	}
+	if index >= len(places) {
+		return nil
+	}
+	return places[index : index+1]
 }
 
 // projectilesPlayer is the slot of the player whose projectiles a ModifyProjectile changes, -1 for
@@ -266,7 +300,7 @@ func projectilesPlayer(ctrl cns.Controller, ctx *evaluator.Context) (slot int, f
 		return -1, false, err
 	}
 	if !redirected {
-		return -1, !ctx.IsHelper && len(ctx.ProjectileIDs) > 0, nil
+		return -1, !ctx.IsHelper, nil
 	}
 	ref, found := ctx.RefOfID(int(id))
 	if !found {

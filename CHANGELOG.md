@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.120.1] - 2026-12-29
+
+### Fixed
+
+- `ModifyProjectile`: its `id` names the projectiles to change and no longer replaces the id of their `HitDef`; a new `projid` is counted by `NumProjID` at once; its values are not read when no projectile matches.
+
 ## [2.120.0] - 2026-12-29
 
 ### Added
@@ -1484,7 +1490,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.120.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.120.1...HEAD
+[2.120.1]: https://github.com/openkakutou/engine/compare/v2.120.0...v2.120.1
 [2.120.0]: https://github.com/openkakutou/engine/compare/v2.119.0...v2.120.0
 [2.119.0]: https://github.com/openkakutou/engine/compare/v2.118.0...v2.119.0
 [2.118.0]: https://github.com/openkakutou/engine/compare/v2.117.0...v2.118.0

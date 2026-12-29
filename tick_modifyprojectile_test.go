@@ -91,3 +91,32 @@ func TestTick_ModifyProjectile_ARedirectIDOfNobody_ChangesNothing(t *testing.T) 
 		t.Errorf("projectiles = %+v, want a velocity of 4", got)
 	}
 }
+
+// The id only names the projectiles to change: the one of their HitDef stays.
+func TestTick_ModifyProjectile_KeepsTheIDOfTheHitDef(t *testing.T) {
+	prog := casterProgram(map[string]string{"projid": "1000", "id": "10"})
+	zero := prog.States[0]
+	zero.Controllers = append(zero.Controllers, ctrlWith("ModifyProjectile", "Time = 2", map[string]string{"id": "1000", "damage": "70"}))
+	prog.States[0] = zero
+	state, progs, rts := projMatch(t, prog, 900)
+	final, _ := runProj(t, state, progs, rts, 6)
+	got := final.Fighters[match.SideP1].Projectiles
+	if len(got) != 1 || got[0].HitDef.Parameters["id"] != "10" || got[0].HitDef.Parameters["damage"] != "70" {
+		t.Errorf("projectiles = %+v, want one of HitDef id 10 and damage 70", got)
+	}
+}
+
+// The controllers that run after it in the state count the new projid.
+func TestTick_ModifyProjectile_ANewProjIDIsCountedAtOnce(t *testing.T) {
+	prog := casterProgram(map[string]string{"projid": "1000"})
+	zero := prog.States[0]
+	zero.Controllers = append(zero.Controllers,
+		ctrlWith("ModifyProjectile", "Time = 2", map[string]string{"projid": "2"}),
+		ctrlWith("VarSet", "Time = 2", map[string]string{"var(3)": "NumProjID(2) * 10 + NumProjID(1000)"}))
+	prog.States[0] = zero
+	state, progs, rts := projMatch(t, prog, 900)
+	final, _ := runProj(t, state, progs, rts, 6)
+	if v := final.Fighters[match.SideP1].Context.Vars[3]; v != 10 {
+		t.Errorf("NumProjID(2), NumProjID(1000) = %v, want 1 then 0", v)
+	}
+}
