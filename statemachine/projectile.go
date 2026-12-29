@@ -2,6 +2,7 @@ package statemachine
 
 import (
 	"fmt"
+	"maps"
 
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -9,6 +10,7 @@ import (
 
 func init() {
 	RegisterController("Projectile", applyProjectile)
+	RegisterController("ModifyProjectile", applyModifyProjectile)
 }
 
 // projectileKeys are the Projectile parameters that are not its HitDef's.
@@ -16,7 +18,7 @@ var projectileKeys = map[string]bool{
 	"projid": true, "projanim": true, "projhitanim": true, "projremanim": true, "projcancelanim": true,
 	"projremove": true, "projremovetime": true, "projshadow": true, "projmisstime": true, "projhits": true,
 	"projpriority": true, "projsprpriority": true, "projedgebound": true, "projstagebound": true,
-	"projheightbound": true, "projlayerno": true, "projscale": true, "velocity": true, "velmul": true,
+	"projheightbound": true, "projlayerno": true, "projscale": true, "projangle": true, "projreflection": true, "velocity": true, "velmul": true,
 	"remvelocity": true, "accel": true, "offset": true, "postype": true, "pausemovetime": true, "supermovetime": true,
 }
 
@@ -29,7 +31,8 @@ var projectileKeys = map[string]bool{
 // projscale is the projectile's own drawing size; projsprpriority (3) and
 // projlayerno (the fighter's own layer) are the order it is drawn in.
 // The bounds default to 40, 40 and -240, 1 in a 320 wide space.
-// shortcut: projdepthbound is not read.
+// shortcut: projdepthbound, projxangle, projyangle, projclsnscale, projclsnangle, projwindow, projxshear,
+// projprojection, projfocallength and the shader parameters are not read.
 func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	// The limit is judged before anything is read or allocated, as Ikemen GO
 	// does (bytecode.go:8782-8785): a state throwing every run for hundreds
@@ -40,6 +43,34 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	s := evaluator.ProjectileSpawn{RemoveTime: -1, HitAnim: -1, VelMul: [2]float64{1, 1}, Scale: [2]float64{1, 1}, HitDef: map[string]string{}, Hits: 1, Priority: 1, SprPriority: 3, LayerNo: ctx.LayerNo, Reflection: -1, AttackMuls: ctx.AttackMuls}
 	s.EdgeBound, s.HeightBound = projectileBound(ctx, 40), [2]int{projectileBound(ctx, -240), projectileBound(ctx, 1)}
 	s.StageBound = s.EdgeBound
+	if err := readProjectile(ctrl, ctx, &s); err != nil {
+		return err
+	}
+	// An animation the character lacks is replaced by the one its thrower shows, boxes included
+	// (commitProjectile, v1.0.0, char.go:7605-7617; match ramlethal-ex-moves-2, tick 2819).
+	if _, ok := ctx.Anims[s.Anim]; !ok {
+		s.Anim = ctx.Anim
+	}
+	if _, ok := ctrl.Parameters["projremanim"]; !ok {
+		s.RemAnim = s.HitAnim // projhitanim unless given (bytecode.go:9021-9023)
+	}
+	if _, ok := ctrl.Parameters["projcancelanim"]; !ok {
+		s.CancelAnim = s.RemAnim // projremanim unless given (bytecode.go:9025-9027)
+	}
+	s.From, s.FromFacing = ctx.Position, ctx.Facing
+	s.PosType = "p1"
+	if raw, ok := ctrl.Parameters["postype"]; ok {
+		s.PosType = posTypeOf(raw)
+	}
+	s.P2From = ctx.CurrentP2()
+	s.ScreenLeft, s.ScreenRight = ctx.ViewEdges()
+	ctx.ThrowProjectile(s.ID)
+	ctx.NewProjectiles = append(ctx.NewProjectiles, s)
+	return nil
+}
+
+// readProjectile gives s the parameters ctrl writes and leaves the others as they are.
+func readProjectile(ctrl cns.Controller, ctx *evaluator.Context, s *evaluator.ProjectileSpawn) error {
 	// Ikemen GO reads the parameters in the order its compiler writes them
 	// (compiler_functions.go:2404-2560), the HitDef block among them: a Random in one
 	// draws before the ones that come after it.
@@ -98,6 +129,9 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if err != nil {
 		return err
 	}
+	if hasCancelAnim {
+		s.CancelAnim = max(int(cancelAnim), -1)
+	}
 	readPair := func(key string, dst *[2]float64) error {
 		raw, ok := ctrl.Parameters[key]
 		if !ok {
@@ -123,6 +157,11 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 			return err
 		}
 	}
+	angle, _, err := evalOptional(ctrl, "projangle", ctx)
+	if err != nil {
+		return err
+	}
+	s.Angle = angle
 	// The HitDef block, then the parameters after it.
 	for k, v := range ctrl.Parameters {
 		if !projectileKeys[k] {
@@ -167,11 +206,6 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if err := readInt("projanim", &s.Anim); err != nil {
 		return err
 	}
-	// An animation the character lacks is replaced by the one its thrower shows, boxes included
-	// (commitProjectile, v1.0.0, char.go:7605-7617; match ramlethal-ex-moves-2, tick 2819).
-	if _, ok := ctx.Anims[s.Anim]; !ok {
-		s.Anim = ctx.Anim
-	}
 	for _, move := range []struct {
 		name string
 		dst  *int
@@ -184,23 +218,62 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 			*move.dst++
 		}
 	}
-	if !hasRemAnim {
-		s.RemAnim = s.HitAnim // projhitanim unless given (bytecode.go:9021-9023)
-	}
-	s.CancelAnim = s.RemAnim // projremanim unless given (bytecode.go:9025-9027)
-	if hasCancelAnim {
-		s.CancelAnim = max(int(cancelAnim), -1)
-	}
-	s.From, s.FromFacing = ctx.Position, ctx.Facing
-	s.PosType = "p1"
-	if raw, ok := ctrl.Parameters["postype"]; ok {
-		s.PosType = posTypeOf(raw)
-	}
-	s.P2From = ctx.CurrentP2()
-	s.ScreenLeft, s.ScreenRight = ctx.ViewEdges()
-	ctx.ThrowProjectile(s.ID)
-	ctx.NewProjectiles = append(ctx.NewProjectiles, s)
 	return nil
+}
+
+// applyModifyProjectile is ModifyProjectile (modifyProjectile.Run, v1.0.0, bytecode.go): it records a
+// change the engine makes to the active projectiles of the player redirectid names, the
+// fighter itself without one. A helper has none of its own: those it throws are its player's.
+// shortcut: with a redirectid the values are read even when the player has no projectile to change; a
+// Random in them then draws. What Projectile does not read is not changed.
+func applyModifyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
+	player, found, err := projectilesPlayer(ctrl, ctx)
+	if err != nil || !found {
+		return err
+	}
+	change := evaluator.ProjectileChange{ID: -1, Index: -1, Slot: player, Thrown: len(ctx.NewProjectiles), Written: map[string]bool{}}
+	for _, selector := range []struct {
+		name string
+		dst  *int
+	}{{"id", &change.ID}, {"index", &change.Index}} {
+		v, ok, err := evalOptional(ctrl, selector.name, ctx)
+		if err != nil {
+			return err
+		}
+		if ok {
+			*selector.dst = int(v)
+		}
+	}
+	params := maps.Clone(ctrl.Parameters)
+	delete(params, "index")
+	delete(params, "redirectid")
+	for name := range params {
+		change.Written[name] = true
+	}
+	change.Values.HitDef = map[string]string{}
+	if err := readProjectile(cns.Controller{Type: ctrl.Type, Parameters: params}, ctx, &change.Values); err != nil {
+		return err
+	}
+	ctx.ProjectileChanges = append(ctx.ProjectileChanges, change)
+	return nil
+}
+
+// projectilesPlayer is the slot of the player whose projectiles a ModifyProjectile changes, -1 for
+// the fighter itself; found is false when there is nobody, or nothing, to change.
+func projectilesPlayer(ctrl cns.Controller, ctx *evaluator.Context) (slot int, found bool, err error) {
+	id, redirected, err := evalOptional(ctrl, "redirectid", ctx)
+	if err != nil {
+		return -1, false, err
+	}
+	if !redirected {
+		return -1, !ctx.IsHelper && len(ctx.ProjectileIDs) > 0, nil
+	}
+	ref, found := ctx.RefOfID(int(id))
+	if !found {
+		ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid RedirectID for ModifyProjectile: %d", int(id)))
+		return -1, false, nil
+	}
+	return ref.Slot, ref.Serial == 0, nil
 }
 
 // projectileBound is a default bound written for a 320 wide space in the thrower's

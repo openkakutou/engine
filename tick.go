@@ -1175,7 +1175,7 @@ func tickSlots(
 		// those of the helpers that act later: that order is the one they hit in
 		// (spawnProjectile, v1.0.0, char.go:7555-7571; match ramlethal-ex-moves-4, tick 1283).
 		// They all move before the collisions (charUpdate, system.go:2715-2718).
-		spawnProjectiles(&runtimes[i].Context, &runtimes[i])
+		spawnProjectiles(&runtimes[i].Context, &runtimes[i], runtimes)
 		refreshSnapshot(state, runtimes, i)
 		return nil
 	}

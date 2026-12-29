@@ -163,6 +163,8 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.Explod{}), field: "PalFXOwner", reason: "what the game draws the explod with (its colours and layer); nothing in the simulation reads it"},
 	{typ: reflect.TypeOf(engine.Explod{}), field: "LayerNo", reason: "what the game draws the explod with (its colours and layer); nothing in the simulation reads it"},
 	{typ: reflect.TypeOf(engine.Explod{}), field: "Under", reason: "what the game draws the explod with (its colours and layer); nothing in the simulation reads it"},
+	{typ: reflect.TypeOf(engine.Projectile{}), field: "Angle", reason: "how far the game turns the projectile's sprite (item 134); nothing in the simulation reads it"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "ProjectileChanges", reason: "the ModifyProjectile controllers of the turn under way (item 134), spent and left nil as it ends; what they change, the projectiles, is read"},
 	{typ: reflect.TypeOf(engine.Projectile{}), field: "SprPriority", reason: "the order the game draws the projectile in; nothing in the simulation reads it"},
 	{typ: reflect.TypeOf(engine.Projectile{}), field: "LayerNo", reason: "the order the game draws the projectile in; nothing in the simulation reads it"},
 	{typ: reflect.TypeOf(engine.Helper{}), field: "OwnPal", reason: "which colours the game draws the helper with; nothing in the simulation reads it"},

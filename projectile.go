@@ -7,6 +7,7 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/hitdetect"
 	"github.com/openkakutou/engine/v2/match"
+	"maps"
 	"math"
 )
 
@@ -88,6 +89,8 @@ type Projectile struct {
 	// thrower has size.proj.doscale (char.go:3283-3291, 7915-7919); 0, from a
 	// literal, reads 1.
 	Scale [2]float64
+	// Angle is projangle, in degrees: how far the sprite is turned, the other way when it faces left.
+	Angle float64
 	// SprPriority is projsprpriority, 3 by default, and LayerNo projlayerno
 	// (-1, 0 or 1), the thrower's layer by default: the order the game draws it
 	// in (char.go:2739-2745, 3328).
@@ -139,9 +142,15 @@ func (p *Projectile) LocalScl() float64 {
 // spawnProjectiles turns the Projectile controllers the thrower (the player
 // or one of its helpers) ran this tick into the player's projectiles, at the
 // thrower's position as the controller ran plus offset, facing its way then, or
-// from where postype puts it (commitProjectile, helperPos).
-func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
-	for _, s := range thrower.NewProjectiles {
+// from where postype puts it (commitProjectile, helperPos). The ModifyProjectile controllers it ran
+// change the live projectiles between the throws, in the order they ran.
+func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime) {
+	changes := thrower.ProjectileChanges
+	for i, s := range thrower.NewProjectiles {
+		for len(changes) > 0 && changes[0].Thrown == i {
+			changeProjectiles(&changes[0], thrower.Scl(), changedPlayer(&changes[0], rt, runtimes))
+			changes = changes[1:]
+		}
 		pos, facing := spawnPlace(s.PosType, s.Offset, s.From, s.FromFacing, s.P2From, s.ScreenLeft, s.ScreenRight, thrower.Scl(), true)
 		hitDef := cns.Controller{Type: "HitDef", Parameters: s.HitDef}
 		_, xscale, yscale := thrower.ClsnScale()
@@ -157,7 +166,7 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 			Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
 			Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
 			HitDef: hitDef, AttackMuls: s.AttackMuls, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
-			Scl: thrower.Scl(), XScale: xscale, YScale: yscale, Scale: scale, SprPriority: s.SprPriority, LayerNo: s.LayerNo, Shadow: s.Shadow, Reflection: s.Reflection,
+			Scl: thrower.Scl(), XScale: xscale, YScale: yscale, Scale: scale, Angle: s.Angle, SprPriority: s.SprPriority, LayerNo: s.LayerNo, Shadow: s.Shadow, Reflection: s.Reflection,
 		}
 		thrown.faceItsWay()
 		rt.Projectiles = append(rt.Projectiles, thrown)
@@ -167,7 +176,107 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime) {
 			rt.Context.NoteProjectile(s.ID)
 		}
 	}
-	thrower.NewProjectiles = nil
+	for i := range changes {
+		changeProjectiles(&changes[i], thrower.Scl(), changedPlayer(&changes[i], rt, runtimes))
+	}
+	thrower.NewProjectiles, thrower.ProjectileChanges = nil, nil
+}
+
+// changedPlayer is the player whose projectiles change is for, own being the one of who ran it.
+func changedPlayer(change *evaluator.ProjectileChange, own *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime) *FighterRuntime {
+	if change.Slot < 0 {
+		return own
+	}
+	return &runtimes[change.Slot]
+}
+
+// changeProjectiles gives the active projectiles of the player that change names the values it
+// writes, brought from the localscl scl of who wrote them to the player's (getMultipleProjs,
+// v1.0.0, char.go:7664; modifyProjectile.Run, bytecode.go).
+func changeProjectiles(change *evaluator.ProjectileChange, scl float64, rt *FighterRuntime) {
+	matches := 0
+	for i := range rt.Projectiles {
+		p := &rt.Projectiles[i]
+		if p.Status != ProjectileActive || (change.ID >= 0 && p.ID != change.ID) {
+			continue
+		}
+		if change.Index < 0 || matches == change.Index {
+			p.take(change, scl/rt.Context.Scl(), &rt.Context)
+		}
+		matches++
+	}
+}
+
+// take gives p the values change writes, those that are lengths times ratio.
+func (p *Projectile) take(change *evaluator.ProjectileChange, ratio float64, thrower *evaluator.Context) {
+	v := &change.Values
+	scaled := func(pair [2]float64) [2]float64 { return [2]float64{pair[0] * ratio, pair[1] * ratio} }
+	length := func(n int) int { return int(float64(n) * ratio) }
+	for name := range change.Written {
+		switch name {
+		case "projid":
+			p.ID = v.ID
+		case "projremove":
+			p.KeepsOnHit = v.KeepsOnHit
+		case "projremovetime":
+			p.RemoveTime = v.RemoveTime
+		case "projshadow":
+			p.Shadow = v.Shadow
+		case "projreflection":
+			p.Reflection = v.Reflection
+		case "projmisstime":
+			p.MissTime = v.MissTime
+		case "projhits":
+			p.Hits = v.Hits
+		case "projpriority":
+			p.Priority = v.Priority
+		case "projhitanim":
+			p.HitAnim = v.HitAnim
+		case "projremanim":
+			p.RemAnim = max(v.RemAnim, -2)
+		case "projcancelanim":
+			p.CancelAnim = v.CancelAnim
+		case "velocity":
+			p.Velocity = scaled(v.Velocity)
+		case "velmul":
+			p.VelMul = v.VelMul
+		case "remvelocity":
+			p.RemVel = scaled(v.RemVel)
+		case "accel":
+			p.Accel = scaled(v.Accel)
+		case "projscale":
+			p.Scale = v.Scale
+		case "projangle":
+			p.Angle = v.Angle
+		case "projsprpriority":
+			p.SprPriority = v.SprPriority
+		case "projlayerno":
+			p.LayerNo = v.LayerNo
+		case "projstagebound":
+			p.StageBound = length(v.StageBound)
+		case "projedgebound":
+			p.EdgeBound = length(v.EdgeBound)
+		case "projheightbound":
+			p.HeightBound = [2]int{length(v.HeightBound[0]), length(v.HeightBound[1])}
+		case "projanim":
+			if p.Anim != v.Anim {
+				p.Anim, p.AnimTime = v.Anim, 0
+			}
+		case "supermovetime":
+			p.SuperMoveTime = v.SuperMoveTime
+		case "pausemovetime":
+			p.PauseMoveTime = v.PauseMoveTime
+		case "teamside":
+			p.Side = v.TeamSide
+		}
+	}
+	if len(v.HitDef) == 0 {
+		return
+	}
+	hitDef := maps.Clone(p.HitDef.Parameters)
+	maps.Copy(hitDef, v.HitDef)
+	p.HitDef = cns.Controller{Type: p.HitDef.Type, Parameters: hitDef}
+	p.GuardDist, p.AffectTeam = projGuardDist(p.HitDef, thrower), affectTeam(p.HitDef)
 }
 
 // updateProjectiles is Ikemen GO's Projectile.update (char.go:2804-2930):

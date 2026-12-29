@@ -298,6 +298,8 @@ type Context struct {
 	// NewProjectiles are the Projectile controllers the fighter's states ran
 	// this tick, which the engine turns into projectiles.
 	NewProjectiles []ProjectileSpawn
+	// ProjectileChanges are the ModifyProjectile controllers of this tick.
+	ProjectileChanges []ProjectileChange
 	// NumProjectiles is how many active projectiles the fighter threw, for
 	// NumProj, set by the engine at the start of each tick and by every throw
 	// after it (ThrowProjectile). ProjectileTotal is how many the player has

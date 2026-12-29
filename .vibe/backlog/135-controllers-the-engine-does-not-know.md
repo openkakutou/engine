@@ -11,7 +11,7 @@ Checked on 2026-12-29: of the 159 controllers in the table of Ikemen GO v1.0.0 (
 - **Camera and stage:** Zoom, Camera, Depth, GroundLevelOffset, ModifyBGCtrl, ModifyBGCtrl3D, ModifyStageBG, ModifyStageVar
 - **Sound:** SndPan, ModifySnd, ModifyBGM, PlayBGM
 - **Dizziness, guard, score:** DizzySet, DizzyPointsAdd, DizzyPointsSet, GuardBreakSet, GuardPointsAdd, GuardPointsSet, ScoreAdd, TargetAdd, TargetDizzyPointsAdd, TargetGuardPointsAdd, TargetScoreAdd
-- **Attacks and boxes:** ModifyHitDef, ModifyProjectile (item 134), ModifyReversalDef, OverrideClsn, TransformClsn
+- **Attacks and boxes:** ModifyHitDef, ModifyReversalDef, OverrideClsn, TransformClsn
 - **Inputs:** AssertAnalogVector, AssertCommand, AssertInput, ShiftInput, ChangeMovelist
 - **Maps:** MapReset, ParentMapAdd, ParentMapSet, RootMapAdd, RootMapSet, TeamMapAdd, TeamMapSet
 - **Drawing:** RemapSprite, ShaderSet, TransformSprite

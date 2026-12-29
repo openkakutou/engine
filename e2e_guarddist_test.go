@@ -222,7 +222,7 @@ func throwProjectile(owner *FighterRuntime, side match.Side, params map[string]s
 		ID: 1, Hits: 1, Priority: 1, RemoveTime: -1, VelMul: [2]float64{1, 1},
 		HitDef: params, TeamSide: side,
 	}}
-	spawnProjectiles(&owner.Context, owner)
+	spawnProjectiles(&owner.Context, owner, nil)
 }
 
 // A projectile counts with the projectile reach, 90 by default, strictly

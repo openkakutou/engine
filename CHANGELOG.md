@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.120.0] - 2026-12-29
+
+### Added
+
+- `ModifyProjectile`, as in Ikemen GO v1.0.0: it changes the live projectiles of the fighter, or of the player `redirectid` names, all of them or those of an `id` and an `index`. It changes what `Projectile` reads: speed, animation, bounds, hits, drawing, and the parameters of its `HitDef`. A helper needs `redirectid` to change the projectiles it threw, which are its player's.
+- `projangle`: how far a projectile's sprite is turned (`Projectile.Angle`).
+
 ## [2.119.0] - 2026-12-28
 
 ### Changed
@@ -1477,7 +1484,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.119.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.120.0...HEAD
+[2.120.0]: https://github.com/openkakutou/engine/compare/v2.119.0...v2.120.0
 [2.119.0]: https://github.com/openkakutou/engine/compare/v2.118.0...v2.119.0
 [2.118.0]: https://github.com/openkakutou/engine/compare/v2.117.0...v2.118.0
 [2.117.0]: https://github.com/openkakutou/engine/compare/v2.116.1...v2.117.0

@@ -104,6 +104,8 @@ type ProjectileSpawn struct {
 	// Scale is projscale (1, 1): the projectile's own size, which a consumer
 	// draws it with on top of its localcoord ratio (char.go:3283-3291).
 	Scale [2]float64
+	// Angle is projangle (0), in degrees: how far the sprite is turned.
+	Angle float64
 	// SprPriority is projsprpriority (3) and LayerNo projlayerno clamped to
 	// -1..1, the thrower's layer when not written (char.go:2739-2745,
 	// bytecode.go:8875-8884).
@@ -126,6 +128,23 @@ type ProjectileSpawn struct {
 	// TeamSide is the projectile's teamside: its thrower's side unless the
 	// controller gives one (bytecode.go:9559-9565).
 	TeamSide match.Side
+}
+
+// ProjectileChange is a ModifyProjectile controller that ran (modifyProjectile.Run, v1.0.0,
+// bytecode.go): the values of the parameters it writes, for the active projectiles of the
+// player in Slot, -1 for the fighter's own.
+type ProjectileChange struct {
+	// ID is the projid they must have, any for one below 0, and Index the one of them to
+	// change, every one for one below 0.
+	ID, Index int
+	Slot      int
+	// Thrown is how many of NewProjectiles were thrown before it ran: it does not change
+	// the later ones.
+	Thrown int
+	// Written are the parameters written, lower-cased; Values holds theirs, the parameters
+	// of its HitDef in Values.HitDef.
+	Written map[string]bool
+	Values  ProjectileSpawn
 }
 
 // ProjContact is the last contact of a player's projectiles, one for all of them (pctype, pcid

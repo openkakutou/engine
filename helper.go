@@ -218,8 +218,8 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	out.sounds = append(out.sounds, res.Sounds...)
 	out.warnings = append(out.warnings, res.Warnings...)
 	rt.Context.Events = append(rt.Context.Events, h.Context.Events...)
-	if len(h.Context.NewProjectiles) > 0 {
-		spawnProjectiles(&h.Context, rt)
+	if len(h.Context.NewProjectiles) > 0 || len(h.Context.ProjectileChanges) > 0 {
+		spawnProjectiles(&h.Context, rt, runtimes)
 	}
 	// What the chars that act after it read of it and of its player: the helper as
 	// it now stands (helper(id), NumHelper) and the player, whose variables it may
