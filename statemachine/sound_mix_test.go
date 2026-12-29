@@ -126,3 +126,16 @@ func TestSndPan_MovesTheSoundsOfItsChannel(t *testing.T) {
 		t.Errorf("event %+v, want channel 1 to 30 from helper 7", event)
 	}
 }
+
+// A helper that plays a sound and destroys itself in the same tick is heard from where it was (match kakou-gadgets of
+// the game, tick 953: the drone that falls).
+func TestApplyController_APlaySndTellsWhereItsCharStands(t *testing.T) {
+	ctx := evaluator.Context{LocalScl: 0.25}
+	ctx.Position.X = 400
+	if _, err := ApplyController(controller("PlaySnd", "value", "20, 2"), &ctx, func(int) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if len(ctx.Sounds) != 1 || ctx.Sounds[0].X != 100 {
+		t.Errorf("asked for %+v, want one sound at 100", ctx.Sounds)
+	}
+}

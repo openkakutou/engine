@@ -849,6 +849,9 @@ type SoundEvent struct {
 	// At is the char whose place the sound comes from when it is another one's (AtOther): a hit's, the one it hit.
 	At      TargetRef `json:"at"`
 	AtOther bool      `json:"atOther"`
+	// X is where the char stood when its PlaySnd asked for the sound, in the common space: a helper may destroy itself
+	// in the same tick. A hit's sound, a KO's and a SuperPause's leave it at 0.
+	X float64 `json:"x"`
 	// Mix is how loud, how fast, how often and on which side it plays.
 	Mix SoundMix `json:"mix"`
 }

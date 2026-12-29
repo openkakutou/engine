@@ -132,5 +132,10 @@ func TestApplyController_ASuperPauseAsksForItsSound(t *testing.T) {
 		if !soundEventsEqual(ctx.Sounds, want) {
 			t.Errorf("sound = %s: asked for %+v, want %+v", raw, ctx.Sounds, want)
 		}
+		for _, sound := range ctx.Sounds {
+			if !sound.Mix.AbsPan || sound.Mix.Pan != 0 {
+				t.Errorf("sound = %s: panned %+v, want the middle of the screen", raw, sound.Mix)
+			}
+		}
 	}
 }

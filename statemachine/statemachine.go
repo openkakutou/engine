@@ -1020,7 +1020,8 @@ func applyPlaySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if err != nil {
 		return fmt.Errorf("PlaySnd value sample %q: %w", parts[1], err)
 	}
-	event := evaluator.SoundEvent{Group: groupVal.Int(), Sample: sampleVal.Int(), Common: value.prefix == 'f', Channel: -1, From: ctx.HelperSerial}
+	event := evaluator.SoundEvent{Group: groupVal.Int(), Sample: sampleVal.Int(), Common: value.prefix == 'f', Channel: -1, From: ctx.HelperSerial,
+		X: match.ToCommon(ctx.Position.X, ctx.Scl())}
 	if expr, ok := ctrl.Parameters["channel"]; ok {
 		channel, err := evaluator.EvaluateMut(expr, ctx)
 		if err != nil {

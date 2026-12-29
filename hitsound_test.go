@@ -11,7 +11,7 @@ import (
 
 // onlyWhich is a sound without how nor where it plays.
 func onlyWhich(s evaluator.SoundEvent) evaluator.SoundEvent {
-	s.At, s.AtOther, s.Mix = evaluator.TargetRef{}, false, evaluator.SoundMix{}
+	s.At, s.AtOther, s.X, s.Mix = evaluator.TargetRef{}, false, 0, evaluator.SoundMix{}
 	return s
 }
 

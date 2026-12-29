@@ -62,6 +62,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.SoundEvent{}), field: "From", reason: "which helper plays the sound, heard from the game, read by no controller or trigger"},
 	{typ: reflect.TypeOf(evaluator.SoundEvent{}), field: "At", reason: "whose place the sound comes from, heard from the game, read by no controller or trigger"},
 	{typ: reflect.TypeOf(evaluator.SoundEvent{}), field: "AtOther", reason: "whose place the sound comes from, heard from the game, read by no controller or trigger"},
+	{typ: reflect.TypeOf(evaluator.SoundEvent{}), field: "X", reason: "where the sound comes from, heard from the game, read by no controller or trigger"},
 	{typ: reflect.TypeOf(evaluator.ControllerEvent{}), field: "From", reason: "which helper stops or moves a sound, heard from the game, read by no controller or trigger"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SoundCuts", reason: "why the char's flagged sounds end, heard from the game, read by no controller or trigger"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Texts", reason: "the texts on the screen, drawn with by the game, read by the ModifyText and RemoveText alone: one that finds no text does not evaluate its parameters, so a text that lives too long shows here only by what these change (random, a variable)"},

@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.127.1] - 2026-12-29
+
+### Fixed
+
+- The sound of a `SuperPause` comes from the middle of the screen, not from the side of the character.
+- A sound tells where its character stood (`SoundEvent.X`): a helper that destroys itself in the same tick is heard from there.
+
 ## [2.127.0] - 2026-12-29
 
 ### Added
@@ -1574,7 +1581,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.127.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.127.1...HEAD
+[2.127.1]: https://github.com/openkakutou/engine/compare/v2.127.0...v2.127.1
 [2.127.0]: https://github.com/openkakutou/engine/compare/v2.126.0...v2.127.0
 [2.126.0]: https://github.com/openkakutou/engine/compare/v2.125.0...v2.126.0
 [2.125.0]: https://github.com/openkakutou/engine/compare/v2.124.1...v2.125.0
