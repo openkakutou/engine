@@ -464,6 +464,8 @@ type FighterRuntime struct {
 	// departedAsserted are the flags the helpers destroyed this tick had asserted in it: the
 	// global ones hold for the tick whoever set them (sys.specialFlag).
 	departedAsserted evaluator.AssertFlags
+	// leftTexts are the texts of the helpers destroyed since, which stay until their time is over.
+	leftTexts []evaluator.Text
 	// departedCuts are the SoundCuts of the helpers destroyed this tick.
 	departedCuts []helperSoundCuts
 	// gotHit is a hit taken in this tick's hit detection (CSF_gethit).
@@ -1276,6 +1278,7 @@ func tickSlots(
 	// Then the explods: the live ones update, the new ones appear.
 	for _, i := range live {
 		tickExplods(&runtimes[i], runtimes, programs[i], cfg.Camera.OrDefault(screen[0], screen[1]), pause, cfg.shownBeforeLast())
+		stepTexts(&runtimes[i])
 	}
 
 	for _, i := range live {

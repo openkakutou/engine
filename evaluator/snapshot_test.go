@@ -23,6 +23,8 @@ var notCarried = []string{"SoundCuts",
 	"PushPriority", "PushAffectTeam", "PendingFacing", "HoverSlot", "HitDefGuardDist",
 	// enterRedirect gives them: they are the match's.
 	"Score", "ScoreBefore",
+	// The game alone draws them.
+	"Texts",
 	"PendingHitDamage", "PendingRedLife", "PendingHitPower", "StateChanged", "StateEntryPending", "Persistent", "PersistentPlaces", "Juggle", "UnhittableTime", "UndarkenedTime", "DustSpacing", "DustX", "BeforeHits", "HitStateChange", "Spent", "CountersCarried", "Drawn", "ReversedHelpers", "ReversalOwner", "ReversalSpent", "RoundEnded", "NoKO", "MaxPowerMode",
 }
 

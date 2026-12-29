@@ -156,8 +156,8 @@ func readsHelpers(ctrl cns.Controller) bool {
 // (ApplyController reports it); a player ignores it, as does a helper under
 // AssertSpecial nodestroyself.
 // removeexplods (false) removes the helper's explods, those it made earlier in the
-// tick included (char.go:7132-7134).
-// shortcut: recursive and removetexts are not read.
+// tick included (char.go:7132-7134), removetexts (false) its texts.
+// shortcut: recursive is not read.
 func applyDestroySelf(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if !ctx.IsHelper || ctx.Asserted.Has("nodestroyself") {
 		return nil
@@ -169,6 +169,13 @@ func applyDestroySelf(ctrl cns.Controller, ctx *evaluator.Context) error {
 	}
 	if ok && remove != 0 {
 		ctx.QueueExplodRemoval(evaluator.ExplodRemoval{ID: -1})
+	}
+	remove, ok, err = evalOptional(ctrl, "removetexts", ctx)
+	if err != nil {
+		return err
+	}
+	if ok && remove != 0 {
+		ctx.RemoveTexts(-1, -1)
 	}
 	return nil
 }

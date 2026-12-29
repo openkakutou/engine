@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.127.0] - 2026-12-29
+
+### Added
+- The `Text`, `ModifyText` and `RemoveText` controllers, as Ikemen GO v1.0.0 plays them: each fighter and helper keeps its texts (`evaluator.Context.Texts`), which move and leave with the ticks, a pause included; a helper's stay after it unless its `DestroySelf` has `removetexts`. `FighterRuntime.EachText` gives a host those to draw. A `redirectid` is reported as not supported.
+
 ## [2.126.0] - 2026-12-29
 
 ### Added
@@ -1569,7 +1574,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.126.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.127.0...HEAD
+[2.127.0]: https://github.com/openkakutou/engine/compare/v2.126.0...v2.127.0
 [2.126.0]: https://github.com/openkakutou/engine/compare/v2.125.0...v2.126.0
 [2.125.0]: https://github.com/openkakutou/engine/compare/v2.124.1...v2.125.0
 [2.124.1]: https://github.com/openkakutou/engine/compare/v2.124.0...v2.124.1

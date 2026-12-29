@@ -64,6 +64,8 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.SoundEvent{}), field: "AtOther", reason: "whose place the sound comes from, heard from the game, read by no controller or trigger"},
 	{typ: reflect.TypeOf(evaluator.ControllerEvent{}), field: "From", reason: "which helper stops or moves a sound, heard from the game, read by no controller or trigger"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SoundCuts", reason: "why the char's flagged sounds end, heard from the game, read by no controller or trigger"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "Texts", reason: "the texts on the screen, drawn with by the game, read by the ModifyText and RemoveText alone: one that finds no text does not evaluate its parameters, so a text that lives too long shows here only by what these change (random, a variable)"},
+	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "leftTexts", reason: "the texts of destroyed helpers, drawn with by the game, read by no controller or trigger"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "koEchoTimer", reason: "the ticks since the KO, read for the echo of its sound alone; the sound it asks for is read"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "PalFX", reason: "drawn with by the game, read by no controller or trigger the engine runs (PalFX is a colour effect, LayerNo the layer its explods and projectiles start from, which Explod.LayerNo and Projectile.LayerNo carry)"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "PalRemaps", reason: "the palette remaps the game draws the fighter with (item 123), kept as palette numbers in the order asked and read by no controller or trigger the engine runs; a character that never remaps has nil, which the digest would still fold in"},

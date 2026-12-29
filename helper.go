@@ -254,6 +254,7 @@ func dropDestroyedHelpers(rt *FighterRuntime, slot int, pausing []departedHelper
 		if h.Context.SoundCuts != (evaluator.SoundCuts{}) {
 			rt.departedCuts = append(rt.departedCuts, helperSoundCuts{h.Serial, h.Context.SoundCuts})
 		}
+		rt.leftTexts = append(slices.Clone(rt.leftTexts), h.Context.Texts...)
 		if len(h.Context.ExplodSteps) > 0 {
 			rt.departed = append(rt.departed, h)
 		}

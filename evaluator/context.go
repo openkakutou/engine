@@ -284,6 +284,8 @@ type Context struct {
 	// Hooks is what SpawnHelper and ActOnTarget need, the engine's.
 	Hooks     any
 	Destroyed bool
+	// Texts are those the fighter shows on the screen, drawn with by the game alone.
+	Texts []Text
 	// NewExplods, RemovedExplods and ModifiedExplods are the Explod,
 	// RemoveExplod and ModifyExplod controllers that ran this tick, and
 	// ExplodSteps the order they ran in; ExplodIDs are the ids of the
