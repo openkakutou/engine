@@ -24,7 +24,7 @@ sequenceDiagram
 The diagram shows what reaches the other fighter during the turn, and what waits for its end.
 
 - **Maps** are shared by a fighter and all that show it (`Context.Maps`, made with the fighter): a write is seen by everyone at once, as in Ikemen GO.
-- **Controllers with a `redirectid`** (`TargetAdd`, the other `Target…`, `BindToTarget`, `HitAdd`, `LifeAdd`, `RedLifeAdd`): the parameters are worth what the runner reads, places are scaled to the space of the one named, and the engine runs the controller on that one once the turn is over (`runRedirectedOps`).
+- **Controllers with a `redirectid`** (`TargetAdd`, the other `Target…`, `BindToTarget`, `HitAdd`, `LifeAdd`, `RedLifeAdd`, `RemapSprite`): the parameters are worth what the runner reads, places are scaled to the space of the one named, and the engine runs the controller on that one once the turn is over (`runRedirectedOps`).
 - A fighter that adds a target counts it at once (`NumTarget`); what it then does to its targets in the same turn waits for the end of the turn too.
 
 **Reason:** the matches `kage-shadows`, `kage-flurry` and `kage-decoy` of the `game` repository, recorded on Ikemen GO v1.0.0, are identical tick by tick. No reference match of `samematch` changed.

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.134.0] - 2026-12-30
+
+### Added
+- `RemapSprite` reads its `preset`, a `[RemapPreset name]` section of the constants file (`Constants.RemapPreset`), and its `redirectid`.
+
 ## [2.133.0] - 2026-12-30
 
 What a fighter does through another: the shadows of Kagé, the third character of the project, act for him as in Ikemen GO v1.0.0.
@@ -1663,7 +1668,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.133.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.134.0...HEAD
+[2.134.0]: https://github.com/openkakutou/engine/compare/v2.133.0...v2.134.0
 [2.133.0]: https://github.com/openkakutou/engine/compare/v2.132.0...v2.133.0
 [2.132.0]: https://github.com/openkakutou/engine/compare/v2.131.3...v2.132.0
 [2.131.3]: https://github.com/openkakutou/engine/compare/v2.131.2...v2.131.3

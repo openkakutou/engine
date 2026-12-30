@@ -1,6 +1,8 @@
 package statemachine
 
 import (
+	"strings"
+
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 )
@@ -10,7 +12,7 @@ func init() {
 	registerResolved("PowerSet", applyPowerSet)
 	RegisterController("AttackMulSet", applyAttackMulSet)
 	RegisterController("MoveHitReset", applyMoveHitReset)
-	RegisterController("RemapSprite", applyRemapSprite)
+	RegisterController("RemapSprite", redirectable(applyRemapSprite))
 	RegisterController("HitAdd", redirectable(applyHitAdd))
 	RegisterController("AttackDist", applyAttackDist)
 	RegisterController("Offset", applyOffset)
@@ -115,16 +117,10 @@ func applyHitAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	return nil
 }
 
-// applyRemapSprite is remapSprite.Run (v1.0.0, bytecode.go:12527-12566): reset forgets the remaps, then source and dest
-// add one: the sprite dest is shown wherever the animation names source.
-// shortcut: preset, a [Remap] section of the .def, is not read, nor redirectid; each is reported.
+// applyRemapSprite is remapSprite.Run (v1.0.0, bytecode.go:12527-12566): reset forgets the remaps, then preset
+// adds those of a [RemapPreset] section of the constants file, then source and dest add one: the sprite dest is shown
+// wherever the animation names source.
 func applyRemapSprite(ctrl cns.Controller, ctx *evaluator.Context) error {
-	for _, name := range [...]string{"preset", "redirectid"} {
-		if _, written := ctrl.Parameters[name]; written {
-			reportUnsupported(ctx, "remapsprite:"+name)
-			return nil
-		}
-	}
 	reset, _, err := evalOptional(ctrl, "reset", ctx)
 	if err != nil {
 		return err
@@ -132,6 +128,8 @@ func applyRemapSprite(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if reset != 0 {
 		ctx.SpriteRemaps = nil
 	}
+	preset := strings.Trim(strings.TrimSpace(ctrl.Parameters["preset"]), `"`)
+	ctx.SpriteRemaps = ctx.SpriteRemaps.WithAll(ctx.Consts.RemapPreset(preset))
 	source, err := spriteParam(ctrl, "source", ctx)
 	if err != nil {
 		return err

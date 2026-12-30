@@ -22,6 +22,19 @@ func (r *SpriteRemaps) With(source, dest [2]int) *SpriteRemaps {
 	return next
 }
 
+// WithAll is the remaps with those of preset over them.
+func (r *SpriteRemaps) WithAll(preset *SpriteRemaps) *SpriteRemaps {
+	if preset == nil {
+		return r
+	}
+	next := &SpriteRemaps{shown: map[[2]int][2]int{}}
+	if r != nil {
+		maps.Copy(next.shown, r.shown)
+	}
+	maps.Copy(next.shown, preset.shown)
+	return next
+}
+
 // Shown is the sprite shown for the one an animation names: the same without a remap, and a remap is not followed by
 // another (UpdateSprite, v1.0.0, anim.go:677-681).
 func (r *SpriteRemaps) Shown(group, image int) (shownGroup, shownImage int) {

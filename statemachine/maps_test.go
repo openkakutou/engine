@@ -1,6 +1,7 @@
 package statemachine
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -120,8 +121,43 @@ func TestApplyController_RemapSprite(t *testing.T) {
 	if got := shown(0, 0); got != [2]int{0, 0} || ctx.SpriteRemaps != nil {
 		t.Errorf("after a reset 0,0 shows %v; a source of one number remaps nothing", got)
 	}
-	applyMap(t, &ctx, "RemapSprite", map[string]string{"preset": `"red"`})
-	if len(ctx.Unsupported) != 1 {
-		t.Errorf("unsupported %v, want the preset reported", ctx.Unsupported)
+}
+
+// A preset is a [RemapPreset] section of the constants file: v1.0.0, char.go:4231-4249 and 9540-9550, bytecode.go:12534-12555.
+func TestApplyController_RemapSpritePreset(t *testing.T) {
+	consts, err := evaluator.ParseConstants(strings.NewReader("[RemapPreset Red]\n0,0 = 5000,20\n9000,0 = 9000,2\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := evaluator.Context{Consts: consts}
+	wantShown := func(when string, source, want [2]int) {
+		t.Helper()
+		group, image := ctx.SpriteRemaps.Shown(source[0], source[1])
+		if got := [2]int{group, image}; got != want {
+			t.Errorf("%s: %v shows %v, want %v", when, source, got, want)
+		}
+	}
+	applyMap(t, &ctx, "RemapSprite", map[string]string{"source": "1, 1", "dest": "2, 2"})
+	applyMap(t, &ctx, "RemapSprite", map[string]string{"preset": "Red", "source": "0, 0", "dest": "7, 7"})
+	wantShown("the preset", [2]int{9000, 0}, [2]int{9000, 2})
+	wantShown("source and dest come after the preset", [2]int{0, 0}, [2]int{7, 7})
+	wantShown("a remap there was before", [2]int{1, 1}, [2]int{2, 2})
+	applyMap(t, &ctx, "RemapSprite", map[string]string{"reset": "1", "preset": `"Red"`})
+	wantShown("a reset comes before the preset", [2]int{1, 1}, [2]int{1, 1})
+	wantShown("a name between quotes, as in a .zss", [2]int{0, 0}, [2]int{5000, 20})
+	applyMap(t, &ctx, "RemapSprite", map[string]string{"reset": "1", "preset": "red"})
+	wantShown("a name in another case names nothing", [2]int{0, 0}, [2]int{0, 0})
+}
+
+// redirectid: v1.0.0, bytecode.go:12527-12531.
+func TestApplyController_RemapSpriteOfAnother(t *testing.T) {
+	ctx := evaluator.Context{P2Slot: 1, P2: evaluator.Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideP2}}}
+	applyMap(t, &ctx, "RemapSprite", map[string]string{"preset": "Red", "source": "0, 0", "dest": "7, 5 + 2", "redirectid": "enemynear, ID"})
+	if ctx.SpriteRemaps != nil || len(ctx.RedirectedOps) != 1 {
+		t.Fatalf("remaps %v, asked of others %v; want none of its own and one asked", ctx.SpriteRemaps, ctx.RedirectedOps)
+	}
+	got := ctx.RedirectedOps[0].Controller.Parameters
+	if got["preset"] != "Red" || got["dest"] != "7, 7" {
+		t.Errorf("asked with %v, want the preset Red and the dest 7, 7", got)
 	}
 }

@@ -37,6 +37,8 @@ type Constants struct {
 	// xscale and yscale are size.xscale and size.yscale, read once for the boxes of
 	// every fighter, every tick.
 	xscale, yscale float64
+	// remapPresets are the [RemapPreset name] sections, by name as written.
+	remapPresets map[string]*SpriteRemaps
 }
 
 // defaultConstants is what a nil *Constants reads.
@@ -433,9 +435,14 @@ func (c *Constants) parseInto(r io.Reader) error {
 		if !ok {
 			continue
 		}
+		preset, isPreset := remapPresetName(lines[i-1])
 		section := map[string]string{}
 		for ; i < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[i]), "["); i++ {
 			addKey(section, lines[i])
+		}
+		if isPreset {
+			c.readRemapPreset(preset, section)
+			continue
 		}
 		if seen[name] {
 			continue
@@ -472,6 +479,51 @@ func sectionName(line string) (string, bool) {
 		return "", false
 	}
 	return strings.ToLower(strings.TrimSpace(line[1:end])), true
+}
+
+// remapPresetName is the name of a "[RemapPreset name]" line, as written: Ikemen GO cuts the title of a section at its
+// first space and lowers the case of what is before (SectionName, v1.0.0, common.go:755-774).
+func remapPresetName(line string) (string, bool) {
+	title, isSection := strings.CutPrefix(strings.TrimSpace(line), "[")
+	if !isSection {
+		return "", false
+	}
+	title, _, _ = strings.Cut(title, "]")
+	section, name, _ := strings.Cut(title, " ")
+	return name, strings.EqualFold(section, "remappreset") && name != ""
+}
+
+// readRemapPreset adds the lines "group, image = group, image" of a section to the preset of that name, over those it has
+// (v1.0.0, char.go:4231-4249). A number left out is 0.
+func (c *Constants) readRemapPreset(name string, section map[string]string) {
+	if c.remapPresets == nil {
+		c.remapPresets = map[string]*SpriteRemaps{}
+	}
+	preset := c.remapPresets[name]
+	for key, value := range section {
+		group, image, isPair := strings.Cut(key, ",")
+		if !isPair || strings.Contains(image, ",") {
+			continue
+		}
+		source := [2]int{int(atof(group)), int(atof(image))}
+		var dest [2]int
+		for i, number := range strings.Split(value, ",") {
+			if i < len(dest) {
+				dest[i] = int(atof(number))
+			}
+		}
+		preset = preset.With(source, dest)
+	}
+	c.remapPresets[name] = preset
+}
+
+// RemapPreset is the sprites to show in place of others that a [RemapPreset name] section lists, nil for a name no
+// section has.
+func (c *Constants) RemapPreset(name string) *SpriteRemaps {
+	if c == nil {
+		return nil
+	}
+	return c.remapPresets[name]
 }
 
 // addKey stores a "key = value" line's first occurrence of key, lower-cased

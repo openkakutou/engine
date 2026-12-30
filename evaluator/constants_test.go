@@ -486,3 +486,42 @@ func TestParseConstantFiles_LaterFileOverridesEarlierOne(t *testing.T) {
 		}
 	}
 }
+
+// v1.0.0: SectionName, common.go:755-774, and char.go:4231-4249.
+func TestParseConstants_ReadsTheRemapPresets(t *testing.T) {
+	c, err := ParseConstants(strings.NewReader(`[RemapPreset Red]
+0,0 = 5000, 20 ; the face
+0,1 = 3
+0 = 9,9
+1,2,3 = 9,9
+[remappreset blue]
+0,0 = 1,1
+[RemapPreset]
+0,0 = 9,9
+[RemapPreset Red]
+0,0 = 6,6
+0,2 = 7,7
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name         string
+		remaps       *SpriteRemaps
+		source, want [2]int
+	}{
+		{"a second section of the same name adds to the first", c.RemapPreset("Red"), [2]int{0, 0}, [2]int{6, 6}},
+		{"and keeps its other lines", c.RemapPreset("Red"), [2]int{0, 1}, [2]int{3, 0}},
+		{"with its own", c.RemapPreset("Red"), [2]int{0, 2}, [2]int{7, 7}},
+		{"another preset", c.RemapPreset("blue"), [2]int{0, 0}, [2]int{1, 1}},
+		{"a key that is no pair", c.RemapPreset("Red"), [2]int{1, 2}, [2]int{1, 2}},
+	} {
+		group, image := c.remaps.Shown(c.source[0], c.source[1])
+		if got := [2]int{group, image}; got != c.want {
+			t.Errorf("%s: %v shows %v, want %v", c.name, c.source, got, c.want)
+		}
+	}
+	if c.RemapPreset("red") != nil || c.RemapPreset("") != nil {
+		t.Error("a name nobody wrote gives a preset")
+	}
+}
