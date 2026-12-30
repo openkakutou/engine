@@ -296,7 +296,7 @@ func FighterOf(ctx evaluator.Context) Fighter {
 		VelY:        0 - ctx.Velocity.Y,
 		Life:        ctx.Health,
 		Power:       ctx.Power,
-		Ctrl:        ctx.Ctrl,
+		Ctrl:        ctx.HasControl(),
 		MoveType:    letter(ctx.MoveType),
 		StateType:   letter(ctx.StateType),
 		MoveContact: triggerInt(ctx, "MoveContact"),

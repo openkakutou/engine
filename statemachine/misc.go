@@ -64,13 +64,10 @@ func applyPowerSet(c *ResolvedController, ctx *evaluator.Context) error {
 	return nil
 }
 
-// applyAttackMulSet is attackMulSet.Run: value (or damage) multiplies the
-// damage the fighter deals.
-// shortcut: the red life, dizzy and guard points multipliers are not read.
+// applyAttackMulSet is attackMulSet.Run (v1.0.0, bytecode.go:11822-11845): value multiplies all the fighter's hits
+// take; damage, redlife, dizzypoints and guardpoints each their own, after it.
 func applyAttackMulSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	// value sets the damage and the red life, damage and redlife each their own
-	// (bytecode.go:11822-11833).
-	for _, key := range [...]string{"value", "damage", "redlife"} {
+	for _, key := range [...]string{"value", "damage", "redlife", "dizzypoints", "guardpoints"} {
 		v, ok, err := evalOptional(ctrl, key, ctx)
 		if err != nil {
 			return err
@@ -78,11 +75,18 @@ func applyAttackMulSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 		if !ok {
 			continue
 		}
-		if key != "redlife" {
+		all := key == "value"
+		if all || key == "damage" {
 			ctx.AttackMul, ctx.HasAttackMul = v, true
 		}
-		if key != "damage" {
+		if all || key == "redlife" {
 			ctx.AttackMulRedLife, ctx.HasAttackMulRedLife = v, true
+		}
+		if all || key == "dizzypoints" {
+			ctx.AttackMulDizzyPoints, ctx.HasAttackMulDizzyPoints = v, true
+		}
+		if all || key == "guardpoints" {
+			ctx.AttackMulGuardPoints, ctx.HasAttackMulGuardPoints = v, true
 		}
 	}
 	return nil

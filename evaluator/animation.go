@@ -305,3 +305,16 @@ func (c *Context) SetAnimElem(elem, elemTime int) {
 	c.AnimElapsed = start + elemTime
 	c.DrawAnim()
 }
+
+// StateLookup tells which states a character has.
+type StateLookup interface {
+	HasState(number int) bool
+}
+
+// compileSelfStateNoExist is SelfStateNoExist(n): whether the character itself has the state, the common ones included,
+// whoever owns the one it is in (v1.0.0, char.go:6145-6151).
+func compileSelfStateNoExist(n callNode) code {
+	return compileUnary(n, func(ctx *Context, v Value) Value {
+		return boolValue(ctx.OwnStates != nil && ctx.OwnStates.HasState(v.Int()))
+	})
+}

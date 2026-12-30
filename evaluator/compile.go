@@ -168,8 +168,7 @@ func compileIdentifier(name string) code {
 	case "animtime":
 		return reading(func(ctx *Context) Value { return intValue(float64(animTime(ctx))) })
 	case "ctrl":
-		// Ctrl is false on standby (char.go:5750-5753).
-		return reading(func(ctx *Context) Value { return boolValue(ctx.Ctrl && !ctx.Standby) })
+		return reading(func(ctx *Context) Value { return boolValue(ctx.HasControl()) })
 	case "incustomstate":
 		// Ikemen GO: the fighter runs another player's states (a throw's
 		// custom state).
@@ -227,6 +226,10 @@ func compileCall(n callNode) code {
 		})
 	case "gethitvar":
 		return compileGetHitVar(n)
+	case "inputtime":
+		return compileInputTime(n)
+	case "palfxvar":
+		return compilePalFXVar(n)
 	case "ifelse":
 		return compileIfElse(n)
 	case "cond":

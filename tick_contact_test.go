@@ -242,7 +242,8 @@ func TestTick_LandedHit_RecordsTheFallAndVelocityGetHitVars(t *testing.T) {
 		}, evaluator.GetHit{
 			FallEnvShake: evaluator.EnvShake{Freq: 60, Ampl: -4}, FallKill: true, DownRecoverTime: 60, DownRecover: true, Active: true, HitShakeTime: 8, HitTime: 16, SlideTime: 5, GroundType: 1, AirType: 1, Type: 1,
 			Yvel: -9.25, Yaccel: 0.35, FallYvel: -4.5, FallRecover: true, FallRecoverTime: 4, CtrlTime: 15,
-			Xvel: 1, // air.velocity x -1, attacker facing right
+			Xvel:        1, // air.velocity x -1, attacker facing right
+			AirVelocity: [2]float64{1, -9.25},
 		}},
 	}
 	for _, tc := range cases {

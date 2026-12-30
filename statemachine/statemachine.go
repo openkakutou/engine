@@ -900,12 +900,15 @@ func applyPowerAdd(c *ResolvedController, ctx *evaluator.Context) error {
 }
 
 // playSndValue is a PlaySnd "value" parameter split once: its sound-file
-// prefix (0, 'f', 's' or 'm', lower-cased) and its two "group,sample"
+// prefix (0, 'f', 's' or 'm', lower-cased, goFxPrefix) and its two "group,sample"
 // half-expressions with the prefix removed.
 type playSndValue struct {
 	prefix byte
 	halves [2]string
 }
+
+// goFxPrefix is the prefix byte of "GO 5300, 0", a sound of Ikemen GO's data/gofx/gofx.snd.
+const goFxPrefix = 'g'
 
 // playSndValueCache memoizes splitting a PlaySnd controller's raw "value"
 // parameter into its prefix and two half-expressions, keyed by the raw
@@ -936,7 +939,11 @@ func splitPlaySndValue(raw string) (playSndValue, error) {
 	if value, ok := playSndValueCache[raw]; ok {
 		return value, nil
 	}
-	prefix, rest := playSndPrefix(strings.TrimSpace(raw))
+	raw = strings.TrimSpace(raw)
+	prefix, rest := playSndPrefix(raw)
+	if hasGoFxPrefix(raw) {
+		prefix, rest = goFxPrefix, raw[len("go"):]
+	}
 	// The group, then the sample, 0 when not given (Ikemen GO reads up to
 	// two values, compiler_functions.go:357-365); a comma inside parentheses
 	// or an interval belongs to its expression.
@@ -1040,7 +1047,7 @@ func applyPlaySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if err != nil {
 		return err
 	}
-	event.Mix = mix
+	event.Mix, event.GoFx = mix, value.prefix == goFxPrefix
 	// The M prefix reads sys.ffx["m"] (Ikemen GO src/char.go:6660), which
 	// nothing sets at commit 54d4148a: no sound plays, so none is recorded.
 	if value.prefix == 'm' {

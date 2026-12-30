@@ -683,6 +683,8 @@ func resetRoundJS(args []js.Value) (any, error) {
 	// (char.go:4056-4062).
 	p1Runtime.Context.PalRemaps = sess.runtimes[match.SideP1].Context.PalRemaps
 	p2Runtime.Context.PalRemaps = sess.runtimes[match.SideP2].Context.PalRemaps
+	p1Runtime.Context.TakeStunMaxes(&sess.runtimes[match.SideP1].Context)
+	p2Runtime.Context.TakeStunMaxes(&sess.runtimes[match.SideP2].Context)
 
 	sess.state = *state
 	sess.runtimes = [2]engine.FighterRuntime{match.SideP1: p1Runtime, match.SideP2: p2Runtime}

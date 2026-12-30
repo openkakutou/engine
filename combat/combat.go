@@ -355,6 +355,9 @@ type HitDefParams struct {
 	// damage's share by default.lifetoredlifemul (char.go:1037-1040).
 	RedLife    [2]int
 	HasRedLife [2]bool
+	// DizzyPoints is what a hit takes off the dizzy points and GuardPoints a guard off the guard points, Unwritten
+	// for the damage's share by the constants of the attacker (v1.0.0, char.go:940-957).
+	DizzyPoints, GuardPoints int
 	// Kill is kill (true by default): a hit with kill 0 leaves one life.
 	Kill bool
 	// GuardKill is guard.kill (true by default).
@@ -575,6 +578,8 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.AirGuardVelocityY = parseFloatOr(airGuardY, p.AirVelocityY*0.5)
 	p.Score = scorePair(params["score"])
 	p.RedLife, p.HasRedLife = redLifePair(params["redlife"])
+	p.DizzyPoints = parseIntOr(params["dizzypoints"], Unwritten)
+	p.GuardPoints = parseIntOr(params["guardpoints"], Unwritten)
 	p.GetPower, p.HasGetPower = powerPair(params["getpower"])
 	p.GivePower, p.HasGivePower = powerPair(params["givepower"])
 	p.Kill = parseIntOr(params["kill"], 1) != 0
@@ -615,7 +620,7 @@ func distancePair(raw string) (pair [2]float64, written [2]bool) {
 	return pair, written
 }
 
-// Unwritten stands for a value of UnhittableTime the HitDef does not write.
+// Unwritten stands for a value of UnhittableTime, DizzyPoints or GuardPoints the HitDef does not write.
 const Unwritten = math.MinInt
 
 // unwrittenPower stands for a getpower or givepower value that is absent or

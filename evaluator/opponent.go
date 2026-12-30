@@ -61,6 +61,7 @@ type Opponent struct {
 	// SelfAnimExist(n) and PalNo read.
 	HitPauseTime, AnimElapsed, PalNo int
 	Anims, OpponentAnims             map[int]air.Animation
+	OwnStates                        StateLookup
 	AnimFromOpponent                 bool
 	// Helpers are its player's helpers, for a redirected NumHelper.
 	Helpers []Opponent
@@ -122,17 +123,20 @@ type Opponent struct {
 	ExtraVars                                                                                                                                                                            map[extraVarKey]float64
 	GameMode, Trans                                                                                                                                                                      string
 	Maps                                                                                                                                                                                 map[string]Value
-	ModifiedExplods                                                                                                                                                                      []ExplodModification
-	NewExplods                                                                                                                                                                           []ExplodSpawn
-	PalRemapOps                                                                                                                                                                          []PalRemapOp
-	Targets                                                                                                                                                                              []TargetRef
-	TargetedBy                                                                                                                                                                           []TargetedBy
-	ProjContact                                                                                                                                                                          ProjContact
-	RemovedExplods                                                                                                                                                                       []ExplodRemoval
-	Reversal                                                                                                                                                                             map[string]string
-	RoundEnd                                                                                                                                                                             RoundEnd
-	SysFVars                                                                                                                                                                             [maxSysFVars]float32
-	TransAlpha                                                                                                                                                                           [2]int
+	Stun
+	InputTimes      InputTimes
+	BGPalFX         match.BGPalFX
+	ModifiedExplods []ExplodModification
+	NewExplods      []ExplodSpawn
+	PalRemapOps     []PalRemapOp
+	Targets         []TargetRef
+	TargetedBy      []TargetedBy
+	ProjContact     ProjContact
+	RemovedExplods  []ExplodRemoval
+	Reversal        map[string]string
+	RoundEnd        RoundEnd
+	SysFVars        [maxSysFVars]float32
+	TransAlpha      [2]int
 }
 
 // fillContext sets in c every field context carries; the others are left as
@@ -188,6 +192,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.ActiveCommands = o.ActiveCommands
 	c.AnimElapsed = o.AnimElapsed
 	c.Anims = o.Anims
+	c.OwnStates = o.OwnStates
 	c.OpponentAnims = o.OpponentAnims
 	c.AnimFromOpponent = o.AnimFromOpponent
 	c.PalNo = o.PalNo
@@ -235,6 +240,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.Reversal = o.Reversal
 	c.RoundEnd = o.RoundEnd
 	c.StateOwner = o.StateOwner
+	c.Stun, c.InputTimes, c.BGPalFX = o.Stun, o.InputTimes, o.BGPalFX
 	c.SuperDefenceMul = o.SuperDefenceMul
 	c.SysFVars = o.SysFVars
 	c.Trans = o.Trans
@@ -862,7 +868,7 @@ func (c *Context) Snapshot() Opponent {
 		ScreenLeft: c.ScreenLeft, ScreenRight: c.ScreenRight, Body: c.Body, IkemenChar: c.IkemenChar, MugenVersion: c.MugenVersion,
 		Camera: c.Camera, NumProjectiles: c.NumProjectiles,
 		ProjectileIDs: c.ProjectileIDs, ProjectileTotal: c.ProjectileTotal, Name: c.Name, AuthorName: c.AuthorName,
-		HitPauseTime: c.HitPauseTime, AnimElapsed: c.AnimElapsed, PalNo: c.PalNo, Anims: c.Anims, OpponentAnims: c.OpponentAnims,
+		HitPauseTime: c.HitPauseTime, AnimElapsed: c.AnimElapsed, PalNo: c.PalNo, Anims: c.Anims, OwnStates: c.OwnStates, OpponentAnims: c.OpponentAnims,
 		AnimFromOpponent: c.AnimFromOpponent, Helpers: c.Helpers, ActiveCommands: c.ActiveCommands,
 		IsHelper: c.IsHelper, HelperID: c.HelperID, HelperSerial: c.HelperSerial, MadeOrder: c.MadeOrder, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
 		InGuardDist: c.InGuardDist, ReversalAttr: c.ReversalAttr, Vars: c.Vars, FVars: c.FVars, SysVars: c.SysVars,
@@ -876,6 +882,7 @@ func (c *Context) Snapshot() Opponent {
 		PauseTrigger: c.PauseTrigger, ProjContact: c.ProjContact, ReceivedDamage: c.ReceivedDamage, ReceivedHits: c.ReceivedHits,
 		RedLife: c.RedLife, RemovedExplods: c.RemovedExplods, Reversal: c.Reversal, RoundEnd: c.RoundEnd, StateOwner: c.StateOwner,
 		SuperDefenceMul: c.SuperDefenceMul, SysFVars: c.SysFVars, Trans: c.Trans, TransAlpha: c.TransAlpha, UniqHitCount: c.UniqHitCount,
+		Stun: c.Stun, InputTimes: c.InputTimes, BGPalFX: c.BGPalFX,
 		Targets: c.Targets, TargetedBy: c.TargetedBy,
 	}
 }

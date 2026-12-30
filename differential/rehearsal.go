@@ -137,7 +137,7 @@ func (r *rehearsal) distance() float64 {
 
 // isFree is a fighter that stands and can act.
 func isFree(c *evaluator.Context) bool {
-	return c.Ctrl && c.StateType == 'S' && c.MoveType == 'I' && c.Position.Y == 0
+	return c.HasControl() && c.StateType == 'S' && c.MoveType == 'I' && c.Position.Y == 0
 }
 
 // rest is how long both are left alone once they can act: the keys pressed before are forgotten by

@@ -538,6 +538,7 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 	}
 	defender.PendingHitDamage += lifeBefore - life
 	noteRedLife(defender, from, &params, hitDef.Parameters, redLifeMultiplier(from, defender), damage.Guarded, lifeBefore)
+	noteStunPoints(defender, from, &params, hitDef.Parameters, damage.Guarded)
 	// The default power follows the HitDef's damage as written, not the one
 	// the defence scales (char.go:1013-1044 reads hd.hitdamage).
 	writtenDamage, _ := combat.Damages(combat.DamageParams{Damage: hitDef.Parameters["damage"]})

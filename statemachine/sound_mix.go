@@ -136,3 +136,72 @@ func applySndPan(ctrl cns.Controller, ctx *evaluator.Context) error {
 	}
 	return nil
 }
+
+// applyModifySnd is modifySnd.Run (v1.0.0, bytecode.go:13217-13350): the event of the caller's sounds of the channel (-1,
+// all of them) that play, with the volume, freqmul and priority to give them, each only when written. A sound asked for
+// earlier in the tick starts with them.
+// shortcut: the pan, the loop, the position and the stops are not read, nor redirectid: each is reported in Unsupported.
+func applyModifySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
+	reportUnreadParams(ctrl, ctx, "channel", "volume", "volumescale", "freqmul", "priority")
+	written := eventOf("ModifySnd", ctrl, ctx, []string{"channel", "volume", "volumescale", "freqmul", "priority"})
+	value := func(name string) (float64, bool) {
+		v := written.Param(name).Values
+		if len(v) == 0 {
+			return 0, false
+		}
+		return v[0], true
+	}
+	channel := -1.0
+	if v, ok := value("channel"); ok {
+		channel = v
+	}
+	event := evaluator.ControllerEvent{Type: written.Type, From: ctx.HelperSerial}
+	give := func(name string, v float64) {
+		event.Params = append(event.Params, evaluator.EventParam{Name: name, Values: []float64{v}})
+	}
+	give("channel", channel)
+	volume, hasVolume := modifiedVolume(value, ctx)
+	if hasVolume {
+		give("volume", float64(volume))
+	}
+	speed, hasSpeed := value("freqmul")
+	speed = min(max(speed, 0.01), 5)
+	if hasSpeed {
+		give("freqmul", speed)
+	}
+	priority, hasPriority := value("priority")
+	if hasPriority {
+		give("priority", priority)
+	}
+	ctx.Events = append(ctx.Events, event)
+	for _, sounds := range [][]evaluator.SoundEvent{ctx.TurnSounds, ctx.Sounds} {
+		for i := range sounds {
+			if channel >= 0 && sounds[i].Channel != int(channel) {
+				continue
+			}
+			mix := &sounds[i].Mix
+			if hasVolume {
+				mix.Volume = volume
+			}
+			if hasSpeed {
+				mix.FreqMul = speed
+			}
+			if hasPriority {
+				mix.Priority = int(priority)
+			}
+		}
+	}
+	return nil
+}
+
+// modifiedVolume is the volume of a ModifySnd, in 256ths: volume 0 is 512, twice that of a PlaySnd, volumescale a percentage of
+// the character's data.volume even for a sound that is not its own (v1.0.0, bytecode.go:13244-13251).
+func modifiedVolume(value func(string) (float64, bool), ctx *evaluator.Context) (int, bool) {
+	if scale, ok := value("volumescale"); ok {
+		return heldVolume(ctx.Consts.Lookup("data.volume").Int() * int(scale) / fullVolume), true
+	}
+	if volume, ok := value("volume"); ok {
+		return heldVolume(int((fullVolume + float64(int(volume))*(25.0/128.0)) * (128.0 / 25.0))), true
+	}
+	return 0, false
+}

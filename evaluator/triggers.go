@@ -313,10 +313,8 @@ func fighterTrigger(name string) readFunc {
 			}
 			return intValue(float64(ctx.RoundEnd.ConsecutiveWins[ctx.Side]))
 		}
-	case "dizzy", "guardbreak":
-		// shortcut: the engine has no dizzy or guard break state (SCF_dizzy and
-		// SCF_guardbreak are set by the dizzy and guard points it lacks).
-		return func(ctx *Context) Value { return boolValue(false) }
+	case "dizzy", "guardbreak", "dizzypoints", "dizzypointsmax", "guardpoints", "guardpointsmax":
+		return stunTrigger(name)
 	case "movereversed":
 		// char.go:5993-5999: ticks since its move was reversed.
 		return func(ctx *Context) Value { return intValue(float64(ctx.MoveReversedTime)) }
@@ -571,6 +569,8 @@ func compileFighterCall(n callNode) (c code, known bool) {
 		return compileOptionalID(n, -1, countExplods), true
 	case "animelemtime", "animelemno", "animexist", "selfanimexist":
 		return compileAnimCall(n), true
+	case "selfstatenoexist":
+		return compileSelfStateNoExist(n), true
 	case "const240p":
 		return compileConstScale(n, 320), true
 	case "const480p":

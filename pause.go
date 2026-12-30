@@ -122,6 +122,7 @@ func takeHitDamage(ctx *evaluator.Context) {
 			statemachine.SetRedLifeTo(ctx, ctx.RedLife-ctx.PendingRedLife)
 		}
 	}
+	takeStunPoints(ctx)
 	ctx.PendingHitDamage = 0
 	ctx.PendingRedLife = 0
 	ctx.GetHit.Damage = 0

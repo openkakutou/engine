@@ -458,6 +458,9 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 	if lower == "gethitvar" && p.namesOneWord() {
 		return p.parseGetHitVar()
 	}
+	if lower == "inputtime" && p.namesOneWord() {
+		return p.parseInputTime()
+	}
 	args, err := p.parseCallArgs(name)
 	if err != nil {
 		return nil, err

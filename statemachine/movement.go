@@ -426,11 +426,11 @@ func MaxHealth(ctx *evaluator.Context) int {
 	return ctx.Consts.Lookup("data.life").Int()
 }
 
-// applyGravity accelerates the fighter downward by its yaccel constant.
+// applyGravity accelerates the fighter downward by its gravity.
 // Ikemen GO bytecode.go gravity.Run calls char.go gravity: vel[1] += yaccel
 // (Y down there, so the engine subtracts, as physics.Step does).
 func applyGravity(_ *ResolvedController, ctx *evaluator.Context) error {
-	ctx.Velocity.Y = match.Float32(ctx.Velocity.Y - ctx.YAccel)
+	ctx.Velocity.Y = match.Float32(ctx.Velocity.Y - ctx.Gravity())
 	return nil
 }
 

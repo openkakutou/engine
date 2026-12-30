@@ -5,6 +5,7 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 	"math"
 	"slices"
+	"strings"
 )
 
 // TickInput is one simulation tick's raw device input: which of the four
@@ -542,6 +543,18 @@ func greaterFails(s step, b *buffers) bool {
 // (char.go:12313).
 func (s State) UpPressed() bool {
 	return s.buf.cur.dirs[dirUp] == 1
+}
+
+// HeldTimes writes, for each key of keys, the ticks it has been held on the tick this State was stepped for, or minus
+// those it has not: U, D, B and F are the directions, the small letters the buttons.
+func (s State) HeldTimes(keys string, times []int32) {
+	for i := range times {
+		if direction := strings.IndexByte("UDBF", keys[i]); direction >= 0 {
+			times[i] = s.buf.cur.dirs[direction]
+			continue
+		}
+		times[i] = s.buf.cur.buttons[strings.IndexByte(buttonLetters, keys[i])]
+	}
 }
 
 // AnyKeyPressed tells whether any direction or button but the menu one (m)

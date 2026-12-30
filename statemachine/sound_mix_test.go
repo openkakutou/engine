@@ -139,3 +139,56 @@ func TestApplyController_APlaySndTellsWhereItsCharStands(t *testing.T) {
 		t.Errorf("asked for %+v, want one sound at 100", ctx.Sounds)
 	}
 }
+
+// modifySnd.Run (v1.0.0, bytecode.go:13217-13350). Its volume is twice that of a PlaySnd for the same number: 0 is 512,
+// -256 the 256 of a sound as it is in its file (13247, against 5140).
+func TestModifySnd_ChangesOnlyWhatIsWrittenOnItsChannel(t *testing.T) {
+	ctx := evaluator.Context{HelperSerial: 3}
+	for _, channel := range []string{"1", "2"} {
+		if err := applyCtrl(t, &ctx, "PlaySnd", map[string]string{"value": "1, 0", "channel": channel, "freqmul": "2"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := ctx.Sounds[1].Mix
+	if err := applyCtrl(t, &ctx, "ModifySnd", map[string]string{"channel": "1", "volume": "-256", "freqmul": "9"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ctx.Sounds[0].Mix; got.Volume != 256 || got.FreqMul != 5 {
+		t.Errorf("channel 1: %+v, want volume 256 and freqmul held at 5", got)
+	}
+	if ctx.Sounds[1].Mix != before {
+		t.Errorf("channel 2: %+v, want it as it was, %+v", ctx.Sounds[1].Mix, before)
+	}
+	event := ctx.Events[len(ctx.Events)-1]
+	if event.Type != "ModifySnd" || event.From != 3 || !sameValues(event.Param("volume").Values, []float64{256}) || len(event.Param("priority").Values) != 0 {
+		t.Errorf("event %+v, want the volume and no priority, from helper 3", event)
+	}
+}
+
+func TestModifySnd_WithoutAChannelChangesThemAll(t *testing.T) {
+	ctx := evaluator.Context{}
+	if err := applyCtrl(t, &ctx, "ModifySnd", map[string]string{"priority": "4"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ctx.Events[0].Param("channel").Values; !sameValues(got, []float64{-1}) {
+		t.Errorf("channel %v, want -1", got)
+	}
+}
+
+func TestPlaySnd_TheGOPrefixNamesTheFileOfTheEffects(t *testing.T) {
+	var ctx evaluator.Context
+	for _, value := range []string{"GO 5300, 0", "go5400,0", "S5, 0"} {
+		if err := applyCtrl(t, &ctx, "PlaySnd", map[string]string{"value": value}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s := ctx.Sounds[0]; !s.GoFx || s.Group != 5300 || s.Common {
+		t.Errorf("GO 5300: %+v", s)
+	}
+	if s := ctx.Sounds[1]; !s.GoFx || s.Group != 5400 {
+		t.Errorf("go5400: %+v", s)
+	}
+	if s := ctx.Sounds[2]; s.GoFx {
+		t.Errorf("S5 is of the character: %+v", s)
+	}
+}

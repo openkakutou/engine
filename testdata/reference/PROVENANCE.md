@@ -2,7 +2,7 @@
 
 Unmodified third-party files, committed whatever their licence (roadmap decision 044), except chars/kfm640: Kung Fu Man with every length doubled for a 640 by 480 localcoord (item 116), made by chars/kfm640/double.py from chars/kfm; its kfm.sff and kfm.snd are unmodified copies; and chars/kfm/kfm-targets.def, .cmd and .cns: Kung Fu Man with five grabs of our own (item 117, round 19); and chars/kfm640/kfm-projectile.def, .cns and .air: the doubled one with a projectile of our own; and the drill characters (item 127, decision 065): kfm-drill*.cns, their states, and kfm-drill.cmd are ours, their .def and their constants (kfm-drill.const) are Kung Fu Man's. A test checks every SHA-256 below and that no file is unlisted.
 
-- Ikemen GO: github.com/ikemen-engine/Ikemen-GO @ 54d4148a728153c2097a0fb899a06812b2d3e193; system.zss, functions.zss, score.zss and common.const @ 81c6da71d689625e20db79586815b695da00dd6d, the release v1.0.0
+- Ikemen GO: github.com/ikemen-engine/Ikemen-GO @ 54d4148a728153c2097a0fb899a06812b2d3e193; system.zss, functions.zss, score.zss, dizzy.zss, guardbreak.zss and common.const @ 81c6da71d689625e20db79586815b695da00dd6d, the release v1.0.0
 - Ikemen GO Screenpack: github.com/ikemen-engine/Ikemen-GO-Screenpack @ c3d5059a6b70f863bda906e39d1a9c8f73c4082e (Elecbyte content under Elecbyte's non-commercial terms, see its README)
 - MUGEN 1.1 install: data/common1.cns (Elecbyte)
 
@@ -86,6 +86,8 @@ Unmodified third-party files, committed whatever their licence (roadmap decision
 | system.zss | 8782d1ed6832d7dc1866ed7bbcb9c1a85e9a56ff65a9445b534d74d543eeb892 | Ikemen-GO @ 81c6da71 (v1.0.0) data/system.zss | MIT (LICENCE-ikemen-go.txt) |
 | action.zss | 5b47c678f5824806998bc0d48cd9a0fc64adcd4dda9a5dea26c3cb4349fdc60e | Ikemen-GO @ 54d4148a data/action.zss | MIT (LICENCE-ikemen-go.txt) |
 | score.zss | cf8d0a8d63fe579415a9d6775e8a3cf1a353075ffdc88f2072e101ace0753707 | Ikemen-GO @ 81c6da71 (v1.0.0) data/score.zss | MIT (LICENCE-ikemen-go.txt) |
+| dizzy.zss | 94b43f95176e07c1daf932055903c6f6560d75c6e99d1d80473efcdc0842d82d | Ikemen-GO @ 81c6da71 (v1.0.0) data/dizzy.zss | MIT (LICENCE-ikemen-go.txt) |
+| guardbreak.zss | 6d8a25550f491eb512128df876918e1aa91ee19d99eaace10dbc01b1e4428849 | Ikemen-GO @ 81c6da71 (v1.0.0) data/guardbreak.zss | MIT (LICENCE-ikemen-go.txt) |
 | functions.zss | eb93b5c79136799b21da509dbdcd7e897bd182819ee06f6683829602e9cbc00b | Ikemen-GO @ 81c6da71 (v1.0.0) data/functions.zss | MIT (LICENCE-ikemen-go.txt) |
 | LICENCE-ikemen-go-screenpack.txt | 231698bd8541d1a4503cec171bdc88c1dbbd92c146840730d5e840a1adb095f5 | Ikemen-GO-Screenpack @ c3d5059a LICENCE.txt | as stated in the file |
 | LICENCE-ikemen-go.txt | 0779202d0207f16bb50a76f04da4d5458c78d69e48a423f75536154006a1f558 | Ikemen-GO @ 54d4148a LICENCE.txt | MIT |

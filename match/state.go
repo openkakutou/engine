@@ -141,6 +141,8 @@ type MatchState struct {
 	// those of the rounds before and of what came before the match, which a host may set (sys.scoreStart, sys.scoreRounds).
 	Score       [numSides]float32 `json:"score"`
 	ScoreBefore [numSides]float32 `json:"scoreBefore"`
+	// BGPalFX is the last BGPalFX, for PalFXVar(bg.time).
+	BGPalFX BGPalFX `json:"bgPalFX"`
 	// PauseEndCmdBufTime and SuperEndCmdBufTime are the last ticks of a Pause
 	// and a SuperPause in which the commands of the fighters it holds are
 	// buffered through it (the endcmdbuftime of the controller, Ikemen GO

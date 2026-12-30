@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.131.0] - 2026-12-30
+
+Dizziness and guard break, as Ikemen GO v1.0.0 plays them. A host that loads `data/dizzy.zss` and `data/guardbreak.zss` with its common states has both.
+
+### Added
+
+- `DizzySet`, `DizzyPointsAdd`, `DizzyPointsSet`, `GuardBreakSet`, `GuardPointsAdd`, `GuardPointsSet`, `TargetDizzyPointsAdd` and `TargetGuardPointsAdd`; the parameters `dizzypoints` and `guardpoints` of a `HitDef` and of an `AttackMulSet`, `dizzy` of a `TargetLifeAdd`, `dizzypointsmax` and `guardpointsmax` of a `ModifyPlayer`.
+- A dizzy fighter, or one whose guard is broken, has no control; the hits it took go on counting in the same combo while it is dizzy.
+- `TickConfig.DizzyPoints` and `TickConfig.GuardPoints`: whether hits and guards take the points. Off by default, as in Ikemen GO.
+- `InputTime`, `PalFXVar(bg.time)`, and `GetHitVar` of `frame`, `dizzypoints`, `guardpoints`, `air.velocity.x`, `air.velocity.y` and `down.recover`.
+- `GetHitVarSet` of `xvel`, `yvel`, `fall`, `fall.recover`, `fall.recovertime`, `down.recover`, `down.recovertime`, `dizzypoints` and `guardpoints`.
+- `ModifySnd` for the volume, the speed and the priority of a sound that plays: an event the host applies.
+- `SelfStateNoExist`: whether a character has a state itself, the common ones included.
+- The `GO` prefix of a `PlaySnd` (`SoundEvent.GoFx`): a sound of Ikemen GO's `data/gofx/gofx.snd`.
+
+### Fixed
+
+- A fighter held in the states of a character of another `localcoord` falls at its own gravity there too: `Gravity` and the physics of the air gave it the number of its own space, four times too weak for a character of 320 in one of 1280.
+
+### Changed
+
+- `AttackMulSet`'s `value` also multiplies the dizzy and guard points.
+- `LoadActionFighterProgram` also asks for `dizzy.zss` and `guardbreak.zss`, in the order of Ikemen GO's `Common.States`. A host that has no such file must add them.
+
 ## [2.130.0] - 2026-12-30
 
 ### Fixed
@@ -1609,7 +1633,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.130.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.131.0...HEAD
+[2.131.0]: https://github.com/openkakutou/engine/compare/v2.130.0...v2.131.0
 [2.130.0]: https://github.com/openkakutou/engine/compare/v2.129.0...v2.130.0
 [2.129.0]: https://github.com/openkakutou/engine/compare/v2.128.0...v2.129.0
 [2.128.0]: https://github.com/openkakutou/engine/compare/v2.127.1...v2.128.0

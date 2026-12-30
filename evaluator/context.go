@@ -70,6 +70,8 @@ type Context struct {
 	// fighter by FighterProgram.NewRuntime, so copying a Context copies one
 	// map header, not the table. Nil means the character has no animation.
 	Anims map[int]air.Animation
+	// OwnStates are the states of the character, for SelfStateNoExist; set and copied as Anims.
+	OwnStates StateLookup `json:"-"`
 	// OpponentAnims is the opponent's animations, the table a ChangeAnim2
 	// animation comes from; set by the root package each tick.
 	OpponentAnims map[int]air.Animation
@@ -605,6 +607,12 @@ type Context struct {
 	// NoRedLife turns the red life off, as the red life bar being off does: the red
 	// life then is the life (char.go:9005-9007). TickConfig.NoRedLife sets it.
 	NoRedLife bool
+	// Stun is its dizziness, its broken guard and their points.
+	Stun
+	// InputTimes are how long its keys have been held, for InputTime.
+	InputTimes InputTimes
+	// BGPalFX is the last BGPalFX, whoever ran it: the match state's, lent for a turn as Score is.
+	BGPalFX match.BGPalFX
 	// Ikemen100Bugs plays v1.0.0's five bugs instead of the corrected rules. TickConfig.Ikemen100Bugs sets it.
 	Ikemen100Bugs bool
 	// PendingRedLife is the red life the hits of the last tick take off, applied
@@ -758,6 +766,9 @@ type GetHit struct {
 	// the HitDef's mindist, maxdist or snap wants it (ghv.xoff, char.go:11896-11905,
 	// 12902-12912): x in world space, y down.
 	XOff, YOff float64
+	// AirVelocity is the air.velocity of the HitDef that hit, in world space as Xvel and Yvel are, whatever the
+	// fighter's stance (ghv.air_velocity, v1.0.0, char.go:11303-11304).
+	AirVelocity [2]float64
 	// FallCount is the times the fighter hit the ground in this combo.
 	FallCount int
 	// HitCount is the hits taken in this combo, Damage the last one's.
@@ -852,6 +863,8 @@ type SoundEvent struct {
 	// At is the char whose place the sound comes from when it is another one's (AtOther): a hit's, the one it hit.
 	At      TargetRef `json:"at"`
 	AtOther bool      `json:"atOther"`
+	// GoFx is a sound of the file of the GO prefix, Ikemen GO's data/gofx/gofx.snd, which the host holds.
+	GoFx bool `json:"goFx,omitempty"`
 	// X is where the char stood when its PlaySnd asked for the sound, in the common space: a helper may destroy itself
 	// in the same tick. A hit's sound, a KO's and a SuperPause's leave it at 0.
 	X float64 `json:"x"`
@@ -934,6 +947,8 @@ type TargetOp struct {
 	Kill, Absolute bool
 	// NoRedLife is a TargetLifeAdd with redlife = 0: it leaves the red life alone.
 	NoRedLife bool
+	// NoDizzy is a TargetLifeAdd with dizzy = 0: it leaves the dizzy points alone.
+	NoDizzy bool
 	// Score is TargetScoreAdd's value.
 	Score float32
 	// ID and Index choose the target among the fighter's (getTarget, char.go:8561-8586): the

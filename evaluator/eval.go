@@ -206,6 +206,9 @@ func collectTriggerNames(n node, names *[]TriggerName, seen map[TriggerName]bool
 		if tn.name == "const" || tn.name == "map" || tn.name == "mugenversion" || tn.name == "gameoption" || tn.name == "gamevar" {
 			return // its argument is a name, not a trigger
 		}
+		if tn.name == "inputtime" || readsBGTime(tn) {
+			return // as well
+		}
 		if tn.name == "gethitvar" {
 			// One entry per variable, named "gethitvar(<var>)", so a variable
 			// getHitVariable does not read can be reported by IsKnownTrigger.
@@ -333,6 +336,18 @@ func compileGetHitVar(n callNode) code {
 // none.
 func getHitVariable(name string) readFunc {
 	switch name {
+	case "frame":
+		return func(ctx *Context) Value { return boolValue(ctx.HitLastTick) }
+	case "dizzypoints":
+		return func(ctx *Context) Value { return intValue(float64(ctx.PendingDizzyPoints)) }
+	case "guardpoints":
+		return func(ctx *Context) Value { return intValue(float64(ctx.PendingGuardPoints)) }
+	case "air.velocity.x":
+		return func(ctx *Context) Value { return floatValue(ctx.toReader(ctx.GetHit.AirVelocity[0])) }
+	case "air.velocity.y":
+		return func(ctx *Context) Value { return floatValue(ctx.toReader(ctx.GetHit.AirVelocity[1])) }
+	case "down.recover":
+		return func(ctx *Context) Value { return boolValue(ctx.GetHit.DownRecover) }
 	case "hittime":
 		return func(ctx *Context) Value { return intValue(float64(ctx.GetHit.HitTime)) }
 	case "score":

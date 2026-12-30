@@ -420,3 +420,20 @@ func TestAnimTimes_AMiddleHeldElementRestartsTheSums(t *testing.T) {
 		t.Errorf("AnimTime after 2 ticks = %d, want -1", got)
 	}
 }
+
+type fewStates map[int]bool
+
+func (s fewStates) HasState(number int) bool { return s[number] }
+
+func TestSelfStateNoExist_ReadsTheStatesOfTheCharacter(t *testing.T) {
+	ctx := Context{OwnStates: fewStates{200: true}}
+	for expr, want := range map[string]bool{"SelfStateNoExist(200)": true, "SelfStatenoExist(201)": false, "SelfStateNoExist(100 + 100) && 1": true} {
+		v, err := Evaluate(expr, ctx)
+		if err != nil || v.Bool() != want {
+			t.Errorf("%s = %v, %v, want %v", expr, v, err, want)
+		}
+	}
+	if v, err := Evaluate("SelfStateNoExist(200)", Context{}); err != nil || v.Bool() {
+		t.Errorf("with no states known: %v, %v, want false", v, err)
+	}
+}

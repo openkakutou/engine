@@ -411,6 +411,14 @@ func (m *turnHooks) act(attacker *evaluator.Context, lent *lentTarget, op evalua
 		targetLifeAdd(attacker, target, op)
 	case "targetredlifeadd":
 		targetRedLifeAdd(target, op)
+	case "targetdizzypointsadd":
+		if !target.Dizzy && !target.Asserted.Has("nodizzypointsdamage") {
+			statemachine.AddDizzyPoints(target, targetStunPoints(attacker, target, op))
+		}
+	case "targetguardpointsadd":
+		if !target.Asserted.Has("noguardpointsdamage") {
+			statemachine.AddGuardPoints(target, targetStunPoints(attacker, target, op))
+		}
 	case "targetpoweradd":
 		if target.IsHelper && !target.PlayerType {
 			return
@@ -463,6 +471,15 @@ func (m *turnHooks) sendTarget(lent *lentTarget, number int) {
 	pendGivenState(target, number)
 }
 
+// inIkemenStates is whether the states the target runs, its own or the attacker's, are of an Ikemen GO character
+// (stWgi().ikemenver).
+func inIkemenStates(attacker, target *evaluator.Context) bool {
+	if target.InOpponentStates {
+		return attacker.IkemenChar
+	}
+	return target.IkemenChar
+}
+
 // targetLifeAdd scales the value like a damage of the opposite sign: divided by the
 // final defence unless absolute, 1 at least when it is a loss, no more than the
 // life, one life left without kill, rounded (computeDamage, char.go:8889-8917,
@@ -482,11 +499,7 @@ func targetLifeAdd(attacker, target *evaluator.Context, op evaluator.TargetOp) {
 	damage = min(damage, float64(target.Health))
 	// A MUGEN state owner's TargetLifeAdd without kill heals a target with no life to 1
 	// (computeDamage, char.go:8909-8914; stWgi is the owner of the target's state).
-	stateOwnerIsIkemen := target.IkemenChar
-	if target.InOpponentStates {
-		stateOwnerIsIkemen = attacker.IkemenChar
-	}
-	if !op.Kill && damage >= float64(target.Health) && (target.Health > 0 || !stateOwnerIsIkemen) {
+	if !op.Kill && damage >= float64(target.Health) && (target.Health > 0 || !inIkemenStates(attacker, target)) {
 		damage = float64(target.Health - 1)
 	}
 	taken := int(math.Round(damage))
@@ -512,6 +525,11 @@ func targetLifeAdd(attacker, target *evaluator.Context, op evaluator.TargetOp) {
 	}
 	if target.Health == 0 {
 		target.RedLife = 0
+	}
+	// Then the dizzy points, unless dizzy = 0 (v1.0.0, char.go:8449-8456).
+	if !op.NoDizzy && !target.Dizzy && !target.Asserted.Has("nodizzypointsdamage") {
+		mul := lifeToPoints(attacker, target.GetHit.Attr, "lifetodizzypointsmul")
+		statemachine.AddDizzyPoints(target, -float64(taken)*mul)
 	}
 }
 

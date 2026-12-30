@@ -226,6 +226,11 @@ func (p FighterProgram) hasState(number int) bool {
 	return ok
 }
 
+// programStates is the evaluator.StateLookup of a program.
+type programStates struct{ program FighterProgram }
+
+func (s programStates) HasState(number int) bool { return s.program.hasState(number) }
+
 // stepEffects is what running a state reports besides the Context it updated.
 type stepEffects struct {
 	// HasHitDef reports whether a HitDef controller applied; HitDef is the
@@ -552,6 +557,7 @@ func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) 
 	}
 	ctx.Ctrl = true
 	ctx.RedLife = fighter.Health
+	ctx.FillStunPoints()
 	resetGetHit(&ctx)
 	return FighterRuntime{Context: ctx, hooks: &turnHooks{}}, nil
 }
@@ -592,7 +598,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	if !ok && !startsEmpty {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: state %d not found in loaded character", fighter.StateNo)
 	}
-	ctx := evaluator.Context{FighterState: fighter, InterPos: fighter.Position, HeldPos: fighter.Position, Consts: p.Constants, Anims: p.animationTable(), ScreenBound: true, StageBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}}
+	ctx := evaluator.Context{FighterState: fighter, InterPos: fighter.Position, HeldPos: fighter.Position, Consts: p.Constants, Anims: p.animationTable(), OwnStates: programStates{p}, ScreenBound: true, StageBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}}
 	ctx.IkemenChar = p.IkemenVersion[0] != 0 || p.IkemenVersion[1] != 0
 	ctx.Name, ctx.AuthorName = p.Name, p.Author
 	ctx.CommonAnims, ctx.GoFxAnims = p.CommonAnims, p.GoFxAnimLengths
@@ -605,6 +611,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	}
 	ctx.Ctrl = true
 	ctx.RedLife = fighter.Health
+	ctx.FillStunPoints()
 	if prepare != nil {
 		prepare(&ctx)
 	}
@@ -708,6 +715,10 @@ type TickConfig struct {
 	// (char.go:9182-9184): the red life is then the life. The zero value keeps it on,
 	// as Ikemen GO does by default.
 	NoRedLife bool
+	// DizzyPoints and GuardPoints have the hits take the points of the same name, and let the controllers change them
+	// (v1.0.0, fightScreen.stunbar and guardbar). The zero value keeps every fighter at its max, as Ikemen GO does by
+	// default; DizzySet and GuardBreakSet work either way.
+	DizzyPoints, GuardPoints bool
 	// Asserted are the AssertSpecial flags the host asserts for everyone in this tick (evaluator.AssertFlagSet). They
 	// hold from the moment every fighter and helper has acted: for the knock-outs, the hits and what the round reads
 	// of them. A flag read while a fighter acts (NoScore, NoFaceP2, the guard flags...) has no effect from here.
@@ -1100,6 +1111,7 @@ func tickSlots(
 	// keys are the inputs the fighters themselves act on.
 	var keys [match.MaxPlayers]input.TickInput
 	for _, i := range live {
+		giveStunSettings(&runtimes[i], &cfg)
 		drawCheatCommand(state, &programs[i], &runtimes[i])
 		if runtimes[i].JamAI && runtimes[i].Context.AILevel > 0 {
 			jammed[i] = jamAIInput(state, &runtimes[i])
@@ -1159,6 +1171,7 @@ func tickSlots(
 		runtimes[i].hooks.forTurn(&runtimes[i], i, programs[i], 0, state.HelpersMade, &runtimes[i].Context)
 		runtimes[i].hooks.runnerHit = runtimes[i].gotHitTick
 		runtimes[i].Context.Score, runtimes[i].Context.ScoreBefore = state.Score, state.ScoreBefore
+		runtimes[i].Context.BGPalFX = state.BGPalFX
 		runtimes[i].hooks.lendTargets(&runtimes[i], state, runtimes)
 		out, err := tickOrFreeze(state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, keys[i], cfg.Tick, screen, cfg.Camera, state.Round, state.RandSeed)
 		if err != nil {
@@ -1169,6 +1182,7 @@ func tickSlots(
 		// match state.
 		state.RandSeed = out.Runtime.Context.RandSeed
 		state.Score = out.Runtime.Context.Score
+		state.BGPalFX = out.Runtime.Context.BGPalFX
 		out.Runtime.prepared = nil
 		outs[i] = out
 		acted[i] = true
@@ -1288,6 +1302,9 @@ func tickSlots(
 		tickExplods(&runtimes[i], runtimes, programs[i], cfg.Camera.OrDefault(screen[0], screen[1]), pause, cfg.shownBeforeLast())
 		stepTexts(&runtimes[i])
 	}
+
+	// The background's palette effect steps once everyone has acted, in a pause too (v1.0.0, system.go:2871).
+	state.BGPalFX.Step()
 
 	for _, i := range live {
 		frames[i] = outs[i].Frame
@@ -1526,6 +1543,7 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 			rt.Context.ActiveCommands[cheated] = true
 		}
 	}
+	rt.Input.HeldTimes(evaluator.InputTimeKeys, ctx.InputTimes[:])
 	rt.inputStepped = true
 	rt.prepared = nil
 	if !held && !ctx.IsHelper {
@@ -1582,6 +1600,7 @@ func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *Fighte
 			rules := commandRules(state, &h.FighterRuntime, held)
 			h.Input, h.Context.ActiveCommands = input.StepWith(h.Input, tick, h.Context.Facing, keys, prog.Commands, rules)
 		}
+		h.Input.HeldTimes(evaluator.InputTimeKeys, h.Context.InputTimes[:])
 		if !held && hasBasicActions(&h.Context) {
 			h.prepared = prepareBasicActions(&h.Context, *prog, keys.Directions(h.Context.Facing), h.Input.UpPressed())
 			changes = changes || h.prepared != nil
@@ -2749,6 +2768,9 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	} else if ctx.Anims == nil {
 		ctx.Anims = progs.own.animationTable()
 	}
+	if ctx.OwnStates == nil {
+		ctx.OwnStates = programStates{progs.own}
+	}
 	if progs.opp.animIndex != nil {
 		ctx.OpponentAnims = progs.opp.animIndex
 	} else if ctx.OpponentAnims == nil {
@@ -2765,6 +2787,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	if !runtime.inputStepped {
 		newInputState, active = input.StepWith(runtime.Input, tick, fighter.Facing, in, prog.Commands, input.Rules{ExtraBuffer: commandExtraTime(runtime.HitPause, ctx), FreezeBuffer: runtime.HitPause > 0, Legacy: !ctx.RunsIkemenStates(), AI: ctx.AILevel > 0})
 	}
+	newInputState.HeldTimes(evaluator.InputTimeKeys, ctx.InputTimes[:])
 	runtime.inputStepped = false
 	ctx.ActiveCommands = active
 	// A helper with keyctrl is given the computer's command, whatever it is
@@ -3036,13 +3059,13 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		ctx.Juggle = 0 // char.go:12706-12712
 	}
 	// The shake counts down while the fighter is hit and stops out of a hit
-	// state; the get-hit time counts down from the tick the shake ends on,
+	// state, unless it is dizzy, which holds the shake (v1.0.0, char.go:12094-12107); the get-hit time counts down from the tick the shake ends on,
 	// stopping at -1 (HitOver) (char.go:12644-12701).
-	if ctx.MoveType != 'H' {
-		ctx.GetHit.HitShakeTime = 0
-	}
-	if ctx.GetHit.HitShakeTime > 0 {
+	switch {
+	case ctx.MoveType == 'H' && ctx.GetHit.HitShakeTime > 0:
 		ctx.GetHit.HitShakeTime--
+	case ctx.MoveType != 'H' && !ctx.Dizzy:
+		ctx.GetHit.HitShakeTime = 0
 	}
 	if ctx.GetHit.Active && ctx.GetHit.HitShakeTime <= 0 && ctx.GetHit.HitTime >= 0 {
 		ctx.GetHit.HitTime--
@@ -3243,7 +3266,7 @@ func basicActions(ctx *evaluator.Context, prog FighterProgram, d input.Direction
 	// ticks ago (char.go:12332).
 	backWalks := d.Back && (!ctx.InGuardDist || ctx.PrevNoStandGuard)
 	jumps := !asserted.Has("nojump") && (ctx.RoundState != 3 || asserted.Has("postroundinput"))
-	if ctx.Ctrl {
+	if ctx.HasControl() {
 		switch {
 		case ctx.StateType == 'S' && d.Up && jumps:
 			if ctx.StateNo != 40 {
@@ -3290,10 +3313,10 @@ func canAirJump(ctx *evaluator.Context) bool {
 // with an attack in reach and back held, not already in a guard state, whose
 // keys are its own (no nohardcodedkeys, a helper only with keyctrl, not on standby).
 func startsGuard(ctx *evaluator.Context, back, noHardcodedKeys bool) bool {
-	if noHardcodedKeys || !hasBasicActions(ctx) || ctx.Standby {
+	if noHardcodedKeys || !hasBasicActions(ctx) {
 		return false
 	}
-	return ctx.Ctrl && ctx.Guarding && back && ctx.InGuardDist && !inGuardState(ctx.StateNo)
+	return ctx.HasControl() && ctx.Guarding && back && ctx.InGuardDist && !inGuardState(ctx.StateNo)
 }
 
 // basicChangeState changes to state number as a ChangeState with no anim or
@@ -3624,6 +3647,8 @@ func snapshotOf(fighter match.FighterState, ctx *evaluator.Context) evaluator.Op
 // recover time is back to data.liedown.time (char.go:12671-12681).
 func stepFall(ctx *evaluator.Context) {
 	switch {
+	case ctx.MoveType != 'H' && ctx.Dizzy:
+		// A dizzy fighter keeps what its hits gave it (v1.0.0, char.go:12104).
 	case ctx.MoveType != 'H':
 		ctx.GetHit.Fall = false
 		ctx.GetHit.FallCount = 0
@@ -3992,7 +4017,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		if !hitBefore {
 			getter.rt.changing = false
 		}
-		getter.rt.gotHit, getter.rt.gotHitTick = true, true
+		getter.rt.noteHitTick()
 		setGuardTimes(&params, &by.rt.Context)
 		target := guardReaction(ctx, defender, params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
 		snapToAttacker(by, ctx, &params, false)
@@ -4099,7 +4124,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 			getter.rt.changing = false
 		}
 		// CSF_gethit is set by any hit that lands, keepstate or not (char.go:11958).
-		getter.rt.gotHitTick = true
+		getter.rt.gotHitTick, getter.rt.Context.HitLastTick = true, true
 		return nil
 	}
 	overrideState := -1
@@ -4112,7 +4137,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	if !getter.rt.gotHitTick {
 		getter.rt.changing = false // char.go:11954-11956
 	}
-	getter.rt.gotHit, getter.rt.gotHitTick = true, true
+	getter.rt.noteHitTick()
 	// Ikemen GO makes the defender's move type H before entering the get-hit
 	// state, whose StateDef may then set its own (char.go:13123-13129).
 	ctx.MoveType = 'H'
@@ -4351,6 +4376,7 @@ func guardReaction(ctx *evaluator.Context, defender FighterProgram, params comba
 		YOff:            ctx.GetHit.YOff,
 		Bind:            ctx.GetHit.Bind,
 		Xvel:            match.Rescale(-params.GuardVelocityX*byf, attackerScl, defenderScl),
+		AirVelocity:     airVelocity(&params, byf, attackerScl, defenderScl),
 	}
 	target := 150
 	switch ctx.StateType {
@@ -4402,6 +4428,15 @@ func holdsPauseMoveTime(state *match.TeamState, rt *FighterRuntime) {
 	}
 }
 
+// airVelocity is ghv.air_velocity: the air.velocity of the HitDef in the defender's space, x away from an attacker
+// whose facing is byf (v1.0.0, char.go:11303-11304).
+func airVelocity(params *combat.HitDefParams, byf, attackerScl, defenderScl float64) [2]float64 {
+	return [2]float64{
+		match.Rescale(-params.AirVelocityX*byf, attackerScl, defenderScl),
+		match.Rescale(params.AirVelocityY, attackerScl, defenderScl),
+	}
+}
+
 // getHitFor is the defender's get-hit variables for a landed hit, as Ikemen GO
 // copies them from the HitDef (char.go:11680-11838): the velocity, fall flag
 // and control time of the air branch for a fighter in the air and of the ground
@@ -4435,6 +4470,7 @@ func getHitFor(params combat.HitDefParams, defender *evaluator.Context, mugenAtt
 	if attackerFacing == match.FacingLeft {
 		byf = -1
 	}
+	g.AirVelocity = airVelocity(&params, byf, attackerScl, defenderScl)
 	airborne := defender.StateType == 'A'
 	switch {
 	case airborne:
@@ -4643,7 +4679,7 @@ func gravityFor(ctx *evaluator.Context) float64 {
 	if ctx.Physics != 'A' {
 		return 0
 	}
-	return ctx.YAccel
+	return ctx.Gravity()
 }
 
 // stanceLetter is a StateDef's type as an upper-case letter: its first
@@ -4698,6 +4734,13 @@ func currentFrame(anim air.Animation, animTime int) air.Frame {
 	return anim.Frames[elem]
 }
 
+// noteHitTick is what a hit or a guard that lands marks the fighter with (CSF_gethit and ghv.frame, v1.0.0,
+// char.go:11326-11328).
+func (rt *FighterRuntime) noteHitTick() {
+	rt.gotHit, rt.gotHitTick = true, true
+	rt.Context.HitLastTick = true
+}
+
 // forgetHitsReceived ends the count of the hits and the damage a player or a helper has received once it is out of
 // its hit states, or guards: as its own actions end, unless a pause or its hit pause holds it (v1.0.0,
 // char.go:12085-12121).
@@ -4705,6 +4748,9 @@ func forgetHitsReceived(rt *FighterRuntime) {
 	ctx := &rt.Context
 	if rt.heldByPause || rt.HitPause > 0 {
 		return
+	}
+	if ctx.MoveType != 'H' && ctx.Dizzy {
+		return // the combo goes on (v1.0.0, char.go:12104)
 	}
 	if ctx.MoveType != 'H' || ctx.GetHit.Guarded {
 		ctx.ReceivedDamage, ctx.ReceivedHits = 0, 0
@@ -4736,6 +4782,9 @@ func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live []int, a
 		}
 		defender := &rt.Context
 		defender.HitOverridden, defender.HoverSlot = false, 0
+		if !rt.heldByPause {
+			defender.HitLastTick = false // v1.0.0, char.go:12199-12206
+		}
 		if defender.MoveType != 'H' {
 			continue
 		}

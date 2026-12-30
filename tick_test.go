@@ -511,6 +511,8 @@ func TestTick_TickConfigAddsNoAllocationBeyondInputRecognition(t *testing.T) {
 	}
 
 	programs := [2]FighterProgram{match.SideP1: p1, match.SideP2: p2}
+	// A runtime made without its program is given its states on its first tick, once: as after it here.
+	p1Runtime.Context.OwnStates, p2Runtime.Context.OwnStates = programStates{p1}, programStates{p2}
 	runtimes := [2]FighterRuntime{match.SideP1: p1Runtime, match.SideP2: p2Runtime}
 	inputs := [2]input.TickInput{}
 	bounds := testBounds()

@@ -95,6 +95,9 @@ var prefixedParams = map[string]bool{
 	"playsnd:value": true, "changeanim:value": true, "changeanim2:value": true, "gamemakeanim:value": true,
 }
 
+// readsGoFx are the controllers the engine reads the GO prefix of.
+var readsGoFx = map[string]bool{"explod": true, "modifyexplod": true, "playsnd": true}
+
 // lookupParam finds name in a table keyed as keywordParams is, the
 // controller's own entry first.
 func lookupParam[V any](table map[string]V, ctrlType, name string) (V, bool) {
@@ -123,8 +126,8 @@ func parameterExpressions(ctrlType, name, value string) []string {
 	value = strings.TrimSpace(value)
 	if _, ok := lookupParam(prefixedParams, ctrlType, name); ok {
 		_, value = playSndPrefix(value)
-		if strings.EqualFold(ctrlType, "explod") && usesGoFx(cns.Controller{Parameters: map[string]string{"anim": value}}) {
-			value = value[2:]
+		if hasGoFxPrefix(value) && readsGoFx[strings.ToLower(ctrlType)] {
+			value = value[len("go"):]
 		}
 	}
 	parts := evaluator.SplitList(value)

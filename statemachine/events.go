@@ -21,12 +21,17 @@ var eventControllers = [...]string{"ForceFeedback", "AfterImage", "AfterImageTim
 func init() {
 	for _, t := range eventControllers {
 		RegisterController(t, func(ctrl cns.Controller, ctx *evaluator.Context) error {
-			ctx.Events = append(ctx.Events, controllerEvent(t, ctrl, ctx))
+			event := controllerEvent(t, ctrl, ctx)
+			ctx.Events = append(ctx.Events, event)
+			if t == "BGPalFX" {
+				noteBGPalFX(event, ctx)
+			}
 			return nil
 		})
 	}
 	RegisterController("StopSnd", applyStopSnd)
 	RegisterController("SndPan", applySndPan)
+	RegisterController("ModifySnd", applyModifySnd)
 	RegisterController("RemapPal", applyRemapPal)
 	RegisterController("LifebarAction", applyLifebarAction)
 	RegisterController("GameMakeAnim", applyGameMakeAnim)
@@ -38,6 +43,20 @@ func init() {
 	RegisterController("Zoom", applyZoom)
 	RegisterController("FallEnvShake", applyFallEnvShake)
 	RegisterController("ScreenBound", applyScreenBound)
+}
+
+// noteBGPalFX keeps how long the BGPalFX lasts, for PalFXVar(bg.time). One for some elements of the stage alone does not
+// count (v1.0.0, bytecode.go:6072-6108).
+func noteBGPalFX(event evaluator.ControllerEvent, ctx *evaluator.Context) {
+	for _, chosen := range [...]string{"id", "index"} {
+		if v := event.Param(chosen).Values; len(v) > 0 && v[0] >= 0 {
+			return
+		}
+	}
+	ctx.BGPalFX.Time = 0
+	if v := event.Param("time").Values; len(v) > 0 {
+		ctx.BGPalFX.Time = int(v[0])
+	}
 }
 
 // controllerEvent records ctrl's parameters, in the order of their names so

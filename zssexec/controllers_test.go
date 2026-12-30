@@ -131,8 +131,8 @@ func TestStep_MovementControllerWithBadParameter_ReturnsDescriptiveError(t *test
 
 func TestStep_UnsupportedController_IsReportedByNameAndDoesNotLeak(t *testing.T) {
 	ctx := evaluator.Context{Unsupported: []string{"stale"}}
-	result := stepBody(t, ctx, "AppendToClipboard{id: 1}", "bindToRoot{id: 2}", "ModifySnd{pan: 1}")
-	if want := []string{"appendtoclipboard", "modifysnd"}; !reflect.DeepEqual(result.Unsupported, want) {
+	result := stepBody(t, ctx, "AppendToClipboard{id: 1}", "bindToRoot{id: 2}", "ModifyStageVar{pan: 1}")
+	if want := []string{"appendtoclipboard", "modifystagevar"}; !reflect.DeepEqual(result.Unsupported, want) {
 		t.Errorf("Unsupported = %v, want %v", result.Unsupported, want)
 	}
 	if len(result.Context.Unsupported) != 0 {

@@ -17,6 +17,16 @@ func (c *Context) Scl() float64 {
 	return float64(c.Consts.RawLocalScl())
 }
 
+// Gravity is YAccel, a length of the character's own space, in the one the fighter is in: that of another in its states
+// (Char.gravity, v1.0.0, char.go:9699-9701).
+func (c *Context) Gravity() float64 {
+	own, held := float64(c.Consts.RawLocalScl()), c.Scl()
+	if own == held {
+		return c.YAccel
+	}
+	return scaled(c.YAccel, float32(own)/float32(held))
+}
+
 // readerScl is the ratio of the fighter whose expression is being read: the
 // fighter itself, or the one that redirected to this Context.
 func (c *Context) readerScl() float64 {

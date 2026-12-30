@@ -91,6 +91,7 @@ func teamStateOf(ms match.MatchState) match.TeamState {
 		HelpersMade:        ms.HelpersMade,
 		Score:              ms.Score,
 		ScoreBefore:        ms.ScoreBefore,
+		BGPalFX:            ms.BGPalFX,
 	}
 	ts.Fighters[match.SideP1], ts.Fighters[match.SideP2] = ms.Fighters[match.SideP1], ms.Fighters[match.SideP2]
 	return ts
@@ -122,5 +123,6 @@ func matchStateOf(ts match.TeamState) match.MatchState {
 		HelpersMade:        ts.HelpersMade,
 		Score:              ts.Score,
 		ScoreBefore:        ts.ScoreBefore,
+		BGPalFX:            ts.BGPalFX,
 	}
 }

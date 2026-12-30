@@ -70,6 +70,10 @@ type AttackMuls struct {
 	// (attackMul[1]).
 	AttackMulRedLife    float64
 	HasAttackMulRedLife bool
+	// AttackMulDizzyPoints and AttackMulGuardPoints multiply the points a hit and a guard take, while their Has
+	// (attackMul[2] and [3]).
+	AttackMulDizzyPoints, AttackMulGuardPoints       float64
+	HasAttackMulDizzyPoints, HasAttackMulGuardPoints bool
 }
 
 // ProjectileSpawn is a Projectile controller that ran: what the engine needs

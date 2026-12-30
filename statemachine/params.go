@@ -95,7 +95,7 @@ const (
 	lifeAddAbsolute = 1
 	lifeAddKill     = 2
 	lifeAddValue    = 3
-	// redLifeAddValue is the index of RedLifeAdd's value: it has no kill.
+	// redLifeAddValue is the index of the value of absoluteAddSpec: it has no kill.
 	redLifeAddValue = 2
 
 	// valueSpec: the value of LifeSet, PowerAdd, PowerSet, CtrlSet.
@@ -134,6 +134,12 @@ var (
 	posSetSpec = ControllerSpec{Params: optionalParams("x", "y", "z")}
 	// valueSpec is LifeSet, PowerAdd, PowerSet and CtrlSet.
 	valueSpec = ControllerSpec{Params: []ParamSpec{redirectIDParam, requiredValueParam}}
+	// absoluteAddSpec is RedLifeAdd, DizzyPointsAdd and GuardPointsAdd.
+	absoluteAddSpec = ControllerSpec{Params: []ParamSpec{
+		redirectIDParam,
+		{Name: "absolute", Mode: ReadValue, Args: 1},
+		requiredValueParam,
+	}}
 	// redirectSpec is a controller that reads nothing but its redirectid
 	// (Turn, Gravity).
 	redirectSpec = ControllerSpec{Params: []ParamSpec{redirectIDParam}}
@@ -189,19 +195,21 @@ var controllerSpecs = map[string]ControllerSpec{
 		{Name: "kill", Mode: ReadValue, Args: 1},
 		requiredValueParam,
 	}},
-	"redlifeadd": {Params: []ParamSpec{
-		redirectIDParam,
-		{Name: "absolute", Mode: ReadValue, Args: 1},
-		requiredValueParam,
-	}},
-	"redlifeset": valueSpec,
-	"lifeset":    valueSpec,
-	"poweradd":   valueSpec,
-	"powerset":   valueSpec,
-	"scoreadd":   valueSpec,
-	"ctrlset":    valueSpec,
-	"turn":       redirectSpec,
-	"gravity":    redirectSpec,
+	"redlifeadd":     absoluteAddSpec,
+	"dizzypointsadd": absoluteAddSpec,
+	"guardpointsadd": absoluteAddSpec,
+	"redlifeset":     valueSpec,
+	"dizzypointsset": valueSpec,
+	"guardpointsset": valueSpec,
+	"dizzyset":       valueSpec,
+	"guardbreakset":  valueSpec,
+	"lifeset":        valueSpec,
+	"poweradd":       valueSpec,
+	"powerset":       valueSpec,
+	"scoreadd":       valueSpec,
+	"ctrlset":        valueSpec,
+	"turn":           redirectSpec,
+	"gravity":        redirectSpec,
 	"width": {Params: []ParamSpec{
 		redirectIDParam,
 		{Name: "edge", Mode: ReadValue, Args: 2},

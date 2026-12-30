@@ -31,6 +31,7 @@ func TestOpponent_EveryFieldIsCarriedByFillContext(t *testing.T) {
 	var o Opponent
 	counter := 0
 	testfill.NonZero(reflect.ValueOf(&o).Elem(), &counter, 0)
+	o.OwnStates = fewStates{1: true} // an interface, which NonZero leaves nil
 	var c Context
 	o.fillContext(&c)
 	cv := reflect.ValueOf(c)

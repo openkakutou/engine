@@ -12,13 +12,14 @@ import (
 
 // sharedTypes are what a match reads and never writes: a copy keeps them.
 var sharedTypes = map[reflect.Type]bool{
-	reflect.TypeOf(engine.FighterProgram{}):   true,
-	reflect.TypeOf(&evaluator.Constants{}):    true,
-	reflect.TypeOf(cns.Controller{}):          true,
-	reflect.TypeOf(&combat.HitDefParams{}):    true,
-	reflect.TypeOf(evaluator.Context{}.Anims): true,
-	reflect.TypeOf([2]loaded{}):               true,
-	reflect.TypeOf(map[soundID]bool{}):        true,
+	reflect.TypeOf(engine.FighterProgram{}):              true,
+	reflect.TypeOf(&evaluator.Constants{}):               true,
+	reflect.TypeOf(cns.Controller{}):                     true,
+	reflect.TypeOf(&combat.HitDefParams{}):               true,
+	reflect.TypeOf(evaluator.Context{}.Anims):            true,
+	reflect.TypeOf((*evaluator.StateLookup)(nil)).Elem(): true,
+	reflect.TypeOf([2]loaded{}):                          true,
+	reflect.TypeOf(map[soundID]bool{}):                   true,
 }
 
 // copyOf is the match as it is now, to be played on without changing d: the

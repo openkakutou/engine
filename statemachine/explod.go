@@ -190,7 +190,11 @@ func readExplodColours(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator
 // The engine loads no gofx.def: without the animations a host gives (FighterProgram.GoFxAnimLengths) such an
 // Explod is not made and is reported in Unsupported as "explod:gofx".
 func usesGoFx(ctrl cns.Controller) bool {
-	raw := strings.TrimSpace(ctrl.Parameters["anim"])
+	return hasGoFxPrefix(strings.TrimSpace(ctrl.Parameters["anim"]))
+}
+
+// hasGoFxPrefix reports a value that starts with GO and no other letter.
+func hasGoFxPrefix(raw string) bool {
 	return len(raw) > 2 && strings.EqualFold(raw[:2], "go") && !isASCIILetter(raw[2])
 }
 

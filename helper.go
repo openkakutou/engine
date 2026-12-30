@@ -184,6 +184,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	rt.hooks.forTurn(rt, slot, prog, h.Serial, state.HelpersMade, &h.Context)
 	rt.hooks.runnerHit = h.gotHitTick
 	h.Context.Score, h.Context.ScoreBefore = state.Score, state.ScoreBefore
+	h.Context.BGPalFX = state.BGPalFX
 	rt.hooks.lendTargets(&h.FighterRuntime, state, runtimes)
 	inHitPause := h.HitPause > 0
 	lifeBefore := h.Context.Health
@@ -193,6 +194,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	}
 	*seed = res.Runtime.Context.RandSeed
 	state.Score = res.Runtime.Context.Score
+	state.BGPalFX = res.Runtime.Context.BGPalFX
 	takeHitDamage(&res.Runtime.Context)
 	holdLifeOfTheAlive(&res.Runtime.Context, lifeBefore)
 	spendMoveTime(state, &res.Runtime, inHitPause)
@@ -447,6 +449,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 		ctx.HelperSerial = b.nextHelper + 1
 		ctx.MadeOrder = b.made + 1
 		ctx.LifeMax = spawner.LifeMax
+		ctx.TakeStunMaxes(spawner)
 		ctx.AILevel = rt.Context.AILevel
 		ctx.IkemenChar, ctx.MugenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion
 		ctx.SharesPalFX = !s.OwnPal
@@ -466,6 +469,8 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 		ctx.Round, ctx.RoundStart, ctx.RoundState, ctx.GameTime = spawner.Round, spawner.RoundStart, spawner.RoundState, spawner.GameTime
 		ctx.RandSeed = spawner.RandSeed
 		ctx.Score, ctx.ScoreBefore = spawner.Score, spawner.ScoreBefore
+		ctx.BGPalFX = spawner.BGPalFX
+		ctx.CountsDizzyPoints, ctx.CountsGuardPoints = spawner.CountsDizzyPoints, spawner.CountsGuardPoints
 	})
 	if err != nil {
 		b.warnings = append(b.warnings, fmt.Sprintf("helper %d: %v", s.ID, err))
@@ -473,6 +478,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 	}
 	spawner.RandSeed = hrt.Context.RandSeed
 	spawner.Score = hrt.Context.Score
+	spawner.BGPalFX = hrt.Context.BGPalFX
 	spawner.Power = hrt.Context.Power
 	hrt.PauseMoveTime, hrt.SuperMoveTime = s.PauseMoveTime, s.SuperMoveTime
 	b.nextHelper++

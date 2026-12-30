@@ -114,10 +114,11 @@ type commonData struct {
 var (
 	tagCommon   = &commonData{states: []string{"tag.zss"}, commands: true}
 	turnsCommon = &commonData{states: []string{"system.zss"}}
-	// actionCommon is data/functions.zss, data/action.zss and data/score.zss, in the order of
-	// defaultConfig.ini's Common.States: the functions that find each message's
-	// condition, the Statedef -4 that reports the message, and the one that gives its points.
-	actionCommon = &commonData{states: []string{"functions.zss", "action.zss", "score.zss"}, commands: true}
+	// actionCommon is data/functions.zss, data/action.zss, data/dizzy.zss, data/guardbreak.zss and data/score.zss, in
+	// the order of defaultConfig.ini's Common.States: the functions that find each message's
+	// condition, the Statedef -4 that reports the message, the states of a dizzy fighter and of a broken guard, and the
+	// Statedef that gives the points.
+	actionCommon = &commonData{states: []string{"functions.zss", "action.zss", "dizzy.zss", "guardbreak.zss", "score.zss"}, commands: true}
 )
 
 const (
