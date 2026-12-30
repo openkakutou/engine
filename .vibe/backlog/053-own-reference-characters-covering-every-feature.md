@@ -36,7 +36,7 @@ A proposal of who carries what, each through a move that makes sense for the cha
 | Character | Features |
 |---|---|
 | Kakou, robot | helper (a drone), armour (`HitOverride`), rotation and transparency (`Angle*`, `Trans`), screen effects (`EnvShake`, `EnvColor`, `AllPalFX`, `BGPalFX`, `Zoom`, `Pause`), `RemapPal`, `ModifyExplod`, `ModifyProjectile` |
-| Colossus | throws of several steps (`Target*`, `BindToTarget`), guard break, dizziness, red life, `Gravity`, `AttackMulSet`, `DefenceMulSet` |
+| Brakk, the colossus (exists, `character-brakk`) | throws of several steps (`Target*`, `BindToTarget`), guard break, dizziness, red life, `Gravity`, `AttackMulSet`, `DefenceMulSet` |
 | Cat ninja | teleport, clones, wall jump (`PosFreeze`, `ScreenBound`, `PlayerPush`), maps, variables of parent and root |
 | Nomad with a staff | written in ZSS: `OverrideClsn`, `TransformClsn`, `AssertInput`, `ShiftInput`, `ModifyHitDef`, `ModifyReversalDef` |
 | Redhead with tonfas | chains, `MoveHitReset`, texts, dialogue, victory quote, `Storyboard`, score |
