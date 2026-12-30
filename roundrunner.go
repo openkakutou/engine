@@ -163,6 +163,7 @@ func progressOf(before round.Progress, decided round.RoundResult, counts bool) r
 func keepBetweenRounds(next, last *evaluator.Context) {
 	next.PalRemaps, next.SpriteRemaps, next.Maps = last.PalRemaps, last.SpriteRemaps, last.Maps
 	next.TakeStunMaxes(last)
+	next.PrevAnim = last.Anim // selfState(5900) shows the first animation (v1.0.0, system.go:2552)
 	firstVar := max(last.Consts.Lookup("data.intpersistindex").Int(), 0)
 	for i := firstVar; i < len(last.Vars); i++ {
 		next.Vars[i] = last.Vars[i]

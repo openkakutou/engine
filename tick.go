@@ -1473,13 +1473,13 @@ func tickSlots(
 }
 
 // preparedChange is the state a fighter's basic action puts it in, as the
-// others read it before its turn: the number, the one before, time 0 and the
-// velocity the crouch stops (char.go:12322-12324).
-// shortcut: the air jump count (char.go:12317) is not shown: no trigger reads
-// another fighter's.
+// others read it before its turn: the number, the one before, time 0, the
+// velocity the crouch stops (char.go:12322-12324) and the air jumps, one more for
+// a new one (v1.0.0, char.go:11753-11755).
 type preparedChange struct {
 	stateNo, prevStateNo int
 	velocityX            float64
+	airJumpCount         int32
 }
 
 // showOn puts the change on what the others see of a char that has not acted yet; nil is no change.
@@ -1489,12 +1489,14 @@ func (p *preparedChange) showOn(seen *evaluator.Opponent) {
 	}
 	seen.StateNo, seen.PrevStateNo, seen.Time = p.stateNo, p.prevStateNo, 0
 	seen.Velocity.X = p.velocityX
+	seen.AirJumpCount = p.airJumpCount
 }
 
 // applyTo makes the change on ctx, for one that something else moves on before it acts.
 func (p *preparedChange) applyTo(ctx *evaluator.Context) {
 	ctx.StateNo, ctx.PrevStateNo, ctx.Time = p.stateNo, p.prevStateNo, 0
 	ctx.Velocity.X = p.velocityX
+	ctx.AirJumpCount = p.airJumpCount
 }
 
 // prepareBasicActions is the change of state the basic actions of a char about to act make,
@@ -1508,7 +1510,7 @@ func prepareBasicActions(ctx *evaluator.Context, prog FighterProgram, held input
 	if !preview.StateChanged {
 		return nil
 	}
-	return &preparedChange{stateNo: preview.StateNo, prevStateNo: preview.PrevStateNo, velocityX: preview.Velocity.X}
+	return &preparedChange{stateNo: preview.StateNo, prevStateNo: preview.PrevStateNo, velocityX: preview.Velocity.X, airJumpCount: preview.AirJumpCount}
 }
 
 // stepCommands updates the commands of fighter i with this tick's input, with
@@ -1536,6 +1538,10 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	ctx.OutOfState = true
 	if !held {
 		autoTurn(ctx)
+		// Every fighter turns before any acts: the first to act sees the others turned.
+		state.Fighters[i].Facing, rt.Context.Facing = ctx.Facing, ctx.Facing
+		rt.Context.Anim, rt.Context.PrevAnim = ctx.Anim, ctx.PrevAnim
+		rt.Context.AnimElapsed, rt.Context.AnimFromOpponent = ctx.AnimElapsed, ctx.AnimFromOpponent
 	}
 	if ignoresKeys(ctx, ctx) {
 		rt.forgetKeys()
@@ -1552,6 +1558,9 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	rt.prepared = nil
 	if !held && !ctx.IsHelper {
 		rt.prepared = prepareBasicActions(ctx, programs[i], inputs[i].Directions(ctx.Facing), rt.Input.UpPressed())
+		if ctx.StateType != 'A' {
+			rt.Context.AirJumpCount = 0 // seen by the first to act (v1.0.0, char.go:11784-11786)
+		}
 	}
 }
 
@@ -2782,8 +2791,8 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	}
 
 	// The turn comes before the commands, so back and forward follow it the
-	// same tick (system.go:13953-13958).
-	if !ctx.IsHelper {
+	// same tick (system.go:13953-13958); stepCommands made it with them.
+	if !ctx.IsHelper && !runtime.inputStepped {
 		autoTurn(ctx)
 	}
 	fighter.Facing = ctx.Facing
@@ -4035,8 +4044,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		if by.projectile == nil && !caught && getter.isPlayerType() {
 			setCornerPush(attackerCtx, ctx, params, true, facingAtHit)
 		}
-		ctx.ChangeMoveType('H')
-		ctx.KeepPrevMoveType = true
+		hitMoveType(ctx, hitBefore)
 		if caught && override.StateNo >= 0 {
 			leaveCustomState(ctx)
 			enterOverrideState(ctx, defender, override.StateNo, target)
@@ -4138,7 +4146,8 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	if by.projectile == nil && !caught && getter.isPlayerType() {
 		setCornerPush(attackerCtx, ctx, params, false, facingAtHit)
 	}
-	if !getter.rt.gotHitTick {
+	hitBefore := getter.rt.gotHitTick
+	if !hitBefore {
 		getter.rt.changing = false // char.go:11954-11956
 	}
 	getter.rt.noteHitTick()
@@ -4147,8 +4156,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	if sentIntoState {
 		ctx.ChangeMoveType('H') // p2stateno changes it first (v1.0.0, char.go:10979)
 	}
-	ctx.ChangeMoveType('H')
-	ctx.KeepPrevMoveType = true
+	hitMoveType(ctx, hitBefore)
 	if overrideState >= 0 {
 		leaveCustomState(ctx)
 		enterOverrideState(ctx, defender, overrideState, getHitState(params, ctx))
@@ -4740,6 +4748,17 @@ func currentFrame(anim air.Animation, animTime int) air.Frame {
 	}
 	elem, _ := evaluator.ElementAt(anim, animTime)
 	return anim.Frames[elem]
+}
+
+// hitMoveType makes the move type of a fighter hit H, the one of before kept from the tick's first hit: Ikemen GO makes
+// the change once, after all the hits (v1.0.0, char.go:12561-12564).
+func hitMoveType(ctx *evaluator.Context, hitBefore bool) {
+	if hitBefore {
+		ctx.MoveType = 'H'
+	} else {
+		ctx.ChangeMoveType('H')
+	}
+	ctx.KeepPrevMoveType = true
 }
 
 // noteHitTick is what a hit or a guard that lands marks the fighter with (CSF_gethit and ghv.frame, v1.0.0,

@@ -252,7 +252,7 @@ func applyDialogueTag(tag round.DialogueTag, p *dialoguePlayer) {
 		if !ok || number < 0 || !ctx.AnimDefined(int(number), false) {
 			return
 		}
-		ctx.Anim, ctx.AnimFromOpponent, ctx.AnimElapsed = int(number), false, 0
+		ctx.ChangeAnim(int(number), false)
 	case "state":
 		number, ok := tag.NumberAt(0)
 		if !ok || !p.program.hasState(int(number)) {

@@ -426,7 +426,7 @@ func turnToward(ctx *evaluator.Context, dist float64) {
 		turnAnim = 6
 	}
 	if turnAnim >= 0 && ctx.Anim != turnAnim && len(ctx.Anims[turnAnim].Frames) > 0 {
-		ctx.Anim, ctx.AnimElapsed = turnAnim, 0
+		ctx.ChangeAnim(turnAnim, false)
 	}
 	ctx.Facing = ctx.Facing.Opposite()
 }
@@ -467,12 +467,15 @@ func applyChangeState(c *ResolvedController, ctx *evaluator.Context, exists func
 		return err
 	}
 	if hasAnim && int(anim) != -1 {
-		ctx.PrevAnim = ctx.Anim
-		ctx.Anim = int(anim)
-		if ctx.Anim < 0 && ctx.Anim != invisibleAnim {
-			ctx.Anim = 0
+		number := int(anim)
+		if number < 0 && number != invisibleAnim {
+			number = 0
 		}
-		ctx.AnimElapsed = 0
+		// The fighter's own, even in the states of another; a missing one changes nothing
+		// (changeAnimEx, v1.0.0, char.go:4648-4661, 6739).
+		if ctx.AnimDefined(number, false) {
+			ctx.ChangeAnim(number, false)
+		}
 	}
 	ctrlValue, hasCtrl, err := c.evalParam(changeStateCtrl, ctx)
 	if err != nil {

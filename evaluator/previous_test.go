@@ -73,3 +73,11 @@ func wantValue(t *testing.T, expr string, ctx Context, want float64) {
 		t.Errorf("%s = %v, want %v", expr, got.Number, want)
 	}
 }
+
+// In the states of another, the screen is counted in that one's lengths (stOgi, v1.0.0, char.go:6141-6143).
+func TestEval_RightEdgeInTheStatesOfAnotherIsInItsLengths(t *testing.T) {
+	ctx := Context{Camera: Camera{Zoom: 1}, InOpponentStates: true, LocalScl: 0.25}
+	wantValue(t, "screenwidth", ctx, 1280)
+	wantValue(t, "leftedge", ctx, -640)
+	wantValue(t, "rightedge", ctx, 640)
+}

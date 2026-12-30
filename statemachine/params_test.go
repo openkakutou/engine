@@ -3,6 +3,7 @@ package statemachine
 import (
 	"testing"
 
+	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 )
@@ -213,5 +214,26 @@ func TestApplyController_ChangeStateFromText_AllocatesNothingOnceWarm(t *testing
 
 	if allocs != 0 {
 		t.Errorf("allocations per ApplyController = %v, want 0", allocs)
+	}
+}
+
+// The anim of a ChangeState is the fighter's own; one it does not have changes nothing (changeAnimEx, v1.0.0,
+// char.go:4648-4661, 6739).
+func TestApplyController_ChangeStateAnimIsTheFightersOwn(t *testing.T) {
+	ctx := compiledTestContext()
+	ctx.Anims = map[int]air.Animation{40: {}}
+	ctx.Anim, ctx.AnimFromOpponent, ctx.PrevAnim = 820, true, 5
+
+	if _, err := ApplyController(ctrlOf("ChangeState", map[string]string{"value": "200", "anim": "41"}), ctx, anyState); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Anim != 820 || ctx.PrevAnim != 5 || !ctx.AnimFromOpponent {
+		t.Errorf("a missing anim gives %d after %d, want 820 after 5", ctx.Anim, ctx.PrevAnim)
+	}
+	if _, err := ApplyController(ctrlOf("ChangeState", map[string]string{"value": "200", "anim": "40"}), ctx, anyState); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Anim != 40 || ctx.PrevAnim != 820 || ctx.AnimFromOpponent {
+		t.Errorf("anim %d after %d, the opponent's %v, want 40 after 820, its own", ctx.Anim, ctx.PrevAnim, ctx.AnimFromOpponent)
 	}
 }

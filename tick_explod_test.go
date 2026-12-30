@@ -417,8 +417,9 @@ func TestTick_ABoundExplodFollowsItsOwnersInterPos(t *testing.T) {
 	}
 }
 
-// char.go:1901, 1963, 2013, 2313, 2613: the base facing is the owner's for p1,
-// p2 and back and right for the others; the explod is drawn with the product of
+// char.go:1901, 1963, 2013, 2313, 2613: the base facing is the owner's for p1
+// and back, P2's for p2 (v1.0.0, char.go:1768-1816; it turned before the owner
+// acted) and right for the others; the explod is drawn with the product of
 // it and its facing parameter, and moves by the base alone.
 func TestTick_AnExplodsBaseFacingMovesItAndItsFacingParameterOnlyTurnsIt(t *testing.T) {
 	prog := explodProgram(map[string]string{"facing": "-1", "vel": "5, 0", "anim": "101", "bindtime": "0", "removetime": "-1"})
@@ -428,7 +429,7 @@ func TestTick_AnExplodsBaseFacingMovesItAndItsFacingParameterOnlyTurnsIt(t *test
 	if e.Facing != match.FacingRight || e.Position.X != -5 {
 		t.Errorf("owner left, facing -1: drawn %v at %v, want right at -5 (moved the owner's way)", e.Facing, e.Position.X)
 	}
-	for postype, want := range map[string]match.Facing{"front": match.FacingRight, "left": match.FacingRight, "none": match.FacingRight, "back": match.FacingLeft, "p1": match.FacingLeft, "p2": match.FacingLeft} {
+	for postype, want := range map[string]match.Facing{"front": match.FacingRight, "left": match.FacingRight, "none": match.FacingRight, "back": match.FacingLeft, "p1": match.FacingLeft, "p2": match.FacingRight} {
 		state, progs, rts := projMatch(t, explodProgram(map[string]string{"postype": postype}), -900)
 		all := runProjWith(t, state, progs, rts, oneTick, nil)
 		if got := all[0].Explods[match.SideP1][0].Facing; got != want {
@@ -826,5 +827,17 @@ func TestTick_RemoveOnGetHitGoesWithAHitAKeepStateOverrideCaught(t *testing.T) {
 	s.step()
 	if n := len(s.runtimes[match.SideP2].Explods); n != 0 {
 		t.Errorf("%d explods, want 0", n)
+	}
+}
+
+// Every fighter turns before any acts (v1.0.0, char.go:13242-13267): the first to act sees the other turned already.
+func TestTick_TheFirstToActSeesTheOtherTurned(t *testing.T) {
+	state, progs, rts := projMatch(t, explodProgram(map[string]string{"postype": "p2"}), -100)
+	all := runProjWith(t, state, progs, rts, oneTick, nil)
+	if got := all[0].State.Fighters[match.SideP2].Facing; got != match.FacingRight {
+		t.Fatalf("P2, on the left, faces %v at the end of the tick, want right", got)
+	}
+	if got := all[0].Explods[match.SideP1][0].Facing; got != match.FacingRight {
+		t.Errorf("the effect P1 puts on P2 faces %v, want P2's way, right", got)
 	}
 }

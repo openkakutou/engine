@@ -6,9 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.135.0] - 2026-12-30
+
 ### Added
 
 - The triggers `AirJumpCount`, `AnimLength`, `AttackMul`, `InCustomAnim`, `LeftEdge`, `NumText`, `Physics`, `PrevAnim`, `PrevMoveType`, `PrevStateType` and `RightEdge`, as in Ikemen GO v1.0.0: a character that read one stopped the match.
+
+### Fixed
+
+- Every fighter turns to face its opponent before any acts, as in Ikemen GO v1.0.0: the first to act read the other's facing and animation of before its turn.
+- `ScreenWidth`, `ScreenHeight`, `GameWidth`, `GameHeight`, `FrontEdge`, `BackEdge`, `BottomEdge` and the `Const240p` family of a fighter in the states of another count in that one's localcoord.
+- The `anim` of a `ChangeState` or a `SelfState` is the fighter's own animation, after a `ChangeAnim2` as well, and one the fighter does not have changes nothing.
 
 ## [2.134.0] - 2026-12-30
 
@@ -1672,7 +1680,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.134.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.135.0...HEAD
+[2.135.0]: https://github.com/openkakutou/engine/compare/v2.134.0...v2.135.0
 [2.134.0]: https://github.com/openkakutou/engine/compare/v2.133.0...v2.134.0
 [2.133.0]: https://github.com/openkakutou/engine/compare/v2.132.0...v2.133.0
 [2.132.0]: https://github.com/openkakutou/engine/compare/v2.131.3...v2.132.0

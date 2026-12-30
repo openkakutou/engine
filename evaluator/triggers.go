@@ -741,7 +741,11 @@ func compileMath(n callNode, f func(Value) Value) code {
 
 // screenWidth is the character's localcoord width, Ikemen GO's screenWidth
 // (char.go:6381-6383); Const240p and its siblings scale from it (char.go:5746).
+// In the states of another it is that one's (stOgi, v1.0.0, char.go:3669, 6141-6143).
 func screenWidth(ctx *Context) int32 {
+	if ctx.InOpponentStates && ctx.LocalScl > 0 {
+		return int32(math.Round(ScreenWidth / ctx.LocalScl))
+	}
 	width, _ := ctx.Consts.Localcoord()
 	return int32(width)
 }
