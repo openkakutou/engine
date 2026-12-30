@@ -212,14 +212,26 @@ func applyDefenceMulSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 	return nil
 }
 
-// assertFlagParams are the AssertSpecial parameters naming a flag.
-var assertFlagParams = [...]string{"flag", "flag2", "flag3"}
+// assertFlagParams are the AssertSpecial parameters naming a flag (v1.0.0, compiler_functions.go:310-355).
+var assertFlagParams = [...]string{"flag", "flag2", "flag3", "flag4", "flag5", "flag6", "flag7", "flag8"}
 
-// applyAssertSpecial is assertSpecial.Run (bytecode.go:5604-5632): each flag
-// parameter is asserted, or cleared with enabled 0.
-// shortcut: Ikemen GO's noko parameter and the global flags' effects are not
-// modelled; the flags are only recorded.
+// applyAssertSpecial is assertSpecial.Run (v1.0.0, bytecode.go:5035-5085): each flag parameter is asserted, or cleared
+// with enabled 0, for the fighter redirectid names. A flag of the match has no owner: cleared, nobody asserts it any more.
 func applyAssertSpecial(ctrl cns.Controller, ctx *evaluator.Context) error {
+	id, redirected, err := evalOptional(ctrl, "redirectid", ctx)
+	if err != nil {
+		return err
+	}
+	self := evaluator.TargetRef{Slot: ctx.SelfSlot(), Serial: ctx.HelperSerial}
+	to := self
+	if redirected {
+		named, found := ctx.RefOfID(int(id))
+		if !found {
+			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid RedirectID for AssertSpecial: %d", int(id)))
+			return nil
+		}
+		to = named
+	}
 	enabled, hasEnabled, err := evalOptional(ctrl, "enabled", ctx)
 	if err != nil {
 		return err
@@ -236,7 +248,7 @@ func applyAssertSpecial(ctrl cns.Controller, ctx *evaluator.Context) error {
 		if strings.EqualFold(strings.TrimSpace(name), "noko") && !ctx.RunsIkemenStates() {
 			name = "globalnoko"
 		}
-		if err := ctx.Asserted.Set(name, on); err != nil {
+		if err := assertFlag(ctx, name, on, to, self); err != nil {
 			return fmt.Errorf("AssertSpecial %s: %w", key, err)
 		}
 	}
@@ -244,4 +256,21 @@ func applyAssertSpecial(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return fmt.Errorf("AssertSpecial flag not specified")
 	}
 	return nil
+}
+
+// assertFlag sets or clears one flag: at once for the fighter that runs the controller, else through AssertOps.
+func assertFlag(ctx *evaluator.Context, name string, on bool, to, self evaluator.TargetRef) error {
+	ofTheMatch := evaluator.OfTheMatch(name)
+	if to != self && !ofTheMatch {
+		var known evaluator.AssertFlags
+		if err := known.Set(name, on); err != nil {
+			return err
+		}
+		ctx.AssertOps = append(ctx.AssertOps, evaluator.AssertOp{To: to, Flag: name, On: on})
+		return nil
+	}
+	if ofTheMatch && !on {
+		ctx.AssertOps = append(ctx.AssertOps, evaluator.AssertOp{Everyone: true, Flag: name})
+	}
+	return ctx.Asserted.Set(name, on)
 }

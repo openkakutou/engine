@@ -188,6 +188,7 @@ The seven of `testdata/nightly-4aa65050` (`guard-hittime` to `traded-p1stateno-t
 | Match | Not played in MUGEN | Why |
 |---|---|---|
 | drill-alive | a part | Round 4: `GlobalNoKO` is a flag of Ikemen GO, MUGEN refuses it. |
+| drill-asserts | the match | `redirectid`, `enabled`, `flag4` to `flag8` and `globalnoko` of an AssertSpecial are of Ikemen GO. The last rule, a `RoundNotOver` that a pause drops, is also of MUGEN and was not looked for there. |
 | drill-corner-ik | the match | Its characters have an `ikemenversion`: the match shows a rule Ikemen GO keeps for its own characters, and MUGEN has no such characters. The same states without it are drill-corner. |
 | drill-dialogue | the match | The controller `Dialogue` and its tags are of Ikemen GO: MUGEN has none. |
 | drill-dialogue-skip | the match | The controller `Dialogue` and its tags are of Ikemen GO: MUGEN has none. |

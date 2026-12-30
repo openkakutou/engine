@@ -342,7 +342,7 @@ func finishActions(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRu
 
 // GlobalAsserted reports a global AssertSpecial flag asserted by the fighter or one of its helpers in the last tick, one
 // gone in it included. Those a pause held do not count: the flags of the match start over at every tick, but for
-// NoKOSlow and TimerFreeze (v1.0.0, system.go:2857-2864), which are not to be read here.
+// NoKOSlow and TimerFreeze (v1.0.0, system.go:2857-2864), which globalAsserted reads.
 func GlobalAsserted(rt *FighterRuntime, flag string) bool {
 	if rt.departedAsserted.Has(flag) || !rt.heldByPause && rt.Context.Asserted.Has(flag) {
 		return true
@@ -416,15 +416,16 @@ func markOverKO(ctx *evaluator.Context) {
 // IntroAsserted reports a fighter, or one of its helpers, asserting intro
 // (GSF_intro, a global flag), which holds the round clock in RoundState 1.
 func IntroAsserted(rt *FighterRuntime) bool {
-	return globalAsserted(rt, "intro")
+	return GlobalAsserted(rt, "intro")
 }
 
 // IntroSkipForbidden reports a fighter, or one of its helpers, asserting
 // roundnotskip, which stops the skip of the intros (system.go:2755).
 func IntroSkipForbidden(rt *FighterRuntime) bool {
-	return globalAsserted(rt, "roundnotskip")
+	return GlobalAsserted(rt, "roundnotskip")
 }
 
+// globalAsserted is GlobalAsserted for NoKOSlow and TimerFreeze, which last through a pause (v1.0.0, system.go:2861-2863).
 func globalAsserted(rt *FighterRuntime, flag string) bool {
 	if rt.Context.Asserted.Has(flag) || rt.departedAsserted.Has(flag) {
 		return true

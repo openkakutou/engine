@@ -211,8 +211,33 @@ func TestApplyController_DefenceMulSet(t *testing.T) {
 	}
 }
 
-// bytecode.go:5604-5632 assertSpecial.Run: flag, flag2 and flag3 are set,
-// or cleared with enabled 0.
+// Eight flags at once (v1.0.0, compiler_functions.go:310-355).
+func TestApplyController_AssertSpecialTakesEightFlags(t *testing.T) {
+	var ctx evaluator.Context
+	names := map[string]string{"flag": "invisible", "flag2": "noshadow", "flag3": "nostand", "flag4": "nowalk", "flag5": "nojump", "flag6": "nocrouch", "flag7": "nobrake", "flag8": "intro"}
+	if err := applyCtrl(t, &ctx, "AssertSpecial", names); err != nil {
+		t.Fatal(err)
+	}
+	for key, name := range names {
+		if !ctx.Asserted.Has(name) {
+			t.Errorf("%s = %s is not asserted", key, name)
+		}
+	}
+}
+
+// An id nobody has gives nothing to anyone (getRedirectedChar, v1.0.0, bytecode.go:5036-5039).
+func TestApplyController_AssertSpecialForNobodyWarns(t *testing.T) {
+	var ctx evaluator.Context
+	if err := applyCtrl(t, &ctx, "AssertSpecial", map[string]string{"flag": "nowalk", "redirectid": "9999"}); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Asserted.Has("nowalk") || len(ctx.AssertOps) != 0 || len(ctx.Warnings) != 1 {
+		t.Errorf("asserted %v, for others %v, warnings %v, want one warning only", ctx.Asserted, ctx.AssertOps, ctx.Warnings)
+	}
+}
+
+// v1.0.0, bytecode.go:5035-5085 assertSpecial.Run: the flags are set, or cleared
+// with enabled 0.
 func TestApplyController_AssertSpecial(t *testing.T) {
 	var ctx evaluator.Context
 	if err := applyCtrl(t, &ctx, "AssertSpecial", map[string]string{"flag": "nowalk", "flag2": "NoJump", "flag3": "intro"}); err != nil {

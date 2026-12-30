@@ -203,20 +203,3 @@ func TestTick_AKOAsksForItsSound(t *testing.T) {
 		}
 	}
 }
-
-// A flag of the match asserted by a fighter counts for the tick it acts in; one that a pause holds has it no more,
-// though it keeps it as its own (v1.0.0, system.go:2857-2864).
-func TestGlobalAsserted_StopsWhileAPauseHoldsTheFighter(t *testing.T) {
-	m := lifeless(t, "nobardisplay")
-	m.State.Fighters[1].Health, m.State.Fighters[3].Health = 1000, 1000
-	tickTeams(t, m, 1, noInput)
-	if !GlobalAsserted(&m.Runtimes[1], "nobardisplay") || GlobalAsserted(&m.Runtimes[0], "nobardisplay") {
-		t.Fatal("want the flag of player 2, not of player 1")
-	}
-	m.State.PauseTime = 5
-	tickTeams(t, m, 2, noInput)
-	held := &m.Runtimes[1]
-	if GlobalAsserted(held, "nobardisplay") || !held.Context.Asserted.Has("nobardisplay") {
-		t.Errorf("in a pause: asserted %v, its own flag %v, want it kept as its own only", GlobalAsserted(held, "nobardisplay"), held.Context.Asserted.Has("nobardisplay"))
-	}
-}

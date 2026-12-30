@@ -326,7 +326,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		if r.Match.State.IsPresent(slot) {
 			pressed = pressed || anyButtonOf(in[slot])
 			forbidden = forbidden || IntroSkipForbidden(&r.Match.Runtimes[slot])
-			notOver = notOver || globalAsserted(&r.Match.Runtimes[slot], "roundnotover")
+			notOver = notOver || GlobalAsserted(&r.Match.Runtimes[slot], "roundnotover")
 		}
 	}
 	r.Clock.SetPoseSkip(pressed, forbidden, notOver)
@@ -439,9 +439,8 @@ func (r *TeamRunner) turnsMatchLost() bool {
 }
 
 // clockArguments is what the fighters tell the round clock before its step:
-// whether one asserts intro, whether every one on the field is at rest, and
-// whether one asserts roundnotover.
-func (r *TeamRunner) clockArguments() (intro, settled, notOver bool) {
+// whether one asserts intro, and whether every one on the field is at rest.
+func (r *TeamRunner) clockArguments() (intro, settled bool) {
 	m := &r.Match
 	settled = true
 	for slot := 0; slot < match.MaxPlayers; slot++ {
@@ -449,17 +448,16 @@ func (r *TeamRunner) clockArguments() (intro, settled, notOver bool) {
 			continue
 		}
 		intro = intro || IntroAsserted(&m.Runtimes[slot])
-		notOver = notOver || m.Runtimes[slot].Context.Asserted.Has("roundnotover")
 		settled = settled && (!r.isActive(slot) || Settled(&m.Runtimes[slot]))
 	}
-	return intro, settled, notOver
+	return intro, settled
 }
 
 // InFightAfterStep reports whether the coming Step leaves the clock in the
 // fight (RoundState 2), as RoundRunner.InFightAfterStep does.
 func (r *TeamRunner) InFightAfterStep() bool {
 	next := *r.Clock
-	intro, settled, _ := r.clockArguments()
+	intro, settled := r.clockArguments()
 	next.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled)
 	return next.State() == 2
 }
@@ -472,7 +470,7 @@ func (r *TeamRunner) timeHeld() bool {
 // stepTimer is RoundRunner.stepTimer over every present slot.
 func (r *TeamRunner) stepTimer() (timeUp bool) {
 	state := &r.Match.State
-	intro, settled, _ := r.clockArguments()
+	intro, settled := r.clockArguments()
 	if state.RoundTimer <= 0 || r.timeHeld() || !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
 		return false
 	}
@@ -504,7 +502,7 @@ func (r *TeamRunner) decideAgain() {
 
 func (r *TeamRunner) stepClock() error {
 	m := &r.Match
-	intro, settled, _ := r.clockArguments()
+	intro, settled := r.clockArguments()
 	event := r.Clock.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled)
 	if r.Clock.TakesControl() {
 		for slot := range match.MaxPlayers {

@@ -53,6 +53,12 @@ var passingFlags = flagSet("globalnoko", "globalnoshadow", "intro", "nobardispla
 	"nomusic", "roundnotover", "timerfreeze", "camerafreeze", "notimedisplay", "roundfreeze", "roundnotskip",
 	"skipfightdisplay", "skipkodisplay", "skiprounddisplay", "skipwindisplay", "runfirst", "runlast", "animatehitpause")
 
+// ownRunFlags are the passing flags that are a fighter's own all the same.
+var ownRunFlags = flagSet("runfirst", "runlast", "animatehitpause")
+
+// OfTheMatch reports that the flag name is one of the whole match (sys.specialFlag), not of a fighter.
+func OfTheMatch(name string) bool { return passingFlags.Has(name) && !ownRunFlags.Has(name) }
+
 func flagSet(names ...string) (set AssertFlags) {
 	for _, name := range names {
 		if err := set.Set(name, true); err != nil {

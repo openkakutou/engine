@@ -1,0 +1,58 @@
+# Who gets the flags of an AssertSpecial, and until when: given to the enemy, eight at once, taken away from all, held by a pause.
+214 - -
+1 s s
+8 - -
+# tick 224: P1 8000 (nowalk given to the enemy), which holds forward
+2 x -
+60 - L
+20 - -
+1 s s
+8 - -
+# tick 315: P2 8000, the enemy that acts before it holds forward
+2 - x
+60 R -
+20 - -
+1 s s
+8 - -
+# tick 406: P1 8100 (eight flags), then forward, then up
+2 y -
+20 R -
+40 U -
+60 - -
+1 s s
+8 - -
+# tick 537: P1 8200 (nobody dies): it lives without life
+2 z -
+70 - -
+1 s s
+8 - -
+# tick 618: P1 8200, and P2 8300 takes the flag away: it dies
+2 z -
+4 - -
+2 - a
+700 - -
+# the second round
+1 s s
+8 - -
+# P1 8400 (the round does not end), then P2 8500 dies: the pause holds P1, and its flag with it
+2 b -
+10 - -
+2 - c
+560 - -
+# the third round: P1 8000 in the very tick P2 starts to walk
+1 s s
+8 - -
+2 x L
+30 - L
+50 - -
+1 s s
+8 - -
+# P2 8000 in the tick P1 starts to walk
+2 R x
+30 R -
+50 - -
+1 s s
+8 - -
+# P1 8600 (the flag taken away, then asserted again): it lives without life
+2 Dx -
+80 - -

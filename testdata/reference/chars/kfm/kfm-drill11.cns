@@ -1,0 +1,299 @@
+; States of the eleventh drill character (kfm-drill11.def, of MUGEN 1.1; commands in kfm-drill.cmd), written for the match
+; testdata/differential/drill-asserts: who an AssertSpecial gives its flags to, and until when. The trace does not hold the
+; flags: a fighter that walks or not, that jumps or not, that dies or not and the start of a round tell them. MIT, as this
+; repository.
+; A button starts a counter, var(0) to var(3) and var(5): the flags are asserted from state -2 as long as it lasts, the fighter free.
+
+[Statedef -2]
+
+; x: its enemy does not walk.
+[State -2, AssertSpecial]
+type = AssertSpecial
+trigger1 = var(0) > 0
+flag = nowalk
+redirectid = EnemyNear, ID
+
+; y: eight flags at once; it neither walks nor jumps.
+[State -2, AssertSpecial]
+type = AssertSpecial
+trigger1 = var(1) > 0
+flag = noshadow
+flag2 = noairguard
+flag3 = nocrouchguard
+flag4 = nowalk
+flag5 = nostandguard
+flag6 = noautoturn
+flag7 = unguardable
+flag8 = nojump
+
+; z: nobody dies. It has no life for a while.
+[State -2, AssertSpecial]
+type = AssertSpecial
+trigger1 = var(2) > 0
+flag = globalnoko
+
+[State -2, LifeSet]
+type = LifeSet
+trigger1 = var(2) = 25
+value = 0
+
+[State -2, LifeSet]
+type = LifeSet
+trigger1 = var(2) = 5
+value = 500
+
+; a: takes away the flag of z, whoever asserted it.
+[State -2, AssertSpecial]
+type = AssertSpecial
+trigger1 = var(3) > 0
+flag = globalnoko
+enabled = 0
+
+; down and x: takes the flag of z away, then asserts it again: it holds. It has no life for a while.
+[State -2, AssertSpecial]
+type = AssertSpecial
+trigger1 = var(5) > 0
+flag = globalnoko
+enabled = 0
+
+[State -2, AssertSpecial]
+type = AssertSpecial
+trigger1 = var(5) > 0
+flag = globalnoko
+
+[State -2, LifeSet]
+type = LifeSet
+trigger1 = var(5) = 25
+value = 0
+
+[State -2, LifeSet]
+type = LifeSet
+trigger1 = var(5) = 5
+value = 500
+
+[State -2, VarAdd]
+type = VarAdd
+trigger1 = var(5) > 0
+v = 5
+value = -1
+
+; b: the round does not end; once it is won, a pause holds the fighter.
+[State -2, AssertSpecial]
+type = AssertSpecial
+trigger1 = var(4) > 0
+flag = roundnotover
+
+[State -2, Pause]
+type = Pause
+trigger1 = var(4) = 1
+trigger1 = RoundState = 4
+time = 600
+movetime = 0
+
+[State -2, VarSet]
+type = VarSet
+trigger1 = var(4) = 1
+trigger1 = RoundState = 4
+v = 4
+value = 2
+
+[State -2, VarAdd]
+type = VarAdd
+trigger1 = var(0) > 0
+v = 0
+value = -1
+
+[State -2, VarAdd]
+type = VarAdd
+trigger1 = var(1) > 0
+v = 1
+value = -1
+
+[State -2, VarAdd]
+type = VarAdd
+trigger1 = var(2) > 0
+v = 2
+value = -1
+
+[State -2, VarAdd]
+type = VarAdd
+trigger1 = var(3) > 0
+v = 3
+value = -1
+
+; Back to 25 from the centre, on its own side (a partner at 50 on the left, at 15 on the right), with all its life and nothing left of the last drill.
+[Statedef 7900]
+type = S
+movetype = I
+physics = N
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 7900, PosSet]
+type = PosSet
+trigger1 = Time = 0
+x = ifelse(TeamSide = 1, -25 - 25 * (PlayerNo = 3), 25 - 10 * (PlayerNo = 4))
+y = 0
+
+[State 7900, LifeSet]
+type = LifeSet
+trigger1 = Time = 0
+value = 1000
+
+[State 7900, PowerSet]
+type = PowerSet
+trigger1 = Time = 0
+value = 0
+
+[State 7900, ChangeState]
+type = ChangeState
+trigger1 = Time = 3
+value = 0
+ctrl = 1
+
+; x: the enemy does not walk
+[Statedef 8000]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8000, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 0
+value = 40
+
+[State 8000, ChangeState]
+type = ChangeState
+trigger1 = Time = 0
+value = 0
+ctrl = 1
+
+; y: eight flags
+[Statedef 8100]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8100, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 1
+value = 40
+
+[State 8100, ChangeState]
+type = ChangeState
+trigger1 = Time = 0
+value = 0
+ctrl = 1
+
+; z: nobody dies
+[Statedef 8200]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8200, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 2
+value = 40
+
+[State 8200, ChangeState]
+type = ChangeState
+trigger1 = Time = 0
+value = 0
+ctrl = 1
+
+; a: whoever has no life dies
+[Statedef 8300]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8300, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 3
+value = 40
+
+[State 8300, ChangeState]
+type = ChangeState
+trigger1 = Time = 0
+value = 0
+ctrl = 1
+
+; b: the round does not end
+[Statedef 8400]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8400, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 4
+value = 1
+
+[State 8400, ChangeState]
+type = ChangeState
+trigger1 = Time = 0
+value = 0
+ctrl = 1
+
+; c: it has no life any more.
+[Statedef 8500]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8500, LifeSet]
+type = LifeSet
+trigger1 = Time = 0
+value = 0
+
+[State 8500, ChangeState]
+type = ChangeState
+trigger1 = Time = 0
+value = 0
+ctrl = 1
+
+; down and x: takes the flag away, then asserts it
+[Statedef 8600]
+type = S
+movetype = I
+physics = S
+velset = 0,0
+ctrl = 0
+anim = 0
+
+[State 8600, VarSet]
+type = VarSet
+trigger1 = Time = 0
+v = 5
+value = 40
+
+[State 8600, ChangeState]
+type = ChangeState
+trigger1 = Time = 0
+value = 0
+ctrl = 1

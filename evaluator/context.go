@@ -226,6 +226,9 @@ type Context struct {
 	ReaderHitID int
 	// ReaderIsIkemen is, in such a Context, whether what the reader runs is of an Ikemen GO character.
 	ReaderIsIkemen bool
+	// AssertOps are what the AssertSpecial controllers that ran this tick do to others than the fighter: the engine
+	// does it after the fighter's turn.
+	AssertOps []AssertOp
 	// TagOps are the TagIn and TagOut controllers that ran this tick, whose
 	// effects on the match the engine applies after the fighter's turn.
 	TagOps []TagOp
@@ -1043,6 +1046,16 @@ func (c *Context) ShownAnims() map[int]air.Animation {
 		return c.OpponentAnims
 	}
 	return c.Anims
+}
+
+// AssertOp is one flag of an AssertSpecial that acts on others (assertSpecial.Run, v1.0.0, bytecode.go:5035-5085).
+type AssertOp struct {
+	// To is the fighter redirectid names, for a flag of its own. Everyone takes a flag of the match away from all
+	// (unsetGSF).
+	To       TargetRef
+	Everyone bool
+	Flag     string
+	On       bool
 }
 
 // TagOp is a TagIn or TagOut that ran (bytecode.go:5827-5978): what it does

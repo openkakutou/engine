@@ -188,7 +188,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	r.dialogue.hold(r.Clock)
 	r.Clock.CountFrames(r.extra)
 	r.Clock.SetPoseSkip(anyButton(in), IntroSkipForbidden(&r.Runtimes[0]) || IntroSkipForbidden(&r.Runtimes[1]),
-		globalAsserted(&r.Runtimes[0], "roundnotover") || globalAsserted(&r.Runtimes[1], "roundnotover"))
+		GlobalAsserted(&r.Runtimes[0], "roundnotover") || GlobalAsserted(&r.Runtimes[1], "roundnotover"))
 	timeHeld := r.timeHeld()
 	timeUp := r.stepTimer()
 	if !timeUp {

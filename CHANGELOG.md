@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.130.0] - 2026-12-30
+
+### Fixed
+
+- `AssertSpecial` gives its flags to the fighter `redirectid` names, reads `flag4` to `flag8`, and `enabled = 0` takes a flag of the whole match away from all, as in Ikemen GO v1.0.0.
+- A pause drops the `Intro`, `RoundNotSkip` and `RoundNotOver` of a fighter it holds, as in v1.0.0: a round won ends in time though a pause holds its winner.
+
 ## [2.129.0] - 2026-12-30
 
 ### Added
@@ -1602,7 +1609,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.129.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.130.0...HEAD
+[2.130.0]: https://github.com/openkakutou/engine/compare/v2.129.0...v2.130.0
 [2.129.0]: https://github.com/openkakutou/engine/compare/v2.128.0...v2.129.0
 [2.128.0]: https://github.com/openkakutou/engine/compare/v2.127.1...v2.128.0
 [2.127.1]: https://github.com/openkakutou/engine/compare/v2.127.0...v2.127.1

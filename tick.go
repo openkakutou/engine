@@ -464,6 +464,10 @@ type FighterRuntime struct {
 	// departedAsserted are the flags the helpers destroyed this tick had asserted in it: the
 	// global ones hold for the tick whoever set them (sys.specialFlag).
 	departedAsserted evaluator.AssertFlags
+	// given are the flags the AssertSpecial of others gave the fighter in this tick, before its turn.
+	given givenFlags
+	// turnTaken is whether the fighter has had its turn in this tick.
+	turnTaken bool
 	// leftTexts are the texts of the helpers destroyed since, which stay until their time is over.
 	leftTexts []evaluator.Text
 	// departedCuts are the SoundCuts of the helpers destroyed this tick.
@@ -1128,7 +1132,9 @@ func tickSlots(
 	// reported.
 	for _, i := range live {
 		runtimes[i].Context.Events, runtimes[i].Context.SoundCuts = nil, evaluator.SoundCuts{}
+		runtimes[i].awaitTurn()
 		for h := range runtimes[i].Helpers {
+			runtimes[i].Helpers[h].awaitTurn()
 			runtimes[i].Helpers[h].Context.SoundCuts = evaluator.SoundCuts{}
 		}
 	}
@@ -1249,6 +1255,8 @@ func tickSlots(
 			actors = append(actors, actor{slot: a.slot, serial: h.Serial})
 			runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: h.Serial}).Context.RunOrder = len(actors)
 		}
+		// Once the helpers of the turn are there: a flag may be for one of them.
+		applyAssertOps(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
 	}
 	letFallFromDestroyed(runtimes, live)
 	untieDestroyedHelpers(runtimes, live)
@@ -2803,12 +2811,13 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 		ctx.PushPriority = 0
 		ctx.PushAffectTeam = 1
 	}
+	runtime.turnTaken = true
 	asserted := ctx.Asserted
 	if frozen && ctx.RunsWinMugenStates() {
-		ctx.Asserted = asserted.KeptInHitPause()
+		ctx.Asserted = runtime.given.on(asserted.KeptInHitPause())
 	} else {
 		// The states assert them again (char.go:12423-12434).
-		ctx.Asserted = evaluator.AssertFlags{}
+		ctx.Asserted = runtime.given.on(evaluator.AssertFlags{})
 		ctx.Trans, ctx.TransAlpha = "", [2]int{}
 		ctx.AngleDraw, ctx.AngleDrawScale = false, [2]float64{1, 1}
 		ctx.DrawOffset = [2]float64{}
