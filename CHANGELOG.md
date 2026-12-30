@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.128.0] - 2026-12-30
+
+What changes is for a host (the game that runs the engine): the fights are the same.
+
+### Added
+
+- `TickConfig.Asserted`: the `AssertSpecial` flags the host asserts for everyone at each tick, once all have acted (knock-outs, hits, what the round reads of them).
+- `RoundRunner.Progress()` and `TeamRunner.Progress()`: the rounds of the match won and drawn, the one that is over included. A host has no count of its own to keep.
+- `RoundRunner.Before` and `TeamRunner.Before`: the count of the rounds before the one being played. A host sets the draws it allows there, and gives it to the new runner that starts a round again.
+
+### Removed
+
+- `TickConfig.NoKO`: give `Asserted` the flags of Ikemen GO's training, `evaluator.AssertFlagSet("globalnoko", "nokofall", "nokovelocity")`.
+- `RoundRunner.MaxDraws` and `TeamRunner.MaxDraws`: set `Before.MaxDraws`.
+
 ## [2.127.1] - 2026-12-29
 
 ### Fixed
@@ -1581,7 +1596,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.127.1...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.128.0...HEAD
+[2.128.0]: https://github.com/openkakutou/engine/compare/v2.127.1...v2.128.0
 [2.127.1]: https://github.com/openkakutou/engine/compare/v2.127.0...v2.127.1
 [2.127.0]: https://github.com/openkakutou/engine/compare/v2.126.0...v2.127.0
 [2.126.0]: https://github.com/openkakutou/engine/compare/v2.125.0...v2.126.0

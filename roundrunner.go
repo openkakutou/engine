@@ -23,7 +23,7 @@ type RoundRunner struct {
 	Runtimes [2]FighterRuntime
 	Clock    *round.Clock
 	// Decided is the round's result, from the first tick that decides it; it can still change until
-	// over.hittime has passed (decideAgain): a host counts the win once the round is Over.
+	// over.hittime has passed (decideAgain): Progress counts it once the round is Over.
 	Decided round.RoundResult
 	// Over is set when the clock ends the round: Step then fails.
 	Over bool
@@ -33,10 +33,6 @@ type RoundRunner struct {
 	// ConsecutiveWins are the matches each side has won in a row, all their rounds won, this one from the moment
 	// it is won. A host sets it before the first Step to those won before this match.
 	ConsecutiveWins [2]int
-	// MaxDraws is the draws the match allows, any number if negative (round.DefaultMaxDraws unless the host sets it).
-	MaxDraws int
-	// draws are the drawn rounds won by neither side before this one.
-	draws int
 	// winCounted says that ConsecutiveWins holds what the running round changes in it.
 	winCounted bool
 	// Last is the last Step's tick result: its sounds, events and round
@@ -53,8 +49,10 @@ type RoundRunner struct {
 	tick int
 	// start is tick as the round started.
 	start int
-	// wins are the rounds each side won before this one.
-	wins [2]int
+	// Before counts the rounds of the match before this one, the only count the runner keeps (Progress has this one
+	// too). A host sets its MaxDraws, round.DefaultMaxDraws otherwise, and its BestOf, 0 otherwise, which only
+	// round.Progress.MatchOutcome reads; one that starts a round again with a new runner gives it the count of the last.
+	Before round.Progress
 	// starts are the fighters' round-start states, where an intro skip
 	// puts them back.
 	starts [2]match.FighterState
@@ -94,7 +92,7 @@ func NewRoundRunner(programs [2]FighterProgram, starts [2]match.FighterState, ro
 		return nil, err
 	}
 	state.RandSeed = seed
-	r := &RoundRunner{ClutchThreshold: DefaultClutchThreshold, MaxDraws: round.DefaultMaxDraws, Programs: programs, State: *state, FadeFrames: -1, Clock: round.NewClock(timings), starts: starts, roundTimer: roundTimer, timings: timings}
+	r := &RoundRunner{ClutchThreshold: DefaultClutchThreshold, Before: round.Progress{MaxDraws: round.DefaultMaxDraws}, Programs: programs, State: *state, FadeFrames: -1, Clock: round.NewClock(timings), starts: starts, roundTimer: roundTimer, timings: timings}
 	for i := range r.Runtimes {
 		r.Runtimes[i], err = programs[i].NewRoundRuntime(starts[i])
 		if err != nil {
@@ -112,15 +110,10 @@ func NewRoundRunner(programs [2]FighterProgram, starts [2]match.FighterState, ro
 // goes on. The fighters keep what keepBetweenRounds says and the most life a host gave them, that they start with
 // (v1.0.0, system.go:4249-4303, 4376-4385). A computer's level (AILevel, JamAI) is the host's to give again.
 func (r *RoundRunner) NextRound() error {
-	last := r.State
+	last, counted := r.State, r.Before.RecordRoundResult(r.Decided)
 	starts := r.starts
 	for i := range starts {
 		starts[i].Power = min(last.Fighters[i].Power, r.Runtimes[i].Context.PowerMax())
-	}
-	winners := r.Decided.Winners(r.draws, r.MaxDraws)
-	wins := winsWith(r.wins, r.Clock, winners)
-	if r.Decided.IsDraw() && winners == [2]bool{} {
-		r.draws++
 	}
 	state, err := round.ResetRound(last.Round+1, r.roundTimer, starts[0], starts[1])
 	if err != nil {
@@ -147,10 +140,21 @@ func (r *RoundRunner) NextRound() error {
 	}
 	r.State, r.Runtimes = *state, runtimes
 	r.Clock, r.Decided, r.Over, r.win, r.Last = round.NewClock(r.timings), round.RoundResult{}, false, winKind{}, TickResult{}
-	r.start, r.wins, r.winCounted = r.tick, wins, false
+	r.start, r.Before, r.winCounted = r.tick, counted, false
 	r.pacer.Stop()
 	r.extra, r.Frames, r.FadeFrames = 0, 0, -1
 	return nil
+}
+
+// Progress counts the rounds of the match, the one that is Over with those before it.
+func (r *RoundRunner) Progress() round.Progress { return progressOf(r.Before, r.Decided, r.Over) }
+
+// progressOf is before, with the round decided once it counts.
+func progressOf(before round.Progress, decided round.RoundResult, counts bool) round.Progress {
+	if !counts {
+		return before
+	}
+	return before.RecordRoundResult(decided)
 }
 
 // keepBetweenRounds gives a fighter what it keeps of the round before: its palette remaps, its
@@ -195,8 +199,8 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	}
 	r.FadeFrames = r.Clock.FadeFrames()
 	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
-	progress.Wins = winsWith(r.wins, r.Clock, r.Decided.Winners(r.draws, r.MaxDraws))
-	countConsecutiveWins(&r.ConsecutiveWins, &r.winCounted, r.wins, &progress)
+	progress.Wins = progressOf(r.Before, r.Decided, r.Clock.Won()).Wins
+	countConsecutiveWins(&r.ConsecutiveWins, &r.winCounted, r.Before.Wins, &progress)
 	progress.TimerMax = r.roundTimer
 	progress.TimeHeld = timeHeld
 	timeOver := r.roundTimer > 0 && r.State.RoundTimer <= 0
@@ -375,20 +379,6 @@ func roundProgressOf(clock *round.Clock, decided round.RoundResult, win winKind,
 		progress.MatchOver = decided.Outcome != round.OutcomeNone && endsMatch(decided)
 	}
 	return progress
-}
-
-// winsWith are the wins of the sides, given those before this round and its winners (RoundResult.Winners), who gain
-// one once the clock counts it (Clock.Won).
-func winsWith(before [2]int, clock *round.Clock, winners [2]bool) [2]int {
-	if !clock.Won() {
-		return before
-	}
-	for side, won := range winners {
-		if won {
-			before[side]++
-		}
-	}
-	return before
 }
 
 // countConsecutiveWins counts in streak the round that progress has just added to the wins before it, once: the round

@@ -704,10 +704,10 @@ type TickConfig struct {
 	// (char.go:9182-9184): the red life is then the life. The zero value keeps it on,
 	// as Ikemen GO does by default.
 	NoRedLife bool
-	// NoKO lets nobody be knocked out, as Ikemen GO's training does (data/training.zss, v1.0.0): GlobalNoKO,
-	// NoKOFall and NoKOVelocity asserted for everyone at each tick. A fighter can have no life, and the round goes
-	// on. The host gives the life back itself, Health alone: nothing else has changed.
-	NoKO bool
+	// Asserted are the AssertSpecial flags the host asserts for everyone in this tick (evaluator.AssertFlagSet). They
+	// hold from the moment every fighter and helper has acted: for the knock-outs, the hits and what the round reads
+	// of them. A flag read while a fighter acts (NoScore, NoFaceP2, the guard flags...) has no effect from here.
+	Asserted evaluator.AssertFlags
 	// Ikemen100Bugs plays the five bugs of Ikemen GO v1.0.0 that the engine corrects by default
 	// (docs/departures.md), all five together. It is for checking matches recorded on v1.0.0 tick for tick:
 	// a game leaves it off.

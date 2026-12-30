@@ -67,13 +67,12 @@ func RunEngine(m Match, referenceDir string) ([]Frame, error) {
 
 // duel is a one-on-one match being played, one tick after the other.
 type duel struct {
-	match    Match
-	players  [2]loaded
-	runner   *engine.RoundRunner
-	progress round.Progress
-	bounds   stage.StageBoundaries
-	camera   matchCamera
-	tick     int
+	match   Match
+	players [2]loaded
+	runner  *engine.RoundRunner
+	bounds  stage.StageBoundaries
+	camera  matchCamera
+	tick    int
 	// over is set once a side has won the rounds the match is played to, and the tick after played.
 	over bool
 }
@@ -90,10 +89,10 @@ func newDuel(m Match, players [2]loaded) (*duel, error) {
 		return nil, err
 	}
 	d := &duel{
-		match: m, players: players, runner: runner, progress: progress, camera: matchCamera{stage: m.Camera},
+		match: m, players: players, runner: runner, camera: matchCamera{stage: m.Camera},
 		bounds: stage.StageBoundaries{Left: m.LeftBound, Right: m.RightBound},
 	}
-	runner.EndsMatch = d.endsMatch
+	runner.Before, runner.EndsMatch = progress, d.endsMatch
 	for i := range runner.Runtimes {
 		d.startRound(i)
 		d.startMatch(i)
@@ -103,7 +102,7 @@ func newDuel(m Match, players [2]loaded) (*duel, error) {
 }
 
 func (d *duel) endsMatch(result round.RoundResult) bool {
-	decided, _ := d.progress.RecordRoundResult(result).MatchOutcome()
+	decided, _ := d.runner.Before.RecordRoundResult(result).MatchOutcome()
 	return decided
 }
 
@@ -144,8 +143,7 @@ func (d *duel) setLife(i, life int) {
 func (d *duel) step(inputs [2]input.TickInput) error {
 	d.tick++
 	if d.runner.Over {
-		d.progress = d.progress.RecordRoundResult(d.runner.Decided)
-		d.over, _ = d.progress.MatchOutcome()
+		d.over, _ = d.runner.Progress().MatchOutcome()
 		d.runner.Over = false
 		if !d.over {
 			if err := d.runner.NextRound(); err != nil {

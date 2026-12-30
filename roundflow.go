@@ -310,16 +310,14 @@ func (rt *FighterRuntime) koEcho(silent bool, frames int) (percent int) {
 // finishActions is the end of the action of every player and helper, once all have acted (actionFinish, v1.0.0,
 // char.go:12194-12255, 13396-13399): who has no life left is knocked out, unless a NoKO spares it. A KO asks for the sound of its char, added to sounds.
 func finishActions(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, cfg TickConfig, sounds *[match.MaxPlayers][]evaluator.SoundEvent) {
-	spared, silent := cfg.NoKO, false
+	spared, silent := cfg.Asserted.Has("globalnoko"), cfg.Asserted.Has("nokosnd")
 	for _, i := range live {
 		spared = spared || globalAssertedNow(&runtimes[i], "globalnoko")
 		silent = silent || globalAssertedNow(&runtimes[i], "nokosnd")
 	}
 	finish := func(ref evaluator.TargetRef, rt *FighterRuntime) {
 		ctx := &rt.Context
-		if cfg.NoKO {
-			ctx.Asserted = ctx.Asserted.With(trainingFlags)
-		}
+		ctx.Asserted = ctx.Asserted.With(cfg.Asserted)
 		ctx.NoKO = spared || ctx.Asserted.Has("noko")
 		if rt.HitPause <= 0 && !rt.heldByPause {
 			before := ctx.KnockedOut
@@ -341,9 +339,6 @@ func finishActions(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRu
 		state.Fighters[i] = runtimes[i].Context.FighterState
 	}
 }
-
-// trainingFlags are those Ikemen GO's training asserts for everyone (data/training.zss:41-46, v1.0.0).
-var trainingFlags = evaluator.AssertFlagSet("globalnoko", "nokofall", "nokovelocity")
 
 // globalAssertedNow is globalAsserted by those that a pause does not hold: the flags of the match start over at every
 // tick, but for a few (v1.0.0, system.go:2857-2864).

@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # One count of the rounds of a match
@@ -10,7 +10,7 @@ Decision 073. The rounds won and drawn are counted in `RoundRunner`, in `TeamRun
 To do after `Text` (item 135), with item 140. Agreed with the Product Owner on 2026-12-29.
 
 ## Acceptance Criteria
-- [ ] The two runners share one count, on `round.Progress`; a host reads it and `game` keeps none of its own
-- [ ] The core (`Tick`, `TickTeams`) counts no round
-- [ ] A test plays Reset Positions after a won round and after a drawn one: the fighters read the count the game shows
-- [ ] The reference matches do not change, and `docs/architecture.md` shows the three layers
+- [x] The two runners share one count, on `round.Progress`; a host reads it and `game` keeps none of its own
+- [x] The core (`Tick`, `TickTeams`) counts no round
+- [x] A test plays Reset Positions after a won round and after a drawn one: the fighters read the count the game shows
+- [x] The reference matches do not change, and `docs/architecture.md` shows the three layers

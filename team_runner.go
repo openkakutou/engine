@@ -48,10 +48,6 @@ type TeamRunner struct {
 	// ConsecutiveWins are the matches each side has won in a row (see RoundRunner).
 	ConsecutiveWins [2]int
 	winCounted      bool
-	// MaxDraws is the draws the match allows, any number if negative (round.DefaultMaxDraws unless the host sets it).
-	MaxDraws int
-	// draws are the drawn rounds won by neither side before this one.
-	draws int
 	// ClutchThreshold is the lifebar's clutch.threshold (see RoundRunner).
 	ClutchThreshold int
 	// Last is the last Step's tick result, kept until the next Step.
@@ -70,8 +66,8 @@ type TeamRunner struct {
 	// tick is the match's, or in a Turns match the ticks since the last member came in; roundStart is tick as
 	// the round started.
 	tick, roundStart int
-	// wins are the rounds each side won before this one.
-	wins [2]int
+	// Before counts the rounds of the match before this one (see RoundRunner.Before).
+	Before round.Progress
 	// Frames is the number of frames the last Step takes (see RoundRunner.Frames).
 	Frames int
 	// FadeFrames is the number of frames since the round's fade out started, -1 before it (see RoundRunner).
@@ -94,7 +90,7 @@ func NewTeamRunner(sides [2]TeamSetup, options match.TeamOptions, roundTimer int
 			return nil, fmt.Errorf("engine: NewTeamRunner: side %v: %w", match.Side(side), err)
 		}
 	}
-	r := &TeamRunner{ClutchThreshold: DefaultClutchThreshold, MaxDraws: round.DefaultMaxDraws, FadeFrames: -1, sides: sides, options: options, roundTimer: roundTimer, timings: timings}
+	r := &TeamRunner{ClutchThreshold: DefaultClutchThreshold, Before: round.Progress{MaxDraws: round.DefaultMaxDraws}, FadeFrames: -1, sides: sides, options: options, roundTimer: roundTimer, timings: timings}
 	if err := r.start(1, seed); err != nil {
 		return nil, err
 	}
@@ -160,7 +156,7 @@ func (r *TeamRunner) turnsSideLost(side match.Side) bool {
 	if r.sides[side].Team.Mode != match.TeamTurns {
 		return false
 	}
-	return r.Decided.Winners(r.draws, r.MaxDraws)[1-side]
+	return r.Decided.Winners(r.Before.Draws, r.Before.MaxDraws)[1-side]
 }
 
 // NextRound starts the next round: every member back at its starting state
@@ -202,15 +198,11 @@ func (r *TeamRunner) NextRound() error {
 		entering[side], changeover = true, true
 		r.joined[side] = uint8(r.retired[0] + r.retired[1])
 	}
-	winners, drawn := r.Decided.Winners(r.draws, r.MaxDraws), r.Decided.IsDraw()
-	tick, wins := r.tick, winsWith(r.wins, r.Clock, winners)
-	if drawn && winners == [2]bool{} {
-		r.draws++
-	}
+	drawn, tick, counted := r.Decided.IsDraw(), r.tick, r.Before.RecordRoundResult(r.Decided)
 	if err := r.start(last.Round+1, last.RandSeed); err != nil {
 		return err
 	}
-	r.wins, r.winCounted = wins, false
+	r.Before, r.winCounted = counted, false
 	r.Match.State.Standby, r.Match.State.MemberNo, r.Match.State.Leader = last.Standby, last.MemberNo, last.Leader
 	r.Match.State.TeamPower = last.TeamPower
 	// The points of the round played go with those before it (system.go:4364).
@@ -253,6 +245,9 @@ func (r *TeamRunner) NextRound() error {
 	}
 	return nil
 }
+
+// Progress counts the rounds of the match, the one that is Over with those before it.
+func (r *TeamRunner) Progress() round.Progress { return progressOf(r.Before, r.Decided, r.Over) }
 
 // retireMember replaces the member of a Turns side on the field by the next
 // of its queue, or returns an error when the queue is empty.
@@ -347,8 +342,8 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	r.FadeFrames = r.Clock.FadeFrames()
 	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
 	progress.MatchOver = progress.MatchOver || (r.Clock.Won() && r.turnsMatchLost())
-	progress.Wins = winsWith(r.wins, r.Clock, r.Decided.Winners(r.draws, r.MaxDraws))
-	countConsecutiveWins(&r.ConsecutiveWins, &r.winCounted, r.wins, &progress)
+	progress.Wins = progressOf(r.Before, r.Decided, r.Clock.Won()).Wins
+	countConsecutiveWins(&r.ConsecutiveWins, &r.winCounted, r.Before.Wins, &progress)
 	progress.TimerMax = r.roundTimer
 	progress.TimeHeld = timeHeld
 	timeOver := r.roundTimer > 0 && r.Match.State.RoundTimer <= 0

@@ -32,7 +32,7 @@ func TestTick_NoKOKeepsTheRoundGoing(t *testing.T) {
 		cfg  TickConfig
 		ko   bool
 	}{
-		{"", TickConfig{}, true}, {"NoKO", TickConfig{}, false}, {"GlobalNoKO", TickConfig{}, false}, {"", TickConfig{NoKO: true}, false},
+		{"", TickConfig{}, true}, {"NoKO", TickConfig{}, false}, {"GlobalNoKO", TickConfig{}, false}, {"", TickConfig{Asserted: evaluator.AssertFlagSet("globalnoko")}, false},
 	} {
 		m := lifeless(t, tt.flag)
 		tt.cfg.Bounds, tt.cfg.Tick, tt.cfg.ComboWindow = testBounds(), 1, 60
@@ -42,8 +42,30 @@ func TestTick_NoKOKeepsTheRoundGoing(t *testing.T) {
 		}
 		decided := res.Round.Outcome == round.OutcomeKO
 		if ko := m.State.Fighters[1].KnockedOut; ko != tt.ko || decided != tt.ko {
-			t.Errorf("flag %q, NoKO %v: knocked out %v, round %+v, want %v", tt.flag, tt.cfg.NoKO, ko, res.Round, tt.ko)
+			t.Errorf("flag %q, by the host %v: knocked out %v, round %+v, want %v", tt.flag, tt.cfg.Asserted, ko, res.Round, tt.ko)
 		}
+	}
+}
+
+// The flags a host asserts are everyone's once all have acted, and for the tick they are given only.
+func TestTick_TheFlagsOfTheHostAreEveryones(t *testing.T) {
+	m := lifeless(t, "")
+	flags := evaluator.AssertFlagSet("nokosnd", "nokofall")
+	res, err := TickTeams(m, noInput, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, Asserted: flags})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.State.Fighters[1].KnockedOut || len(res.Sounds[1]) != 0 {
+		t.Errorf("knocked out %v with the sounds %v, want a silent KO", m.State.Fighters[1].KnockedOut, res.Sounds[1])
+	}
+	for slot := range m.Runtimes {
+		if m.State.IsPresent(slot) && !m.Runtimes[slot].Context.Asserted.Has("nokofall") {
+			t.Errorf("slot %d does not hold the flag of the host", slot)
+		}
+	}
+	tickTeams(t, m, 2, noInput)
+	if m.Runtimes[0].Context.Asserted.Has("nokofall") {
+		t.Error("the flag of the host outlives its tick")
 	}
 }
 
