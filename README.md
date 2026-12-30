@@ -376,7 +376,7 @@ func main() {
 }
 ```
 
-A member of a Tag team is loaded with `LoadTagFighterProgram`, which adds Ikemen GO's `tag.zss` switching states and its common tag commands and constants. Every fighter of a match with a Turns side, member or opponent, is loaded with `LoadTurnsFighterProgram`, which adds Ikemen GO's `system.zss` (the life a member recovers after winning a round).
+A member of a Tag team is loaded with `LoadTagFighterProgram`, which adds Ikemen GO's `tag.zss` switching states and its common tag commands and constants. Every fighter of a match with a Turns side, member or opponent, is loaded with `LoadTurnsFighterProgram`, which adds Ikemen GO's `system.zss` (the life a member recovers after winning a round). Both add `dizzy.zss` and `guardbreak.zss`, which end a dizziness and a broken guard.
 
 A game running in a browser drives a match through the WASM build instead — see `cmd/wasm/main.go` for the full contract; the shape is:
 

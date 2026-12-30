@@ -84,8 +84,8 @@ func LoadFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, s
 // code on the Tag team mode, but a loaded Statedef -2 costs every tick and
 // common.const changes the constants a one-on-one baseline reads.
 //
-// shortcut: of Ikemen GO's Common.States only tag.zss is loaded (functions.zss,
-// action.zss, system.zss... are not).
+// shortcut: of Ikemen GO's Common.States only dizzy.zss, guardbreak.zss and tag.zss
+// are loaded (functions.zss, action.zss, system.zss... are not).
 func LoadTagFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := []string{path.Dir(slashed(defName))}
 	for _, dir := range searchDirs {
@@ -112,8 +112,10 @@ type commonData struct {
 
 // The common data of a Tag fighter and of a Turns fighter.
 var (
-	tagCommon   = &commonData{states: []string{"tag.zss"}, commands: true}
-	turnsCommon = &commonData{states: []string{"system.zss"}}
+	// Both hold data/dizzy.zss and data/guardbreak.zss too, whose Statedef alone take the flags of DizzySet and
+	// GuardBreakSet off: without them a dizzy fighter would never have control again.
+	tagCommon   = &commonData{states: []string{"dizzy.zss", "guardbreak.zss", "tag.zss"}, commands: true}
+	turnsCommon = &commonData{states: []string{"dizzy.zss", "guardbreak.zss", "system.zss"}}
 	// actionCommon is data/functions.zss, data/action.zss, data/dizzy.zss, data/guardbreak.zss and data/score.zss, in
 	// the order of defaultConfig.ini's Common.States: the functions that find each message's
 	// condition, the Statedef -4 that reports the message, the states of a dizzy fighter and of a broken guard, and the
@@ -132,8 +134,8 @@ const (
 // 63-89), loaded last as LoadTagFighterProgramFS loads tag.zss, and the
 // constants of data/common.const.
 //
-// shortcut: of Ikemen GO's Common.States only system.zss is loaded for a
-// Turns fighter and none for the other modes, whose fighters stay as
+// shortcut: of Ikemen GO's Common.States only dizzy.zss, guardbreak.zss and system.zss
+// are loaded for a Turns fighter and none for the other modes, whose fighters stay as
 // LoadFighterProgramFS makes them (a Statedef +1 loaded costs every tick, and
 // system.zss only acts, for the engine's purposes, in Turns).
 func LoadTurnsFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {

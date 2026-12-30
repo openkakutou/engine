@@ -1,9 +1,12 @@
 package engine
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/openkakutou/character"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
@@ -90,7 +93,7 @@ func TestE2E_WithoutTheOptionNobodyIsDizzy(t *testing.T) {
 	})
 }
 
-func TestE2E_AFighterOutOfGuardPointsHasItsGuardBroken(t *testing.T) {
+func TestE2E_AFighterOutOfGuardPointsHasItsGuardBreak(t *testing.T) {
 	var states []int
 	stunRound(t, input.TickInput{Right: true}, TickConfig{GuardPoints: true}, func(r *RoundRunner) {
 		ctx := &r.Runtimes[1].Context
@@ -104,5 +107,58 @@ func TestE2E_AFighterOutOfGuardPointsHasItsGuardBroken(t *testing.T) {
 	}
 	if last := states[len(states)-1]; last == stateGuardBreakRecover {
 		t.Error("P2 never leaves the broken guard")
+	}
+}
+
+// Ikemen GO loads dizzy.zss and guardbreak.zss in every mode (v1.0.0, defaultConfig.ini, Common.States): in a team too,
+// whoever is dizzy or has its guard broken gets its control back.
+func TestE2E_ATeamFighterRecoversFromADizzinessAndABrokenGuard(t *testing.T) {
+	loaders := map[string]func(*character.Character, string, ...string) (FighterProgram, []string, error){
+		"tag": LoadTagFighterProgram, "turns": LoadTurnsFighterProgram,
+	}
+	stuns := map[string]func(ctx *evaluator.Context){
+		"dizzy":        func(ctx *evaluator.Context) { ctx.Dizzy = true },
+		"guard broken": func(ctx *evaluator.Context) { ctx.GuardBreak = true },
+	}
+	path := filepath.Join(referenceDir, kfmCnsDef)
+	for mode, load := range loaders {
+		prog, missing, err := load(loadChar(t, path), path, referenceDir)
+		if err != nil || len(missing) != 0 {
+			t.Fatalf("%s: error %v, files not found: %v", mode, err, missing)
+		}
+		for name, stun := range stuns {
+			t.Run(mode+", "+name, func(t *testing.T) {
+				recoversFrom(t, prog, stun)
+			})
+		}
+	}
+}
+
+func recoversFrom(t *testing.T, prog FighterProgram, stun func(ctx *evaluator.Context)) {
+	t.Helper()
+	starts := [2]match.FighterState{
+		{Side: match.SideP1, Position: match.Position{X: -70}, Facing: match.FacingRight, Health: 1000},
+		{Side: match.SideP2, Position: match.Position{X: 70}, Facing: match.FacingLeft, Health: 1000},
+	}
+	r, err := NewRoundRunner([2]FighterProgram{prog, prog}, starts, 99*60, round.DefaultTimings, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := TickConfig{Bounds: testBounds(), ComboWindow: 60}
+	p2 := &r.Runtimes[1].Context
+	fought := 0
+	for tick := 1; tick <= 700; tick++ {
+		if r.Clock.State() == 2 {
+			fought++
+		}
+		if fought == 10 {
+			stun(p2)
+		}
+		if err := r.Step([2]input.TickInput{}, cfg); err != nil {
+			t.Fatalf("tick %d: %v", tick, err)
+		}
+	}
+	if !p2.HasControl() || p2.Dizzy || p2.GuardBreak {
+		t.Errorf("P2 in state %d, dizzy %v, guard broken %v: want its control back", p2.StateNo, p2.Dizzy, p2.GuardBreak)
 	}
 }

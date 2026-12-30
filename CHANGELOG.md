@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.131.3] - 2026-12-30
+### Fixed
+- A dizzy fighter, or one whose guard is broken, gets its control back in a Tag match and in a match with a Turns side: their fighters now load Ikemen GO's `dizzy.zss` and `guardbreak.zss`, as those of the other modes do.
+
 ## [2.131.2] - 2026-12-30
 ### Fixed
 - An Explod whose animation has the prefix `GO` and draws a random number (`GO 5400 + randomRange(0, 2)`) is made: it stopped the match, so a broken guard did as soon as the host gave the effects of `data/gofx`.
@@ -1641,7 +1645,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.131.2...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.131.3...HEAD
+[2.131.3]: https://github.com/openkakutou/engine/compare/v2.131.2...v2.131.3
 [2.131.2]: https://github.com/openkakutou/engine/compare/v2.131.1...v2.131.2
 [2.131.1]: https://github.com/openkakutou/engine/compare/v2.131.0...v2.131.1
 [2.131.0]: https://github.com/openkakutou/engine/compare/v2.130.0...v2.131.0
