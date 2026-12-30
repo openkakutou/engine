@@ -342,7 +342,7 @@ func finishActions(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRu
 
 // GlobalAsserted reports a global AssertSpecial flag asserted by the fighter or one of its helpers in the last tick, one
 // gone in it included. Those a pause held do not count: the flags of the match start over at every tick, but for
-// NoKOSlow and TimerFreeze (v1.0.0, system.go:2857-2864), which the runners read themselves.
+// NoKOSlow and TimerFreeze (v1.0.0, system.go:2857-2864), which are not to be read here.
 func GlobalAsserted(rt *FighterRuntime, flag string) bool {
 	if rt.departedAsserted.Has(flag) || !rt.heldByPause && rt.Context.Asserted.Has(flag) {
 		return true
