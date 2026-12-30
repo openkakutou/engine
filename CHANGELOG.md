@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.131.2] - 2026-12-30
+### Fixed
+- An Explod whose animation has the prefix `GO` and draws a random number (`GO 5400 + randomRange(0, 2)`) is made: it stopped the match, so a broken guard did as soon as the host gave the effects of `data/gofx`.
+
 ## [2.131.1] - 2026-12-30
 ### Fixed
 - `ModifyExplod` reaches only the explod its `index` names, as in Ikemen GO v1.0.0: the four stars above a dizzy fighter turn each on its own instead of lying on one another. The same for `RemoveExplod`.
@@ -1637,7 +1641,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.131.1...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.131.2...HEAD
+[2.131.2]: https://github.com/openkakutou/engine/compare/v2.131.1...v2.131.2
 [2.131.1]: https://github.com/openkakutou/engine/compare/v2.131.0...v2.131.1
 [2.131.0]: https://github.com/openkakutou/engine/compare/v2.130.0...v2.131.0
 [2.130.0]: https://github.com/openkakutou/engine/compare/v2.129.0...v2.130.0

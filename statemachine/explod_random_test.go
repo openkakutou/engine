@@ -141,3 +141,23 @@ func TestApplyController_GameMakeAnim_MakesAnExplod(t *testing.T) {
 		}
 	}
 }
+
+// The shards of a broken guard draw their animation after the prefix GO (guardbreak.zss, v1.0.0): one of the three, and the
+// next Explod draws the next number.
+func TestApplyController_Explod_DrawsAnAnimationOfThePrefixGO(t *testing.T) {
+	ctx := evaluator.Context{RandSeed: randomSeed, IkemenChar: true, GoFxAnims: map[int]int{5400: 32, 5401: 32, 5402: 32}}
+	made := map[int]bool{}
+	for range 40 {
+		if err := applyCtrl(t, &ctx, "Explod", map[string]string{"anim": "GO 5400 + randomRange(0, 2)"}); err != nil {
+			t.Fatal(err)
+		}
+		e := ctx.NewExplods[len(ctx.NewExplods)-1]
+		if !e.GoFx || !e.Common {
+			t.Fatalf("explod %+v, want one of data/gofx", e)
+		}
+		made[e.Anim] = true
+	}
+	if len(ctx.NewExplods) != 40 || len(made) != 3 || !made[5400] || !made[5401] || !made[5402] {
+		t.Errorf("%d explods of the animations %v, want 40 of 5400 to 5402", len(ctx.NewExplods), made)
+	}
+}
