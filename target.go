@@ -213,9 +213,13 @@ func (m *turnHooks) takeTargetsBack(state *match.TeamState, runtimes *[match.Max
 func (m *turnHooks) addHits(attacker *evaluator.Context, hits int) {
 	if len(attacker.Targets) > 0 {
 		for _, target := range m.chosenTargets(attacker, evaluator.TargetOp{Kind: "hitadd", Value: hits}) {
-			target.ctx.ReceivedHits += hits
-			target.changed = true
-			showTarget(attacker, target)
+			if isSelf(attacker, target.ref) {
+				attacker.ReceivedHits += hits
+			} else {
+				target.ctx.ReceivedHits += hits
+				target.changed = true
+				showTarget(attacker, target)
+			}
 			m.countComboHits(attacker, hits)
 		}
 		return
@@ -302,12 +306,29 @@ func actOnTarget(attacker *evaluator.Context, op evaluator.TargetOp) {
 		return
 	}
 	for _, target := range m.chosenTargets(attacker, op) {
+		if isSelf(attacker, target.ref) {
+			m.actOnSelf(attacker, target, op)
+			continue
+		}
 		lifeBefore := target.ctx.Health
 		m.act(attacker, target, op)
 		holdLifeOfTheAlive(&target.ctx, lifeBefore)
 		target.changed = true
 		showTarget(attacker, target)
 	}
+}
+
+func isSelf(ctx *evaluator.Context, ref evaluator.TargetRef) bool {
+	return ref == evaluator.TargetRef{Slot: ctx.SelfSlot(), Serial: ctx.HelperSerial}
+}
+
+// actOnSelf is op for a fighter that made itself its own target (TargetAdd): it acts on what the turn has made of it, not
+// on the copy lent when the turn began.
+func (m *turnHooks) actOnSelf(attacker *evaluator.Context, self *lentTarget, op evaluator.TargetOp) {
+	self.ctx = *attacker
+	m.act(attacker, self, op)
+	holdLifeOfTheAlive(&self.ctx, attacker.Health)
+	*attacker = self.ctx
 }
 
 // chosenTargets is getTarget(id, index), all of them, those of a hit id, or the one of an
@@ -688,19 +709,49 @@ func bindTo(binder, bound *evaluator.Context) {
 	bound.HeldPos = bound.InterPos
 }
 
-// rebindIfPushed puts a bound fighter back at its place when its binder was pushed
-// and it was not (char.go:14905-14918).
-func rebindIfPushed(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
-	forEachChar(runtimes, live, func(_ evaluator.TargetRef, rt *FighterRuntime) {
+// rebindIfPushed puts each bound char, by BindToParent or BindToRoot as by a target bind, back at its
+// place when its binder was pushed and it was not. One pass in run order: what is bound to a char put
+// back follows when it comes after it (rebindIfPushed, v1.0.0, char.go:14146-14157).
+func rebindIfPushed(runtimes *[match.MaxPlayers]FighterRuntime, actors []actor) {
+	for _, a := range actors {
+		rt := runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
+		if rt == nil || rt.Context.Pushed {
+			continue
+		}
 		bound := &rt.Context
-		bind := &bound.GetHit.Bind
-		if !bind.Held || bind.Time == 0 || bound.Pushed {
-			return
+		followed := bound.InterPos
+		binder := putBackIfPushed(runtimes, a)
+		if binder == nil {
+			continue
 		}
-		if binder := binderOf(runtimes, bind); binder != nil && binder.Context.Pushed {
-			bindTo(&binder.Context, bound)
+		drawWhereBinderIs(binder, bound, followed)
+		bound.Pushed = true
+	}
+}
+
+// putBackIfPushed binds the char again when its binder was pushed, and gives that binder; nil when it
+// has none or none was pushed.
+func putBackIfPushed(runtimes *[match.MaxPlayers]FighterRuntime, a actor) *evaluator.Context {
+	root := &runtimes[a.slot]
+	if h := findHelper(root.Helpers, a.serial); h != nil && h.Context.Bind.Time != 0 {
+		to := helperBinder(root, h)
+		if to == nil || !to.Pushed {
+			return nil
 		}
-	})
+		bindHelper(root, h)
+		return to
+	}
+	bound := &runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial}).Context
+	bind := &bound.GetHit.Bind
+	if !bind.Held || bind.Time == 0 {
+		return nil
+	}
+	by := binderOf(runtimes, bind)
+	if by == nil || !by.Context.Pushed {
+		return nil
+	}
+	bindTo(&by.Context, bound)
+	return &by.Context
 }
 
 // stepBinds takes a tick off the binds once the hits are resolved, unless a pause

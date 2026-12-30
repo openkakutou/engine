@@ -105,8 +105,10 @@ type Context struct {
 	// Maps are the fighter's named variables (Ikemen GO c.mapArray), keyed by
 	// lower-cased name: MapSet and MapAdd write them, map(name) reads them.
 	// The map is shared by the copies of a Context, like the fighter it
-	// belongs to; nil until the first write.
+	// belongs to; the engine makes it with the fighter.
 	Maps map[string]Value
+	// SpriteRemaps are the sprites shown in place of others (RemapSprite), nil for none.
+	SpriteRemaps *SpriteRemaps
 	// HitBy are the fighter's HitBy / NotHitBy slots (Ikemen GO c.hitby,
 	// char.go:3710): which attacks may hit it, each for Time more ticks.
 	HitBy [8]HitBySlot
@@ -503,6 +505,11 @@ type Context struct {
 	// RootVarOps are the RootVarSet and RootVarAdd writes a helper made this tick, for
 	// the engine to apply to the player.
 	RootVarOps []VarOp
+	// RedirectedOps are the controllers the fighter ran this tick on another's behalf (redirectid), for the engine to
+	// run on that one at the end of the turn.
+	RedirectedOps []RedirectedOp
+	// AddedTargets are the targets TargetAdd gave the fighter this tick, which the engine tells who holds them.
+	AddedTargets []TargetRef
 	AttackMuls
 	PushPriority   int
 	PushAffectTeam int
@@ -903,18 +910,32 @@ type SoundMix struct {
 	StopOnChangeState bool `json:"stopOnChangeState"`
 }
 
-// MapValue is the named variable name (any case), 0 when unset: a decimal number always, so that
-// map(x) / 2 of 3 is 1.5 (OC_ex_maparray, v1.0.0, bytecode.go:3412-3414).
+// MapValue is the named variable name (any case), 0 when unset.
 func (c *Context) MapValue(name string) Value {
-	return floatValue(c.Maps[strings.ToLower(name)].Float())
+	return MapValueIn(c.Maps, name)
 }
 
-// SetMap stores v under name (any case), as a float32 (mapSet, v1.0.0, char.go:9553-9563).
+// SetMap stores v under name (any case).
 func (c *Context) SetMap(name string, v Value) {
 	if c.Maps == nil {
 		c.Maps = make(map[string]Value)
 	}
-	c.Maps[strings.ToLower(name)] = floatValue(float64(float32(v.Float())))
+	SetMapIn(c.Maps, name, v)
+}
+
+// MapValueIn is the named variable name (any case) of a fighter's maps, 0 when unset: a decimal number always, so that
+// map(x) / 2 of 3 is 1.5 (OC_ex_maparray, v1.0.0, bytecode.go:3412-3414).
+func MapValueIn(maps map[string]Value, name string) Value {
+	return floatValue(maps[strings.ToLower(name)].Float())
+}
+
+// SetMapIn stores v under name (any case) in a fighter's maps, as a float32 (mapSet, v1.0.0, char.go:9553-9563); nil
+// maps are those of no fighter and keep nothing.
+func SetMapIn(maps map[string]Value, name string, v Value) {
+	if maps == nil {
+		return
+	}
+	maps[strings.ToLower(name)] = floatValue(float64(float32(v.Float())))
 }
 
 // RoundEnd is how the round ended, once decided (RoundState 3 and 4).

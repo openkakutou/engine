@@ -475,6 +475,8 @@ type FighterRuntime struct {
 	turnTaken bool
 	// leftTexts are the texts of the helpers destroyed since, which stay until their time is over.
 	leftTexts []evaluator.Text
+	// leftColours are the colours of destroyed helpers that what they made is still drawn with.
+	leftColours []heldColours
 	// departedCuts are the SoundCuts of the helpers destroyed this tick.
 	departedCuts []helperSoundCuts
 	// gotHit is a hit taken in this tick's hit detection (CSF_gethit).
@@ -598,7 +600,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	if !ok && !startsEmpty {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: state %d not found in loaded character", fighter.StateNo)
 	}
-	ctx := evaluator.Context{FighterState: fighter, InterPos: fighter.Position, HeldPos: fighter.Position, Consts: p.Constants, Anims: p.animationTable(), OwnStates: programStates{p}, ScreenBound: true, StageBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}}
+	ctx := evaluator.Context{FighterState: fighter, InterPos: fighter.Position, HeldPos: fighter.Position, Consts: p.Constants, Anims: p.animationTable(), OwnStates: programStates{p}, ScreenBound: true, StageBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}, Maps: make(map[string]evaluator.Value)}
 	ctx.IkemenChar = p.IkemenVersion[0] != 0 || p.IkemenVersion[1] != 0
 	ctx.Name, ctx.AuthorName = p.Name, p.Author
 	ctx.CommonAnims, ctx.GoFxAnims = p.CommonAnims, p.GoFxAnimLengths
@@ -1271,6 +1273,9 @@ func tickSlots(
 		}
 		// Once the helpers of the turn are there: a flag may be for one of them.
 		applyAssertOps(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
+		if err := runRedirectedOps(state, programs, runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial}); err != nil {
+			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(a.slot), err)
+		}
 	}
 	letFallFromDestroyed(runtimes, live)
 	untieDestroyedHelpers(runtimes, live)
@@ -1327,8 +1332,7 @@ func tickSlots(
 		holdAllInside(runtimes, live, cfg.Bounds, cfg.Screen)
 	}
 	phase.push(cfg.Bounds, cfg.Screen)
-	rebindIfPushed(runtimes, live)
-	rebindPushedHelpers(runtimes, actors)
+	rebindIfPushed(runtimes, actors)
 	// What the camera follows is read before the hits (track, char.go:12815-12873, in charUpdate).
 	var targets [match.MaxPlayers]CameraTarget
 	if cfg.FollowCamera != nil {

@@ -219,6 +219,9 @@ func fighterTrigger(name string) readFunc {
 		return func(ctx *Context) Value { return boolValue(ctx.Standby) }
 	case "ishelper":
 		return func(ctx *Context) Value { return boolValue(ctx.IsHelper) }
+	case "parentexist":
+		// A player has none, nor a helper whose maker is gone (parentExist, v1.0.0, char.go:4877-4879).
+		return func(ctx *Context) Value { return boolValue(ctx.IsHelper && ctx.Parent.Valid && !ctx.Parent.Destroyed) }
 	case "ailevel":
 		// Ikemen GO reads sys.aiLevel[playerNo] truncated (bytecode.go:2510-2515,
 		// char.go:5529-5537), 0 for a human player or under noailevel.
@@ -581,6 +584,12 @@ func compileFighterCall(n callNode) (c code, known bool) {
 		return compileConstScale(n, 1920), true
 	case "min", "max":
 		return compileMinMax(n), true
+	case "atan2":
+		return compileAtan2(n), true
+	case "clamp":
+		return compileOfThree(n, clamp), true
+	case "lerp":
+		return compileOfThree(n, lerp), true
 	case "randomrange":
 		return compileRandomRange(n), true
 	case "round":
@@ -677,6 +686,12 @@ func mathFunction(name string) func(Value) Value {
 		return func(a Value) Value { return floatValue(math.Atan(a.Number)) }
 	case "exp":
 		return func(a Value) Value { return floatValue(math.Exp(a.Number)) }
+	case "rad":
+		return func(a Value) Value { return floatValue(a.Number * math.Pi / 180) }
+	case "deg":
+		return func(a Value) Value { return floatValue(a.Number * 180 / math.Pi) }
+	case "sign":
+		return sign
 	}
 	return nil
 }
@@ -746,6 +761,67 @@ func compileMinMax(n callNode) code {
 		}
 		return floatValue(pick(a.Number, b.Number))
 	})
+}
+
+// compileAtan2 is Atan2(y, x), the angle in radians (BytecodeExp.atan2, v1.0.0, bytecode.go:1845-1851).
+func compileAtan2(n callNode) code {
+	if len(n.args) != 2 {
+		return failing(fmt.Errorf("evaluator: Atan2() expects 2 arguments, got %d", len(n.args)))
+	}
+	return apply2(compile(n.args[0]), compile(n.args[1]), func(y, x Value) Value {
+		if y.Kind == KindUndefined || x.Kind == KindUndefined {
+			return undefined
+		}
+		return floatValue(math.Atan2(y.Number, x.Number))
+	})
+}
+
+// compileOfThree is a function of three numbers, undefined when one of them is.
+func compileOfThree(n callNode, f func(a, b, c float64) float64) code {
+	if len(n.args) != 3 {
+		return failing(fmt.Errorf("evaluator: %s() expects 3 arguments, got %d", n.name, len(n.args)))
+	}
+	args := [3]func(ctx *Context) (Value, error){compile(n.args[0]).asRun(), compile(n.args[1]).asRun(), compile(n.args[2]).asRun()}
+	return running(func(ctx *Context) (Value, error) {
+		var numbers [3]float64
+		known := true
+		for i, arg := range args {
+			v, err := arg(ctx)
+			if err != nil {
+				return Value{}, err
+			}
+			known = known && v.Kind != KindUndefined
+			numbers[i] = v.Number
+		}
+		if !known {
+			return undefined, nil
+		}
+		return floatValue(f(numbers[0], numbers[1], numbers[2])), nil
+	})
+}
+
+// clamp is v kept from low to high, low first when they cross (BytecodeExp.clamp, v1.0.0, bytecode.go:1831-1843).
+func clamp(v, low, high float64) float64 {
+	if v <= low {
+		return low
+	}
+	return math.Min(v, high)
+}
+
+// lerp goes from a to b as amount goes from 0 to 1, and no further (BytecodeExp.lerp, v1.0.0, bytecode.go:1880-1892).
+func lerp(a, b, amount float64) float64 {
+	return a + (b-a)*clamp(amount, 0, 1)
+}
+
+// sign is -1, 0 or 1 (BytecodeExp.sign, v1.0.0, bytecode.go:1853-1864).
+func sign(a Value) Value {
+	switch {
+	case a.Number < 0:
+		return intValue(-1)
+	case a.Number > 0:
+		return intValue(1)
+	}
+	return intValue(0)
 }
 
 // compileRandomRange is RandomRange(lo, hi), an int from lo to hi on the

@@ -157,11 +157,11 @@ func progressOf(before round.Progress, decided round.RoundResult, counts bool) r
 	return before.RecordRoundResult(decided)
 }
 
-// keepBetweenRounds gives a fighter what it keeps of the round before: its palette remaps, its
-// named variables, the most dizzy and guard points it has, and its variables from intpersistindex and floatpersistindex on, which its [Data] gives,
+// keepBetweenRounds gives a fighter what it keeps of the round before: its palette and
+// sprite remaps, its named variables, the most dizzy and guard points it has, and its variables from intpersistindex and floatpersistindex on, which its [Data] gives,
 // none without them (resetRoundState, v1.0.0, system.go:2516-2526; prepareNextRound, char.go:3619-3660).
 func keepBetweenRounds(next, last *evaluator.Context) {
-	next.PalRemaps, next.Maps = last.PalRemaps, last.Maps
+	next.PalRemaps, next.SpriteRemaps, next.Maps = last.PalRemaps, last.SpriteRemaps, last.Maps
 	next.TakeStunMaxes(last)
 	firstVar := max(last.Consts.Lookup("data.intpersistindex").Int(), 0)
 	for i := firstVar; i < len(last.Vars); i++ {

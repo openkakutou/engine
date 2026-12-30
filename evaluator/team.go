@@ -212,18 +212,28 @@ func (c *Context) OfID(id int) *Opponent {
 	if !ok {
 		return nil
 	}
+	return c.OfRef(ref)
+}
+
+// OfRef is the player or the helper ref names as the fighter sees it now, the fighter itself included, nil for a helper
+// that is gone.
+func (c *Context) OfRef(ref TargetRef) *Opponent {
 	if ref == (TargetRef{Slot: c.selfSlot(), Serial: c.HelperSerial}) {
 		self := c.Snapshot()
 		return &self
 	}
-	if ref.Serial != 0 {
-		helper, _ := c.helperOfID(id)
-		return helper
+	if ref.Serial == 0 {
+		return c.playerSeen(ref.Slot)
 	}
-	if len(c.Players) > ref.Slot {
-		return &c.Players[ref.Slot]
+	return c.helperSeen(func(h *Opponent) bool { return h.Team.Slot == ref.Slot && h.HelperSerial == ref.Serial })
+}
+
+// playerSeen is the player of slot as another fighter sees it.
+func (c *Context) playerSeen(slot int) *Opponent {
+	if len(c.Players) > slot {
+		return &c.Players[slot]
 	}
-	if c.IsHelper && ref.Slot == c.selfSlot() {
+	if c.IsHelper && slot == c.selfSlot() {
 		return &c.Root
 	}
 	return &c.P2
@@ -239,18 +249,24 @@ func (c *Context) helperOfID(id int) (helper *Opponent, self bool) {
 	if c.IsHelper && c.MadeOrder == order {
 		return nil, true
 	}
+	return c.helperSeen(func(h *Opponent) bool { return h.MadeOrder == order }), false
+}
+
+// helperSeen is the first helper is accepts among those the fighter sees, its own, those of P2, which are the newest, then
+// those of every player; nil for none left.
+func (c *Context) helperSeen(is func(*Opponent) bool) *Opponent {
 	lists := [][]Opponent{c.Helpers, c.P2.Helpers}
 	for slot := range c.Players {
 		lists = append(lists, c.Players[slot].Helpers)
 	}
 	for _, helpers := range lists {
 		for i := range helpers {
-			if helpers[i].MadeOrder == order && !helpers[i].Destroyed {
-				return &helpers[i], false
+			if is(&helpers[i]) && !helpers[i].Destroyed {
+				return &helpers[i]
 			}
 		}
 	}
-	return nil, false
+	return nil
 }
 
 // teamSize is TeamSize (char.go:6430-6443); a neutral player has no team.

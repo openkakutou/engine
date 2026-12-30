@@ -10,7 +10,8 @@ func init() {
 	registerResolved("PowerSet", applyPowerSet)
 	RegisterController("AttackMulSet", applyAttackMulSet)
 	RegisterController("MoveHitReset", applyMoveHitReset)
-	RegisterController("HitAdd", applyHitAdd)
+	RegisterController("RemapSprite", applyRemapSprite)
+	RegisterController("HitAdd", redirectable(applyHitAdd))
 	RegisterController("AttackDist", applyAttackDist)
 	RegisterController("Offset", applyOffset)
 	RegisterController("ExplodBindTime", applyExplodBindTime)
@@ -112,6 +113,53 @@ func applyHitAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
 		ctx.ActOnTarget(ctx, evaluator.TargetOp{Kind: "hitadd", Value: int(v)})
 	}
 	return nil
+}
+
+// applyRemapSprite is remapSprite.Run (v1.0.0, bytecode.go:12527-12566): reset forgets the remaps, then source and dest
+// add one: the sprite dest is shown wherever the animation names source.
+// shortcut: preset, a [Remap] section of the .def, is not read, nor redirectid; each is reported.
+func applyRemapSprite(ctrl cns.Controller, ctx *evaluator.Context) error {
+	for _, name := range [...]string{"preset", "redirectid"} {
+		if _, written := ctrl.Parameters[name]; written {
+			reportUnsupported(ctx, "remapsprite:"+name)
+			return nil
+		}
+	}
+	reset, _, err := evalOptional(ctrl, "reset", ctx)
+	if err != nil {
+		return err
+	}
+	if reset != 0 {
+		ctx.SpriteRemaps = nil
+	}
+	source, err := spriteParam(ctrl, "source", ctx)
+	if err != nil {
+		return err
+	}
+	dest, err := spriteParam(ctrl, "dest", ctx)
+	if err != nil {
+		return err
+	}
+	ctx.SpriteRemaps = ctx.SpriteRemaps.With(source, dest)
+	return nil
+}
+
+// spriteParam is the sprite (group, image) a parameter names, -1 for a number it does not write.
+func spriteParam(ctrl cns.Controller, name string, ctx *evaluator.Context) ([2]int, error) {
+	sprite := [2]int{-1, -1}
+	raw, written := ctrl.Parameters[name]
+	if !written {
+		return sprite, nil
+	}
+	parts := evaluator.SplitList(raw)
+	for i, part := range parts[:min(len(parts), len(sprite))] {
+		v, err := evalPart(ctrl, name, part, ctx)
+		if err != nil {
+			return sprite, err
+		}
+		sprite[i] = v.Int()
+	}
+	return sprite, nil
 }
 
 // applyAttackDist is attackDist.Run: value, or width, sets the current HitDef's guard.dist

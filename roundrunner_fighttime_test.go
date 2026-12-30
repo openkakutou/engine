@@ -234,12 +234,13 @@ func TestRoundRunner_AKOInTheLastTickOfTheTime(t *testing.T) {
 // A fighter's PalFX is cleared at a new round and not made anew, its palette remaps
 // kept (char.go:4056-4062): a PalFX running at the end of a round is gone from the
 // next, the remaps stay.
-func TestRoundRunner_NextRoundClearsThePalFXAndKeepsThePaletteRemaps(t *testing.T) {
+func TestRoundRunner_NextRoundClearsThePalFXAndKeepsTheRemaps(t *testing.T) {
 	r := timerRunner(t, 6000)
 	ctx := &r.Runtimes[0].Context
 	ctx.PalFX.Time = 50
 	ctx.PalFX.Add = [3]int{30, 0, 0}
 	ctx.PalRemaps = ctx.PalRemaps.AfterRemapPal([2]int{1, 0}, [2]int{2, 0})
+	ctx.SpriteRemaps = ctx.SpriteRemaps.With([2]int{0, 0}, [2]int{5000, 20})
 	if err := r.NextRound(); err != nil {
 		t.Fatal(err)
 	}
@@ -249,6 +250,10 @@ func TestRoundRunner_NextRoundClearsThePalFXAndKeepsThePaletteRemaps(t *testing.
 	}
 	if len(next.PalRemaps) == 0 {
 		t.Error("the palette remaps are gone, want them kept")
+	}
+	// remapSpr is made anew in round 1 and for a new Turns member alone (v1.0.0, system.go:4317-4343).
+	if group, _ := next.SpriteRemaps.Shown(0, 0); group != 5000 {
+		t.Errorf("sprite 0,0 is shown by group %d, want the 5000 of the round before", group)
 	}
 }
 

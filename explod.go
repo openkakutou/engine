@@ -526,16 +526,20 @@ func makerRemaps(rt *FighterRuntime, holder int) evaluator.PalRemaps {
 }
 
 // palRemapsOf is the remaps of the PalFX the fighter with that serial holds: the
-// player's (0) or one of its helpers'; nil for a helper that is gone.
+// player's (0) or one of its helpers', destroyed or not; nil when it left none.
 func palRemapsOf(rt *FighterRuntime, holder int) *evaluator.PalRemaps {
 	if holder == 0 {
 		return &rt.Context.PalRemaps
 	}
-	h := findHelper(rt.Helpers, holder)
-	if h == nil {
-		return nil
+	if h := findHelper(rt.Helpers, holder); h != nil {
+		return &h.Context.PalRemaps
 	}
-	return &h.Context.PalRemaps
+	for i := range rt.leftColours {
+		if rt.leftColours[i].serial == holder {
+			return &rt.leftColours[i].remaps
+		}
+	}
+	return nil
 }
 
 // remapPalFX applies a RemapPal that ran (remapPal.Run, bytecode.go:12060-12085)

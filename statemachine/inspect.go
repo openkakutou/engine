@@ -36,6 +36,7 @@ var keywordParams = map[string]int{
 	"ignorehitpause": 0, "explod:ignorehitpause": 1, "modifyexplod:ignorehitpause": 1, "afterimage:ignorehitpause": 1,
 	"attr": 0, "guardflag": 0, "guardflag.not": 0, "hitflag": 0, "affectteam": 0,
 	"flag": 0, "flag2": 0, "flag3": 0, "flag4": 0, "flag5": 0, "flag6": 0, "flag7": 0, "flag8": 0,
+	"exclude": 0, "exclude2": 0, "exclude3": 0, "exclude4": 0, "exclude5": 0, "exclude6": 0, "exclude7": 0, "exclude8": 0,
 	"helpertype": 0, "name": 0, "waveform": 0,
 	"statetype": 0, "movetype": 0, "physics": 0,
 	"postype": 0, "space": 0, "projection": 0, "projprojection": 0, "trans": 0,
@@ -50,6 +51,13 @@ var keywordParams = map[string]int{
 	"statetypeset:value": 0,
 	"mapset:map":         0,
 	"mapadd:map":         0,
+	"parentmapset:map":   0,
+	"parentmapadd:map":   0,
+	"rootmapset:map":     0,
+	"rootmapadd:map":     0,
+	"teammapset:map":     0,
+	"teammapadd:map":     0,
+	"remapsprite:preset": 0,
 	"bindtotarget:pos":   2,
 	// GetHitVarSet's groundtype and airtype; HitDef and Projectile do not
 	// read them, and content writes them as words ("High").
@@ -77,7 +85,7 @@ func readsParameter(ctrlType, key string) bool {
 	case "varset", "varadd", "parentvarset", "parentvaradd", "rootvarset", "rootvaradd":
 		_, _, ok := parseVarSetKey(key)
 		return ok
-	case "mapset", "mapadd":
+	case "mapset", "mapadd", "parentmapset", "parentmapadd", "rootmapset", "rootmapadd", "teammapset", "teammapadd":
 		return strings.HasPrefix(key, "map(")
 	case "helper":
 		return strings.HasPrefix(key, "map.")
@@ -160,7 +168,7 @@ func keyAndValueExpressions(ctrl cns.Controller, name, value string) []string {
 		exprs = append(exprs, index)
 	}
 	switch strings.ToLower(ctrl.Type) {
-	case "mapset", "mapadd":
+	case "mapset", "mapadd", "parentmapset", "parentmapadd", "rootmapset", "rootmapadd", "teammapset", "teammapadd":
 		if strings.HasPrefix(name, "map(") {
 			if call, err := parseMapCall(name); err == nil && call.index != "" {
 				exprs = append(exprs, call.index)

@@ -68,6 +68,8 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SoundCuts", reason: "why the char's flagged sounds end, heard from the game, read by no controller or trigger"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Texts", reason: "the texts on the screen, drawn with by the game, read by the ModifyText and RemoveText alone: one that finds no text does not evaluate its parameters, so a text that lives too long shows here only by what these change (random, a variable)"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "leftTexts", reason: "the texts of destroyed helpers, drawn with by the game, read by no controller or trigger"},
+	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "leftColours", reason: "the colours of destroyed helpers, drawn with by the game, read by no controller or trigger"},
+	{typ: reflect.TypeOf(engine.Helper{}), field: "shownPalFX", reason: "the helper's PalFX before its turn, which leftColours takes; drawn with by the game"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "koEchoTimer", reason: "the ticks since the KO, read for the echo of its sound alone; the sound it asks for is read"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "PalFX", reason: "drawn with by the game, read by no controller or trigger the engine runs (PalFX is a colour effect, LayerNo the layer its explods and projectiles start from, which Explod.LayerNo and Projectile.LayerNo carry)"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "PalRemaps", reason: "the palette remaps the game draws the fighter with (item 123), kept as palette numbers in the order asked and read by no controller or trigger the engine runs; a character that never remaps has nil, which the digest would still fold in"},
@@ -109,6 +111,9 @@ var skips = []skip{
 	{typ: reflect.TypeOf(round.Timings{}), field: "Dialogue", reason: "the motif's [Dialogue Info] (item 097), the nightly's own (nil) in every match here; what it decides, the round's hold, is hashed in the clock's intro count"},
 	{typ: reflect.TypeOf(engine.RoundRunner{}), field: "dialogue", reason: "the character dialogue of round 1's start (item 097): its progress shows in the clock's hold, which is hashed"},
 	{typ: reflect.TypeOf(engine.TeamRunner{}), field: "dialogue", reason: "the character dialogue of round 1's start (item 097): its progress shows in the clock's hold, which is hashed"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "SpriteRemaps", reason: "the sprites RemapSprite shows in place of others, drawn with by the game, read by no controller or trigger"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "RedirectedOps", reason: "the controllers a fighter ran for another (redirectid), spent at the end of its turn and empty between ticks; what they change is hashed"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "AddedTargets", reason: "the targets TargetAdd gave in the turn, spent at the end of it and empty between ticks; the targets, and who holds them, are hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "RootVarOps", reason: "the RootVarSet and RootVarAdd writes a helper made in its turn (item 114), applied to the player at the end of it and empty between ticks; what they write, the variables, is hashed"},
 	{typ: reflect.TypeOf(round.Clock{}), field: "dialogue", reason: "whether a character dialogue holds the round (item 097), set from the runner at the start of a tick; what it holds, the clock's intro count, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "ExplodOwnPal", reason: "whether each of ExplodIDs has a palette of its own (item 122), read only by a ModifyExplod's palfx parameters; what they do to the explod is hashed"},
@@ -527,8 +532,13 @@ func (z *Hasher) set(v reflect.Value) {
 	}
 }
 
+// fighterMaps is the type of a fighter's Maps, made with it and empty until the first MapSet: empty, they are read as
+// no map at all.
+var fighterMaps = reflect.TypeFor[map[string]evaluator.Value]()
+
 func (z *Hasher) mapValue(v reflect.Value) {
-	if v.IsNil() {
+	noMap := v.IsNil() || (v.Type() == fighterMaps && v.Len() == 0)
+	if noMap {
 		z.u(0xdeaf)
 		return
 	}

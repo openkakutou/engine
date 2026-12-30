@@ -1,6 +1,8 @@
 package statemachine
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/openkakutou/character/cns"
@@ -10,8 +12,9 @@ import (
 func init() {
 	RegisterController("ChangeAnim2", applyChangeAnim2)
 	for _, t := range [...]string{"BindToTarget", "TargetBind", "TargetFacing", "TargetState", "TargetLifeAdd", "TargetRedLifeAdd", "TargetDizzyPointsAdd", "TargetGuardPointsAdd", "TargetPowerAdd", "TargetScoreAdd", "TargetVelSet", "TargetVelAdd", "TargetDrop"} {
-		RegisterController(t, applyTargetOp)
+		RegisterController(t, redirectable(applyTargetOp))
 	}
+	RegisterController("TargetAdd", redirectable(applyTargetAdd))
 }
 
 // applyChangeAnim2 is ChangeAnim with the animation of the state's owner, the
@@ -19,6 +22,33 @@ func init() {
 // opponent's animation.
 func applyChangeAnim2(ctrl cns.Controller, ctx *evaluator.Context) error {
 	return changeAnim(ctrl, ctx, ctx.InOpponentStates)
+}
+
+// applyTargetAdd is targetAdd.Run (v1.0.0, bytecode.go:14906-14927, targetAddSctrl, char.go:9893-9907): the player or the
+// helper with the id playerid becomes a target of the fighter, which counts it at once; the engine notes on the target
+// who holds it at the end of the turn.
+func applyTargetAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
+	id, err := evalRequired(ctrl, "playerid", ctx)
+	if err != nil {
+		return err
+	}
+	ref, found := ctx.RefOfID(int(id))
+	if !found {
+		ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("Invalid player ID for TargetAdd: %d", int(id)))
+		return nil
+	}
+	if slices.Contains(ctx.Targets, ref) {
+		return nil
+	}
+	ctx.Targets = append(slices.Clip(ctx.Targets), ref)
+	ctx.AddedTargets = append(ctx.AddedTargets, ref)
+	return nil
+}
+
+// addedTarget reports a fighter that added a target in this turn: the engine reaches that one only once the turn is over,
+// so what the fighter does to its targets from then on waits for it.
+func addedTarget(ctx *evaluator.Context) (self evaluator.TargetRef, added bool) {
+	return evaluator.TargetRef{Slot: ctx.SelfSlot(), Serial: ctx.HelperSerial}, len(ctx.AddedTargets) > 0
 }
 
 // Binding points of BindToTarget (Ikemen GO HMF).
@@ -49,6 +79,9 @@ func bindPoint(raw string) int {
 // id and index choose the target among the fighter's, excludeid and keepone are TargetDrop's
 // (getTarget, targetDrop, char.go:8561-8586, 8790-8858).
 func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
+	if self, added := addedTarget(ctx); added {
+		return handOver(ctrl, ctx, self)
+	}
 	op := evaluator.TargetOp{Kind: strings.ToLower(ctrl.Type), Time: 1, Kill: true, ID: -1, Index: -1, ExcludeID: -1, KeepOne: true}
 	for _, p := range []struct {
 		key string

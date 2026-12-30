@@ -33,6 +33,8 @@ type Helper struct {
 	OwnPal     bool
 	RemapPal   [2]int
 	PalFXOwner int
+	// shownPalFX is its PalFX before its turn: what a helper destroyed in the tick was last shown with.
+	shownPalFX evaluator.PalFX
 
 	// keys are the keys the computer's jamming gave this helper's own command
 	// list this tick (jamHelpers), when jammed says it was asked.
@@ -136,6 +138,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.Context.ScreenLeft, h.Context.ScreenRight, h.Context.Camera = screen[0], screen[1], cfg.Camera
 	h.Context.HomeSide, h.Context.MatchNo = cfg.HomeSide, cfg.MatchNo
 	h.Context.Ikemen100Bugs = cfg.Ikemen100Bugs
+	h.shownPalFX = h.Context.PalFX
 	// A helper without move time stands frozen through a pause, once it has acted.
 	h.heldByPause = !h.unborn && pausedFor(state, h.SuperMoveTime, h.PauseMoveTime)
 	h.unborn = false
@@ -245,6 +248,7 @@ func dropDestroyedHelpers(rt *FighterRuntime, slot int, pausing []departedHelper
 	kept := rt.Helpers[:0]
 	rt.departedAsserted = evaluator.AssertFlags{}
 	rt.departedCuts = nil
+	forgetUnusedColours(rt)
 	for _, h := range rt.Helpers {
 		if !h.Context.Destroyed {
 			kept = append(kept, h)
@@ -252,6 +256,9 @@ func dropDestroyedHelpers(rt *FighterRuntime, slot int, pausing []departedHelper
 		}
 		for i := range rt.departedAsserted {
 			rt.departedAsserted[i] |= h.Context.Asserted[i]
+		}
+		if h.OwnPal { // its RemapPal of this tick is not applied yet: kept whatever it holds
+			rt.leftColours = append(slices.Clone(rt.leftColours), heldColours{h.Serial, h.shownPalFX, h.Context.PalRemaps})
 		}
 		if h.Context.SoundCuts != (evaluator.SoundCuts{}) {
 			rt.departedCuts = append(rt.departedCuts, helperSoundCuts{h.Serial, h.Context.SoundCuts})
@@ -267,6 +274,45 @@ func dropDestroyedHelpers(rt *FighterRuntime, slot int, pausing []departedHelper
 	}
 	rt.Helpers = kept
 	return pausing
+}
+
+// heldColours are the PalFX the helper with that serial was last shown with, before the turn it was
+// destroyed in, and its remaps.
+type heldColours struct {
+	serial int
+	palFX  evaluator.PalFX
+	remaps evaluator.PalRemaps
+}
+
+// forgetUnusedColours drops the colours left by destroyed helpers that nothing alive is drawn with.
+func forgetUnusedColours(rt *FighterRuntime) {
+	if len(rt.leftColours) == 0 {
+		return
+	}
+	rt.leftColours = slices.DeleteFunc(slices.Clone(rt.leftColours), func(c heldColours) bool {
+		ofExplod := slices.ContainsFunc(rt.Explods, func(e Explod) bool { return !e.OwnPal && e.PalFXOwner == c.serial })
+		ofHelper := slices.ContainsFunc(rt.Helpers, func(h Helper) bool { return !h.OwnPal && h.PalFXOwner == c.serial })
+		return !ofExplod && !ofHelper
+	})
+}
+
+// HeldColours are the PalFX and the remaps an explod or helper without ownpal is drawn with, holder
+// being its PalFXOwner: the player's (0) or its helper's. Those of a destroyed helper stay as they
+// were last shown: they step no more, but what it made goes on pointing to them (getPalfx, actionFinish,
+// v1.0.0, char.go:9255-9271, 12192-12200; match kage-shadows, ticks 600 to 618).
+func (rt *FighterRuntime) HeldColours(holder int) (evaluator.PalFX, evaluator.PalRemaps) {
+	if holder == 0 {
+		return rt.Context.PalFX, rt.Context.PalRemaps
+	}
+	if h := findHelper(rt.Helpers, holder); h != nil {
+		return h.Context.PalFX, h.Context.PalRemaps
+	}
+	for _, c := range rt.leftColours {
+		if c.serial == holder {
+			return c.palFX, c.remaps
+		}
+	}
+	return evaluator.PalFX{}, nil
 }
 
 type helperSoundCuts struct {
@@ -621,23 +667,16 @@ func bindHelpers(runtimes *[match.MaxPlayers]FighterRuntime, actors []actor) {
 	}
 }
 
-// rebindPushedHelpers puts a bound helper back at its place when what holds it was pushed in
-// the tick, before the hit detection (rebindIfPushed, char.go:14905-14918).
-func rebindPushedHelpers(runtimes *[match.MaxPlayers]FighterRuntime, actors []actor) {
-	for _, a := range actors {
-		if a.serial == 0 {
-			continue
-		}
-		rt := &runtimes[a.slot]
-		h := findHelper(rt.Helpers, a.serial)
-		if h == nil || h.Context.Bind.Time == 0 {
-			continue
-		}
-		if to := helperBinder(rt, h); to != nil && to.Pushed && !h.Context.Pushed {
-			bindHelper(rt, h)
-			h.Context.Pushed = true // what is bound to it follows
-		}
-	}
+// drawWhereBinderIs leaves a bound char put back after a push drawn where its binder is: the push
+// has moved the binder's interPos too (setPosX with all, v1.0.0, char.go:14110-14113), and the gap
+// between its interPos and its place is added as it is, whatever the localcoord of the two
+// (bindToPlayer, 9981-10014). The camera has read followed, its interPos before the push.
+func drawWhereBinderIs(binder, bound *evaluator.Context, followed match.Position) {
+	bound.HeldPos = match.Position{
+		X: bound.Position.X + binder.HeldPos.X - binder.Position.X,
+		Y: bound.Position.Y + binder.HeldPos.Y - binder.Position.Y,
+	}.Float32()
+	bound.InterPos = followed
 }
 
 // stepHelperBinds counts the binds of the helpers down as the tick ends (Char.tick,

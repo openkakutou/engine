@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.133.0] - 2026-12-30
+
+What a fighter does through another: the shadows of Kagé, the third character of the project, act for him as in Ikemen GO v1.0.0.
+
+### Added
+- Controllers `TargetAdd`, `ParentMapSet`, `ParentMapAdd`, `RootMapSet`, `RootMapAdd`, `TeamMapSet`, `TeamMapAdd`, `MapReset` and `RemapSprite` (without its `preset` and `redirectid`). `Context.SpriteRemaps` holds the sprites to show in place of others: a host draws `SpriteRemaps.Shown(group, image)`.
+- `redirectid` of `MapSet`, `MapAdd`, the `Target…` controllers, `BindToTarget`, `HitAdd`, `LifeAdd` and `RedLifeAdd`: they act for the fighter it names.
+- Triggers `Clamp`, `Lerp`, `Sign`, `Rad`, `Deg`, `Atan2` and `ParentExist`. A character that used one stopped the match.
+- `FighterRuntime.HeldColours`, the `PalFX` and palette remaps an explod or a helper without `ownpal` is drawn with.
+
+### Fixed
+- An explod or helper drawn with the colours of a helper keeps them, as they were last shown, once that helper is gone.
+- A helper or a target bound to a fighter that another pushes is drawn where that fighter is, on the ticks of the push too: it was some pixels behind.
+
 ## [2.132.0] - 2026-12-30
 ### Added
 - `Explod.Angle`, the `angle` of an Explod and of a ModifyExplod, and `Explod.DrawnAngle`, the turn a host draws it with.
@@ -1649,7 +1663,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.132.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.133.0...HEAD
+[2.133.0]: https://github.com/openkakutou/engine/compare/v2.132.0...v2.133.0
 [2.132.0]: https://github.com/openkakutou/engine/compare/v2.131.3...v2.132.0
 [2.131.3]: https://github.com/openkakutou/engine/compare/v2.131.2...v2.131.3
 [2.131.2]: https://github.com/openkakutou/engine/compare/v2.131.1...v2.131.2
