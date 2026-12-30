@@ -625,7 +625,7 @@ func applyVarAssign(c *ResolvedController, ctx *evaluator.Context, name string, 
 	if err != nil || !ok {
 		return err
 	}
-	if err := ApplyVarOp(ctx, op); err != nil {
+	if err := ctx.ApplyVarOp(op); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	return nil
@@ -644,53 +644,26 @@ func applyParentVarAssign(name string, add bool) ResolvedHandler {
 		if err != nil || !ok {
 			return err
 		}
-		ctx.ParentVarOps = append(ctx.ParentVarOps, op)
-		// The write is at once for the helper's own reads too (Ikemen GO writes
-		// the parent's variable as the controller runs): the snapshots of its
-		// parent, and of its root when that is the parent, take it.
 		if !ctx.Parent.Valid {
 			return nil
 		}
-		writeToSnapshot(&ctx.Parent, op)
-		if !ctx.Parent.IsHelper {
-			writeToSnapshot(&ctx.Root, op)
-		}
-		return nil
+		return ctx.WriteVarOf(evaluator.TargetRef{Slot: ctx.SelfSlot(), Serial: ctx.Parent.HelperSerial}, op)
 	}
 }
 
 // applyRootVarAssign is RootVarSet and RootVarAdd: VarSet's forms written to the
-// root, the player. A player is its own root; a helper's write is made by the
-// engine on the player (RootVarOps) and is at once in the snapshots it reads.
+// root, the player, which is its own root.
 func applyRootVarAssign(name string, add bool) ResolvedHandler {
 	return func(c *ResolvedController, ctx *evaluator.Context) error {
 		op, ok, err := evalVarAssign(c, ctx, name, add)
 		if err != nil || !ok {
 			return err
 		}
-		if !ctx.IsHelper {
-			if err := ApplyVarOp(ctx, op); err != nil {
-				return fmt.Errorf("%s: %w", name, err)
-			}
-			return nil
-		}
-		ctx.RootVarOps = append(ctx.RootVarOps, op)
-		if ctx.Root.Valid {
-			writeToSnapshot(&ctx.Root, op)
+		if err := ctx.WriteVarOf(evaluator.TargetRef{Slot: ctx.SelfSlot()}, op); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
 		}
 		return nil
 	}
-}
-
-// writeToSnapshot writes op to the variables a snapshot of a fighter carries.
-// The write the engine makes to the fighter itself reports an index out of
-// range; here there is nothing to report.
-func writeToSnapshot(o *evaluator.Opponent, op evaluator.VarOp) {
-	vars := evaluator.Context{Vars: o.Vars, FVars: o.FVars, SysVars: o.SysVars}
-	if err := ApplyVarOp(&vars, op); err != nil {
-		return
-	}
-	o.Vars, o.FVars, o.SysVars = vars.Vars, vars.FVars, vars.SysVars
 }
 
 // evalVarAssign evaluates a VarSet-family controller's variable, index and
@@ -720,26 +693,6 @@ func evalVarAssign(c *ResolvedController, ctx *evaluator.Context, name string, a
 		return evaluator.VarOp{}, false, fmt.Errorf("%s %s value %q: %w", name, assign.prefix, assign.valueRaw, err)
 	}
 	return evaluator.VarOp{Target: assign.prefix, Index: idxVal.Int(), Value: val, Add: add}, true, nil
-}
-
-// ApplyVarOp writes op to ctx's variable: set, or added to its current
-// value, an int variable adding the value truncated first.
-func ApplyVarOp(ctx *evaluator.Context, op evaluator.VarOp) error {
-	val := op.Value
-	if op.Add {
-		cur, err := ctx.VarValue(op.Target, op.Index)
-		if err != nil {
-			return err
-		}
-		if cur.Kind == evaluator.KindInt {
-			val = evaluator.IntValue(val.Int())
-		}
-		if val, err = evaluator.Add(cur, val); err != nil {
-			return err
-		}
-	}
-	_, err := ctx.AssignVar(op.Target, op.Index, val)
-	return err
 }
 
 // applyVarRangeSet is VarRangeSet (bytecode.go:12025-12050, char.go:

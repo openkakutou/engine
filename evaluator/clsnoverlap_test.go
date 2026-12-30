@@ -1,0 +1,69 @@
+package evaluator
+
+import (
+	"testing"
+
+	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/engine/v2/match"
+)
+
+// facingFighters stand 30 apart: the attack box of the first frame reaches 20, that of the second 40.
+func facingFighters() Context {
+	body := []air.ClsnBox{{Left: -10, Top: -50, Right: 10, Bottom: 0}}
+	anims := map[int]air.Animation{0: {Frames: []air.Frame{
+		{Time: 2, Clsn2: body, Clsn1: []air.ClsnBox{{Left: 0, Top: -40, Right: 19, Bottom: -30}}},
+		{Time: -1, Clsn2: body, Clsn1: []air.ClsnBox{{Left: 0, Top: -40, Right: 20, Bottom: -30}}},
+	}}}
+	ctx := Context{Anims: anims, RunOrder: 1, P2: Opponent{Valid: true, Anims: anims, RunOrder: 2}}
+	ctx.P2.Side, ctx.P2.Position, ctx.P2.Facing = match.SideP2, match.Position{X: 30}, match.FacingLeft
+	ctx.P2.Team.Slot = 1
+	return ctx
+}
+
+func TestClsnOverlap_CountsBoxesThatTouch(t *testing.T) {
+	ctx := facingFighters()
+	if got := evalFloat(t, "ClsnOverlap(Clsn1, 57, Clsn2)", ctx); got != 0 {
+		t.Errorf("a box one short = %v, want 0", got)
+	}
+	ctx.AnimElapsed = 2
+	for text, want := range map[string]float64{
+		"ClsnOverlap(Clsn1, 57, Clsn2)": 1, "ClsnOverlap(Clsn2, 57, Clsn2)": 0, "ClsnOverlap(Clsn1, 99, Clsn2)": 0,
+		"ClsnOverlap(Clsn1, 56, Clsn2)": 1, "enemy, ClsnOverlap(Clsn2, 56, Clsn1)": 1,
+	} {
+		if got := evalFloat(t, text, ctx); got != want {
+			t.Errorf("%s = %v, want %v", text, got, want)
+		}
+	}
+	ctx.P2.Standby = true
+	if got := evalFloat(t, "ClsnOverlap(Clsn1, 57, Clsn2)", ctx); got != 0 {
+		t.Errorf("one standing by = %v, want 0", got)
+	}
+}
+
+// getClsn, v1.0.0, char.go:10211-10218: the enemy that acts after shows its last frame still.
+func TestClsnOverlap_ReadsTheLastFrameOfOneThatHasNotActed(t *testing.T) {
+	ctx := facingFighters()
+	ctx.P2.AnimElapsed, ctx.P2.Drawn = 2, DrawnAnim{Time: 1}
+	if got := evalFloat(t, "ClsnOverlap(Clsn2, 57, Clsn1)", ctx); got != 0 {
+		t.Errorf("before it acts = %v, want 0: its first frame", got)
+	}
+	ctx.RunOrder, ctx.P2.RunOrder = 2, 1
+	if got := evalFloat(t, "ClsnOverlap(Clsn2, 57, Clsn1)", ctx); got != 1 {
+		t.Errorf("once it has = %v, want 1: its second frame", got)
+	}
+}
+
+func TestClsnOverlap_RefusesAnotherBox(t *testing.T) {
+	if _, err := Evaluate("ClsnOverlap(Clsn3, 57, Clsn2)", facingFighters()); err == nil {
+		t.Error("no error")
+	}
+}
+
+// offsetX, v1.0.0, char.go:10141-10147: an Offset controller moves the boxes, of the other as well.
+func TestClsnOverlap_FollowsTheOffsetOfTheOther(t *testing.T) {
+	ctx := facingFighters()
+	ctx.P2.DrawOffset = [2]float64{-1, 0}
+	if got := evalFloat(t, "ClsnOverlap(Clsn1, 57, Clsn2)", ctx); got != 1 {
+		t.Errorf("offset towards the reader = %v, want 1", got)
+	}
+}

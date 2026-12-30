@@ -84,6 +84,29 @@ func apply1(arg code, f func(Value) Value) code {
 	return apply(arg, func(_ *Context, v Value) Value { return f(v) })
 }
 
+// apply2To is f of two arguments that also reads the Context.
+func apply2To(left, right node, f func(ctx *Context, a, b Value) Value) code {
+	first, second := compile(left), compile(right)
+	if first.read != nil && second.read != nil {
+		return reading(func(ctx *Context) Value {
+			a := first.read(ctx)
+			return f(ctx, a, second.read(ctx))
+		})
+	}
+	firstRun, secondRun := first.asRun(), second.asRun()
+	return running(func(ctx *Context) (Value, error) {
+		a, err := firstRun(ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		b, err := secondRun(ctx)
+		if err != nil {
+			return Value{}, err
+		}
+		return f(ctx, a, b), nil
+	})
+}
+
 // apply2 is f of two arguments, evaluated in order: of two constants it is a
 // constant.
 func apply2(left, right code, f func(a, b Value) Value) code {
@@ -148,6 +171,10 @@ func compile(n node) code {
 		return compileInterval(tn)
 	case redirectNode:
 		return compileRedirect(tn)
+	case ownReaderNode:
+		return compileOwnReader(tn)
+	case readersNode:
+		return compileReadersArg(tn)
 	case hitDefAttrNode:
 		return reading(func(ctx *Context) Value { return evalHitDefAttr(tn, ctx) })
 	case componentNode:
@@ -158,6 +185,35 @@ func compile(n node) code {
 		return compileBinary(tn)
 	}
 	return failing(fmt.Errorf("evaluator: internal error: unhandled node type %T", n))
+}
+
+func compileOwnReader(n ownReaderNode) code {
+	call := compile(n.call)
+	if call.constant {
+		return call
+	}
+	run := call.asRun()
+	return running(func(ctx *Context) (Value, error) {
+		if ctx.ReaderScl == 0 { // the redirection names the reader itself
+			return run(ctx)
+		}
+		scl, isIkemen := ctx.ReaderScl, ctx.ReaderIsIkemen
+		ctx.ReaderScl, ctx.ReaderIsIkemen = ctx.Scl(), ctx.RunsIkemenStates()
+		v, err := run(ctx)
+		ctx.ReaderScl, ctx.ReaderIsIkemen = scl, isIkemen
+		return v, err
+	})
+}
+
+func compileReadersArg(n readersNode) code {
+	arg := compile(n.arg)
+	if arg.constant {
+		return arg
+	}
+	if arg.read != nil {
+		return reading(func(ctx *Context) Value { return arg.read(ctx.runner()) })
+	}
+	return running(func(ctx *Context) (Value, error) { return arg.run(ctx.runner()) })
 }
 
 func compileIdentifier(name string) code {
@@ -293,8 +349,19 @@ func compileAssign(n assignNode) code {
 		if err != nil {
 			return Value{}, err
 		}
-		return ctx.AssignVar(n.target, idx.Int(), v)
+		return ctx.assignFromExpression(n.target, idx.Int(), v)
 	})
+}
+
+// assignFromExpression is "var(1) := v" on the fighter, which behind a redirection is another than the reader.
+func (c *Context) assignFromExpression(target string, idx int, v Value) (Value, error) {
+	stored, err := c.AssignVar(target, idx, v)
+	reader := c.runner()
+	if err != nil || reader == c || stored.Kind == KindUndefined {
+		return stored, err
+	}
+	to := TargetRef{Slot: c.selfSlot(), Serial: c.HelperSerial}
+	return stored, reader.WriteVarOf(to, VarOp{Target: target, Index: idx, Value: stored})
 }
 
 // compileMapAssign runs "map(name) := v": the value is stored under the name,

@@ -26,8 +26,7 @@ func (p FighterProgram) StartX(stageX float64) float64 {
 
 // spaceOf is what brings a fighter's place and boxes to the common space.
 func spaceOf(ctx *evaluator.Context) hitdetect.Space {
-	anim, xscale, yscale := ctx.ClsnScale()
-	return hitdetect.Space{Pos: ctx.Scl(), Anim: anim, XScale: xscale, YScale: yscale}
+	return ctx.ClsnSpace()
 }
 
 // WithLocalcoord is the program written in a localcoord of width by height: its

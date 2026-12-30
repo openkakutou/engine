@@ -163,11 +163,16 @@ func (c *Context) strikerID() int {
 	if !c.GetHit.HasStriker {
 		return -1
 	}
+	return c.idOfRef(TargetRef{Slot: c.GetHit.StrikerSlot, Serial: c.GetHit.StrikerSerial})
+}
+
+// idOfRef is the player id of a player or helper, -1 for a helper that is gone.
+func (c *Context) idOfRef(ref TargetRef) int {
 	present := c.presentSlots()
-	if c.GetHit.StrikerSerial == 0 {
-		return idOf(c.GetHit.StrikerSlot, present, c.Team.Joined)
+	if ref.Serial == 0 {
+		return idOf(ref.Slot, present, c.Team.Joined)
 	}
-	helper := c.charOf(TargetRef{Slot: c.GetHit.StrikerSlot, Serial: c.GetHit.StrikerSerial})
+	helper := c.charOf(ref)
 	if helper == nil {
 		return -1
 	}

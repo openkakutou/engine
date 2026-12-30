@@ -141,6 +141,8 @@ type Opponent struct {
 	Maps                                                                                                                                                                                 map[string]Value
 	Stun
 	InputTimes      InputTimes
+	Drawn           DrawnAnim
+	DrawOffset      [2]float64
 	BGPalFX         match.BGPalFX
 	ModifiedExplods []ExplodModification
 	NewExplods      []ExplodSpawn
@@ -245,7 +247,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.GuardCount = o.GuardCount
 	c.HitCount = o.HitCount
 	c.HitOverridden = o.HitOverridden
-	c.RunOrder = o.RunOrder
+	c.RunOrder, c.Drawn, c.DrawOffset = o.RunOrder, o.Drawn, o.DrawOffset
 	c.HomeSide, c.MatchNo = o.HomeSide, o.MatchNo
 	c.Defence, c.SprPriority, c.LayerNo = o.Defence, o.SprPriority, o.LayerNo
 	c.Ikemen100Bugs = o.Ikemen100Bugs
@@ -337,7 +339,7 @@ func compileRedirect(n redirectNode) code {
 	if n.namesPlayer() && n.arg == nil {
 		return failing(fmt.Errorf("evaluator: %s needs an argument", n.kind))
 	}
-	return redirectTo(n, compile(n.inner), n.p2Kind())
+	return redirectTo(n, compile(withReadersArgs(n.inner)), n.p2Kind())
 }
 
 // redirectedP2 is where the P2 of a fighter read through a redirection comes from.
@@ -440,6 +442,9 @@ func enterRedirect(target *Opponent, ctx *Context, p2 redirectedP2) *Context {
 	if redirectDepth == len(redirectContexts) {
 		redirectContexts = append(redirectContexts, &redirectContext{})
 	}
+	if ctx.ReaderScl == 0 {
+		redirectRunner = ctx
+	}
 	level := redirectContexts[redirectDepth]
 	redirectDepth++
 	redirected := &level.Context
@@ -460,6 +465,18 @@ func enterRedirect(target *Opponent, ctx *Context, p2 redirectedP2) *Context {
 	}
 	level.hasP2 = p2 != noP2
 	return redirected
+}
+
+// redirectRunner is the fighter whose expression the redirections in progress are part of.
+var redirectRunner *Context
+
+// runner is the fighter whose expression is being read, itself or the one that redirected to this Context: the only one
+// that sees every other.
+func (c *Context) runner() *Context {
+	if c.ReaderScl != 0 {
+		return redirectRunner
+	}
+	return c
 }
 
 // enemyOf is the enemy nearest to redirected, a fighter reader looks at: the player of the reader itself
@@ -906,7 +923,7 @@ func (c *Context) Snapshot() Opponent {
 		AILevel: c.AILevel, Asserted: c.Asserted, ClsnConsts: c.ClsnConsts, ClsnOfMaker: c.ClsnOfMaker, ComboCount: c.ComboCount,
 		ContactGuarded: c.ContactGuarded, CounterHit: c.CounterHit, CustomDefence: c.CustomDefence, DefenceMulOnHit: c.DefenceMulOnHit,
 		ExplodIDs: c.ExplodIDs, ExplodOwnPal: c.ExplodOwnPal, ExplodSteps: c.ExplodSteps, ExtraVars: c.ExtraVars, FallDefenceMul: c.FallDefenceMul,
-		FirstAttack: c.FirstAttack, GameMode: c.GameMode, GuardCount: c.GuardCount, HitCount: c.HitCount, HitOverridden: c.HitOverridden, RunOrder: c.RunOrder,
+		FirstAttack: c.FirstAttack, GameMode: c.GameMode, GuardCount: c.GuardCount, HitCount: c.HitCount, HitOverridden: c.HitOverridden, RunOrder: c.RunOrder, Drawn: c.Drawn, DrawOffset: c.DrawOffset,
 		HomeSide: c.HomeSide, Ikemen100Bugs: c.Ikemen100Bugs, Maps: c.Maps, MatchNo: c.MatchNo, ModifiedExplods: c.ModifiedExplods, MoveReversedTime: c.MoveReversedTime,
 		NewExplods: c.NewExplods, NoRedLife: c.NoRedLife, PalRemapOps: c.PalRemapOps, PauseTime: c.PauseTime, SuperTime: c.SuperTime,
 		PauseTrigger: c.PauseTrigger, ProjContact: c.ProjContact, ReceivedDamage: c.ReceivedDamage, ReceivedHits: c.ReceivedHits,

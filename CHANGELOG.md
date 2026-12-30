@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.138.0] - 2026-12-31
+
+### Added
+
+- The triggers `ExplodVar` and `ClsnOverlap`, as in Ikemen GO v1.0.0: a character that read one stopped the match.
+
+### Fixed
+
+- The arguments of a trigger written after a redirection are read on the fighter whose expression it is, as in Ikemen GO v1.0.0: `enemy, Var(Var(0))` took the number of the variable from the enemy, and `root, Ceil(FVar(1))` the variable from the root.
+- A variable written through a redirection is written, as in Ikemen GO v1.0.0: `root, Var(20) := 5` in a helper changed nothing.
+- `Random` and `RandomRange` after a redirection draw from the match's seed: they gave the same number every time.
+- A helper lying down gets up sooner when its player presses a key, as in Ikemen GO v1.0.0, and draws a random number for it.
+- A helper has its `RunOrder` as soon as it is made.
+- `RunOrder` read through a redirection to a helper, or in a team match, is the one of the tick, not of the tick before.
+
 ## [2.137.0] - 2026-12-30
 
 ### Added
@@ -1702,7 +1717,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.137.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.138.0...HEAD
+[2.138.0]: https://github.com/openkakutou/engine/compare/v2.137.0...v2.138.0
 [2.137.0]: https://github.com/openkakutou/engine/compare/v2.136.0...v2.137.0
 [2.136.0]: https://github.com/openkakutou/engine/compare/v2.135.0...v2.136.0
 [2.135.0]: https://github.com/openkakutou/engine/compare/v2.134.0...v2.135.0

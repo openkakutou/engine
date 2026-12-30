@@ -19,11 +19,11 @@ var notCarried = []string{"SoundCuts",
 	"Guarding", "PrevNoStandGuard", "CheatCommand", "TurnSounds", "Sounds",
 	"Unsupported", "Warnings", "PlayerPush", "ScreenBound", "StageBound", "CornerVelMul", "CornerDist",
 	"CornerMul", "MoveCamera", "InterPos", "HeldPos", "PosMoved", "Pushed", "Shadow", "Reflection", "Bind", "Angle",
-	"AngleDraw", "AngleDrawScale", "DrawOffset", "ParentVarOps", "RootVarOps",
+	"AngleDraw", "AngleDrawScale", "VarOps",
 	"PushPriority", "PushAffectTeam", "PendingFacing", "HoverSlot", "HitDefGuardDist",
 	// enterRedirect gives them: they are the match's.
 	"Score", "ScoreBefore", "MatchInfo", "SpecialFlags",
-	"KeepPrevMoveType", "PendingHitDamage", "PendingRedLife", "PendingHitPower", "StateChanged", "StateEntryPending", "Persistent", "PersistentPlaces", "Juggle", "UndarkenedTime", "DustSpacing", "DustX", "BeforeHits", "HitStateChange", "Spent", "CountersCarried", "Drawn", "ReversedHelpers", "ReversalOwner", "ReversalSpent", "RoundEnded", "NoKO", "MaxPowerMode",
+	"KeepPrevMoveType", "PendingHitDamage", "PendingRedLife", "PendingHitPower", "StateChanged", "StateEntryPending", "Persistent", "PersistentPlaces", "Juggle", "UndarkenedTime", "DustSpacing", "DustX", "BeforeHits", "HitStateChange", "Spent", "CountersCarried", "ReversedHelpers", "ReversalOwner", "ReversalSpent", "RoundEnded", "NoKO", "MaxPowerMode",
 }
 
 // setNonZero makes v something else than its zero value; false for a kind it does not know.

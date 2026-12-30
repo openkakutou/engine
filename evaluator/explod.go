@@ -45,10 +45,12 @@ type ExplodSpawn struct {
 	// Bind is the fighter its bindid names, when it has one (HasBind) and it names somebody (BindExists).
 	Bind                TargetRef
 	HasBind, BindExists bool
-	RemoveTime          int
-	SprPriority         int
-	OnTop               bool
-	RemoveOnGetHit      bool
+	// BindID is the bindid, -1 for the fighter itself.
+	BindID         int
+	RemoveTime     int
+	SprPriority    int
+	OnTop          bool
+	RemoveOnGetHit bool
 	// SuperMoveTime and PauseMoveTime are supermovetime (or supermove, -1) and
 	// pausemovetime: until what age the explod goes on in a SuperPause and in a Pause, for
 	// ever with -1 or -2 (Explod.pauseStatus, v1.0.0, char.go:1911-1933).

@@ -78,7 +78,16 @@ func (c *Context) customStateOwner() *Opponent {
 	if c.StateOwner >= 0 && c.StateOwner < len(c.Players) {
 		return &c.Players[c.StateOwner]
 	}
-	return &c.P2
+	run := c.runner()
+	if run == c {
+		return &c.P2
+	}
+	// A redirection gives its fighter a P2 only when the expression reads it.
+	if run.Side == c.Side {
+		return &run.P2
+	}
+	player := playerOf(run, false)
+	return &player
 }
 
 // FollowStateOwner is stateChange1's rescale (char.go:6814-6852): when the state

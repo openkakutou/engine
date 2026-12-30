@@ -1177,10 +1177,7 @@ func tickSlots(
 		lifeBefore := state.Fighters[i].Health
 		runtimes[i].heldByPause = pausedFor(state, runtimes[i].SuperMoveTime, runtimes[i].PauseMoveTime)
 		runtimes[i].Context.NoRedLife = cfg.NoRedLife
-		if runtimes[i].hooks == nil {
-			runtimes[i].hooks = &turnHooks{}
-		}
-		runtimes[i].hooks.forTurn(&runtimes[i], i, programs[i], 0, state.HelpersMade, &runtimes[i].Context)
+		runtimes[i].hooks.forTurn(runtimes, i, programs[i], 0, state.HelpersMade, &runtimes[i].Context)
 		runtimes[i].hooks.runnerHit = runtimes[i].gotHitTick
 		runtimes[i].Context.Score, runtimes[i].Context.ScoreBefore = state.Score, state.ScoreBefore
 		runtimes[i].Context.BGPalFX, runtimes[i].Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
@@ -1248,17 +1245,29 @@ func tickSlots(
 	for _, i := range live {
 		runtimes[i].Projectiles = slices.Clone(runtimes[i].Projectiles)
 		runtimes[i].Explods = slices.Clone(runtimes[i].Explods)
-		// A fresh list: the snapshot slice of the tick before belongs to it.
-		showHelpers(&runtimes[i])
 	}
 	var actorsBuf [24]actor
 	actors := runOrderOf(actorsBuf[:0], runtimes, live, &runPriorities, state.Joined)
 	for n, a := range actors {
 		runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial}).Context.RunOrder = n + 1
 	}
+	for _, i := range live {
+		// A fresh list: the snapshot slice of the tick before belongs to it.
+		showHelpers(&runtimes[i])
+		if players := runtimes[i].Context.Players; len(players) > 0 {
+			players[i].Helpers = runtimes[i].Context.Helpers
+		}
+		if len(runtimes[i].Context.Players) > 0 {
+			runtimes[i].Context.Players[i].RunOrder = runtimes[i].Context.RunOrder
+		}
+	}
 	for n := 0; n < len(actors); n++ {
 		a := actors[n]
 		rt := &runtimes[a.slot]
+		if rt.hooks == nil {
+			rt.hooks = &turnHooks{}
+		}
+		rt.hooks.actors = len(actors)
 		if a.serial == 0 {
 			if err := playerTurn(a.slot); err != nil {
 				return slotsTick{}, err
@@ -1279,10 +1288,12 @@ func tickSlots(
 		helpers[a.slot].warnings = append(helpers[a.slot].warnings, rt.hooks.take(rt)...)
 		for _, h := range rt.Helpers[before:] {
 			actors = append(actors, actor{slot: a.slot, serial: h.Serial})
-			runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: h.Serial}).Context.RunOrder = len(actors)
 		}
 		// Once the helpers of the turn are there: a flag may be for one of them.
 		applyAssertOps(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
+		if err := applyVarOps(state, runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial}); err != nil {
+			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(a.slot), err)
+		}
 		if err := runRedirectedOps(state, programs, runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial}); err != nil {
 			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(a.slot), err)
 		}
@@ -1385,10 +1396,16 @@ func tickSlots(
 	countDownHitPauses(runtimes, live)
 	stepBinds(runtimes, live)
 	stepHelperBinds(runtimes, live)
-	for _, i := range runOrder {
-		if !runtimes[i].heldByPause {
-			state.RandSeed = fastRecoverFromLyingDown(&runtimes[i], state.RandSeed)
+	for _, a := range actors {
+		rt := runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
+		if rt == nil || rt.heldByPause {
+			continue
 		}
+		keys := &rt.Input
+		if a.serial != 0 && !rt.Context.KeyCtrl[0] {
+			keys = &runtimes[a.slot].Input // its player's (Char.tick, char.go:12525-12534)
+		}
+		state.RandSeed = fastRecoverFromLyingDown(rt, keys, state.RandSeed)
 	}
 	// The camera moves and holds the fighters on the screen once the hits are resolved
 	// (cam.action and xScreenBound after globalCollision, v1.0.0, system.go:2889-2918): their boxes met
@@ -2163,7 +2180,7 @@ func riseFromLyingDown(ctx *evaluator.Context, prog FighterProgram, runs *stateR
 // nofastrecoverfromliedown, takes RandI(1, (time+1)/2) off the time, drawn
 // from the match's seed. The key is a press of the tick (a counter at 1), any
 // direction or button but the menu's.
-func fastRecoverFromLyingDown(rt *FighterRuntime, seed int32) int32 {
+func fastRecoverFromLyingDown(rt *FighterRuntime, keys *input.State, seed int32) int32 {
 	ctx := &rt.Context
 	hit := &ctx.GetHit
 	if !hit.DownRecover || hit.DownRecoverTime <= 0 || ctx.Asserted.Has("nofastrecoverfromliedown") {
@@ -2172,7 +2189,7 @@ func fastRecoverFromLyingDown(rt *FighterRuntime, seed int32) int32 {
 	if hit.FallCount <= 0 && ctx.StateType != 'L' {
 		return seed
 	}
-	if !rt.Input.AnyKeyPressed() {
+	if !keys.AnyKeyPressed() {
 		return seed
 	}
 	ctx.RandSeed = seed

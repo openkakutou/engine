@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"github.com/openkakutou/engine/v2/statemachine"
 	"slices"
 
 	"github.com/openkakutou/character/air"
@@ -120,9 +119,6 @@ func runOrderOf(dst []actor, runtimes *[match.MaxPlayers]FighterRuntime, live []
 // matches the player's commands with its own buffer, from its spawn.
 func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, slot, serial int, programs *[match.MaxPlayers]FighterProgram, in input.TickInput, cfg TickConfig, screen [2]float64, round int, seed *int32, out *helperTick) error {
 	rt, prog := &runtimes[slot], programs[slot]
-	if rt.hooks == nil {
-		rt.hooks = &turnHooks{}
-	}
 	h := findHelper(rt.Helpers, serial)
 	if h == nil || h.Context.Destroyed {
 		return nil
@@ -186,7 +182,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
 	// Its power is its player's, which a PowerAdd of its own changes.
 	h.Context.Power = rt.Context.Power
-	rt.hooks.forTurn(rt, slot, prog, h.Serial, state.HelpersMade, &h.Context)
+	rt.hooks.forTurn(runtimes, slot, prog, h.Serial, state.HelpersMade, &h.Context)
 	rt.hooks.runnerHit = h.gotHitTick
 	h.Context.Score, h.Context.ScoreBefore = state.Score, state.ScoreBefore
 	h.Context.BGPalFX, h.Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
@@ -218,12 +214,6 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	forgetHitsReceived(&h.FighterRuntime)
 	settleInterPos(&h.FighterRuntime, res)
 	holdInside(&h.FighterRuntime, cfg.Bounds, cfg.Screen)
-	if err := applyRootVarOps(rt, h); err != nil {
-		return err
-	}
-	if err := applyParentVarOps(rt, h); err != nil {
-		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
-	}
 	updateBinding(state, runtimes, &h.FighterRuntime, slot, h.Serial)
 	armHitDef(&h.FighterRuntime, res, slot)
 	out.sounds = append(out.sounds, res.Sounds...)
@@ -367,6 +357,12 @@ type turnHooks struct {
 	comboHits  int
 	// runnerHit is that the fighter of the turn is flagged as hit (CSF_gethit).
 	runnerHit bool
+	// actors is how many act in the tick, before those the turn makes.
+	actors int
+	// seen are the explods SeeExplod last read in the turn.
+	seen seenExplods
+	// players are those of the match, while the turn lasts.
+	players *[match.MaxPlayers]FighterRuntime
 }
 
 // helperBatch holds what a player's turn (and its helpers') made in the tick,
@@ -380,19 +376,24 @@ type helperBatch struct {
 	nextHelper int
 	// made is how many helpers the round has made before the next one of the batch.
 	made int
+	// runOrder is the place in the tick of the helper being made.
+	runOrder int
 }
 
-// forTurn readies the hooks of rt for a turn of the fighter serial (0: the
+// forTurn readies the hooks of the player slot for a turn of its fighter serial (0: the
 // player itself) and gives them to ctx.
-func (m *turnHooks) forTurn(rt *FighterRuntime, slot int, prog FighterProgram, serial int, made int, ctx *evaluator.Context) {
+func (m *turnHooks) forTurn(players *[match.MaxPlayers]FighterRuntime, slot int, prog FighterProgram, serial int, made int, ctx *evaluator.Context) {
 	m.born = made
-	m.rt, m.slot, m.prog, m.serial, m.started = *rt, slot, prog, serial, false
-	ctx.SpawnHelper, ctx.ActOnTarget, ctx.Hooks = spawnFromTurn, actOnTarget, m
+	m.players = players
+	m.seen.isRead = false
+	m.rt, m.slot, m.prog, m.serial, m.started = players[slot], slot, prog, serial, false
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.SeeExplod, ctx.Hooks = spawnFromTurn, actOnTarget, seeExplod, m
 }
 
 // endTurn takes the hooks back from ctx, whose turn is over.
 func (m *turnHooks) endTurn(ctx *evaluator.Context) {
-	ctx.SpawnHelper, ctx.ActOnTarget, ctx.Hooks = nil, nil, nil
+	m.players = nil
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.SeeExplod, ctx.Hooks = nil, nil, nil, nil
 }
 
 // spawnFromTurn is Context.SpawnHelper: the helper of the Helper controller
@@ -405,6 +406,7 @@ func spawnFromTurn(spawner *evaluator.Context, s evaluator.HelperSpawn) {
 	}
 	made := len(m.b.helpers)
 	m.b.made = m.born
+	m.b.runOrder = m.actors + made + 1
 	spawnHelper(&m.rt, &m.b, spawner, m.serial, m.prog, s)
 	if len(m.b.helpers) > made {
 		m.b.helpers[made].Born = firstHelperBorn + m.born
@@ -497,7 +499,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 		ctx.PlayerType = s.PlayerType
 		ctx.ScreenBound, ctx.MoveCamera = s.PlayerType, [2]bool{s.PlayerType, s.PlayerType}
 		ctx.HelperSerial = b.nextHelper + 1
-		ctx.MadeOrder = b.made + 1
+		ctx.MadeOrder, ctx.RunOrder = b.made+1, b.runOrder
 		ctx.LifeMax = spawner.LifeMax
 		ctx.TakeStunMaxes(spawner)
 		ctx.AILevel = rt.Context.AILevel
@@ -603,45 +605,6 @@ func helperSnapshot(h *Helper) evaluator.Opponent {
 	seen := snapshotOf(h.Context.FighterState, &h.Context)
 	h.showBeforeTurn(&seen)
 	return seen
-}
-
-// applyRootVarOps writes the helper's RootVarSet and RootVarAdd of the tick to its
-// player.
-func applyRootVarOps(rt *FighterRuntime, h *Helper) error {
-	ops := h.Context.RootVarOps
-	h.Context.RootVarOps = nil
-	for _, op := range ops {
-		if err := statemachine.ApplyVarOp(&rt.Context, op); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// applyParentVarOps writes the helper's ParentVarSet and ParentVarAdd of the
-// tick to its parent: the player, or the helper that spawned it.
-func applyParentVarOps(rt *FighterRuntime, h *Helper) error {
-	ops := h.Context.ParentVarOps
-	h.Context.ParentVarOps = nil
-	if len(ops) == 0 {
-		return nil
-	}
-	parent := &rt.Context
-	if h.Parent != 0 {
-		p := findHelper(rt.Helpers, h.Parent)
-		if p == nil {
-			// The parent helper is gone: parent is nothing (char.go:5188-5199)
-			// and the write does nothing (char.go:8288-8298).
-			return nil
-		}
-		parent = &p.Context
-	}
-	for _, op := range ops {
-		if err := statemachine.ApplyVarOp(parent, op); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // bindHelpers puts each bound helper on its parent or root once everyone has acted, in run order,

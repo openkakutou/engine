@@ -452,8 +452,10 @@ func RandomFloat32(ctx *Context, lo, hi float32) float32 {
 	return lo + float32(nextRandom(ctx))/(float32(randomMax)/(hi-lo+1.0)+1.0)
 }
 
-// nextRandom advances ctx.RandSeed one step of Ikemen GO's Random.
+// nextRandom advances the RandSeed of the fighter whose expression is read one step of Ikemen GO's Random: a match has
+// one seed, behind a redirection as well.
 func nextRandom(ctx *Context) int32 {
+	ctx = ctx.runner()
 	seed := ctx.RandSeed
 	w := seed / 127773
 	seed = (seed-w*127773)*16807 - w*2836
@@ -632,6 +634,10 @@ func compileFighterCall(n callNode) (c code, known bool) {
 		return compileAnimElemVar(n), true
 	case "hitbyattr":
 		return compileHitByAttr(n), true
+	case "explodvar":
+		return compileExplodVar(n), true
+	case "clsnoverlap":
+		return compileClsnOverlap(n), true
 	case "movehitvar":
 		return compileMoveHitVar(n), true
 	case "selfstatenoexist":

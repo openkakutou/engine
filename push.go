@@ -130,17 +130,8 @@ func facingSign(f match.Facing) float64 {
 // sizeBox is ctx's size box in the common space, Y up: left, right, bottom, top, from the body its
 // last action left (sizeToBox, v1.0.0, char.go:10184-10200).
 func sizeBox(ctx *evaluator.Context) (left, right, bottom, top float64) {
-	scl := ctx.Scl()
-	front, back := ctx.Body.Widths(ctx.Consts, scl)
-	above, below := ctx.Body.Heights(ctx.Consts, scl)
-	l, r := -back, front
-	if ctx.Facing == match.FacingLeft {
-		l, r = -r, -l
-	}
-	x, y := match.ToCommon(ctx.Position.X, scl), match.ToCommon(ctx.Position.Y, scl)
-	// Each edge is a float32, as its sum is stored.
-	left, right = match.Float32(x+match.ToCommon(l, scl)), match.Float32(x+match.ToCommon(r, scl))
-	return left, right, match.Float32(y - match.ToCommon(below, scl)), match.Float32(y + match.ToCommon(above, scl))
+	box := ctx.SizeBoxAt(ctx.Position)
+	return box.MinX, box.MaxX, box.MinY, box.MaxY
 }
 
 // clsn2Touch reports whether any Clsn2 box of p1 overlaps one of p2's, by

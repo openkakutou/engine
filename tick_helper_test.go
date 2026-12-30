@@ -607,19 +607,22 @@ func TestTick_GetHitVarDamageAddsUpTheHitsOfTheTick(t *testing.T) {
 
 // A helper whose parent helper is gone has no parent: its ParentVarSet does
 // nothing, it does not write its player's variable (char.go:5188-5199, 8288-8298).
-func TestApplyParentVarOps_OfAHelperWhoseParentHelperIsGone_WritesNothing(t *testing.T) {
+func TestApplyVarOps_OfAHelperWhoseParentHelperIsGone_WritesNothing(t *testing.T) {
 	prog := spawnerProgram(nil)
 	rt, err := prog.NewRuntime(match.FighterState{Health: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
 	child := Helper{Serial: 2, Parent: 1}
-	child.Context.ParentVarOps = []evaluator.VarOp{{Target: "var", Index: 9, Value: evaluator.IntValue(99)}}
-	if err := applyParentVarOps(&rt, &child); err != nil {
+	op := evaluator.VarOp{Target: "var", Index: 9, Value: evaluator.IntValue(99)}
+	child.Context.VarOps = []evaluator.RedirectedVarOp{{To: evaluator.TargetRef{Serial: 1}, VarOp: op}}
+	rt.Helpers = []Helper{child}
+	runtimes := [match.MaxPlayers]FighterRuntime{rt}
+	if err := applyVarOps(&match.TeamState{}, &runtimes, evaluator.TargetRef{Serial: 2}); err != nil {
 		t.Fatal(err)
 	}
-	if rt.Context.Vars[9] != 0 {
-		t.Errorf("player var(9) = %d, want 0", rt.Context.Vars[9])
+	if got := runtimes[0].Context.Vars[9]; got != 0 {
+		t.Errorf("player var(9) = %d, want 0", got)
 	}
 }
 

@@ -293,7 +293,10 @@ type Context struct {
 	// 10399-10775): the controllers that follow read what it did. Without it the
 	// controller does nothing, as with no target.
 	ActOnTarget func(attacker *Context, op TargetOp)
-	// Hooks is what SpawnHelper and ActOnTarget need, the engine's.
+	// SeeExplod, when the engine sets it for a fighter's turn, is the explod of owner, the runner or a fighter it
+	// redirects to, that ExplodVar names, as the controllers of the tick have left it. Without it there is none.
+	SeeExplod func(runner, owner *Context, id, index int) (e ExplodState, found bool)
+	// Hooks is what SpawnHelper, ActOnTarget and SeeExplod need, the engine's.
 	Hooks     any
 	Destroyed bool
 	// Texts are those the fighter shows on the screen, drawn with by the game alone.
@@ -511,12 +514,9 @@ type Context struct {
 	// DrawOffset is an Offset's drawing offset (x, y down) for the tick
 	// (Ikemen GO c.offset, back to 0 each unfrozen tick).
 	DrawOffset [2]float64
-	// ParentVarOps are the ParentVarSet and ParentVarAdd writes a helper
-	// made this tick, for the engine to apply to its parent.
-	ParentVarOps []VarOp
-	// RootVarOps are the RootVarSet and RootVarAdd writes a helper made this tick, for
-	// the engine to apply to the player.
-	RootVarOps []VarOp
+	// VarOps are the writes the fighter made in its turn to the variables of others (ParentVarSet, RootVarSet,
+	// "root, Var(1) := 2"), for the engine to apply at the end of it.
+	VarOps []RedirectedVarOp
 	// RedirectedOps are the controllers the fighter ran this tick on another's behalf (redirectid), for the engine to
 	// run on that one at the end of the turn.
 	RedirectedOps []RedirectedOp

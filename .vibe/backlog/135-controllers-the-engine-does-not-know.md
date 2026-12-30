@@ -27,13 +27,17 @@ The eight of item 125 act on the fighter that runs them alone: a `redirectid` th
 
 | Trigger | Where |
 |---|---|
-| `ExplodVar`, `StageConst`, `StageBGVar`, `ClsnOverlap` | the interactive stage of SEGA vs CAPCOM (`interactivestageChar.zss`) |
+| `StageConst`, `StageBGVar` | the interactive stage of SEGA vs CAPCOM (`interactivestageChar.zss`) |
 
 `AnimElemVar` (the Tag file of SEGA vs CAPCOM), `HitByAttr` and `MoveHitVar` are done; `ReversalDefAttr` (Akiha_TL) already was.
 
+`ExplodVar` and `ClsnOverlap` are done too (the game's `probe-explods` and `probe-clsn`, 1,307 frames each). Left out of `ExplodVar`: `drawpal` (as the `DrawPal` trigger), the friction, x and y angles and `xshear` an explod writes, which the engine does not read, and the element of an animation of a common file. Left out of `ClsnOverlap`: the `p2clsnrequire` of the HitDef. An explod that a `redirectid` makes or changes is seen by `ExplodVar` once the turn is over only (decision 075). `root, map(x) := 1` is still lost: no file of the collections read on 2026-12-31 writes one.
+
+Next, for a stage that answers the fight: `StageConst`, `StageBGVar`, and the controllers `ModifyStageBG`, `ModifyStageVar` and `ModifyBGCtrl`, which the same file needs.
+
 The other unknown triggers searched for are in none of them, but for eight names that are also those of parameters or local variables: `Angle`, `XAngle`, `YAngle`, `Scale`, `Alpha`, `Offset` (the uses looked at are such) and `Index` and `LocalCoord` (not looked at).
 
-**Triggers:** tried one by one on 2026-12-30, BotBoundDist is unknown: unlike a controller, an unknown trigger stops the match. Listed as unknown by `IsKnownTrigger` over the table of v1.0.0 but not tried: ClsnVar, ClsnOverlap, ExplodVar, GroundAngle, HelperVar, HitByAttr, MoveHitVar, ProjVar, SoundVar, SpriteVar, StageBGVar and some fifty others. That list holds false alarms: TimeMod, AuthorName and TeamMode are in it, and are read in a comparison.
+**Triggers:** tried one by one on 2026-12-30, BotBoundDist is unknown: unlike a controller, an unknown trigger stops the match. Listed as unknown by `IsKnownTrigger` over the table of v1.0.0 but not tried: ClsnVar, GroundAngle, HelperVar, ProjVar, SoundVar, SpriteVar, StageBGVar and some fifty others. That list holds false alarms: TimeMod, AuthorName and TeamMode are in it, and are read in a comparison.
 
 ## Acceptance Criteria
 - [ ] The use of each in the collection is counted, and they are done in that order, each shown by a move of one of our characters (item 053) and a match recorded on Ikemen GO v1.0.0

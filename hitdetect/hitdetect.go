@@ -142,6 +142,14 @@ func WorldBoxIn(position match.Position, facing match.Facing, box air.ClsnBox, s
 	return minX, minY, maxX, maxY
 }
 
+// Rect is an axis-aligned box in the common space, y up.
+type Rect struct{ MinX, MinY, MaxX, MaxY float64 }
+
+// Touches reports whether two boxes intersect, an edge in common being enough.
+func (r Rect) Touches(o Rect) bool {
+	return overlaps(r.MinX, r.MinY, r.MaxX, r.MaxY, o.MinX, o.MinY, o.MaxX, o.MaxY)
+}
+
 // overlaps reports whether two axis-aligned bounding boxes, each given as
 // (minX, minY, maxX, maxY), intersect. Boxes that only touch at an edge
 // (e.g. aMaxX == bMinX) do overlap, as in Ikemen GO (RectIntersectAABB, common.go:352).

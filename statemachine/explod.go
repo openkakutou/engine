@@ -327,7 +327,8 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 	}
 	if hasBind {
 		e.HasBind = true
-		e.Bind, e.BindExists = ctx.RefOfID(int(bindID))
+		e.BindID = int(bindID)
+		e.Bind, e.BindExists = ctx.RefOfID(e.BindID)
 		if bindID == -1 {
 			// The fighter itself (v1.0.0, bytecode.go:6398-6403, 7068-7075).
 			e.Bind, e.BindExists = evaluator.TargetRef{Slot: ctx.SelfSlot(), Serial: ctx.HelperSerial}, true

@@ -13,7 +13,7 @@ import (
 
 func redirectCtx() *Context {
 	ctx := &Context{}
-	ctx.IsHelper = true
+	ctx.IsHelper, ctx.HelperSerial = true, 1
 	ctx.Root = Opponent{Valid: true}
 	ctx.P2 = Opponent{Valid: true}
 	return ctx
@@ -98,28 +98,24 @@ func TestEvaluate_RedirectionOfARootThenOfTheEnemy_DoesNotKeepTheRootsOpponent(t
 	}
 }
 
-func TestEvaluate_AssignmentInARedirection_IsDroppedAndNotSeenByTheNextRead(t *testing.T) {
+// varSet on the redirected char, v1.0.0, bytecode.go:2402-2405: the write is seen at once, and kept for the engine.
+func TestEvaluate_AssignmentInARedirection_WritesToTheFighterItNames(t *testing.T) {
 	ctx := redirectCtx()
 	ctx.Root.Vars[1] = 5
-	evalInt(t, "Root,Var(1) := 9", ctx)
-	if got := evalInt(t, "Root,Var(1)", ctx); got != 5 {
-		t.Errorf("read after a := in a redirection = %d, want 5 (it writes a copy)", got)
+	expr, err := Parse("Root,Var(1) := 9 + Var(2)")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if ctx.Root.Vars[1] != 5 {
-		t.Errorf("the root's var(1) = %d, want 5", ctx.Root.Vars[1])
+	ctx.Vars[1], ctx.Vars[2], ctx.Root.Vars[2] = 7, 1, 100
+	got, err := expr.EvalMut(ctx)
+	if err != nil || got.Int() != 10 {
+		t.Fatalf("the expression = %v, %v, want 10: its value is the reader's", got, err)
 	}
-}
-
-func TestEvaluate_RandomInARedirection_DrawsFromAFreshSeedEachTime(t *testing.T) {
-	ctx := redirectCtx()
-	ctx.RandSeed = 12345
-	first := evalInt(t, "Root,Random", ctx)
-	second := evalInt(t, "Root,Random", ctx)
-	if first != second {
-		t.Errorf("two draws in redirections = %d, %d, want the same (the redirected Context starts from seed 0)", first, second)
+	if ctx.Root.Vars[1] != 10 || ctx.Vars[1] != 7 {
+		t.Errorf("var(1) of the root = %d and of the reader = %d, want 10 and 7", ctx.Root.Vars[1], ctx.Vars[1])
 	}
-	if ctx.RandSeed != 12345 {
-		t.Errorf("the fighter's seed = %d, want 12345 (unchanged)", ctx.RandSeed)
+	if len(ctx.VarOps) != 1 || ctx.VarOps[0].Index != 1 || ctx.VarOps[0].Value.Int() != 10 {
+		t.Errorf("kept for the engine: %+v, want var(1) := 10", ctx.VarOps)
 	}
 }
 
@@ -165,6 +161,7 @@ func TestEvaluate_AssignmentOfAVariableTheSnapshotDoesNotCarry_IsNotSeenByTheNex
 		{"Root,map(x) := 3", "P2,map(x)"},
 	} {
 		ctx := redirectCtx()
+		ctx.P2.Side = match.SideP2
 		if _, err := EvaluateMut(tc.assign, ctx); err != nil {
 			t.Fatalf("%q: %v", tc.assign, err)
 		}
@@ -173,14 +170,14 @@ func TestEvaluate_AssignmentOfAVariableTheSnapshotDoesNotCarry_IsNotSeenByTheNex
 			t.Fatalf("%q: %v", tc.read, err)
 		}
 		if v.Number != 0 {
-			t.Errorf("%q after %q = %v, want 0 (the assignment wrote a copy)", tc.read, tc.assign, v.Number)
+			t.Errorf("%q after %q = %v, want 0 (the assignment is the root's)", tc.read, tc.assign, v.Number)
 		}
 	}
 }
 
 // The Context a redirection reads shares its slices and maps with the
 // fighter it was filled from (Helpers, Anims, Consts, Players); a := in the
-// redirection must not write through them.
+// redirection must not write through them, but to the variables of the fighter it names.
 func TestEvaluate_AssignmentInARedirection_DoesNotWriteTheFightersOwnMapsOrVariables(t *testing.T) {
 	ctx := redirectCtx()
 	ctx.Maps = map[string]Value{}
@@ -190,8 +187,8 @@ func TestEvaluate_AssignmentInARedirection_DoesNotWriteTheFightersOwnMapsOrVaria
 			t.Fatalf("%q: %v", expr, err)
 		}
 	}
-	if ctx.Root.Vars[2] != 4 || len(ctx.Maps) != 0 || len(ctx.ExtraVars) != 0 || ctx.Vars[2] != 0 {
-		t.Errorf("after the assignments: root var(2) %d, maps %v, extra vars %v, own var(2) %d, want 4, none, none, 0", ctx.Root.Vars[2], ctx.Maps, ctx.ExtraVars, ctx.Vars[2])
+	if ctx.Root.Vars[2] != 9 || len(ctx.Maps) != 0 || len(ctx.ExtraVars) != 0 || ctx.Vars[2] != 0 {
+		t.Errorf("after the assignments: root var(2) %d, maps %v, extra vars %v, own var(2) %d, want 9, none, none, 0", ctx.Root.Vars[2], ctx.Maps, ctx.ExtraVars, ctx.Vars[2])
 	}
 }
 

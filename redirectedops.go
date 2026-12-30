@@ -24,6 +24,34 @@ func runRedirectedOps(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	return nil
 }
 
+// applyVarOps writes the variables of others that by has written in its turn, in its order. One that is gone, as the parent
+// helper of an orphan, takes none (v1.0.0, char.go:5188-5199, 8288-8298).
+func applyVarOps(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, by evaluator.TargetRef) error {
+	writer := namedRuntime(runtimes, by)
+	if writer == nil {
+		return nil
+	}
+	ops := writer.Context.VarOps
+	writer.Context.VarOps = nil
+	for _, op := range ops {
+		named := namedRuntime(runtimes, op.To)
+		if named == nil {
+			continue
+		}
+		if err := named.Context.ApplyVarOp(op.VarOp); err != nil {
+			return err
+		}
+		helpers := runtimes[op.To.Slot].Context.Helpers
+		for i := range helpers {
+			if op.To.Serial != 0 && helpers[i].HelperSerial == op.To.Serial {
+				helpers[i].TakeVarsOf(&named.Context)
+			}
+		}
+		refreshSnapshot(state, runtimes, op.To.Slot)
+	}
+	return nil
+}
+
 // noteAddedTargets tells the targets holder added in its turn that it holds them (ghv.addId, v1.0.0, char.go:9905-9906).
 func noteAddedTargets(runtimes *[match.MaxPlayers]FighterRuntime, holder evaluator.TargetRef, ctx *evaluator.Context) {
 	for _, ref := range ctx.AddedTargets {
@@ -45,7 +73,7 @@ func runFor(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, 
 		named.Context.FighterState = state.Fighters[op.To.Slot]
 	}
 	hooks := &turnHooks{}
-	hooks.forTurn(&runtimes[op.To.Slot], op.To.Slot, programs[op.To.Slot], op.To.Serial, state.HelpersMade, &named.Context)
+	hooks.forTurn(runtimes, op.To.Slot, programs[op.To.Slot], op.To.Serial, state.HelpersMade, &named.Context)
 	named.Context.Score, named.Context.ScoreBefore = state.Score, state.ScoreBefore
 	named.Context.SpecialFlags = state.SpecialFlags
 	hooks.lendTargets(named, state, runtimes)

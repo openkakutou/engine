@@ -806,3 +806,30 @@ func TestTickTeams_PowerShare_ATagChangeKeepsTheCapOfTheTeam(t *testing.T) {
 		t.Errorf("powers = %v, want %v", got, want)
 	}
 }
+
+// A host that rolls back plays a kept match again: a write to the variable of an enemy's helper must not reach it.
+func TestTickTeams_AWriteToAHelpersVariableLeavesAKeptMatchAsItWas(t *testing.T) {
+	maker := orderProgram(nil, ctrlWith("Helper", "!IsHelper && Time = 0", map[string]string{"id": "5", "stateno": "0"}))
+	writer := orderProgram(nil,
+		varFrom("1", "Time = 2", "enemy, helper(5), Var(6)"),
+		varFrom("2", "Time = 2", "enemy, helper(5), Var(6) := 3"))
+	// The writer acts before the helper's player, whose turn renews what the others see of it.
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {writer, at(0, match.FacingRight)}, 1: {maker, at(100, match.FacingLeft)},
+		2: {bodyProgram(), at(-200, match.FacingRight)}, 3: {bodyProgram(), at(300, match.FacingLeft)},
+	})
+	var in [match.MaxPlayers]input.TickInput
+	tickTeams(t, m, 1, &in)
+	tickTeams(t, m, 2, &in)
+	kept := *m
+	for _, play := range []string{"first", "again"} {
+		played := kept
+		tickTeams(t, &played, 3, &in)
+		if got := played.Runtimes[0].Context.Vars[1]; got != 0 {
+			t.Errorf("played %s, the variable before the write = %d, want 0", play, got)
+		}
+		if got := played.Runtimes[1].Helpers[0].Context.Vars[6]; got != 3 {
+			t.Errorf("played %s, the helper's variable = %d, want 3", play, got)
+		}
+	}
+}

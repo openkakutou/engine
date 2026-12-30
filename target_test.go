@@ -34,7 +34,7 @@ func runOps(t *testing.T, attacker, defender *evaluator.Context, ctrls ...cns.Co
 	state.Fighters[1] = defender.FighterState
 	hooks := &turnHooks{}
 	ctx := &runtimes[0].Context
-	hooks.forTurn(&runtimes[0], 0, FighterProgram{}, 0, 0, ctx)
+	hooks.forTurn(&runtimes, 0, FighterProgram{}, 0, 0, ctx)
 	hooks.lendTargets(&runtimes[0], &state, &runtimes)
 	for _, c := range ctrls {
 		if _, err := statemachine.ApplyController(c, ctx, nil); err != nil {

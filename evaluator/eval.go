@@ -203,12 +203,6 @@ func collectTriggerNames(n node, names *[]TriggerName, seen map[TriggerName]bool
 		add(TriggerName{Name: tn.name})
 	case callNode:
 		add(TriggerName{Name: tn.name, Call: true})
-		if tn.name == "const" || tn.name == "map" || tn.name == "mugenversion" || tn.name == "gameoption" || tn.name == "gamevar" || tn.name == "isasserted" || tn.name == "animelemvar" || tn.name == "hitbyattr" || tn.name == "movehitvar" {
-			return // its argument is a name, not a trigger
-		}
-		if tn.name == "inputtime" || readsBGTime(tn) {
-			return // as well
-		}
 		if tn.name == "gethitvar" {
 			// One entry per variable, named "gethitvar(<var>)", so a variable
 			// getHitVariable does not read can be reported by IsKnownTrigger.
@@ -219,8 +213,10 @@ func collectTriggerNames(n node, names *[]TriggerName, seen map[TriggerName]bool
 			}
 			return
 		}
-		for _, arg := range tn.args {
-			collectTriggerNames(arg, names, seen)
+		for i, arg := range tn.args {
+			if !tn.isNameAt(i) {
+				collectTriggerNames(arg, names, seen)
+			}
 		}
 	case animElemNode:
 		add(TriggerName{Name: "animelem"})

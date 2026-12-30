@@ -465,6 +465,9 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 		p.next()
 		return callNode{name: lower, args: []node{identifierNode{name: variable}}}, nil
 	}
+	if lower == "explodvar" {
+		return p.parseExplodVar()
+	}
 	if lower == "inputtime" && p.namesOneWord() {
 		return p.parseInputTime()
 	}
@@ -749,6 +752,43 @@ func (p *parser) namesOneWord() bool {
 	return p.pos+2 < len(p.toks) && p.toks[p.pos].kind == tokLParen && p.toks[p.pos+1].kind == tokIdent && p.toks[p.pos+2].kind == tokRParen
 }
 
+// parseExplodVar parses "(id, index, variable)" after ExplodVar, a variable of an axis being two words, "vel y"
+// (v1.0.0, compiler.go:2376-2518).
+func (p *parser) parseExplodVar() (node, error) {
+	p.next()
+	id, err := p.parseArgBeforeComma()
+	if err != nil {
+		return nil, err
+	}
+	index, err := p.parseArgBeforeComma()
+	if err != nil {
+		return nil, err
+	}
+	name := p.next()
+	if name.kind != tokIdent {
+		return nil, fmt.Errorf("evaluator: ExplodVar() expects a variable name")
+	}
+	variable := strings.ToLower(name.text)
+	if p.peek().kind == tokIdent {
+		variable += " " + strings.ToLower(p.next().text)
+	}
+	if p.next().kind != tokRParen {
+		return nil, fmt.Errorf("evaluator: missing ')' in ExplodVar")
+	}
+	return callNode{name: "explodvar", args: []node{id, index, identifierNode{name: variable}}}, nil
+}
+
+func (p *parser) parseArgBeforeComma() (node, error) {
+	arg, err := p.parseOr()
+	if err != nil {
+		return nil, err
+	}
+	if p.next().kind != tokComma {
+		return nil, fmt.Errorf("evaluator: missing ',' in ExplodVar")
+	}
+	return arg, nil
+}
+
 // parseGetHitVar parses "(variable)" after GetHitVar: a name, even one that is a redirection elsewhere, as playerid.
 func (p *parser) parseGetHitVar() (node, error) {
 	p.next()
@@ -850,7 +890,7 @@ func (p *parser) parseRedirect(kind string) (node, error) {
 }
 
 // enemiesNamed is what the words of a redirected expression read of the enemies of the fighter it is
-// redirected to: ownEnemy for Enemy, EnemyNear and NumEnemy, which count one that is KO, ownP2 for the
+// redirected to: ownEnemy for Enemy, EnemyNear, NumEnemy and a player named by its number, which count one that is KO, ownP2 for the
 // P2 redirection, P2Dist, P2StateNo and the others of its name, which do not, noP2 for neither.
 func enemiesNamed(tokens []token) redirectedP2 {
 	reads := noP2
@@ -859,7 +899,8 @@ func enemiesNamed(tokens []token) redirectedP2 {
 			continue
 		}
 		word := strings.ToLower(tok.text)
-		if word == "enemy" || word == "enemynear" || word == "numenemy" {
+		switch word {
+		case "enemy", "enemynear", "numenemy", "player", "playerid", "playerindex":
 			return ownEnemy
 		}
 		if strings.HasPrefix(word, "p2") {

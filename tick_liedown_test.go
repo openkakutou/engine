@@ -6,6 +6,7 @@ import (
 	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/character/zss"
 	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
 )
 
 const lieDownZss = `
@@ -60,6 +61,28 @@ func TestTick_LyingFighterShortensItsLieDownByPressingAKey(t *testing.T) {
 				t.Fatalf("time left %d, seed %d; want %d, %d", left, seed, tc.wantLeft, tc.wantSeed)
 			}
 		})
+	}
+}
+
+// Char.tick is run by every char, and a helper without keyctrl has the commands of its player (v1.0.0,
+// char.go:12525-12534, 12657-12669; the match probe-redirect, tick 310).
+func TestTick_AHelperLyingDownReadsTheKeysOfItsPlayer(t *testing.T) {
+	prog := NewFighterProgram(nil, nil, cmd.CommandFile{}).WithScripts([]zss.Script{mustScript(t, lieDownZss)})
+	m := newE2EMatchAt(t, prog, 5120)
+	helper, err := prog.NewRuntime(match.FighterState{Health: 1000, StateNo: 5110})
+	if err != nil {
+		t.Fatal(err)
+	}
+	helper.Context.IsHelper, helper.Context.HelperSerial = true, 1
+	helper.Context.GetHit.DownRecoverTime, helper.Context.GetHit.DownRecover = 10, true
+	m.runtimes[0].Helpers = []Helper{{FighterRuntime: helper, Serial: 1}}
+	m.state.RandSeed = 100000
+	if err := m.step(input.TickInput{Buttons: map[string]bool{"a": true}}); err != nil {
+		t.Fatal(err)
+	}
+	left := m.runtimes[0].Helpers[0].Context.GetHit.DownRecoverTime
+	if left != 10-1-4 || m.state.RandSeed != 1680700000 {
+		t.Errorf("time left %d, seed %d; want 5 and 1680700000", left, m.state.RandSeed)
 	}
 }
 
