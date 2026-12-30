@@ -3406,11 +3406,12 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	// leaves the previous one in place (Ikemen GO bytecode.go
 	// StateBytecode.init); an omitted one is S and I (newStateBytecode).
 	if l := stanceLetter(def.Type); strings.IndexByte("SCAL", l) >= 0 {
-		ctx.StateType = l
+		ctx.ChangeStateType(l)
 	}
 	if l := moveLetter(def.MoveType); strings.IndexByte("IAH", l) >= 0 {
-		ctx.MoveType = l
+		ctx.EnterMoveType(l)
 	}
+	ctx.KeepPrevMoveType = false
 
 	// Entering a state clears the contact counter unless movehitpersist,
 	// and its HitDef unless hitdefpersist (bytecode.go:5456-5463): attr 0
@@ -3520,9 +3521,7 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	// The state's anim is the fighter's own animation, even after a ChangeAnim2 took the
 	// opponent's (bytecode.go:5490, changeAnimEx's animPlayerNo, char.go:5031).
 	if hasAnim && animNo != -1 && ctx.AnimDefined(animNo, false) {
-		ctx.Anim = animNo
-		ctx.AnimFromOpponent = false
-		ctx.AnimElapsed = 0
+		ctx.ChangeAnim(animNo, false)
 		animRestarted = true
 	}
 
@@ -4036,7 +4035,8 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		if by.projectile == nil && !caught && getter.isPlayerType() {
 			setCornerPush(attackerCtx, ctx, params, true, facingAtHit)
 		}
-		ctx.MoveType = 'H'
+		ctx.ChangeMoveType('H')
+		ctx.KeepPrevMoveType = true
 		if caught && override.StateNo >= 0 {
 			leaveCustomState(ctx)
 			enterOverrideState(ctx, defender, override.StateNo, target)
@@ -4144,7 +4144,11 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	getter.rt.noteHitTick()
 	// Ikemen GO makes the defender's move type H before entering the get-hit
 	// state, whose StateDef may then set its own (char.go:13123-13129).
-	ctx.MoveType = 'H'
+	if sentIntoState {
+		ctx.ChangeMoveType('H') // p2stateno changes it first (v1.0.0, char.go:10979)
+	}
+	ctx.ChangeMoveType('H')
+	ctx.KeepPrevMoveType = true
 	if overrideState >= 0 {
 		leaveCustomState(ctx)
 		enterOverrideState(ctx, defender, overrideState, getHitState(params, ctx))
@@ -4272,7 +4276,7 @@ func enterNoneHit(programs *[match.MaxPlayers]FighterProgram, by striker, getter
 	if caught || getter.rt.sentByAHit() || params.P2StateNo < 0 || !programs[by.slot].hasState(params.P2StateNo) {
 		return nil
 	}
-	ctx.MoveType = 'H'
+	ctx.ChangeMoveType('H')
 	ctx.InOpponentStates, ctx.StateOwner = true, by.slot
 	ctx.FollowStateOwner()
 	pendGivenState(ctx, params.P2StateNo)
@@ -4840,9 +4844,9 @@ func pendingFacing(now, to match.Facing) int {
 // type on the way to the get-hit state (char.go:13180-13184).
 func forceStance(params combat.HitDefParams, ctx *evaluator.Context) {
 	if params.ForceStand && ctx.StateType == 'C' {
-		ctx.StateType = 'S'
+		ctx.ChangeStateType('S')
 	} else if params.ForceCrouch && ctx.StateType == 'S' {
-		ctx.StateType = 'C'
+		ctx.ChangeStateType('C')
 	}
 }
 

@@ -58,6 +58,29 @@ func fighterTrigger(name string) readFunc {
 			right := (name == "frontedge") == (ctx.Facing == match.FacingRight)
 			return floatValue(ctx.toReader(viewEdge(ctx, right)))
 		}
+	case "leftedge", "rightedge":
+		// v1.0.0, char.go:5620-5622, 6091-6093.
+		return func(ctx *Context) Value { return floatValue(ctx.toReader(viewEdge(ctx, name == "rightedge"))) }
+	case "airjumpcount":
+		return func(ctx *Context) Value { return intValue(float64(ctx.AirJumpCount)) }
+	case "attackmul":
+		// The damage's multiplier, 1 until AttackMulSet changes it (v1.0.0, bytecode.go:4214-4215).
+		return func(ctx *Context) Value {
+			if !ctx.HasAttackMul {
+				return floatValue(1)
+			}
+			return floatValue(ctx.AttackMul)
+		}
+	case "prevanim":
+		return func(ctx *Context) Value { return intValue(float64(ctx.PrevAnim)) }
+	case "animlength":
+		// -1 for an animation that ends held (v1.0.0, bytecode.go:3291-3292).
+		return func(ctx *Context) Value { return intValue(float64(animLength(ctx))) }
+	case "incustomanim":
+		// v1.0.0, bytecode.go:3348-3349.
+		return func(ctx *Context) Value { return boolValue(ctx.AnimFromOpponent) }
+	case "numtext":
+		return func(ctx *Context) Value { return intValue(float64(ctx.numText(-1))) }
 	case "topedge":
 		// char.go:6585-6587
 		return func(ctx *Context) Value { return floatValue(ctx.toReader(viewTop(ctx))) }
@@ -570,6 +593,11 @@ func compileFighterCall(n callNode) (c code, known bool) {
 		// The optional id picks which of the fighter's explods to count, all
 		// for a negative one (compiler.go:3415-3425, Explod.matchId).
 		return compileOptionalID(n, -1, countExplods), true
+	case "numtext":
+		// The optional id picks which of the fighter's texts to count (v1.0.0, compiler.go:3206-3210).
+		return compileOptionalID(n, -1, func(ctx *Context, id Value) Value {
+			return intValue(float64(ctx.numText(id.Int())))
+		}), true
 	case "animelemtime", "animelemno", "animexist", "selfanimexist":
 		return compileAnimCall(n), true
 	case "selfstatenoexist":
@@ -959,7 +987,7 @@ func typeComparison(n binaryNode) (trigger string, letter byte, ok bool) {
 		return "", 0, false
 	}
 	id, ok := n.left.(identifierNode)
-	if !ok || (id.name != "statetype" && id.name != "movetype" && id.name != "p2statetype" && id.name != "p2movetype") {
+	if !ok || !typeTriggers[id.name] {
 		return "", 0, false
 	}
 	l, ok := n.right.(identifierNode)
@@ -977,8 +1005,11 @@ func typeComparison(n binaryNode) (trigger string, letter byte, ok bool) {
 // or to any other with not.
 func compileTypeComparison(trigger string, letter byte, not bool) code {
 	valid := "SCAL"
-	if trigger == "movetype" || trigger == "p2movetype" {
+	switch trigger {
+	case "movetype", "p2movetype", "prevmovetype":
 		valid = "IAH"
+	case "physics":
+		valid = "SCAN"
 	}
 	if strings.IndexByte(valid, letter) < 0 {
 		return failing(fmt.Errorf("evaluator: %s cannot be compared to %q (expected one of %s)", trigger, string(letter), valid))
@@ -992,6 +1023,12 @@ func compileTypeComparison(trigger string, letter byte, not bool) code {
 		return ofP2(func(p2 *Opponent) Value { return boolValue((p2.StateType == letter) != not) })
 	case "p2movetype":
 		return ofP2(func(p2 *Opponent) Value { return boolValue((p2.MoveType == letter) != not) })
+	case "physics":
+		return reading(func(ctx *Context) Value { return boolValue((ctx.Physics == letter) != not) })
+	case "prevstatetype":
+		return reading(func(ctx *Context) Value { return boolValue((ctx.PrevStateType == letter) != not) })
+	case "prevmovetype":
+		return reading(func(ctx *Context) Value { return boolValue((ctx.PrevMoveType == letter) != not) })
 	}
 	c := reading(func(ctx *Context) Value { return boolValue((ctx.StateType == letter) != not) })
 	c.onOpponent = func(o *Opponent) Value { return boolValue((o.StateType == letter) != not) }

@@ -49,7 +49,7 @@ func hasBareComparedTrigger(n node) bool {
 	switch tn := n.(type) {
 	case identifierNode:
 		switch tn.name {
-		case "statetype", "movetype", "p2statetype", "p2movetype", "command":
+		case "statetype", "movetype", "p2statetype", "p2movetype", "prevstatetype", "prevmovetype", "physics", "command":
 			return true
 		}
 	case callNode:

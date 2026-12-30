@@ -285,7 +285,8 @@ func (p *parser) parseUnary() (node, error) {
 // typeTriggers are the triggers that read their own "= letter" comparison
 // (Ikemen GO compiles "movetype = H" as one value): "!MoveType = H" is
 // !(MoveType = H), "p2movetype=a+2*p2movetype=h" (Aya) adds two comparisons.
-var typeTriggers = map[string]bool{"statetype": true, "movetype": true, "p2statetype": true, "p2movetype": true}
+var typeTriggers = map[string]bool{"statetype": true, "movetype": true, "p2statetype": true, "p2movetype": true,
+	"prevstatetype": true, "prevmovetype": true, "physics": true}
 
 // withTypeComparison is operand with the "= letter" or "!= letter" that
 // follows it when it is a type trigger, or the '= "text"' when it is a name
@@ -829,7 +830,7 @@ func (p *parser) parseRedirect(kind string) (node, error) {
 		return nil, err
 	}
 	reads := enemiesNamed(p.toks[innerStart:p.pos])
-	if id, ok := inner.(identifierNode); ok && (id.name == "statetype" || id.name == "movetype") && p.peekIsOp("=", "!=") {
+	if id, ok := inner.(identifierNode); ok && typeTriggers[id.name] && p.peekIsOp("=", "!=") {
 		op := p.next().text
 		letter := p.next()
 		if letter.kind != tokIdent {

@@ -433,6 +433,12 @@ type Context struct {
 	// StateTypeSet. Tick applies gravity automatically only for A, as
 	// Ikemen GO's char.go posUpdate does. Zero before any state is entered.
 	Physics byte
+	// PrevStateType and PrevMoveType are the types before the last change, even to the same letter (ChangeStateType,
+	// ChangeMoveType), and PrevAnim the animation before the last one started (ChangeAnim).
+	PrevStateType, PrevMoveType byte
+	PrevAnim                    int
+	// KeepPrevMoveType has the next state entered leave PrevMoveType as the hit that causes it set it.
+	KeepPrevMoveType bool
 	// PrevStateNo is the number of the state the fighter was in before its
 	// current one (0 before any change).
 	PrevStateNo int

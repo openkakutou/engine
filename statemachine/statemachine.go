@@ -467,6 +467,7 @@ func applyChangeState(c *ResolvedController, ctx *evaluator.Context, exists func
 		return err
 	}
 	if hasAnim && int(anim) != -1 {
+		ctx.PrevAnim = ctx.Anim
 		ctx.Anim = int(anim)
 		if ctx.Anim < 0 && ctx.Anim != invisibleAnim {
 			ctx.Anim = 0

@@ -189,7 +189,7 @@ func compileIdentifier(name string) code {
 		return failing(fmt.Errorf(`evaluator: Command must be compared to a quoted command name, e.g. Command = "holdback"`))
 	case "gamemode":
 		return failing(fmt.Errorf("evaluator: GameMode must be compared to a quoted name, e.g. GameMode = \"versus\""))
-	case "statetype", "movetype", "p2statetype", "p2movetype":
+	case "statetype", "movetype", "p2statetype", "p2movetype", "prevstatetype", "prevmovetype", "physics":
 		return failing(fmt.Errorf("evaluator: %s must be compared to a state letter, e.g. StateType = S", name))
 	case "hitdefattr":
 		return failing(fmt.Errorf("evaluator: HitDefAttr must be compared to an attribute, e.g. HitDefAttr = SCA, NA"))

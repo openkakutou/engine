@@ -108,6 +108,15 @@ func animTime(ctx *Context) int {
 	return curTime(anim, ctx.AnimElapsed) - totalTime(anim)
 }
 
+// animLength is the animation's totaltime, 0 for a fighter without animation.
+func animLength(ctx *Context) int {
+	anim, ok := currentAnimation(ctx)
+	if !ok {
+		return 0
+	}
+	return totalTime(anim)
+}
+
 // currentAnimation returns the fighter's current animation, read from the
 // table it comes from (ShownAnims). ok is false when it has none: no table, or an
 // animation the character lacks (Ikemen GO's nil c.anim) or one without

@@ -34,9 +34,17 @@ type Opponent struct {
 	// numhelper and in helper(id) from then on (char.go:6168-6173, 5236-5239).
 	Destroyed           bool
 	StateType, MoveType byte
-	GetHit              GetHit
-	MoveContactTime     int
-	HitDefAttr          int32
+	// Physics, PrevStateType, PrevMoveType, PrevAnim, AirJumpCount and Texts are what the triggers of these names
+	// and NumText read.
+	Physics, PrevStateType, PrevMoveType byte
+	PrevAnim                             int
+	AirJumpCount                         int32
+	Texts                                []Text
+	// AttackMuls are its attack multipliers, for AttackMul.
+	AttackMuls      AttackMuls
+	GetHit          GetHit
+	MoveContactTime int
+	HitDefAttr      int32
 	// ScreenLeft, ScreenRight, Body and IkemenChar are what its edge
 	// distances read.
 	ScreenLeft, ScreenRight float64
@@ -152,6 +160,13 @@ func (o *Opponent) fillContext(c *Context) {
 	c.Destroyed = o.Destroyed
 	c.StateType = o.StateType
 	c.MoveType = o.MoveType
+	c.Physics = o.Physics
+	c.PrevStateType = o.PrevStateType
+	c.PrevMoveType = o.PrevMoveType
+	c.PrevAnim = o.PrevAnim
+	c.AirJumpCount = o.AirJumpCount
+	c.Texts = o.Texts
+	c.AttackMuls = o.AttackMuls
 	c.GetHit = o.GetHit
 	c.MoveContactTime = o.MoveContactTime
 	c.HitDefAttr = o.HitDefAttr
@@ -864,6 +879,8 @@ func (c *Context) Snapshot() Opponent {
 	return Opponent{
 		Valid: true, FighterState: c.FighterState, Time: c.Time, Anim: c.Anim, PrevStateNo: c.PrevStateNo,
 		Ctrl: c.Ctrl, Standby: c.Standby, OverKO: c.OverKO, Destroyed: c.Destroyed, StateType: c.StateType, MoveType: c.MoveType,
+		Physics: c.Physics, PrevStateType: c.PrevStateType, PrevMoveType: c.PrevMoveType, PrevAnim: c.PrevAnim,
+		AirJumpCount: c.AirJumpCount, Texts: c.Texts, AttackMuls: c.AttackMuls,
 		GetHit: c.GetHit, MoveContactTime: c.MoveContactTime, HitDefAttr: c.HitDefAttr,
 		ScreenLeft: c.ScreenLeft, ScreenRight: c.ScreenRight, Body: c.Body, IkemenChar: c.IkemenChar, MugenVersion: c.MugenVersion,
 		Camera: c.Camera, NumProjectiles: c.NumProjectiles,

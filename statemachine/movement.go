@@ -248,9 +248,7 @@ func changeAnim(ctrl cns.Controller, ctx *evaluator.Context, fromOpponent bool) 
 	// A missing animation changes nothing (changeAnimEx, char.go:5005-5016).
 	// The element still moves in the animation that plays (bytecode.go:6055-6058).
 	if ctx.AnimDefined(anim, fromOpponent) {
-		ctx.Anim = anim
-		ctx.AnimFromOpponent = fromOpponent
-		ctx.AnimElapsed = 0
+		ctx.ChangeAnim(anim, fromOpponent)
 	}
 	if hasElem || hasElemTime {
 		ctx.SetAnimElem(int(elem), int(elemTime))
@@ -288,7 +286,7 @@ func applyStateTypeSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 			return err
 		}
 		if letter != 'U' {
-			ctx.StateType = letter
+			ctx.ChangeStateType(letter)
 		}
 	}
 	if raw, ok := ctrl.Parameters["movetype"]; ok {
@@ -297,7 +295,7 @@ func applyStateTypeSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 			return err
 		}
 		if letter != 'U' {
-			ctx.MoveType = letter
+			ctx.ChangeMoveType(letter)
 		}
 	}
 	if raw, ok := ctrl.Parameters["physics"]; ok {

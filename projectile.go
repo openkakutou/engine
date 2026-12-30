@@ -507,7 +507,7 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 				typeNone = false
 			}
 			if !damage.Guarded {
-				defender.StateType = 'A'
+				defender.ChangeStateType('A')
 			}
 		}
 		if !typeNone {

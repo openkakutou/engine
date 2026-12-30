@@ -190,6 +190,17 @@ func (c *Context) EachText(id, index int, do func(t *Text)) bool {
 	return reached
 }
 
+// numText is how many texts of the id the fighter shows, or of any for -1 (numText, v1.0.0, char.go:5715-5725).
+func (c *Context) numText(id int) int {
+	count := 0
+	for i := range c.Texts {
+		if id == -1 || c.Texts[i].ID == id {
+			count++
+		}
+	}
+	return count
+}
+
 // AddText shows one more text, unless there are TextMax.
 // shortcut: Ikemen GO counts those of the player and of its helpers together.
 func (c *Context) AddText(t Text) {

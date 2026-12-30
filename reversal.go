@@ -169,7 +169,7 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 		c.InOpponentStates, c.StateOwner = true, reverser.ref.Slot
 		c.FollowStateOwner()
 		pendGivenState(c, params.P2StateNo)
-		c.MoveType = 'H'
+		c.ChangeMoveType('H')
 		att.changing = true
 	}
 	if caught {

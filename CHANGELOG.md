@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The triggers `AirJumpCount`, `AnimLength`, `AttackMul`, `InCustomAnim`, `LeftEdge`, `NumText`, `Physics`, `PrevAnim`, `PrevMoveType`, `PrevStateType` and `RightEdge`, as in Ikemen GO v1.0.0: a character that read one stopped the match.
+
 ## [2.134.0] - 2026-12-30
 
 ### Added
