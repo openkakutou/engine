@@ -19,8 +19,9 @@ collection) is the stage's own color. `ShadowModifiers.Offset` and `Window` are 
 own units, to be scaled by its localcoord like the rest.
 
 An Explod with no Trans has its shadow alpha from its frame's blend, which the host reads in
-the animation it holds: `255 - evaluator.FrameDstAlpha(frame.Blend)`. `Explod.ShadowAlpha()` says so
+the animation it holds: `255 - evaluator.FrameDstAlpha(frame.Blend)`, or, while an `Interpolate Blend` moves it, 255 less the
+destination alpha `air.Interpolate` gives (character). `Explod.ShadowAlpha()` says so
 (`fromFrame`). A projectile's shadow has no alpha of its own.
 
 Not read: the shader parameters of ModifyShadow and ModifyReflection, `redirectid`, and
-the interpolation of an explod's alpha.
+the interpolation parameters of an Explod.

@@ -83,6 +83,8 @@ type Explod struct {
 	HoldsInHitPause bool
 	// Scale is its drawing scale.
 	Scale [2]float64
+	// Angle is its angle parameter in degrees; see DrawnAngle.
+	Angle float64
 	// Trans and Alpha are its trans type ("" for its animation's blend) and
 	// alpha.
 	Trans string
@@ -578,7 +580,7 @@ func makeExplod(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, 
 	e.Shadow, e.Reflection = s.Shadow, s.Reflection
 	e.SprPriority, e.OnTop, e.VFlip = s.SprPriority, s.OnTop, s.VFacing < 0
 	e.SuperMoveTime, e.PauseMoveTime = s.SuperMoveTime, s.PauseMoveTime
-	e.Scale, e.Trans, e.Alpha, e.Space, e.Scl = s.Scale, s.Trans, s.Alpha, s.Space, ctx.Scl()
+	e.Scale, e.Angle, e.Trans, e.Alpha, e.Space, e.Scl = s.Scale, s.Angle, s.Trans, s.Alpha, s.Space, ctx.Scl()
 	e.OwnPal, e.PalFX, e.RemapPal, e.PalFXOwner, e.LayerNo, e.Under = s.OwnPal, s.PalFX, s.RemapPal, holder, s.LayerNo, s.Under
 	e.HoldsInHitPause = s.HoldsInHitPause
 	e.aged = true
@@ -806,6 +808,9 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 	if m.SetScale {
 		e.Scale = m.Scale
 	}
+	if m.SetAngle {
+		e.Angle = m.Angle
+	}
 	if m.SetTrans {
 		e.Trans, e.Alpha = m.Trans, m.Alpha
 	}
@@ -826,6 +831,15 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 	} else {
 		e.place(camera)
 	}
+}
+
+// DrawnAngle is the turn it is drawn with, in degrees counter-clockwise: the other way for one that faces left or is
+// upside down, not for one that is both (Explod.cueDraw, v1.0.0, char.go:2193-2200).
+func (e *Explod) DrawnAngle() float64 {
+	if (e.Facing == match.FacingLeft) != e.VFlip {
+		return -e.Angle
+	}
+	return e.Angle
 }
 
 // relativeTime is a modified bindtime or removetime: from the explod's age

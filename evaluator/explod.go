@@ -24,6 +24,9 @@ type ExplodSpawn struct {
 	Pos, Vel, Accel [2]float64
 	// Scale is the drawing scale, 1,1 by default.
 	Scale [2]float64
+	// Angle is its angle parameter, in degrees counter-clockwise for one that faces right (anglerot, v1.0.0,
+	// bytecode.go:6386).
+	Angle float64
 	// Trans is the trans type, lower-cased ("" for the animation's own
 	// blend); Alpha its source and destination weights (0-255).
 	Trans string
@@ -138,7 +141,7 @@ type ExplodModification struct {
 	KeepsStep                                                   bool
 	SetPosType, SetFacing, SetVFacing, SetPos, SetVel, SetAccel bool
 	SetBindTime, SetRemoveTime, SetSprPriority, SetOnTop        bool
-	SetRemoveOnGetHit, SetAnim, SetScale                        bool
+	SetRemoveOnGetHit, SetAnim, SetScale, SetAngle              bool
 	SetSuperMoveTime, SetPauseMoveTime                          bool
 	SetTrans, SetHoldsInHitPause                                bool
 	// SetRemapPal is remappal written: a ModifyExplod remaps the palette of the explods

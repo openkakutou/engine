@@ -114,6 +114,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "ExplodOwnPal", reason: "whether each of ExplodIDs has a palette of its own (item 122), read only by a ModifyExplod's palfx parameters; what they do to the explod is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Shadow", reason: "how ModifyShadow changes the fighter's shadow for the tick (item 119), read by the host that draws it only"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Reflection", reason: "how ModifyReflection changes the fighter's reflection for the tick (item 119), read by the host that draws it only"},
+	{typ: reflect.TypeOf(engine.Explod{}), field: "Angle", reason: "the explod's angle, read by the host that draws it only"},
 	{typ: reflect.TypeOf(engine.Explod{}), field: "Shadow", reason: "the explod's shadow color (item 119), read by the host that draws it only"},
 	{typ: reflect.TypeOf(engine.Explod{}), field: "Reflection", reason: "the explod's reflection (item 119), read by the host that draws it only"},
 	{typ: reflect.TypeOf(engine.Projectile{}), field: "Shadow", reason: "the projectile's projshadow (item 119), read by the host that draws it only"},

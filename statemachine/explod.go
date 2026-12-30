@@ -27,7 +27,7 @@ func init() {
 // remappal are kept for the game to draw with (readExplodColours).
 // The parameters that draw a Random are evaluated in the compiler's order, those with no
 // effect here too (drawnInOrder).
-// shortcut: the interpolation, afterimage, angle and the Ikemen GO
+// shortcut: the interpolation, afterimage, xangle, yangle and the other Ikemen GO
 // extensions are not applied; the draws ignore ExplodMax (512), past which
 // Ikemen GO makes no explod and draws nothing.
 func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
@@ -403,6 +403,13 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 			p.dst[i] = v.Float()
 		}
 	}
+	angle, ok, err := evalOptional(ctrl, "angle", ctx)
+	if err != nil {
+		return err
+	}
+	if ok {
+		e.Angle = float64(float32(angle))
+	}
 	return nil
 }
 
@@ -573,7 +580,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m.SetOnTop, m.SetRemoveOnGetHit = has("ontop"), has("removeongethit")
 	// A MUGEN character could not modify the anim (bytecode.go:7498-7502).
 	m.SetAnim = ctx.RunsIkemenStates() && has("anim")
-	m.SetScale = has("scale")
+	m.SetScale, m.SetAngle = has("scale"), has("angle")
 	m.SetRemapPal = has("remappal")
 	m.SetReflection = has("reflection")
 	if raw, ok := ctrl.Parameters["shadow"]; ok {
