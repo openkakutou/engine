@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.131.1] - 2026-12-30
+### Fixed
+- `ModifyExplod` reaches only the explod its `index` names, as in Ikemen GO v1.0.0: the four stars above a dizzy fighter turn each on its own instead of lying on one another. The same for `RemoveExplod`.
+
 ## [2.131.0] - 2026-12-30
 
 Dizziness and guard break, as Ikemen GO v1.0.0 plays them. A host that loads `data/dizzy.zss` and `data/guardbreak.zss` with its common states has both.
@@ -1633,7 +1637,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.131.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.131.1...HEAD
+[2.131.1]: https://github.com/openkakutou/engine/compare/v2.131.0...v2.131.1
 [2.131.0]: https://github.com/openkakutou/engine/compare/v2.130.0...v2.131.0
 [2.130.0]: https://github.com/openkakutou/engine/compare/v2.129.0...v2.130.0
 [2.129.0]: https://github.com/openkakutou/engine/compare/v2.128.0...v2.129.0

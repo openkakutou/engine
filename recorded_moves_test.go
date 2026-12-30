@@ -139,7 +139,7 @@ func TestUpdateExplods_OneHeldInASlowTickKeepsThePartShown(t *testing.T) {
 // bytecode.go:6652-6690; match majin-vegeta-z2-moves-ko, tick 1075).
 func TestModifyExplod_APosTypeForgetsTheFacingBeforeTheNewOne(t *testing.T) {
 	e := &Explod{Facing: match.FacingRight, BaseFacing: match.FacingLeft, RelFacing: match.FacingLeft}
-	m := &evaluator.ExplodModification{SetPosType: true, ResetPlacement: true, SetFacing: true}
+	m := &evaluator.ExplodModification{Index: -1, SetPosType: true, ResetPlacement: true, SetFacing: true}
 	m.PosType, m.Facing = "none", -1
 	modifyExplod(e, m, nil, &evaluator.Context{}, evaluator.Camera{}.OrDefault(-160, 160))
 	if e.RelFacing != match.FacingRight {
@@ -153,7 +153,7 @@ func TestModifyExplod_APosTypeForgetsTheFacingBeforeTheNewOne(t *testing.T) {
 func TestModifyExplod_ABindTimeAloneKeepsTheStep(t *testing.T) {
 	for _, keeps := range []bool{true, false} {
 		e := &Explod{BindTime: 1, next: match.Position{X: 3}, BaseFacing: match.FacingRight, RelFacing: match.FacingRight}
-		modifyExplod(e, &evaluator.ExplodModification{SetBindTime: true, KeepsStep: keeps}, nil, &evaluator.Context{}, evaluator.Camera{}.OrDefault(-160, 160))
+		modifyExplod(e, &evaluator.ExplodModification{Index: -1, SetBindTime: true, KeepsStep: keeps}, nil, &evaluator.Context{}, evaluator.Camera{}.OrDefault(-160, 160))
 		if kept := e.next.X == 3; kept != keeps || e.BindTime != 0 {
 			t.Errorf("KeepsStep %v: step kept %v, bind time %d", keeps, kept, e.BindTime)
 		}

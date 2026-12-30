@@ -147,6 +147,53 @@ func TestTick_ModifyExplodChangesThatIDsExplods(t *testing.T) {
 	}
 }
 
+// ModifyExplod with an index reaches that one of the explods of the id, counted from 0 in the order they were made, and none past
+// the last (getMultipleExplods, v1.0.0, char.go:7029-7059): the four birds of a dizziness turn each on its own.
+func TestTick_ModifyExplodsIndexChoosesOneOfThem(t *testing.T) {
+	made := map[string]string{"anim": "101", "removetime": "-1", "id": "3", "bindtime": "0"}
+	prog := explodProgram(made,
+		ctrlWith("Explod", "Time = 0", map[string]string{"anim": "101", "removetime": "-1", "id": "4", "bindtime": "0"}),
+		ctrlWith("Explod", "Time = 0", made),
+		ctrlWith("ModifyExplod", "Time = 1", map[string]string{"id": "3", "index": "1", "postype": "p1", "vel": "5, 0"}),
+		ctrlWith("ModifyExplod", "Time = 1", map[string]string{"id": "-1", "index": "1", "postype": "p1", "vel": "7, 0"}),
+		ctrlWith("ModifyExplod", "Time = 1", map[string]string{"id": "3", "index": "2", "postype": "p1", "vel": "9, 0"}))
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 4)
+	var got []float64
+	for _, e := range all[3].Explods[match.SideP1] {
+		got = append(got, e.Vel[0])
+	}
+	if want := []float64{0, 7, 5}; !slices.Equal(got, want) {
+		t.Errorf("velocities = %v, want %v", got, want)
+	}
+}
+
+// RemoveExplod with an index removes that one of the explods of the id, and NumExplod no longer counts it
+// (Char.removeExplod, v1.0.0, char.go:7175-7199).
+func TestTick_RemoveExplodsIndexRemovesOneOfThem(t *testing.T) {
+	made := func(id string) map[string]string {
+		return map[string]string{"anim": "101", "removetime": "-1", "id": id, "bindtime": "0"}
+	}
+	prog := explodProgram(made("3"),
+		ctrlWith("Explod", "Time = 0", made("4")),
+		ctrlWith("Explod", "Time = 0", made("3")),
+		ctrlWith("RemoveExplod", "Time = 1", map[string]string{"id": "3", "index": "1"}),
+		ctrlWith("RemoveExplod", "Time = 1", map[string]string{"id": "4", "index": "1"}),
+		ctrlWith("VarSet", "Time = 1", map[string]string{"var(0)": "NumExplod(3) * 10 + NumExplod(4)"}))
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 4)
+	var got []int
+	for _, e := range all[3].Explods[match.SideP1] {
+		got = append(got, e.ID)
+	}
+	if want := []int{3, 4}; !slices.Equal(got, want) {
+		t.Errorf("explods left = %v, want %v", got, want)
+	}
+	if v := all[3].Fighters[match.SideP1].Context.Vars[0]; v != 11 {
+		t.Errorf("NumExplod(3), NumExplod(4) = %d, want 1 and 1", v)
+	}
+}
+
 // An explod is placed when its controller runs (explod.Run, char.go:7309-7324), so a postype p2
 // explod made by P2 appears where P1 stands then: P2's TargetBind of the same tick has not moved P1 yet. Its
 // first update, at the end of the tick, binds it to P1 for its bindtime, 1 when not written (Explod.update,

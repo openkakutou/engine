@@ -62,7 +62,7 @@ Green at the start. After this tree one match moves, `baiken` from tick 161. Pro
 ## Shortcuts
 
 - The draws ignore `ExplodMax` (512): past it Ikemen GO makes no explod and draws nothing. A `GameMakeAnim` is an event, not an explod, so it does not count towards `ExplodMax` or `NumExplod` as in Ikemen GO.
-- `ModifyExplod` finds its explods by id at the controller's run from the live ids, the ones made and the ones removed this tick; `index` is not read.
+- `ModifyExplod` finds its explods by id at the controller's run from the live ids, the ones made and the ones removed this tick. Since version 2.131.1 `index` chooses one of them.
 - `GameMakeAnim`'s `random` is evaluated by the event too: a `random` that itself reads `Random` draws twice.
 
 ## Left, named

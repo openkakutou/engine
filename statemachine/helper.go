@@ -168,7 +168,7 @@ func applyDestroySelf(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return err
 	}
 	if ok && remove != 0 {
-		ctx.QueueExplodRemoval(evaluator.ExplodRemoval{ID: -1})
+		ctx.QueueExplodRemoval(evaluator.ExplodRemoval{ID: -1, Index: -1})
 	}
 	remove, ok, err = evalOptional(ctrl, "removetexts", ctx)
 	if err != nil {

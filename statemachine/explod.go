@@ -464,8 +464,8 @@ func posTypeOf(raw string) string {
 }
 
 // applyRemoveExplod is RemoveExplod (bytecode.go:12321-12340): it removes
-// the fighter's explods with that id, all without one.
-// shortcut: the index parameter is not read.
+// the fighter's explods with that id, all without one, or the one of them that
+// index names.
 func applyRemoveExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	id := -1
 	v, ok, err := evalOptional(ctrl, "id", ctx)
@@ -475,7 +475,14 @@ func applyRemoveExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if ok {
 		id = int(v)
 	}
-	ctx.QueueExplodRemoval(evaluator.ExplodRemoval{ID: id})
+	index := -1
+	if v, ok, err = evalOptional(ctrl, "index", ctx); err != nil {
+		return err
+	}
+	if ok {
+		index = int(v)
+	}
+	ctx.QueueExplodRemoval(evaluator.ExplodRemoval{ID: id, Index: index})
 	return nil
 }
 
@@ -484,18 +491,25 @@ func applyRemoveExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 // MUGEN character's pos, vel, accel, facing and vfacing need a postype too;
 // an Ikemen GO character's positive bindtime and removetime count from the
 // explod's age.
-// shortcut: index, redirectid and the parameters Explod does not read are
+// shortcut: redirectid and the parameters Explod does not read are
 // ignored.
 func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m := &readModification
 	*m = evaluator.ExplodModification{Relative: ctx.RunsIkemenStates()}
+	m.Index = -1
 	m.ID, m.Facing, m.VFacing, m.Scale = -1, 1, 1, [2]float64{1, 1}
 	m.RemapPal = [2]int{-1, 0}
-	// remappal and the id first, and nothing more without an explod of it. The others in the
+	// the index, remappal and the id first, and nothing more without an explod of it. The others in the
 	// compiler's order, but for those a MUGEN character may not change without a postype (v1.0.0,
 	// bytecode.go:6596-6640, 6684-6900; compiler_functions.go:858-863).
-	ctrl, err := drawnInOrder(ctrl, ctx, []string{"remappal"})
+	index, hasIndex, err := evalOptional(ctrl, "index", ctx)
 	if err != nil {
+		return err
+	}
+	if hasIndex {
+		m.Index = int(index)
+	}
+	if ctrl, err = drawnInOrder(ctrl, ctx, []string{"remappal"}); err != nil {
 		return err
 	}
 	id, hasID, err := evalOptional(ctrl, "id", ctx)
@@ -507,7 +521,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		ctrl.Parameters["id"] = strconv.Itoa(int(id))
 		m.ID = int(id)
 	}
-	if !ctx.HasExplod(m.ID) {
+	if !ctx.HasExplod(m.ID, m.Index) {
 		return nil
 	}
 	_, hasPosType := ctrl.Parameters["postype"]
@@ -537,7 +551,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	// of its own, none when there is none: what they draw or assign follows
 	// (bytecode.go:7710-7717).
 	if writesPalFX(ctrl) {
-		for _, own := range ctx.ExplodsWithOwnPal(m.ID) {
+		for _, own := range ctx.ExplodsWithOwnPal(m.ID, m.Index) {
 			var ops []evaluator.PalFXOp
 			if own {
 				var err error

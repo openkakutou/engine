@@ -118,13 +118,20 @@ func drawnAt(pos match.Position, facing match.Facing, consts *Constants, offset 
 
 // ExplodRemoval is a RemoveExplod that ran: the fighter's explods with that
 // id, every one for -1.
-type ExplodRemoval struct{ ID int }
+type ExplodRemoval struct {
+	ID int
+	// Index is the only explod of that id removed, as ExplodModification.Index (Char.removeExplod, v1.0.0, char.go:7175-7199).
+	Index int
+}
 
 // ExplodModification is a ModifyExplod that ran (bytecode.go modifyExplod.Run,
 // 7158-7560): the fighter's explods with ID (every one for -1) take the
 // parameters it wrote. Set* tells which.
 type ExplodModification struct {
 	ExplodSpawn
+	// Index is the only explod of that id it reaches, counted from 0 in the order they were made; every one
+	// when it is negative (getMultipleExplods, v1.0.0, char.go:7029-7059).
+	Index int
 	// KeepsStep is an ExplodBindTime: unlike a ModifyExplod's bindtime it does not make the explod
 	// lose the step it was about to take (explodBindTime, v1.0.0, char.go:7165-7172; match
 	// majin-vegeta-z2-moves-1, tick 2120).
@@ -190,17 +197,23 @@ func (c *Context) QueueExplod(s ExplodSpawn) {
 }
 
 // QueueExplodRemoval records a RemoveExplod that ran; the fighter's ExplodIDs
-// lose those ids at once (removeExplod prunes right away, char.go:7468-7490).
+// lose the explods it removes at once (removeExplod prunes right away, char.go:7468-7490).
 func (c *Context) QueueExplodRemoval(r ExplodRemoval) {
 	c.RemovedExplods = append(c.RemovedExplods, r)
 	c.ExplodSteps = append(c.ExplodSteps, ExplodStepRemove)
 	var kept []int
 	var keptOwn []bool
+	matching := 0
 	for i, id := range c.ExplodIDs {
-		if r.ID >= 0 && id != r.ID {
-			kept = append(kept, id)
-			keptOwn = append(keptOwn, c.ownPalAt(i))
+		if r.ID < 0 || id == r.ID {
+			removed := r.Index < 0 || r.Index == matching
+			matching++
+			if removed {
+				continue
+			}
 		}
+		kept = append(kept, id)
+		keptOwn = append(keptOwn, c.ownPalAt(i))
 	}
 	c.ExplodIDs, c.ExplodOwnPal = kept, keptOwn
 }
@@ -257,27 +270,37 @@ func (c *Context) SpendExplodSteps() {
 // ownPalAt is whether the i-th of ExplodIDs has a palette of its own.
 func (c *Context) ownPalAt(i int) bool { return i < len(c.ExplodOwnPal) && c.ExplodOwnPal[i] }
 
-// ExplodsWithOwnPal lists, for the explods a ModifyExplod of that id reaches (every
-// one for a negative id) in the order they were made, whether each has a palette of
-// its own.
-func (c *Context) ExplodsWithOwnPal(id int) []bool {
+// ExplodsWithOwnPal lists, for the explods a ModifyExplod of that id (every one for
+// a negative id) and index (see ExplodModification.Index) reaches, in the order they
+// were made, whether each has a palette of its own.
+func (c *Context) ExplodsWithOwnPal(id, index int) []bool {
 	var out []bool
+	matching := 0
 	for i, other := range c.ExplodIDs {
-		if id < 0 || other == id {
+		if id >= 0 && other != id {
+			continue
+		}
+		if index < 0 || matching == index {
 			out = append(out, c.ownPalAt(i))
 		}
+		matching++
 	}
 	return out
 }
 
 // HasExplod reports whether the fighter has an explod with that id (any
-// explod for a negative one): the ones it had, plus those made this tick,
-// less those removed.
-func (c *Context) HasExplod(id int) bool {
+// explod for a negative one) and that index (see ExplodModification.Index): the
+// ones it had, plus those made this tick, less those removed.
+func (c *Context) HasExplod(id, index int) bool {
+	matching := 0
 	for _, other := range c.ExplodIDs {
-		if id < 0 || other == id {
+		if id >= 0 && other != id {
+			continue
+		}
+		if matching >= index {
 			return true
 		}
+		matching++
 	}
 	return false
 }

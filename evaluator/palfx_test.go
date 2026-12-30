@@ -31,15 +31,15 @@ func TestContext_QueueExplod_LeavesTheTickBeforesIDsAlone(t *testing.T) {
 	if len(before.ExplodIDs) != 1 || spare[:2][1] == 9 {
 		t.Errorf("the earlier Context's array was written: %v, spare %v", before.ExplodIDs, spare[:2])
 	}
-	if !after.HasExplod(9) || !after.HasExplod(7) || after.HasExplod(8) || !after.HasExplod(-1) {
+	if !after.HasExplod(9, -1) || !after.HasExplod(7, -1) || after.HasExplod(8, -1) || !after.HasExplod(-1, -1) {
 		t.Errorf("ids = %v, want 7 and 9", after.ExplodIDs)
 	}
-	after.QueueExplodRemoval(ExplodRemoval{ID: 9})
-	if after.HasExplod(9) || !after.HasExplod(7) {
+	after.QueueExplodRemoval(ExplodRemoval{ID: 9, Index: -1})
+	if after.HasExplod(9, -1) || !after.HasExplod(7, -1) {
 		t.Errorf("after removing 9: ids = %v, want 7", after.ExplodIDs)
 	}
-	after.QueueExplodRemoval(ExplodRemoval{ID: -1})
-	if after.HasExplod(-1) {
+	after.QueueExplodRemoval(ExplodRemoval{ID: -1, Index: -1})
+	if after.HasExplod(-1, -1) {
 		t.Errorf("after removing every one: ids = %v, want none", after.ExplodIDs)
 	}
 	want := []ExplodStep{ExplodStepMake, ExplodStepRemove, ExplodStepRemove}

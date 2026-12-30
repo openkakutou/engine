@@ -464,25 +464,36 @@ func newExplod(owner int) Explod {
 		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}}
 }
 
-// removeExplods drops the owner's explods with the removal's id, every one for
-// -1.
+// removeExplods drops the owner's explods with the removal's id (every one for
+// -1), or the one of them its index names.
 func removeExplods(rt *FighterRuntime, serial int, r evaluator.ExplodRemoval) {
 	kept := rt.Explods[:0]
+	matching := 0
 	for i := range rt.Explods {
-		if !matchesExplod(&rt.Explods[i], serial, r.ID) {
-			kept = append(kept, rt.Explods[i])
+		if matchesExplod(&rt.Explods[i], serial, r.ID) {
+			removed := r.Index < 0 || r.Index == matching
+			matching++
+			if removed {
+				continue
+			}
 		}
+		kept = append(kept, rt.Explods[i])
 	}
 	rt.Explods = kept
 }
 
 // modifyExplods gives the owner's explods the modification's id (every one for
-// a negative id) its parameters.
+// a negative id), or the one of them its index names, its parameters.
 func modifyExplods(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime, serial int, m *evaluator.ExplodModification, owner *evaluator.Context, camera evaluator.Camera) {
-	reached := 0
+	matching, reached := 0, 0
 	for i := range rt.Explods {
 		e := &rt.Explods[i]
 		if matchesExplod(e, serial, m.ID) {
+			chosen := m.Index < 0 || m.Index == matching
+			matching++
+			if !chosen {
+				continue
+			}
 			var ops []evaluator.PalFXOp
 			if reached < len(m.PalFXOpsEach) {
 				ops = m.PalFXOpsEach[reached]
