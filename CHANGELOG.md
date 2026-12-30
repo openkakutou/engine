@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.129.0] - 2026-12-30
+
+### Added
+
+- `GlobalAsserted`: whether a fighter or one of its helpers asserted an `AssertSpecial` flag of the whole match (`NoBarDisplay`, `SkipRoundDisplay`...) in the last tick. As in Ikemen GO v1.0.0, one that a pause holds asserts none.
+
 ## [2.128.0] - 2026-12-30
 
 What changes is for a host (the game that runs the engine): the fights are the same.
@@ -1596,7 +1602,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.128.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.129.0...HEAD
+[2.129.0]: https://github.com/openkakutou/engine/compare/v2.128.0...v2.129.0
 [2.128.0]: https://github.com/openkakutou/engine/compare/v2.127.1...v2.128.0
 [2.127.1]: https://github.com/openkakutou/engine/compare/v2.127.0...v2.127.1
 [2.127.0]: https://github.com/openkakutou/engine/compare/v2.126.0...v2.127.0

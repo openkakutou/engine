@@ -312,8 +312,8 @@ func (rt *FighterRuntime) koEcho(silent bool, frames int) (percent int) {
 func finishActions(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, cfg TickConfig, sounds *[match.MaxPlayers][]evaluator.SoundEvent) {
 	spared, silent := cfg.Asserted.Has("globalnoko"), cfg.Asserted.Has("nokosnd")
 	for _, i := range live {
-		spared = spared || globalAssertedNow(&runtimes[i], "globalnoko")
-		silent = silent || globalAssertedNow(&runtimes[i], "nokosnd")
+		spared = spared || GlobalAsserted(&runtimes[i], "globalnoko")
+		silent = silent || GlobalAsserted(&runtimes[i], "nokosnd")
 	}
 	finish := func(ref evaluator.TargetRef, rt *FighterRuntime) {
 		ctx := &rt.Context
@@ -340,9 +340,10 @@ func finishActions(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRu
 	}
 }
 
-// globalAssertedNow is globalAsserted by those that a pause does not hold: the flags of the match start over at every
-// tick, but for a few (v1.0.0, system.go:2857-2864).
-func globalAssertedNow(rt *FighterRuntime, flag string) bool {
+// GlobalAsserted reports a global AssertSpecial flag asserted by the fighter or one of its helpers in the last tick, one
+// gone in it included. Those a pause held do not count: the flags of the match start over at every tick, but for
+// NoKOSlow and TimerFreeze (v1.0.0, system.go:2857-2864), which the runners read themselves.
+func GlobalAsserted(rt *FighterRuntime, flag string) bool {
 	if rt.departedAsserted.Has(flag) || !rt.heldByPause && rt.Context.Asserted.Has(flag) {
 		return true
 	}
