@@ -496,10 +496,13 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 	// forceair it puts the defender in the air when the hit was not guarded and
 	// turns the sign of a result by the air and ground types; with forceguard it
 	// makes a positive result a guard, a plain hit without it (v1.0.0, char.go:10902-10966).
-	if override, _, caught := catchingOverride(getter.rt, params, from, projectile); caught {
-		if params.MissesOverride(projectile) {
-			return combat.HitResult{}, false, params
-		}
+	override, _, caught := catchingOverride(getter.rt, params, from, projectile)
+	misses := caught && params.MissesOverride(projectile)
+	noteOverridden(owner, getter.rt, caught && !misses)
+	if misses {
+		return combat.HitResult{}, false, params
+	}
+	if caught {
 		if override.ForceAir {
 			if !typeNone && params.AirType == 0 {
 				typeNone = true
@@ -520,8 +523,12 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 	// guarded, no guard damage either (the damage, power and combos of
 	// char.go:11660-12060 are for a positive result); it shows its spark, or its
 	// guard spark when guarded, and plays its sound (char.go:12099-12130).
+	spark := hitSpark(from, defender, hitDef.Parameters, damage.Guarded, projectile)
+	if !projectile {
+		noteSpark(from, spark, from.Position, from.Facing)
+	}
 	if typeNone {
-		rt.Context.Events = append(rt.Context.Events, placeSpark(hitSpark(from, defender, hitDef.Parameters, damage.Guarded, projectile), owner, from.Scl()))
+		rt.Context.Events = append(rt.Context.Events, placeSpark(spark, owner, from.Scl()))
 		if snd, ok := hitSound(hitDef, damage.Guarded, from, getter.ref); ok {
 			hitSounds[attacker] = append(hitSounds[attacker], snd)
 		}
@@ -542,11 +549,13 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 	// The default power follows the HitDef's damage as written, not the one
 	// the defence scales (char.go:1013-1044 reads hd.hitdamage).
 	writtenDamage, _ := combat.Damages(combat.DamageParams{Damage: hitDef.Parameters["damage"]})
+	before := rt.Context.PendingHitPower
 	noteHitPower(&rt.Context, getter, &params, writtenDamage, damage.Guarded)
+	owner.MoveHit.Power += rt.Context.PendingHitPower - before
 	if !damage.Guarded {
 		rt.Combo = newCombo
 	}
-	rt.Context.Events = append(rt.Context.Events, placeSpark(hitSpark(from, defender, hitDef.Parameters, damage.Guarded, projectile), owner, from.Scl()))
+	rt.Context.Events = append(rt.Context.Events, placeSpark(spark, owner, from.Scl()))
 	if !damage.Guarded {
 		defender.SoundCuts.GotHit = true
 	}

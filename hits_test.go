@@ -347,3 +347,34 @@ func TestHit_AfterOneThatSentIntoAState_MeetsNoHitOverride(t *testing.T) {
 		}
 	}
 }
+
+// MoveHitVar(Overridden) of a hit that misses for its missonoverride is 0, and a hit on a fighter an earlier one of the
+// tick has sent into a state leaves it (v1.0.0, char.go:10903-10937).
+func TestStrike_NotesTheHitOverrideMet(t *testing.T) {
+	attr, err := evaluator.ParseAttr("SCA, AA", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name, missOnOverride string
+		before, sent, want   bool
+	}{
+		{"caught", "0", false, false, true},
+		{"misses", "1", true, false, false},
+		{"after one that sent into a state, 1 before", "0", true, true, true},
+		{"after one that sent into a state, 0 before", "0", false, true, false},
+	} {
+		var runtimes [match.MaxPlayers]FighterRuntime
+		var sounds [match.MaxPlayers][]evaluator.SoundEvent
+		attacker, rt := &runtimes[0].Context, &runtimes[1]
+		attacker.StateType = 'S'
+		attacker.MoveHit.Overridden = tt.before
+		rt.gotHitTick, rt.changing = tt.sent, tt.sent
+		rt.Context.HitOverrides[0] = evaluator.HitOverride{Attr: attr, StateNo: 777, Time: 20}
+		hitDef := cns.Controller{Type: "HitDef", Parameters: map[string]string{"attr": "S, NA", "missonoverride": tt.missOnOverride}}
+		strike(&runtimes, 0, hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: rt}, hitDef, attacker, false, comboClock{tick: 1, window: 60}, &sounds)
+		if got := attacker.MoveHit.Overridden; got != tt.want {
+			t.Errorf("%s: overridden %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}

@@ -151,6 +151,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "gotHitTick", reason: "CSF_gethit: a hit of this tick, reset at the next one before the fighter acts or before its hit detection (char.go:12350, 14966) and read by the explods of the same tick (removeongethit) and by a TargetDrop of the next in a hit pause; what it decides, the explods and the state of the target dropped, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "NoRedLife", reason: "the red life being off, copied from the tick's configuration every tick (item 094); what it decides, the red life, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "MatchInfo", reason: "the stage's edges and the match's times, copied from the tick's configuration every tick (item 135); what a character does with them is hashed"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "MoveHit", reason: "what MoveHitVar reads of the last hit (item 135); the hit itself, its power and its spark are hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Defence", reason: "FinalDefence as the hits begin, for the triggers Defence and DefenceMul (item 135); what it comes from is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SpecialFlags", reason: "the match state's while a turn lasts (item 135), given back to it"},
 	{typ: reflect.TypeOf(match.MatchState{}), field: "SpecialFlags", reason: "the flags of the match, which the fighters' own flags hold too (item 135)"},

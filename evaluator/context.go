@@ -470,6 +470,7 @@ type Context struct {
 	// CornerMul before the fighter acts (char.go:9982-10147).
 	CornerVelOff, CornerVelMul float64
 	CornerDist, CornerMul      float64
+	MoveHit                    MoveHit
 	MoveCamera                 [2]bool
 	// InterPos is the position the camera follows (Ikemen GO interPos,
 	// char.go:13004-13016, 12832-12865), set by Tick after the fighter has

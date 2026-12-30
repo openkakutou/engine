@@ -1344,3 +1344,28 @@ func TestP2OfABoundHelper_IsTheNearestToItsBinder(t *testing.T) {
 		}
 	}
 }
+
+// The power of a helper's hit is read until the end of its next turn, under a pause that holds it as well (actionRun,
+// v1.0.0, char.go:12166-12169).
+func TestTick_AHelpersMoveHitPowerIsClearedAtItsTurn(t *testing.T) {
+	maker := pushProgram(ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "50"}))
+	maker.States[50] = cns.StateDef{Number: 50, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeIdle}
+	for _, pause := range []int{0, 5} {
+		m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+			0: {maker, at(-60, match.FacingRight)},
+			1: {pushProgram(), at(0, match.FacingLeft)},
+			2: {pushProgram(), at(-900, match.FacingRight)},
+			3: {pushProgram(), at(900, match.FacingLeft)},
+		})
+		for tick := 1; tick <= 3; tick++ {
+			tickTeams(t, m, tick, noInput)
+		}
+		helper := &m.Runtimes[0].Helpers[0]
+		helper.Context.MoveHit.Power = 5
+		m.State.PauseTime = pause
+		tickTeams(t, m, 4, noInput)
+		if got := m.Runtimes[0].Helpers[0]; got.Context.MoveHit.Power != 0 || got.heldByPause != (pause > 0) {
+			t.Errorf("pause %d: power %d, held %v, want 0 and held by the pause alone", pause, got.Context.MoveHit.Power, got.heldByPause)
+		}
+	}
+}

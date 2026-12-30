@@ -459,6 +459,12 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 	if lower == "gethitvar" && p.namesOneWord() {
 		return p.parseGetHitVar()
 	}
+	if lower == "movehitvar" && p.namesOneWord() {
+		p.next()
+		variable := strings.ToLower(p.next().text)
+		p.next()
+		return callNode{name: lower, args: []node{identifierNode{name: variable}}}, nil
+	}
 	if lower == "inputtime" && p.namesOneWord() {
 		return p.parseInputTime()
 	}

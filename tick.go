@@ -1668,7 +1668,8 @@ func standsOnScreen(ctx *evaluator.Context) bool {
 // resetForAction clears the flag of a hit taken of every player and helper not held
 // by a pause or its hit pause, and holds the players on the screen again, the camera following
 // them, before any of them acts (actionPrepare, v1.0.0, char.go:11787-11793, 13385-13387): the
-// corner push of the first to act reads it of the others. A helper is held on no screen, unless it
+// corner push of the first to act reads it of the others. Their HitBy and HitOverride slots count down
+// there too, and one another gives in the tick keeps its whole time (char.go:11800-11821). A helper is held on no screen, unless it
 // is of the player type (standsOnScreen).
 func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	for _, i := range live {
@@ -1679,6 +1680,8 @@ func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterR
 			helper.awaitTurn(state)
 			if helper.HitPause <= 0 && !pausedFor(state, helper.SuperMoveTime, helper.PauseMoveTime) {
 				helper.gotHitTick = false
+				countDownHitOverride(&helper.Context)
+				countDownHitBy(&helper.Context)
 				onScreen := helper.Context.PlayerType && standsOnScreen(&helper.Context)
 				helper.Context.ScreenBound, helper.Context.MoveCamera = onScreen, [2]bool{onScreen, onScreen}
 				helper.Context.StageBound = true
@@ -1689,6 +1692,8 @@ func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterR
 		}
 		rt.gotHitTick = false
 		ctx := &rt.Context
+		countDownHitOverride(ctx)
+		countDownHitBy(ctx)
 		onScreen := standsOnScreen(ctx)
 		ctx.ScreenBound, ctx.MoveCamera = onScreen, [2]bool{onScreen, onScreen}
 		ctx.StageBound = true
@@ -2409,6 +2414,13 @@ func hitSpark(attacker, defender *evaluator.Context, params map[string]string, g
 	}}
 }
 
+// noteSpark keeps for MoveHitVar where the spark of ctx's hit is, from a char that stands at at and faces facing, before
+// placeSpark (mhv.sparkxy, v1.0.0, char.go:11468-11510).
+func noteSpark(ctx *evaluator.Context, spark evaluator.ControllerEvent, at match.Position, facing match.Facing) {
+	x, y := spark.Param("x").Values[0], spark.Param("y").Values[0]
+	ctx.MoveHit.Spark = [2]float64{(x - at.X) * facingSign(facing), at.Y - y}
+}
+
 // placeSpark moves a spark of the space of ratio scl from where the char it is placed on stands to where that char is
 // drawn, and has it face as that char does: a spark is an explod bound to it for a tick (Explod.setPos and update,
 // v1.0.0, char.go:1768-1777, 1990). The two places are apart by the drawing offset, and by the tick's movement when
@@ -2515,7 +2527,7 @@ func damageMultiplier(attacker, defender *evaluator.Context) float64 {
 }
 
 // countDownHitOverride counts each HitOverride slot down a tick when the fighter
-// acts outside its hit pause, before its states run (actionPrepare,
+// is outside its hit pause, before anyone acts (actionPrepare,
 // char.go:12375-12381): a slot of time 1 written by a controller stays through
 // that tick's hit detection and is gone when the fighter next acts (-1 is for
 // ever).
@@ -2528,7 +2540,7 @@ func countDownHitOverride(ctx *evaluator.Context) {
 }
 
 // countDownHitBy counts each active HitBy slot down a tick, clearing it at 0
-// (Ikemen GO char.go:12365-12371, before the fighter's states run, outside the
+// (Ikemen GO char.go:12365-12371, before anyone acts, outside the
 // hit pause).
 func countDownHitBy(ctx *evaluator.Context) {
 	for i := range ctx.HitBy {
@@ -2774,8 +2786,6 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	}
 	if runtime.HitPause <= 0 {
 		ctx.Body.Begin()
-		countDownHitOverride(ctx)
-		countDownHitBy(ctx)
 	}
 	ctx.FighterState = fighter
 	ctx.P2 = opponent
@@ -3941,6 +3951,9 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	// The HitOverride a hit meets, caught (a slot, or one an earlier hit of the
 	// tick met) or not, guarded or not.
 	override, caught := catchOverride(getter.rt, params, attackerCtx, by.projectile != nil)
+	if by.projectile == nil {
+		attackerCtx.NoteMoveHit(ctx)
+	}
 	// The one hit becomes a target of the char or of the projectile's owner, unless a
 	// HitOverride caught it (char.go:12133-12161).
 	if !caught {
@@ -4247,6 +4260,15 @@ func overrideGuardFlagsAllow(o evaluator.HitOverride, params combat.HitDefParams
 		return false
 	}
 	return true
+}
+
+// noteOverridden is what MoveHitVar(Overridden) reads of a hit, one that misses for its missonoverride included. A hit
+// on a fighter an earlier one of the tick has sent into a state looks at no HitOverride and leaves it (v1.0.0,
+// char.go:10903-10937).
+func noteOverridden(attacker *evaluator.Context, defender *FighterRuntime, caught bool) {
+	if !defender.sentByAHit() {
+		attacker.MoveHit.Overridden = caught
+	}
 }
 
 // heldOverride is the slot an earlier hit of this tick was caught by, which a
@@ -4823,7 +4845,7 @@ func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live []int, a
 		defender := &rt.Context
 		defender.HitOverridden, defender.HoverSlot = false, 0
 		if !rt.heldByPause {
-			defender.HitLastTick = false // v1.0.0, char.go:12199-12206
+			defender.HitLastTick, defender.MoveHit.Frame = false, false // v1.0.0, char.go:12199-12206
 		}
 		if defender.MoveType != 'H' {
 			continue

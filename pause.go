@@ -133,6 +133,7 @@ func takeHitDamage(ctx *evaluator.Context) {
 // pause (ghv.power and mhv.power, char.go:12720-12727), within 0 and its
 // power max (setPower, char.go:9019-9030).
 func takeHitPower(ctx *evaluator.Context) {
+	ctx.MoveHit.Power = 0
 	if ctx.PendingHitPower == 0 {
 		return
 	}

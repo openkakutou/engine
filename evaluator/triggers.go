@@ -628,6 +628,12 @@ func compileFighterCall(n callNode) (c code, known bool) {
 		}), true
 	case "animelemtime", "animelemno", "animexist", "selfanimexist":
 		return compileAnimCall(n), true
+	case "animelemvar":
+		return compileAnimElemVar(n), true
+	case "hitbyattr":
+		return compileHitByAttr(n), true
+	case "movehitvar":
+		return compileMoveHitVar(n), true
 	case "selfstatenoexist":
 		return compileSelfStateNoExist(n), true
 	case "const240p":

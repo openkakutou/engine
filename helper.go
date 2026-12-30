@@ -145,6 +145,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.unborn = false
 	if h.heldByPause {
 		settleInPause(&h.FighterRuntime)
+		h.Context.MoveHit.Power = 0
 		holdInside(&h.FighterRuntime, cfg.Bounds, cfg.Screen)
 		return nil
 	}
@@ -200,6 +201,8 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	state.Score = res.Runtime.Context.Score
 	state.BGPalFX, state.SpecialFlags = res.Runtime.Context.BGPalFX, res.Runtime.Context.SpecialFlags
 	takeHitDamage(&res.Runtime.Context)
+	// Given at the end of the turn, a pause or not (actionRun, v1.0.0, char.go:12166-12169).
+	res.Runtime.Context.MoveHit.Power = 0
 	holdLifeOfTheAlive(&res.Runtime.Context, lifeBefore)
 	spendMoveTime(state, &res.Runtime, inHitPause)
 	res.Runtime.Context.DustSpacing++

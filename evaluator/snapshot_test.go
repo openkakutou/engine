@@ -13,17 +13,17 @@ var notCarried = []string{"SoundCuts",
 	"P2", "P2Slot", "P2Last", "PlayerType", "Parent", "Root", "Players", "ReaderScl", "ReaderHitID", "ReaderIsIkemen",
 	"Round", "RoundStart", "InputWait", "RoundState", "RoundTimer", "RoundTimerMax", "GameTime", "RandSeed", "Zoom", "ZSS", "Locals",
 	// Only the engine and the fighter's own controllers read these.
-	"YAccel", "HitBy", "PosFreeze", "RoundNoDamage", "OverKO", "ReversedSlots", "Pause", "SuperPause", "HitOverrides", "AssertOps", "TagOps", "RedirectedOps", "AddedTargets", "SpriteRemaps",
+	"YAccel", "PosFreeze", "RoundNoDamage", "OverKO", "ReversedSlots", "Pause", "SuperPause", "HitOverrides", "AssertOps", "TagOps", "RedirectedOps", "AddedTargets", "SpriteRemaps",
 	"CommonAnims", "GoFxAnims", "KeyCtrl", "NewHelpers", "RanHitDefs", "Dialogue", "DialogueForce", "DialogueHideBars", "NewProjectiles", "ProjectileChanges",
 	"ProjectilesSkipped", "Events", "PalFX", "SharesPalFX", "PalRemaps",
 	"Guarding", "PrevNoStandGuard", "CheatCommand", "TurnSounds", "Sounds",
-	"Unsupported", "Warnings", "PlayerPush", "ScreenBound", "StageBound", "CornerVelOff", "CornerVelMul", "CornerDist",
+	"Unsupported", "Warnings", "PlayerPush", "ScreenBound", "StageBound", "CornerVelMul", "CornerDist",
 	"CornerMul", "MoveCamera", "InterPos", "HeldPos", "PosMoved", "Pushed", "Shadow", "Reflection", "Bind", "Angle",
 	"AngleDraw", "AngleDrawScale", "DrawOffset", "ParentVarOps", "RootVarOps",
 	"PushPriority", "PushAffectTeam", "PendingFacing", "HoverSlot", "HitDefGuardDist",
 	// enterRedirect gives them: they are the match's.
 	"Score", "ScoreBefore", "MatchInfo", "SpecialFlags",
-	"KeepPrevMoveType", "PendingHitDamage", "PendingRedLife", "PendingHitPower", "StateChanged", "StateEntryPending", "Persistent", "PersistentPlaces", "Juggle", "UnhittableTime", "UndarkenedTime", "DustSpacing", "DustX", "BeforeHits", "HitStateChange", "Spent", "CountersCarried", "Drawn", "ReversedHelpers", "ReversalOwner", "ReversalSpent", "RoundEnded", "NoKO", "MaxPowerMode",
+	"KeepPrevMoveType", "PendingHitDamage", "PendingRedLife", "PendingHitPower", "StateChanged", "StateEntryPending", "Persistent", "PersistentPlaces", "Juggle", "UndarkenedTime", "DustSpacing", "DustX", "BeforeHits", "HitStateChange", "Spent", "CountersCarried", "Drawn", "ReversedHelpers", "ReversalOwner", "ReversalSpent", "RoundEnded", "NoKO", "MaxPowerMode",
 }
 
 // setNonZero makes v something else than its zero value; false for a kind it does not know.

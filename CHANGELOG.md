@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.137.0] - 2026-12-30
+
+### Added
+
+- The triggers `AnimElemVar`, `HitByAttr` and `MoveHitVar`, as in Ikemen GO v1.0.0: a character that read one stopped the match.
+
+### Fixed
+
+- The `HitBy` and `HitOverride` slots of every fighter count down before anyone acts, as in Ikemen GO v1.0.0: one given to a fighter that acts later in the tick lost a tick.
+
 ## [2.136.0] - 2026-12-30
 
 ### Added
@@ -1692,7 +1702,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.136.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.137.0...HEAD
+[2.137.0]: https://github.com/openkakutou/engine/compare/v2.136.0...v2.137.0
 [2.136.0]: https://github.com/openkakutou/engine/compare/v2.135.0...v2.136.0
 [2.135.0]: https://github.com/openkakutou/engine/compare/v2.134.0...v2.135.0
 [2.134.0]: https://github.com/openkakutou/engine/compare/v2.133.0...v2.134.0

@@ -23,7 +23,15 @@ The eight of item 125 act on the fighter that runs them alone: a `redirectid` th
 
 **Use, counted on 2026-12-29** in the user's collections (folders whose `.cns`, `.st`, `.cmd` or `.zss` files name it): DisplayToClipboard 481, AppendToClipboard 125, SndPan 90, PrintToConsole 15, ScoreAdd 12, Text 4 (6 files counted again, all of one game, "SEGA vs CAPCOM"), the dizziness and guard points 2, RemoveText 2, and 1 each for ClearClipboard, MatchRestart, ModifySnd, TeamMapAdd, TeamMapSet, ModifyBGCtrl, GroundLevelOffset, ModifyStageBG, TransformClsn and ModifyStageVar. The others: none. The clipboard and the console only write text for the author of a character. What `Text` leaves out: `redirectid`, the fonts of the character and of the screenpack, `xangle`, `yangle`, `projection`, `focallength`; no text of the collection read on 2026-12-29 uses them.
 
-**Triggers done** (2026-12-30, checked tick for tick by the game's `probe-*` matches): AirJumpCount, AnimLength, AttackMul, InCustomAnim, LeftEdge, NumText, Physics, PrevAnim, PrevMoveType, PrevStateType, RightEdge; then, by the `probe-match-*` matches, DecisiveRound, Defence, DefenceMul, FightTime, IsAsserted, LayerNo, SprPriority, StageBackEdgeDist, StageFrontEdgeDist, StageTime and TimeTotal. None of the unknown triggers is in the 3,229 character files of ikemen-quick-versus.
+**Triggers done** (2026-12-30, checked tick for tick by the game's `probe-*` matches): AirJumpCount, AnimLength, AttackMul, InCustomAnim, LeftEdge, NumText, Physics, PrevAnim, PrevMoveType, PrevStateType, RightEdge; then, by the `probe-match-*` matches, DecisiveRound, Defence, DefenceMul, FightTime, IsAsserted, LayerNo, SprPriority, StageBackEdgeDist, StageFrontEdgeDist, StageTime and TimeTotal. Counted again on 2026-12-30 over the 3,792 `.cns`, `.st`, `.cmd` and `.zss` files of both collections, each use read: these are the ones to do first.
+
+| Trigger | Where |
+|---|---|
+| `ExplodVar`, `StageConst`, `StageBGVar`, `ClsnOverlap` | the interactive stage of SEGA vs CAPCOM (`interactivestageChar.zss`) |
+
+`AnimElemVar` (the Tag file of SEGA vs CAPCOM), `HitByAttr` and `MoveHitVar` are done; `ReversalDefAttr` (Akiha_TL) already was.
+
+The other unknown triggers searched for are in none of them, but for eight names that are also those of parameters or local variables: `Angle`, `XAngle`, `YAngle`, `Scale`, `Alpha`, `Offset` (the uses looked at are such) and `Index` and `LocalCoord` (not looked at).
 
 **Triggers:** tried one by one on 2026-12-30, BotBoundDist is unknown: unlike a controller, an unknown trigger stops the match. Listed as unknown by `IsKnownTrigger` over the table of v1.0.0 but not tried: ClsnVar, ClsnOverlap, ExplodVar, GroundAngle, HelperVar, HitByAttr, MoveHitVar, ProjVar, SoundVar, SpriteVar, StageBGVar and some fifty others. That list holds false alarms: TimeMod, AuthorName and TeamMode are in it, and are read in a comparison.
 

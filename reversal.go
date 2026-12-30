@@ -97,7 +97,9 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 		return
 	}
 	override, _, caught := catchingOverride(att, params, rev, false)
-	if caught && params.MissesOverride(false) {
+	misses := caught && params.MissesOverride(false)
+	noteOverridden(rev, att, caught && !misses)
+	if misses {
 		return
 	}
 	if caught {
@@ -112,7 +114,11 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 	// The reverser gets the HitDef's getpower on its hit (char.go:14275); the
 	// reversed attacker gets nothing (no hitgivepower is read there).
 	writtenDamage, _ := combat.Damages(combat.DamageParams{Damage: hitDef.Parameters["damage"]})
-	rev.PendingHitPower += hitGetPower(rev, &params, writtenDamage)[0]
+	power := hitGetPower(rev, &params, writtenDamage)[0]
+	rev.PendingHitPower += power
+	rev.MoveHit.Power += power
+	rev.NoteMoveHit(&att.Context)
+	att.Context.NoteMoveHit(rev)
 	att.HitDefHits, att.Context.ReversalSpent = allSlots, att.Context.ReversalAttr != 0
 	// One of hitonce 1, the default of a throw, reverses one attacker (13517, 13641-13643).
 	rev.ReversalSpent = rev.ReversalSpent || hitOnce(hitDef)
@@ -265,5 +271,7 @@ func reversalSpark(rev *evaluator.Context, attacker *FighterRuntime, params map[
 	x := rev.Position.X + edge*facingSign(rev.Facing) - own[0]*facingSign(att.Facing)
 	y := match.FromCommon(match.ToCommon(att.Position.Y, att.Scl()), rev.Scl()) - own[1] - its[1]
 	spark.Params[1].Values, spark.Params[2].Values = []float64{x}, []float64{y}
+	at := match.Position{X: match.Rescale(att.Position.X, att.Scl(), rev.Scl()), Y: match.Rescale(att.Position.Y, att.Scl(), rev.Scl())}
+	noteSpark(rev, spark, at, att.Facing)
 	return placeSpark(spark, att, rev.Scl())
 }

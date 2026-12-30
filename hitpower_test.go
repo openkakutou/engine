@@ -181,3 +181,20 @@ func TestTick_APauseAskedFromAHitStateHoldsItsOwnFighter(t *testing.T) {
 		}
 	}
 }
+
+// What MoveHitVar reads of the hit of a helper is the helper's, not its player's (match fight-kage-brakk, tick 3400).
+func TestStrike_TheSparkIsOfWhoHits(t *testing.T) {
+	var runtimes [match.MaxPlayers]FighterRuntime
+	var sounds [match.MaxPlayers][]evaluator.SoundEvent
+	helper := FighterRuntime{}
+	helper.Context.Position.X = 100
+	hitDef := cns.Controller{Type: "HitDef", Parameters: map[string]string{"attr": "S, NA", "damage": "10", "sparkxy": "-10, -60", "getpower": "5"}}
+	getter := hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: &runtimes[1]}
+	strike(&runtimes, 0, getter, hitDef, &helper.Context, false, comboClock{tick: 1, window: 60}, &sounds)
+	if got := helper.Context.MoveHit; got.Spark[1] != -60 || got.Power != 5 {
+		t.Errorf("the helper's: %+v, want a spark at -60 and a power of 5", got)
+	}
+	if got := runtimes[0].Context.MoveHit; got != (evaluator.MoveHit{}) {
+		t.Errorf("its player's: %+v, want nothing", got)
+	}
+}

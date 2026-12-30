@@ -105,6 +105,11 @@ type Opponent struct {
 	InGuardDist bool
 	// ReversalAttr is its armed ReversalDef's attr (ReversalDefAttr).
 	ReversalAttr int32
+	// HitBy and UnhittableTime are what HitByAttr reads, MoveHit and CornerVelOff MoveHitVar.
+	HitBy          [8]HitBySlot
+	UnhittableTime int
+	MoveHit        MoveHit
+	CornerVelOff   float64
 	// Vars, FVars and SysVars are what var(n), fvar(n) and sysvar(n) read
 	// through a redirection (root,var(5) in a helper's states).
 	Vars    [maxVars]int
@@ -177,6 +182,8 @@ func (o *Opponent) fillContext(c *Context) {
 	c.OutOfState = true
 	c.InGuardDist = o.InGuardDist
 	c.ReversalAttr = o.ReversalAttr
+	c.HitBy, c.UnhittableTime = o.HitBy, o.UnhittableTime
+	c.MoveHit, c.CornerVelOff = o.MoveHit, o.CornerVelOff
 	c.Consts = o.Consts
 	c.LocalScl = o.LocalScl
 	c.ScreenLeft = o.ScreenLeft
@@ -894,7 +901,7 @@ func (c *Context) Snapshot() Opponent {
 		HitPauseTime: c.HitPauseTime, AnimElapsed: c.AnimElapsed, PalNo: c.PalNo, Anims: c.Anims, OwnStates: c.OwnStates, OpponentAnims: c.OpponentAnims,
 		AnimFromOpponent: c.AnimFromOpponent, Helpers: c.Helpers, ActiveCommands: c.ActiveCommands,
 		IsHelper: c.IsHelper, HelperID: c.HelperID, HelperSerial: c.HelperSerial, MadeOrder: c.MadeOrder, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
-		InGuardDist: c.InGuardDist, ReversalAttr: c.ReversalAttr, Vars: c.Vars, FVars: c.FVars, SysVars: c.SysVars,
+		InGuardDist: c.InGuardDist, ReversalAttr: c.ReversalAttr, HitBy: c.HitBy, UnhittableTime: c.UnhittableTime, MoveHit: c.MoveHit, CornerVelOff: c.CornerVelOff, Vars: c.Vars, FVars: c.FVars, SysVars: c.SysVars,
 		Consts: c.Consts, Team: c.Team, LifeMax: c.LifeMax,
 		AILevel: c.AILevel, Asserted: c.Asserted, ClsnConsts: c.ClsnConsts, ClsnOfMaker: c.ClsnOfMaker, ComboCount: c.ComboCount,
 		ContactGuarded: c.ContactGuarded, CounterHit: c.CounterHit, CustomDefence: c.CustomDefence, DefenceMulOnHit: c.DefenceMulOnHit,

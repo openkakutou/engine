@@ -74,3 +74,21 @@ func TestTick_DefenceMultiplierScalesTheDamageTaken(t *testing.T) {
 		t.Errorf("defender life = %d, want %d", h, 1000-13)
 	}
 }
+
+// The slots of every fighter count down before anyone acts: who acts first does not read one that ends (actionPrepare,
+// v1.0.0, char.go:11800-11810).
+func TestResetForAction_CountsTheHitBySlotsDown(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		hitPause int
+		want     int
+	}{{"free", 0, 0}, {"in its hit pause", 3, 1}} {
+		var runtimes [match.MaxPlayers]FighterRuntime
+		runtimes[1].HitPause = tt.hitPause
+		runtimes[1].Context.HitBy[0] = evaluator.HitBySlot{Attr: 1, Time: 1}
+		resetForAction(&match.TeamState{}, &runtimes, []int{0, 1})
+		if got := runtimes[1].Context.HitBy[0].Time; got != tt.want {
+			t.Errorf("%s: %d ticks left, want %d", tt.name, got, tt.want)
+		}
+	}
+}
