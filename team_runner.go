@@ -59,10 +59,12 @@ type TeamRunner struct {
 	joined     evaluator.JoinOrder // who came in after the start, in order (TeamState.Joined)
 	options    match.TeamOptions
 	roundTimer int
-	timings    round.Timings
-	dialogue   dialogueRun
-	perfect    bool
-	win        winKind
+	// Fight is RoundRunner.Fight.
+	Fight    FightTime
+	timings  round.Timings
+	dialogue dialogueRun
+	perfect  bool
+	win      winKind
 	// tick is the match's, or in a Turns match the ticks since the last member came in; roundStart is tick as
 	// the round started.
 	tick, roundStart int
@@ -203,6 +205,7 @@ func (r *TeamRunner) NextRound() error {
 		return err
 	}
 	r.Before, r.winCounted = counted, false
+	r.Fight.nextRound()
 	r.Match.State.Standby, r.Match.State.MemberNo, r.Match.State.Leader = last.Standby, last.MemberNo, last.Leader
 	r.Match.State.TeamPower = last.TeamPower
 	// The points of the round played go with those before it (system.go:4364).
@@ -350,6 +353,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	progress.InputWait = timeOver || r.Clock.InputWait()
 	progress.Start = r.roundStart
 	cfg = roundTickConfig(cfg, r.tick, &progress)
+	r.Fight.tell(&cfg.MatchInfo)
 	cfg.Shown = r.pacer.Shown(r.timings.Slow)
 	cfg.Frames = max(len(cfg.Shown), 1)
 	res, err := TickTeams(&r.Match, &in, cfg)
@@ -471,7 +475,11 @@ func (r *TeamRunner) timeHeld() bool {
 func (r *TeamRunner) stepTimer() (timeUp bool) {
 	state := &r.Match.State
 	intro, settled := r.clockArguments()
-	if state.RoundTimer <= 0 || r.timeHeld() || !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
+	if r.timeHeld() || !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
+		return false
+	}
+	r.Fight.Round++
+	if state.RoundTimer <= 0 {
 		return false
 	}
 	state.RoundTimer--

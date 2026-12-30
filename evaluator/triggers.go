@@ -158,14 +158,42 @@ func fighterTrigger(name string) readFunc {
 		}
 	case "timeelapsed":
 		// system.go:3259-3266: the ticks the timer has counted.
-		// shortcut: an untimed round reads 0, where Ikemen GO counts the
-		// ticks played (curPlayTime), which the engine does not.
+		// Without a time limit, those of the fight.
 		return func(ctx *Context) Value {
 			if ctx.RoundTimerMax <= 0 {
-				return intValue(0)
+				return intValue(float64(ctx.MatchInfo.TimePlayed))
 			}
 			return intValue(float64(ctx.RoundTimerMax - ctx.RoundTimer))
 		}
+	case "timetotal":
+		return func(ctx *Context) Value { return intValue(float64(ctx.MatchInfo.TimeTotal)) }
+	case "fighttime":
+		// sys.matchTime (v1.0.0, bytecode.go:3318-3319): GameTime less the time before the match, which
+		// the engine does not count.
+		return func(ctx *Context) Value { return intValue(float64(max(ctx.GameTime-1, 0))) }
+	case "stagetime":
+		return func(ctx *Context) Value { return intValue(float64(ctx.MatchInfo.StageTime)) }
+	case "decisiveround":
+		return func(ctx *Context) Value { return boolValue(ctx.MatchInfo.DecisiveRound[ctx.Team.Slot&1]) }
+	case "stagebackedgedist", "stagefrontedgedist":
+		return func(ctx *Context) Value {
+			return intValue(math.Trunc(ctx.toReader(stageEdgeDist(ctx, name == "stagefrontedgedist"))))
+		}
+	case "defence":
+		// defenceTrigger, v1.0.0, char.go:8658-8663.
+		return func(ctx *Context) Value {
+			return floatValue(float64(float32(math.Round(ctx.shownDefence()*100*1e3) / 1e3)))
+		}
+	case "defencemul":
+		// v1.0.0, bytecode.go:4216-4217.
+		return func(ctx *Context) Value {
+			base := ctx.Consts.Lookup("data.defence").Number
+			return floatValue(float64(float32(ctx.shownDefence() / base * 100)))
+		}
+	case "sprpriority":
+		return func(ctx *Context) Value { return intValue(float64(ctx.SprPriority)) }
+	case "layerno":
+		return func(ctx *Context) Value { return intValue(float64(ctx.LayerNo)) }
 	case "matchno":
 		// sys.matchNo, 1 for the first (v1.0.0, bytecode.go:3025-3026).
 		return func(ctx *Context) Value { return intValue(float64(max(ctx.MatchNo, 1))) }
@@ -626,6 +654,8 @@ func compileFighterCall(n callNode) (c code, known bool) {
 		return compileGameOption(n), true
 	case "gamevar":
 		return compileGameVar(n), true
+	case "isasserted":
+		return compileIsAsserted(n), true
 	case "ln":
 		return compileLn(n), true
 	case "log":
@@ -928,6 +958,26 @@ func compileGameVar(n callNode) code {
 	return constant(intValue(0))
 }
 
+// compileIsAsserted is IsAsserted(flag) (v1.0.0, compiler.go:4720-4885): a flag of the whole match, asserted so far
+// this tick by anyone, else the fighter's own. An unknown flag is an error there too.
+func compileIsAsserted(n callNode) code {
+	if len(n.args) != 1 {
+		return failing(fmt.Errorf("evaluator: IsAsserted() expects 1 argument, got %d", len(n.args)))
+	}
+	id, ok := n.args[0].(identifierNode)
+	if !ok {
+		return failing(fmt.Errorf("evaluator: IsAsserted() expects an AssertSpecial flag, e.g. IsAsserted(NoWalk)"))
+	}
+	flag, known := assertFlagIndex(id.name)
+	if !known {
+		return failing(fmt.Errorf("evaluator: invalid AssertSpecial flag %q", id.name))
+	}
+	if OfTheMatch(id.name) {
+		return reading(func(ctx *Context) Value { return boolValue(ctx.SpecialFlags.has(flag)) })
+	}
+	return reading(func(ctx *Context) Value { return boolValue(ctx.Asserted.has(flag)) })
+}
+
 // compileRound is Round(value, places): the value rounded half up to that many
 // decimals, as a float (BytecodeExp.round, bytecode.go:2165-2172).
 func compileRound(n callNode) code {
@@ -1057,6 +1107,17 @@ func edgeDist(ctx *Context, front bool) float64 {
 		return match.FromCommon(ctx.ScreenRight, ctx.Scl()) - ctx.Position.X
 	}
 	return ctx.Position.X - match.FromCommon(ctx.ScreenLeft, ctx.Scl())
+}
+
+// stageEdgeDist is edgeDist to the end of the stage (stageFrontEdgeDist, stageBackEdgeDist, v1.0.0, char.go:6155-6181),
+// in float32 as Ikemen GO: the whole number the triggers cut it to reads the difference.
+func stageEdgeDist(ctx *Context, front bool) float64 {
+	right := ctx.Facing == match.FacingRight
+	x := float32(ctx.Position.X)
+	if front == right {
+		return float64(float32(match.FromCommon(ctx.MatchInfo.StageEdges[1], ctx.Scl())) - x)
+	}
+	return float64(x - float32(match.FromCommon(ctx.MatchInfo.StageEdges[0], ctx.Scl())))
 }
 
 // mugenBodyOffset is how much nearer an edge a MUGEN character's body is in

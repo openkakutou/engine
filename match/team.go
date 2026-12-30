@@ -168,6 +168,8 @@ type TeamState struct {
 	ScoreBefore [numSides]float32 `json:"scoreBefore"`
 	// BGPalFX is MatchState's.
 	BGPalFX BGPalFX `json:"bgPalFX"`
+	// SpecialFlags is MatchState's.
+	SpecialFlags [2]uint64 `json:"specialFlags"`
 	// PauseEndCmdBufTime and SuperEndCmdBufTime are MatchState's.
 	PauseEndCmdBufTime int `json:"pauseEndCmdBufTime"`
 	SuperEndCmdBufTime int `json:"superEndCmdBufTime"`

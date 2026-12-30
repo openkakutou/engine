@@ -131,6 +131,11 @@ type Context struct {
 	HomeSide int
 	// MatchNo is the match's number in its run, for the trigger MatchNo; 0 reads as the first.
 	MatchNo int
+	// MatchInfo is what the match tells every fighter alike.
+	MatchInfo MatchInfo
+	// Defence is the fighter's final defence as the last tick's hits began, for the triggers Defence and
+	// DefenceMul (finalDefense, v1.0.0, char.go:12418-12426); 0 before the first.
+	Defence float64
 	// GameTime is the match's tick count, for GameTime.
 	GameTime int
 	// InputWait is set while the round lets no key act (see RoundProgress.InputWait).
@@ -626,6 +631,9 @@ type Context struct {
 	InputTimes InputTimes
 	// BGPalFX is the last BGPalFX, whoever ran it: the match state's, lent for a turn as Score is.
 	BGPalFX match.BGPalFX
+	// SpecialFlags are the flags of the whole match asserted so far this tick, by anyone: the match state's, lent for
+	// a turn as Score is.
+	SpecialFlags AssertFlags
 	// Ikemen100Bugs plays v1.0.0's five bugs instead of the corrected rules. TickConfig.Ikemen100Bugs sets it.
 	Ikemen100Bugs bool
 	// PendingRedLife is the red life the hits of the last tick take off, applied
@@ -942,6 +950,21 @@ func SetMapIn(maps map[string]Value, name string, v Value) {
 		return
 	}
 	maps[strings.ToLower(name)] = floatValue(float64(float32(v.Float())))
+}
+
+// MatchInfo is what the triggers of every fighter read of the match itself.
+type MatchInfo struct {
+	// StageEdges are the left and right ends of where a fighter can go on the stage, in the common space, for
+	// StageBackEdgeDist and StageFrontEdgeDist: the nearer of the stage's bound and of the farthest the screen's edge
+	// goes, less its margin (v1.0.0, char.go:6155-6181).
+	StageEdges [2]float64
+	// StageTime is the ticks the stage has run, for StageTime.
+	StageTime int
+	// DecisiveRound tells for each side whether winning this round wins it the match, for DecisiveRound.
+	DecisiveRound [2]bool
+	// TimePlayed is the ticks of fight of the round, which TimeElapsed reads without a time limit, and TimeTotal those
+	// of the match (v1.0.0, system.go:3200-3225).
+	TimePlayed, TimeTotal int
 }
 
 // RoundEnd is how the round ended, once decided (RoundState 3 and 4).

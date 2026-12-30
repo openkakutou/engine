@@ -64,7 +64,13 @@ func (p *hitPhase) gather(actors []actor) {
 	p.chars = p.chars[:0]
 	for _, a := range actors {
 		ref := evaluator.TargetRef{Slot: a.slot, Serial: a.serial}
-		if rt := runtimeOf(p.runtimes, ref); rt != nil && !rt.Context.Standby {
+		rt := runtimeOf(p.runtimes, ref)
+		if rt == nil {
+			continue
+		}
+		// One on standby too (update, v1.0.0, char.go:12314-12428).
+		rt.Context.Defence = rt.Context.FinalDefence()
+		if !rt.Context.Standby {
 			p.chars = append(p.chars, ref)
 		}
 	}

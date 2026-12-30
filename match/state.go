@@ -143,6 +143,9 @@ type MatchState struct {
 	ScoreBefore [numSides]float32 `json:"scoreBefore"`
 	// BGPalFX is the last BGPalFX, for PalFXVar(bg.time).
 	BGPalFX BGPalFX `json:"bgPalFX"`
+	// SpecialFlags are the AssertSpecial flags of the whole match asserted so far this tick (sys.specialFlag, v1.0.0,
+	// system.go:2857-2864), an evaluator.AssertFlags.
+	SpecialFlags [2]uint64 `json:"specialFlags"`
 	// PauseEndCmdBufTime and SuperEndCmdBufTime are the last ticks of a Pause
 	// and a SuperPause in which the commands of the fighters it holds are
 	// buffered through it (the endcmdbuftime of the controller, Ikemen GO

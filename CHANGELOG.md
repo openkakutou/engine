@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.136.0] - 2026-12-30
+
+### Added
+
+- The triggers `DecisiveRound`, `Defence`, `DefenceMul`, `FightTime`, `IsAsserted`, `LayerNo`, `SprPriority`, `StageBackEdgeDist`, `StageFrontEdgeDist`, `StageTime` and `TimeTotal`, as in Ikemen GO v1.0.0: a character that read one stopped the match.
+- `TickConfig.MatchInfo` is what the host tells every fighter of the match: the stage's edges and time, the decisive round, the fight time of the matches before.
+
+### Fixed
+
+- `TimeElapsed` counts the ticks of fight of a round without a time limit; it read 0.
+- A fighter that has not acted yet in a tick shows the others none of its `AssertSpecial` flags of the tick before, but those a pause keeps, and shows at once those another has given it.
+
 ## [2.135.0] - 2026-12-30
 
 ### Added
@@ -1680,7 +1692,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.135.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.136.0...HEAD
+[2.136.0]: https://github.com/openkakutou/engine/compare/v2.135.0...v2.136.0
 [2.135.0]: https://github.com/openkakutou/engine/compare/v2.134.0...v2.135.0
 [2.134.0]: https://github.com/openkakutou/engine/compare/v2.133.0...v2.134.0
 [2.133.0]: https://github.com/openkakutou/engine/compare/v2.132.0...v2.133.0

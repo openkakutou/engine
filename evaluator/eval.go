@@ -203,7 +203,7 @@ func collectTriggerNames(n node, names *[]TriggerName, seen map[TriggerName]bool
 		add(TriggerName{Name: tn.name})
 	case callNode:
 		add(TriggerName{Name: tn.name, Call: true})
-		if tn.name == "const" || tn.name == "map" || tn.name == "mugenversion" || tn.name == "gameoption" || tn.name == "gamevar" {
+		if tn.name == "const" || tn.name == "map" || tn.name == "mugenversion" || tn.name == "gameoption" || tn.name == "gamevar" || tn.name == "isasserted" {
 			return // its argument is a name, not a trigger
 		}
 		if tn.name == "inputtime" || readsBGTime(tn) {

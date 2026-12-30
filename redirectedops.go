@@ -47,6 +47,7 @@ func runFor(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, 
 	hooks := &turnHooks{}
 	hooks.forTurn(&runtimes[op.To.Slot], op.To.Slot, programs[op.To.Slot], op.To.Serial, state.HelpersMade, &named.Context)
 	named.Context.Score, named.Context.ScoreBefore = state.Score, state.ScoreBefore
+	named.Context.SpecialFlags = state.SpecialFlags
 	hooks.lendTargets(named, state, runtimes)
 	lifeBefore := named.Context.Health
 	_, err := statemachine.ApplyController(op.Controller, &named.Context, programs[op.To.Slot].hasState)
@@ -55,7 +56,7 @@ func runFor(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, 
 	if err != nil {
 		return err
 	}
-	state.Score = named.Context.Score
+	state.Score, state.SpecialFlags = named.Context.Score, named.Context.SpecialFlags
 	holdLifeOfTheAlive(&named.Context, lifeBefore)
 	noteAddedTargets(runtimes, op.To, &named.Context)
 	if isPlayer {

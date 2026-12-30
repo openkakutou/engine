@@ -132,11 +132,12 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		return nil
 	}
 	opponent := snapshotOf(state.Fighters[p2], &runtimes[p2].Context)
-	runtimes[p2].prepared.showOn(&opponent)
+	runtimes[p2].showBeforeTurn(&opponent)
 	// A helper new this tick is read before it runs, one held by a pause
 	// does not run: both see the tick's screen and camera.
 	h.Context.ScreenLeft, h.Context.ScreenRight, h.Context.Camera = screen[0], screen[1], cfg.Camera
 	h.Context.HomeSide, h.Context.MatchNo = cfg.HomeSide, cfg.MatchNo
+	h.Context.MatchInfo = cfg.MatchInfo
 	h.Context.Ikemen100Bugs = cfg.Ikemen100Bugs
 	h.shownPalFX = h.Context.PalFX
 	// A helper without move time stands frozen through a pause, once it has acted.
@@ -148,7 +149,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		return nil
 	}
 	h.Context.Root = snapshotOf(rt.Context.FighterState, &rt.Context)
-	rt.prepared.showOn(&h.Context.Root)
+	rt.showBeforeTurn(&h.Context.Root)
 	h.Context.Parent = h.Context.Root
 	if h.Parent != 0 {
 		h.Context.Parent = evaluator.Opponent{}
@@ -187,7 +188,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	rt.hooks.forTurn(rt, slot, prog, h.Serial, state.HelpersMade, &h.Context)
 	rt.hooks.runnerHit = h.gotHitTick
 	h.Context.Score, h.Context.ScoreBefore = state.Score, state.ScoreBefore
-	h.Context.BGPalFX = state.BGPalFX
+	h.Context.BGPalFX, h.Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
 	rt.hooks.lendTargets(&h.FighterRuntime, state, runtimes)
 	inHitPause := h.HitPause > 0
 	lifeBefore := h.Context.Health
@@ -197,7 +198,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	}
 	*seed = res.Runtime.Context.RandSeed
 	state.Score = res.Runtime.Context.Score
-	state.BGPalFX = res.Runtime.Context.BGPalFX
+	state.BGPalFX, state.SpecialFlags = res.Runtime.Context.BGPalFX, res.Runtime.Context.SpecialFlags
 	takeHitDamage(&res.Runtime.Context)
 	holdLifeOfTheAlive(&res.Runtime.Context, lifeBefore)
 	spendMoveTime(state, &res.Runtime, inHitPause)
@@ -515,7 +516,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 		ctx.Round, ctx.RoundStart, ctx.RoundState, ctx.GameTime = spawner.Round, spawner.RoundStart, spawner.RoundState, spawner.GameTime
 		ctx.RandSeed = spawner.RandSeed
 		ctx.Score, ctx.ScoreBefore = spawner.Score, spawner.ScoreBefore
-		ctx.BGPalFX = spawner.BGPalFX
+		ctx.BGPalFX, ctx.SpecialFlags = spawner.BGPalFX, spawner.SpecialFlags
 		ctx.CountsDizzyPoints, ctx.CountsGuardPoints = spawner.CountsDizzyPoints, spawner.CountsGuardPoints
 	})
 	if err != nil {
@@ -524,7 +525,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 	}
 	spawner.RandSeed = hrt.Context.RandSeed
 	spawner.Score = hrt.Context.Score
-	spawner.BGPalFX = hrt.Context.BGPalFX
+	spawner.BGPalFX, spawner.SpecialFlags = hrt.Context.BGPalFX, hrt.Context.SpecialFlags
 	spawner.Power = hrt.Context.Power
 	hrt.PauseMoveTime, hrt.SuperMoveTime = s.PauseMoveTime, s.SuperMoveTime
 	b.nextHelper++
@@ -597,7 +598,7 @@ func helperSnapshots(dst []evaluator.Opponent, helpers []Helper) []evaluator.Opp
 // has not acted yet.
 func helperSnapshot(h *Helper) evaluator.Opponent {
 	seen := snapshotOf(h.Context.FighterState, &h.Context)
-	h.prepared.showOn(&seen)
+	h.showBeforeTurn(&seen)
 	return seen
 }
 

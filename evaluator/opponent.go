@@ -112,6 +112,9 @@ type Opponent struct {
 	SysVars [maxSysVars]int
 	// Consts is the opponent's constants, for its size box and Const(...).
 	Consts *Constants
+	// Defence, SprPriority and LayerNo are the Context's.
+	Defence              float64
+	SprPriority, LayerNo int
 	// Team is its place in its team (PlayerNo, TeamSize, partner(n) read
 	// through a redirection).
 	Team TeamInfo
@@ -237,6 +240,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.HitOverridden = o.HitOverridden
 	c.RunOrder = o.RunOrder
 	c.HomeSide, c.MatchNo = o.HomeSide, o.MatchNo
+	c.Defence, c.SprPriority, c.LayerNo = o.Defence, o.SprPriority, o.LayerNo
 	c.Ikemen100Bugs = o.Ikemen100Bugs
 	c.Maps = o.Maps
 	c.ModifiedExplods = o.ModifiedExplods
@@ -436,6 +440,7 @@ func enterRedirect(target *Opponent, ctx *Context, p2 redirectedP2) *Context {
 	redirected.Round, redirected.RoundStart, redirected.GameTime, redirected.Players = ctx.Round, ctx.RoundStart, ctx.GameTime, ctx.Players
 	redirected.Score, redirected.ScoreBefore = ctx.Score, ctx.ScoreBefore
 	redirected.RoundState, redirected.RoundTimer, redirected.RoundTimerMax = ctx.RoundState, ctx.RoundTimer, ctx.RoundTimerMax
+	redirected.MatchInfo, redirected.SpecialFlags = ctx.MatchInfo, ctx.SpecialFlags
 	redirected.ReaderScl, redirected.ReaderHitID = ctx.readerScl(), ctx.playerHitID()
 	redirected.ReaderIsIkemen = ctx.readerIsIkemen()
 	switch {
@@ -880,6 +885,7 @@ func (c *Context) Snapshot() Opponent {
 		Valid: true, FighterState: c.FighterState, Time: c.Time, Anim: c.Anim, PrevStateNo: c.PrevStateNo,
 		Ctrl: c.Ctrl, Standby: c.Standby, OverKO: c.OverKO, Destroyed: c.Destroyed, StateType: c.StateType, MoveType: c.MoveType,
 		Physics: c.Physics, PrevStateType: c.PrevStateType, PrevMoveType: c.PrevMoveType, PrevAnim: c.PrevAnim,
+		Defence: c.Defence, SprPriority: c.SprPriority, LayerNo: c.LayerNo,
 		AirJumpCount: c.AirJumpCount, Texts: c.Texts, AttackMuls: c.AttackMuls,
 		GetHit: c.GetHit, MoveContactTime: c.MoveContactTime, HitDefAttr: c.HitDefAttr,
 		ScreenLeft: c.ScreenLeft, ScreenRight: c.ScreenRight, Body: c.Body, IkemenChar: c.IkemenChar, MugenVersion: c.MugenVersion,

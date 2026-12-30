@@ -169,6 +169,9 @@ type lentTarget struct {
 	// prepared is the basic action it has not acted on yet (FighterRuntime.prepared), nil once a
 	// TargetState has taken it out of that state.
 	prepared *preparedChange
+	// asserted are its flags as the others see them (FighterRuntime.shownFlags): ctx has those of the tick before
+	// until its turn.
+	asserted evaluator.AssertFlags
 }
 
 // lendTargets readies the targets of rt, whose turn begins.
@@ -179,7 +182,7 @@ func (m *turnHooks) lendTargets(rt *FighterRuntime, state *match.TeamState, runt
 		if target == nil {
 			continue
 		}
-		m.targets = append(m.targets, lentTarget{ref: ref, ctx: target.Context, prepared: target.prepared})
+		m.targets = append(m.targets, lentTarget{ref: ref, ctx: target.Context, prepared: target.prepared, asserted: target.shownFlags()})
 		if ref.Serial == 0 {
 			m.targets[len(m.targets)-1].ctx.FighterState = state.Fighters[ref.Slot]
 		}
@@ -366,6 +369,7 @@ func (m *turnHooks) chosenTargets(attacker *evaluator.Context, op evaluator.Targ
 // act after it, read of its target.
 func showTarget(attacker *evaluator.Context, target *lentTarget) {
 	seen := snapshotOf(target.ctx.FighterState, &target.ctx)
+	seen.Asserted = target.asserted
 	target.prepared.showOn(&seen)
 	if target.ref.Serial != 0 {
 		showHelper(attacker, target.ref, seen)
@@ -429,15 +433,15 @@ func (m *turnHooks) act(attacker *evaluator.Context, lent *lentTarget, op evalua
 	case "targetstate":
 		m.sendTarget(lent, op.Value)
 	case "targetlifeadd":
-		targetLifeAdd(attacker, target, op)
+		targetLifeAdd(attacker, target, lent.asserted, op)
 	case "targetredlifeadd":
-		targetRedLifeAdd(target, op)
+		targetRedLifeAdd(target, lent.asserted, op)
 	case "targetdizzypointsadd":
-		if !target.Dizzy && !target.Asserted.Has("nodizzypointsdamage") {
+		if !target.Dizzy && !lent.asserted.Has("nodizzypointsdamage") {
 			statemachine.AddDizzyPoints(target, targetStunPoints(attacker, target, op))
 		}
 	case "targetguardpointsadd":
-		if !target.Asserted.Has("noguardpointsdamage") {
+		if !lent.asserted.Has("noguardpointsdamage") {
 			statemachine.AddGuardPoints(target, targetStunPoints(attacker, target, op))
 		}
 	case "targetpoweradd":
@@ -451,7 +455,7 @@ func (m *turnHooks) act(attacker *evaluator.Context, lent *lentTarget, op evalua
 	case "targetscoreadd":
 		// v1.0.0, char.go:8503-8512
 		if !target.IsHelper || target.PlayerType {
-			statemachine.AddScore(&attacker.Score, target.Side, target.Asserted, op.Score)
+			statemachine.AddScore(&attacker.Score, target.Side, lent.asserted, op.Score)
 		}
 	case "targetvelset", "targetveladd":
 		targetVelocity(attacker, target, op)
@@ -505,7 +509,7 @@ func inIkemenStates(attacker, target *evaluator.Context) bool {
 // final defence unless absolute, 1 at least when it is a loss, no more than the
 // life, one life left without kill, rounded (computeDamage, char.go:8889-8917,
 // called with an attack multiplier of 1 from targetLifeAdd, char.go:8660).
-func targetLifeAdd(attacker, target *evaluator.Context, op evaluator.TargetOp) {
+func targetLifeAdd(attacker, target *evaluator.Context, asserted evaluator.AssertFlags, op evaluator.TargetOp) {
 	if op.Value == 0 {
 		// computeDamage returns 0 at once for a damage of 0 (char.go:8892).
 		return
@@ -548,7 +552,7 @@ func targetLifeAdd(attacker, target *evaluator.Context, op evaluator.TargetOp) {
 		target.RedLife = 0
 	}
 	// Then the dizzy points, unless dizzy = 0 (v1.0.0, char.go:8449-8456).
-	if !op.NoDizzy && !target.Dizzy && !target.Asserted.Has("nodizzypointsdamage") {
+	if !op.NoDizzy && !target.Dizzy && !asserted.Has("nodizzypointsdamage") {
 		mul := lifeToPoints(attacker, target.GetHit.Attr, "lifetodizzypointsmul")
 		statemachine.AddDizzyPoints(target, -float64(taken)*mul)
 	}
@@ -557,7 +561,7 @@ func targetLifeAdd(attacker, target *evaluator.Context, op evaluator.TargetOp) {
 // targetRedLifeAdd adds the value to the red life, scaled like a damage (defence
 // unless absolute, a value of less than 1 counting 1, no more than the life)
 // (char.go:8719-8727).
-func targetRedLifeAdd(target *evaluator.Context, op evaluator.TargetOp) {
+func targetRedLifeAdd(target *evaluator.Context, asserted evaluator.AssertFlags, op evaluator.TargetOp) {
 	add := float64(op.Value)
 	// computeDamage divides by the final defence (char.go:8897).
 	if def := target.FinalDefence(); !op.Absolute && def > 0 {
@@ -567,7 +571,7 @@ func targetRedLifeAdd(target *evaluator.Context, op evaluator.TargetOp) {
 		add = 1
 	}
 	add = min(add, float64(target.Health))
-	if !target.Asserted.Has("noredlifedamage") {
+	if !asserted.Has("noredlifedamage") {
 		statemachine.SetRedLifeTo(target, target.RedLife+int(math.Round(add)))
 	}
 }

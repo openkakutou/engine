@@ -20,14 +20,45 @@ func (g givenFlags) on(flags evaluator.AssertFlags) evaluator.AssertFlags {
 	return flags
 }
 
-// awaitTurn starts the tick of a fighter: nothing given, its turn to come.
-func (rt *FighterRuntime) awaitTurn() {
-	rt.given, rt.turnTaken = givenFlags{}, false
+// awaitTurn starts the tick of a fighter: nothing given, its turn to come. It keeps the flags of the tick before under a
+// pause, and those a WinMUGEN character's hit pause keeps, and has no other until its turn (v1.0.0, char.go:11848-11861).
+func (rt *FighterRuntime) awaitTurn(state *match.TeamState) {
+	rt.given, rt.turnTaken, rt.flagsKept = givenFlags{}, false, evaluator.AssertFlags{}
+	switch {
+	case pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime):
+		rt.flagsKept = rt.Context.Asserted
+	case rt.HitPause > 0 && rt.Context.RunsWinMugenStates():
+		rt.flagsKept = rt.Context.Asserted.KeptInHitPause()
+	}
+}
+
+// shownFlags are the fighter's flags as the others read them, its turn taken or still to come.
+func (rt *FighterRuntime) shownFlags() evaluator.AssertFlags {
+	if rt.turnTaken {
+		return rt.Context.Asserted
+	}
+	return rt.given.on(rt.flagsKept)
+}
+
+// showBeforeTurn puts on what the others see of a fighter what is ready before its turn: its flags and the change of
+// state of its basic action.
+func (rt *FighterRuntime) showBeforeTurn(seen *evaluator.Opponent) {
+	seen.Asserted = rt.shownFlags()
+	rt.prepared.showOn(seen)
+}
+
+// lastingFlags are the flags of the match that a pause keeps from a tick to the next.
+var lastingFlags = evaluator.AssertFlagSet("nokoslow", "timerfreeze")
+
+// specialFlagsKept is what a tick starts with of the flags of the match (v1.0.0, system.go:2857-2864).
+func specialFlagsKept(state *match.TeamState) [2]uint64 {
+	if pauseOf(state) == noPause {
+		return [2]uint64{}
+	}
+	return [2]uint64{state.SpecialFlags[0] & lastingFlags[0], state.SpecialFlags[1] & lastingFlags[1]}
 }
 
 // giveFlag sets or clears a flag of the fighter from the turn of another. The controller refused a name that is no flag.
-// shortcut: what reads a flag of another in the tick it is given, before its turn, does not see it yet: noscore for
-// ScoreAdd and TargetScoreAdd, noredlifedamage for TargetRedLifeAdd. v1.0.0 sets it at once (bytecode.go:5049).
 func (rt *FighterRuntime) giveFlag(name string, on bool) {
 	if rt.turnTaken {
 		_ = rt.Context.Asserted.Set(name, on)

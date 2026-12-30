@@ -49,6 +49,9 @@ type RoundRunner struct {
 	tick int
 	// start is tick as the round started.
 	start int
+	// Fight counts the round's ticks of fight and those of the rounds before, which a host that starts a round again
+	// gives to the new runner, as Before.
+	Fight FightTime
 	// Before counts the rounds of the match before this one, the only count the runner keeps (Progress has this one
 	// too). A host sets its MaxDraws, round.DefaultMaxDraws otherwise, and its BestOf, 0 otherwise, which only
 	// round.Progress.MatchOutcome reads; one that starts a round again with a new runner gives it the count of the last.
@@ -141,6 +144,7 @@ func (r *RoundRunner) NextRound() error {
 	r.State, r.Runtimes = *state, runtimes
 	r.Clock, r.Decided, r.Over, r.win, r.Last = round.NewClock(r.timings), round.RoundResult{}, false, winKind{}, TickResult{}
 	r.start, r.Before, r.winCounted = r.tick, counted, false
+	r.Fight.nextRound()
 	r.pacer.Stop()
 	r.extra, r.Frames, r.FadeFrames = 0, 0, -1
 	return nil
@@ -209,6 +213,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	progress.InputWait = timeOver || r.Clock.InputWait()
 	progress.Start = r.start
 	cfg = roundTickConfig(cfg, r.tick, &progress)
+	r.Fight.tell(&cfg.MatchInfo)
 	cfg.Shown = r.pacer.Shown(r.timings.Slow)
 	cfg.Frames = max(len(cfg.Shown), 1)
 	res, err := Tick(r.State, r.Programs, r.Runtimes, in, cfg)
@@ -296,7 +301,11 @@ func (r *RoundRunner) InFightAfterStep() bool {
 func (r *RoundRunner) stepTimer() (timeUp bool) {
 	intro := IntroAsserted(&r.Runtimes[0]) || IntroAsserted(&r.Runtimes[1])
 	settled := Settled(&r.Runtimes[0]) && Settled(&r.Runtimes[1])
-	if r.State.RoundTimer <= 0 || r.timeHeld() || !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
+	if r.timeHeld() || !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
+		return false
+	}
+	r.Fight.Round++
+	if r.State.RoundTimer <= 0 {
 		return false
 	}
 	r.State.RoundTimer--
@@ -409,6 +418,18 @@ func roundTickConfig(cfg TickConfig, tick int, progress *RoundProgress) TickConf
 	}
 	return cfg
 }
+
+// FightTime counts the ticks of fight, pauses left out: those of the round (curPlayTime, v1.0.0, system.go:3316-3323) and
+// of the rounds before it (timerRounds).
+type FightTime struct{ Round, Before int }
+
+// tell adds the times to what the fighters read of the match.
+func (f FightTime) tell(info *evaluator.MatchInfo) {
+	info.TimePlayed = f.Round
+	info.TimeTotal += f.Before + f.Round
+}
+
+func (f *FightTime) nextRound() { f.Round, f.Before = 0, f.Before+f.Round }
 
 // latch records the round's decision and the kind of the win.
 func (r *RoundRunner) latch(result round.RoundResult) {

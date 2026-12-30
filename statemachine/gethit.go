@@ -269,6 +269,11 @@ func assertFlag(ctx *evaluator.Context, name string, on bool, to, self evaluator
 		ctx.AssertOps = append(ctx.AssertOps, evaluator.AssertOp{To: to, Flag: name, On: on})
 		return nil
 	}
+	if ofTheMatch {
+		if err := ctx.SpecialFlags.Set(name, on); err != nil {
+			return err
+		}
+	}
 	if ofTheMatch && !on {
 		ctx.AssertOps = append(ctx.AssertOps, evaluator.AssertOp{Everyone: true, Flag: name})
 	}

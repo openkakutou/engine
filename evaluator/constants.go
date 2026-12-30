@@ -725,6 +725,14 @@ func (c *Context) FinalDefence() float64 {
 	return float64(defence / 100)
 }
 
+// shownDefence is the defence the triggers read: the one of the last tick's hits, [Data] defence before any.
+func (c *Context) shownDefence() float64 {
+	if c.Defence == 0 {
+		return c.Consts.Lookup("data.defence").Number / 100
+	}
+	return c.Defence
+}
+
 // multiplier reads a defence multiplier left at 0 as 1.
 func multiplier(m float64) float64 {
 	if m == 0 {

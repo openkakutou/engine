@@ -473,6 +473,8 @@ type FighterRuntime struct {
 	given givenFlags
 	// turnTaken is whether the fighter has had its turn in this tick.
 	turnTaken bool
+	// flagsKept are the flags of the tick before it still has while its turn is to come (awaitTurn).
+	flagsKept evaluator.AssertFlags
 	// leftTexts are the texts of the helpers destroyed since, which stay until their time is over.
 	leftTexts []evaluator.Text
 	// leftColours are the colours of destroyed helpers that what they made is still drawn with.
@@ -753,6 +755,10 @@ type TickConfig struct {
 	HomeSide int
 	// MatchNo is the match's number in its run, from 1, that the trigger MatchNo reads; 0 is the first too.
 	MatchNo int
+	// MatchInfo is what the match tells every fighter: the stage's edges (left not below right means unset: Bounds
+	// stands in), its time, the decisive round, and in TimeTotal the fight time of the matches before in the run. A
+	// round runner adds its own times.
+	MatchInfo evaluator.MatchInfo
 	// FollowCamera, when set, is called once the fighters have moved and
 	// pushed each other, and returns the screen edges to clamp them with. Ikemen
 	// GO moves its camera there and clamps with the new edges (system.go:
@@ -1074,6 +1080,9 @@ func tickSlots(
 		runPriorities[i] = runPriority(&runtimes[i].Context)
 	}
 	screen := screenEdges(cfg)
+	if edges := &cfg.MatchInfo.StageEdges; edges[0] >= edges[1] && cfg.Bounds != nil {
+		*edges = [2]float64{float64(cfg.Bounds.Left), float64(cfg.Bounds.Right)}
+	}
 	// Where every fighter stands as the tick begins, for the turns.
 	var tickStart [match.MaxPlayers]match.Position
 	for _, i := range live {
@@ -1085,11 +1094,13 @@ func tickSlots(
 		runtimes[i].Context.ScreenLeft, runtimes[i].Context.ScreenRight = screen[0], screen[1]
 		runtimes[i].Context.Camera = cfg.Camera
 		runtimes[i].Context.HomeSide, runtimes[i].Context.MatchNo = cfg.HomeSide, cfg.MatchNo
+		runtimes[i].Context.MatchInfo = cfg.MatchInfo
 		runtimes[i].Context.Ikemen100Bugs = cfg.Ikemen100Bugs
 		for h := range runtimes[i].Helpers {
 			helper := &runtimes[i].Helpers[h].Context
 			helper.ScreenLeft, helper.ScreenRight, helper.Camera = screen[0], screen[1], cfg.Camera
 			helper.HomeSide, helper.MatchNo = cfg.HomeSide, cfg.MatchNo
+			helper.MatchInfo = cfg.MatchInfo
 			helper.Ikemen100Bugs = cfg.Ikemen100Bugs
 		}
 		setRoundProgress(&runtimes[i].Context, cfg.Round)
@@ -1129,6 +1140,7 @@ func tickSlots(
 	countDownUnhittable(runtimes, live)
 	dropTargets(runtimes, live)
 	resetForAction(state, runtimes, live)
+	state.SpecialFlags = specialFlagsKept(state)
 	shareSnapshots(state, runtimes, live)
 	pause := pauseOf(state)
 	paused := pause != noPause
@@ -1146,9 +1158,7 @@ func tickSlots(
 	// reported.
 	for _, i := range live {
 		runtimes[i].Context.Events, runtimes[i].Context.SoundCuts = nil, evaluator.SoundCuts{}
-		runtimes[i].awaitTurn()
 		for h := range runtimes[i].Helpers {
-			runtimes[i].Helpers[h].awaitTurn()
 			runtimes[i].Helpers[h].Context.SoundCuts = evaluator.SoundCuts{}
 		}
 	}
@@ -1161,7 +1171,7 @@ func tickSlots(
 		}
 		pullPower(state, &runtimes[i], &given[i], i)
 		seen := snapshotOf(state.Fighters[p2[i]], &runtimes[p2[i]].Context)
-		runtimes[p2[i]].prepared.showOn(&seen)
+		runtimes[p2[i]].showBeforeTurn(&seen)
 		seen.TickStart = tickStart[p2[i]]
 		prepareCornerPush(&runtimes[i].Context, runtimes, live, i, 0, state.SuperTime > 0, screen)
 		lifeBefore := state.Fighters[i].Health
@@ -1173,7 +1183,7 @@ func tickSlots(
 		runtimes[i].hooks.forTurn(&runtimes[i], i, programs[i], 0, state.HelpersMade, &runtimes[i].Context)
 		runtimes[i].hooks.runnerHit = runtimes[i].gotHitTick
 		runtimes[i].Context.Score, runtimes[i].Context.ScoreBefore = state.Score, state.ScoreBefore
-		runtimes[i].Context.BGPalFX = state.BGPalFX
+		runtimes[i].Context.BGPalFX, runtimes[i].Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
 		runtimes[i].hooks.lendTargets(&runtimes[i], state, runtimes)
 		out, err := tickOrFreeze(state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, runtimes[i], state.Fighters[i], seen, keys[i], cfg.Tick, screen, cfg.Camera, state.Round, state.RandSeed)
 		if err != nil {
@@ -1184,7 +1194,7 @@ func tickSlots(
 		// match state.
 		state.RandSeed = out.Runtime.Context.RandSeed
 		state.Score = out.Runtime.Context.Score
-		state.BGPalFX = out.Runtime.Context.BGPalFX
+		state.BGPalFX, state.SpecialFlags = out.Runtime.Context.BGPalFX, out.Runtime.Context.SpecialFlags
 		out.Runtime.prepared = nil
 		outs[i] = out
 		acted[i] = true
@@ -1663,8 +1673,10 @@ func standsOnScreen(ctx *evaluator.Context) bool {
 func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	for _, i := range live {
 		rt := &runtimes[i]
+		rt.awaitTurn(state)
 		for h := range rt.Helpers {
 			helper := &rt.Helpers[h].FighterRuntime
+			helper.awaitTurn(state)
 			if helper.HitPause <= 0 && !pausedFor(state, helper.SuperMoveTime, helper.PauseMoveTime) {
 				helper.gotHitTick = false
 				onScreen := helper.Context.PlayerType && standsOnScreen(&helper.Context)
@@ -1960,7 +1972,7 @@ func shareSnapshots(state *match.TeamState, runtimes *[match.MaxPlayers]FighterR
 		var snap evaluator.Opponent
 		if state.IsPresent(slot) {
 			snap = snapshotOf(state.Fighters[slot], &runtimes[slot].Context)
-			runtimes[slot].prepared.showOn(&snap)
+			runtimes[slot].showBeforeTurn(&snap)
 		}
 		buf = append(buf, snap)
 	}
@@ -1969,14 +1981,15 @@ func shareSnapshots(state *match.TeamState, runtimes *[match.MaxPlayers]FighterR
 	}
 }
 
-// refreshSnapshot updates the fighter's entry of the shared Players once it
-// has acted, for the fighters that act after it.
+// refreshSnapshot updates the fighter's entry of the shared Players, once it
+// has acted or another has acted on it, for the fighters that act after.
 func refreshSnapshot(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int) {
 	players := runtimes[slot].Context.Players
 	if len(players) == 0 {
 		return
 	}
 	players[slot] = snapshotOf(state.Fighters[slot], &runtimes[slot].Context)
+	runtimes[slot].showBeforeTurn(&players[slot])
 }
 
 // ranRuntime is the runtime after an unfrozen tick: the one that came in
