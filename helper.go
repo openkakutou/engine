@@ -140,7 +140,6 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		return nil
 	}
 	opponent := snapshotOf(runtimes[p2].Context.FighterState, &runtimes[p2].Context)
-	runtimes[p2].showBeforeTurn(&opponent)
 	// A helper new this tick is read before it runs, one held by a pause
 	// does not run: both see the tick's screen and camera.
 	h.Context.ScreenLeft, h.Context.ScreenRight, h.Context.Camera = screen[0], screen[1], cfg.Camera
@@ -161,13 +160,12 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		return nil
 	}
 	h.Context.Root = snapshotOf(rt.Context.FighterState, &rt.Context)
-	rt.showBeforeTurn(&h.Context.Root)
 	h.Context.Parent = h.Context.Root
 	if h.Parent != 0 {
 		h.Context.Parent = evaluator.Opponent{}
 	}
 	if parent := findHelper(rt.Helpers, h.Parent); parent != nil {
-		h.Context.Parent = helperSnapshot(parent)
+		h.Context.Parent = snapshotOf(parent.Context.FighterState, &parent.Context)
 	}
 	h.Context.Helpers = rt.Context.Helpers
 	h.Context.Team, h.Context.Players = rt.Context.Team, rt.Context.Players
@@ -190,7 +188,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		}
 		h.jammed = false
 	}
-	if ignoresKeys(&h.Context, &rt.Context) {
+	if h.keysIgnored {
 		helperIn = input.TickInput{}
 	}
 	h.Context.P2Slot, h.Context.P2Last = p2, isOutOfFight(state, runtimes, p2)
@@ -218,7 +216,6 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	spendMoveTime(state, &h.FighterRuntime, inHitPause)
 	h.Context.DustSpacing++
 	h.Frame = res.Frame
-	h.prepared = nil
 	rt.hooks.endTurn(&h.Context)
 	rt.hooks.takeTargetsBack(state, runtimes)
 	// A helper's power is its player's (powerOwner, char.go:5814-5827): its turn left it the player's; the team's
@@ -622,17 +619,9 @@ func showHelpers(rt *FighterRuntime) {
 func helperSnapshots(dst []evaluator.Opponent, helpers []Helper) []evaluator.Opponent {
 	dst = slices.Grow(dst, len(helpers))
 	for i := range helpers {
-		dst = append(dst, helperSnapshot(&helpers[i]))
+		dst = append(dst, snapshotOf(helpers[i].Context.FighterState, &helpers[i].Context))
 	}
 	return dst
-}
-
-// helperSnapshot is a helper as the others see it, in the state its basic action gives it when it
-// has not acted yet.
-func helperSnapshot(h *Helper) evaluator.Opponent {
-	seen := snapshotOf(h.Context.FighterState, &h.Context)
-	h.showBeforeTurn(&seen)
-	return seen
 }
 
 // bindHelpers puts each bound helper on its parent or root once everyone has acted, in run order,

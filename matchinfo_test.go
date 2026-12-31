@@ -41,24 +41,6 @@ func TestTick_AFlagOfAFighterIsItsOwn(t *testing.T) {
 	}
 }
 
-// Before its turn a fighter has none of the flags of the tick before, but under a pause (actionPrepare, v1.0.0,
-// char.go:11848-11861).
-func TestShownFlags_BeforeTheTurn(t *testing.T) {
-	flags := evaluator.AssertFlagSet("nowalk")
-	for _, tt := range []struct {
-		name  string
-		state match.TeamState
-		want  bool
-	}{{"free", match.TeamState{}, false}, {"paused", match.TeamState{PauseTime: 5}, true}} {
-		var rt FighterRuntime
-		rt.Context.Asserted, rt.turnTaken = flags, true
-		rt.awaitTurn(&tt.state)
-		if got := rt.shownFlags().Has("nowalk"); got != tt.want {
-			t.Errorf("%s: nowalk %v, want %v", tt.name, got, tt.want)
-		}
-	}
-}
-
 // Under a pause the match keeps NoKOSlow and TimerFreeze alone.
 func TestSpecialFlagsKept(t *testing.T) {
 	state := match.TeamState{}
@@ -80,37 +62,5 @@ func TestFightTime_CountsTheRoundsBefore(t *testing.T) {
 	f.tell(&info)
 	if info.TimePlayed != 20 || info.TimeTotal != 1120 {
 		t.Errorf("played %d, total %d, want 20 and 1120", info.TimePlayed, info.TimeTotal)
-	}
-}
-
-// The target of a controller has, before its turn, the flags given to it in the tick and none of the tick before
-// (actionPrepare, v1.0.0, char.go:11859-11860, 8499).
-func TestTargetRedLifeAdd_ReadsTheFlagsShown(t *testing.T) {
-	stale := evaluator.AssertFlagSet("noredlifedamage")
-	for _, tt := range []struct {
-		name  string
-		given givenFlags
-		want  int
-	}{{"of the tick before", givenFlags{}, 400}, {"given in the tick", givenFlags{set: stale}, 500}} {
-		target := FighterRuntime{given: tt.given}
-		target.Context.Asserted, target.Context.LifeMax = stale, 1000
-		target.Context.Health, target.Context.RedLife = 300, 500
-		targetRedLifeAdd(&target.Context, target.shownFlags(), evaluator.TargetOp{Value: -100, Absolute: true})
-		if got := target.Context.RedLife; got != tt.want {
-			t.Errorf("noredlifedamage %s: red life %d, want %d", tt.name, got, tt.want)
-		}
-	}
-}
-
-// What a team reads of a fighter that has not acted stays so after another has acted on it.
-func TestRefreshSnapshot_KeepsWhatIsReadyBeforeTheTurn(t *testing.T) {
-	m := lifeless(t, "")
-	players := make([]evaluator.Opponent, match.MaxPlayers)
-	rt := &m.Runtimes[1]
-	rt.Context.Players, rt.Context.Asserted = players, evaluator.AssertFlagSet("noscore")
-	rt.prepared = &preparedChange{stateNo: 40}
-	refreshSnapshot(&m.State, &m.Runtimes, 1)
-	if players[1].Asserted.Has("noscore") || players[1].StateNo != 40 {
-		t.Errorf("noscore %v, state %d, want none and 40", players[1].Asserted.Has("noscore"), players[1].StateNo)
 	}
 }

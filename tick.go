@@ -472,12 +472,12 @@ type FighterRuntime struct {
 	// departedAsserted are the flags the helpers destroyed this tick had asserted in it: the
 	// global ones hold for the tick whoever set them (sys.specialFlag).
 	departedAsserted evaluator.AssertFlags
-	// given are the flags the AssertSpecial of others gave the fighter in this tick, before its turn.
-	given givenFlags
-	// turnTaken is whether the fighter has had its turn in this tick.
-	turnTaken bool
-	// flagsKept are the flags of the tick before it still has while its turn is to come (awaitTurn).
-	flagsKept evaluator.AssertFlags
+	// basicKeys are the directions its basic actions (prepareActions) read, from the keys of the tick: its own, or
+	// its player's for a helper with keyctrl. Set when its commands are stepped.
+	basicKeys input.Directions
+	// keysIgnored is a helper with keyctrl whose keys do nothing this tick, decided with the flags of the tick before
+	// (ignoresKeys, stepHelperCommands).
+	keysIgnored bool
 	// leftTexts are the texts of the helpers destroyed since, which stay until their time is over.
 	leftTexts []evaluator.Text
 	// leftColours are the colours of destroyed helpers that what they made is still drawn with.
@@ -494,12 +494,6 @@ type FighterRuntime struct {
 	// HitOverride keepstate), whose TargetDrop reads it too, before the next hit
 	// detection (char.go:12350, 14966).
 	gotHitTick bool
-	// prepared is the state change of the walk, jump, crouch or guard the
-	// fighter's keys give it this tick (basicActions), made known to the
-	// fighter that acts before it: Ikemen GO does it for every fighter before
-	// any acts (actionPrepare, char.go:12279-12345). Nil when there is none;
-	// set by the commands' update of each tick.
-	prepared *preparedChange
 	// unborn is a helper that has not acted yet: no pause holds its first action (its cmd is nil,
 	// v1.0.0, char.go:11717-11731, 12524-12536).
 	unborn bool
@@ -1151,6 +1145,10 @@ func tickSlots(
 	}
 	countDownUnhittable(runtimes, live)
 	dropTargets(runtimes, live)
+	// The run order is decided with the flags of the tick before, which the preparation clears.
+	var actorsBuf [24]actor
+	actors := runOrderOf(actorsBuf[:0], runtimes, live, &runPriorities, state.Joined)
+	prepareActions(state, programs, runtimes, live)
 	resetForAction(state, runtimes, live)
 	state.SpecialFlags = specialFlagsKept(state)
 	shareSnapshots(state, runtimes, live)
@@ -1183,7 +1181,6 @@ func tickSlots(
 		}
 		pullPower(state, &runtimes[i], &given[i], i)
 		seen := snapshotOf(runtimes[p2[i]].Context.FighterState, &runtimes[p2[i]].Context)
-		runtimes[p2[i]].showBeforeTurn(&seen)
 		seen.TickStart = tickStart[p2[i]]
 		prepareCornerPush(&runtimes[i].Context, runtimes, live, i, 0, state.SuperTime > 0, screen)
 		lifeBefore := runtimes[i].Context.Health
@@ -1204,7 +1201,6 @@ func tickSlots(
 		state.RandSeed = runtimes[i].Context.RandSeed
 		state.Score = runtimes[i].Context.Score
 		state.BGPalFX, state.SpecialFlags = runtimes[i].Context.BGPalFX, runtimes[i].Context.SpecialFlags
-		runtimes[i].prepared = nil
 		outs[i] = out
 		acted[i] = true
 		if len(helpersEvents) > 0 {
@@ -1252,8 +1248,6 @@ func tickSlots(
 		runtimes[i].Projectiles = slices.Clone(runtimes[i].Projectiles)
 		runtimes[i].Explods = slices.Clone(runtimes[i].Explods)
 	}
-	var actorsBuf [24]actor
-	actors := runOrderOf(actorsBuf[:0], runtimes, live, &runPriorities, state.Joined)
 	for n, a := range actors {
 		runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial}).Context.RunOrder = n + 1
 	}
@@ -1500,47 +1494,6 @@ func tickSlots(
 	return result, nil
 }
 
-// preparedChange is the state a fighter's basic action puts it in, as the
-// others read it before its turn: the number, the one before, time 0, the
-// velocity the crouch stops (char.go:12322-12324) and the air jumps, one more for
-// a new one (v1.0.0, char.go:11753-11755).
-type preparedChange struct {
-	stateNo, prevStateNo int
-	velocityX            float64
-	airJumpCount         int32
-}
-
-// showOn puts the change on what the others see of a char that has not acted yet; nil is no change.
-func (p *preparedChange) showOn(seen *evaluator.Opponent) {
-	if p == nil {
-		return
-	}
-	seen.StateNo, seen.PrevStateNo, seen.Time = p.stateNo, p.prevStateNo, 0
-	seen.Velocity.X = p.velocityX
-	seen.AirJumpCount = p.airJumpCount
-}
-
-// applyTo makes the change on ctx, for one that something else moves on before it acts.
-func (p *preparedChange) applyTo(ctx *evaluator.Context) {
-	ctx.StateNo, ctx.PrevStateNo, ctx.Time = p.stateNo, p.prevStateNo, 0
-	ctx.Velocity.X = p.velocityX
-	ctx.AirJumpCount = p.airJumpCount
-}
-
-// prepareBasicActions is the change of state the basic actions of a char about to act make,
-// nil for none: v1.0.0 makes that of every char before any of them acts (actionPrepare,
-// char.go:11738-11782, 13385-13387).
-func prepareBasicActions(ctx *evaluator.Context, prog FighterProgram, held input.Directions, upPressed bool) *preparedChange {
-	preview := *ctx
-	preview.Warnings, preview.StateChanged = nil, false
-	preview.OutOfState = true
-	basicActions(&preview, prog, held, upPressed, ctx.Asserted)
-	if !preview.StateChanged {
-		return nil
-	}
-	return &preparedChange{stateNo: preview.StateNo, prevStateNo: preview.PrevStateNo, velocityX: preview.Velocity.X, airJumpCount: preview.AirJumpCount}
-}
-
 // stepCommands updates the commands of fighter i with this tick's input, with
 // the facing it will have after its turn toward its P2 as the tick begins, and
 // marks its runtime so that tickFighter does not step them again. A fighter
@@ -1582,13 +1535,7 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	}
 	rt.Input.HeldTimes(evaluator.InputTimeKeys, ctx.InputTimes[:])
 	rt.inputStepped = true
-	rt.prepared = nil
-	if !held && !ctx.IsHelper {
-		rt.prepared = prepareBasicActions(ctx, programs[i], inputs[i].Directions(ctx.Facing), rt.Input.UpPressed())
-		if ctx.StateType != 'A' {
-			rt.Context.AirJumpCount = 0 // seen by the first to act (v1.0.0, char.go:11784-11786)
-		}
-	}
+	rt.basicKeys = inputs[i].Directions(ctx.Facing)
 }
 
 // ignoresKeys reports a player or helper whose keys do nothing this tick: the round has them wait (InputWait, of
@@ -1618,10 +1565,8 @@ func clearContext(ctx *evaluator.Context) { *ctx = evaluator.Context{} }
 // (commandUpdate, char.go:13967-14003). A helper made this tick has no list yet: it reads
 // every command as false and its keys count from the next tick (Char.tick, 13097-13109).
 func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime, in input.TickInput, tick int) {
-	changes := false
 	for n := range rt.Helpers {
 		h := &rt.Helpers[n]
-		h.prepared = nil
 		if !h.Context.KeyCtrl[0] {
 			continue
 		}
@@ -1633,7 +1578,8 @@ func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *Fighte
 		}
 		held := pausedFor(state, h.SuperMoveTime, h.PauseMoveTime)
 		keys := in
-		if ignoresKeys(&h.Context, &rt.Context) {
+		h.keysIgnored = ignoresKeys(&h.Context, &rt.Context)
+		if h.keysIgnored {
 			keys = input.TickInput{}
 			h.forgetKeys()
 		} else {
@@ -1641,13 +1587,15 @@ func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *Fighte
 			h.Input, h.Context.ActiveCommands = input.StepWith(h.Input, tick, h.Context.Facing, keys, prog.Commands, rules)
 		}
 		h.Input.HeldTimes(evaluator.InputTimeKeys, h.Context.InputTimes[:])
-		if !held && hasBasicActions(&h.Context) {
-			h.prepared = prepareBasicActions(&h.Context, *prog, keys.Directions(h.Context.Facing), h.Input.UpPressed())
-			changes = changes || h.prepared != nil
+		h.basicKeys = keys.Directions(h.Context.Facing)
+		// The computer gives a helper with keyctrl its command, whatever it is (char.go:5693-5703), unless it asserted
+		// noaicheat in the tick before.
+		cheated := rt.Context.CheatCommand
+		if !held && h.Context.ActiveCommands != nil && cheated != "" && h.Context.AILevel > 0 && !h.Context.Asserted.Has("noaicheat") {
+			if _, ok := firstCommandNamed(prog.Commands, cheated); ok {
+				h.Context.ActiveCommands[cheated] = true
+			}
 		}
-	}
-	if changes {
-		rt.Context.Helpers = helperSnapshots(nil, rt.Helpers)
 	}
 }
 
@@ -1691,10 +1639,8 @@ func standsOnScreen(ctx *evaluator.Context) bool {
 func resetForAction(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	for _, i := range live {
 		rt := &runtimes[i]
-		rt.awaitTurn(state)
 		for h := range rt.Helpers {
 			helper := &rt.Helpers[h].FighterRuntime
-			helper.awaitTurn(state)
 			if helper.HitPause <= 0 && !pausedFor(state, helper.SuperMoveTime, helper.PauseMoveTime) {
 				helper.gotHitTick = false
 				countDownHitOverride(&helper.Context)
@@ -1992,7 +1938,6 @@ func shareSnapshots(state *match.TeamState, runtimes *[match.MaxPlayers]FighterR
 		var snap evaluator.Opponent
 		if state.IsPresent(slot) {
 			snap = snapshotOf(runtimes[slot].Context.FighterState, &runtimes[slot].Context)
-			runtimes[slot].showBeforeTurn(&snap)
 		}
 		buf = append(buf, snap)
 	}
@@ -2009,7 +1954,6 @@ func refreshSnapshot(state *match.TeamState, runtimes *[match.MaxPlayers]Fighter
 		return
 	}
 	players[slot] = snapshotOf(runtimes[slot].Context.FighterState, &runtimes[slot].Context)
-	runtimes[slot].showBeforeTurn(&players[slot])
 }
 
 // stepAnimations steps the animation of a fighter, and of its helpers, that
@@ -2833,13 +2777,6 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, opponent evalua
 	newInputState.HeldTimes(evaluator.InputTimeKeys, ctx.InputTimes[:])
 	runtime.inputStepped = false
 	ctx.ActiveCommands = active
-	// A helper with keyctrl is given the computer's command, whatever it is
-	// (char.go:5693-5703).
-	if ctx.IsHelper && active != nil && ctx.AILevel > 0 && ctx.CheatCommand != "" && !ctx.Asserted.Has("noaicheat") {
-		if _, ok := firstCommandNamed(prog.Commands, ctx.CheatCommand); ok {
-			active[ctx.CheatCommand] = true
-		}
-	}
 
 	// The frame active as this tick begins; a state entered this tick
 	// replaces it below with its first frame (decision 033).
@@ -2857,12 +2794,12 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, opponent evalua
 	// tick, each as its own phase, before the current state. A ChangeState
 	// stops only the state it is in; the next phase still runs and sees the
 	// new StateNo. A state change made by them is entered (stateChange2)
-	// before the current state -- now the new one -- runs, in this tick.
+	// before the current state -- now the new one -- runs, in this tick. The change of the basic action, made before anyone
+	// acted (prepareActions), is there too.
 	ctx.TurnSounds = nil
 	var warnings []string
 	unsupported := runtime.Unsupported[:0]
 	skippedCalls := runtime.SkippedCalls[:0]
-	ctx.StateChanged = false
 	// Before an unfrozen tick's states, Ikemen GO's actionPrepare turns
 	// playerpush back on and resets the push properties (char.go:12350-
 	// 12361): a PlayerPush controller lasts the tick it runs in.
@@ -2877,24 +2814,6 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, opponent evalua
 		ctx.PushPriority = 0
 		ctx.PushAffectTeam = 1
 	}
-	runtime.turnTaken = true
-	asserted := ctx.Asserted
-	if frozen && ctx.RunsWinMugenStates() {
-		ctx.Asserted = runtime.given.on(asserted.KeptInHitPause())
-	} else {
-		// The states assert them again (char.go:12423-12434).
-		ctx.Asserted = runtime.given.on(evaluator.AssertFlags{})
-		ctx.DrawPlainly()
-	}
-	if hasBasicActions(ctx) {
-		basicActions(ctx, prog, in.Directions(fighter.Facing), newInputState.UpPressed(), asserted)
-	}
-	if ctx.StateType != 'A' {
-		ctx.AirJumpCount = 0 // char.go:12347
-	}
-	// The walk of the next tick reads this one's flag, after this tick's walk
-	// has read the one before (char.go:12332, 12419).
-	ctx.PrevNoStandGuard = asserted.Has("nostandguard")
 	for _, number := range specialStates {
 		// A helper runs one only with its keyctrl (char.go:12506-12527), and a
 		// fighter in its opponent's states runs only its own -2.

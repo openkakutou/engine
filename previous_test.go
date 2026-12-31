@@ -18,15 +18,6 @@ func TestHitMoveType_ASecondHitOfTheTickKeepsTheTypeOfBeforeTheFirst(t *testing.
 	}
 }
 
-func TestPreparedChange_ShowsTheAirJumpBeforeTheTurn(t *testing.T) {
-	change := &preparedChange{stateNo: 45, prevStateNo: 50, airJumpCount: 1}
-	seen := evaluator.Opponent{}
-	change.showOn(&seen)
-	if seen.AirJumpCount != 1 || seen.StateNo != 45 {
-		t.Errorf("state %d, %d air jumps, want 45 and 1", seen.StateNo, seen.AirJumpCount)
-	}
-}
-
 func TestKeepBetweenRounds_TheLastAnimationIsThePreviousOne(t *testing.T) {
 	next, last := evaluator.Context{}, evaluator.Context{Anim: 181}
 	keepBetweenRounds(&next, &last)

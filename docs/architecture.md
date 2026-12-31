@@ -94,7 +94,9 @@ A team match (decision 037, backlog item 089) puts up to four fighters on each s
 - **Targets** — a fighter or a helper keeps the list of what it holds, `Context.Targets` (slot and helper serial), and of who holds it, `Context.TargetedBy`, with the juggle points each has left on it. A `Target*` controller (`statemachine/target.go`) acts, when it runs, on every target its `id` and `index` choose, through the hooks the root package sets for the length of a turn (`target.go`): on copies the turn holds (`turnHooks.lendTargets`), given back when the turn ends (`takeTargetsBack`). What happens to targets, binds and hits in a tick, in order:
 
   ```
-  before anyone acts   dropTargets       targets in no hit state go; the flag of a hit taken goes (resetForAction)
+  before anyone acts   dropTargets       targets in no hit state go
+                       prepareActions    each char's basic action (walk, jump, crouch, guard), flags and drawing start over, on the runtime itself (v1.0.0 actionPrepare, prepare.go)
+                       resetForAction    the flag of a hit taken goes
   each turn            lendTargets       every Target* controller acts, when it runs; takeTargetsBack
        its end         updateBinding     the bound target gets the binder's velocity and its place from it
   once all have acted  bindHelpers       a helper bound to its root or parent is put there

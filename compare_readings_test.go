@@ -151,3 +151,16 @@ func TestReadingMoment_ATurnRunForAnotherAtTheEndOfItsTurn_IsNotAnActing(t *test
 		t.Errorf("moment = %q, want %q: the controller run in its place is not its turn", got, want)
 	}
 }
+
+// A fighter that has not acted is the one the others read: its basic action and its flags are already made on it, so
+// that the copy and the fighter read alike (actionPrepare, v1.0.0, char.go:11717-11870).
+func TestReadings_AFighterThatHasNotActed_IsReadAsItIs(t *testing.T) {
+	m := preparedMatch(t, true, "P2StateNo", "enemynear, StateNo", "P2, PrevStateNo", "P2, Time", "enemynear, IsAsserted(nojump)", "P2, Vel X")
+	evaluator.ResetReadings()
+	for tick := 1; tick <= 3; tick++ {
+		tickTeams(t, m, tick, holdsForward)
+	}
+	for _, g := range evaluator.ReadingGroups() {
+		t.Errorf("%d readings of %s through %q differ, %s: copy %v, fighter %v (%v)", g.Count, g.Trigger, g.Redirection, g.Moment, g.Copy, g.Direct, g.Fields)
+	}
+}

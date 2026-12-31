@@ -597,18 +597,6 @@ func TestBasicActions_AHelperSeesThoseOfTheEnemyBeforeItActs(t *testing.T) {
 	}
 }
 
-// A TargetState of the tick finds the target in the state its keys have just given it, which is then its
-// PrevStateNo, and nobody sees it there any more (drill-prepared, tick 574).
-func TestTargetState_FindsTheTargetWhereItsKeysHavePutIt(t *testing.T) {
-	hooks := turnHooks{slot: 0}
-	lent := lentTarget{prepared: &preparedChange{stateNo: 40, prevStateNo: 5001}}
-	lent.ctx.StateNo, lent.ctx.PrevStateNo = 5001, 5000
-	hooks.sendTarget(&lent, 8511)
-	if lent.ctx.StateNo != 8511 || lent.ctx.PrevStateNo != 40 || lent.prepared != nil {
-		t.Errorf("state %d after %d, prepared %v, want 8511 after 40 and nothing prepared", lent.ctx.StateNo, lent.ctx.PrevStateNo, lent.prepared)
-	}
-}
-
 // A HitDef without guard.dist keeps the reach an AttackDist gave (v1.0.0, char.go:760,
 // bytecode.go:10986-10991; lee-rekka-vs-lilith of the collection, tick 627).
 func TestGuardDist_AHitDefKeepsTheReachOfAnAttackDist(t *testing.T) {

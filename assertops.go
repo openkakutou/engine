@@ -5,51 +5,6 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 )
 
-// givenFlags are the flags others set and cleared on a fighter whose turn is still to come. Its flags start over before
-// anyone acts in v1.0.0 (actionPrepare, char.go:11848-11860), and what it does by itself, walking or turning, is decided
-// there with those of the tick before: what is given counts from its own turn on.
-type givenFlags struct {
-	set, cleared evaluator.AssertFlags
-}
-
-// on is flags with what was given.
-func (g givenFlags) on(flags evaluator.AssertFlags) evaluator.AssertFlags {
-	for i := range flags {
-		flags[i] = flags[i]&^g.cleared[i] | g.set[i]
-	}
-	return flags
-}
-
-// awaitTurn starts the tick of a fighter: nothing given, its turn to come. It keeps the flags of the tick before under a
-// pause, and those a WinMUGEN character's hit pause keeps, and has no other until its turn; nor is it drawn turned,
-// moved or seen through, but in those cases (v1.0.0, char.go:11848-11861).
-func (rt *FighterRuntime) awaitTurn(state *match.TeamState) {
-	rt.given, rt.turnTaken, rt.flagsKept = givenFlags{}, false, evaluator.AssertFlags{}
-	switch {
-	case pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime):
-		rt.flagsKept = rt.Context.Asserted
-	case rt.HitPause > 0 && rt.Context.RunsWinMugenStates():
-		rt.flagsKept = rt.Context.Asserted.KeptInHitPause()
-	default:
-		rt.Context.DrawPlainly()
-	}
-}
-
-// shownFlags are the fighter's flags as the others read them, its turn taken or still to come.
-func (rt *FighterRuntime) shownFlags() evaluator.AssertFlags {
-	if rt.turnTaken {
-		return rt.Context.Asserted
-	}
-	return rt.given.on(rt.flagsKept)
-}
-
-// showBeforeTurn puts on what the others see of a fighter what is ready before its turn: its flags and the change of
-// state of its basic action.
-func (rt *FighterRuntime) showBeforeTurn(seen *evaluator.Opponent) {
-	seen.Asserted = rt.shownFlags()
-	rt.prepared.showOn(seen)
-}
-
 // lastingFlags are the flags of the match that a pause keeps from a tick to the next.
 var lastingFlags = evaluator.AssertFlagSet("nokoslow", "timerfreeze")
 
@@ -61,14 +16,10 @@ func specialFlagsKept(state *match.TeamState) [2]uint64 {
 	return [2]uint64{state.SpecialFlags[0] & lastingFlags[0], state.SpecialFlags[1] & lastingFlags[1]}
 }
 
-// giveFlag sets or clears a flag of the fighter from the turn of another. The controller refused a name that is no flag.
+// giveFlag sets or clears a flag of the fighter from the turn of another, at once, whether the fighter has acted or not:
+// its flags have started over before anyone acted (prepareActions). The controller refused a name that is no flag.
 func (rt *FighterRuntime) giveFlag(name string, on bool) {
-	if rt.turnTaken {
-		_ = rt.Context.Asserted.Set(name, on)
-		return
-	}
-	_ = rt.given.set.Set(name, on)
-	_ = rt.given.cleared.Set(name, !on)
+	_ = rt.Context.Asserted.Set(name, on)
 }
 
 // applyAssertOps does what the AssertSpecial controllers of the player or helper did to others in its turn (v1.0.0,

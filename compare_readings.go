@@ -94,7 +94,7 @@ func madeHelpers(slot int) []*Helper {
 
 // realOpponent is the fighter as another reads it when it reads it where it stands: what
 // snapshotOf gives, from the Context where its state is, with its helpers, parent and root as
-// they stand too, and none of showBeforeTurn.
+// they stand too.
 func realOpponent(slot, serial int) (evaluator.Opponent, bool) {
 	player, ok := realAlone(slot, 0, nil)
 	if !ok {

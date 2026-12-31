@@ -60,9 +60,6 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime *Fighte
 // settleInPause ends the action of a char that a pause holds: only a hit pause keeps
 // its body from being settled, and the place of its ground dust from being kept (v1.0.0, char.go:11979-11999).
 func settleInPause(rt *FighterRuntime) {
-	// Its flags stay, with those given to it before.
-	rt.Context.Asserted = rt.given.on(rt.Context.Asserted)
-	rt.turnTaken = true
 	if rt.HitPause <= 0 {
 		statemachine.KeepDustPlace(&rt.Context)
 		rt.Context.Body.Settle(rt.Context.StateType)

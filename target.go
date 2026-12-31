@@ -166,12 +166,6 @@ type lentTarget struct {
 	ctx evaluator.Context
 	// changed is set once a controller has acted on it.
 	changed bool
-	// prepared is the basic action it has not acted on yet (FighterRuntime.prepared), nil once a
-	// TargetState has taken it out of that state.
-	prepared *preparedChange
-	// asserted are its flags as the others see them (FighterRuntime.shownFlags): ctx has those of the tick before
-	// until its turn.
-	asserted evaluator.AssertFlags
 }
 
 // lendTargets readies the targets of rt, whose turn begins.
@@ -182,7 +176,7 @@ func (m *turnHooks) lendTargets(rt *FighterRuntime, runtimes *[match.MaxPlayers]
 		if target == nil {
 			continue
 		}
-		m.targets = append(m.targets, lentTarget{ref: ref, ctx: target.Context, prepared: target.prepared, asserted: target.shownFlags()})
+		m.targets = append(m.targets, lentTarget{ref: ref, ctx: target.Context})
 	}
 }
 
@@ -198,7 +192,7 @@ func (m *turnHooks) takeTargetsBack(state *match.TeamState, runtimes *[match.Max
 		if target == nil {
 			continue
 		}
-		target.Context, target.prepared = lent.ctx, lent.prepared
+		target.Context = lent.ctx
 	}
 	m.targets = m.targets[:0]
 	m.giveAddedHits(state, runtimes)
@@ -363,8 +357,6 @@ func (m *turnHooks) chosenTargets(attacker *evaluator.Context, op evaluator.Targ
 // act after it, read of its target.
 func showTarget(attacker *evaluator.Context, target *lentTarget) {
 	seen := snapshotOf(target.ctx.FighterState, &target.ctx)
-	seen.Asserted = target.asserted
-	target.prepared.showOn(&seen)
 	if target.ref.Serial != 0 {
 		showHelper(attacker, target.ref, seen)
 		return
@@ -427,15 +419,15 @@ func (m *turnHooks) act(attacker *evaluator.Context, lent *lentTarget, op evalua
 	case "targetstate":
 		m.sendTarget(lent, op.Value)
 	case "targetlifeadd":
-		targetLifeAdd(attacker, target, lent.asserted, op)
+		targetLifeAdd(attacker, target, target.Asserted, op)
 	case "targetredlifeadd":
-		targetRedLifeAdd(target, lent.asserted, op)
+		targetRedLifeAdd(target, target.Asserted, op)
 	case "targetdizzypointsadd":
-		if !target.Dizzy && !lent.asserted.Has("nodizzypointsdamage") {
+		if !target.Dizzy && !target.Asserted.Has("nodizzypointsdamage") {
 			statemachine.AddDizzyPoints(target, targetStunPoints(attacker, target, op))
 		}
 	case "targetguardpointsadd":
-		if !lent.asserted.Has("noguardpointsdamage") {
+		if !target.Asserted.Has("noguardpointsdamage") {
 			statemachine.AddGuardPoints(target, targetStunPoints(attacker, target, op))
 		}
 	case "targetpoweradd":
@@ -449,7 +441,7 @@ func (m *turnHooks) act(attacker *evaluator.Context, lent *lentTarget, op evalua
 	case "targetscoreadd":
 		// v1.0.0, char.go:8503-8512
 		if !target.IsHelper || target.PlayerType {
-			statemachine.AddScore(&attacker.Score, target.Side, lent.asserted, op.Score)
+			statemachine.AddScore(&attacker.Score, target.Side, target.Asserted, op.Score)
 		}
 	case "targetvelset", "targetveladd":
 		targetVelocity(attacker, target, op)
@@ -474,16 +466,13 @@ func (m *turnHooks) bind(binder *evaluator.Context, lent *lentTarget, time int, 
 // and its control goes (stateChange1); the state is entered, header and all, when
 // the target next acts out of a hit pause (stateChange2, char.go:6943-6945). One
 // the attacker lacks is entered empty (char.go:6880-6887). A target whose keys have moved it this tick
-// is in that state already: it is its PrevStateNo (v1.0.0, char.go:13385-13387; drill-prepared, tick 574).
+// is in that state already, made before anyone acted: it is its PrevStateNo (v1.0.0, char.go:13385-13387;
+// drill-prepared, tick 574).
 func (m *turnHooks) sendTarget(lent *lentTarget, number int) {
 	if number < 0 {
 		return
 	}
 	target := &lent.ctx
-	if lent.prepared != nil {
-		lent.prepared.applyTo(target)
-		lent.prepared = nil
-	}
 	warnIfMissing(target, m.prog, number)
 	target.InOpponentStates, target.StateOwner = true, m.slot
 	target.FollowStateOwner()

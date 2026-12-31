@@ -88,24 +88,6 @@ func TestTick_AFlagOfTheMatchAssertedAgainInTheSameTurnHolds(t *testing.T) {
 	}
 }
 
-func TestGiveFlag_WaitsForTheTurnOfTheFighter(t *testing.T) {
-	var rt FighterRuntime
-	rt.Context.Asserted = evaluator.AssertFlagSet("nowalk")
-	rt.giveFlag("nojump", true)
-	rt.giveFlag("nowalk", false)
-	if !rt.Context.Asserted.Has("nowalk") || rt.Context.Asserted.Has("nojump") {
-		t.Error("before its turn the flags changed, want those of the tick before")
-	}
-	settleInPause(&rt)
-	if rt.Context.Asserted.Has("nowalk") || !rt.Context.Asserted.Has("nojump") {
-		t.Error("after its turn, held by a pause, want what was given on what it had")
-	}
-	rt.giveFlag("nojump", false)
-	if rt.Context.Asserted.Has("nojump") {
-		t.Error("once its turn is taken, want the flag cleared at once")
-	}
-}
-
 // A helper takes its place as soon as it is made: a flag given to it in that turn is there for its first
 // (CharList.add, v1.0.0, char.go:13169-13181).
 func TestTick_AFlagIsGivenToAHelperMadeInTheSameTurn(t *testing.T) {
