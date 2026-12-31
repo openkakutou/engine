@@ -1,6 +1,6 @@
 ---
 status: todo
-depends_on: []
+depends_on: [145]
 ---
 # A helper of the player type as the P2 of its enemies
 

@@ -1,6 +1,6 @@
 ---
 status: todo
-depends_on: []
+depends_on: [145]
 ---
 # What is left of the effects next to Ikemen GO
 

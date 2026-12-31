@@ -1,6 +1,6 @@
 ---
 status: todo
-depends_on: []
+depends_on: [145]
 ---
 # The controllers of Ikemen GO v1.0.0 the engine does not know
 
