@@ -19,6 +19,12 @@ After the comparison of item 144, in this order, each step leaving every match a
 4. The triggers read the real fighters, those that read a field straight in the copy still reading it straight: with the reader's marks they would cost twice as much (`docs/tick-cost.md`). The comparison built with `-tags comparereadings` must find no difference just before, and goes with the copies.
 5. `Opponent`, `Snapshot` and `fillContext` go, with the tests that keep them aligned.
 
+How steps 4 and 5 are done, in three parts, the tests green and the matches the same after each:
+
+- a. What belongs to a reading, not to a fighter, leaves the `Context`: who reads (`ReaderScl`, `ReaderHitID`, `ReaderIsIkemen`), out of a state or not, the P2 the one read has meanwhile, and what is the match's (round, clock, score, `MatchInfo`, `SpecialFlags`), read from the fighter whose expression runs. It is kept beside the reading and put back at its end, so that nothing has to be written on the fighter read.
+- b. The targets of a turn are changed where they stand: `lentTarget` holds the real `Context`, no longer a copy given back at the end of the turn. Nobody else reads them meanwhile.
+- c. `Context.P2`, `Parent`, `Root`, `Helpers` and `Players` become links to the real `Context` of each, set in one place, again whenever the list of helpers changes, and cut from the match handed back. `Opponent`, `Snapshot`, `fillContext`, `snapshotOf`, `refreshSnapshot` and the comparison go.
+
 ## Acceptance Criteria
 - [ ] No reference match of `samematch` and no recorded match of the `game` repository changes, or the change is proven closer to v1.0.0
 - [ ] `evaluator.Opponent` and `VarOps` no longer exist, nor the comparison of item 144
