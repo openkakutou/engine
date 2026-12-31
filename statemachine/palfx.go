@@ -6,24 +6,22 @@ import (
 )
 
 func init() {
-	RegisterController("PalFX", applyPalFX)
+	registerActing("PalFX", applyPalFX)
 }
 
-// applyPalFX is the PalFX controller (palFX.Run, bytecode.go:6599-6630): it
-// reports the event, and sets the fighter's own PalFX afresh from its
-// parameters, with the invertblend of a MUGEN 1.1 character when it writes
-// none. A helper that shares its maker's PalFX (no ownpal) changes nothing.
-// shortcut: redirectid is not read.
-func applyPalFX(ctrl cns.Controller, ctx *evaluator.Context) error {
-	ctx.Events = append(ctx.Events, controllerEvent("PalFX", ctrl, ctx))
-	if ctx.SharesPalFX {
+// applyPalFX is the PalFX controller (palFX.Run, bytecode.go:6019-6052, 6599-6630): it reports the event, and sets the
+// PalFX of the fighter on afresh from its parameters, read on the runner, with the invertblend of a MUGEN 1.1 character
+// when the runner is one and writes none. A helper that shares its maker's PalFX (no ownpal) changes nothing.
+func applyPalFX(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	on.Events = append(on.Events, controllerEvent("PalFX", ctrl, runner))
+	if on.SharesPalFX {
 		return nil
 	}
-	pf := evaluator.NewPalFX(defaultInvertBlend(ctx))
-	if err := readPalFX(ctrl, ctx, "", &pf); err != nil {
+	pf := evaluator.NewPalFX(defaultInvertBlend(runner))
+	if err := readPalFX(ctrl, runner, "", &pf); err != nil {
 		return err
 	}
-	ctx.PalFX = pf
+	on.PalFX = pf
 	return nil
 }
 

@@ -32,6 +32,7 @@ func (rt *FighterRuntime) prepare(state *match.TeamState, prog *FighterProgram) 
 		return
 	}
 	ctx := &rt.Context
+	rt.startOver()
 	flags := ctx.Asserted
 	if hasBasicActions(ctx) {
 		basicActions(ctx, *prog, rt.basicKeys, rt.Input.UpPressed(), flags)
@@ -46,4 +47,22 @@ func (rt *FighterRuntime) prepare(state *match.TeamState, prog *FighterProgram) 
 	}
 	ctx.Asserted = evaluator.AssertFlags{}
 	ctx.DrawPlainly()
+}
+
+// startOver clears what the controllers of the tick before left on the char, before any char acts, so that one that
+// acts on another leaves it for that tick (actionPrepare, char.go:11787-11800, 11869-11895). A hit pause keeps the
+// special flags: the freeze of the position, the body, the push. The shadow and the reflection start over in it too.
+func (rt *FighterRuntime) startOver() {
+	ctx := &rt.Context
+	ctx.PosMoved = [2]bool{}
+	ctx.Shadow, ctx.Reflection = evaluator.ShadowModifiers{}, evaluator.ShadowModifiers{}
+	if rt.HitPause > 0 {
+		return
+	}
+	ctx.PosFreeze = false
+	ctx.Body.Begin()
+	counts := (!ctx.IsHelper || ctx.PlayerType) && (!ctx.KnockedOut || ctx.NumPartner() == 0)
+	ctx.PlayerPush = counts && ctx.RoundState > 0 && ctx.RoundState < 4
+	ctx.PushPriority = 0
+	ctx.PushAffectTeam = 1
 }

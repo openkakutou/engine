@@ -499,6 +499,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 		ctx.AILevel = rt.Context.AILevel
 		ctx.IkemenChar, ctx.MugenVersion, ctx.IkemenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion, rt.Context.IkemenVersion
 		ctx.SharesPalFX = !s.OwnPal
+		ctx.PushAffectTeam = 1
 		if !s.OwnClsnScale {
 			ctx.ClsnOfMaker, ctx.ClsnConsts = true, rt.Context.Consts
 		}

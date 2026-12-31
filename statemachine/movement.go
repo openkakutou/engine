@@ -30,12 +30,12 @@ const DefaultMaxHealth = 1000
 const invisibleAnim = -2
 
 func init() {
-	registerResolved(ControllerTypeVelSet, applyVelSet)
-	registerResolved(ControllerTypeVelAdd, applyVelAdd)
+	registerResolvedActing(ControllerTypeVelSet, applyVelSet)
+	registerResolvedActing(ControllerTypeVelAdd, applyVelAdd)
 	registerResolvedActing(ControllerTypeVelMul, applyVelMul)
-	registerResolved(ControllerTypePosSet, applyPosSet)
-	registerResolved(ControllerTypePosAdd, applyPosAdd)
-	RegisterController(ControllerTypeChangeAnim, applyChangeAnim)
+	registerResolvedActing(ControllerTypePosSet, applyPosSet)
+	registerResolvedActing(ControllerTypePosAdd, applyPosAdd)
+	registerActing(ControllerTypeChangeAnim, applyChangeAnim)
 	registerResolvedActing(ControllerTypeCtrlSet, applyCtrlSet)
 	registerActing(ControllerTypeStateTypeSet, applyStateTypeSet)
 	registerResolvedActing(ControllerTypeTurn, applyTurn)
@@ -46,7 +46,7 @@ func init() {
 	registerResolvedActing(ControllerTypeScoreAdd, applyScoreAdd)
 	registerResolvedActing(ControllerTypeGravity, applyGravity)
 	registerForMatch(ControllerTypeNull, applyNull)
-	RegisterController(ControllerTypePlayerPush, applyPlayerPush)
+	registerActing(ControllerTypePlayerPush, applyPlayerPush)
 }
 
 // worldX converts an Ikemen GO facing-relative X to the engine's world-space
@@ -127,34 +127,35 @@ func worldY(y float64) float64 {
 	return 0 - y
 }
 
-// applyVelSet sets the velocity on each given axis. Ikemen GO bytecode.go
-// velSet.Run: crun.vel[0|1] = value, with vel[0] facing-relative.
-func applyVelSet(c *ResolvedController, ctx *evaluator.Context) error {
-	a, err := evalAxes(c, ctx)
+// applyVelSet sets the velocity of on on each given axis (velSet.Run, bytecode.go:5858-5880): the value of the runner, in
+// the space of on, along the facing of on.
+func applyVelSet(c *ResolvedController, runner, on *evaluator.Context) error {
+	a, err := evalAxes(c, runner)
 	if err != nil {
 		return err
 	}
+	scale := spaceScale(runner, on)
 	if a.hasX {
-		ctx.Velocity.X = match.Float32(worldX(a.x, ctx.Facing))
+		on.Velocity.X = match.Float32(worldX(match.ToCommon(a.x, scale), on.Facing))
 	}
 	if a.hasY {
-		ctx.Velocity.Y = match.Float32(worldY(a.y))
+		on.Velocity.Y = match.Float32(worldY(match.ToCommon(a.y, scale)))
 	}
 	return nil
 }
 
-// applyVelAdd adds to the velocity on each given axis. Ikemen GO
-// bytecode.go velAdd.Run: crun.vel[0|1] += value.
-func applyVelAdd(c *ResolvedController, ctx *evaluator.Context) error {
-	a, err := evalAxes(c, ctx)
+// applyVelAdd adds to the velocity of on on each given axis (velAdd.Run, bytecode.go:5882-5904), as velSet gives it.
+func applyVelAdd(c *ResolvedController, runner, on *evaluator.Context) error {
+	a, err := evalAxes(c, runner)
 	if err != nil {
 		return err
 	}
+	scale := spaceScale(runner, on)
 	if a.hasX {
-		ctx.Velocity.X = match.Float32(ctx.Velocity.X + worldX(a.x, ctx.Facing))
+		on.Velocity.X = match.Float32(on.Velocity.X + worldX(match.ToCommon(a.x, scale), on.Facing))
 	}
 	if a.hasY {
-		ctx.Velocity.Y = match.Float32(ctx.Velocity.Y - a.y)
+		on.Velocity.Y = match.Float32(on.Velocity.Y - match.ToCommon(a.y, scale))
 	}
 	return nil
 }
@@ -176,67 +177,79 @@ func applyVelMul(c *ResolvedController, runner, on *evaluator.Context) error {
 	return nil
 }
 
-// applyPosSet moves the fighter to the given coordinates. Ikemen GO
-// bytecode.go posSet.Run sets x to sys.cam.Pos[0] plus the value and y to
-// the value plus the ground level; the engine's ground is Y = 0 (see
+// applyPosSet moves on to the given coordinates (posSet.Run, bytecode.go:5786-5820): x is the camera in the space of on
+// plus the value of the runner in it, y the value plus the ground level; the engine's ground is Y = 0 (see
 // .vibe/decisions/020), and the camera is the one the caller gave.
-func applyPosSet(c *ResolvedController, ctx *evaluator.Context) error {
-	a, err := evalAxes(c, ctx)
+// shortcut: a bound fighter does not keep its bind offset (bindPosAdd).
+func applyPosSet(c *ResolvedController, runner, on *evaluator.Context) error {
+	a, err := evalAxes(c, runner)
 	if err != nil {
 		return err
 	}
+	scale := spaceScale(runner, on)
 	if a.hasX {
-		ctx.Position.X = match.Float32(noNegativeZero(a.x + ctx.CameraPosX()))
-		ctx.PosMoved[0] = true
-		ctx.ChooseP2()
+		on.Position.X = match.Float32(noNegativeZero(match.ToCommon(a.x, scale) + on.CameraPosX()))
+		movedX(on)
 	}
 	if a.hasY {
-		ctx.Position.Y = match.Float32(worldY(a.y))
-		ctx.PosMoved[1] = true
+		on.Position.Y = match.Float32(worldY(match.ToCommon(a.y, scale)))
+		movedY(on)
 	}
 	return nil
 }
 
-// applyPosAdd moves the fighter by the given offsets. Ikemen GO
-// bytecode.go posAdd.Run calls char.go addX (x*facing) and addY.
-func applyPosAdd(c *ResolvedController, ctx *evaluator.Context) error {
-	a, err := evalAxes(c, ctx)
+// applyPosAdd moves on by the given offsets (posAdd.Run, bytecode.go:5822-5856), x along its facing (addX).
+func applyPosAdd(c *ResolvedController, runner, on *evaluator.Context) error {
+	a, err := evalAxes(c, runner)
 	if err != nil {
 		return err
 	}
+	scale := spaceScale(runner, on)
 	if a.hasX {
-		ctx.Position.X = match.Float32(ctx.Position.X + worldX(a.x, ctx.Facing))
-		ctx.PosMoved[0] = true
-		ctx.ChooseP2()
+		on.Position.X = match.Float32(on.Position.X + worldX(match.ToCommon(a.x, scale), on.Facing))
+		movedX(on)
 	}
 	if a.hasY {
-		ctx.Position.Y = match.Float32(ctx.Position.Y - a.y)
-		ctx.PosMoved[1] = true
+		on.Position.Y = match.Float32(on.Position.Y - match.ToCommon(a.y, scale))
+		movedY(on)
 	}
 	return nil
 }
 
-// applyChangeAnim switches to animation "value" of the fighter's own and
-// restarts it (see changeAnim).
-func applyChangeAnim(ctrl cns.Controller, ctx *evaluator.Context) error {
-	return changeAnim(ctrl, ctx, false)
+// movedX is what a fighter does when it is put at a place on x: the place it is drawn at and that the camera follows is
+// that one at once, whether it has acted or not (setPosX with all, char.go:7467-7483).
+func movedX(on *evaluator.Context) {
+	on.PosMoved[0] = true
+	on.InterPos.X, on.HeldPos.X = on.Position.X, on.Position.X
+	on.ChooseP2()
 }
 
-// changeAnim switches to animation "value", the opponent's with fromOpponent,
-// and restarts it. Ikemen GO bytecode.go changeAnim.Run calls char.go
-// changeAnim (a negative number other than -2 becomes 0) and then, when "elem"
-// or "elemtime" was given, setAnimElem: the triggers read after it in the tick
-// see the element it moved to.
-func changeAnim(ctrl cns.Controller, ctx *evaluator.Context, fromOpponent bool) error {
-	value, err := evalRequired(ctrl, "value", ctx)
+// movedY is movedX on y.
+func movedY(on *evaluator.Context) {
+	on.PosMoved[1] = true
+	on.InterPos.Y, on.HeldPos.Y = on.Position.Y, on.Position.Y
+}
+
+// applyChangeAnim switches the fighter on to animation "value" of its own and restarts it (changeAnim.Run,
+// bytecode.go:5480-5527; see changeAnim).
+func applyChangeAnim(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	return changeAnim(ctrl, runner, on, false)
+}
+
+// changeAnim switches the fighter on to animation "value", that of the owner of its states with fromOwner, and restarts
+// it. Ikemen GO bytecode.go changeAnim.Run calls char.go changeAnim (a negative number other than -2 becomes 0) and
+// then, when "elem" or "elemtime" was given, setAnimElem: the triggers read after it in the tick see the element it
+// moved to.
+func changeAnim(ctrl cns.Controller, runner, on *evaluator.Context, fromOwner bool) error {
+	value, err := evalRequired(ctrl, "value", runner)
 	if err != nil {
 		return err
 	}
-	elem, hasElem, err := evalOptional(ctrl, "elem", ctx)
+	elem, hasElem, err := evalOptional(ctrl, "elem", runner)
 	if err != nil {
 		return err
 	}
-	elemTime, hasElemTime, err := evalOptional(ctrl, "elemtime", ctx)
+	elemTime, hasElemTime, err := evalOptional(ctrl, "elemtime", runner)
 	if err != nil {
 		return err
 	}
@@ -247,11 +260,14 @@ func changeAnim(ctrl cns.Controller, ctx *evaluator.Context, fromOpponent bool) 
 	}
 	// A missing animation changes nothing (changeAnimEx, char.go:5005-5016).
 	// The element still moves in the animation that plays (bytecode.go:6055-6058).
-	if ctx.AnimDefined(anim, fromOpponent) {
-		ctx.ChangeAnim(anim, fromOpponent)
+	if on.AnimDefined(anim, fromOwner) {
+		on.ChangeAnim(anim, fromOwner)
 	}
 	if hasElem || hasElemTime {
-		ctx.SetAnimElem(int(elem), int(elemTime))
+		on.SetAnimElem(int(elem), int(elemTime))
+	}
+	if on != runner {
+		on.FrameChanged = true
 	}
 	return nil
 }
@@ -486,17 +502,15 @@ func lowerType(controllerType string) string {
 	return lowered
 }
 
-// applyPlayerPush sets the push properties for the current tick. Ikemen GO
-// bytecode.go:11309-11327 (playerPush.Run): value sets the playerpush flag,
-// priority the push priority, affectteam E/F/B gives 1/-1/0; its compiler
-// asks for at least one parameter (compiler_functions.go:3546-3590). Tick
-// resets the three before every unfrozen tick (evaluator.Context.PlayerPush).
-func applyPlayerPush(ctrl cns.Controller, ctx *evaluator.Context) error {
-	value, hasValue, err := evalOptional(ctrl, "value", ctx)
+// applyPlayerPush sets the push properties of on for the current tick (playerPush.Run, bytecode.go:10612-10640): value
+// sets the playerpush flag, priority the push priority, affectteam E/F/B gives 1/-1/0; its compiler asks for at least
+// one parameter (compiler_functions.go:3546-3590). The start of the tick resets the three (startOver).
+func applyPlayerPush(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	value, hasValue, err := evalOptional(ctrl, "value", runner)
 	if err != nil {
 		return err
 	}
-	priority, hasPriority, err := evalOptional(ctrl, "priority", ctx)
+	priority, hasPriority, err := evalOptional(ctrl, "priority", runner)
 	if err != nil {
 		return err
 	}
@@ -511,18 +525,18 @@ func applyPlayerPush(ctrl cns.Controller, ctx *evaluator.Context) error {
 		}
 		switch letter {
 		case 'E':
-			ctx.PushAffectTeam = 1
+			on.PushAffectTeam = 1
 		case 'F':
-			ctx.PushAffectTeam = -1
+			on.PushAffectTeam = -1
 		default:
-			ctx.PushAffectTeam = 0
+			on.PushAffectTeam = 0
 		}
 	}
 	if hasValue {
-		ctx.PlayerPush = value != 0
+		on.PlayerPush = value != 0
 	}
 	if hasPriority {
-		ctx.PushPriority = int(priority)
+		on.PushPriority = int(priority)
 	}
 	return nil
 }

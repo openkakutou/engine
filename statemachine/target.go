@@ -10,18 +10,17 @@ import (
 )
 
 func init() {
-	RegisterController("ChangeAnim2", applyChangeAnim2)
+	registerActing("ChangeAnim2", applyChangeAnim2)
 	for _, t := range [...]string{"BindToTarget", "TargetBind", "TargetFacing", "TargetState", "TargetLifeAdd", "TargetRedLifeAdd", "TargetDizzyPointsAdd", "TargetGuardPointsAdd", "TargetPowerAdd", "TargetScoreAdd", "TargetVelSet", "TargetVelAdd", "TargetDrop"} {
 		registerActing(t, applyTargetOp)
 	}
 	registerActing("TargetAdd", applyTargetAdd)
 }
 
-// applyChangeAnim2 is ChangeAnim with the animation of the state's owner, the
-// opponent in a custom state (bytecode.go changeAnim2): it shows its
-// opponent's animation.
-func applyChangeAnim2(ctrl cns.Controller, ctx *evaluator.Context) error {
-	return changeAnim(ctrl, ctx, ctx.InOpponentStates)
+// applyChangeAnim2 is ChangeAnim with the animation of the owner of the states of the fighter on, the opponent in a
+// custom state (bytecode.go:5529-5570): it shows its opponent's animation.
+func applyChangeAnim2(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	return changeAnim(ctrl, runner, on, on.InOpponentStates)
 }
 
 // applyTargetAdd is targetAdd.Run (v1.0.0, bytecode.go:14906-14927, targetAddSctrl, char.go:9893-9907): the player or the

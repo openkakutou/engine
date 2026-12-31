@@ -2,7 +2,6 @@ package statemachine
 
 import (
 	"slices"
-	"sort"
 	"strings"
 	"testing"
 
@@ -126,18 +125,15 @@ func TestLifeSet_WithAMatchLifeMax_StopsThere(t *testing.T) {
 }
 
 func TestModifyPlayerAndGetHitVarSet_ParametersTheyDoNotRead_AreReportedUnsupported(t *testing.T) {
-	for _, typ := range []string{"ModifyPlayer", "GetHitVarSet"} {
+	for typ, unread := range map[string]string{"ModifyPlayer": "displayname", "GetHitVarSet": "airtype"} {
 		ctx := evaluator.Context{}
-		_, err := ApplyController(cns.Controller{Type: typ, Parameters: map[string]string{"teamside": "1", "lifemax": "500", "RedirectID": "56", "persistent": "0"}}, &ctx, nil)
+		_, err := ApplyController(cns.Controller{Type: typ, Parameters: map[string]string{"teamside": "1", unread: "500", "redirectid": "56", "persistent": "0"}}, &ctx, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		lower := strings.ToLower(typ)
-		got := append([]string{}, ctx.Unsupported...)
-		sort.Strings(got)
-		want := []string{lower + ":lifemax", lower + ":redirectid"}
-		if !slices.Equal(got, want) {
-			t.Errorf("%s: Unsupported = %v, want %v (teamside is read, persistent is the state machine's)", typ, got, want)
+		want := []string{strings.ToLower(typ) + ":" + unread}
+		if !slices.Equal(ctx.Unsupported, want) {
+			t.Errorf("%s: Unsupported = %v, want %v (teamside and redirectid are read, persistent is the state machine's)", typ, ctx.Unsupported, want)
 		}
 	}
 }

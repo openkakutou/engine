@@ -451,6 +451,176 @@ func init() {
 		},
 		want: []any{3.0, 2.0},
 	}
+	// Family 5, prepared before anyone acts: the lengths of Width and Height are times the ratio of the two characters' own
+	// scales (bytecode.go:9554), those of ModifyShadow times the ratio of the spaces the two are in.
+	ownScales := func(runner, enemy *evaluator.Context) {
+		runner.Consts, enemy.Consts = evaluator.DefaultConstantsAt(1280, 960), evaluator.DefaultConstantsAt(640, 480)
+	}
+	namedCases["posfreeze"] = namedCase{params: map[string]string{"value": flag}, observe: bothOf(func(c *evaluator.Context) any { return c.PosFreeze }), want: []any{false, true}}
+	namedCases["playerpush"] = namedCase{
+		params: map[string]string{"value": flag, "priority": differs, "affectteam": "F"},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{runner.PlayerPush, runner.PushPriority, runner.PushAffectTeam, enemy.PlayerPush, enemy.PushPriority, enemy.PushAffectTeam}
+		},
+		want: []any{false, 0, 0, true, 3, -1},
+	}
+	namedCases["width"] = namedCase{
+		params:  map[string]string{"edge": differs + ", " + differs, "player": "Cond(TeamSide = 1, 8, 6), 4"},
+		prepare: ownScales,
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{runner.Body.Edge, runner.Body.Width, enemy.Body.Edge, enemy.Body.Width}
+		},
+		want: []any{[2]float64{}, [2]float64{}, [2]float64{1.5, 1.5}, [2]float64{4, 2}},
+	}
+	namedCases["height"] = namedCase{
+		params:  map[string]string{"value": differs + ", 8"},
+		prepare: ownScales,
+		observe: bothOf(func(c *evaluator.Context) any { return c.Body.Height }),
+		want:    []any{[2]float64{}, [2]float64{1.5, 4}},
+	}
+	inSpaces := func(runner, enemy *evaluator.Context) { runner.LocalScl, enemy.LocalScl = 0.5, 0.25 }
+	for name, read := range map[string]func(*evaluator.Context) *evaluator.ShadowModifiers{
+		"modifyshadow":     func(c *evaluator.Context) *evaluator.ShadowModifiers { return &c.Shadow },
+		"modifyreflection": func(c *evaluator.Context) *evaluator.ShadowModifiers { return &c.Reflection },
+	} {
+		namedCases[name] = namedCase{
+			params:  map[string]string{"offset": differs + ", 4", "window": "1, 2, 3, " + differs, "xscale": differs, "anim": differs},
+			prepare: inSpaces,
+			observe: func(runner, enemy *evaluator.Context) []any {
+				on := read(enemy)
+				return []any{read(runner).Offset, on.Offset, on.Window, on.XScale, on.AnimNo, on.AnimPlayerNo, on.SpritePlayerNo}
+			},
+			want: []any{[2]float64{}, [2]float64{6, 8}, [4]float64{2, 4, 6, 6}, 3.0, 3, 1, 1},
+		}
+	}
+	// Family 6, in the space of the one named: the runner's 0.5 over its 0.25 makes every length twice as long, and
+	// the facing of the one named gives the side (bytecode.go:5786-5904, 10977, 11632).
+	facingLeft := func(runner, enemy *evaluator.Context) {
+		inSpaces(runner, enemy)
+		runner.Facing, enemy.Facing = match.FacingRight, match.FacingLeft
+	}
+	bothVel := bothOf(func(c *evaluator.Context) any { return c.Velocity })
+	namedCases["velset"] = namedCase{params: map[string]string{"x": differs, "y": differs}, prepare: facingLeft, observe: bothVel, want: []any{match.Velocity{}, match.Velocity{X: -6, Y: -6}}}
+	namedCases["veladd"] = namedCase{
+		params: map[string]string{"x": differs, "y": differs},
+		prepare: func(runner, enemy *evaluator.Context) {
+			facingLeft(runner, enemy)
+			enemy.Velocity = match.Velocity{X: 1, Y: 1}
+		},
+		observe: bothVel,
+		want:    []any{match.Velocity{}, match.Velocity{X: -5, Y: -5}},
+	}
+	// The camera is read in the space of the one named: 8 over 0.25 is 32, and it is where it is drawn and followed at once.
+	namedCases["posset"] = namedCase{
+		params: map[string]string{"x": differs, "y": differs},
+		prepare: func(runner, enemy *evaluator.Context) {
+			facingLeft(runner, enemy)
+			enemy.Camera = evaluator.Camera{Zoom: 1, Pos: [2]float64{8, 0}}
+		},
+		observe: bothOf(func(c *evaluator.Context) any { return [3]match.Position{c.Position, c.InterPos, c.HeldPos} }),
+		want: []any{
+			[3]match.Position{}, [3]match.Position{{X: 38, Y: -6}, {X: 38, Y: -6}, {X: 38, Y: -6}},
+		},
+	}
+	namedCases["posadd"] = namedCase{
+		params: map[string]string{"x": differs, "y": differs},
+		prepare: func(runner, enemy *evaluator.Context) {
+			facingLeft(runner, enemy)
+			enemy.Position, enemy.InterPos = match.Position{X: 10, Y: 10}, match.Position{X: 10, Y: 10}
+		},
+		observe: bothOf(func(c *evaluator.Context) any { return [2]match.Position{c.Position, c.InterPos} }),
+		want: []any{
+			[2]match.Position{}, [2]match.Position{{X: 4, Y: 4}, {X: 4, Y: 4}},
+		},
+	}
+	namedCases["attackdist"] = namedCase{
+		params:  map[string]string{"value": differs + ", " + differs},
+		prepare: inSpaces,
+		observe: bothOf(func(c *evaluator.Context) any { return c.HitDefGuardDist }),
+		want:    []any{[2]float64{}, [2]float64{6, 6}},
+	}
+	namedCases["offset"] = namedCase{
+		params:  map[string]string{"x": differs, "y": differs},
+		prepare: inSpaces,
+		observe: bothOf(func(c *evaluator.Context) any { return c.DrawOffset }),
+		want:    []any{[2]float64{}, [2]float64{6, 6}},
+	}
+	// The defaults of an Ikemen GO character, the runner's, are not those of a MUGEN one, the enemy's (bytecode.go:11067-11071).
+	namedCases["defencemulset"] = namedCase{
+		params:  map[string]string{"value": differs},
+		prepare: func(runner, enemy *evaluator.Context) { runner.IkemenChar = true },
+		observe: bothOf(func(c *evaluator.Context) any { return [2]any{c.CustomDefence, c.DefenceMulOnHit} }),
+		want:    []any{[2]any{0.0, false}, [2]any{3.0, false}},
+	}
+	for _, name := range []string{"PowerSet", "PowerAdd"} {
+		namedCases[strings.ToLower(name)] = namedCase{
+			params:  map[string]string{"value": differs},
+			observe: bothOf(func(c *evaluator.Context) any { return c.Power }),
+			want:    []any{0, 3},
+		}
+	}
+	for _, name := range []string{"BindToParent", "BindToRoot"} {
+		namedCases[strings.ToLower(name)] = namedCase{
+			params: map[string]string{"pos": differs + ", " + differs, "time": differs},
+			prepare: func(runner, enemy *evaluator.Context) {
+				inSpaces(runner, enemy)
+				enemy.IsHelper = true
+			},
+			observe: bothOf(func(c *evaluator.Context) any { return c.Bind }),
+			want:    []any{evaluator.HelperBind{}, evaluator.HelperBind{Root: name == "BindToRoot", Pos: [2]float64{6, 6}, Time: 3}},
+		}
+	}
+	namedCases["modifyplayer"] = namedCase{
+		params: map[string]string{"lifemax": "Cond(TeamSide = 1, 700, 650)", "dizzypointsmax": differs},
+		prepare: func(runner, enemy *evaluator.Context) {
+			runner.Health, enemy.Health, runner.LifeMax, enemy.LifeMax = 800, 800, 1000, 1000
+		},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{runner.LifeMax, runner.Health, runner.DizzyPointsMax, enemy.LifeMax, enemy.Health, enemy.DizzyPointsMax}
+		},
+		want: []any{1000, 800, 0, 700, 700, 3},
+	}
+	namedCases["gethitvarset"] = namedCase{
+		params:  map[string]string{"xvel": differs, "fall.yvel": differs, "fall.xvel": differs, "fall.damage": differs, "yaccel": differs, "fall": flag},
+		prepare: inSpaces,
+		observe: bothOf(func(c *evaluator.Context) any {
+			return [7]any{c.GetHit.Xvel, c.GetHit.FallYvel, c.GetHit.FallXvel, c.GetHit.HasFallXvel, c.GetHit.FallDamage, c.GetHit.Yaccel, c.GetHit.Fall}
+		}),
+		want: []any{[7]any{0.0, 0.0, 0.0, false, 0, 0.0, false}, [7]any{6.0, 6.0, 6.0, true, 3, 6.0, true}},
+	}
+	// Family 8, animation and colours.
+	namedCases["changeanim"] = namedCase{
+		params:  map[string]string{"value": differs},
+		observe: bothOf(func(c *evaluator.Context) any { return [2]any{c.Anim, c.AnimFromOpponent} }),
+		want:    []any{[2]any{0, false}, [2]any{3, false}},
+	}
+	// ChangeAnim2 shows the animation of the owner of the states of the one named: another's, for the one in them.
+	namedCases["changeanim2"] = namedCase{
+		params:  map[string]string{"value": differs},
+		prepare: func(runner, enemy *evaluator.Context) { enemy.InOpponentStates = true },
+		observe: bothOf(func(c *evaluator.Context) any { return [2]any{c.Anim, c.AnimFromOpponent} }),
+		want:    []any{[2]any{0, false}, [2]any{3, true}},
+	}
+	// The effect is written on the one named, the version that gives the default blend is the runner's (bytecode.go:6035-6040).
+	namedCases["palfx"] = namedCase{
+		params:  map[string]string{"time": differs},
+		prepare: func(runner, enemy *evaluator.Context) { runner.MugenVersion = [2]int{1, 1} },
+		observe: bothOf(func(c *evaluator.Context) any { return [2]int{c.PalFX.Time, c.PalFX.InvertBlend} }),
+		want:    []any{[2]int{}, [2]int{3, -2}},
+	}
+	trailOf := func(c *evaluator.Context) any {
+		if len(c.Events) == 0 {
+			return [2]any{"", 0.0}
+		}
+		return [2]any{c.Events[0].Type, c.Events[0].Number("time", -1)}
+	}
+	for _, name := range []string{"AfterImage", "AfterImageTime"} {
+		namedCases[strings.ToLower(name)] = namedCase{
+			params:  map[string]string{"time": differs},
+			observe: bothOf(trailOf),
+			want:    []any{[2]any{"", 0.0}, [2]any{name, 3.0}},
+		}
+	}
 }
 
 // Each type moved acts on the one its redirectid names, with the parameters read on the one that runs it: the
@@ -519,5 +689,37 @@ func TestApplyController_SelfState_NeverPutsTheFighterInTheStatesOfAnother(t *te
 				t.Errorf("in the states of another %v, state %d, want false and 5", ctx.InOpponentStates, ctx.StateNo)
 			}
 		})
+	}
+}
+
+// The power is the player's: a helper named gives it to its player, whose file of states and constants are not those of
+// the runner (powerOwner, v1.0.0, char.go:8796-8821).
+func TestControllers_PowerForAHelper_GoesToItsPlayer(t *testing.T) {
+	for _, name := range []string{"PowerSet", "PowerAdd"} {
+		t.Run(name, func(t *testing.T) {
+			runner, enemy := redirectedPair()
+			helper := &evaluator.Context{IsHelper: true, Root: enemy, FighterState: match.FighterState{Side: match.SideP2}}
+			runner.P2 = helper
+			params := map[string]string{"redirectid": "enemynear, ID", "value": differs}
+			if err := controllers[strings.ToLower(name)].runText(cns.Controller{Type: name, Parameters: params}, runner); err != nil {
+				t.Fatal(err)
+			}
+			if runner.Power != 0 || helper.Power != 0 || enemy.Power != 3 {
+				t.Errorf("powers %d of the runner, %d of the helper named, %d of its player, want 0, 0 and 3", runner.Power, helper.Power, enemy.Power)
+			}
+		})
+	}
+}
+
+// A helper that shares the effect of its maker has none of its own to write (bytecode.go:6026-6028).
+func TestControllers_PalFXForAHelperWithoutOwnPal_ChangesNothing(t *testing.T) {
+	runner, enemy := redirectedPair()
+	enemy.SharesPalFX = true
+	params := map[string]string{"redirectid": "enemynear, ID", "time": differs}
+	if err := controllers["palfx"].runText(cns.Controller{Type: "PalFX", Parameters: params}, runner); err != nil {
+		t.Fatal(err)
+	}
+	if enemy.PalFX.Time != 0 {
+		t.Errorf("the effect of the one named lasts %d, want nothing written", enemy.PalFX.Time)
 	}
 }

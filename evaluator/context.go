@@ -116,7 +116,7 @@ type Context struct {
 	HitBy [8]HitBySlot
 	// PosFreeze, set by the PosFreeze controller, keeps the fighter's
 	// position this tick (Ikemen GO CSF_posfreeze, char.go:10102-10105); the
-	// engine clears it at the start of each tick.
+	// engine clears it before any fighter acts (prepareActions), unless the fighter is in a hit pause.
 	PosFreeze bool
 	// HitPauseTime is the attacker's remaining hit pause (Ikemen GO
 	// c.hitPauseTime), copied from the runtime each tick.
@@ -216,6 +216,9 @@ type Context struct {
 	// AnimFromOpponent its opponent's animation (ChangeAnim2), until
 	// SelfState and ChangeAnim.
 	InOpponentStates, AnimFromOpponent bool
+	// FrameChanged says that another fighter changed the animation after the turn of this one took its frame: the hits
+	// read the frame it has now.
+	FrameChanged bool
 	// OutOfState is that what reads the fighter now is not the state it is in: its commands and
 	// basic actions, a negative state of its own (minus other than 0, v1.0.0, char.go:3679-3685). The
 	// version that decides is then its own, in another's states too. Another fighter's expression
@@ -459,9 +462,9 @@ type Context struct {
 	// current one (0 before any change).
 	PrevStateNo int
 	// PlayerPush, PushPriority and PushAffectTeam are Ikemen GO's playerpush
-	// flag, pushPriority and pushAffectTeam (char.go:12350-12361): Tick sets
-	// them to true, 0 and 1 before every unfrozen tick's states, and the
-	// PlayerPush controller changes them for that tick. PushAffectTeam is 1
+	// flag, pushPriority and pushAffectTeam (char.go:11787-11800): the tick sets
+	// them to true, 0 and 1 before any fighter acts (prepareActions) out of a hit pause, and the
+	// PlayerPush controller of any fighter changes them for that tick. PushAffectTeam is 1
 	// for enemies, -1 for the own team only, 0 for both.
 	PlayerPush bool
 	// ScreenBound keeps the fighter between the screen edges and MoveCamera

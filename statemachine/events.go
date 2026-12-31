@@ -15,7 +15,10 @@ import (
 // eventControllers are reported as events with their parameters, for the
 // game to draw (backlog item 052); the full Explod and helper lifecycle is
 // item 029.
-var eventControllers = [...]string{"ForceFeedback", "AfterImage", "AfterImageTime", "VictoryQuote"}
+var eventControllers = [...]string{"ForceFeedback", "VictoryQuote"}
+
+// namedEventControllers are the events of the controllers that act on the fighter their redirectid names: the trail is its.
+var namedEventControllers = [...]string{"AfterImage", "AfterImageTime"}
 
 // matchEventControllers are the events of the controllers that take no redirectid.
 var matchEventControllers = [...]string{"EnvColor", "BGPalFX", "AllPalFX"}
@@ -25,6 +28,12 @@ func init() {
 		RegisterController(t, func(ctrl cns.Controller, ctx *evaluator.Context) error {
 			event := controllerEvent(t, ctrl, ctx)
 			ctx.Events = append(ctx.Events, event)
+			return nil
+		})
+	}
+	for _, t := range namedEventControllers {
+		registerActing(t, func(ctrl cns.Controller, runner, on *evaluator.Context) error {
+			on.Events = append(on.Events, controllerEvent(t, ctrl, runner))
 			return nil
 		})
 	}
@@ -46,8 +55,8 @@ func init() {
 	RegisterController("GameMakeAnim", applyGameMakeAnim)
 	RegisterController("MakeDust", applyMakeDust)
 	registerResolvedActing("SprPriority", applySprPriority)
-	registerResolved("Width", applyWidth)
-	registerResolved("Height", applyHeight)
+	registerResolvedActing("Width", applyWidth)
+	registerResolvedActing("Height", applyHeight)
 	registerForMatch("EnvShake", applyEnvShake)
 	registerForMatch("Zoom", applyZoom)
 	RegisterController("FallEnvShake", applyFallEnvShake)
@@ -71,7 +80,8 @@ func noteBGPalFX(event evaluator.ControllerEvent, ctx *evaluator.Context) {
 // controllerEvent records ctrl's parameters, in the order of their names so
 // that two that read Random draw in the same order in every run.
 func controllerEvent(typ string, ctrl cns.Controller, ctx *evaluator.Context) evaluator.ControllerEvent {
-	return eventOf(typ, ctrl, ctx, slices.Sorted(maps.Keys(ctrl.Parameters)))
+	names := slices.DeleteFunc(slices.Sorted(maps.Keys(ctrl.Parameters)), func(name string) bool { return name == "redirectid" })
+	return eventOf(typ, ctrl, ctx, names)
 }
 
 // eventOf records the named parameters of ctrl, in that order: each
@@ -133,16 +143,10 @@ func applySprPriority(c *ResolvedController, runner, on *evaluator.Context) erro
 	return nil
 }
 
-// applyWidth is width.Run's edge and player widths: the front and back widths
-// against the screen edges (edge) and of the push box (player), for this tick.
-// value sets both, and the compiler keeps it only when neither edge nor player
-// is written (compiler_functions.go:2618-2652, bytecode.go:10256-10293).
-// shortcut: redirectid is not read, so the controller acts on its own fighter,
-// where redirscale (the ratio of the two base local scales) is 1. Upgrade with
-// redirectid.
-func applyWidth(c *ResolvedController, ctx *evaluator.Context) error {
-	// The compiler reads value only when neither edge nor player is written
-	// (the table's ReadUnless).
+// applyWidth is width.Run's edge and player widths: the front and back widths of on against the screen edges (edge) and
+// of its push box (player), for this tick. value sets both, and the compiler keeps it only when neither edge nor player
+// is written (compiler_functions.go:2618-2652, bytecode.go:9548-9590).
+func applyWidth(c *ResolvedController, runner, on *evaluator.Context) error {
 	edge := c.param(widthEdge)
 	player := c.param(widthPlayer)
 	value := c.param(widthValue)
@@ -150,46 +154,47 @@ func applyWidth(c *ResolvedController, ctx *evaluator.Context) error {
 		edge, player = value, value
 	}
 	if edge.present {
-		widths, err := widthPair(c, edge, ctx)
+		widths, err := widthPair(c, edge, runner, on)
 		if err != nil {
 			return err
 		}
-		ctx.Body.SetEdge(widths)
+		on.Body.SetEdge(widths)
 	}
 	if player.present {
-		widths, err := widthPair(c, player, ctx)
+		widths, err := widthPair(c, player, runner, on)
 		if err != nil {
 			return err
 		}
-		ctx.Body.SetWidth(ctx.StateType, widths)
+		on.Body.SetWidth(on.StateType, widths)
 	}
 	return nil
 }
 
-// applyHeight is height.Run: value is the top and bottom of the push box for
-// this tick (bytecode.go:15735-15757); the same shortcut for redirectid.
-func applyHeight(c *ResolvedController, ctx *evaluator.Context) error {
+// applyHeight is height.Run: value is the top and bottom of the push box of on for this tick (bytecode.go:14505-14530).
+func applyHeight(c *ResolvedController, runner, on *evaluator.Context) error {
 	p := c.param(heightValue)
 	if !p.present {
 		return nil
 	}
-	heights, err := widthPair(c, p, ctx)
+	heights, err := widthPair(c, p, runner, on)
 	if err != nil {
 		return err
 	}
-	ctx.Body.SetHeight(heights)
+	on.Body.SetHeight(heights)
 	return nil
 }
 
-// widthPair is one or two floats, the second 0 when only one is given.
-func widthPair(c *ResolvedController, p *resolvedParam, ctx *evaluator.Context) ([2]float64, error) {
+// widthPair is one or two floats of the runner, the second 0 when only one is given, in the space of on: times the ratio
+// of the two characters' own scales, not of the spaces they are in (bytecode.go:9554).
+func widthPair(c *ResolvedController, p *resolvedParam, runner, on *evaluator.Context) ([2]float64, error) {
 	var pair [2]float64
+	ratio := float64(runner.Consts.RawLocalScl() / on.Consts.RawLocalScl())
 	for i := range p.parts {
-		v, err := c.evalPart(p, i, ctx)
+		v, err := c.evalPart(p, i, runner)
 		if err != nil {
 			return pair, err
 		}
-		pair[i] = v.Float()
+		pair[i] = match.ToCommon(v.Float(), ratio)
 	}
 	return pair, nil
 }

@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - A controller written with a `redirectid` acts at once on the fighter it names, and a later trigger of the same turn reads what it did, as in v1.0.0: the `Target…` controllers, `BindToTarget`, `TargetAdd`, `HitAdd`, `LifeAdd`, `RedLifeAdd`, `RemapSprite` and `AssertSpecial`. The seed, the score and the flags of the match stay those of the fighter that runs it.
 - So do `ChangeState`, `SelfState`, the variables, the maps, `ScoreAdd`, `RemapPal`, `LifebarAction` and the controllers that set a plain value of the fighter (life, control, stun, angle, `HitBy`, `HitOverride`, `Trans`…).
+- So do the controllers of the speed, the place, the size, the push, the power, the animation, the colours and the shadow. A length is converted to the space of the fighter named, and the camera follows at once one that `PosSet` or `PosAdd` moves.
+- What `PosFreeze`, `PlayerPush`, `Width`, `Height`, `ModifyShadow` and `ModifyReflection` set is cleared for everyone before anyone acts, as in v1.0.0, so one fighter can set it on another whichever acts first.
 - `AllPalFX`, `BGPalFX`, `EnvShake`, `EnvColor`, `Zoom`, `ModifyStageVar`, `ModifyStageBG`, `ModifyBGCtrl` and `Null` run whatever `redirectid` is written on them, as in v1.0.0, which reads none.
 - The other controllers written with the `redirectid` of another fighter are reported in `Unsupported` as `<type>:redirectid`, and no longer act on the fighter that runs them. An id nobody has warns and does nothing.
 - `Context.ActOnTarget` takes the fighter that runs the controller and the one it acts on. `Context.AssertOps`, `Context.RedirectedOps` and `evaluator.RedirectedOp` are gone.
@@ -24,7 +26,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `RootVarSet` and `RootVarAdd` run by a player write nothing, a player having no root: they wrote on the player.
 - `HitFallSet` leaves `xvel` and `yvel` out for a fighter that nobody holds as a target.
 - `ParentVarSet`, `ParentVarAdd`, `RootVarSet` and `RootVarAdd` read their value even where nothing is written, so a `Random` in it draws a number.
-- `GetHitVarSet` sets `chainid`, the id of the hit the fighter is in.
+- A `HitDef` run in state -3, -2 or -1 hits.
+- A `ChangeAnim` given to a fighter that has acted in the tick counts for the hits of that tick.
+- A helper pushes the enemies, not everyone, in the tick it is made.
+- `GetHitVarSet` sets `chainid`, `fall.xvel`, `fall.yvel`, `fall.damage` and `yaccel`; `ModifyPlayer` sets `lifemax`.
 - `TargetAdd` of a fighter that is a target already notes its holder as the last one, as in v1.0.0.
 - A helper written in ZSS that reads or writes itself through another fighter (`root, helper(5), var(1)`) sees what its turn has done so far, and what it writes stays, as in Ikemen GO v1.0.0.
 - Once the round takes no more damage, a trigger read after a `LifeAdd` or a `LifeSet` sees the life unchanged at once, no longer at the end of the turn.

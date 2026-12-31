@@ -11,8 +11,8 @@ import (
 )
 
 func init() {
-	RegisterController(ControllerTypeModifyPlayer, applyModifyPlayer)
-	RegisterController(ControllerTypeGetHitVarSet, applyGetHitVarSet)
+	registerActing(ControllerTypeModifyPlayer, applyModifyPlayer)
+	registerActing(ControllerTypeGetHitVarSet, applyGetHitVarSet)
 }
 
 // TeamSideParam is the teamside parameter of a HitDef, a Projectile or a
@@ -31,19 +31,26 @@ func TeamSideParam(raw string, ctx *evaluator.Context) (side match.Side, valid b
 	return match.Side(n - 1), true, nil
 }
 
-// applyModifyPlayer is ModifyPlayer's dizzypointsmax and guardpointsmax (v1.0.0, bytecode.go:14625-14638), then its
-// teamside (compiler_functions.go:6469,
-// bytecode.go:15905-15915): the fighter changes team, which the engine reads
-// as its Side when it works out the enemies again, a number past 2 ignored.
-// shortcut: the other parameters of ModifyPlayer (displayname...) and redirectid are not read: each is
-// reported in Unsupported as "modifyplayer:<name>".
-func applyModifyPlayer(ctrl cns.Controller, ctx *evaluator.Context) error {
-	reportUnreadParams(ctrl, ctx, "teamside", "dizzypointsmax", "guardpointsmax")
+// applyModifyPlayer is ModifyPlayer's lifemax, dizzypointsmax and guardpointsmax (v1.0.0, bytecode.go:14603-14640), then
+// its teamside (compiler_functions.go:6469, bytecode.go:15905-15915), on the fighter on: it changes team, which the
+// engine reads as its Side when it works out the enemies again, a number past 2 ignored.
+// shortcut: the other parameters of ModifyPlayer (displayname...) are not read: each is reported in Unsupported as
+// "modifyplayer:<name>".
+func applyModifyPlayer(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	reportUnreadParams(ctrl, runner, "redirectid", "lifemax", "teamside", "dizzypointsmax", "guardpointsmax")
+	lifeMax, ok, err := evalOptional(ctrl, "lifemax", runner)
+	if err != nil {
+		return err
+	}
+	if ok {
+		on.LifeMax = max(int(lifeMax), 1)
+		on.Health = min(max(on.Health, 0), on.LifeMax)
+	}
 	for _, p := range []struct {
 		key         string
 		most, count *int
-	}{{"dizzypointsmax", &ctx.DizzyPointsMax, &ctx.DizzyPoints}, {"guardpointsmax", &ctx.GuardPointsMax, &ctx.GuardPoints}} {
-		v, ok, err := evalOptional(ctrl, p.key, ctx)
+	}{{"dizzypointsmax", &on.DizzyPointsMax, &on.DizzyPoints}, {"guardpointsmax", &on.GuardPointsMax, &on.GuardPoints}} {
+		v, ok, err := evalOptional(ctrl, p.key, runner)
 		if err != nil {
 			return err
 		}
@@ -56,54 +63,70 @@ func applyModifyPlayer(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if !ok {
 		return nil
 	}
-	side, valid, err := TeamSideParam(raw, ctx)
+	side, valid, err := TeamSideParam(raw, runner)
 	if err != nil {
 		return fmt.Errorf("%s teamside %q: %w", ctrl.Type, raw, err)
 	}
 	if valid {
-		ctx.Side = side
+		on.Side = side
 	}
 	return nil
 }
 
 // getHitVarSetters are the get-hit variables GetHitVarSet sets, in the order it evaluates them (v1.0.0,
-// compiler_functions.go getHitVarSet, bytecode.go:14766-14875).
+// compiler_functions.go getHitVarSet, bytecode.go:14766-14875). The velocities and the acceleration are in the space of
+// the fighter that gets them: the value is times scale, that of the runner to it.
 var getHitVarSetters = []struct {
 	name string
-	set  func(ctx *evaluator.Context, v evaluator.Value)
+	set  func(on *evaluator.Context, v evaluator.Value, scale float64)
 }{
-	{"chainid", func(ctx *evaluator.Context, v evaluator.Value) { ctx.GetHit.HitID = v.Int() }},
-	{"dizzypoints", func(ctx *evaluator.Context, v evaluator.Value) { ctx.PendingDizzyPoints = v.Int() }},
-	{"down.recover", func(ctx *evaluator.Context, v evaluator.Value) { ctx.GetHit.DownRecover = v.Bool() }},
-	{"down.recovertime", func(ctx *evaluator.Context, v evaluator.Value) { ctx.GetHit.DownRecoverTime = v.Int() }},
-	{"fall", func(ctx *evaluator.Context, v evaluator.Value) { ctx.GetHit.Fall = v.Bool() }},
-	{"fall.recover", func(ctx *evaluator.Context, v evaluator.Value) { ctx.GetHit.FallRecover = v.Bool() }},
-	{"fall.recovertime", func(ctx *evaluator.Context, v evaluator.Value) { ctx.GetHit.FallRecoverTime = v.Int() }},
-	{"guardpoints", func(ctx *evaluator.Context, v evaluator.Value) { ctx.PendingGuardPoints = v.Int() }},
+	{"chainid", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.HitID = v.Int() }},
+	{"dizzypoints", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.PendingDizzyPoints = v.Int() }},
+	{"down.recover", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.DownRecover = v.Bool() }},
+	{"down.recovertime", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.DownRecoverTime = v.Int() }},
+	{"fall", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.Fall = v.Bool() }},
+	{"fall.damage", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallDamage = v.Int() }},
+	{"fall.recover", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallRecover = v.Bool() }},
+	{"fall.recovertime", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallRecoverTime = v.Int() }},
+	{"fall.xvel", func(on *evaluator.Context, v evaluator.Value, scale float64) {
+		on.GetHit.FallXvel, on.GetHit.HasFallXvel = match.ToCommon(v.Float(), scale), true
+	}},
+	{"fall.yvel", func(on *evaluator.Context, v evaluator.Value, scale float64) {
+		on.GetHit.FallYvel = match.ToCommon(v.Float(), scale)
+	}},
+	{"guardpoints", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.PendingGuardPoints = v.Int() }},
 	// ghv.teamside is the value less 1, whatever it is.
-	{"teamside", func(ctx *evaluator.Context, v evaluator.Value) { ctx.GetHit.TeamSide = v.Int() + 1 }},
-	{"xvel", func(ctx *evaluator.Context, v evaluator.Value) { ctx.GetHit.Xvel = v.Float() }},
-	{"yvel", func(ctx *evaluator.Context, v evaluator.Value) { ctx.GetHit.Yvel = v.Float() }},
+	{"teamside", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.TeamSide = v.Int() + 1 }},
+	{"xvel", func(on *evaluator.Context, v evaluator.Value, scale float64) {
+		on.GetHit.Xvel = match.ToCommon(v.Float(), scale)
+	}},
+	{"yaccel", func(on *evaluator.Context, v evaluator.Value, scale float64) {
+		on.GetHit.Yaccel = match.ToCommon(v.Float(), scale)
+	}},
+	{"yvel", func(on *evaluator.Context, v evaluator.Value, scale float64) {
+		on.GetHit.Yvel = match.ToCommon(v.Float(), scale)
+	}},
 }
 
-// applyGetHitVarSet is GetHitVarSet with the variables of getHitVarSetters.
-// shortcut: the others and redirectid are not read: each is reported in Unsupported as "gethitvarset:<name>".
-func applyGetHitVarSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	names := make([]string, len(getHitVarSetters))
-	for i, s := range getHitVarSetters {
-		names[i] = s.name
+// applyGetHitVarSet is GetHitVarSet with the variables of getHitVarSetters, on the fighter on.
+// shortcut: the others are not read: each is reported in Unsupported as "gethitvarset:<name>".
+func applyGetHitVarSet(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	names := []string{"redirectid"}
+	for _, s := range getHitVarSetters {
+		names = append(names, s.name)
 	}
-	reportUnreadParams(ctrl, ctx, names...)
+	reportUnreadParams(ctrl, runner, names...)
+	scale := spaceScale(runner, on)
 	for _, s := range getHitVarSetters {
 		raw, ok := ctrl.Parameters[s.name]
 		if !ok {
 			continue
 		}
-		v, err := evaluator.EvaluateMut(raw, ctx)
+		v, err := evaluator.EvaluateMut(raw, runner)
 		if err != nil {
 			return fmt.Errorf("%s %s %q: %w", ctrl.Type, s.name, raw, err)
 		}
-		s.set(ctx, v)
+		s.set(on, v, scale)
 	}
 	return nil
 }

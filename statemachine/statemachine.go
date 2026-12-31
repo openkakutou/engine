@@ -267,7 +267,7 @@ func init() {
 	registerResolvedActing("RootVarSet", applyRootVarAssign("RootVarSet", false))
 	registerResolvedActing("RootVarAdd", applyRootVarAssign("RootVarAdd", true))
 	registerResolvedActing("VarRangeSet", applyVarRangeSet)
-	registerResolved(ControllerTypePowerAdd, applyPowerAdd)
+	registerResolvedActing(ControllerTypePowerAdd, applyPowerAdd)
 	RegisterController(ControllerTypePlaySnd, applyPlaySnd)
 }
 
@@ -796,21 +796,19 @@ func applyVarRangeSet(c *ResolvedController, runner, on *evaluator.Context) erro
 	return nil
 }
 
-// applyPowerAdd applies a PowerAdd controller's effect to the power of ctx's player (a helper's own): its "value"
-// parameter (an evaluated MUGEN trigger expression, positive or negative)
-// is added to it, then the result is clamped to [0, the player's
-// PowerMax], as Ikemen GO's setPower does (char.go:9019-9029).
-func applyPowerAdd(c *ResolvedController, ctx *evaluator.Context) error {
+// applyPowerAdd adds the "value" parameter (an evaluated MUGEN trigger expression, positive or negative) to the power of
+// the player of the fighter on (a helper's own), then clamps the result to [0, the player's PowerMax], as Ikemen GO's
+// setPower does (powerAdd.Run, bytecode.go:10139-10160; char.go:9019-9029).
+func applyPowerAdd(c *ResolvedController, runner, on *evaluator.Context) error {
 	p := c.param(valueParamValue)
 	if !p.present {
 		return fmt.Errorf(`PowerAdd is missing its required "value" parameter`)
 	}
-	v, err := c.evalPart(p, 0, ctx)
+	v, err := c.evalPart(p, 0, runner)
 	if err != nil {
 		return err
 	}
-
-	owner := ctx.Player()
+	owner := on.Player()
 	owner.Power = owner.ClampPower(owner.Power + v.Int())
 	return nil
 }

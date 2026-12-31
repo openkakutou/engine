@@ -1127,14 +1127,15 @@ func tickSlots(
 		runtimes[i].Context.HomeSide, runtimes[i].Context.MatchNo = cfg.HomeSide, cfg.MatchNo
 		runtimes[i].Context.MatchInfo = cfg.MatchInfo
 		runtimes[i].Context.Ikemen100Bugs = cfg.Ikemen100Bugs
+		setRoundProgress(&runtimes[i].Context, cfg.Round)
 		for h := range runtimes[i].Helpers {
 			helper := &runtimes[i].Helpers[h].Context
+			helper.RoundState = runtimes[i].Context.RoundState
 			helper.ScreenLeft, helper.ScreenRight, helper.Camera = screen[0], screen[1], cfg.Camera
 			helper.HomeSide, helper.MatchNo = cfg.HomeSide, cfg.MatchNo
 			helper.MatchInfo = cfg.MatchInfo
 			helper.Ikemen100Bugs = cfg.Ikemen100Bugs
 		}
-		setRoundProgress(&runtimes[i].Context, cfg.Round)
 		runtimes[i].Context.ProjectileTotal = len(runtimes[i].Projectiles)
 		runtimes[i].Context.ProjectileIDs = activeProjectileIDs(runtimes[i].Projectiles)
 		runtimes[i].Context.NumProjectiles = len(runtimes[i].Context.ProjectileIDs)
@@ -1324,6 +1325,10 @@ func tickSlots(
 
 	for _, i := range live {
 		frames[i] = outs[i].Frame
+		if ctx := &runtimes[i].Context; ctx.FrameChanged {
+			frames[i] = currentFrame(findAnimation(fighterPrograms{programs[i], programs[opponentProgramSlot(ctx, p2[i])]}.anims(ctx), ctx.Anim), ctx.AnimElapsed)
+			ctx.FrameChanged = false
+		}
 	}
 	// Ikemen GO pushes the fighters apart before hit detection, in
 	// collisionDetection (v1.0.0, char.go:14193-14205); every pair twice, the
@@ -2664,16 +2669,11 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 	ctx.ScreenLeft, ctx.ScreenRight = screen[0], screen[1]
 	ctx.Camera = camera
 	ctx.HitPauseTime = runtime.HitPause
-	ctx.PosFreeze = false // a PosFreeze controller holds for the tick it runs
-	ctx.PosMoved = [2]bool{}
 	ctx.Events = nil // those of its turn: a helper that acted before keeps its own aside
 	// Its PalFX ages with the tick; a PalFX controller of this tick sets it afresh
 	// (PalFX.step in actionFinish, char.go:12758-12760).
 	if ctx.PalFX.Time != 0 {
 		ctx.PalFX.Age++
-	}
-	if runtime.HitPause <= 0 {
-		ctx.Body.Begin()
 	}
 	ctx.OutOfState = true // until its current state runs
 	ctx.Round = round
@@ -2737,20 +2737,7 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 	var warnings []string
 	unsupported := runtime.Unsupported[:0]
 	skippedCalls := runtime.SkippedCalls[:0]
-	// Before an unfrozen tick's states, Ikemen GO's actionPrepare turns
-	// playerpush back on and resets the push properties (char.go:12350-
-	// 12361): a PlayerPush controller lasts the tick it runs in.
-	// ModifyShadow and ModifyReflection are reset each tick, a hit pause included
-	// (char.go:12437-12470).
-	ctx.Shadow, ctx.Reflection = evaluator.ShadowModifiers{}, evaluator.ShadowModifiers{}
-	if !frozen {
-		// Neither is a helper's unless its own controllers ask for it, nor that of a player knocked
-		// out who has a partner: it pushes nobody (v1.0.0, char.go:11790-11797).
-		counts := (!ctx.IsHelper || ctx.PlayerType) && (!ctx.KnockedOut || ctx.NumPartner() == 0)
-		ctx.PlayerPush = counts && ctx.RoundState > 0 && ctx.RoundState < 4
-		ctx.PushPriority = 0
-		ctx.PushAffectTeam = 1
-	}
+	var armedBySpecial stepEffects
 	for _, number := range specialStates {
 		// A helper runs one only with its keyctrl (char.go:12506-12527), and a
 		// fighter in its opponent's states runs only its own -2.
@@ -2764,6 +2751,9 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 		warnings = append(warnings, special.Warnings...)
 		unsupported = appendMissing(unsupported, special.Unsupported)
 		skippedCalls = appendMissing(skippedCalls, special.SkippedCalls)
+		if special.HasHitDef {
+			armedBySpecial = special
+		}
 	}
 	// A ChangeState made by -3/-2/-1 -- even into the current number -- or
 	// one left pending by a hit pause or by a hit is entered now, before the
@@ -2797,6 +2787,7 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 		return fighterTickOutput{}, err
 	}
 	runs := stateRuns{warnings: warnings, unsupported: unsupported, skippedCalls: skippedCalls}
+	runs.add(&armedBySpecial, ctx)
 	runs.add(&result, ctx)
 	// A ChangeState made by the current state enters the new state and runs
 	// it in this same tick (Ikemen GO changeStateEx, char.go:6966-6994).

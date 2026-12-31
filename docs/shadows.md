@@ -23,5 +23,5 @@ the animation it holds: `255 - evaluator.FrameDstAlpha(frame.Blend)`, or, while 
 destination alpha `air.Interpolate` gives (character). `Explod.ShadowAlpha()` says so
 (`fromFrame`). A projectile's shadow has no alpha of its own.
 
-Not read: the shader parameters of ModifyShadow and ModifyReflection, `redirectid`, and
+Not read: the shader parameters of ModifyShadow and ModifyReflection, and
 the interpolation parameters of an Explod.

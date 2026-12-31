@@ -120,7 +120,7 @@ A team match (decision 037, backlog item 089) puts up to four fighters on each s
 
   ```
   before anyone acts   dropTargets       targets in no hit state go
-                       prepareActions    each char's basic action (walk, jump, crouch, guard), flags and drawing start over, on the runtime itself (v1.0.0 actionPrepare, prepare.go)
+                       prepareActions    each char's basic action (walk, jump, crouch, guard), flags, drawing, position freeze, body widths, push and shadow start over, on the runtime itself (v1.0.0 actionPrepare, prepare.go): what a controller of another fighter leaves on a char lasts its tick
                        resetForAction    the flag of a hit taken goes
   each turn            actOnTarget       every Target* controller acts, when it runs
        its end         updateBinding     the bound target gets the binder's velocity and its place from it

@@ -5,17 +5,18 @@ import (
 
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 )
 
 func init() {
 	registerResolvedActing("VarRandom", applyVarRandom)
-	registerResolved("PowerSet", applyPowerSet)
+	registerResolvedActing("PowerSet", applyPowerSet)
 	registerActing("AttackMulSet", applyAttackMulSet)
 	registerActing("MoveHitReset", applyMoveHitReset)
 	registerActing("RemapSprite", applyRemapSprite)
 	registerActing("HitAdd", applyHitAdd)
-	RegisterController("AttackDist", applyAttackDist)
-	RegisterController("Offset", applyOffset)
+	registerActing("AttackDist", applyAttackDist)
+	registerActing("Offset", applyOffset)
 	RegisterController("ExplodBindTime", applyExplodBindTime)
 }
 
@@ -56,14 +57,14 @@ func applyVarRandom(c *ResolvedController, runner, on *evaluator.Context) error 
 	return err
 }
 
-// applyPowerSet is powerSet.Run: the power of the fighter's player, a helper's own, is value, kept within 0 and the
-// player's maximum (powerOwner, v1.0.0, char.go:8819-8821).
-func applyPowerSet(c *ResolvedController, ctx *evaluator.Context) error {
-	v, ok, err := c.evalParam(valueParamValue, ctx)
+// applyPowerSet is powerSet.Run (bytecode.go:10162-10186): the power of the player of the fighter on, a helper's own, is
+// value, kept within 0 and the player's maximum (powerOwner, v1.0.0, char.go:8819-8821).
+func applyPowerSet(c *ResolvedController, runner, on *evaluator.Context) error {
+	v, ok, err := c.evalParam(valueParamValue, runner)
 	if err != nil || !ok {
 		return err
 	}
-	owner := ctx.Player()
+	owner := on.Player()
 	owner.Power = owner.ClampPower(int(v))
 	return nil
 }
@@ -161,11 +162,12 @@ func spriteParam(ctrl cns.Controller, name string, ctx *evaluator.Context) ([2]i
 	return sprite, nil
 }
 
-// applyAttackDist is attackDist.Run: value, or width, sets the current HitDef's guard.dist
-// reach, front and back, never below 0 (v1.0.0, compiler_functions.go:3892-3899,
-// bytecode.go:10986-10991; the match buu-vs-kfm of the store, tick 454).
+// applyAttackDist is attackDist.Run: value, or width, sets the current HitDef's guard.dist reach of on, front and back,
+// never below 0, in its space (v1.0.0, compiler_functions.go:3892-3899, bytecode.go:10977-11012; the match buu-vs-kfm of
+// the store, tick 454).
 // shortcut: height and depth are not read.
-func applyAttackDist(ctrl cns.Controller, ctx *evaluator.Context) error {
+func applyAttackDist(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	scale := spaceScale(runner, on)
 	for _, key := range [...]string{"value", "width"} {
 		raw, ok := ctrl.Parameters[key]
 		if !ok {
@@ -175,25 +177,27 @@ func applyAttackDist(ctrl cns.Controller, ctx *evaluator.Context) error {
 			if i > 1 || part == "" {
 				break
 			}
-			v, err := evalPart(ctrl, key, part, ctx)
+			v, err := evalPart(ctrl, key, part, runner)
 			if err != nil {
 				return err
 			}
-			ctx.HitDefGuardDist[i] = max(v.Float(), 0)
+			on.HitDefGuardDist[i] = max(match.ToCommon(v.Float(), scale), 0)
 		}
 	}
 	return nil
 }
 
-// applyOffset is offset.Run: x and y offset the fighter's drawing this tick.
-func applyOffset(ctrl cns.Controller, ctx *evaluator.Context) error {
+// applyOffset is offset.Run (bytecode.go:11632-11650): x and y offset the drawing of on this tick, the runner's
+// value in the space of on.
+func applyOffset(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	scale := spaceScale(runner, on)
 	for i, key := range [...]string{"x", "y"} {
-		v, ok, err := evalOptional(ctrl, key, ctx)
+		v, ok, err := evalOptional(ctrl, key, runner)
 		if err != nil {
 			return err
 		}
 		if ok {
-			ctx.DrawOffset[i] = v
+			on.DrawOffset[i] = match.ToCommon(v, scale)
 		}
 	}
 	return nil

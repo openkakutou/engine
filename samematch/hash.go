@@ -126,6 +126,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SpriteRemaps", reason: "the sprites RemapSprite shows in place of others, drawn with by the game, read by no controller or trigger"},
 	{typ: reflect.TypeOf(round.Clock{}), field: "dialogue", reason: "whether a character dialogue holds the round (item 097), set from the runner at the start of a tick; what it holds, the clock's intro count, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "ExplodOwnPal", reason: "whether each of ExplodIDs has a palette of its own (item 122), read only by a ModifyExplod's palfx parameters; what they do to the explod is hashed"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "FrameChanged", reason: "that another fighter changed the animation after the fighter took its frame, set and read inside one tick by the hits; the animation it plays, Anim and AnimElapsed, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Shadow", reason: "how ModifyShadow changes the fighter's shadow for the tick (item 119), read by the host that draws it only"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Reflection", reason: "how ModifyReflection changes the fighter's reflection for the tick (item 119), read by the host that draws it only"},
 	{typ: reflect.TypeOf(engine.Explod{}), field: "bindID", reason: "the bindid as written, read by the trigger ExplodVar only; the fighter it names, bound, is hashed"},

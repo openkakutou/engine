@@ -18,8 +18,8 @@ func init() {
 	registerActing("HitFallSet", applyHitFallSet)
 	registerActing("HitFallVel", applyHitFallVel)
 	registerActing("HitFallDamage", applyHitFallDamage)
-	RegisterController("PosFreeze", applyPosFreeze)
-	RegisterController("DefenceMulSet", applyDefenceMulSet)
+	registerActing("PosFreeze", applyPosFreeze)
+	registerActing("DefenceMulSet", applyDefenceMulSet)
 	registerActing("AssertSpecial", applyAssertSpecial)
 	registerActing("HitBy", func(ctrl cns.Controller, runner, on *evaluator.Context) error {
 		return applyHitBy(ctrl, runner, on, false)
@@ -165,44 +165,42 @@ func applyHitFallDamage(_ cns.Controller, _, on *evaluator.Context) error {
 	return nil
 }
 
-// applyPosFreeze is posFreeze (bytecode.go posFreeze.Run): value, 1 by
-// default, keeps the fighter's position this tick.
-func applyPosFreeze(ctrl cns.Controller, ctx *evaluator.Context) error {
-	value, hasValue, err := evalOptional(ctrl, "value", ctx)
+// applyPosFreeze is posFreeze (bytecode.go:10271-10287): value, 1 by default, keeps the position of on this tick.
+func applyPosFreeze(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	value, hasValue, err := evalOptional(ctrl, "value", runner)
 	if err != nil {
 		return err
 	}
 	if !hasValue || value != 0 {
-		ctx.PosFreeze = true
+		on.PosFreeze = true
 	}
 	return nil
 }
 
-// applyDefenceMulSet is defenceMulSet (bytecode.go:11851-11888): value (1),
-// mulType 1 sets the defence multiplier to it, 0 to its inverse; onHit
-// delays it to the hits taken. A MUGEN character defaults to onHit 1 and
-// mulType 0, an Ikemen GO one to onHit 0 and mulType 1.
-func applyDefenceMulSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	value, hasValue, err := evalOptional(ctrl, "value", ctx)
+// applyDefenceMulSet is defenceMulSet (bytecode.go:11059-11100): value (1), mulType 1 sets the defence multiplier of on
+// to it, 0 to its inverse; onHit delays it to the hits taken. A MUGEN character defaults to onHit 1 and mulType 0, an
+// Ikemen GO one to onHit 0 and mulType 1: the runner's version tells, not the one of the fighter named.
+func applyDefenceMulSet(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	value, hasValue, err := evalOptional(ctrl, "value", runner)
 	if err != nil {
 		return err
 	}
 	if !hasValue {
 		value = 1
 	}
-	ikemenStates := ctx.RunsIkemenStates()
+	ikemenStates := runner.RunsIkemenStates()
 	onHit, mulType := !ikemenStates, 0.0
 	if ikemenStates {
 		mulType = 1
 	}
-	onHitValue, hasOnHit, err := evalOptional(ctrl, "onhit", ctx)
+	onHitValue, hasOnHit, err := evalOptional(ctrl, "onhit", runner)
 	if err != nil {
 		return err
 	}
 	if hasOnHit {
 		onHit = onHitValue != 0
 	}
-	mulTypeValue, hasMulType, err := evalOptional(ctrl, "multype", ctx)
+	mulTypeValue, hasMulType, err := evalOptional(ctrl, "multype", runner)
 	if err != nil {
 		return err
 	}
@@ -210,11 +208,11 @@ func applyDefenceMulSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 		mulType = mulTypeValue
 	}
 	if mulType != 0 {
-		ctx.CustomDefence = value
+		on.CustomDefence = value
 	} else if value != 0 {
-		ctx.CustomDefence = 1 / value
+		on.CustomDefence = 1 / value
 	}
-	ctx.DefenceMulOnHit = onHit
+	on.DefenceMulOnHit = onHit
 	return nil
 }
 

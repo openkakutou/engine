@@ -5,29 +5,30 @@ import (
 
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 )
 
 func init() {
-	RegisterController("ModifyShadow", func(ctrl cns.Controller, ctx *evaluator.Context) error {
-		return applyModifyShadow(ctrl, ctx, "ModifyShadow", &ctx.Shadow)
+	registerActing("ModifyShadow", func(ctrl cns.Controller, runner, on *evaluator.Context) error {
+		return applyModifyShadow(ctrl, runner, on, &on.Shadow)
 	})
-	RegisterController("ModifyReflection", func(ctrl cns.Controller, ctx *evaluator.Context) error {
-		return applyModifyShadow(ctrl, ctx, "ModifyReflection", &ctx.Reflection)
+	registerActing("ModifyReflection", func(ctrl cns.Controller, runner, on *evaluator.Context) error {
+		return applyModifyShadow(ctrl, runner, on, &on.Reflection)
 	})
 }
 
-// applyModifyShadow is ModifyShadow or ModifyReflection (bytecode.go:16570-16700 and
-// what follows): each parameter written sets its field of the fighter's modifiers
-// for the tick, the others staying as they were.
-// shortcut: redirectid is not read, so the offset and window are not scaled by the
-// ratio of two local scales; the shader parameters are not read.
-func applyModifyShadow(ctrl cns.Controller, ctx *evaluator.Context, name string, m *evaluator.ShadowModifiers) error {
+// applyModifyShadow is ModifyShadow or ModifyReflection (bytecode.go:15193-15290, 15293 and what follows): each
+// parameter written sets its field of the modifiers m of on for the tick, the others staying as they were. The offset
+// and the window are in the space of on, and the animation and its sprites are those of the runner's player unless
+// the parameters name another (getShadowReflectionSprite, char.go:7306-7322).
+// shortcut: the shader parameters are not read.
+func applyModifyShadow(ctrl cns.Controller, runner, on *evaluator.Context, m *evaluator.ShadowModifiers) error {
 	floats := []struct {
 		key string
 		dst *float64
 	}{{"xscale", &m.XScale}, {"yscale", &m.YScale}, {"xshear", &m.XShear}, {"angle", &m.Angle}, {"xangle", &m.XAngle}, {"yangle", &m.YAngle}, {"focallength", &m.FocalLength}}
 	for _, p := range floats {
-		v, ok, err := evalOptional(ctrl, p.key, ctx)
+		v, ok, err := evalOptional(ctrl, p.key, runner)
 		if err != nil {
 			return err
 		}
@@ -39,7 +40,7 @@ func applyModifyShadow(ctrl cns.Controller, ctx *evaluator.Context, name string,
 		key string
 		dst *int
 	}{{"animplayerno", &m.AnimPlayerNo}, {"spriteplayerno", &m.SpritePlayerNo}, {"animelem", &m.AnimElem}} {
-		v, ok, err := evalOptional(ctrl, p.key, ctx)
+		v, ok, err := evalOptional(ctrl, p.key, runner)
 		if err != nil {
 			return err
 		}
@@ -47,17 +48,17 @@ func applyModifyShadow(ctrl cns.Controller, ctx *evaluator.Context, name string,
 			*p.dst = int(v)
 		}
 	}
-	if v, ok, err := evalOptional(ctrl, "intensity", ctx); err != nil {
+	if v, ok, err := evalOptional(ctrl, "intensity", runner); err != nil {
 		return err
 	} else if ok {
 		m.HasIntensity, m.Intensity = true, min(max(int(v), 0), 255)
 	}
-	if v, ok, err := evalOptional(ctrl, "keeptransform", ctx); err != nil {
+	if v, ok, err := evalOptional(ctrl, "keeptransform", runner); err != nil {
 		return err
 	} else if ok {
 		m.DropTransform = v == 0
 	}
-	if v, ok, err := evalOptional(ctrl, "projection", ctx); err != nil {
+	if v, ok, err := evalOptional(ctrl, "projection", runner); err != nil {
 		return err
 	} else if ok {
 		m.HasProjection, m.Projection = true, int(v)
@@ -68,7 +69,7 @@ func applyModifyShadow(ctrl cns.Controller, ctx *evaluator.Context, name string,
 			if i > 2 || part == "" {
 				break
 			}
-			v, err := evalPart(ctrl, "color", part, ctx)
+			v, err := evalPart(ctrl, "color", part, runner)
 			if err != nil {
 				return err
 			}
@@ -76,6 +77,7 @@ func applyModifyShadow(ctrl cns.Controller, ctx *evaluator.Context, name string,
 		}
 		m.HasColor, m.Color = true, color
 	}
+	scale := spaceScale(runner, on)
 	for _, p := range []struct {
 		key string
 		dst []float64
@@ -92,11 +94,11 @@ func applyModifyShadow(ctrl cns.Controller, ctx *evaluator.Context, name string,
 			if i >= len(p.dst) || part == "" {
 				break
 			}
-			v, err := evalPart(ctrl, p.key, part, ctx)
+			v, err := evalPart(ctrl, p.key, part, runner)
 			if err != nil {
 				return err
 			}
-			p.dst[i] = v.Float()
+			p.dst[i] = match.ToCommon(v.Float(), scale)
 		}
 	}
 	if raw, ok := ctrl.Parameters["anim"]; ok {
@@ -108,12 +110,28 @@ func applyModifyShadow(ctrl cns.Controller, ctx *evaluator.Context, name string,
 			if prefix != 0 {
 				m.AnimFFX = string(prefix)
 			}
-			v, err := evaluator.EvaluateMut(rest, ctx)
+			v, err := evaluator.EvaluateMut(rest, runner)
 			if err != nil {
 				return err
 			}
 			m.HasAnim, m.AnimNo = true, v.Int()
+			giveOwnersAnimation(runner, on, m)
 		}
 	}
 	return nil
+}
+
+// giveOwnersAnimation makes the animation and the sprites of a shadow the runner's own, when it shows on another
+// fighter and the controller names no player for them.
+func giveOwnersAnimation(runner, on *evaluator.Context, m *evaluator.ShadowModifiers) {
+	if on == runner {
+		return
+	}
+	player := runner.SelfSlot() + 1
+	if m.AnimPlayerNo == 0 {
+		m.AnimPlayerNo = player
+	}
+	if m.SpritePlayerNo == 0 {
+		m.SpritePlayerNo = player
+	}
 }
