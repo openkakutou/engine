@@ -88,10 +88,10 @@ type Placement struct {
 }
 
 func (c *Context) placementOfP2() Placement {
-	if c.P2Last {
+	if c.p2Last() {
 		return Placement{}
 	}
-	return placementOf(&c.P2)
+	return placementOf(c.p2())
 }
 
 func placementOf(o *Opponent) Placement {

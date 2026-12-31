@@ -158,7 +158,7 @@ func compileStageVar(n callNode) code {
 		source = "shadow.yscale" // a slip of v1.0.0 (compiler.go:3890-3891)
 	}
 	return reading(func(ctx *Context) Value {
-		stage := ctx.MatchInfo.Stage
+		stage := ctx.runner().MatchInfo.Stage
 		if stage == nil {
 			return intValue(0)
 		}
@@ -170,7 +170,7 @@ func compileStageVar(n callNode) code {
 func (n stageNumber) value(v float64, ctx *Context) Value {
 	given := float32(v)
 	if n.isLength {
-		given = given * ctx.MatchInfo.Stage.scl() / float32(ctx.Scl())
+		given = given * ctx.runner().MatchInfo.Stage.scl() / float32(ctx.Scl())
 	}
 	if n.isFloat {
 		return floatValue(float64(given))
@@ -186,8 +186,8 @@ func compileStageText(name, text string, not bool) code {
 	}
 	return reading(func(ctx *Context) Value {
 		value := ""
-		if ctx.MatchInfo.Stage != nil {
-			value = read(ctx.MatchInfo.Stage)
+		if ctx.runner().MatchInfo.Stage != nil {
+			value = read(ctx.runner().MatchInfo.Stage)
 		}
 		return boolValue(strings.EqualFold(value, text) != not)
 	})
@@ -201,9 +201,9 @@ func compileStageConst(n callNode) code {
 		return failing(fmt.Errorf("evaluator: StageConst() expects a name"))
 	}
 	return reading(func(ctx *Context) Value {
-		if ctx.MatchInfo.Stage == nil {
+		if ctx.runner().MatchInfo.Stage == nil {
 			return floatValue(0)
 		}
-		return floatValue(float64(float32(ctx.MatchInfo.Stage.Constants[name])))
+		return floatValue(float64(float32(ctx.runner().MatchInfo.Stage.Constants[name])))
 	})
 }

@@ -63,8 +63,8 @@ runs each, alternating, median 2.11 ms and 7.61 ms a tick without it, 2.09 ms an
 The copies counted are those two functions' only. Other copies of an `Opponent` are
 made by assignment and are not counted: `snapshotOf` copies the parent and the root
 of a helper, `enterRedirect` gives a redirected fighter its P2 (`CurrentP2`,
-`enemyOf`, `playerOf`), `helperWithLiveParent` and `ownerOfHelpers` fill `readHelper`
-and `liveOwner`, and a target lent to a turn (`lentTarget`) holds a copy of a fighter too. Running the check alongside other tests would add their
+`enemyOf`, `playerOf`), and `helperWithLiveParent` and `ownerOfHelpers` fill `readHelper`
+and `liveOwner`. A target lent to a turn (`lentTarget`) is no copy: it is the `Context` in the runtime. Running the check alongside other tests would add their
 allocations and copies: the test does not call `t.Parallel`.
 
 ## Guard the cost of a read on another fighter
@@ -84,10 +84,10 @@ built with the tag `comparereadings`, which makes every read dearer.
 `go test ./evaluator -run '^$' -bench BenchmarkRead_OnAnotherFighter -benchtime 5000000x -count 5`
 (`evaluator/read_cost_bench_test.go`, not run by `go test`) times the same trigger
 three ways: on the reader, on another fighter through its copy (`p2, X`), and on the
-real `Context` of that fighter, to which the reader's marks are given for the reading
-and taken back (`ReaderScl`, `ReaderHitID`, `ReaderIsIkemen`, `OutOfState`, and
-`redirectRunner`; not the P2, which in a `Context` is a value and setting it would be
-one more copy). `Ctrl` goes through the general path of a redirection, `StateNo`
+real `Context` of that fighter, read with the reading state of the reader (`readState`
+in `evaluator/reading.go`: who reads, whether the fighter read is out of its state, its
+P2 for the expression, and the runner, a package variable `enterRedirect` sets and
+`leaveRedirect` puts back, so that nothing is written on the fighter read). `Ctrl` goes through the general path of a redirection, `StateNo`
 through the one that reads the field in the copy. Five runs, 2026-12-31, the machine
 shared (load 5 to 7 of 8), ns a read, none allocates:
 
@@ -99,8 +99,10 @@ shared (load 5 to 7 of 8), ns a read, none allocates:
 The real `Context` is 4 times quicker than the copy for a trigger on the general
 path, and slower than the copy for one that takes the fast path: about twice as slow
 for `StateNo`, where the copy's read is a field in a struct and the real one first
-sets and puts back the marks (computing them, `readerScl`, `playerHitID` and
-`readerIsIkemen`, is most of the 45 ns).
+sets and puts back the reading state (computing it, `readerScl`, `playerHitID` and
+`readerIsIkemen`, is most of the 45 ns). These figures are those of the first measure,
+when the marks were written on the `Context` read; the state kept beside the reading
+replaces them since step 4, see the table below.
 
 ## Compare the readings through the copies with the fighters (until item 146)
 

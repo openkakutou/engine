@@ -292,7 +292,7 @@ func (c *Context) projectileOverlaps(index, id int, kind boxKind) bool {
 	}
 	getter := enterRedirect(other, c, noP2)
 	boxes := getter.worldBoxes(kind)
-	redirectDepth--
+	leaveRedirect()
 	return anyTouch(attacks, boxes) || anyTouch(hurts, boxes)
 }
 

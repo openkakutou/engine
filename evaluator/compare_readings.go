@@ -353,9 +353,9 @@ func compareReading(ctx *Context, read readFunc, copied Value, key ReadingKey, f
 		record(ctx, key, copied, copied, gone)
 		return
 	}
-	runner := redirectRunner
+	before := current
 	direct := read(&scratch)
-	redirectRunner = runner
+	current = before
 	if sameValue(copied, direct) {
 		return
 	}

@@ -53,10 +53,10 @@ func isHostTrigger(name string) bool {
 // hostNumber is a variable of the host as a number, 0 without a host.
 func hostNumber(trigger, variable string) readFunc {
 	return func(ctx *Context) Value {
-		if ctx.MatchInfo.Host == nil {
+		if ctx.runner().MatchInfo.Host == nil {
 			return intValue(0)
 		}
-		return ctx.MatchInfo.Host.Number(trigger, variable, ctx.ref())
+		return ctx.runner().MatchInfo.Host.Number(trigger, variable, ctx.ref())
 	}
 }
 
@@ -89,8 +89,8 @@ func compileHostText(call callNode, text string, not bool) code {
 	}
 	return reading(func(ctx *Context) Value {
 		value := ""
-		if ctx.MatchInfo.Host != nil {
-			value = ctx.MatchInfo.Host.Text(call.name, variable)
+		if ctx.runner().MatchInfo.Host != nil {
+			value = ctx.runner().MatchInfo.Host.Text(call.name, variable)
 		}
 		same := strings.EqualFold(value, text)
 		if variable == "filename" {
@@ -125,10 +125,10 @@ func compileSoundVar(n callNode) code {
 		if channel.Kind == KindUndefined {
 			return undefined
 		}
-		if ctx.MatchInfo.Host == nil {
+		if ctx.runner().MatchInfo.Host == nil {
 			return none
 		}
-		v, plays := ctx.MatchInfo.Host.Sound(ctx.ref(), channel.Int(), name.name)
+		v, plays := ctx.runner().MatchInfo.Host.Sound(ctx.ref(), channel.Int(), name.name)
 		if !plays {
 			return none
 		}

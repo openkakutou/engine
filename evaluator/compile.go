@@ -196,13 +196,13 @@ func compileOwnReader(n ownReaderNode) code {
 	}
 	run := call.asRun()
 	return running(func(ctx *Context) (Value, error) {
-		if ctx.ReaderScl == 0 { // the redirection names the reader itself
+		if current.at != ctx { // the redirection names the reader itself
 			return run(ctx)
 		}
-		scl, isIkemen := ctx.ReaderScl, ctx.ReaderIsIkemen
-		ctx.ReaderScl, ctx.ReaderIsIkemen = ctx.Scl(), ctx.RunsIkemenStates()
+		before := current
+		current.scl, current.isIkemen = ctx.Scl(), ctx.RunsIkemenStates()
 		v, err := run(ctx)
-		ctx.ReaderScl, ctx.ReaderIsIkemen = scl, isIkemen
+		current = before
 		return v, err
 	})
 }

@@ -72,22 +72,6 @@ func TestRealOpponent_AHelperMadeInTheTurn_IsFoundBeforeTheBatchIsTaken(t *testi
 	}
 }
 
-func TestRealOpponent_ATargetChangedInTheTurn_IsReadAsTheTurnLeftIt(t *testing.T) {
-	runtimes := readingMatch(t)
-	hooks := runtimes[0].hooks
-	lent := lentTarget{ref: evaluator.TargetRef{Slot: 1}, changed: true}
-	lent.ctx.Team.Slot, lent.ctx.StateNo = 1, 5110
-	hooks.targets = []lentTarget{lent}
-	noteTurnStart(hooks, 0, 0)
-	if got := stateNoOf(t, 1, 0); got != 5110 {
-		t.Errorf("target changed, StateNo = %d, want 5110", got)
-	}
-	hooks.targets[0].changed = false
-	if got := stateNoOf(t, 1, 0); got != 1 {
-		t.Errorf("target not changed, StateNo = %d, want the runtime's 1", got)
-	}
-}
-
 func TestRealOpponent_TheHelpersOfAPlayer_AreTheHelpersAsTheyStand(t *testing.T) {
 	readingMatch(t)
 	o, ok := realOpponent(0, 0)

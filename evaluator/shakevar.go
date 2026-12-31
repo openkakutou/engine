@@ -49,9 +49,9 @@ func compileShakeVar(n callNode) code {
 		return failing(fmt.Errorf("evaluator: EnvShakeVar: unknown variable %q", name))
 	}
 	return reading(func(ctx *Context) Value {
-		if ctx.MatchInfo.Shake == nil {
+		if ctx.runner().MatchInfo.Shake == nil {
 			return read(ctx, &NoShake)
 		}
-		return read(ctx, ctx.MatchInfo.Shake)
+		return read(ctx, ctx.runner().MatchInfo.Shake)
 	})
 }

@@ -1207,7 +1207,7 @@ func tickSlots(
 			runtimes[i].Context.Events = append(helpersEvents, runtimes[i].Context.Events...)
 		}
 		runtimes[i].hooks.endTurn(&runtimes[i].Context)
-		runtimes[i].hooks.takeTargetsBack(state, runtimes)
+		runtimes[i].hooks.endTargets(state, runtimes)
 		holdLifeOfTheAlive(&runtimes[i].Context, lifeBefore)
 		settlePower(state, runtimes, &given, live)
 		if len(runtimes[i].Context.TagOps) > 0 {

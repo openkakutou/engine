@@ -5,8 +5,8 @@ package engine
 // This comparison goes away with backlog item 146, which replaces the copies of the fighters.
 //
 // It tells the evaluator (evaluator/compare_readings.go) where the fighters really are while the
-// tick runs: the one whose turn runs is worked on in its runtime, a target lent to the turn in the
-// turn's hooks, a helper made in the turn in the hooks' batch, the others in the runtimes.
+// tick runs: the one whose turn runs is worked on in its runtime, its targets too, a helper made in the
+// turn in the hooks' batch, the others in the runtimes.
 
 import (
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -54,11 +54,6 @@ func realContext(slot, serial int) (*evaluator.Context, *Helper) {
 		return nil, nil
 	}
 	rt := &reading.runtimes[slot]
-	if reading.turnOn {
-		if lent := reading.hooks.lent(evaluator.TargetRef{Slot: slot, Serial: serial}); lent != nil && lent.changed {
-			return &lent.ctx, findHelper(rt.Helpers, serial)
-		}
-	}
 	if serial == 0 {
 		return &rt.Context, nil
 	}

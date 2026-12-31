@@ -149,7 +149,7 @@ func fighterTrigger(name string) readFunc {
 		// (system.go:3249), so the first tick reads 0. shortcut: the tick
 		// count the caller gives (TickConfig.Tick, from 1) less one; the
 		// time before the match is not counted.
-		return func(ctx *Context) Value { return intValue(float64(max(ctx.GameTime-1, 0))) }
+		return func(ctx *Context) Value { return intValue(float64(max(ctx.runner().GameTime-1, 0))) }
 	case "pi":
 		// compiler.go:4383-4386: float32 constants.
 		return func(ctx *Context) Value { return floatValue(float64(float32(math.Pi))) }
@@ -158,7 +158,7 @@ func fighterTrigger(name string) readFunc {
 	case "roundsexisted":
 		// sys.roundsExisted (char.go:6338-6343): the rounds finished, the
 		// round number less one for a one-on-one fighter.
-		return func(ctx *Context) Value { return intValue(float64(max(ctx.Round-1, 0))) }
+		return func(ctx *Context) Value { return intValue(float64(max(ctx.runner().Round-1, 0))) }
 	case "roundswon":
 		// The wins of the player's side, none for a fighter of no team (roundsWon, v1.0.0, char.go:6109-6114).
 		return func(ctx *Context) Value {
@@ -182,36 +182,41 @@ func fighterTrigger(name string) readFunc {
 		// sys.tickCount (bytecode.go:3920-3921), 0 on the first tick of the
 		// round (resetFrameTime, which resetRound calls, v1.0.0, system.go:2457, 2646); the tick
 		// count the caller gives (TickConfig.Tick) starts at 1.
-		return func(ctx *Context) Value { return intValue(float64(max(ctx.GameTime-ctx.RoundStart-1, 0))) }
+		return func(ctx *Context) Value {
+			run := ctx.runner()
+			return intValue(float64(max(run.GameTime-run.RoundStart-1, 0)))
+		}
 	case "pausetime":
 		return func(ctx *Context) Value { return intValue(float64(ctx.PauseTrigger)) }
 	case "timeremaining":
 		// system.go:3268-3273: the timer's ticks, -1 for an untimed round.
 		return func(ctx *Context) Value {
-			if ctx.RoundTimerMax <= 0 {
+			run := ctx.runner()
+			if run.RoundTimerMax <= 0 {
 				return intValue(-1)
 			}
-			return intValue(float64(ctx.RoundTimer))
+			return intValue(float64(run.RoundTimer))
 		}
 	case "timeelapsed":
 		// system.go:3259-3266: the ticks the timer has counted.
 		// Without a time limit, those of the fight.
 		return func(ctx *Context) Value {
-			if ctx.RoundTimerMax <= 0 {
-				return intValue(float64(ctx.MatchInfo.TimePlayed))
+			run := ctx.runner()
+			if run.RoundTimerMax <= 0 {
+				return intValue(float64(run.MatchInfo.TimePlayed))
 			}
-			return intValue(float64(ctx.RoundTimerMax - ctx.RoundTimer))
+			return intValue(float64(run.RoundTimerMax - run.RoundTimer))
 		}
 	case "timetotal":
-		return func(ctx *Context) Value { return intValue(float64(ctx.MatchInfo.TimeTotal)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.runner().MatchInfo.TimeTotal)) }
 	case "fighttime":
 		// sys.matchTime (v1.0.0, bytecode.go:3318-3319): GameTime less the time before the match, which
 		// the engine does not count.
-		return func(ctx *Context) Value { return intValue(float64(max(ctx.GameTime-1, 0))) }
+		return func(ctx *Context) Value { return intValue(float64(max(ctx.runner().GameTime-1, 0))) }
 	case "stagetime":
-		return func(ctx *Context) Value { return intValue(float64(ctx.MatchInfo.StageTime)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.runner().MatchInfo.StageTime)) }
 	case "decisiveround":
-		return func(ctx *Context) Value { return boolValue(ctx.MatchInfo.DecisiveRound[ctx.Team.Slot&1]) }
+		return func(ctx *Context) Value { return boolValue(ctx.runner().MatchInfo.DecisiveRound[ctx.Team.Slot&1]) }
 	case "stagebackedgedist", "stagefrontedgedist", "stagebackedge", "stagefrontedge": // the last two are the old names
 		return func(ctx *Context) Value {
 			return intValue(math.Trunc(ctx.toReader(stageEdgeDist(ctx, strings.HasPrefix(name, "stagefront")))))
@@ -337,9 +342,9 @@ func fighterTrigger(name string) readFunc {
 		}
 	case "p2stateno":
 		// bytecode.go:3341-3347
-		return func(ctx *Context) Value { return opponentInt(ctx, float64(ctx.P2.StateNo)) }
+		return func(ctx *Context) Value { return opponentInt(ctx, float64(ctx.p2().StateNo)) }
 	case "p2life":
-		return func(ctx *Context) Value { return opponentInt(ctx, float64(ctx.P2.Health)) }
+		return func(ctx *Context) Value { return opponentInt(ctx, float64(ctx.p2().Health)) }
 	case "numenemy":
 		// char.go:6002-6012
 		return func(ctx *Context) Value { return intValue(float64(ctx.numEnemy())) }
@@ -383,7 +388,7 @@ func fighterTrigger(name string) readFunc {
 			if ctx.Side < 0 {
 				return floatValue(0)
 			}
-			return floatValue(float64(ctx.Score[ctx.Side]))
+			return floatValue(float64(ctx.runner().Score[ctx.Side]))
 		}
 	case "scoretotal":
 		// char.go:8902-8915 (v1.0.0): the points of a round go to those before it when the next one starts here, at the
@@ -392,7 +397,8 @@ func fighterTrigger(name string) readFunc {
 			if ctx.Side < 0 {
 				return floatValue(0)
 			}
-			return floatValue(float64(ctx.ScoreBefore[ctx.Side] + ctx.Score[ctx.Side]))
+			run := ctx.runner()
+			return floatValue(float64(run.ScoreBefore[ctx.Side] + run.Score[ctx.Side]))
 		}
 	case "receivedhits":
 		return func(ctx *Context) Value { return intValue(float64(ctx.ReceivedHits)) }
@@ -443,11 +449,11 @@ func numTarget(ctx *Context, id int) Value {
 	}
 	// The enemy an expression is redirected to, in a one-on-one match, has the reader's
 	// player for a target, which has no snapshot of its own here.
-	alone := len(ctx.Players) == 0 && !ctx.P2.Valid
+	alone := len(ctx.Players) == 0 && !ctx.p2().Valid
 	count := 0
 	for _, ref := range ctx.Targets {
 		if alone && ref.Serial == 0 {
-			if ctx.ReaderHitID == id {
+			if ctx.readerHitID() == id {
 				count++
 			}
 			continue
@@ -1064,7 +1070,7 @@ func compileIsAsserted(n callNode) code {
 		return failing(fmt.Errorf("evaluator: invalid AssertSpecial flag %q", id.name))
 	}
 	if OfTheMatch(id.name) {
-		return reading(func(ctx *Context) Value { return boolValue(ctx.SpecialFlags.has(flag)) })
+		return reading(func(ctx *Context) Value { return boolValue(ctx.runner().SpecialFlags.has(flag)) })
 	}
 	return reading(func(ctx *Context) Value { return boolValue(ctx.Asserted.has(flag)) })
 }
@@ -1186,7 +1192,7 @@ func ofP2(f func(p2 *Opponent) Value) code {
 		if !ctx.hasP2() {
 			return undefined
 		}
-		return f(&ctx.P2)
+		return f(ctx.p2())
 	})
 }
 
@@ -1206,9 +1212,9 @@ func stageEdgeDist(ctx *Context, front bool) float64 {
 	right := ctx.Facing == match.FacingRight
 	x := float32(ctx.Position.X)
 	if front == right {
-		return float64(float32(match.FromCommon(ctx.MatchInfo.StageEdges[1], ctx.Scl())) - x)
+		return float64(float32(match.FromCommon(ctx.runner().MatchInfo.StageEdges[1], ctx.Scl())) - x)
 	}
-	return float64(x - float32(match.FromCommon(ctx.MatchInfo.StageEdges[0], ctx.Scl())))
+	return float64(x - float32(match.FromCommon(ctx.runner().MatchInfo.StageEdges[0], ctx.Scl())))
 }
 
 // mugenBodyOffset is how much nearer an edge a MUGEN character's body is in

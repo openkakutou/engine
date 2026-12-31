@@ -702,7 +702,7 @@ func (c *Context) RunsWinMugenStates() bool {
 
 // StatesMugenVersion is the mugenversion of the character RunsIkemenStates tells of.
 func (c *Context) StatesMugenVersion() [2]int {
-	if c.InOpponentStates && !c.OutOfState {
+	if c.InOpponentStates && !c.outOfState() {
 		return c.customStateOwner().MugenVersion
 	}
 	return c.MugenVersion
@@ -832,7 +832,7 @@ func compareName(name, text string, not bool, ctx *Context) bool {
 		if !ctx.hasP2() {
 			return not
 		}
-		value = ctx.P2.Name
+		value = ctx.p2().Name
 	case "p3name", "p4name", "p5name", "p6name", "p7name", "p8name":
 		other := nthPlayerName(name, ctx)
 		if other == nil {

@@ -10,7 +10,7 @@ import (
 // reader or the match, what only the fighter's own turn uses, and what no trigger reads.
 var notCarried = []string{"SoundCuts",
 	"FighterState", // compared field by field below
-	"P2", "P2Slot", "P2Last", "Parent", "Root", "Players", "ReaderScl", "ReaderHitID", "ReaderIsIkemen",
+	"P2", "P2Slot", "P2Last", "Parent", "Root", "Players", "OutOfState",
 	"Round", "RoundStart", "InputWait", "RoundState", "RoundTimer", "RoundTimerMax", "GameTime", "RandSeed", "Zoom", "ZSS", "Locals",
 	// Only the engine and the fighter's own controllers read these.
 	"YAccel", "PosFreeze", "RoundNoDamage", "OverKO", "ReversedSlots", "Pause", "SuperPause", "HitOverrides", "AssertOps", "TagOps", "RedirectedOps", "AddedTargets",
@@ -20,7 +20,7 @@ var notCarried = []string{"SoundCuts",
 	"Unsupported", "Warnings", "PlayerPush", "ScreenBound", "StageBound", "CornerVelMul", "CornerDist",
 	"CornerMul", "MoveCamera", "InterPos", "HeldPos", "PosMoved", "Pushed", "Shadow", "Reflection", "Bind",
 	"PushPriority", "PushAffectTeam", "PendingFacing", "HoverSlot",
-	// enterRedirect gives them: they are the match's.
+	// The match's: read from the runner (Context.runner).
 	"Score", "ScoreBefore", "MatchInfo", "SpecialFlags",
 	// Read on the fighter whose turn it is (runner).
 	"HelpersMade",

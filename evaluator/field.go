@@ -50,9 +50,9 @@ func (f intField) pastVars(ctx *Context) int {
 	case fieldPower:
 		return ctx.Power
 	case fieldRoundNo:
-		return ctx.Round
+		return ctx.runner().Round
 	case fieldRoundState:
-		return ctx.RoundState
+		return ctx.runner().RoundState
 	case fieldHitCount:
 		return ctx.HitCount
 	case fieldHitPauseTime:

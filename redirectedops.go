@@ -24,14 +24,9 @@ func runRedirectedOps(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	return nil
 }
 
-// fighterToWrite is the Context to write of the fighter ref names: the one lent to the turn when it is its target (the
-// turn gives it back as it leaves it, so it is marked changed), the helper the turn has made but its player does not
-// hold yet, else the player or helper itself. nil for a helper that is gone.
+// fighterToWrite is the Context to write of the fighter ref names: the player or helper itself, or the helper the turn has
+// made but its player does not hold yet. nil for a helper that is gone.
 func (m *turnHooks) fighterToWrite(ref evaluator.TargetRef) *evaluator.Context {
-	if lent := m.lent(ref); lent != nil {
-		lent.changed = true
-		return &lent.ctx
-	}
 	if ref.Serial == 0 {
 		return &m.players[ref.Slot].Context
 	}
@@ -103,7 +98,7 @@ func runFor(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, 
 	lifeBefore := named.Context.Health
 	_, err := statemachine.ApplyController(op.Controller, &named.Context, programs[op.To.Slot].hasState)
 	hooks.endTurn(&named.Context)
-	hooks.takeTargetsBack(state, runtimes)
+	hooks.endTargets(state, runtimes)
 	shareVarWrites(state, runtimes, hooks)
 	if err != nil {
 		return err

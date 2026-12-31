@@ -57,9 +57,12 @@ func (c *Context) clsnOverlaps(own boxKind, id int, others boxKind) bool {
 	if c.Asserted.Has("projtypecollision") && other.Asserted.Has("projtypecollision") {
 		own, others = boxClsn2, boxClsn2
 	}
+	// The fighter's own boxes are read before the reading of the other begins: c may itself be a fighter read
+	// through a redirection, which the reading of the other puts aside.
+	boxes := c.worldBoxes(own)
 	getter := enterRedirect(other, c, noP2)
-	touch := anyTouch(c.worldBoxes(own), getter.worldBoxes(others))
-	redirectDepth--
+	touch := anyTouch(boxes, getter.worldBoxes(others))
+	leaveRedirect()
 	return touch
 }
 

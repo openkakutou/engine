@@ -159,13 +159,14 @@ func forEachChar(runtimes *[match.MaxPlayers]FighterRuntime, live []int, do func
 }
 
 // lentTarget is a target of the fighter whose turn it is, which its Target*
-// controllers act on: a copy, given back when the turn ends, since what a
-// Context points to lives on the heap and the runtimes do not.
+// controllers act on where it stands, as v1.0.0's do on the *Char. ctx is the
+// Context in the runtime of the match, set when the turn begins and let go
+// when it ends: nothing is added to a list of helpers, nor taken off, in
+// between (the helpers a turn makes join their player after it, the destroyed
+// ones leave once everyone has acted).
 type lentTarget struct {
 	ref evaluator.TargetRef
-	ctx evaluator.Context
-	// changed is set once a controller has acted on it.
-	changed bool
+	ctx *evaluator.Context
 }
 
 // lendTargets readies the targets of rt, whose turn begins.
@@ -176,25 +177,17 @@ func (m *turnHooks) lendTargets(rt *FighterRuntime, runtimes *[match.MaxPlayers]
 		if target == nil {
 			continue
 		}
-		m.targets = append(m.targets, lentTarget{ref: ref, ctx: target.Context})
+		m.targets = append(m.targets, lentTarget{ref: ref, ctx: &target.Context})
 	}
 }
 
-// takeTargetsBack gives the targets, as the turn left them, back to the match:
-// one that acts later starts from it.
-func (m *turnHooks) takeTargetsBack(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime) {
-	for i := range m.targets {
-		lent := &m.targets[i]
-		if !lent.changed {
-			continue
-		}
-		target := runtimeOf(runtimes, lent.ref)
-		if target == nil {
-			continue
-		}
-		target.Context = lent.ctx
-	}
+// endTargets lets the targets go at the end of the turn, and gives the match what the HitAdds of the
+// turn counted for the others (giveAddedHits): that is done at the end of the turn, not at once.
+func (m *turnHooks) endTargets(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime) {
+	clear(m.targets)
 	m.targets = m.targets[:0]
+	clear(m.chosen)
+	m.chosen = m.chosen[:0]
 	m.giveAddedHits(state, runtimes)
 }
 
@@ -208,7 +201,6 @@ func (m *turnHooks) addHits(attacker *evaluator.Context, hits int) {
 				attacker.ReceivedHits += hits
 			} else {
 				target.ctx.ReceivedHits += hits
-				target.changed = true
 				showTarget(attacker, target)
 			}
 			m.countComboHits(attacker, hits)
@@ -303,8 +295,7 @@ func actOnTarget(attacker *evaluator.Context, op evaluator.TargetOp) {
 		}
 		lifeBefore := target.ctx.Health
 		m.act(attacker, target, op)
-		holdLifeOfTheAlive(&target.ctx, lifeBefore)
-		target.changed = true
+		holdLifeOfTheAlive(target.ctx, lifeBefore)
 		showTarget(attacker, target)
 	}
 }
@@ -313,13 +304,14 @@ func isSelf(ctx *evaluator.Context, ref evaluator.TargetRef) bool {
 	return ref == evaluator.TargetRef{Slot: ctx.SelfSlot(), Serial: ctx.HelperSerial}
 }
 
-// actOnSelf is op for a fighter that made itself its own target (TargetAdd): it acts on what the turn has made of it, not
-// on the copy lent when the turn began.
+// actOnSelf is op for a fighter that made itself its own target (TargetAdd): it acts on a copy of what the turn has
+// made of it, which it takes back as it is, so that what the controller does to the fighter itself (BindToTarget) is not
+// kept.
 func (m *turnHooks) actOnSelf(attacker *evaluator.Context, self *lentTarget, op evaluator.TargetOp) {
-	self.ctx = *attacker
-	m.act(attacker, self, op)
-	holdLifeOfTheAlive(&self.ctx, attacker.Health)
-	*attacker = self.ctx
+	copied := *attacker
+	m.act(attacker, &lentTarget{ref: self.ref, ctx: &copied}, op)
+	holdLifeOfTheAlive(&copied, attacker.Health)
+	*attacker = copied
 }
 
 // chosenTargets is getTarget(id, index), all of them, those of a hit id, or the one of an
@@ -356,7 +348,7 @@ func (m *turnHooks) chosenTargets(attacker *evaluator.Context, op evaluator.Targ
 // showTarget refreshes what the attacker, and in a team match the fighters that
 // act after it, read of its target.
 func showTarget(attacker *evaluator.Context, target *lentTarget) {
-	seen := snapshotOf(target.ctx.FighterState, &target.ctx)
+	seen := snapshotOf(target.ctx.FighterState, target.ctx)
 	if target.ref.Serial != 0 {
 		showHelper(attacker, target.ref, seen)
 		return
@@ -396,7 +388,7 @@ func showHelper(attacker *evaluator.Context, ref evaluator.TargetRef, seen evalu
 // TargetPowerAdd adds power; TargetVelSet and TargetVelAdd set or add to its
 // velocity, x toward its facing.
 func (m *turnHooks) act(attacker *evaluator.Context, lent *lentTarget, op evaluator.TargetOp) {
-	target := &lent.ctx
+	target := lent.ctx
 	switch op.Kind {
 	case "bindtotarget":
 		bindToTarget(attacker, target, op)
@@ -455,7 +447,7 @@ func (m *turnHooks) bind(binder *evaluator.Context, lent *lentTarget, time int, 
 	if binder.GetHit.Bind.IsBy(lent.ref.Slot, lent.ref.Serial) {
 		binder.GetHit.Bind = evaluator.TargetBind{}
 	}
-	target := &lent.ctx
+	target := lent.ctx
 	target.GetHit.Bind = evaluator.TargetBind{}
 	if time != 0 {
 		target.GetHit.Bind = evaluator.TargetBind{Held: true, Slot: m.slot, Serial: m.serial, Time: time, X: x, Y: y}
@@ -472,7 +464,7 @@ func (m *turnHooks) sendTarget(lent *lentTarget, number int) {
 	if number < 0 {
 		return
 	}
-	target := &lent.ctx
+	target := lent.ctx
 	warnIfMissing(target, m.prog, number)
 	target.InOpponentStates, target.StateOwner = true, m.slot
 	target.FollowStateOwner()
@@ -593,8 +585,8 @@ func (m *turnHooks) dropTargets(attacker *evaluator.Context, op evaluator.Target
 			continue
 		}
 		// The flag is the runner's own (char.go:8851), not its player's for a helper.
-		if m.runnerHit && op.ExcludeID < 0 && isTargetBound(&target.ctx) {
-			letFall(&target.ctx)
+		if m.runnerHit && op.ExcludeID < 0 && isTargetBound(target.ctx) {
+			letFall(target.ctx)
 		}
 		m.letGo(attacker, target)
 	}
@@ -618,11 +610,10 @@ func isTargetBound(ctx *evaluator.Context) bool {
 
 // letGo frees a target dropped by the char whose turn it is, whoever bound it.
 func (m *turnHooks) letGo(attacker *evaluator.Context, target *lentTarget) {
-	if isTargetBound(&target.ctx) {
+	if isTargetBound(target.ctx) {
 		target.ctx.GetHit.Bind = evaluator.TargetBind{}
 	}
-	forgetTargetedBy(&target.ctx, evaluator.TargetRef{Slot: m.slot, Serial: m.serial})
-	target.changed = true
+	forgetTargetedBy(target.ctx, evaluator.TargetRef{Slot: m.slot, Serial: m.serial})
 	showTarget(attacker, target)
 }
 

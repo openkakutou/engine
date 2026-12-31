@@ -27,32 +27,14 @@ func (c *Context) Gravity() float64 {
 	return scaled(c.YAccel, float32(own)/float32(held))
 }
 
-// readerScl is the ratio of the fighter whose expression is being read: the
-// fighter itself, or the one that redirected to this Context.
-func (c *Context) readerScl() float64 {
-	if c.ReaderScl != 0 {
-		return c.ReaderScl
-	}
-	return c.Scl()
-}
-
-// readerIsIkemen is RunsIkemenStates of the fighter whose expression is being read (oc.stWgi, v1.0.0,
-// char.go:9137-9145).
-func (c *Context) readerIsIkemen() bool {
-	if c.ReaderScl != 0 {
-		return c.ReaderIsIkemen
-	}
-	return c.RunsIkemenStates()
-}
-
 // toReader converts v, a length or a speed in the fighter's space, to the space of the fighter
 // whose expression is being read, when it redirected to this Context (c.localscl/oc.localscl,
 // bytecode.go:2526-2745, 3485-3530).
 func (c *Context) toReader(v float64) float64 {
-	if c.ReaderScl == 0 || c.ReaderScl == c.Scl() {
+	if current.at != c || current.scl == c.Scl() {
 		return v
 	}
-	return match.Rescale(v, c.Scl(), c.ReaderScl)
+	return match.Rescale(v, c.Scl(), current.scl)
 }
 
 // Scl is the opponent's localscl, as Context.Scl.

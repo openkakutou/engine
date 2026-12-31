@@ -217,7 +217,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.Context.DustSpacing++
 	h.Frame = res.Frame
 	rt.hooks.endTurn(&h.Context)
-	rt.hooks.takeTargetsBack(state, runtimes)
+	rt.hooks.endTargets(state, runtimes)
 	// A helper's power is its player's (powerOwner, char.go:5814-5827): its turn left it the player's; the team's
 	// pool, when power is shared, takes the change when the power is settled, as for the player's own.
 	rt.Context.Power = h.Context.Power

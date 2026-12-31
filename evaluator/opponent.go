@@ -202,7 +202,6 @@ func (o *Opponent) fillContext(c *Context) {
 	c.MoveContactTime = o.MoveContactTime
 	c.HitDefAttr, c.HitDefWritten, c.HitDefGuardDist = o.HitDefAttr, o.HitDefWritten, o.HitDefGuardDist
 	c.InOpponentStates = o.InCustomState
-	c.OutOfState = true
 	c.InGuardDist = o.InGuardDist
 	c.ReversalAttr = o.ReversalAttr
 	c.HitBy, c.UnhittableTime = o.HitBy, o.UnhittableTime
@@ -422,7 +421,7 @@ func redirectTo(n redirectNode, inner code, p2 redirectedP2) code {
 				return undefined
 			}
 			v := inner.read(enterRedirect(target, ctx, p2))
-			redirectDepth--
+			leaveRedirect()
 			return v
 		}))
 	}
@@ -441,7 +440,7 @@ func redirectTo(n redirectNode, inner code, p2 redirectedP2) code {
 		}
 		redirected := enterRedirect(target, ctx, p2)
 		v, err := innerRun(redirected)
-		redirectDepth--
+		leaveRedirect()
 		redirected.RandSeed = 0
 		if n.assigns {
 			*redirected = Context{}
@@ -451,10 +450,9 @@ func redirectTo(n redirectNode, inner code, p2 redirectedP2) code {
 }
 
 // enterRedirect is the Context an expression redirected to target reads:
-// target as the fighter it is, the match's own state, which reads the same
-// from every fighter (the round, the game time, the round state and clock),
-// and the players, for the redirections it makes in turn. The caller takes one
-// off redirectDepth when the expression is done.
+// target as the fighter it is, and the players, for the redirections it makes in
+// turn. What belongs to the reading, not to target, is set beside it (reading).
+// The caller calls leaveRedirect when the expression is done.
 //
 // Built from nothing a Context of several kilobytes is most of the cost of
 // evaluating a redirection (Felicia's search helper evaluates dozens per run
@@ -466,41 +464,30 @@ func enterRedirect(target *Opponent, ctx *Context, p2 redirectedP2) *Context {
 	if redirectDepth == len(redirectContexts) {
 		redirectContexts = append(redirectContexts, &redirectContext{})
 	}
-	if ctx.ReaderScl == 0 {
-		redirectRunner = ctx
-	}
 	level := redirectContexts[redirectDepth]
-	redirectDepth++
 	redirected := &level.Context
 	target.fillContext(redirected)
-	redirected.Round, redirected.RoundStart, redirected.GameTime, redirected.Players = ctx.Round, ctx.RoundStart, ctx.GameTime, ctx.Players
-	redirected.Score, redirected.ScoreBefore = ctx.Score, ctx.ScoreBefore
-	redirected.RoundState, redirected.RoundTimer, redirected.RoundTimerMax = ctx.RoundState, ctx.RoundTimer, ctx.RoundTimerMax
-	redirected.MatchInfo, redirected.SpecialFlags = ctx.MatchInfo, ctx.SpecialFlags
-	redirected.ReaderScl, redirected.ReaderHitID = ctx.readerScl(), ctx.playerHitID()
-	redirected.ReaderIsIkemen = ctx.readerIsIkemen()
+	redirected.Players = ctx.Players
 	switch {
 	case p2 == readersP2:
-		redirected.P2 = ctx.CurrentP2()
+		level.p2 = ctx.CurrentP2()
 	case p2 != noP2:
-		redirected.P2 = enemyOf(redirected, ctx, p2 == ownP2)
+		level.p2 = enemyOf(redirected, ctx, p2 == ownP2)
 	case level.hasP2:
-		redirected.P2 = Opponent{}
+		level.p2 = Opponent{}
 	}
 	level.hasP2 = p2 != noP2
-	return redirected
-}
-
-// redirectRunner is the fighter whose expression the redirections in progress are part of.
-var redirectRunner *Context
-
-// runner is the fighter whose expression is being read, itself or the one that redirected to this Context: the only one
-// that sees every other.
-func (c *Context) runner() *Context {
-	if c.ReaderScl != 0 {
-		return redirectRunner
+	level.before = current
+	runner := current.runner
+	if current.at != ctx {
+		runner = ctx
 	}
-	return c
+	current = readState{
+		at: redirected, runner: runner, scl: ctx.readerScl(), hitID: ctx.playerHitID(),
+		isIkemen: ctx.readerIsIkemen(), p2: &level.p2,
+	}
+	redirectDepth++
+	return redirected
 }
 
 // enemyOf is the enemy nearest to redirected, a fighter reader looks at: the player of the reader itself
@@ -509,7 +496,7 @@ func (c *Context) runner() *Context {
 func enemyOf(redirected, reader *Context, standing bool) Opponent {
 	if len(reader.Players) == 0 {
 		if redirected.Side == reader.Side {
-			return reader.P2
+			return *reader.p2()
 		}
 		return playerOf(reader, standing)
 	}
@@ -549,6 +536,10 @@ func (c *Context) playerHitID() int {
 type redirectContext struct {
 	Context
 	hasP2 bool
+	// p2 is the P2 of the fighter the level reads, when hasP2.
+	p2 Opponent
+	// before is the reading that the level interrupted.
+	before readState
 }
 
 // redirectContexts are those of each level, redirectDepth the next free one.
@@ -610,21 +601,21 @@ func redirectTarget(n redirectNode, index int, ctx *Context) (target *Opponent, 
 		}
 		return nil, false
 	}
-	if n.kind == "p2" && ctx.P2Last {
+	if n.kind == "p2" && ctx.p2Last() {
 		return nil, false
 	}
-	return ifValid(&ctx.P2), false
+	return ifValid(ctx.p2()), false
 }
 
 // CurrentP2 is the fighter's P2, not valid when it has none (p2, v1.0.0, char.go:5178-5188).
 func (c *Context) CurrentP2() Opponent {
-	if c.P2Last {
+	if c.p2Last() {
 		return Opponent{}
 	}
-	return c.P2
+	return *c.p2()
 }
 
-func (c *Context) hasP2() bool { return c.P2.Valid && !c.P2Last }
+func (c *Context) hasP2() bool { return c.p2().Valid && !c.p2Last() }
 
 func ifValid(o *Opponent) *Opponent {
 	if !o.Valid {
@@ -676,7 +667,7 @@ func (c *Context) target(id int) *Opponent {
 // charOf is the char a TargetRef names as the fighter reads it, nil for none. In a
 // one-on-one match the other player is its P2.
 func (c *Context) charOf(ref TargetRef) *Opponent {
-	player, helpers := &c.P2, c.P2.Helpers
+	player, helpers := c.p2(), c.p2().Helpers
 	switch {
 	case len(c.Players) > 0:
 		player, helpers = &c.Players[ref.Slot], c.Players[ref.Slot].Helpers
@@ -709,7 +700,7 @@ const distSnap = 0.0001
 // distX is Char.distX (char.go:9200-9221): the opponent's X minus the
 // fighter's, snapped to 0 when negligible.
 func distX(ctx *Context) float64 {
-	return distXTo(ctx, &ctx.P2)
+	return distXTo(ctx, ctx.p2())
 }
 
 // DistX is the opponent's distance on X in the fighter's space, not turned to
@@ -725,8 +716,8 @@ func distXTo(ctx *Context, other *Opponent) float64 {
 // DistXAtTickStart is DistX with the opponent where the tick began, as the turn
 // toward it reads it (Ikemen GO's commandUpdate runs before any fighter acts).
 func DistXAtTickStart(ctx *Context) float64 {
-	if ctx.P2.HasTickStart {
-		return legacyWholeDistance(ctx, distXAt(ctx, ctx.P2.TickStart.X, ctx.P2.Scl()))
+	if ctx.p2().HasTickStart {
+		return legacyWholeDistance(ctx, distXAt(ctx, ctx.p2().TickStart.X, ctx.p2().Scl()))
 	}
 	return DistX(ctx)
 }
@@ -786,7 +777,7 @@ func binderSeen(ctx *Context) Placement {
 // distY is Char.distY (char.go:9223-9235): the content's Y points down and the
 // engine's up, so each Position.Y is negated.
 func distY(ctx *Context) float64 {
-	return distYTo(ctx, &ctx.P2)
+	return distYTo(ctx, ctx.p2())
 }
 
 func distYTo(ctx *Context, other *Opponent) float64 {
@@ -800,9 +791,9 @@ func distYTo(ctx *Context, other *Opponent) float64 {
 // depending on which side of the fighter it stands and which way it faces.
 func bodyDistX(ctx *Context) float64 {
 	dist := distX(ctx)
-	facing, oppFacing := facingSign(ctx.Facing), facingSign(ctx.P2.Facing)
+	facing, oppFacing := facingSign(ctx.Facing), facingSign(ctx.p2().Facing)
 	front, _ := ctx.Body.Widths(ctx.Consts, ctx.Scl())
-	oppFront, oppBack := ctx.P2.Body.Widths(ctx.P2.Consts, ctx.P2.Scl())
+	oppFront, oppBack := ctx.p2().Body.Widths(ctx.p2().Consts, ctx.p2().Scl())
 	var oppEdge float64
 	if (dist*facing >= 0) == (facing != oppFacing) {
 		oppEdge = oppFront * oppFacing
@@ -810,7 +801,7 @@ func bodyDistX(ctx *Context) float64 {
 		oppEdge = -oppBack * oppFacing
 	}
 	// The opponent's box is in its space: char.go:9041-9048.
-	oppEdge = match.FromCommon(match.ToCommon(oppEdge, ctx.P2.Scl()), ctx.Scl())
+	oppEdge = match.FromCommon(match.ToCommon(oppEdge, ctx.p2().Scl()), ctx.Scl())
 	return facing * (dist - front*facing + oppEdge)
 }
 
@@ -818,9 +809,9 @@ func bodyDistX(ctx *Context) float64 {
 // opponent is below, in the space of the fighter that reads it (v1.0.0, char.go:9052-9072).
 func bodyDistY(ctx *Context) float64 {
 	above, below := ctx.Body.Heights(ctx.Consts, ctx.Scl())
-	oppAbove, oppBelow := ctx.P2.Body.Heights(ctx.P2.Consts, ctx.P2.Scl())
+	oppAbove, oppBelow := ctx.p2().Body.Heights(ctx.p2().Consts, ctx.p2().Scl())
 	top, bottom := match.ToCommon(ctx.Position.Y+above, ctx.Scl()), match.ToCommon(ctx.Position.Y-below, ctx.Scl())
-	oppTop, oppBottom := match.ToCommon(ctx.P2.Position.Y+oppAbove, ctx.P2.Scl()), match.ToCommon(ctx.P2.Position.Y-oppBelow, ctx.P2.Scl())
+	oppTop, oppBottom := match.ToCommon(ctx.p2().Position.Y+oppAbove, ctx.p2().Scl()), match.ToCommon(ctx.p2().Position.Y-oppBelow, ctx.p2().Scl())
 	switch {
 	case bottom > oppTop:
 		return match.FromCommon(bottom-oppTop, ctx.Scl())

@@ -83,7 +83,7 @@ func compileLocalCoord(axis byte) code {
 // and botBoundDist, v1.0.0, char.go:5328-5330, 6353-6355).
 // shortcut: fighters have no depth: they stand at 0.
 func depthToBound(ctx *Context, isTop bool) Value {
-	stage := ctx.MatchInfo.Stage
+	stage := ctx.runner().MatchInfo.Stage
 	if stage == nil {
 		return floatValue(0)
 	}

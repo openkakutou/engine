@@ -67,3 +67,17 @@ func TestClsnOverlap_FollowsTheOffsetOfTheOther(t *testing.T) {
 		t.Errorf("offset towards the reader = %v, want 1", got)
 	}
 }
+
+// The boxes of a fighter read through a redirection are those of the fighter whose expression it is: its
+// turn comes first, so the enemy shows its frame last drawn, not the one it will play.
+func TestClsnOverlap_OfAFighterReadThroughARedirection_KnowsWhoReads(t *testing.T) {
+	ctx := facingFighters()
+	ctx.P2.AnimElapsed, ctx.P2.Drawn = 2, DrawnAnim{Time: 1}
+	if got := evalFloat(t, "enemy, ClsnOverlap(Clsn1, 56, Clsn2)", ctx); got != 0 {
+		t.Errorf("= %v, want 0: the enemy has not acted, its first frame reaches 19", got)
+	}
+	ctx.RunOrder, ctx.P2.RunOrder = 2, 1
+	if got := evalFloat(t, "enemy, ClsnOverlap(Clsn1, 56, Clsn2)", ctx); got != 1 {
+		t.Errorf("= %v, want 1: the enemy has acted, its second frame reaches 20", got)
+	}
+}

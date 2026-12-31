@@ -282,7 +282,7 @@ func TestTurnHooks_TheTargetPowerOfAPlayerTypeHelperIsItsPlayers(t *testing.T) {
 		attacker := all[0].Context
 		attacker.Hooks = m
 		actOnTarget(&attacker, evaluator.TargetOp{Kind: "targetpoweradd", ID: -1, Index: -1, Value: 100})
-		m.takeTargetsBack(&team, &all)
+		m.endTargets(&team, &all)
 		want := 0
 		if playerType {
 			want = 100

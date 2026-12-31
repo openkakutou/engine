@@ -217,9 +217,9 @@ type Context struct {
 	// SelfState and ChangeAnim.
 	InOpponentStates, AnimFromOpponent bool
 	// OutOfState is that what reads the fighter now is not the state it is in: its commands and
-	// basic actions, a negative state of its own, or another fighter through a redirection (minus
-	// other than 0, v1.0.0, char.go:3679-3685). The version that decides is then its own, in
-	// another's states too.
+	// basic actions, a negative state of its own (minus other than 0, v1.0.0, char.go:3679-3685). The
+	// version that decides is then its own, in another's states too. Another fighter's expression
+	// through a redirection is the same, see Context.outOfState.
 	OutOfState bool
 	// StateOwner is the slot whose character's states and animations a custom
 	// state is (while InOpponentStates): the one that sent the fighter there.
@@ -228,15 +228,6 @@ type Context struct {
 	// in (Scl): 0 reads the ratio of its own character. FollowStateOwner sets
 	// it when the state it enters belongs to a character of another localcoord.
 	LocalScl float64
-	// ReaderScl is, in the Context a redirection reads, the Scl of the fighter
-	// whose expression it is (bytecode.go's oc): the constants it reads are
-	// converted to that space. 0 outside a redirection.
-	ReaderScl float64
-	// ReaderHitID is, in such a Context, the id of the hit the reader's player last took,
-	// for the NumTarget(id) of its enemy.
-	ReaderHitID int
-	// ReaderIsIkemen is, in such a Context, whether what the reader runs is of an Ikemen GO character.
-	ReaderIsIkemen bool
 	// AssertOps are what the AssertSpecial controllers that ran this tick do to others than the fighter: the engine
 	// does it after the fighter's turn.
 	AssertOps []AssertOp
@@ -1302,7 +1293,7 @@ func (c *Context) SetCounter(i int, n int32) {
 // char.go:3679-3685): the owner of the state the fighter is in, the fighter itself out of it
 // (OutOfState).
 func (c *Context) RunsIkemenStates() bool {
-	if c.InOpponentStates && !c.OutOfState {
+	if c.InOpponentStates && !c.outOfState() {
 		return c.customStateOwner().IkemenChar
 	}
 	return c.IkemenChar

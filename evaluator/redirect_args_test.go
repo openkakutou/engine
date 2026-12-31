@@ -68,7 +68,7 @@ func TestRedirection_CondOnTheReaderItself(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	redirectRunner = nil
+	current = readState{}
 	writes := 0
 	ctx.WriteOther = func(*Context, TargetRef, VarOp) error {
 		writes++

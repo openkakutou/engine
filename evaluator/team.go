@@ -86,8 +86,8 @@ func (c *Context) rootAt(slot int) (snapshot *Opponent, self, ok bool) {
 	if len(c.Players) > 0 {
 		return &c.Players[slot], false, c.Players[slot].Valid
 	}
-	if c.P2.Valid && slot == int(c.P2.Side) {
-		return &c.P2, false, true
+	if c.p2().Valid && slot == int(c.p2().Side) {
+		return c.p2(), false, true
 	}
 	return nil, false, false
 }
@@ -241,7 +241,7 @@ func (c *Context) playerSeen(slot int) *Opponent {
 	if c.IsHelper && slot == c.selfSlot() {
 		return &c.Root
 	}
-	return &c.P2
+	return c.p2()
 }
 
 // helperOfID is the helper with that id, of any player; self when it is the fighter. One that ran
@@ -260,7 +260,7 @@ func (c *Context) helperOfID(id int) (helper *Opponent, self bool) {
 // helperSeen is the first helper is accepts among those the fighter sees, its own, those of P2, which are the newest, then
 // those of every player; nil for none left.
 func (c *Context) helperSeen(is func(*Opponent) bool) *Opponent {
-	lists := [][]Opponent{c.Helpers, c.P2.Helpers}
+	lists := [][]Opponent{c.Helpers, c.p2().Helpers}
 	for slot := range c.Players {
 		lists = append(lists, c.Players[slot].Helpers)
 	}
@@ -324,7 +324,7 @@ func (c *Context) isEnemy(other *Opponent) bool {
 // not.
 func (c *Context) numEnemy() int {
 	if len(c.Players) == 0 {
-		if c.P2.Valid {
+		if c.p2().Valid {
 			return 1
 		}
 		return 0
