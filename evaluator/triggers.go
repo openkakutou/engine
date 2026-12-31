@@ -596,10 +596,9 @@ func compileFighterCall(n callNode) (c code, known bool) {
 	case "playeridexist", "playernoexist", "playerindexexist":
 		return compilePlayerExists(n), true
 	case "stagevar":
-		// compiler.go:4044-4100. shortcut: the engine does not know the
-		// stage's info or bounds here: a number reads 0 and a name "" (see
-		// stageVarComparison).
-		return constant(intValue(0)), true
+		return compileStageVar(n), true
+	case "stageconst":
+		return compileStageConst(n), true
 	case "numprojid":
 		return compileUnary(n, func(ctx *Context, id Value) Value {
 			count := 0

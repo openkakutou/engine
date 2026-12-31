@@ -966,6 +966,8 @@ type MatchInfo struct {
 	// TimePlayed is the ticks of fight of the round, which TimeElapsed reads without a time limit, and TimeTotal those
 	// of the match (v1.0.0, system.go:3200-3225).
 	TimePlayed, TimeTotal int
+	// Stage is what StageVar reads; nil gives empty texts and zeros.
+	Stage *StageInfo
 }
 
 // RoundEnd is how the round ended, once decided (RoundState 3 and 4).

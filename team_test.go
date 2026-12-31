@@ -298,9 +298,10 @@ func TestTickTeams_IdleTwoVersusTwo_AllocatesOnlyTheInputStepsOfItsFighters(t *t
 		3: {bodyProgram(), at(200, match.FacingLeft)},
 	})
 	in := &[match.MaxPlayers]input.TickInput{}
+	bounds := testBounds() // a host keeps its own from one tick to the next
 	tick := 1
 	allocs := testing.AllocsPerRun(100, func() {
-		if _, err := TickTeams(m, in, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60}); err != nil {
+		if _, err := TickTeams(m, in, TickConfig{Bounds: bounds, Tick: tick, ComboWindow: 60}); err != nil {
 			t.Fatal(err)
 		}
 		tick++

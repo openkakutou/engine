@@ -42,7 +42,7 @@ type callNode struct {
 // isNameAt reports an argument that is a name, never evaluated: Const(size.height), ExplodVar(1, 0, time).
 func (n callNode) isNameAt(i int) bool {
 	switch n.name {
-	case "const", "map", "mugenversion", "gameoption", "gamevar", "isasserted", "animelemvar", "hitbyattr", "movehitvar", "gethitvar", "inputtime":
+	case "const", "map", "mugenversion", "gameoption", "gamevar", "isasserted", "animelemvar", "hitbyattr", "movehitvar", "gethitvar", "inputtime", "stagevar", "stageconst":
 		return true
 	case "palfxvar":
 		return readsBGTime(n)

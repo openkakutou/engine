@@ -784,8 +784,8 @@ func nameComparison(n binaryNode) (name, text string, redirect *redirectNode, ok
 }
 
 // stageVarComparison recognizes "StageVar(info.name) = \"text\"" (or !=,
-// either operand order), returning the compared text.
-func stageVarComparison(n binaryNode) (string, bool) {
+// either operand order), returning the argument and the compared text.
+func stageVarComparison(n binaryNode) (name, text string, isStage bool) {
 	call, isCall := n.left.(callNode)
 	str, isStr := n.right.(stringNode)
 	if !isCall || !isStr {
@@ -793,9 +793,9 @@ func stageVarComparison(n binaryNode) (string, bool) {
 		str, isStr = n.left.(stringNode)
 	}
 	if !isCall || !isStr || call.name != "stagevar" {
-		return "", false
+		return "", "", false
 	}
-	return str.value, true
+	return stageVarName(call), str.value, true
 }
 
 // compareName is a name trigger compared to text, case-insensitively as

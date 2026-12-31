@@ -27,13 +27,15 @@ The eight of item 125 act on the fighter that runs them alone: a `redirectid` th
 
 | Trigger | Where |
 |---|---|
-| `StageConst`, `StageBGVar` | the interactive stage of SEGA vs CAPCOM (`interactivestageChar.zss`) |
+| `StageBGVar` | the interactive stage of SEGA vs CAPCOM (`interactivestageChar.zss`) |
 
 `AnimElemVar` (the Tag file of SEGA vs CAPCOM), `HitByAttr` and `MoveHitVar` are done; `ReversalDefAttr` (Akiha_TL) already was.
 
 `ExplodVar` and `ClsnOverlap` are done too (the game's `probe-explods` and `probe-clsn`, 1,307 frames each). Left out of `ExplodVar`: `drawpal` (as the `DrawPal` trigger), the friction, x and y angles and `xshear` an explod writes, which the engine does not read, and the element of an animation of a common file. Left out of `ClsnOverlap`: the `p2clsnrequire` of the HitDef. An explod that a `redirectid` makes or changes is seen by `ExplodVar` once the turn is over only (decision 075). `root, map(x) := 1` is still lost: no file of the collections read on 2026-12-31 writes one.
 
-Next, for a stage that answers the fight: `StageConst`, `StageBGVar`, and the controllers `ModifyStageBG`, `ModifyStageVar` and `ModifyBGCtrl`, which the same file needs.
+`StageVar` (174 reads of the name or the author in 27 files of the quick-versus collection) and `StageConst` read the stage the host gives in `MatchInfo.Stage` (the game's `probe-stage`). Left out: the stage's `autoturn` does not stop the fighters from turning (no stage of the collections writes 0), `!StageVar(info.name) = "b"` and `StageConst` of a name that is also a redirection (`StageConst(enemy)`) are errors where Ikemen GO reads them, and a bound of the stage with a decimal part loses it; no file of the collections does any of it.
+
+Next, for a stage that answers the fight: `StageBGVar`, and the controllers `ModifyStageBG`, `ModifyStageVar` and `ModifyBGCtrl`, which the same file needs.
 
 The other unknown triggers searched for are in none of them, but for eight names that are also those of parameters or local variables: `Angle`, `XAngle`, `YAngle`, `Scale`, `Alpha`, `Offset` (the uses looked at are such) and `Index` and `LocalCoord` (not looked at).
 
