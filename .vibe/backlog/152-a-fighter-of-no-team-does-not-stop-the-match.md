@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 ---
 # A Fighter of No Team Does Not Stop the Match
 
