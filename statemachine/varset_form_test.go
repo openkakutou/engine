@@ -284,8 +284,9 @@ func TestApplyController_VarSetValueBesideAVarKeySetsOnlyVarZeroToZero(t *testin
 	}
 }
 
-// RootVarSet and RootVarAdd write the root's variables: a player is its own root.
-func TestApplyController_RootVarSetAndAddWriteThePlayersOwnVariable(t *testing.T) {
+// RootVarSet and RootVarAdd write the root's variables: a player has no root, and nothing is written, not even on itself
+// (cnsVarSet, v1.0.0, char.go:8064-8080, root, 4881-4890).
+func TestApplyController_RootVarSetAndAddWriteNothingForAPlayer(t *testing.T) {
 	var ctx evaluator.Context
 	for _, c := range []cns.Controller{
 		{Type: "RootVarSet", Parameters: map[string]string{"var(4)": "6"}},
@@ -295,7 +296,7 @@ func TestApplyController_RootVarSetAndAddWriteThePlayersOwnVariable(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	if ctx.Vars[4] != 9 {
-		t.Errorf("var(4) = %d, want 9", ctx.Vars[4])
+	if ctx.Vars[4] != 0 {
+		t.Errorf("var(4) = %d, want 0", ctx.Vars[4])
 	}
 }

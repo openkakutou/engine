@@ -1,33 +1,18 @@
 package statemachine
 
 import (
-	"fmt"
-
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
 
-// applyScoreAdd is scoreAdd.Run (v1.0.0, bytecode.go:12847-12860): it adds to the points of the side of the fighter, or
-// of the one redirectid names (getRedirectedChar: an id nobody has warns and adds nothing).
-func applyScoreAdd(c *ResolvedController, ctx *evaluator.Context) error {
-	side, asserted := ctx.Side, ctx.Asserted
-	id, redirected, err := c.evalParam(redirectIDIndex, ctx)
+// applyScoreAdd is scoreAdd.Run (v1.0.0, bytecode.go:12847-12860, char.go:8895-8900): it adds to the points of the
+// side of the fighter on, which are the match's, the runner's.
+func applyScoreAdd(c *ResolvedController, runner, on *evaluator.Context) error {
+	value, err := c.evalRequired(valueParamValue, runner)
 	if err != nil {
 		return err
 	}
-	if redirected {
-		named := ctx.OfID(int(id))
-		if named == nil {
-			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid RedirectID for ScoreAdd: %d", int(id)))
-			return nil
-		}
-		side, asserted = named.Side, named.Asserted
-	}
-	value, err := c.evalRequired(valueParamValue, ctx)
-	if err != nil {
-		return err
-	}
-	AddScore(&ctx.Score, side, asserted, float32(value))
+	AddScore(&runner.Score, on.Side, on.Asserted, float32(value))
 	return nil
 }
 

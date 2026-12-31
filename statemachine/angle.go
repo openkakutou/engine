@@ -6,23 +6,23 @@ import (
 )
 
 func init() {
-	RegisterController("AngleDraw", applyAngleDraw)
-	RegisterController("AngleSet", func(ctrl cns.Controller, ctx *evaluator.Context) error {
-		return applyAngle(ctrl, ctx, func(_, v float64) float64 { return v })
+	registerActing("AngleDraw", applyAngleDraw)
+	registerActing("AngleSet", func(ctrl cns.Controller, runner, on *evaluator.Context) error {
+		return applyAngle(ctrl, runner, on, func(_, v float64) float64 { return v })
 	})
-	RegisterController("AngleAdd", func(ctrl cns.Controller, ctx *evaluator.Context) error {
-		return applyAngle(ctrl, ctx, func(cur, v float64) float64 { return cur + v })
+	registerActing("AngleAdd", func(ctrl cns.Controller, runner, on *evaluator.Context) error {
+		return applyAngle(ctrl, runner, on, func(cur, v float64) float64 { return cur + v })
 	})
-	RegisterController("AngleMul", func(ctrl cns.Controller, ctx *evaluator.Context) error {
-		return applyAngle(ctrl, ctx, func(cur, v float64) float64 { return cur * v })
+	registerActing("AngleMul", func(ctrl cns.Controller, runner, on *evaluator.Context) error {
+		return applyAngle(ctrl, runner, on, func(cur, v float64) float64 { return cur * v })
 	})
 }
 
 // applyAngle is AngleSet, AngleAdd and AngleMul (v1.0.0, bytecode.go:10711-10799): value, x and y (0 for one not
 // written) set, added to or multiplying the angle of their own.
-func applyAngle(ctrl cns.Controller, ctx *evaluator.Context, op func(cur, v float64) float64) error {
-	for _, angle := range anglesOf(ctx) {
-		v, _, err := evalOptional(ctrl, angle.param, ctx)
+func applyAngle(ctrl cns.Controller, runner, on *evaluator.Context, op func(cur, v float64) float64) error {
+	for _, angle := range anglesOf(on) {
+		v, _, err := evalOptional(ctrl, angle.param, runner)
 		if err != nil {
 			return err
 		}
@@ -43,9 +43,9 @@ func anglesOf(ctx *evaluator.Context) [3]writtenAngle {
 
 // applyAngleDraw is angleDraw.Run: the fighter is drawn rotated this tick,
 // value, x and y setting the angles first, scale multiplying the drawing scale.
-func applyAngleDraw(ctrl cns.Controller, ctx *evaluator.Context) error {
-	for _, angle := range anglesOf(ctx) {
-		v, ok, err := evalOptional(ctrl, angle.param, ctx)
+func applyAngleDraw(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	for _, angle := range anglesOf(on) {
+		v, ok, err := evalOptional(ctrl, angle.param, runner)
 		if err != nil {
 			return err
 		}
@@ -58,13 +58,13 @@ func applyAngleDraw(ctrl cns.Controller, ctx *evaluator.Context) error {
 			if i > 1 || part == "" {
 				break
 			}
-			s, err := evalPart(ctrl, "scale", part, ctx)
+			s, err := evalPart(ctrl, "scale", part, runner)
 			if err != nil {
 				return err
 			}
-			ctx.AngleDrawScale[i] *= s.Float()
+			on.AngleDrawScale[i] *= s.Float()
 		}
 	}
-	ctx.AngleDraw = true
+	on.AngleDraw = true
 	return nil
 }

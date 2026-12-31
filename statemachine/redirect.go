@@ -19,10 +19,11 @@ type ActFunc func(ctrl cns.Controller, runner, on *evaluator.Context) error
 type ResolvedActFunc func(c *ResolvedController, runner, on *evaluator.Context) error
 
 // controllerEntry is how one controller type runs. A type acts on the fighter its redirectid names through act or
-// resolvedAct; the others are still the handlers of legacy.go.
+// resolvedAct; one that v1.0.0 does not redirect runs through forMatch; the others are still the handlers of legacy.go.
 type controllerEntry struct {
 	act         ActFunc
 	resolvedAct ResolvedActFunc
+	forMatch    ControllerHandler
 	legacy      legacyHandlers
 	// spec is the table of a type read through it.
 	spec ControllerSpec
@@ -44,6 +45,13 @@ func registerResolvedActing(controllerType string, act ResolvedActFunc) {
 	controllers[lower] = &controllerEntry{resolvedAct: act, spec: controllerSpecs[lower]}
 }
 
+// registerForMatch registers a controller type that takes no redirectid in v1.0.0 and acts on the match, or on the stage:
+// a redirectid written on it is not read, and the controller runs (bytecode.go:6054, 6072, 10302, 10809, 11687,
+// 14234, 12980).
+func registerForMatch(controllerType string, handler ControllerHandler) {
+	controllers[strings.ToLower(controllerType)] = &controllerEntry{forMatch: handler}
+}
+
 // isTable is whether the type is read through the parameter table.
 func (e *controllerEntry) isTable() bool {
 	return e.resolvedAct != nil || e.legacy.resolved != nil
@@ -54,6 +62,9 @@ func (e *controllerEntry) runText(ctrl cns.Controller, runner *evaluator.Context
 	if e.isTable() {
 		resolveText(e.spec, ctrl, runner, &textResolved)
 		return e.runResolved(&textResolved, runner)
+	}
+	if e.forMatch != nil {
+		return e.forMatch(ctrl, runner)
 	}
 	if e.act == nil {
 		return e.legacy.runText(ctrl, runner)

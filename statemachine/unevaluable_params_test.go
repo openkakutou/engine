@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -97,6 +98,7 @@ func TestApplyController_UnevaluableParameter_FailsNamingIt(t *testing.T) {
 		kv := append([]string{c.param, bad}, c.others...)
 		ctx := fighterCtx(match.FacingRight, match.Position{}, match.Velocity{})
 		ctx.IsHelper = c.helper
+		ctx.TargetedBy = []evaluator.TargetedBy{{}} // HitFallSet reads its xvel and yvel of a fighter that is held
 		_, err := ApplyController(controller(c.typ, kv...), &ctx, func(int) bool { return true })
 		if err == nil {
 			t.Errorf("%s %s = %q: no error, want one naming the controller and the parameter", c.typ, c.param, bad)

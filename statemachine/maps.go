@@ -19,11 +19,11 @@ func init() {
 		{"RootMapSet", rootMaps, false}, {"RootMapAdd", rootMaps, true},
 		{"TeamMapSet", teamMaps, false}, {"TeamMapAdd", teamMaps, true},
 	} {
-		registerReadingRedirect(c.name, func(ctrl cns.Controller, ctx *evaluator.Context) error {
-			return applyMapSet(ctrl, ctx, c.owners, c.add)
+		registerActing(c.name, func(ctrl cns.Controller, runner, on *evaluator.Context) error {
+			return applyMapSet(ctrl, runner, on, c.owners, c.add)
 		})
 	}
-	registerReadingRedirect("MapReset", applyMapReset)
+	registerActing("MapReset", applyMapReset)
 }
 
 // mapOwners are the maps a controller of the MapSet family writes, seen from the fighter that runs it or that its
@@ -98,40 +98,28 @@ func playerOf(ctx *evaluator.Context, slot int) map[string]evaluator.Value {
 	return nil
 }
 
-// mapHolderOf is the fighter a controller of the MapSet family is for: the one that runs it, or the one its
-// redirectid names; ok is false for an id nobody has, which warns.
-func mapHolderOf(ctrl cns.Controller, ctx *evaluator.Context) (holder mapHolder, ok bool, err error) {
-	if ctx.Maps == nil {
-		ctx.Maps = make(map[string]evaluator.Value)
+// mapHolderOf is the fighter a controller of the MapSet family writes the maps of.
+func mapHolderOf(on *evaluator.Context) mapHolder {
+	if on.Maps == nil {
+		on.Maps = make(map[string]evaluator.Value)
 	}
-	named, err := namedOnText(ctrl, ctx)
-	if err != nil || named == nil {
-		return mapHolder{}, false, err
-	}
-	if named == ctx {
-		return mapHolder{maps: ctx.Maps, parent: ctx.Parent, isHelper: ctx.IsHelper, slot: ctx.SelfSlot()}, true, nil
-	}
-	return mapHolder{maps: named.Maps, parent: named.Parent, isHelper: named.IsHelper, slot: named.SelfSlot()}, true, nil
+	return mapHolder{maps: on.Maps, parent: on.Parent, isHelper: on.IsHelper, slot: on.SelfSlot()}
 }
 
 // applyMapSet is a controller of the MapSet family (mapSetSub, compiler_functions.go; mapSet, v1.0.0,
 // char.go:9553-9609): the map is named by a map(name) key, a "map: map(name) := expr" value, or "map: name" with
 // "value: expr" (see mapTarget); add adds to the current value, 0 when unset.
 // shortcut: indexed maps (map(name, index)) are not read.
-func applyMapSet(ctrl cns.Controller, ctx *evaluator.Context, owners mapOwners, add bool) error {
+func applyMapSet(ctrl cns.Controller, runner, on *evaluator.Context, owners mapOwners, add bool) error {
 	name, raw, err := mapTarget(ctrl)
 	if err != nil {
 		return err
 	}
-	holder, ok, err := mapHolderOf(ctrl, ctx)
-	if err != nil || !ok {
-		return err
-	}
-	v, err := evaluator.EvaluateMut(raw, ctx)
+	v, err := evaluator.EvaluateMut(raw, runner)
 	if err != nil {
 		return fmt.Errorf("%s value %q: %w", ctrl.Type, raw, err)
 	}
-	for _, maps := range owners(ctx, holder) {
+	for _, maps := range owners(runner, mapHolderOf(on)) {
 		written := v
 		if add {
 			written, err = evaluator.Add(evaluator.MapValueIn(maps, name), v)
@@ -147,11 +135,8 @@ func applyMapSet(ctrl cns.Controller, ctx *evaluator.Context, owners mapOwners, 
 // applyMapReset is mapReset (v1.0.0, char.go:9612-9668): the maps go, but those whose name holds one of the texts of
 // exclude and exclude2 to exclude8.
 // shortcut: the defaults a character writes in the [Map] section of its .def are not read, by this one nor at the start.
-func applyMapReset(ctrl cns.Controller, ctx *evaluator.Context) error {
-	holder, ok, err := mapHolderOf(ctrl, ctx)
-	if err != nil || !ok {
-		return err
-	}
+func applyMapReset(ctrl cns.Controller, _, on *evaluator.Context) error {
+	holder := mapHolderOf(on)
 	var kept []string
 	for i := 1; i <= 8; i++ {
 		key := "exclude"

@@ -1,7 +1,9 @@
 package statemachine
 
 import (
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/openkakutou/character/cns"
@@ -31,6 +33,8 @@ func spyOn(t *testing.T, e *controllerEntry) *call {
 		e.act = func(_ cns.Controller, runner, on *evaluator.Context) error { got.record(runner, on); return nil }
 	case e.resolvedAct != nil:
 		e.resolvedAct = func(_ *ResolvedController, runner, on *evaluator.Context) error { got.record(runner, on); return nil }
+	case e.forMatch != nil:
+		e.forMatch = func(_ cns.Controller, ctx *evaluator.Context) error { got.record(ctx, ctx); return nil }
 	case e.legacy.handler != nil:
 		e.legacy.handler = func(_ cns.Controller, ctx *evaluator.Context) error { got.record(ctx, ctx); return nil }
 	default:
@@ -57,19 +61,23 @@ func runWith(t *testing.T, name string, e *controllerEntry, runner *evaluator.Co
 	}
 }
 
-// Every type that does not read redirectid itself has it resolved in one place: a type that acts on the fighter named
-// is given it, one that does not is reported and not run (v1.0.0, getRedirectedChar, bytecode.go:4858-4874).
+// Every type is run through one function that resolves its redirectid (v1.0.0, getRedirectedChar,
+// bytecode.go:4858-4874): a type that acts on the fighter named is given it, one that takes no redirectid in v1.0.0
+// runs whatever it says, the others are reported and not run.
 func TestControllers_RedirectIDIsResolvedForEveryType(t *testing.T) {
-	var acting, adapted, reading int
+	var acting, unredirected, adapted, reading int
 	for name, e := range controllers {
 		if e.legacy.readsRedirect {
 			reading++
 			continue
 		}
 		moved := e.act != nil || e.resolvedAct != nil
-		if moved {
+		switch {
+		case e.forMatch != nil:
+			unredirected++
+		case moved:
 			acting++
-		} else {
+		default:
 			adapted++
 		}
 		t.Run(name, func(t *testing.T) {
@@ -78,6 +86,15 @@ func TestControllers_RedirectIDIsResolvedForEveryType(t *testing.T) {
 			runWith(t, name, e, runner, "")
 			if got.count != 1 || got.on != runner {
 				t.Fatalf("without a redirectid: %d calls on %p, want one on the runner %p", got.count, got.on, runner)
+			}
+			if e.forMatch != nil {
+				for _, redirectid := range []string{"ID", "9999", "enemynear, ID"} {
+					runWith(t, name, e, runner, redirectid)
+				}
+				if got.count != 4 || len(runner.Warnings) != 0 || len(runner.Unsupported) != 0 {
+					t.Errorf("a redirectid written: %d calls, warnings %v, unsupported %v, want 4 calls in all, no warning: v1.0.0 does not read it", got.count, runner.Warnings, runner.Unsupported)
+				}
+				return
 			}
 			runWith(t, name, e, runner, "ID")
 			if got.count != 2 || got.on != runner {
@@ -99,7 +116,408 @@ func TestControllers_RedirectIDIsResolvedForEveryType(t *testing.T) {
 			}
 		})
 	}
-	if acting == 0 || adapted == 0 || reading == 0 {
-		t.Errorf("%d types act on the one named, %d are adapted, %d read it themselves: want some of each", acting, adapted, reading)
+	if acting == 0 || unredirected == 0 || adapted == 0 || reading == 0 {
+		t.Errorf("%d types act on the one named, %d take no redirectid, %d are adapted, %d read it themselves: want some of each", acting, unredirected, adapted, reading)
+	}
+}
+
+// ChangeState and SelfState are no registered type: they are tried by hand as the table above tries the others
+// (bytecode.go:5196-5258). The state is read on the runner, whose TeamSide is not the enemy's.
+func TestApplyController_ChangeStateAndSelfState_ActOnTheOneNamed(t *testing.T) {
+	always := func(int) bool { return true }
+	for _, name := range []string{"ChangeState", "SelfState"} {
+		t.Run(name, func(t *testing.T) {
+			ctrl := func(redirectid string) cns.Controller {
+				params := map[string]string{"value": "Cond(TeamSide = 1, 3, 5)"}
+				if redirectid != "" {
+					params["redirectid"] = redirectid
+				}
+				return cns.Controller{Type: name, Parameters: params}
+			}
+			runner, enemy := redirectedPair()
+			stop, err := ApplyController(ctrl("enemynear, ID"), runner, always)
+			if err != nil || stop || enemy.StateNo != 3 || !enemy.StateEntryPending || runner.StateNo != 0 || runner.StateChanged {
+				t.Errorf("naming the enemy: stop %v, error %v, enemy in state %d (entry pending %v), runner in state %d (changed %v), want no stop, the enemy in 3 and the runner where it was", stop, err, enemy.StateNo, enemy.StateEntryPending, runner.StateNo, runner.StateChanged)
+			}
+			runner, enemy = redirectedPair()
+			stop, err = ApplyController(ctrl("9999"), runner, always)
+			if err != nil || stop || enemy.StateNo != 0 || runner.StateNo != 0 || len(runner.Warnings) != 1 {
+				t.Errorf("naming nobody: stop %v, error %v, states %d and %d, warnings %v, want no stop, nothing changed and one warning", stop, err, runner.StateNo, enemy.StateNo, runner.Warnings)
+			}
+			runner, enemy = redirectedPair()
+			stop, err = ApplyController(ctrl(""), runner, always)
+			if err != nil || !stop || runner.StateNo != 3 || !runner.StateChanged || enemy.StateNo != 0 {
+				t.Errorf("naming nobody in particular: stop %v, error %v, runner in state %d, enemy in %d, want a stop and the runner in 3", stop, err, runner.StateNo, enemy.StateNo)
+			}
+		})
+	}
+}
+
+// The controllers of v1.0.0 that never call getRedirectedChar: a redirectid written on them is not read
+// (bytecode.go:6054, 6072, 10302, 10809, 11687, 14234, 15023, 12980).
+func TestControllers_TheOnesWithoutRedirectIDRunWhateverItNames(t *testing.T) {
+	for _, name := range []string{"AllPalFX", "BGPalFX", "EnvShake", "EnvColor", "Zoom", "ModifyStageVar", "ModifyStageBG", "ModifyBGCtrl", "Null"} {
+		e := controllers[strings.ToLower(name)]
+		if e == nil || e.forMatch == nil {
+			t.Errorf("%s is not registered for the match: a redirectid written on it would refuse it", name)
+		}
+	}
+}
+
+// namedCase is what a type that acts on the fighter named does to it: runner is the one that runs the controller, whose
+// side is 1, enemy the one named, whose side is 2. A parameter reads Cond(TeamSide = 1, 3, 5), worth 3 on the runner
+// and 5 on the enemy, so that one read on the wrong fighter gives 5. observe lists what the test looks at on both, want
+// is what it must be once the controller has run.
+type namedCase struct {
+	params  map[string]string
+	prepare func(runner, enemy *evaluator.Context)
+	observe func(runner, enemy *evaluator.Context) []any
+	want    []any
+}
+
+// provedElsewhere are the types that act on the fighter named whose effect is tried, with a redirectid, by a test of
+// their own: they act on its targets, its flags or its hits, which this table does not set up.
+var provedElsewhere = map[string]string{
+	"assertspecial": "assertops_test.go", "hitadd": "redirect_atonce_test.go", "remapsprite": "maps_test.go",
+	"bindtotarget": "target_atonce_test.go", "targetbind": "target_atonce_test.go", "targetfacing": "target_atonce_test.go",
+	"targetstate": "target_atonce_test.go", "targetlifeadd": "redirect_atonce_test.go", "targetredlifeadd": "target_atonce_test.go",
+	"targetdizzypointsadd": "target_atonce_test.go", "targetguardpointsadd": "target_atonce_test.go",
+	"targetpoweradd": "target_atonce_test.go", "targetscoreadd": "redirect_atonce_test.go", "targetvelset": "redirect_atonce_test.go",
+	"targetveladd": "target_atonce_test.go", "targetdrop": "target_atonce_test.go", "targetadd": "redirect_atonce_test.go",
+}
+
+// namedCases has a case for every type of the families moved by backlog item 148, each by the lower-cased name.
+var namedCases = map[string]namedCase{}
+
+const differs = "Cond(TeamSide = 1, 3, 5)"
+
+func mapOf(ctx *evaluator.Context, name string) any {
+	return evaluator.MapValueIn(ctx.Maps, name).Float()
+}
+
+func bothMaps(runner, enemy *evaluator.Context) []any {
+	return []any{mapOf(runner, "m"), mapOf(enemy, "m")}
+}
+
+func init() {
+	for _, name := range []string{"MapSet", "MapAdd", "TeamMapSet", "TeamMapAdd"} {
+		namedCases[strings.ToLower(name)] = namedCase{
+			params: map[string]string{"map(m)": differs},
+			prepare: func(runner, enemy *evaluator.Context) {
+				runner.Maps, enemy.Maps = map[string]evaluator.Value{}, map[string]evaluator.Value{}
+			},
+			observe: bothMaps,
+			want:    []any{0.0, 3.0},
+		}
+	}
+	for _, name := range []string{"ParentMapSet", "ParentMapAdd"} {
+		namedCases[strings.ToLower(name)] = namedCase{
+			params: map[string]string{"map(m)": differs},
+			prepare: func(runner, enemy *evaluator.Context) {
+				enemy.IsHelper = true
+				enemy.Parent = &evaluator.Context{Maps: map[string]evaluator.Value{}}
+			},
+			observe: func(runner, enemy *evaluator.Context) []any {
+				return []any{mapOf(runner, "m"), mapOf(enemy.Parent, "m")}
+			},
+			want: []any{0.0, 3.0},
+		}
+	}
+	// The root of a helper is the player of its slot, which for the runner is its P2: the enemy itself here.
+	for _, name := range []string{"RootMapSet", "RootMapAdd"} {
+		namedCases[strings.ToLower(name)] = namedCase{
+			params:  map[string]string{"map(m)": differs},
+			prepare: func(runner, enemy *evaluator.Context) { enemy.IsHelper = true },
+			observe: bothMaps,
+			want:    []any{0.0, 3.0},
+		}
+	}
+	namedCases["lifeadd"] = namedCase{
+		params:  map[string]string{"value": "Cond(TeamSide = 1, -3, -5)", "absolute": "1"},
+		prepare: func(runner, enemy *evaluator.Context) { runner.Health, enemy.Health = 100, 100 },
+		observe: func(runner, enemy *evaluator.Context) []any { return []any{runner.Health, enemy.Health} },
+		want:    []any{100, 97},
+	}
+	namedCases["redlifeadd"] = namedCase{
+		params:  map[string]string{"value": "Cond(TeamSide = 1, -3, -5)", "absolute": "1"},
+		prepare: func(runner, enemy *evaluator.Context) { runner.RedLife, enemy.RedLife = 100, 100 },
+		observe: func(runner, enemy *evaluator.Context) []any { return []any{runner.RedLife, enemy.RedLife} },
+		want:    []any{100, 97},
+	}
+	// Family 3, the variables: bytecode.go:9626, 11233, 11373, char.go:8064-8080.
+	bothVars := func(runner, enemy *evaluator.Context) []any { return []any{runner.Vars[3], enemy.Vars[3]} }
+	for _, name := range []string{"VarSet", "VarAdd"} {
+		namedCases[strings.ToLower(name)] = namedCase{params: map[string]string{"var(3)": differs}, observe: bothVars, want: []any{0, 3}}
+	}
+	for _, name := range []string{"ParentVarSet", "ParentVarAdd"} {
+		namedCases[strings.ToLower(name)] = namedCase{
+			params: map[string]string{"var(3)": differs},
+			prepare: func(runner, enemy *evaluator.Context) {
+				enemy.IsHelper = true
+				enemy.Parent = &evaluator.Context{}
+			},
+			observe: func(runner, enemy *evaluator.Context) []any {
+				return []any{runner.Vars[3], enemy.Vars[3], enemy.Parent.Vars[3]}
+			},
+			want: []any{0, 0, 3},
+		}
+	}
+	for _, name := range []string{"RootVarSet", "RootVarAdd"} {
+		namedCases[strings.ToLower(name)] = namedCase{
+			params: map[string]string{"var(3)": differs},
+			prepare: func(runner, enemy *evaluator.Context) {
+				enemy.IsHelper = true
+				enemy.Root = &evaluator.Context{}
+			},
+			observe: func(runner, enemy *evaluator.Context) []any {
+				return []any{runner.Vars[3], enemy.Vars[3], enemy.Root.Vars[3]}
+			},
+			want: []any{0, 0, 3},
+		}
+	}
+	namedCases["varrangeset"] = namedCase{params: map[string]string{"first": "3", "last": "3", "value": differs}, observe: bothVars, want: []any{0, 3}}
+	namedCases["varrandom"] = namedCase{params: map[string]string{"v": "3", "range": differs + ", " + differs}, observe: bothVars, want: []any{0, 3}}
+	// Family 4, the plain fields: each parameter is read on the runner and written on the one named.
+	flag := "Cond(TeamSide = 1, 1, 0)"
+	bothOf := func(read func(*evaluator.Context) any) func(runner, enemy *evaluator.Context) []any {
+		return func(runner, enemy *evaluator.Context) []any { return []any{read(runner), read(enemy)} }
+	}
+	namedCases["ctrlset"] = namedCase{params: map[string]string{"value": flag}, observe: bothOf(func(c *evaluator.Context) any { return c.Ctrl }), want: []any{false, true}}
+	namedCases["turn"] = namedCase{
+		prepare: func(runner, enemy *evaluator.Context) {
+			runner.Facing, enemy.Facing = match.FacingRight, match.FacingRight
+		},
+		observe: bothOf(func(c *evaluator.Context) any { return c.Facing }),
+		want:    []any{match.FacingRight, match.FacingLeft},
+	}
+	namedCases["gravity"] = namedCase{
+		prepare: func(runner, enemy *evaluator.Context) { runner.YAccel, enemy.YAccel = 0.5, 0.25 },
+		observe: bothOf(func(c *evaluator.Context) any { return c.Velocity.Y }),
+		want:    []any{0.0, -0.25},
+	}
+	namedCases["velmul"] = namedCase{
+		params:  map[string]string{"x": differs},
+		prepare: func(runner, enemy *evaluator.Context) { runner.Velocity.X, enemy.Velocity.X = 10, 10 },
+		observe: bothOf(func(c *evaluator.Context) any { return c.Velocity.X }),
+		want:    []any{10.0, 30.0},
+	}
+	atTen := func(runner, enemy *evaluator.Context) {
+		runner.Health, enemy.Health, runner.RedLife, enemy.RedLife, runner.LifeMax, enemy.LifeMax = 10, 10, 10, 10, 1000, 1000
+	}
+	namedCases["lifeset"] = namedCase{params: map[string]string{"value": differs}, prepare: atTen, observe: bothOf(func(c *evaluator.Context) any { return c.Health }), want: []any{10, 3}}
+	namedCases["redlifeset"] = namedCase{
+		params:  map[string]string{"value": "Cond(TeamSide = 1, 30, 50)"},
+		prepare: atTen,
+		observe: bothOf(func(c *evaluator.Context) any { return c.RedLife }),
+		want:    []any{10, 30},
+	}
+	namedCases["dizzyset"] = namedCase{params: map[string]string{"value": flag}, observe: bothOf(func(c *evaluator.Context) any { return c.Dizzy }), want: []any{false, true}}
+	namedCases["guardbreakset"] = namedCase{params: map[string]string{"value": flag}, observe: bothOf(func(c *evaluator.Context) any { return c.GuardBreak }), want: []any{false, true}}
+	withStun := func(runner, enemy *evaluator.Context) {
+		for _, c := range []*evaluator.Context{runner, enemy} {
+			c.CountsDizzyPoints, c.CountsGuardPoints, c.DizzyPointsMax, c.GuardPointsMax = true, true, 1000, 1000
+		}
+	}
+	for name, read := range map[string]func(*evaluator.Context) any{
+		"dizzypointsadd": func(c *evaluator.Context) any { return c.DizzyPoints }, "dizzypointsset": func(c *evaluator.Context) any { return c.DizzyPoints },
+		"guardpointsadd": func(c *evaluator.Context) any { return c.GuardPoints }, "guardpointsset": func(c *evaluator.Context) any { return c.GuardPoints },
+	} {
+		namedCases[name] = namedCase{params: map[string]string{"value": differs, "absolute": "1"}, prepare: withStun, observe: bothOf(read), want: []any{0, 3}}
+	}
+	namedCases["attackmulset"] = namedCase{params: map[string]string{"value": differs}, observe: bothOf(func(c *evaluator.Context) any { return c.AttackMul }), want: []any{0.0, 3.0}}
+	namedCases["movehitreset"] = namedCase{
+		prepare: func(runner, enemy *evaluator.Context) { runner.MoveContactTime, enemy.MoveContactTime = 5, 5 },
+		observe: bothOf(func(c *evaluator.Context) any { return c.MoveContactTime }),
+		want:    []any{5, 0},
+	}
+	namedCases["statetypeset"] = namedCase{
+		params:  map[string]string{"statetype": "C"},
+		prepare: func(runner, enemy *evaluator.Context) { runner.StateType, enemy.StateType = 'S', 'S' },
+		observe: bothOf(func(c *evaluator.Context) any { return c.StateType }),
+		want:    []any{byte('S'), byte('C')},
+	}
+	for _, name := range []string{"HitBy", "NotHitBy"} {
+		namedCases[strings.ToLower(name)] = namedCase{
+			params:  map[string]string{"value": "SCA", "time": differs},
+			observe: bothOf(func(c *evaluator.Context) any { return c.HitBy[0].Time }),
+			want:    []any{0, 3},
+		}
+	}
+	namedCases["hitoverride"] = namedCase{
+		params:  map[string]string{"attr": "SCA, AA", "time": differs},
+		observe: bothOf(func(c *evaluator.Context) any { return c.HitOverrides[0].Time }),
+		want:    []any{0, 3},
+	}
+	namedCases["hitvelset"] = namedCase{
+		params: map[string]string{"x": flag},
+		prepare: func(runner, enemy *evaluator.Context) {
+			runner.Facing, enemy.Facing = match.FacingRight, match.FacingRight
+			runner.GetHit.Xvel, enemy.GetHit.Xvel = 9, 7
+		},
+		observe: bothOf(func(c *evaluator.Context) any { return c.Velocity.X }),
+		want:    []any{0.0, 7.0},
+	}
+	held := func(runner, enemy *evaluator.Context) { enemy.TargetedBy = []evaluator.TargetedBy{{}} }
+	namedCases["hitfallset"] = namedCase{
+		params:  map[string]string{"value": flag, "xvel": differs, "yvel": differs},
+		prepare: held,
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{runner.GetHit.Fall, runner.GetHit.FallXvel, enemy.GetHit.Fall, enemy.GetHit.FallXvel, enemy.GetHit.FallYvel}
+		},
+		want: []any{false, 0.0, true, 3.0, 3.0},
+	}
+	namedCases["hitfallvel"] = namedCase{
+		prepare: func(runner, enemy *evaluator.Context) {
+			for _, c := range []*evaluator.Context{runner, enemy} {
+				c.MoveType, c.Facing, c.GetHit.HasFallXvel = 'H', match.FacingRight, true
+			}
+			runner.GetHit.FallXvel, enemy.GetHit.FallXvel = 9, 4
+		},
+		observe: bothOf(func(c *evaluator.Context) any { return c.Velocity.X }),
+		want:    []any{0.0, 4.0},
+	}
+	namedCases["hitfalldamage"] = namedCase{
+		prepare: func(runner, enemy *evaluator.Context) {
+			atTen(runner, enemy)
+			runner.MoveType, enemy.MoveType = 'H', 'H'
+			runner.GetHit.FallDamage, enemy.GetHit.FallDamage = 9, 4
+			runner.Health, enemy.Health = 100, 100
+		},
+		observe: bothOf(func(c *evaluator.Context) any { return c.Health }),
+		want:    []any{100, 96},
+	}
+	namedCases["screenbound"] = namedCase{params: map[string]string{"value": flag}, observe: bothOf(func(c *evaluator.Context) any { return c.ScreenBound }), want: []any{false, true}}
+	for name, want := range map[string]float64{"angleset": 3, "angleadd": 5, "anglemul": 6} {
+		namedCases[name] = namedCase{
+			params:  map[string]string{"value": differs},
+			prepare: func(runner, enemy *evaluator.Context) { runner.Angle, enemy.Angle = 2, 2 },
+			observe: bothOf(func(c *evaluator.Context) any { return c.Angle }),
+			want:    []any{2.0, want},
+		}
+	}
+	namedCases["angledraw"] = namedCase{
+		params: map[string]string{"value": differs},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{runner.Angle, runner.AngleDraw, enemy.Angle, enemy.AngleDraw}
+		},
+		want: []any{0.0, false, 3.0, true},
+	}
+	namedCases["trans"] = namedCase{
+		params: map[string]string{"trans": "add", "alpha": differs + ", " + differs},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{runner.Trans, runner.TransAlpha, enemy.Trans, enemy.TransAlpha}
+		},
+		want: []any{"", [2]int{}, "add", [2]int{3, 3}},
+	}
+	namedCases["sprpriority"] = namedCase{
+		params: map[string]string{"value": differs, "layerno": differs},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{runner.SprPriority, runner.LayerNo, enemy.SprPriority, enemy.LayerNo}
+		},
+		want: []any{0, 0, 3, 3},
+	}
+	namedCases["mapreset"] = namedCase{
+		params: map[string]string{"exclude": `"keep"`},
+		prepare: func(runner, enemy *evaluator.Context) {
+			runner.Maps = map[string]evaluator.Value{"m": evaluator.FloatValue(1)}
+			enemy.Maps = map[string]evaluator.Value{"m": evaluator.FloatValue(1)}
+		},
+		observe: bothMaps,
+		want:    []any{1.0, 0.0},
+	}
+	namedCases["scoreadd"] = namedCase{
+		params:  map[string]string{"value": differs},
+		observe: func(runner, enemy *evaluator.Context) []any { return []any{runner.Score} },
+		want:    []any{[2]float32{0, 3}},
+	}
+	namedCases["remappal"] = namedCase{
+		params: map[string]string{"source": differs + ", 0", "dest": "1, 1"},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			if len(runner.PalRemapOps) == 0 {
+				return []any{evaluator.PalRemapOp{}}
+			}
+			return []any{runner.PalRemapOps[0]}
+		},
+		want: []any{evaluator.PalRemapOp{Target: 1, Source: [2]int{3, 0}, Dest: [2]int{1, 1}}},
+	}
+	namedCases["lifebaraction"] = namedCase{
+		params: map[string]string{"time": differs},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			if len(runner.Events) == 0 {
+				return []any{-1.0, 0.0}
+			}
+			event := runner.Events[len(runner.Events)-1]
+			return []any{event.Number("time", -1), event.Number("side", 0)}
+		},
+		want: []any{3.0, 2.0},
+	}
+}
+
+// Each type moved acts on the one its redirectid names, with the parameters read on the one that runs it: the
+// fighters are seen before and after, the one named changes as v1.0.0's source says, the runner does not.
+func TestControllers_ActOnTheOneNamed(t *testing.T) {
+	for name, e := range controllers {
+		moved := e.act != nil || e.resolvedAct != nil
+		_, hasCase := namedCases[name]
+		_, elsewhere := provedElsewhere[name]
+		if moved && !hasCase && !elsewhere {
+			t.Errorf("%s acts on the fighter named and has no case in namedCases", name)
+		}
+	}
+	for name, c := range namedCases {
+		t.Run(name, func(t *testing.T) {
+			e := controllers[name]
+			if e == nil || (e.act == nil && e.resolvedAct == nil) {
+				t.Fatalf("%s does not act on the fighter named", name)
+			}
+			runner, enemy := redirectedPair()
+			if c.prepare != nil {
+				c.prepare(runner, enemy)
+			}
+			before := c.observe(runner, enemy)
+			if slices.Equal(before, c.want) {
+				t.Fatalf("the case proves nothing: %v is what it starts from", before)
+			}
+			params := map[string]string{"redirectid": "enemynear, ID"}
+			maps.Copy(params, c.params)
+			if err := e.runText(cns.Controller{Type: name, Parameters: params}, runner); err != nil {
+				t.Fatal(err)
+			}
+			if got := c.observe(runner, enemy); !slices.Equal(got, c.want) {
+				t.Errorf("after the controller: %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// The random number of a VarRandom is the match's: the seed that moves is the one of the runner (bytecode.go:11373-11402).
+func TestControllers_VarRandomForAnother_DrawsOnTheSeedOfTheRunner(t *testing.T) {
+	runner, enemy := redirectedPair()
+	runner.RandSeed, enemy.RandSeed = 1234, 1234
+	params := map[string]string{"redirectid": "enemynear, ID", "v": "3", "range": "0, 1000"}
+	if err := controllers["varrandom"].runText(cns.Controller{Type: "VarRandom", Parameters: params}, runner); err != nil {
+		t.Fatal(err)
+	}
+	if runner.RandSeed == 1234 || enemy.RandSeed != 1234 {
+		t.Errorf("seeds %d on the runner and %d on the enemy, want the runner's moved and the enemy's still 1234", runner.RandSeed, enemy.RandSeed)
+	}
+}
+
+// A plain SelfState goes to the file of the player of the fighter, whether the fighter is a player or a helper (char.go:6762-6771):
+// it never puts the fighter in the states of another.
+func TestApplyController_SelfState_NeverPutsTheFighterInTheStatesOfAnother(t *testing.T) {
+	for name, helper := range map[string]bool{"player": false, "helper": true} {
+		t.Run(name, func(t *testing.T) {
+			root := &evaluator.Context{}
+			ctx := evaluator.Context{IsHelper: helper, Root: root}
+			ctx.InOpponentStates = true
+			ctrl := cns.Controller{Type: "SelfState", Parameters: map[string]string{"value": "5"}}
+			if _, err := ApplyController(ctrl, &ctx, func(int) bool { return true }); err != nil {
+				t.Fatal(err)
+			}
+			if ctx.InOpponentStates || ctx.StateNo != 5 {
+				t.Errorf("in the states of another %v, state %d, want false and 5", ctx.InOpponentStates, ctx.StateNo)
+			}
+		})
 	}
 }

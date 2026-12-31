@@ -8,10 +8,10 @@ import (
 )
 
 func init() {
-	registerResolved("VarRandom", applyVarRandom)
+	registerResolvedActing("VarRandom", applyVarRandom)
 	registerResolved("PowerSet", applyPowerSet)
-	RegisterController("AttackMulSet", applyAttackMulSet)
-	RegisterController("MoveHitReset", applyMoveHitReset)
+	registerActing("AttackMulSet", applyAttackMulSet)
+	registerActing("MoveHitReset", applyMoveHitReset)
 	registerActing("RemapSprite", applyRemapSprite)
 	registerActing("HitAdd", applyHitAdd)
 	RegisterController("AttackDist", applyAttackDist)
@@ -19,10 +19,10 @@ func init() {
 	RegisterController("ExplodBindTime", applyExplodBindTime)
 }
 
-// applyVarRandom is varRandom.Run (bytecode.go): var(v) gets a random
-// integer of range (0 to 1000; one value is 0 to it).
-func applyVarRandom(c *ResolvedController, ctx *evaluator.Context) error {
-	v, _, err := c.evalParam(varRandomV, ctx)
+// applyVarRandom is varRandom.Run (bytecode.go:11373-11402): var(v) of the fighter on gets a random
+// integer of range (0 to 1000; one value is 0 to it), drawn from the seed of the match, the runner's.
+func applyVarRandom(c *ResolvedController, runner, on *evaluator.Context) error {
+	v, _, err := c.evalParam(varRandomV, runner)
 	if err != nil {
 		return err
 	}
@@ -35,7 +35,7 @@ func applyVarRandom(c *ResolvedController, ctx *evaluator.Context) error {
 			if rng.parts[i].raw == "" {
 				break
 			}
-			b, err := c.evalPart(rng, i, ctx)
+			b, err := c.evalPart(rng, i, runner)
 			if err != nil {
 				return err
 			}
@@ -51,8 +51,8 @@ func applyVarRandom(c *ResolvedController, ctx *evaluator.Context) error {
 	}
 	// RandI draws before varSet checks the index (bytecode.go varRandom.Run);
 	// AssignVar sets nothing for a negative one.
-	drawn := evaluator.RandomRange(ctx, lo, hi)
-	_, err = ctx.AssignVar("var", int(v), evaluator.IntValue(int(drawn)))
+	drawn := evaluator.RandomRange(runner, lo, hi)
+	_, err = on.AssignVar("var", int(v), evaluator.IntValue(int(drawn)))
 	return err
 }
 
@@ -70,9 +70,9 @@ func applyPowerSet(c *ResolvedController, ctx *evaluator.Context) error {
 
 // applyAttackMulSet is attackMulSet.Run (v1.0.0, bytecode.go:11822-11845): value multiplies all the fighter's hits
 // take; damage, redlife, dizzypoints and guardpoints each their own, after it.
-func applyAttackMulSet(ctrl cns.Controller, ctx *evaluator.Context) error {
+func applyAttackMulSet(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	for _, key := range [...]string{"value", "damage", "redlife", "dizzypoints", "guardpoints"} {
-		v, ok, err := evalOptional(ctrl, key, ctx)
+		v, ok, err := evalOptional(ctrl, key, runner)
 		if err != nil {
 			return err
 		}
@@ -81,16 +81,16 @@ func applyAttackMulSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 		}
 		all := key == "value"
 		if all || key == "damage" {
-			ctx.AttackMul, ctx.HasAttackMul = v, true
+			on.AttackMul, on.HasAttackMul = v, true
 		}
 		if all || key == "redlife" {
-			ctx.AttackMulRedLife, ctx.HasAttackMulRedLife = v, true
+			on.AttackMulRedLife, on.HasAttackMulRedLife = v, true
 		}
 		if all || key == "dizzypoints" {
-			ctx.AttackMulDizzyPoints, ctx.HasAttackMulDizzyPoints = v, true
+			on.AttackMulDizzyPoints, on.HasAttackMulDizzyPoints = v, true
 		}
 		if all || key == "guardpoints" {
-			ctx.AttackMulGuardPoints, ctx.HasAttackMulGuardPoints = v, true
+			on.AttackMulGuardPoints, on.HasAttackMulGuardPoints = v, true
 		}
 	}
 	return nil
@@ -98,8 +98,8 @@ func applyAttackMulSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 
 // applyMoveHitReset is moveHitReset.Run (clearMoveHit, char.go:4993): the
 // move's contact is forgotten.
-func applyMoveHitReset(_ cns.Controller, ctx *evaluator.Context) error {
-	ctx.MoveContactTime, ctx.ContactGuarded = 0, false
+func applyMoveHitReset(_ cns.Controller, _, on *evaluator.Context) error {
+	on.MoveContactTime, on.ContactGuarded = 0, false
 	return nil
 }
 

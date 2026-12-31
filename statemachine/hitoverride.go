@@ -9,14 +9,14 @@ import (
 )
 
 func init() {
-	RegisterController("HitOverride", applyHitOverride)
+	registerActing("HitOverride", applyHitOverride)
 }
 
 // applyHitOverride is HitOverride (bytecode.go:11047-11100): slot (0 to 7, 0
 // past them), attr, stateno (-1), time (1; 0 and below -1 are 1), keepstate.
 // forceguard, forceair, guardflag and guardflag.not are read as
 // bytecode.go:11047-11100 does.
-func applyHitOverride(ctrl cns.Controller, ctx *evaluator.Context) error {
+func applyHitOverride(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	o := evaluator.HitOverride{StateNo: -1, Time: 1}
 	attr, err := evaluator.ParseAttr(ctrl.Parameters["attr"], false)
 	if err != nil {
@@ -29,7 +29,7 @@ func applyHitOverride(ctrl cns.Controller, ctx *evaluator.Context) error {
 		dst *int
 	}{{"slot", &slot}, {"stateno", &o.StateNo}, {"time", &o.Time}}
 	for _, p := range ints {
-		v, ok, err := evalOptional(ctrl, p.key, ctx)
+		v, ok, err := evalOptional(ctrl, p.key, runner)
 		if err != nil {
 			return err
 		}
@@ -43,24 +43,24 @@ func applyHitOverride(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if o.Time < -1 || o.Time == 0 {
 		o.Time = 1
 	}
-	keep, hasKeep, err := evalOptional(ctrl, "keepstate", ctx)
+	keep, hasKeep, err := evalOptional(ctrl, "keepstate", runner)
 	if err != nil {
 		return err
 	}
 	o.KeepState = hasKeep && keep != 0
-	force, hasForce, err := evalOptional(ctrl, "forceguard", ctx)
+	force, hasForce, err := evalOptional(ctrl, "forceguard", runner)
 	if err != nil {
 		return err
 	}
 	o.ForceGuard = hasForce && force != 0
-	air, hasAir, err := evalOptional(ctrl, "forceair", ctx)
+	air, hasAir, err := evalOptional(ctrl, "forceair", runner)
 	if err != nil {
 		return err
 	}
 	o.ForceAir = hasAir && air != 0
 	o.GuardFlag, o.HasGuardFlag = guardFlagParam(ctrl, "guardflag")
 	o.GuardFlagNot, o.HasGuardFlagNot = guardFlagParam(ctrl, "guardflag.not")
-	ctx.HitOverrides[slot] = o
+	on.HitOverrides[slot] = o
 	return nil
 }
 

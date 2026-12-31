@@ -260,13 +260,13 @@ func ikemenAtoi(raw string) int32 {
 type ControllerHandler func(ctrl cns.Controller, ctx *evaluator.Context) error
 
 func init() {
-	registerResolved(ControllerTypeVarSet, applyVarSet)
-	registerResolved("VarAdd", applyVarAdd)
-	registerResolved("ParentVarSet", applyParentVarAssign("ParentVarSet", false))
-	registerResolved("ParentVarAdd", applyParentVarAssign("ParentVarAdd", true))
-	registerResolved("RootVarSet", applyRootVarAssign("RootVarSet", false))
-	registerResolved("RootVarAdd", applyRootVarAssign("RootVarAdd", true))
-	registerResolved("VarRangeSet", applyVarRangeSet)
+	registerResolvedActing(ControllerTypeVarSet, applyVarSet)
+	registerResolvedActing("VarAdd", applyVarAdd)
+	registerResolvedActing("ParentVarSet", applyParentVarAssign("ParentVarSet", false))
+	registerResolvedActing("ParentVarAdd", applyParentVarAssign("ParentVarAdd", true))
+	registerResolvedActing("RootVarSet", applyRootVarAssign("RootVarSet", false))
+	registerResolvedActing("RootVarAdd", applyRootVarAssign("RootVarAdd", true))
+	registerResolvedActing("VarRangeSet", applyVarRangeSet)
 	registerResolved(ControllerTypePowerAdd, applyPowerAdd)
 	RegisterController(ControllerTypePlaySnd, applyPlaySnd)
 }
@@ -315,7 +315,7 @@ func IsSupportedController(controllerType string) bool {
 // changed it; RunCompiled is the entry that leaves it as it was.
 func ApplyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(int) bool) (bool, error) {
 	if isStateChange(ctrl.Type) {
-		return true, applyChangeStateText(ctrl, ctx, exists)
+		return applyChangeStateText(ctrl, ctx, exists)
 	}
 	t := lowerType(ctrl.Type)
 	entry, ok := controllers[t]
@@ -381,66 +381,167 @@ func turnToward(ctx *evaluator.Context, dist float64) {
 	ctx.Facing = ctx.Facing.Opposite()
 }
 
-func applyChangeState(c *ResolvedController, ctx *evaluator.Context, exists func(int) bool) error {
-	// SelfState goes back to the fighter's own states and animations from a
-	// custom state (bytecode.go selfState).
-	if strings.EqualFold(c.typ, "SelfState") {
-		ctx.InOpponentStates = false
+// stateChange is what a ChangeState or a SelfState asks of the fighter it names, its values read on the runner.
+type stateChange struct {
+	target           int
+	anim, ctrl       float64
+	hasAnim, hasCtrl bool
+	// stop is whether the run of the runner ends (bytecode.go:5200, 5217-5218).
+	stop bool
+	// owner is the player whose file a SelfState goes to, with its slot; nil for a ChangeState, which stays in the file
+	// of the owner of the states the fighter runs.
+	owner     *evaluator.Context
+	ownerSlot int
+}
+
+// applyChangeState is ChangeState and SelfState (bytecode.go:5196-5258, char.go:6727-6771): the fighter named, or
+// the runner, goes to the state; the runner's run ends only when it changed its own state, or by continue.
+func applyChangeState(c *ResolvedController, runner *evaluator.Context, exists func(int) bool) (bool, error) {
+	on, err := namedOnResolved(c, runner)
+	if err != nil || on == nil {
+		return false, err
 	}
+	change, err := evalStateChange(c, runner, on)
+	if err != nil {
+		return false, err
+	}
+	// A target below 0 warns and goes to state 0 (stateChange1, Max(0, no), char.go:6567, 6624-6629).
+	if change.target < 0 {
+		runner.Warnings = append(runner.Warnings, "attempted to change to negative state")
+		change.target = 0
+	}
+	// A target the character does not have is not an error: Ikemen GO warns and enters an empty state
+	// (changeStateEx, char.go:6880-6887); the caller enters it with unchanged types and physics.
+	if !change.defined(runner, on, exists) {
+		runner.Warnings = append(runner.Warnings, fmt.Sprintf("changed to invalid state %d (from state %d)", change.target, on.StateNo))
+	}
+	if on == runner {
+		TurnOnChange(on)
+	}
+	change.apply(runner, on)
+	return change.stop, nil
+}
+
+// evalStateChange reads the parameters of a ChangeState or a SelfState on the runner.
+func evalStateChange(c *ResolvedController, runner, on *evaluator.Context) (stateChange, error) {
+	change := stateChange{stop: on == runner}
 	value := c.param(changeStateValue)
 	if !value.present {
-		return fmt.Errorf(`ChangeState is missing its required "value" parameter`)
+		return change, fmt.Errorf(`ChangeState is missing its required "value" parameter`)
 	}
-	v, err := value.parts[0].expr.eval(ctx)
+	v, err := value.parts[0].expr.eval(runner)
 	if err != nil {
-		return fmt.Errorf("ChangeState value %q: %w", value.raw, err)
+		return change, fmt.Errorf("ChangeState value %q: %w", value.raw, err)
 	}
-	target := v.Int()
-	// A negative target warns and goes to state 0 (stateChange1, Max(0, no),
-	// char.go:6812, 6855-6860).
-	if target < 0 {
-		ctx.Warnings = append(ctx.Warnings, "attempted to change to negative state")
-		target = 0
-	}
-	// A target the character does not have is not an error: Ikemen GO warns
-	// and enters an empty state (changeStateEx, char.go:6880-6887); the
-	// caller enters it with unchanged types and physics.
-	if !exists(target) {
-		ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("changed to invalid state %d (from state %d)", target, ctx.StateNo))
-	}
-	TurnOnChange(ctx)
-	// Ikemen GO changeStateEx (char.go:6976-6983): an "anim" other than -1
-	// restarts that animation and a non-negative "ctrl" sets the control,
-	// both before the new state's header runs.
-	anim, hasAnim, err := evalAnim(c, ctx)
+	change.target = v.Int()
+	change.anim, change.hasAnim, err = evalAnim(c, runner)
 	if err != nil {
+		return change, err
+	}
+	change.ctrl, change.hasCtrl, err = c.evalParam(changeStateCtrl, runner)
+	if err != nil {
+		return change, err
+	}
+	keepGoing, written, err := c.evalParam(changeStateContinue, runner)
+	if err != nil {
+		return change, err
+	}
+	if written {
+		change.stop = keepGoing == 0
+	}
+	if strings.EqualFold(c.typ, "SelfState") {
+		return change, change.readSelfStateOwner(c, runner, on)
+	}
+	return change, nil
+}
+
+// readSelfStateOwner finds the file a SelfState goes to: the fighter's own, or that of the player readplayerid names;
+// an id nobody has stops the reading of the parameters, the change is made (bytecode.go:5246-5250).
+func (change *stateChange) readSelfStateOwner(c *ResolvedController, runner, on *evaluator.Context) error {
+	change.owner, change.ownerSlot = on.Player(), on.SelfSlot()
+	id, written, err := c.evalParam(changeStateReadPlayerID, runner)
+	if err != nil || !written {
 		return err
 	}
-	if hasAnim && int(anim) != -1 {
-		number := int(anim)
+	ref, found := runner.RefOfID(int(id))
+	if !found {
+		return nil
+	}
+	change.owner = runner.OfRef(ref).Player()
+	change.ownerSlot = ref.Slot
+	return nil
+}
+
+// statesOwner is the player whose file the state is looked up in.
+func (change *stateChange) statesOwner(runner, on *evaluator.Context) *evaluator.Context {
+	if change.owner != nil {
+		return change.owner
+	}
+	if on.InOpponentStates {
+		return runner.OfRef(evaluator.TargetRef{Slot: on.StateOwner})
+	}
+	return on.Player()
+}
+
+// defined reports whether the file the fighter goes to has the state. exists is the one of the states the runner runs.
+func (change *stateChange) defined(runner, on *evaluator.Context, exists func(int) bool) bool {
+	owner := change.statesOwner(runner, on)
+	if on == runner && (change.owner == nil || (owner == on.Player() && !on.InOpponentStates)) {
+		return exists(change.target)
+	}
+	return owner != nil && owner.OwnStates != nil && owner.OwnStates.HasState(change.target)
+}
+
+// apply changes the state of the fighter named. Its animation is its own, even in the states of another; a missing
+// one changes nothing (changeAnimEx, v1.0.0, char.go:4648-4661, 6739). A ctrl is only set when it is not negative
+// (changeStateEx, char.go:6976-6983).
+func (change *stateChange) apply(runner, on *evaluator.Context) {
+	if change.hasAnim && int(change.anim) != -1 {
+		number := int(change.anim)
 		if number < 0 && number != invisibleAnim {
 			number = 0
 		}
-		// The fighter's own, even in the states of another; a missing one changes nothing
-		// (changeAnimEx, v1.0.0, char.go:4648-4661, 6739).
-		if ctx.AnimDefined(number, false) {
-			ctx.ChangeAnim(number, false)
+		if on.AnimDefined(number, false) {
+			on.ChangeAnim(number, false)
 		}
 	}
-	ctrlValue, hasCtrl, err := c.evalParam(changeStateCtrl, ctx)
-	if err != nil {
-		return err
+	if change.hasCtrl && change.ctrl >= 0 {
+		on.Ctrl = change.ctrl != 0
 	}
-	if hasCtrl && ctrlValue >= 0 {
-		ctx.Ctrl = ctrlValue != 0
+	change.moveToOwner(on)
+	if on != runner {
+		PendState(on, change.target)
+		on.FollowStateOwner()
+		return
 	}
+	on.PrevStateNo = on.StateNo
+	on.StateNo = change.target
+	on.Time = 0
+	on.StateChanged = true
+	on.ChangeCounters()
+}
 
-	ctx.PrevStateNo = ctx.StateNo
-	ctx.StateNo = target
+// moveToOwner sends the fighter to the states of the owner a SelfState names, back to its own when it is its own.
+func (change *stateChange) moveToOwner(on *evaluator.Context) {
+	if change.owner == nil {
+		return
+	}
+	if change.owner == on.Player() {
+		on.InOpponentStates = false
+		return
+	}
+	on.InOpponentStates = true
+	on.StateOwner = change.ownerSlot
+	on.StateOwnerCharacter = evaluator.OwnerCharacter{Consts: change.owner.Consts, MugenVersion: change.owner.MugenVersion, IkemenChar: change.owner.IkemenChar}
+}
+
+// PendState is the change of a fighter to state number that another makes: the state is entered at the start of the
+// fighter's next action (stateChange1 and stateChange2, v1.0.0, char.go:6561-6700, 6704-6725), the control stays as it is.
+func PendState(ctx *evaluator.Context, number int) {
+	ctx.PrevStateNo, ctx.StateNo = ctx.StateNo, number
 	ctx.Time = 0
-	ctx.StateChanged = true
 	ctx.ChangeCounters()
-	return nil
+	ctx.StateEntryPending = true
 }
 
 // evalAnim evaluates the anim of a ChangeState. A fight fx or sound prefix
@@ -456,7 +557,7 @@ func evalAnim(c *ResolvedController, ctx *evaluator.Context) (float64, bool, err
 
 // applyChangeStateText is applyChangeState for a controller handed in as
 // text: a .zss statement, a caller's own.
-func applyChangeStateText(ctrl cns.Controller, ctx *evaluator.Context, exists func(int) bool) error {
+func applyChangeStateText(ctrl cns.Controller, ctx *evaluator.Context, exists func(int) bool) (bool, error) {
 	spec := controllerSpecs["changestate"]
 	if ctx.ZSS {
 		resolve(spec, ctrl, true, zssTextParse, &textResolved)
@@ -518,8 +619,8 @@ func parseVarSetKey(key string) (prefix, index string, ok bool) {
 // A negative or too-large index is an error (Ikemen GO only warns on a
 // negative one, char.go:8295-8365).
 // shortcut: a .zss VarSet naming two variables is not refused.
-func applyVarSet(c *ResolvedController, ctx *evaluator.Context) error {
-	return applyVarAssign(c, ctx, "VarSet", false)
+func applyVarSet(c *ResolvedController, runner, on *evaluator.Context) error {
+	return applyVarAssign(c, runner, on, "VarSet", false)
 }
 
 // oldVarSetForm is the v / fv / sysv / sysfv form, read only with a value
@@ -566,57 +667,49 @@ func newVarSetForm(ctrl cns.Controller) (varSetForm, bool) {
 // applyVarAdd is VarAdd: VarSet's forms, the value added to the variable
 // (compiler_functions.go:2889-2898, varSetSub with add). An int variable
 // adds the value truncated to an int first, as Ikemen GO compiles it.
-func applyVarAdd(c *ResolvedController, ctx *evaluator.Context) error {
-	return applyVarAssign(c, ctx, "VarAdd", true)
+func applyVarAdd(c *ResolvedController, runner, on *evaluator.Context) error {
+	return applyVarAssign(c, runner, on, "VarAdd", true)
 }
 
-func applyVarAssign(c *ResolvedController, ctx *evaluator.Context, name string, add bool) error {
-	op, ok, err := evalVarAssign(c, ctx, name, add)
+func applyVarAssign(c *ResolvedController, runner, on *evaluator.Context, name string, add bool) error {
+	op, ok, err := evalVarAssign(c, runner, name, add)
 	if err != nil || !ok {
 		return err
 	}
-	if err := ctx.ApplyVarOp(op); err != nil {
+	if err := on.ApplyVarOp(op); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	return nil
 }
 
-// applyParentVarAssign is ParentVarSet and ParentVarAdd (bytecode.go,
-// VarSet's forms redirected to the parent): a helper's write to its
-// parent's variable, evaluated in the helper and applied by the engine to
-// the parent. A player has no parent: Ikemen GO warns and does nothing.
-func applyParentVarAssign(name string, add bool) ResolvedHandler {
-	return func(c *ResolvedController, ctx *evaluator.Context) error {
-		if !ctx.IsHelper {
-			return nil
-		}
-		op, ok, err := evalVarAssign(c, ctx, name, add)
+// applyParentVarAssign is ParentVarSet and ParentVarAdd (bytecode.go, VarSet's forms redirected to the parent): the
+// variable is written in the parent of the fighter on. A player has no parent, nor a helper whose parent is gone:
+// the value is read all the same and nothing is written (cnsVarSet, v1.0.0, char.go:8064-8080).
+func applyParentVarAssign(name string, add bool) ResolvedActFunc {
+	return func(c *ResolvedController, runner, on *evaluator.Context) error {
+		op, ok, err := evalVarAssign(c, runner, name, add)
 		if err != nil || !ok {
 			return err
 		}
-		if ctx.Parent == nil {
+		if !on.IsHelper || on.Parent == nil {
 			return nil
 		}
-		return ctx.Parent.ApplyVarOp(op)
+		return on.Parent.ApplyVarOp(op)
 	}
 }
 
-// applyRootVarAssign is RootVarSet and RootVarAdd: VarSet's forms written to the
-// root, the player, which is its own root.
-func applyRootVarAssign(name string, add bool) ResolvedHandler {
-	return func(c *ResolvedController, ctx *evaluator.Context) error {
-		op, ok, err := evalVarAssign(c, ctx, name, add)
+// applyRootVarAssign is RootVarSet and RootVarAdd: VarSet's forms written to the root of the fighter on, the player a
+// helper is of. A player has no root and nothing is written (char.go:8064-8080, 4881-4891).
+func applyRootVarAssign(name string, add bool) ResolvedActFunc {
+	return func(c *ResolvedController, runner, on *evaluator.Context) error {
+		op, ok, err := evalVarAssign(c, runner, name, add)
 		if err != nil || !ok {
 			return err
 		}
-		root := ctx
-		if ctx.IsHelper {
-			root = ctx.Root
-		}
-		if root == nil {
+		if !on.IsHelper || on.Root == nil {
 			return nil
 		}
-		if err := root.ApplyVarOp(op); err != nil {
+		if err := on.Root.ApplyVarOp(op); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		return nil
@@ -657,26 +750,26 @@ func evalVarAssign(c *ResolvedController, ctx *evaluator.Context, name string, a
 // first defaults to 0 and last to 59, and a range with first < 0 or first >
 // last sets nothing. Indices past the variables the fighter has are left
 // out (Ikemen GO's variables are unbounded maps).
-func applyVarRangeSet(c *ResolvedController, ctx *evaluator.Context) error {
-	first, _, err := c.evalParam(varRangeSetFirst, ctx)
+func applyVarRangeSet(c *ResolvedController, runner, on *evaluator.Context) error {
+	first, _, err := c.evalParam(varRangeSetFirst, runner)
 	if err != nil {
 		return err
 	}
-	last, hasLast, err := c.evalParam(varRangeSetLast, ctx)
+	last, hasLast, err := c.evalParam(varRangeSetLast, runner)
 	if err != nil {
 		return err
 	}
 	if !hasLast {
 		last = 59 // Ikemen GO's legacy default
 	}
-	value, isInt, err := c.evalParam(varRangeSetValue, ctx)
+	value, isInt, err := c.evalParam(varRangeSetValue, runner)
 	if err != nil {
 		return err
 	}
 	target := "var"
 	if !isInt {
 		var isFloat bool
-		value, isFloat, err = c.evalParam(varRangeSetFValue, ctx)
+		value, isFloat, err = c.evalParam(varRangeSetFValue, runner)
 		if err != nil {
 			return err
 		}
@@ -689,14 +782,14 @@ func applyVarRangeSet(c *ResolvedController, ctx *evaluator.Context) error {
 	if lo < 0 || lo > hi {
 		return nil
 	}
-	size := len(ctx.Vars)
+	size := len(on.Vars)
 	v := evaluator.IntValue(int(value))
 	if target == "fvar" {
-		size = len(ctx.FVars)
+		size = len(on.FVars)
 		v = evaluator.FloatValue(value)
 	}
 	for i := lo; i <= min(hi, size-1); i++ {
-		if _, err := ctx.AssignVar(target, i, v); err != nil {
+		if _, err := on.AssignVar(target, i, v); err != nil {
 			return fmt.Errorf("VarRangeSet: %w", err)
 		}
 	}

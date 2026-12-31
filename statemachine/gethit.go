@@ -14,18 +14,18 @@ import (
 // char.go method it calls (commit 54d4148a).
 
 func init() {
-	RegisterController("HitVelSet", applyHitVelSet)
-	RegisterController("HitFallSet", applyHitFallSet)
-	RegisterController("HitFallVel", applyHitFallVel)
-	RegisterController("HitFallDamage", applyHitFallDamage)
+	registerActing("HitVelSet", applyHitVelSet)
+	registerActing("HitFallSet", applyHitFallSet)
+	registerActing("HitFallVel", applyHitFallVel)
+	registerActing("HitFallDamage", applyHitFallDamage)
 	RegisterController("PosFreeze", applyPosFreeze)
 	RegisterController("DefenceMulSet", applyDefenceMulSet)
 	registerActing("AssertSpecial", applyAssertSpecial)
-	RegisterController("HitBy", func(ctrl cns.Controller, ctx *evaluator.Context) error {
-		return applyHitBy(ctrl, ctx, false)
+	registerActing("HitBy", func(ctrl cns.Controller, runner, on *evaluator.Context) error {
+		return applyHitBy(ctrl, runner, on, false)
 	})
-	RegisterController("NotHitBy", func(ctrl cns.Controller, ctx *evaluator.Context) error {
-		return applyHitBy(ctrl, ctx, true)
+	registerActing("NotHitBy", func(ctrl cns.Controller, runner, on *evaluator.Context) error {
+		return applyHitBy(ctrl, runner, on, true)
 	})
 }
 
@@ -34,7 +34,7 @@ func init() {
 // fills slot 0 and value2 slot 1 (ignored when value is given); attr fills
 // the given slot, and without a slot nothing is set; time defaults to 1, a
 // slot past the eighth is the first.
-func applyHitBy(ctrl cns.Controller, ctx *evaluator.Context, not bool) error {
+func applyHitBy(ctrl cns.Controller, runner, on *evaluator.Context, not bool) error {
 	slot, raw := -1, ""
 	value, hasValue := ctrl.Parameters["value"]
 	value2, hasValue2 := ctrl.Parameters["value2"]
@@ -47,7 +47,7 @@ func applyHitBy(ctrl cns.Controller, ctx *evaluator.Context, not bool) error {
 		slot, raw = 1, value2
 	case ctrl.Parameters["attr"] != "":
 		raw = ctrl.Parameters["attr"]
-		s, hasSlot, err := evalOptional(ctrl, "slot", ctx)
+		s, hasSlot, err := evalOptional(ctrl, "slot", runner)
 		if err != nil {
 			return err
 		}
@@ -61,72 +61,78 @@ func applyHitBy(ctrl cns.Controller, ctx *evaluator.Context, not bool) error {
 	if err != nil {
 		return fmt.Errorf("%s attr %q: %w", ctrl.Type, raw, err)
 	}
-	time, hasTime, err := evalOptional(ctrl, "time", ctx)
+	time, hasTime, err := evalOptional(ctrl, "time", runner)
 	if err != nil {
 		return err
 	}
 	if !hasTime {
 		time = 1
 	}
-	stack, _, err := evalOptional(ctrl, "stack", ctx)
+	stack, _, err := evalOptional(ctrl, "stack", runner)
 	if err != nil {
 		return err
 	}
 	if slot < 0 {
 		return nil
 	}
-	if slot >= len(ctx.HitBy) {
+	if slot >= len(on.HitBy) {
 		slot = 0
 	}
-	ctx.HitBy[slot] = evaluator.HitBySlot{Attr: attr, Time: int(time), Not: not, Stack: stack != 0}
+	on.HitBy[slot] = evaluator.HitBySlot{Attr: attr, Time: int(time), Not: not, Stack: stack != 0}
 	return nil
 }
 
 // applyHitVelSet gives the fighter its get-hit velocity on each axis whose
 // parameter is true (hitVelSet.Run): x the knock-back x, in world space
 // (ghv.xvel times the facing, moved again by the facing), y the get-hit y.
-func applyHitVelSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	x, hasX, err := evalOptional(ctrl, "x", ctx)
+func applyHitVelSet(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	x, hasX, err := evalOptional(ctrl, "x", runner)
 	if err != nil {
 		return err
 	}
-	y, hasY, err := evalOptional(ctrl, "y", ctx)
+	y, hasY, err := evalOptional(ctrl, "y", runner)
 	if err != nil {
 		return err
 	}
 	if hasX && x != 0 {
-		ctx.Velocity.X = match.Float32(ctx.GetHit.Xvel)
+		on.Velocity.X = match.Float32(on.GetHit.Xvel)
 	}
 	if hasY && y != 0 {
-		ctx.Velocity.Y = match.Float32(worldY(ctx.GetHit.Yvel))
+		on.Velocity.Y = match.Float32(worldY(on.GetHit.Yvel))
 	}
 	return nil
 }
 
 // applyHitFallSet is hitFallSet (bytecode.go hitFallSet.Run, char.go:
-// 9591-9604): value -1 (the default) keeps the fall flag, else sets it;
-// xvel and yvel replace the fall velocities.
-func applyHitFallSet(ctrl cns.Controller, ctx *evaluator.Context) error {
-	value, hasValue, err := evalOptional(ctrl, "value", ctx)
+// 9362-9375): value -1 (the default) keeps the fall flag, else sets it;
+// xvel and yvel replace the fall velocities. The value is always read, -1 when it
+// is not written (compiler_functions.go:4047-4050), and a fighter that nobody
+// holds as a target reads nothing after it (bytecode.go:11196-11222, 11207): its
+// xvel and yvel are left out.
+func applyHitFallSet(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	value, hasValue, err := evalOptional(ctrl, "value", runner)
 	if err != nil {
 		return err
 	}
 	if hasValue && value >= 0 {
-		ctx.GetHit.Fall = value != 0
+		on.GetHit.Fall = value != 0
 	}
-	xv, hasX, err := evalOptional(ctrl, "xvel", ctx)
+	if len(on.TargetedBy) == 0 {
+		return nil
+	}
+	xv, hasX, err := evalOptional(ctrl, "xvel", runner)
 	if err != nil {
 		return err
 	}
 	if hasX {
-		ctx.GetHit.FallXvel, ctx.GetHit.HasFallXvel = xv, true
+		on.GetHit.FallXvel, on.GetHit.HasFallXvel = xv, true
 	}
-	yv, hasY, err := evalOptional(ctrl, "yvel", ctx)
+	yv, hasY, err := evalOptional(ctrl, "yvel", runner)
 	if err != nil {
 		return err
 	}
 	if hasY {
-		ctx.GetHit.FallYvel = yv
+		on.GetHit.FallYvel = yv
 	}
 	return nil
 }
@@ -134,28 +140,28 @@ func applyHitFallSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 // applyHitFallVel is hitFallVel (char.go:9579-9589): in a hit state, the fall
 // velocities become the fighter's, x relative to its facing and only when
 // set.
-func applyHitFallVel(_ cns.Controller, ctx *evaluator.Context) error {
-	if ctx.MoveType != 'H' {
+func applyHitFallVel(_ cns.Controller, _, on *evaluator.Context) error {
+	if on.MoveType != 'H' {
 		return nil
 	}
-	if ctx.GetHit.HasFallXvel {
-		ctx.Velocity.X = match.Float32(worldX(ctx.GetHit.FallXvel, ctx.Facing))
+	if on.GetHit.HasFallXvel {
+		on.Velocity.X = match.Float32(worldX(on.GetHit.FallXvel, on.Facing))
 	}
-	ctx.Velocity.Y = match.Float32(worldY(ctx.GetHit.FallYvel))
+	on.Velocity.Y = match.Float32(worldY(on.GetHit.FallYvel))
 	return nil
 }
 
 // applyHitFallDamage is hitFallDamage (char.go:9572-9577): in a hit state the
 // fall damage is taken once, divided by the final defence as any loss of life
 // (lifeAdd with fall.kill, char.go:8922-8936), then cleared.
-func applyHitFallDamage(_ cns.Controller, ctx *evaluator.Context) error {
-	if ctx.MoveType != 'H' {
+func applyHitFallDamage(_ cns.Controller, _, on *evaluator.Context) error {
+	if on.MoveType != 'H' {
 		return nil
 	}
-	if ctx.GetHit.FallDamage != 0 {
-		addLife(ctx, -float64(ctx.GetHit.FallDamage), true, ctx.GetHit.FallKill)
+	if on.GetHit.FallDamage != 0 {
+		addLife(on, -float64(on.GetHit.FallDamage), true, on.GetHit.FallKill)
 	}
-	ctx.GetHit.FallDamage = 0
+	on.GetHit.FallDamage = 0
 	return nil
 }
 

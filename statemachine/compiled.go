@@ -324,7 +324,7 @@ func allHold(lines []compiledExpression, ctx *evaluator.Context) (bool, error) {
 // apply is applyController for a controller resolved at compile time.
 func (c *compiledController) apply(ctx *evaluator.Context, exists func(int) bool) (bool, error) {
 	if c.stateChange {
-		return true, applyChangeState(c.resolved, ctx, exists)
+		return applyChangeState(c.resolved, ctx, exists)
 	}
 	if c.entry == nil {
 		reportUnsupported(ctx, c.lowerType)

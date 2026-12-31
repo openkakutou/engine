@@ -43,6 +43,7 @@ func TestApplyController_HitVelSet(t *testing.T) {
 // it; xvel and yvel set the fall velocities.
 func TestApplyController_HitFallSetAndHitFallVel(t *testing.T) {
 	ctx := hitCtx()
+	ctx.TargetedBy = []evaluator.TargetedBy{{}}
 	if err := applyCtrl(t, &ctx, "HitFallSet", map[string]string{"value": "1", "xvel": "-2", "yvel": "-3"}); err != nil {
 		t.Fatal(err)
 	}
@@ -254,5 +255,25 @@ func TestApplyController_AssertSpecial(t *testing.T) {
 	}
 	if err := applyCtrl(t, &ctx, "AssertSpecial", map[string]string{"flag": "fly"}); err == nil {
 		t.Error("an unknown flag must be an error")
+	}
+}
+
+// bytecode.go:11196-11222: the value is read first, -1 when it is not written (compiler_functions.go:4047-4050), and
+// a fighter nobody holds as a target reads nothing more: its flag is set, its xvel and yvel are left out.
+func TestApplyController_HitFallSetOfAFighterNobodyHolds_ReadsNoVelocity(t *testing.T) {
+	for _, params := range []map[string]string{
+		{"value": "1", "xvel": "-2", "yvel": "-3"},
+		{"xvel": "-2", "yvel": "-3"},
+	} {
+		ctx := hitCtx()
+		if err := applyCtrl(t, &ctx, "HitFallSet", params); err != nil {
+			t.Fatal(err)
+		}
+		if ctx.GetHit.HasFallXvel || ctx.GetHit.FallXvel != 0 || ctx.GetHit.FallYvel != -4.5 {
+			t.Errorf("%v: get-hit = %+v, want the fall velocities as they were", params, ctx.GetHit)
+		}
+		if _, set := params["value"]; set != ctx.GetHit.Fall {
+			t.Errorf("%v: fall flag %v, want %v", params, ctx.GetHit.Fall, set)
+		}
 	}
 }

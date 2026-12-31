@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 
 - A controller written with a `redirectid` acts at once on the fighter it names, and a later trigger of the same turn reads what it did, as in v1.0.0: the `Target…` controllers, `BindToTarget`, `TargetAdd`, `HitAdd`, `LifeAdd`, `RedLifeAdd`, `RemapSprite` and `AssertSpecial`. The seed, the score and the flags of the match stay those of the fighter that runs it.
+- So do `ChangeState`, `SelfState`, the variables, the maps, `ScoreAdd`, `RemapPal`, `LifebarAction` and the controllers that set a plain value of the fighter (life, control, stun, angle, `HitBy`, `HitOverride`, `Trans`…).
+- `AllPalFX`, `BGPalFX`, `EnvShake`, `EnvColor`, `Zoom`, `ModifyStageVar`, `ModifyStageBG`, `ModifyBGCtrl` and `Null` run whatever `redirectid` is written on them, as in v1.0.0, which reads none.
 - The other controllers written with the `redirectid` of another fighter are reported in `Unsupported` as `<type>:redirectid`, and no longer act on the fighter that runs them. An id nobody has warns and does nothing.
 - `Context.ActOnTarget` takes the fighter that runs the controller and the one it acts on. `Context.AssertOps`, `Context.RedirectedOps` and `evaluator.RedirectedOp` are gone.
 - For a program that uses the Go module, `statemachine.ApplyController` changes the `Context` it is given even when it fails; `RunCompiled` still leaves it as it was. `zssexec.RunState` and `RunStateDuringHitPause` run a state on the `Context` itself.
@@ -18,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `root, Power` and `helper(5), Power` read at once what a `PowerAdd`, a `PowerSet`, a hit or the header of a state gave to the player or to its helper, as in v1.0.0.
 - The combo counted by a `HitAdd` is read at once by every fighter of the side.
 - A helper made by a helper counts at once in `NumHelper` for the player and its other helpers.
+- `ChangeState` and `SelfState` with a `redirectid` change the fighter named, which enters the state at its next action; they changed the one that ran them. `continue` and `readplayerid` are read.
+- `RootVarSet` and `RootVarAdd` run by a player write nothing, a player having no root: they wrote on the player.
+- `HitFallSet` leaves `xvel` and `yvel` out for a fighter that nobody holds as a target.
+- `ParentVarSet`, `ParentVarAdd`, `RootVarSet` and `RootVarAdd` read their value even where nothing is written, so a `Random` in it draws a number.
 - `GetHitVarSet` sets `chainid`, the id of the hit the fighter is in.
 - `TargetAdd` of a fighter that is a target already notes its holder as the last one, as in v1.0.0.
 - A helper written in ZSS that reads or writes itself through another fighter (`root, helper(5), var(1)`) sees what its turn has done so far, and what it writes stays, as in Ikemen GO v1.0.0.

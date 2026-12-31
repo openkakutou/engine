@@ -4190,11 +4190,8 @@ func pendState(ctx *evaluator.Context, number int) {
 // in a hit pause of the fighter it carries its persistent counters into the state, for good since
 // Ikemen GO's State +1 ran last (currentSctrlIndex -1, v1.0.0, char.go:6643-6668, 12643-12655).
 func pendGivenState(ctx *evaluator.Context, number int) {
-	ctx.PrevStateNo, ctx.StateNo = ctx.StateNo, number
-	ctx.Time = 0
-	ctx.ChangeCounters()
+	statemachine.PendState(ctx, number)
 	ctx.Ctrl = false
-	ctx.StateEntryPending = true
 }
 
 // setGuardTimes gives an attack without a guard.hittime its ground.hittime (nightly 4aa65050, char.go:982). v1.0.0

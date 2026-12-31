@@ -32,20 +32,20 @@ const invisibleAnim = -2
 func init() {
 	registerResolved(ControllerTypeVelSet, applyVelSet)
 	registerResolved(ControllerTypeVelAdd, applyVelAdd)
-	registerResolved(ControllerTypeVelMul, applyVelMul)
+	registerResolvedActing(ControllerTypeVelMul, applyVelMul)
 	registerResolved(ControllerTypePosSet, applyPosSet)
 	registerResolved(ControllerTypePosAdd, applyPosAdd)
 	RegisterController(ControllerTypeChangeAnim, applyChangeAnim)
-	registerResolved(ControllerTypeCtrlSet, applyCtrlSet)
-	RegisterController(ControllerTypeStateTypeSet, applyStateTypeSet)
-	registerResolved(ControllerTypeTurn, applyTurn)
+	registerResolvedActing(ControllerTypeCtrlSet, applyCtrlSet)
+	registerActing(ControllerTypeStateTypeSet, applyStateTypeSet)
+	registerResolvedActing(ControllerTypeTurn, applyTurn)
 	registerResolvedActing(ControllerTypeLifeAdd, applyLifeAdd)
-	registerResolved(ControllerTypeLifeSet, applyLifeSet)
+	registerResolvedActing(ControllerTypeLifeSet, applyLifeSet)
 	registerResolvedActing(ControllerTypeRedLifeAdd, applyRedLifeAdd)
-	registerResolved(ControllerTypeRedLifeSet, applyRedLifeSet)
-	registerResolvedReadingRedirect(ControllerTypeScoreAdd, applyScoreAdd)
-	registerResolved(ControllerTypeGravity, applyGravity)
-	RegisterController(ControllerTypeNull, applyNull)
+	registerResolvedActing(ControllerTypeRedLifeSet, applyRedLifeSet)
+	registerResolvedActing(ControllerTypeScoreAdd, applyScoreAdd)
+	registerResolvedActing(ControllerTypeGravity, applyGravity)
+	registerForMatch(ControllerTypeNull, applyNull)
 	RegisterController(ControllerTypePlayerPush, applyPlayerPush)
 }
 
@@ -162,16 +162,16 @@ func applyVelAdd(c *ResolvedController, ctx *evaluator.Context) error {
 // applyVelMul multiplies the velocity on each given axis. Ikemen GO
 // bytecode.go velMul.Run: crun.vel[0|1] *= value. A factor is
 // direction-free, so the world-space X needs no facing conversion.
-func applyVelMul(c *ResolvedController, ctx *evaluator.Context) error {
-	a, err := evalAxes(c, ctx)
+func applyVelMul(c *ResolvedController, runner, on *evaluator.Context) error {
+	a, err := evalAxes(c, runner)
 	if err != nil {
 		return err
 	}
 	if a.hasX {
-		ctx.Velocity.X = noNegativeZero(match.Float32(ctx.Velocity.X * a.x))
+		on.Velocity.X = noNegativeZero(match.Float32(on.Velocity.X * a.x))
 	}
 	if a.hasY {
-		ctx.Velocity.Y = noNegativeZero(match.Float32(ctx.Velocity.Y * a.y))
+		on.Velocity.Y = noNegativeZero(match.Float32(on.Velocity.Y * a.y))
 	}
 	return nil
 }
@@ -258,12 +258,12 @@ func changeAnim(ctrl cns.Controller, ctx *evaluator.Context, fromOpponent bool) 
 
 // applyCtrlSet gives or takes the fighter's control. Ikemen GO bytecode.go
 // ctrlSet.Run: setSCF(SCF_ctrl, value).
-func applyCtrlSet(c *ResolvedController, ctx *evaluator.Context) error {
-	value, err := c.evalRequired(valueParamValue, ctx)
+func applyCtrlSet(c *ResolvedController, runner, on *evaluator.Context) error {
+	value, err := c.evalRequired(valueParamValue, runner)
 	if err != nil {
 		return err
 	}
-	ctx.Ctrl = value != 0
+	on.Ctrl = value != 0
 	return nil
 }
 
@@ -274,7 +274,7 @@ func applyCtrlSet(c *ResolvedController, ctx *evaluator.Context) error {
 // move type: Ikemen GO has no MoveTypeSet. The physics type sets
 // Context.Physics, which decides whether Tick applies gravity (see
 // .vibe/decisions/020).
-func applyStateTypeSet(ctrl cns.Controller, ctx *evaluator.Context) error {
+func applyStateTypeSet(ctrl cns.Controller, _, on *evaluator.Context) error {
 	// value stands for statetype when that is not given (compiler_functions.go:3651-3662).
 	raw, ok := ctrl.Parameters["statetype"]
 	if !ok {
@@ -286,7 +286,7 @@ func applyStateTypeSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 			return err
 		}
 		if letter != 'U' {
-			ctx.ChangeStateType(letter)
+			on.ChangeStateType(letter)
 		}
 	}
 	if raw, ok := ctrl.Parameters["movetype"]; ok {
@@ -295,7 +295,7 @@ func applyStateTypeSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 			return err
 		}
 		if letter != 'U' {
-			ctx.ChangeMoveType(letter)
+			on.ChangeMoveType(letter)
 		}
 	}
 	if raw, ok := ctrl.Parameters["physics"]; ok {
@@ -304,7 +304,7 @@ func applyStateTypeSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 			return err
 		}
 		if letter != 'U' {
-			ctx.Physics = letter
+			on.Physics = letter
 		}
 	}
 	return nil
@@ -324,12 +324,12 @@ func typeLetter(ctrl cns.Controller, key, raw, allowed string) (byte, error) {
 // char.go setFacing(-facing), which also negates its facing-relative vel[0]
 // so the world-space velocity is unchanged -- already the case here, where
 // Velocity.X is stored in world space.
-func applyTurn(_ *ResolvedController, ctx *evaluator.Context) error {
-	if ctx.Facing == match.FacingRight {
-		ctx.Facing = match.FacingLeft
+func applyTurn(_ *ResolvedController, _, on *evaluator.Context) error {
+	if on.Facing == match.FacingRight {
+		on.Facing = match.FacingLeft
 		return nil
 	}
-	ctx.Facing = match.FacingRight
+	on.Facing = match.FacingRight
 	return nil
 }
 
@@ -395,12 +395,12 @@ func addLife(ctx *evaluator.Context, add float64, scaled, canKill bool) {
 // applyLifeSet sets the fighter's health, clamped to [0, max]. Ikemen GO
 // bytecode.go lifeSet.Run calls char.go lifeSet: Clamp(life, 0, lifeMax).
 // A knocked out fighter gets the life and stays knocked out, as in applyLifeAdd (v1.0.0, char.go:8738-8743).
-func applyLifeSet(c *ResolvedController, ctx *evaluator.Context) error {
-	value, err := c.evalRequired(valueParamValue, ctx)
+func applyLifeSet(c *ResolvedController, runner, on *evaluator.Context) error {
+	value, err := c.evalRequired(valueParamValue, runner)
 	if err != nil {
 		return err
 	}
-	SetLife(ctx, int(value))
+	SetLife(on, int(value))
 	return nil
 }
 
@@ -438,8 +438,8 @@ func MaxHealth(ctx *evaluator.Context) int {
 // applyGravity accelerates the fighter downward by its gravity.
 // Ikemen GO bytecode.go gravity.Run calls char.go gravity: vel[1] += yaccel
 // (Y down there, so the engine subtracts, as physics.Step does).
-func applyGravity(_ *ResolvedController, ctx *evaluator.Context) error {
-	ctx.Velocity.Y = match.Float32(ctx.Velocity.Y - ctx.Gravity())
+func applyGravity(_ *ResolvedController, _, on *evaluator.Context) error {
+	on.Velocity.Y = match.Float32(on.Velocity.Y - on.Gravity())
 	return nil
 }
 
@@ -551,12 +551,12 @@ func applyRedLifeAdd(c *ResolvedController, runner, on *evaluator.Context) error
 }
 
 // applyRedLifeSet sets the red life (redLifeSet, char.go:9094-9110).
-func applyRedLifeSet(c *ResolvedController, ctx *evaluator.Context) error {
-	value, err := c.evalRequired(valueParamValue, ctx)
+func applyRedLifeSet(c *ResolvedController, runner, on *evaluator.Context) error {
+	value, err := c.evalRequired(valueParamValue, runner)
 	if err != nil {
 		return err
 	}
-	SetRedLifeTo(ctx, int(value))
+	SetRedLifeTo(on, int(value))
 	return nil
 }
 

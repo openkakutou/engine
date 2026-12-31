@@ -14,7 +14,7 @@ func init() {
 	RegisterController("Explod", applyExplod)
 	RegisterController("RemoveExplod", applyRemoveExplod)
 	RegisterController("ModifyExplod", applyModifyExplod)
-	RegisterController("Trans", applyTrans)
+	registerActing("Trans", applyTrans)
 }
 
 // applyExplod is the Explod controller (bytecode.go:6773-7074, defaults
@@ -603,11 +603,11 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 
 // applyTrans is the Trans controller (bytecode.go trans.Run): the fighter
 // is drawn with that trans type and alpha this tick.
-func applyTrans(ctrl cns.Controller, ctx *evaluator.Context) error {
-	trans, alpha, ok, err := transOf(ctrl, ctx)
+func applyTrans(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	trans, alpha, ok, err := transOf(ctrl, runner)
 	if err != nil || !ok {
 		return err
 	}
-	ctx.Trans, ctx.TransAlpha = trans, alpha
+	on.Trans, on.TransAlpha = trans, alpha
 	return nil
 }

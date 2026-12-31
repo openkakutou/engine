@@ -15,12 +15,21 @@ import (
 // eventControllers are reported as events with their parameters, for the
 // game to draw (backlog item 052); the full Explod and helper lifecycle is
 // item 029.
-var eventControllers = [...]string{"ForceFeedback", "AfterImage", "AfterImageTime",
-	"EnvColor", "BGPalFX", "AllPalFX", "VictoryQuote"}
+var eventControllers = [...]string{"ForceFeedback", "AfterImage", "AfterImageTime", "VictoryQuote"}
+
+// matchEventControllers are the events of the controllers that take no redirectid.
+var matchEventControllers = [...]string{"EnvColor", "BGPalFX", "AllPalFX"}
 
 func init() {
 	for _, t := range eventControllers {
 		RegisterController(t, func(ctrl cns.Controller, ctx *evaluator.Context) error {
+			event := controllerEvent(t, ctrl, ctx)
+			ctx.Events = append(ctx.Events, event)
+			return nil
+		})
+	}
+	for _, t := range matchEventControllers {
+		registerForMatch(t, func(ctrl cns.Controller, ctx *evaluator.Context) error {
 			event := controllerEvent(t, ctrl, ctx)
 			ctx.Events = append(ctx.Events, event)
 			if t == "BGPalFX" {
@@ -32,17 +41,17 @@ func init() {
 	RegisterController("StopSnd", applyStopSnd)
 	RegisterController("SndPan", applySndPan)
 	RegisterController("ModifySnd", applyModifySnd)
-	registerReadingRedirect("RemapPal", applyRemapPal)
-	registerReadingRedirect("LifebarAction", applyLifebarAction)
+	registerActing("RemapPal", applyRemapPal)
+	registerActing("LifebarAction", applyLifebarAction)
 	RegisterController("GameMakeAnim", applyGameMakeAnim)
 	RegisterController("MakeDust", applyMakeDust)
-	registerResolved("SprPriority", applySprPriority)
+	registerResolvedActing("SprPriority", applySprPriority)
 	registerResolved("Width", applyWidth)
 	registerResolved("Height", applyHeight)
-	RegisterController("EnvShake", applyEnvShake)
-	RegisterController("Zoom", applyZoom)
+	registerForMatch("EnvShake", applyEnvShake)
+	registerForMatch("Zoom", applyZoom)
 	RegisterController("FallEnvShake", applyFallEnvShake)
-	RegisterController("ScreenBound", applyScreenBound)
+	registerActing("ScreenBound", applyScreenBound)
 }
 
 // noteBGPalFX keeps how long the BGPalFX lasts, for PalFXVar(bg.time). One for some elements of the stage alone does not
@@ -109,18 +118,18 @@ func applyStopSnd(ctrl cns.Controller, ctx *evaluator.Context) error {
 
 // applySprPriority is sprPriority.Run: value (0) is the draw priority, layerno
 // (0) the layer.
-func applySprPriority(c *ResolvedController, ctx *evaluator.Context) error {
-	v, _, err := c.evalParam(sprPriorityValue, ctx)
+func applySprPriority(c *ResolvedController, runner, on *evaluator.Context) error {
+	v, _, err := c.evalParam(sprPriorityValue, runner)
 	if err != nil {
 		return err
 	}
-	ctx.SprPriority = int(v)
+	on.SprPriority = int(v)
 	// layerno is 0 when not written, whatever the layer was (bytecode.go:10309-10321).
-	layer, _, err := c.evalParam(sprPriorityLayerNo, ctx)
+	layer, _, err := c.evalParam(sprPriorityLayerNo, runner)
 	if err != nil {
 		return err
 	}
-	ctx.LayerNo = int(layer)
+	on.LayerNo = int(layer)
 	return nil
 }
 
@@ -276,31 +285,31 @@ func applyFallEnvShake(_ cns.Controller, ctx *evaluator.Context) error {
 // applyScreenBound is screenBound.Run (bytecode.go): value and movecamera
 // (x, y), each false when not given, as MUGEN does, and stagebound, left as it is when not
 // given, hold for this tick.
-func applyScreenBound(ctrl cns.Controller, ctx *evaluator.Context) error {
-	v, _, err := evalOptional(ctrl, "value", ctx)
+func applyScreenBound(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	v, _, err := evalOptional(ctrl, "value", runner)
 	if err != nil {
 		return err
 	}
-	ctx.ScreenBound = v != 0
-	ctx.MoveCamera = [2]bool{}
+	on.ScreenBound = v != 0
+	on.MoveCamera = [2]bool{}
 	if raw, ok := ctrl.Parameters["movecamera"]; ok {
 		for i, part := range evaluator.SplitList(raw) {
 			if i > 1 || part == "" {
 				break
 			}
-			m, err := evalPart(ctrl, "movecamera", part, ctx)
+			m, err := evalPart(ctrl, "movecamera", part, runner)
 			if err != nil {
 				return err
 			}
-			ctx.MoveCamera[i] = m.Bool()
+			on.MoveCamera[i] = m.Bool()
 		}
 	}
-	stageBound, written, err := evalOptional(ctrl, "stagebound", ctx)
+	stageBound, written, err := evalOptional(ctrl, "stagebound", runner)
 	if err != nil {
 		return err
 	}
 	if written {
-		ctx.StageBound = stageBound != 0
+		on.StageBound = stageBound != 0
 	}
 	return nil
 }
@@ -309,31 +318,17 @@ func applyScreenBound(ctrl cns.Controller, ctx *evaluator.Context) error {
 // for the lifebar, reported with its parameters as written (spr, anim, snd, text,
 // time, timemul, top, refreshtype...; refreshtype is 2 when not written, the
 // message's time the lifebar's own when not written) and a "side" parameter, the
-// side of the player it is for, 1 or 2 as the TeamSide trigger numbers it. That
-// player is the one redirectid names, a player id (getRedirectedChar,
-// bytecode.go:5416-5432: an id nobody has warns and reports nothing).
-func applyLifebarAction(ctrl cns.Controller, ctx *evaluator.Context) error {
-	side := ctx.Side
-	if raw, redirected := ctrl.Parameters["redirectid"]; redirected {
-		id, err := evaluator.EvaluateMut(strings.TrimSpace(raw), ctx)
-		if err != nil {
-			return fmt.Errorf("LifebarAction redirectid %q does not evaluate: %w", raw, err)
-		}
-		ref, found := ctx.RefOfID(int(id.Float()))
-		if !found {
-			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid RedirectID for LifebarAction: %d", int(id.Float())))
-			return nil
-		}
-		side = match.SideOfSlot(ref.Slot)
-	}
+// side of the fighter on, 1 or 2 as the TeamSide trigger numbers it
+// (lifebarAction.Run, bytecode.go:12200-12207).
+func applyLifebarAction(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	var names []string
 	for _, name := range slices.Sorted(maps.Keys(ctrl.Parameters)) {
 		if name != "redirectid" {
 			names = append(names, name)
 		}
 	}
-	event := eventOf("LifebarAction", ctrl, ctx, names)
-	event.Params = append(event.Params, evaluator.EventParam{Name: "side", Values: []float64{float64(side) + 1}})
-	ctx.Events = append(ctx.Events, event)
+	event := eventOf("LifebarAction", ctrl, runner, names)
+	event.Params = append(event.Params, evaluator.EventParam{Name: "side", Values: []float64{float64(on.Side) + 1}})
+	runner.Events = append(runner.Events, event)
 	return nil
 }

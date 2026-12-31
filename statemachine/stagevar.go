@@ -10,7 +10,7 @@ import (
 )
 
 func init() {
-	RegisterController("ModifyStageVar", modifyStageVar)
+	registerForMatch("ModifyStageVar", modifyStageVar)
 }
 
 // stageVarParam is a parameter of ModifyStageVar: how many numbers it takes, and whether they are lengths, given in the

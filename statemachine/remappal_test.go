@@ -19,7 +19,7 @@ func TestRemapPal_ADrawnPaletteIsDrawnOnce(t *testing.T) {
 	}
 	ctx := evaluator.Context{RandSeed: 12345}
 	ctrl := cns.Controller{Type: "RemapPal", Parameters: map[string]string{"source": "1, 1", "dest": "1, 1 + random % 6"}}
-	if err := applyRemapPal(ctrl, &ctx); err != nil {
+	if err := applyRemapPal(ctrl, &ctx, &ctx); err != nil {
 		t.Fatal(err)
 	}
 	if ctx.RandSeed != once.RandSeed {

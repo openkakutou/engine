@@ -6,8 +6,8 @@ import (
 )
 
 func init() {
-	RegisterController("ModifyStageBG", modifyStageBG)
-	RegisterController("ModifyBGCtrl", modifyBGCtrl)
+	registerForMatch("ModifyStageBG", modifyStageBG)
+	registerForMatch("ModifyBGCtrl", modifyBGCtrl)
 }
 
 // stageBGParams are ModifyStageBG's parameters in the order v1.0.0 runs them (compiler_functions.go:6791-6930), trans

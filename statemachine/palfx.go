@@ -1,8 +1,6 @@
 package statemachine
 
 import (
-	"fmt"
-
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 )
@@ -31,34 +29,24 @@ func applyPalFX(ctrl cns.Controller, ctx *evaluator.Context) error {
 
 // applyRemapPal is the RemapPal controller (remapPal.Run, bytecode.go:12052-12085):
 // it reports the event and records the remap for the engine to keep on the
-// palfx of the fighter it is for, itself (the one it shares for a helper
-// without ownpal) or the player redirectid names. source and dest are read as
-// the controller does: a second number not written is 0, and a dest not written
-// is -1, which resets the source to itself.
-func applyRemapPal(ctrl cns.Controller, ctx *evaluator.Context) error {
+// palfx of the fighter on, itself (the one it shares for a helper without
+// ownpal). source and dest are read as the controller does: a second number not
+// written is 0, and a dest not written is -1, which resets the source to itself.
+func applyRemapPal(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	// The remap is read from the event's values: evaluating the parameters a
 	// second time would draw a random palette twice.
-	event := eventOf("RemapPal", ctrl, ctx, []string{"redirectid", "source", "dest"})
-	ctx.Events = append(ctx.Events, event)
+	event := eventOf("RemapPal", ctrl, runner, []string{"source", "dest"})
+	runner.Events = append(runner.Events, event)
 	for _, p := range event.Params {
-		if p.Name != "redirectid" && len(p.Values) == 0 {
+		if len(p.Values) == 0 {
 			return nil // a palette that does not evaluate remaps nothing
 		}
 	}
 	op := evaluator.PalRemapOp{Target: -1, Source: palettePair(event.Param("source")), Dest: palettePair(event.Param("dest"))}
 	if _, redirected := ctrl.Parameters["redirectid"]; redirected {
-		values := event.Param("redirectid").Values
-		if len(values) == 0 {
-			return fmt.Errorf("RemapPal redirectid %q does not evaluate", ctrl.Parameters["redirectid"])
-		}
-		ref, found := ctx.RefOfID(int(values[0]))
-		if !found {
-			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid RedirectID for RemapPal: %d", int(values[0])))
-			return nil
-		}
-		op.Target, op.Serial = ref.Slot, ref.Serial
+		op.Target, op.Serial = on.SelfSlot(), on.HelperSerial
 	}
-	ctx.QueuePalRemap(op)
+	runner.QueuePalRemap(op)
 	return nil
 }
 
