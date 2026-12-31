@@ -294,6 +294,9 @@ func compileCall(n callNode) code {
 	if c, known := compileFighterCall(n); known {
 		return c
 	}
+	if isHostTrigger(n.name) {
+		return compileHostVariable(n)
+	}
 	return failing(&UnknownTriggerError{Name: n.name, Call: true})
 }
 
@@ -574,8 +577,8 @@ func compileSpecialComparison(n binaryNode) (c code, ok bool) {
 	if rn, redirected := n.left.(redirectNode); redirected {
 		inner := binaryNode{op: n.op, left: rn.inner, right: n.right}
 		_, _, isType := typeComparison(inner)
-		_, _, isStage := stageVarComparison(inner)
-		if isType || isStage {
+		_, _, isText := textComparison(inner)
+		if isType || isText {
 			rn.inner = inner
 			return compileRedirect(rn), true
 		}
@@ -583,8 +586,8 @@ func compileSpecialComparison(n binaryNode) (c code, ok bool) {
 	if trigger, letter, isType := typeComparison(n); isType {
 		return compileTypeComparison(trigger, letter, not), true
 	}
-	if name, text, isStage := stageVarComparison(n); isStage {
-		return compileStageText(name, text, not), true
+	if call, text, isText := textComparison(n); isText {
+		return compileTextComparison(call, text, not), true
 	}
 	if name, text, redirect, isName := nameComparison(n); isName {
 		return compileNameComparison(name, text, redirect, not), true

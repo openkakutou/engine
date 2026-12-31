@@ -545,6 +545,9 @@ func (s State) UpPressed() bool {
 	return s.buf.cur.dirs[dirUp] == 1
 }
 
+// BackHeld tells whether back was held on the tick this State was stepped for.
+func (s State) BackHeld() bool { return s.buf.cur.dirs[dirBack] > 0 }
+
 // HeldTimes writes, for each key of keys, the ticks it has been held on the tick this State was stepped for, or minus
 // those it has not: U, D, B and F are the directions, the small letters the buttons.
 func (s State) HeldTimes(keys string, times []int32) {

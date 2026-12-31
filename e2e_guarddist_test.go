@@ -721,3 +721,29 @@ func TestGuardDist_DefenderOf640_IsMeasuredInTheAttackersSpace(t *testing.T) {
 		}
 	}
 }
+
+// A helper without keyctrl guards with the keys of its player (c.cmd, v1.0.0, char.go:11960-11969, 12524-12536; the
+// match probe-triggers, tick 794), a pause or not, but not in its first action.
+func TestGuarding_AHelperGuardsWithTheKeysOfItsPlayer(t *testing.T) {
+	for _, keyCtrl := range []string{"0", "1"} {
+		spawn := ctrlWith("Helper", "!NumHelper(5)", map[string]string{"id": "5", "stateno": "1000", "pos": "0, 0", "keyctrl": keyCtrl})
+		g := newGuardRig(t, map[int]cns.StateDef{300: standing(300)}, 300, 100, 0, standing(-2, spawn), standing(1000))
+		guards := func(p2 input.TickInput) bool {
+			g.step(p2)
+			return g.runtimes[match.SideP2].Helpers[0].Context.Guarding
+		}
+		if guards(holdBack) {
+			t.Errorf("keyctrl %s: it guards in its first action", keyCtrl)
+		}
+		if !guards(holdBack) {
+			t.Errorf("keyctrl %s: it does not guard with back held", keyCtrl)
+		}
+		if guards(input.TickInput{}) {
+			t.Errorf("keyctrl %s: it guards with no key held", keyCtrl)
+		}
+		g.state.PauseTime = 5
+		if !guards(holdBack) {
+			t.Errorf("keyctrl %s: it does not guard in a pause", keyCtrl)
+		}
+	}
+}

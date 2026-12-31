@@ -448,3 +448,6 @@ func (r *RoundRunner) latch(result round.RoundResult) {
 func koOutcome(o round.Outcome) bool {
 	return o == round.OutcomeKO || o == round.OutcomeDoubleKO
 }
+
+// SlowTime is how many ticks of the slow motion of a KO are left.
+func (r *RoundRunner) SlowTime() int { return r.pacer.SlowTime() }

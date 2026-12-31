@@ -172,6 +172,7 @@ func init() {
 			return err
 		}
 		ctx.DisarmReversal()
+		ctx.HitDefWritten = resolved.Parameters
 		// Its reach is set where it runs: an AttackDist after it in the state has the last word
 		// (v1.0.0, bytecode.go:10986-10991; drill-prepared, tick 676).
 		if attr, err := evaluator.ParseAttr(resolved.Parameters["attr"], true); err == nil && attr > 0 {

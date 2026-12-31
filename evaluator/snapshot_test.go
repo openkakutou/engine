@@ -10,19 +10,20 @@ import (
 // reader or the match, what only the fighter's own turn uses, and what no trigger reads.
 var notCarried = []string{"SoundCuts",
 	"FighterState", // compared field by field below
-	"P2", "P2Slot", "P2Last", "PlayerType", "Parent", "Root", "Players", "ReaderScl", "ReaderHitID", "ReaderIsIkemen",
+	"P2", "P2Slot", "P2Last", "Parent", "Root", "Players", "ReaderScl", "ReaderHitID", "ReaderIsIkemen",
 	"Round", "RoundStart", "InputWait", "RoundState", "RoundTimer", "RoundTimerMax", "GameTime", "RandSeed", "Zoom", "ZSS", "Locals",
 	// Only the engine and the fighter's own controllers read these.
-	"YAccel", "PosFreeze", "RoundNoDamage", "OverKO", "ReversedSlots", "Pause", "SuperPause", "HitOverrides", "AssertOps", "TagOps", "RedirectedOps", "AddedTargets", "SpriteRemaps",
-	"CommonAnims", "GoFxAnims", "KeyCtrl", "NewHelpers", "RanHitDefs", "Dialogue", "DialogueForce", "DialogueHideBars", "NewProjectiles", "ProjectileChanges",
-	"ProjectilesSkipped", "Events", "PalFX", "SharesPalFX", "PalRemaps",
+	"YAccel", "PosFreeze", "RoundNoDamage", "OverKO", "ReversedSlots", "Pause", "SuperPause", "HitOverrides", "AssertOps", "TagOps", "RedirectedOps", "AddedTargets",
+	"CommonAnims", "GoFxAnims", "NewHelpers", "RanHitDefs", "Dialogue", "DialogueForce", "DialogueHideBars", "NewProjectiles", "ProjectileChanges",
+	"ProjectilesSkipped", "Events", "PalFX", "SharesPalFX",
 	"Guarding", "PrevNoStandGuard", "CheatCommand", "TurnSounds", "Sounds",
 	"Unsupported", "Warnings", "PlayerPush", "ScreenBound", "StageBound", "CornerVelMul", "CornerDist",
-	"CornerMul", "MoveCamera", "InterPos", "HeldPos", "PosMoved", "Pushed", "Shadow", "Reflection", "Bind", "Angle",
-	"AngleDraw", "AngleDrawScale", "VarOps",
-	"PushPriority", "PushAffectTeam", "PendingFacing", "HoverSlot", "HitDefGuardDist",
+	"CornerMul", "MoveCamera", "InterPos", "HeldPos", "PosMoved", "Pushed", "Shadow", "Reflection", "Bind", "VarOps",
+	"PushPriority", "PushAffectTeam", "PendingFacing", "HoverSlot",
 	// enterRedirect gives them: they are the match's.
 	"Score", "ScoreBefore", "MatchInfo", "SpecialFlags",
+	// Read on the fighter whose turn it is (runner).
+	"HelpersMade",
 	"KeepPrevMoveType", "PendingHitDamage", "PendingRedLife", "PendingHitPower", "StateChanged", "StateEntryPending", "Persistent", "PersistentPlaces", "Juggle", "UndarkenedTime", "DustSpacing", "DustX", "BeforeHits", "HitStateChange", "Spent", "CountersCarried", "ReversedHelpers", "ReversalOwner", "ReversalSpent", "RoundEnded", "NoKO", "MaxPowerMode",
 }
 

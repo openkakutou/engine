@@ -81,16 +81,15 @@ func TestApplyController_SuperPauseLooseParameterBareStateType_KeepsDefaultAndWa
 	}
 }
 
-// Ikemen GO compiles the stateowner redirection (compiler.go:221, 1597) but
-// this engine does not parse it yet: that gap is no loose value, it stays an
-// error and UnknownTriggers keeps reporting it.
-func TestApplyController_SuperPauseMovetimeWithEngineGap_StillFailsAndIsReported(t *testing.T) {
-	c := controller("SuperPause", "movetime", "stateowner, var(1)")
-	if err := applyErr(t, c, fighterCtx(match.FacingRight, match.Position{}, match.Velocity{})); err == nil {
-		t.Error("SuperPause movetime = stateowner, var(1): no error, want the engine's gap")
+func TestApplyController_SuperPauseMovetime_ReadThroughStateOwner(t *testing.T) {
+	c := controller("SuperPause", "time", "20", "movetime", "stateowner, var(1)")
+	ctx := fighterCtx(match.FacingRight, match.Position{}, match.Velocity{})
+	ctx.Vars[1] = 7
+	if got := apply(t, c, ctx).SuperPause.MoveTime; got != 7 {
+		t.Errorf("movetime %d, want 7", got)
 	}
-	if _, unparsable := UnknownTriggers(c); !unparsable {
-		t.Error("UnknownTriggers does not report SuperPause movetime = stateowner, var(1)")
+	if names, unparsable := UnknownTriggers(c); len(names) > 0 || unparsable {
+		t.Errorf("reported as unknown: %v, %v", names, unparsable)
 	}
 }
 

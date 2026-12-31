@@ -5,6 +5,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/openkakutou/engine/v2/combat"
 )
 
 // Expression is a parsed, evaluable MUGEN CNS trigger/parameter
@@ -401,6 +403,10 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 			return componentNode{name: strings.ToLower(name), axis: axis[0]}, nil
 		}
 	}
+	// "Alpha source" (v1.0.0, compiler.go:5185-5194).
+	if strings.EqualFold(name, "alpha") && p.peek().kind == tokIdent {
+		return callNode{name: "alpha", args: []node{identifierNode{name: strings.ToLower(p.next().text)}}}, nil
+	}
 	// Ikemen GO reads every AnimElem as the old-style trigger, skipping any
 	// token before the one ending in "=" (compiler.go:951-971, 4297).
 	if strings.EqualFold(name, "animelem") && (p.peekIsOp("=", "!=", "<", ">", "<=", ">=") || p.skipToOldEquality()) {
@@ -465,8 +471,11 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 		p.next()
 		return callNode{name: lower, args: []node{identifierNode{name: variable}}}, nil
 	}
-	if lower == "explodvar" {
-		return p.parseExplodVar()
+	if lower == "explodvar" || lower == "projvar" {
+		return p.parseIndexedVar(lower)
+	}
+	if lower == "hitdefvar" {
+		return p.parseHitDefVar()
 	}
 	if lower == "inputtime" && p.namesOneWord() {
 		return p.parseInputTime()
@@ -752,39 +761,106 @@ func (p *parser) namesOneWord() bool {
 	return p.pos+2 < len(p.toks) && p.toks[p.pos].kind == tokLParen && p.toks[p.pos+1].kind == tokIdent && p.toks[p.pos+2].kind == tokRParen
 }
 
-// parseExplodVar parses "(id, index, variable)" after ExplodVar, a variable of an axis being two words, "vel y"
-// (v1.0.0, compiler.go:2376-2518).
-func (p *parser) parseExplodVar() (node, error) {
+// parseIndexedVar parses "(id, index, variable)" after ExplodVar or ProjVar, a variable of an axis being two words,
+// "vel y" (v1.0.0, compiler.go:2373-2375, 3303-3528).
+func (p *parser) parseIndexedVar(trigger string) (node, error) {
 	p.next()
-	id, err := p.parseArgBeforeComma()
+	id, err := p.parseArgBeforeComma(trigger)
 	if err != nil {
 		return nil, err
 	}
-	index, err := p.parseArgBeforeComma()
+	index, err := p.parseArgBeforeComma(trigger)
 	if err != nil {
 		return nil, err
 	}
 	name := p.next()
 	if name.kind != tokIdent {
-		return nil, fmt.Errorf("evaluator: ExplodVar() expects a variable name")
+		return nil, fmt.Errorf("evaluator: %s() expects a variable name", trigger)
 	}
 	variable := strings.ToLower(name.text)
 	if p.peek().kind == tokIdent {
 		variable += " " + strings.ToLower(p.next().text)
 	}
 	if p.next().kind != tokRParen {
-		return nil, fmt.Errorf("evaluator: missing ')' in ExplodVar")
+		return nil, fmt.Errorf("evaluator: missing ')' in %s", trigger)
 	}
-	return callNode{name: "explodvar", args: []node{id, index, identifierNode{name: variable}}}, nil
+	call := callNode{name: trigger, args: []node{id, index, identifierNode{name: variable}}}
+	isFlag := trigger == "projvar" && (variable == "attr" || variable == "guardflag" || variable == "hitflag")
+	if !isFlag {
+		return call, nil
+	}
+	mask, err := p.parseFlagMask(trigger, variable)
+	if err != nil {
+		return nil, err
+	}
+	call.args = append(call.args, numberNode{value: float64(mask)})
+	return call, nil
 }
 
-func (p *parser) parseArgBeforeComma() (node, error) {
+// parseFlagMask parses "= HLA" or "= SCA, NP" after a ProjVar or a HitDefVar that is a flag, "!=" being every other flag (v1.0.0,
+// compiler.go:1355-1414, 3496-3522).
+func (p *parser) parseFlagMask(trigger, variable string) (int32, error) {
+	if !p.peekIsOp("=", "!=") {
+		return 0, fmt.Errorf("evaluator: %s(%s) must be compared to flags with = or !=", trigger, variable)
+	}
+	var mask int32
+	var isNot bool
+	if variable == "attr" {
+		attr, not, _, err := p.parseComparedAttr()
+		if err != nil {
+			return 0, err
+		}
+		mask, isNot = attr, not
+	} else {
+		isNot = p.next().text == "!="
+		letters := p.next()
+		flags, ok := combat.ParseFlags(letters.text)
+		if letters.kind != tokIdent || !ok {
+			return 0, fmt.Errorf("evaluator: %s(%s): invalid flags %q", trigger, variable, letters.text)
+		}
+		mask = flags
+		// The sign of the flags is glued to them.
+		if p.peekIsOp("+", "-") {
+			sign, _ := combat.ParseFlags(p.next().text)
+			mask |= sign
+		}
+	}
+	if isNot {
+		return ^mask, nil
+	}
+	return mask, nil
+}
+
+// parseHitDefVar parses "(variable)" after HitDefVar, and the flags a guardflag or a hitflag is compared to.
+func (p *parser) parseHitDefVar() (node, error) {
+	p.next()
+	name := p.next()
+	if name.kind != tokIdent {
+		return nil, fmt.Errorf("evaluator: HitDefVar() expects a variable name")
+	}
+	if p.next().kind != tokRParen {
+		return nil, fmt.Errorf("evaluator: missing ')' in HitDefVar")
+	}
+	variable := strings.ToLower(name.text)
+	call := callNode{name: "hitdefvar", args: []node{identifierNode{name: variable}}}
+	if variable != "guardflag" && variable != "hitflag" {
+		return call, nil
+	}
+	mask, err := p.parseFlagMask("hitdefvar", variable)
+	if err != nil {
+		return nil, err
+	}
+	call.args = append(call.args, numberNode{value: float64(mask)})
+	return call, nil
+}
+
+func (p *parser) parseArgBeforeComma(trigger string) (node, error) {
 	arg, err := p.parseOr()
 	if err != nil {
 		return nil, err
 	}
 	if p.next().kind != tokComma {
-		return nil, fmt.Errorf("evaluator: missing ',' in ExplodVar")
+		return nil, fmt.Errorf("evaluator: missing ',' in %s", trigger)
 	}
 	return arg, nil
 }
@@ -800,13 +876,24 @@ func (p *parser) parseGetHitVar() (node, error) {
 	return callNode{name: "gethitvar", args: []node{identifierNode{name: variable}}}, nil
 }
 
-// parseHitDefAttr parses what follows the HitDefAttr trigger, or another that compares the attr of: "= attr" or
-// "!= attr", the attr being a word of state types and any number of attack
+// parseHitDefAttr parses what follows the HitDefAttr trigger, or another that compares the attr of.
+func (p *parser) parseHitDefAttr(of attrSource) (node, error) {
+	attr, not, isMalformed, err := p.parseComparedAttr()
+	if err != nil {
+		return nil, err
+	}
+	if isMalformed {
+		return numberNode{}, nil
+	}
+	return hitDefAttrNode{attr: attr, not: not, of: of}, nil
+}
+
+// parseComparedAttr parses "= attr" or "!= attr", the attr being a word of state types and any number of attack
 // classes after commas, bare or in quotes (Ikemen GO compiler.go:1510-1535,
 // 830-897). A comma followed by a word that is no attack class ends the
 // attribute, as trgAttr stops there.
-func (p *parser) parseHitDefAttr(of attrSource) (node, error) {
-	not := p.next().text == "!="
+func (p *parser) parseComparedAttr() (attr int32, not, isMalformed bool, err error) {
+	not = p.next().text == "!="
 	tok := p.next()
 	var text string
 	switch tok.kind {
@@ -833,15 +920,12 @@ func (p *parser) parseHitDefAttr(of attrSource) (node, error) {
 			p.next()
 			p.next()
 		}
-		return numberNode{}, nil
+		return 0, not, true, nil
 	default:
-		return nil, fmt.Errorf("evaluator: HitDefAttr expects an attribute such as SCA, NA after the operator, got %q", tok.text)
+		return 0, not, false, fmt.Errorf("evaluator: HitDefAttr expects an attribute such as SCA, NA after the operator, got %q", tok.text)
 	}
-	attr, err := ParseAttr(text, false)
-	if err != nil {
-		return nil, err
-	}
-	return hitDefAttrNode{attr: attr, not: not, of: of}, nil
+	attr, err = ParseAttr(text, false)
+	return attr, not, false, err
 }
 
 // parseRedirect parses a redirection keyword already consumed: an optional
@@ -865,9 +949,6 @@ func (p *parser) parseRedirect(kind string) (node, error) {
 		return nil, fmt.Errorf("evaluator: %s must be followed by ',' and a trigger, e.g. %s, Life", kind, kind)
 	}
 	p.next()
-	if !redirectKinds[kind] {
-		return nil, unsupportedRedirectError{kind: kind}
-	}
 	outerAssign := p.hasAssign
 	p.hasAssign = false
 	innerStart := p.pos
@@ -908,12 +989,4 @@ func enemiesNamed(tokens []token) redirectedP2 {
 		}
 	}
 	return reads
-}
-
-// unsupportedRedirectError is a redirection Ikemen GO compiles and this
-// engine does not parse yet: an engine gap, not a syntax error.
-type unsupportedRedirectError struct{ kind string }
-
-func (e unsupportedRedirectError) Error() string {
-	return fmt.Sprintf("evaluator: redirection to %s is not supported yet", e.kind)
 }

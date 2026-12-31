@@ -18,28 +18,40 @@ func init() {
 	})
 }
 
-// applyAngle is AngleSet, AngleAdd and AngleMul (bytecode.go): value (0
-// when not given, as MUGEN) set, added to or multiplying the angle.
-// shortcut: the x and y angles of Ikemen GO are not read.
+// applyAngle is AngleSet, AngleAdd and AngleMul (v1.0.0, bytecode.go:10711-10799): value, x and y (0 for one not
+// written) set, added to or multiplying the angle of their own.
 func applyAngle(ctrl cns.Controller, ctx *evaluator.Context, op func(cur, v float64) float64) error {
-	v, _, err := evalOptional(ctrl, "value", ctx)
-	if err != nil {
-		return err
+	for _, angle := range anglesOf(ctx) {
+		v, _, err := evalOptional(ctrl, angle.param, ctx)
+		if err != nil {
+			return err
+		}
+		*angle.of = op(*angle.of, v)
 	}
-	ctx.Angle = op(ctx.Angle, v)
 	return nil
 }
 
+type writtenAngle struct {
+	param string
+	of    *float64
+}
+
+// anglesOf are the angles of the fighter and the parameter that writes each.
+func anglesOf(ctx *evaluator.Context) [3]writtenAngle {
+	return [3]writtenAngle{{"value", &ctx.Angle}, {"x", &ctx.AngleX}, {"y", &ctx.AngleY}}
+}
+
 // applyAngleDraw is angleDraw.Run: the fighter is drawn rotated this tick,
-// value setting the angle first, scale multiplying the drawing scale.
-// shortcut: x, y and pivot are not read.
+// value, x and y setting the angles first, scale multiplying the drawing scale.
 func applyAngleDraw(ctrl cns.Controller, ctx *evaluator.Context) error {
-	v, ok, err := evalOptional(ctrl, "value", ctx)
-	if err != nil {
-		return err
-	}
-	if ok {
-		ctx.Angle = v
+	for _, angle := range anglesOf(ctx) {
+		v, ok, err := evalOptional(ctrl, angle.param, ctx)
+		if err != nil {
+			return err
+		}
+		if ok {
+			*angle.of = v
+		}
 	}
 	if raw, ok := ctrl.Parameters["scale"]; ok {
 		for i, part := range evaluator.SplitList(raw) {

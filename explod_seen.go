@@ -20,7 +20,9 @@ func seeExplod(runner, owner *evaluator.Context, id, index int) (evaluator.Explo
 			continue
 		}
 		if matching == index {
-			return explodState(&explods[i], owner, m.prog), true
+			state := explodState(&explods[i], owner, m.prog)
+			state.Remaps = explodRemaps(&explods[i], m.players, runner, owner.SelfSlot())
+			return state, true
 		}
 		matching++
 	}
@@ -41,25 +43,31 @@ func (m *turnHooks) explodsSeen(owner *evaluator.Context) []Explod {
 	by := evaluator.TargetRef{Slot: owner.SelfSlot(), Serial: owner.HelperSerial}
 	steps := len(owner.ExplodSteps)
 	if !m.seen.isRead || m.seen.by != by || m.seen.steps != steps {
-		m.seen = seenExplods{isRead: true, by: by, steps: steps, explods: explodsAsLeft(m.players[by.Slot].Explods, owner)}
+		m.seen = seenExplods{isRead: true, by: by, steps: steps, explods: explodsAsLeft(m.players, by.Slot, owner)}
 	}
 	return m.seen.explods
 }
 
-// explodsAsLeft is a copy of the explods with the operations owner has queued in the tick done on it. The remaps of
-// palettes are left out: nothing reads them here.
-func explodsAsLeft(explods []Explod, owner *evaluator.Context) []Explod {
-	seen := FighterRuntime{Explods: slices.Clone(explods)}
+// explodsAsLeft is a copy of the explods with the operations owner has queued in the tick done on it.
+func explodsAsLeft(players *[match.MaxPlayers]FighterRuntime, slot int, owner *evaluator.Context) []Explod {
+	seen := FighterRuntime{Explods: slices.Clone(players[slot].Explods)}
+	holder := palFXHolder(&players[slot], owner.HelperSerial)
 	for i := range seen.Explods {
 		finishUpdate(&seen.Explods[i])
 	}
 	camera := owner.Camera.OrDefault(owner.ScreenLeft, owner.ScreenRight)
-	made, removed, modified := 0, 0, 0
+	made, removed, modified, remapped := 0, 0, 0, 0
 	for _, step := range owner.ExplodSteps {
 		switch step {
 		case evaluator.ExplodStepMake:
 			if len(seen.Explods) < explodMax {
-				seen.Explods = append(seen.Explods, placedExplod(owner.HelperSerial, owner.NewExplods[made], owner, camera))
+				spawn := owner.NewExplods[made]
+				e := placedExplod(owner.HelperSerial, spawn, owner, camera)
+				e.PalFXOwner = holder
+				if spawn.OwnPal && !spawn.Common {
+					e.PalRemaps = remapsAsLeft(players, owner, slot, holder, remapped).AfterForce(spawn.RemapPal)
+				}
+				seen.Explods = append(seen.Explods, e)
 			}
 			made++
 		case evaluator.ExplodStepRemove:
@@ -68,6 +76,8 @@ func explodsAsLeft(explods []Explod, owner *evaluator.Context) []Explod {
 		case evaluator.ExplodStepModify:
 			modifyExplods(&seen, nil, owner.HelperSerial, &owner.ModifiedExplods[modified], owner, camera)
 			modified++
+		case evaluator.ExplodStepRemap:
+			remapped++
 		}
 	}
 	return seen.Explods

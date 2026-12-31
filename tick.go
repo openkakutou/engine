@@ -89,6 +89,9 @@ type FighterProgram struct {
 	// stands for a file the engine does not know: every F animation is made.
 	// Not part of the JSON request shape.
 	CommonAnims map[int]bool `json:"-"`
+	// Sheet is the character's sprite file, for SpriteVar and DrawPal. Nil, the default, stands for a host that gives
+	// none: they then read no sprite.
+	Sheet evaluator.SpriteSheet `json:"-"`
 	// CommonAnimLengths are the ticks each of them lasts, played once, 0 for one
 	// that holds a frame forever: an explod of the common fightfx with a remove
 	// time of -2 goes when its animation ends (char.go:2151). Without it (nil) such
@@ -500,6 +503,9 @@ type FighterRuntime struct {
 	// unborn is a helper that has not acted yet: no pause holds its first action (its cmd is nil,
 	// v1.0.0, char.go:11717-11731, 12524-12536).
 	unborn bool
+	// holdsPlayersBack is a helper without keyctrl whose player holds back: it guards with the keys of its player, though
+	// it reads none of them (Helper.backHeld).
+	holdsPlayersBack bool
 	// What the hit detection of the tick reads as it was before its first hit (hitPhase):
 	// hitTmp is Ikemen GO's hittmp, fellBefore the fall flag (prevfallflag), acts that
 	// neither a pause nor a hit pause held the fighter (acttmp > 0), hitActive that its move
@@ -570,7 +576,7 @@ func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) 
 // v1.0.0, char.go:1119-1148, 3548): a get-hit state that a custom state, or a life lost out of a hit, sends it to
 // falls and bounces by them.
 func resetGetHit(ctx *evaluator.Context) {
-	origin := originLs(ctx)
+	origin := ctx.OriginScl()
 	ctx.GetHit.Yaccel, ctx.GetHit.FallYvel = combat.DefaultYAccel(origin), combat.DefaultFallYVelocity(origin)
 	ctx.GetHit.HitID, ctx.GetHit.HitTime = -1, -1
 }
@@ -602,9 +608,10 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	if !ok && !startsEmpty {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: state %d not found in loaded character", fighter.StateNo)
 	}
-	ctx := evaluator.Context{FighterState: fighter, InterPos: fighter.Position, HeldPos: fighter.Position, Consts: p.Constants, Anims: p.animationTable(), OwnStates: programStates{p}, ScreenBound: true, StageBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}, Maps: make(map[string]evaluator.Value)}
+	ctx := evaluator.Context{FighterState: fighter, InterPos: fighter.Position, HeldPos: fighter.Position, Consts: p.Constants, Anims: p.animationTable(), OwnStates: programStates{p}, Sheet: p.Sheet, ScreenBound: true, StageBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}, Maps: make(map[string]evaluator.Value)}
+	ctx.IkemenVersion = p.IkemenVersion
 	ctx.IkemenChar = p.IkemenVersion[0] != 0 || p.IkemenVersion[1] != 0
-	ctx.Name, ctx.AuthorName = p.Name, p.Author
+	ctx.Name, ctx.AuthorName, ctx.DisplayName = p.Name, p.Author, p.ShownName()
 	ctx.CommonAnims, ctx.GoFxAnims = p.CommonAnims, p.GoFxAnimLengths
 	ctx.MugenVersion = [2]int{int(p.MugenVersion[0]), int(p.MugenVersion[1])}
 	if p.MugenVersion == [2]uint16{} {
@@ -2101,12 +2108,12 @@ func inGuardState(no int) bool {
 // states run: idle with control (or landing, 52), or already guarding,
 // holding back (or under autoguard), in a stance whose guard the states have
 // not turned off.
-func canGuardNow(ctx *evaluator.Context, d input.Directions) bool {
+func canGuardNow(ctx *evaluator.Context, back bool) bool {
 	idle := (ctx.Ctrl || ctx.StateNo == 52) && ctx.MoveType == 'I'
 	if !idle && !inGuardState(ctx.StateNo) {
 		return false
 	}
-	if !d.Back && !ctx.Asserted.Has("autoguard") {
+	if !back && !ctx.Asserted.Has("autoguard") {
 		return false
 	}
 	switch ctx.StateType {
@@ -2840,6 +2847,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	} else if ctx.OpponentAnims == nil {
 		ctx.OpponentAnims = progs.opp.animationTable()
 	}
+	ctx.Sheet = progs.own.Sheet
 
 	// The turn comes before the commands, so back and forward follow it the
 	// same tick (system.go:13953-13958); stepCommands made it with them.
@@ -2905,9 +2913,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	} else {
 		// The states assert them again (char.go:12423-12434).
 		ctx.Asserted = runtime.given.on(evaluator.AssertFlags{})
-		ctx.Trans, ctx.TransAlpha = "", [2]int{}
-		ctx.AngleDraw, ctx.AngleDrawScale = false, [2]float64{1, 1}
-		ctx.DrawOffset = [2]float64{}
+		ctx.DrawPlainly()
 	}
 	if hasBasicActions(ctx) {
 		basicActions(ctx, prog, in.Directions(fighter.Facing), newInputState.UpPressed(), asserted)
@@ -2974,7 +2980,7 @@ func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.Fi
 	// Guarding, then the guard entry again, after the states (char.go:
 	// 12535-12551): a fighter that pressed back this tick starts guarding now.
 	held := in.Directions(fighter.Facing)
-	ctx.Guarding = canGuardNow(ctx, held)
+	ctx.Guarding = canGuardNow(ctx, held.Back || runtime.holdsPlayersBack)
 	// Here the change turns a MUGEN character toward an opponent behind it:
 	// minus is 0 (char.go:6966-6974).
 	if startsGuard(ctx, held.Back, ctx.Asserted.Has("nohardcodedkeys")) {
@@ -3495,7 +3501,7 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 		return false, err
 	}
 	if !persist {
-		ctx.HitDefAttr = 0
+		ctx.HitDefAttr, ctx.HitDefWritten = 0, nil
 		ctx.DisarmReversal()
 		ctx.HitDefGuardDist = statemachine.DefaultGuardDist(ctx)
 	}
@@ -3773,16 +3779,6 @@ func (s striker) ref() evaluator.TargetRef {
 
 // airJuggle is the juggle points a char has to spend on a target (data.airjuggle).
 func airJuggle(ctx *evaluator.Context) int { return ctx.Consts.Lookup("data.airjuggle").Int() }
-
-// originLs is the ratio the defaults of a HitDef's lengths are divided by:
-// the owner's localscl, or 1 for a character that asks for MUGEN's
-// default.legacyfallyvelyaccel (v1.0.0, char.go:687).
-func originLs(owner *evaluator.Context) float64 {
-	if owner.Consts.Lookup("default.legacyfallyvelyaccel").Float() == 1 {
-		return 1
-	}
-	return owner.Scl()
-}
 
 // scl is the localscl the HitDef's numbers are written in: the striker's, or the
 // one a projectile was thrown with.

@@ -349,11 +349,9 @@ func (c *Context) numPlayer() int {
 	return n
 }
 
-// playerIndex is the index-th character of Ikemen GO's creation order
-// (system.go:1760-1780): the players by slot, then the helpers, ok false past
-// the last. self is true for the fighter's own player.
-// shortcut: the helpers follow the players grouped by player, not in their
-// global creation order across players, which is not tracked.
+// playerIndex is the index-th character of Ikemen GO's creation order (v1.0.0, sys.go:1674-1690): the players by slot,
+// then the live helpers in the order they were made, whoever made them; ok false past the last. self is true for the
+// fighter's own player.
 func (c *Context) playerIndex(index int) (snapshot *Opponent, self, ok bool) {
 	if index < 0 {
 		return nil, false, false
@@ -368,21 +366,8 @@ func (c *Context) playerIndex(index int) (snapshot *Opponent, self, ok bool) {
 		}
 		index--
 	}
-	for slot := 0; slot < match.MaxPlayers; slot++ {
-		other, self, ok := c.rootAt(slot)
-		if !ok {
-			continue
-		}
-		helpers := c.Helpers
-		if !self {
-			helpers = other.Helpers
-		}
-		if index < len(helpers) {
-			return &helpers[index], false, true
-		}
-		index -= len(helpers)
-	}
-	return nil, false, false
+	helper := c.helperOfRank(index)
+	return helper, false, helper != nil
 }
 
 // maxPartnerIndex is the last partner(n) there is: Ikemen GO's table holds

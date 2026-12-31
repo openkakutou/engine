@@ -756,7 +756,7 @@ func anyFloat(left, right Value) bool {
 var nameTriggers = map[string]bool{
 	"name": true, "p1name": true, "p2name": true, "p3name": true, "p4name": true,
 	"p5name": true, "p6name": true, "p7name": true, "p8name": true, "authorname": true,
-	"gamemode": true,
+	"gamemode": true, "shader": true, "displayname": true, "helpername": true,
 }
 
 // nameComparison recognizes "Name = \"text\"" (or !=, either operand order)
@@ -783,19 +783,28 @@ func nameComparison(n binaryNode) (name, text string, redirect *redirectNode, ok
 	return id.name, str.value, redirect, true
 }
 
-// stageVarComparison recognizes "StageVar(info.name) = \"text\"" (or !=,
-// either operand order), returning the argument and the compared text.
-func stageVarComparison(n binaryNode) (name, text string, isStage bool) {
+// textComparison recognizes "StageVar(info.name) = \"text\"" (or !=, either operand order) and the texts of the host,
+// returning the call and the compared text.
+func textComparison(n binaryNode) (call callNode, text string, ok bool) {
 	call, isCall := n.left.(callNode)
 	str, isStr := n.right.(stringNode)
 	if !isCall || !isStr {
 		call, isCall = n.right.(callNode)
 		str, isStr = n.left.(stringNode)
 	}
-	if !isCall || !isStr || call.name != "stagevar" {
-		return "", "", false
+	if !isCall || !isStr {
+		return callNode{}, "", false
 	}
-	return stageVarName(call), str.value, true
+	readsText := call.name == "stagevar" || isHostTrigger(call.name)
+	return call, str.value, readsText
+}
+
+// compileTextComparison is a call textComparison recognized, compared with text.
+func compileTextComparison(call callNode, text string, not bool) code {
+	if call.name == "stagevar" {
+		return compileStageText(stageVarName(call), text, not)
+	}
+	return compileHostText(call, text, not)
 }
 
 // compareName is a name trigger compared to text, case-insensitively as
@@ -809,6 +818,16 @@ func compareName(name, text string, not bool, ctx *Context) bool {
 		value = ctx.AuthorName
 	case "gamemode":
 		value = ctx.GameMode
+	case "displayname":
+		value = ctx.DisplayName
+	case "helpername":
+		// v1.0.0, bytecode.go:3335-3337
+		if !ctx.IsHelper {
+			return not
+		}
+		value = ctx.MadeWith.Name
+	case "shader":
+		value = "" // shortcut: no fighter has a shader, the engine does not know ShaderSet
 	case "p2name":
 		if !ctx.hasP2() {
 			return not
@@ -824,6 +843,13 @@ func compareName(name, text string, not bool, ctx *Context) bool {
 	return strings.EqualFold(value, text) != not
 }
 
+// isCommandTrigger reports Command, or SelfCommand.
+// shortcut: in another's states SelfCommand reads the same commands as Command, where Ikemen GO v1.0.0 looks for the
+// name among those of the state's owner (bytecode.go:3564-3572).
+func isCommandTrigger(name string) bool {
+	return strings.EqualFold(name, "command") || strings.EqualFold(name, "selfcommand")
+}
+
 // commandComparisonTarget recognizes MUGEN's special-form Command trigger:
 // "Command = \"name\"" (or "!="), where Command is not a generically
 // evaluable identifier but a redirect checked against the currently
@@ -831,12 +857,12 @@ func compareName(name, text string, not bool, ctx *Context) bool {
 // compared-to command name and true only when the binary node is exactly
 // that form, in either operand order.
 func commandComparisonTarget(n binaryNode) (string, bool) {
-	if id, ok := n.left.(identifierNode); ok && strings.EqualFold(id.name, "command") {
+	if id, ok := n.left.(identifierNode); ok && isCommandTrigger(id.name) {
 		if s, ok := n.right.(stringNode); ok {
 			return s.value, true
 		}
 	}
-	if id, ok := n.right.(identifierNode); ok && strings.EqualFold(id.name, "command") {
+	if id, ok := n.right.(identifierNode); ok && isCommandTrigger(id.name) {
 		if s, ok := n.left.(stringNode); ok {
 			return s.value, true
 		}

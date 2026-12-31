@@ -41,7 +41,7 @@ Ikemen GO keeps a table over the sheet's palettes (`paletteMap`: palette index t
 
 SFF v1 with ACT palettes: the sheet's palette table is `1,i+1` for the ACT files that exist (`1,1` is the sheet's own palette 0 when no ACT file is 1); every ACT has 256 colours; the colour count of a palette is its length. Before anything else, Ikemen GO remaps `1,1` to `1,palno` for an SFF v1 character in its first round (system.go:2572-2575): the host does it once per fighter at the start, `rt.Context.PalRemaps = rt.Context.PalRemaps.AfterRemapPal([2]int{1, 1}, [2]int{1, palno})`, so a later clear removes it as in Ikemen GO. SFF v2: the palettes are the sheet's own, an ACT file replaces the data of `1,i+1` (or adds a palette); the duplicates of step 4 come from the sheet.
 
-What the engine cannot decide and the host does: a palette that does not exist, a different colour count, the duplicates and the sprites of step 4, the table's starting map, `palno`. The triggers that read the remap (`DrawPal`, `ExplodVar(drawpal)`, `ProjVar(drawpal)`) are not implemented and left as they are.
+What the engine cannot decide and the host does: a palette that does not exist, a different colour count, the duplicates and the sprites of step 4, the table's starting map, `palno`. The triggers that read the remap (`DrawPal`, `ExplodVar(drawpal)`, `ProjVar(drawpal)`) ask the host for the palette drawn (`SpriteSheet.DrawPal` and `FirstDrawPal`), with the entries as they stand at that point of the turn (decision 076).
 
 ## Not done
 

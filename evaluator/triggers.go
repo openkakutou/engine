@@ -10,7 +10,8 @@ import (
 
 // axisTriggers are the triggers written with an axis letter ("Pos Y").
 var axisTriggers = map[string]bool{"pos": true, "vel": true, "p2dist": true, "p2bodydist": true, "camerapos": true,
-	"parentdist": true, "rootdist": true, "screenpos": true, "hitvel": true}
+	"parentdist": true, "rootdist": true, "screenpos": true, "hitvel": true, "localcoord": true,
+	"scale": true, "offset": true}
 
 // firstPlayerID is player 1's ID, Ikemen GO's default HelperMax.
 const firstPlayerID = 56
@@ -61,8 +62,44 @@ func fighterTrigger(name string) readFunc {
 	case "leftedge", "rightedge":
 		// v1.0.0, char.go:5620-5622, 6091-6093.
 		return func(ctx *Context) Value { return floatValue(ctx.toReader(viewEdge(ctx, name == "rightedge"))) }
+	case "topbounddist", "topboundbodydist":
+		// shortcut: the BodyDist ones have no depth of an edge taken off, which only the Depth controller gives
+		// (v1.0.0, char.go:6349-6351).
+		return func(ctx *Context) Value { return depthToBound(ctx, true) }
+	case "botbounddist", "botboundbodydist":
+		return func(ctx *Context) Value { return depthToBound(ctx, false) }
+	case "groundangle":
+		// shortcut: the slope of the platform under the fighter: the engine has no platforms.
+		return func(*Context) Value { return floatValue(0) }
+	case "index":
+		return func(ctx *Context) Value { return intValue(float64(ctx.index())) }
+	case "angle", "xangle", "yangle":
+		return drawnAngle(name)
+	case "xshear", "groundlevel":
+		// shortcut: what only TransformSprite and GroundLevelOffset change, which the engine does not know.
+		return func(*Context) Value { return floatValue(0) }
+	case "animplayerno":
+		return func(ctx *Context) Value { return intValue(float64(ctx.animPlayerNo())) }
+	case "spriteplayerno":
+		// ChangeAnim2 keeps the character's own sprites (v1.0.0, char.go:4718-4724).
+		// shortcut: animplayerno and spriteplayerno of ChangeAnim are not read by the engine.
+		return func(ctx *Context) Value { return intValue(float64(ctx.selfSlot() + 1)) }
+	case "lastplayerid":
+		return func(ctx *Context) Value { return intValue(float64(ctx.lastID())) }
+	case "introstate", "outrostate", "ishost":
+		return hostNumber(name, "")
 	case "airjumpcount":
 		return func(ctx *Context) Value { return intValue(float64(ctx.AirJumpCount)) }
+	case "attack":
+		// attackTrigger, v1.0.0, char.go:8644-8655.
+		return func(ctx *Context) Value {
+			mul := 1.0
+			if ctx.HasAttackMul {
+				mul = float64(float32(ctx.AttackMul))
+			}
+			base := ctx.Consts.Lookup("data.attack").Number
+			return floatValue(float64(float32(math.Round(base*mul*1e3) / 1e3)))
+		}
 	case "attackmul":
 		// The damage's multiplier, 1 until AttackMulSet changes it (v1.0.0, bytecode.go:4214-4215).
 		return func(ctx *Context) Value {
@@ -175,9 +212,9 @@ func fighterTrigger(name string) readFunc {
 		return func(ctx *Context) Value { return intValue(float64(ctx.MatchInfo.StageTime)) }
 	case "decisiveround":
 		return func(ctx *Context) Value { return boolValue(ctx.MatchInfo.DecisiveRound[ctx.Team.Slot&1]) }
-	case "stagebackedgedist", "stagefrontedgedist":
+	case "stagebackedgedist", "stagefrontedgedist", "stagebackedge", "stagefrontedge": // the last two are the old names
 		return func(ctx *Context) Value {
-			return intValue(math.Trunc(ctx.toReader(stageEdgeDist(ctx, name == "stagefrontedgedist"))))
+			return intValue(math.Trunc(ctx.toReader(stageEdgeDist(ctx, strings.HasPrefix(name, "stagefront")))))
 		}
 	case "defence":
 		// defenceTrigger, v1.0.0, char.go:8658-8663.
@@ -474,14 +511,19 @@ func nextRandom(ctx *Context) int32 {
 // compileComponent is "Pos X/Y/Z", "Vel X/Y/Z", "P2Dist X/Y/Z", "P2BodyDist
 // X/Y/Z" and "CameraPos X/Y".
 func compileComponent(n componentNode) code {
-	if n.name == "p2dist" || n.name == "p2bodydist" {
+	switch n.name {
+	case "p2dist", "p2bodydist":
 		return compileP2Distance(n)
-	}
-	if n.name == "parentdist" {
+	case "parentdist":
 		return compileOwnerDistance(n.axis, func(ctx *Context) *Opponent { return &ctx.Parent })
-	}
-	if n.name == "rootdist" {
+	case "rootdist":
 		return compileOwnerDistance(n.axis, func(ctx *Context) *Opponent { return &ctx.Root })
+	case "localcoord":
+		return compileLocalCoord(n.axis)
+	case "scale":
+		return compileScale(n.axis)
+	case "offset":
+		return compileOffset(n.axis)
 	}
 	place := componentPlace(n.name)
 	if place == nil {
@@ -601,6 +643,20 @@ func compileFighterCall(n callNode) (c code, known bool) {
 		return compileStageVar(n), true
 	case "stageconst":
 		return compileStageConst(n), true
+	case "soundvar":
+		return compileSoundVar(n), true
+	case "alpha":
+		return compileAlpha(n), true
+	case "ikemenversion":
+		return compileIkemenVersion(n), true
+	case "helperindexexist":
+		return compileUnary(n, func(ctx *Context, index Value) Value {
+			if index.Kind == KindUndefined {
+				return undefined
+			}
+			target, self := ctx.descendant(index.Int())
+			return boolValue(self || target != nil)
+		}), true
 	case "numprojid":
 		return compileUnary(n, func(ctx *Context, id Value) Value {
 			count := 0
@@ -645,6 +701,24 @@ func compileFighterCall(n callNode) (c code, known bool) {
 		return compileClsnOverlap(n), true
 	case "movehitvar":
 		return compileMoveHitVar(n), true
+	case "helpervar":
+		return compileHelperVar(n), true
+	case "spritevar":
+		return compileSpriteVar(n), true
+	case "drawpal":
+		return compileDrawPal(n), true
+	case "envshakevar":
+		return compileShakeVar(n), true
+	case "zoomvar":
+		return compileZoomVar(n), true
+	case "hitdefvar":
+		return compileHitDefVar(n), true
+	case "clsnvar":
+		return compileClsnVar(n), true
+	case "projvar":
+		return compileProjVar(n), true
+	case "projclsnoverlap":
+		return compileProjClsnOverlap(n), true
 	case "selfstatenoexist":
 		return compileSelfStateNoExist(n), true
 	case "const240p":
@@ -972,7 +1046,7 @@ func compileGameVar(n callNode) code {
 	case "superpausetime":
 		return reading(func(ctx *Context) Value { return intValue(float64(ctx.SuperTime)) })
 	}
-	return constant(intValue(0))
+	return compileHostVariable(n)
 }
 
 // compileIsAsserted is IsAsserted(flag) (v1.0.0, compiler.go:4720-4885): a flag of the whole match, asserted so far

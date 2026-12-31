@@ -75,6 +75,8 @@ type Context struct {
 	// OpponentAnims is the opponent's animations, the table a ChangeAnim2
 	// animation comes from; set by the root package each tick.
 	OpponentAnims map[int]air.Animation
+	// Sheet is the fighter's sprites, nil when the host gave none; set and copied as it is.
+	Sheet SpriteSheet `json:"-"`
 	// YAccel is the vertical acceleration the Gravity controller adds to
 	// the fighter's downward velocity each time it runs (Ikemen GO's
 	// movement.yaccel constant). The caller supplies it from simulation
@@ -296,7 +298,14 @@ type Context struct {
 	// SeeExplod, when the engine sets it for a fighter's turn, is the explod of owner, the runner or a fighter it
 	// redirects to, that ExplodVar names, as the controllers of the tick have left it. Without it there is none.
 	SeeExplod func(runner, owner *Context, id, index int) (e ExplodState, found bool)
-	// Hooks is what SpawnHelper, ActOnTarget and SeeExplod need, the engine's.
+	// SeeProjectile is the same for the active projectiles of a player, which ProjVar and ProjClsnOverlap name.
+	SeeProjectile func(runner, owner *Context, id, index int) (p ProjectileState, found bool)
+	// HelpersMade is how many helpers were made so far (MatchState.HelpersMade), those of the turn included, for
+	// LastPlayerID.
+	HelpersMade int
+	// SeeRemaps is the palette remaps owner is drawn with, the RemapPal runner has run in the turn done.
+	SeeRemaps func(runner, owner *Context) PalRemaps
+	// Hooks is what SpawnHelper, ActOnTarget, SeeExplod, SeeProjectile and SeeRemaps need, the engine's.
 	Hooks     any
 	Destroyed bool
 	// Texts are those the fighter shows on the screen, drawn with by the game alone.
@@ -380,9 +389,13 @@ type Context struct {
 	// fighter is being hit. Both read 0 as 1 and go back to 1 out of a hit.
 	FallDefenceMul  float64
 	SuperDefenceMul float64
+	// DisplayName is the name shown of the character, for DisplayName.
+	DisplayName string
 	// MugenVersion is the character's .def mugenversion as Ikemen GO keeps it
 	// (1.0, 1.1, else 0.5), read by MugenVersion(major|minor).
 	MugenVersion [2]int
+	// IkemenVersion is its .def's ikemenversion, zeros for a MUGEN character, read by IkemenVersion(major|minor|patch).
+	IkemenVersion [3]uint16
 	// IkemenChar is true for a character whose .def gives an ikemenversion
 	// (Ikemen GO stWgi().ikemenver not 0.0), false for a MUGEN one: some
 	// defaults differ between the two.
@@ -508,8 +521,11 @@ type Context struct {
 	// Angle is the fighter's drawing angle in degrees (AngleSet, AngleAdd,
 	// AngleMul); AngleDraw draws it rotated this tick, by AngleDrawScale
 	// (Ikemen GO rot.angle, CSF_angledraw, angleDrawScale).
-	Angle          float64
-	AngleDraw      bool
+	Angle     float64
+	AngleDraw bool
+	// AngleX and AngleY are the angles out of the plane of the screen, which those controllers write too.
+	// shortcut: the fighter is not drawn turned by them.
+	AngleX, AngleY float64
 	AngleDrawScale [2]float64
 	// DrawOffset is an Offset's drawing offset (x, y down) for the tick
 	// (Ikemen GO c.offset, back to 0 each unfrozen tick).
@@ -606,6 +622,9 @@ type Context struct {
 	// HitDefAttr is the attr of the fighter's current HitDef, parsed by
 	// ParseAttr; HitDefAttr reads it while the move type is A.
 	HitDefAttr int32
+	// HitDefWritten are the parameters of the last HitDef or ReversalDef the fighter ran, their numbers evaluated, for
+	// HitDefVar; nil since it entered a state without hitdefpersist. Never changed in place.
+	HitDefWritten map[string]string
 	// HitDefGuardDist is the current HitDef's guard.dist x reach, front and
 	// back (its constants' size.attack.dist.width when the HitDef gives
 	// none), which the engine reads to set the InGuardDist of the fighters it
@@ -680,6 +699,8 @@ type Context struct {
 	// char.go:11790-11797, 11934-11941, 11428-11440; match doctor-strange-giang-moves-1, tick 2712).
 	// shortcut: its enemies do not take it for their P2, which Ikemen GO's do (14283): backlog 133.
 	PlayerType bool
+	// MadeWith are the parameters of the Helper that made it, which only HelperVar and HelperName read.
+	MadeWith HelperParams
 	// P2Slot is the slot of the enemy P2 reads, set by the engine each tick.
 	P2Slot int
 	// P2Last is that the fighter has no P2 any more, its enemies being all over KO (state 5150)
@@ -970,6 +991,12 @@ type MatchInfo struct {
 	Stage *StageInfo
 	// Background is the stage's moving background, run by the host; nil for a stage without any.
 	Background Background
+	// Zoom is the effect of the Zoom controller, for ZoomVar; nil for a host that runs none.
+	Zoom *ZoomState
+	// Shake is the shake of the screen, for EnvShakeVar; nil for a host that runs none.
+	Shake *ShakeState
+	// Host reads what the host of the match holds (HostReads); nil gives zeros and empty texts.
+	Host HostReads
 	// ChangeStage writes settings of the stage, those of one controller together. Stage and the bounds of the tick follow
 	// at once. Nil changes nothing.
 	ChangeStage func(changes []StageChange)

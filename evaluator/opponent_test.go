@@ -221,15 +221,6 @@ func TestEval_Redirections_ReadTheOpponent(t *testing.T) {
 	}
 }
 
-func TestParse_RedirectionToAnotherPlayer_IsNotSupportedYet(t *testing.T) {
-	for _, expr := range []string{"stateowner,life"} {
-		_, err := Parse(expr)
-		if err == nil || !strings.Contains(err.Error(), "not supported yet") {
-			t.Errorf("Parse(%q) error = %v, want one saying the redirection is not supported yet", expr, err)
-		}
-	}
-}
-
 func TestEval_Redirection_OfAnUnknownTrigger_IsAnUnknownTrigger(t *testing.T) {
 	ctx := duel(t, 0, match.FacingRight, 10, match.FacingLeft)
 	for _, expr := range []string{"p2,noSuchTrigger", "p2,noSuchFunction(1)"} {

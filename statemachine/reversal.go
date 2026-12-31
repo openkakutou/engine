@@ -28,7 +28,7 @@ func applyReversalDef(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return err
 	}
 	ctx.DisarmReversal()
-	ctx.HitDefAttr = 0
+	ctx.HitDefAttr, ctx.HitDefWritten = 0, resolved.Parameters
 	// Its guard.dist is how far the enemy guards while its fighter attacks, as a HitDef's (the match
 	// blaque-vs-athena-98 of the store, tick 366).
 	ctx.HitDefGuardDist = GuardDist(resolved, ctx)

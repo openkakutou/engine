@@ -42,7 +42,7 @@ func boxKindOf(n node) (boxKind, error) {
 	name, isName := n.(identifierNode)
 	kind := boxKinds[name.name]
 	if !isName || kind == 0 {
-		return 0, fmt.Errorf("evaluator: ClsnOverlap() expects Clsn1, Clsn2 or Size")
+		return 0, fmt.Errorf("evaluator: a box is Clsn1, Clsn2 or Size")
 	}
 	return kind, nil
 }
@@ -84,12 +84,7 @@ func (c *Context) worldBoxes(kind boxKind) []hitdetect.Rect {
 	if kind == boxSize {
 		return []hitdetect.Rect{c.SizeBoxAt(place)}
 	}
-	elem, _ := ElementAt(anim, c.boxesTime())
-	boxes := anim.Frames[elem].Clsn2
-	if kind == boxClsn1 {
-		boxes = anim.Frames[elem].Clsn1
-	}
-	return c.rectsOf(boxes, place)
+	return c.rectsOf(c.shownClsn(anim, kind), place)
 }
 
 func (c *Context) rectsOf(boxes []air.ClsnBox, place match.Position) []hitdetect.Rect {

@@ -14,7 +14,6 @@ var ikemenRejectedCache = make(map[string]bool)
 // a syntax error, a trigger name absent from Ikemen GO's table (compiler.go
 // "Invalid data"), or a StateType, MoveType, P2StateType, P2MoveType or
 // Command used without its comparison (checkEquality, compiler.go:951-967).
-// A redirection the engine does not parse yet is not rejected.
 func RejectedByIkemen(expr string) bool {
 	rejected, ok := ikemenRejectedCache[expr]
 	if !ok {
@@ -27,8 +26,7 @@ func RejectedByIkemen(expr string) bool {
 func rejectedByIkemen(expr string) bool {
 	e, err := cachedParse(expr)
 	if err != nil {
-		var gap unsupportedRedirectError
-		return !errors.As(err, &gap)
+		return true
 	}
 	names, err := TriggerNames(expr)
 	if err != nil {

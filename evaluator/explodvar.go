@@ -32,6 +32,8 @@ type ExplodState struct {
 	// BindID is the bindid the explod was given (HasBindID), whoever it names.
 	BindID    int
 	HasBindID bool
+	// Remaps are the palette remaps it is drawn with.
+	Remaps PalRemaps
 }
 
 // explodReader reads one variable of an explod for ctx, its owner.
@@ -40,7 +42,6 @@ type explodReader func(ctx *Context, e *ExplodState) Value
 // compileExplodVar is ExplodVar(id, index, name): the explod of the fighter with that id, any for a negative one, index
 // counting from 0 those that match in the order they were made. Without such an explod it reads 0
 // (Char.explodVar, v1.0.0, char.go:5727-5815, bytecode.go:3803-3913).
-// shortcut: drawpal is not known, as the DrawPal trigger.
 func compileExplodVar(n callNode) code {
 	if len(n.args) != 3 {
 		return failing(fmt.Errorf("evaluator: ExplodVar() expects 3 arguments, got %d", len(n.args)))
@@ -155,6 +156,10 @@ func explodNumber(name string) func(ctx *Context, e *ExplodState) int {
 		return explodBindID
 	case "bindtime":
 		return func(_ *Context, e *ExplodState) int { return e.BindTime }
+	case "drawpal.group":
+		return func(ctx *Context, e *ExplodState) int { return ctx.effectDrawPal(e.Remaps, 0) }
+	case "drawpal.index":
+		return func(ctx *Context, e *ExplodState) int { return ctx.effectDrawPal(e.Remaps, 1) }
 	case "facing":
 		return func(_ *Context, e *ExplodState) int { return int(facingSign(e.Facing)) }
 	case "id":

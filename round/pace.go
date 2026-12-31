@@ -36,6 +36,9 @@ func (p *Pacer) Start(slow Slow) { p.slowLeft = slow.Time }
 // curRoundTime not to be 0, v1.0.0, system.go:3193-3198).
 func (p *Pacer) Cancel() { p.slowLeft = 0 }
 
+// SlowTime is how many ticks of the slow motion are left (getSlowtime, v1.0.0, system.go:3193-3198).
+func (p *Pacer) SlowTime() int { return max(p.slowLeft, 0) }
+
 // Stop ends the slow motion and starts the frame time over (a new round: resetFrameTime,
 // system.go:2499, 2695).
 func (p *Pacer) Stop() { *p = Pacer{} }

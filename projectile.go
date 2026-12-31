@@ -45,6 +45,8 @@ type Projectile struct {
 	// Hits and Priority are what is left of projhits and projpriority for
 	// trades with other projectiles.
 	Hits, Priority int
+	// Written are the numbers above as they were written, and how long it has lived: only ProjVar reads them.
+	Written WrittenProjectile
 	// EdgeBound, StageBound and HeightBound are how far it flies (see
 	// evaluator.ProjectileSpawn), PauseMoveTime and SuperMoveTime what is left of its
 	// moves through a pause.
@@ -102,6 +104,15 @@ type Projectile struct {
 	Reflection int
 }
 
+// WrittenProjectile is what ProjVar reads of a projectile that nothing else does.
+type WrittenProjectile struct {
+	// Hits is the projhits it was thrown with (totalhits, v1.0.0, char.go:7619), Priority its projpriority, the points
+	// it lost in trades not taken off.
+	Hits, Priority int
+	// Time is the ticks it has lived, those a pause or a hit pause held it left out (char.go:2848).
+	Time int
+}
+
 // HasShadow is whether the projectile casts a shadow: its projshadow is not black.
 func (p *Projectile) HasShadow() bool { return p.Shadow != [3]int{} }
 
@@ -140,46 +151,60 @@ func (p *Projectile) LocalScl() float64 {
 }
 
 // spawnProjectiles turns the Projectile controllers the thrower (the player
-// or one of its helpers) ran this tick into the player's projectiles, at the
-// thrower's position as the controller ran plus offset, facing its way then, or
-// from where postype puts it (commitProjectile, helperPos). The ModifyProjectile controllers it ran
+// or one of its helpers) ran this tick into the player's projectiles. The ModifyProjectile controllers it ran
 // change the live projectiles between the throws, in the order they ran.
 func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime) {
-	changes := thrower.ProjectileChanges
-	for i, s := range thrower.NewProjectiles {
-		for len(changes) > 0 && changes[0].Thrown == i {
-			changeProjectiles(&changes[0], thrower.Scl(), changedPlayer(&changes[0], rt, runtimes))
-			changes = changes[1:]
-		}
-		pos, facing := spawnPlace(s.PosType, s.Offset, s.From, s.FromFacing, s.P2From, s.ScreenLeft, s.ScreenRight, thrower.Scl(), true)
-		hitDef := cns.Controller{Type: "HitDef", Parameters: s.HitDef}
-		_, xscale, yscale := thrower.ClsnScale()
-		scale := s.Scale
-		if thrower.Consts.Lookup("size.proj.doscale").Int() != 0 {
-			scale = [2]float64{scale[0] * xscale, scale[1] * yscale}
-		}
-		thrown := Projectile{
-			ID: s.ID, Anim: s.Anim, Position: pos, Facing: facing, ThrownFacing: s.FromFacing,
-			RemoveTime: s.RemoveTime, HitAnim: s.HitAnim, RemAnim: s.RemAnim, CancelAnim: s.CancelAnim,
-			EdgeBound: s.EdgeBound, StageBound: s.StageBound, HeightBound: s.HeightBound,
-			PauseMoveTime: s.PauseMoveTime, SuperMoveTime: s.SuperMoveTime,
-			Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
-			Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
-			HitDef: hitDef, AttackMuls: s.AttackMuls, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
-			Scl: thrower.Scl(), XScale: xscale, YScale: yscale, Scale: scale, Angle: s.Angle, SprPriority: s.SprPriority, LayerNo: s.LayerNo, Shadow: s.Shadow, Reflection: s.Reflection,
-		}
-		thrown.faceItsWay()
-		rt.Projectiles = append(rt.Projectiles, thrown)
+	forEachThrow(thrower, func(s *evaluator.ProjectileSpawn) {
+		rt.Projectiles = append(rt.Projectiles, thrownProjectile(s, thrower))
 		// A helper's throw was counted for its root's snapshot as it ran; the
 		// player's own Context takes it now, for the helpers that run next.
 		if thrower.IsHelper {
 			rt.Context.NoteProjectile(s.ID)
 		}
+	}, func(change *evaluator.ProjectileChange) {
+		changeProjectiles(change, thrower.Scl(), changedPlayer(change, rt, runtimes))
+	})
+	thrower.NewProjectiles, thrower.ProjectileChanges = nil, nil
+}
+
+// forEachThrow goes through the Projectile and the ModifyProjectile controllers the thrower ran, in the order they ran.
+func forEachThrow(thrower *evaluator.Context, throw func(*evaluator.ProjectileSpawn), modify func(*evaluator.ProjectileChange)) {
+	changes := thrower.ProjectileChanges
+	for i := range thrower.NewProjectiles {
+		for len(changes) > 0 && changes[0].Thrown == i {
+			modify(&changes[0])
+			changes = changes[1:]
+		}
+		throw(&thrower.NewProjectiles[i])
 	}
 	for i := range changes {
-		changeProjectiles(&changes[i], thrower.Scl(), changedPlayer(&changes[i], rt, runtimes))
+		modify(&changes[i])
 	}
-	thrower.NewProjectiles, thrower.ProjectileChanges = nil, nil
+}
+
+// thrownProjectile is the projectile of a Projectile controller, at the thrower's position as the controller ran plus
+// offset, facing its way then, or from where postype puts it (commitProjectile, helperPos).
+func thrownProjectile(s *evaluator.ProjectileSpawn, thrower *evaluator.Context) Projectile {
+	pos, facing := spawnPlace(s.PosType, s.Offset, s.From, s.FromFacing, s.P2From, s.ScreenLeft, s.ScreenRight, thrower.Scl(), true)
+	hitDef := cns.Controller{Type: "HitDef", Parameters: s.HitDef}
+	_, xscale, yscale := thrower.ClsnScale()
+	scale := s.Scale
+	if thrower.Consts.Lookup("size.proj.doscale").Int() != 0 {
+		scale = [2]float64{scale[0] * xscale, scale[1] * yscale}
+	}
+	thrown := Projectile{
+		ID: s.ID, Anim: s.Anim, Position: pos, Facing: facing, ThrownFacing: s.FromFacing,
+		RemoveTime: s.RemoveTime, HitAnim: s.HitAnim, RemAnim: s.RemAnim, CancelAnim: s.CancelAnim,
+		EdgeBound: s.EdgeBound, StageBound: s.StageBound, HeightBound: s.HeightBound,
+		PauseMoveTime: s.PauseMoveTime, SuperMoveTime: s.SuperMoveTime,
+		Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
+		Written:  WrittenProjectile{Hits: s.Hits, Priority: s.Priority},
+		Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
+		HitDef: hitDef, AttackMuls: s.AttackMuls, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
+		Scl: thrower.Scl(), XScale: xscale, YScale: yscale, Scale: scale, Angle: s.Angle, SprPriority: s.SprPriority, LayerNo: s.LayerNo, Shadow: s.Shadow, Reflection: s.Reflection,
+	}
+	thrown.faceItsWay()
+	return thrown
 }
 
 // changedPlayer is the player whose projectiles change is for, own being the one of who ran it.
@@ -229,7 +254,7 @@ func (p *Projectile) take(change *evaluator.ProjectileChange, ratio float64, thr
 		case "projhits":
 			p.Hits = v.Hits
 		case "projpriority":
-			p.Priority = v.Priority
+			p.Priority, p.Written.Priority = v.Priority, v.Priority
 		case "projhitanim":
 			p.HitAnim = v.HitAnim
 		case "projremanim":
@@ -454,6 +479,7 @@ func tickProjectiles(rt *FighterRuntime) {
 		if p.missLeft > 0 {
 			p.missLeft--
 		}
+		p.Written.Time++
 		p.AnimTime++
 	}
 }

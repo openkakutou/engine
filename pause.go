@@ -37,7 +37,7 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 		// The guard flag is computed again from the keys, a guard state
 		// forcing it only while the fighter acts (char.go:12535-12543,
 		// 12895-12897).
-		runtime.Context.Guarding = canGuardNow(&runtime.Context, in.Directions(fighter.Facing))
+		runtime.Context.Guarding = canGuardNow(&runtime.Context, in.Directions(fighter.Facing).Back)
 		takeHitPower(&runtime.Context)
 		runtime.Unsupported, runtime.SkippedCalls = runtime.Unsupported[:0], runtime.SkippedCalls[:0]
 		frame := runtime.shown

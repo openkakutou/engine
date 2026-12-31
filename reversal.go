@@ -90,7 +90,7 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 		return
 	}
 	hitDef := resolveHitDef(source, rev)
-	params := combat.ParseHitDefAt(hitDef.Parameters, originLs(rev))
+	params := combat.ParseHitDefAt(hitDef.Parameters, rev.OriginScl())
 	params.Attr, _ = evaluator.ParseAttr(hitDef.Parameters["attr"], true)
 	unhittable := reversalUnhittableTime(&params)
 	if p.refuses(reverser, attacker, &params, false) {
@@ -229,7 +229,7 @@ func reversedGetHit(params combat.HitDefParams, attacker *evaluator.Context, rev
 	g := evaluator.GetHit{
 		Active:          true,
 		HitTime:         -1,
-		Yaccel:          combat.DefaultYAccel(originLs(attacker)),
+		Yaccel:          combat.DefaultYAccel(attacker.OriginScl()),
 		Attr:            params.Attr,
 		HitID:           params.HitID,
 		Damage:          old.Damage,

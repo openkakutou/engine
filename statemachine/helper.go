@@ -20,8 +20,10 @@ func init() {
 // pausemovetime and supermovetime let it move during a pause.
 // Its size.* parameters are kept for the helper's own constants.
 // ownpal (false) and remappal ({-1, 0}) are kept for the game to draw with.
-// shortcut: the Ikemen GO extensions (immortal, preserve, standby...) are not read, nor the
-// helpertype projectile, which Ikemen GO makes nothing of either.
+// shortcut: a name written without quotes is taken, which v1.0.0 leaves out (compiler_functions.go:663-670): the loader
+// of a character's files has already taken the quotes off.
+// shortcut: the Ikemen GO extensions immortal, standby... are not read; clsnproxy, preserve and ownprojectile are kept
+// for HelperVar alone, as is the helpertype projectile, which Ikemen GO makes nothing of either.
 func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 	s := evaluator.HelperSpawn{PosType: "p1", Facing: 1, RemapPal: [2]int{-1, 0}, Name: strings.Trim(strings.TrimSpace(ctrl.Parameters["name"]), `"`), From: ctx.Position, FromFacing: ctx.Facing, P2From: ctx.CurrentP2()}
 	s.ScreenLeft, s.ScreenRight = ctx.ViewEdges()
@@ -32,6 +34,7 @@ func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 		}
 	}
 	s.PlayerType = strings.EqualFold(strings.TrimSpace(ctrl.Parameters["helpertype"]), "player")
+	s.Params.IsProjectile = hasPrefixFold(ctrl.Parameters["helpertype"], "proj")
 	s.RemapsBefore = len(ctx.PalRemapOps)
 	if ctx.SpawnHelper != nil {
 		ctx.SpawnHelper(ctx, s)
@@ -55,12 +58,21 @@ func readHelper(ctrl cns.Controller, ctx *evaluator.Context, s *evaluator.Helper
 		made = &ctx.Helpers[len(standing)]
 	}
 
-	own, hasOwn, err := evalOptional(ctrl, "ownpal", ctx)
-	if err != nil {
+	readBool := func(key string, dst *bool) error {
+		v, ok, err := evalOptional(ctrl, key, ctx)
+		if err != nil {
+			return err
+		}
+		if ok {
+			*dst = v != 0
+		}
+		return nil
+	}
+	if err := readBool("clsnproxy", &s.Params.ClsnProxy); err != nil {
 		return err
 	}
-	if hasOwn {
-		s.OwnPal = own != 0
+	if err := readBool("ownpal", &s.OwnPal); err != nil {
+		return err
 	}
 	if err := readHelperSize(ctrl, ctx, s); err != nil {
 		return err
@@ -128,14 +140,20 @@ func readHelper(ctrl cns.Controller, ctx *evaluator.Context, s *evaluator.Helper
 	if len(remap) > 1 {
 		s.RemapPal[1] = remap[1]
 	}
-	ownScale, hasOwnScale, err := evalOptional(ctrl, "ownclsnscale", ctx)
-	if err != nil {
-		return err
+	for _, p := range []struct {
+		key string
+		dst *bool
+	}{{"preserve", &s.Params.Preserve}, {"ownclsnscale", &s.OwnClsnScale}, {"ownprojectile", &s.Params.OwnProjectile}} {
+		if err := readBool(p.key, p.dst); err != nil {
+			return err
+		}
 	}
-	if hasOwnScale {
-		s.OwnClsnScale = ownScale != 0
-	}
+	s.Params.OwnPal, s.Params.OwnClsnScale = s.OwnPal, s.OwnClsnScale
 	return nil
+}
+
+func hasPrefixFold(text, prefix string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(text)), prefix)
 }
 
 // readsHelpers reports a controller one of whose parameters may count the player's helpers or read one.

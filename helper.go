@@ -112,6 +112,18 @@ func runOrderOf(dst []actor, runtimes *[match.MaxPlayers]FighterRuntime, live []
 	return dst
 }
 
+// backHeld is whether the keys the helper guards with hold back: its own with keyctrl, else those of its player; none
+// before its first action, which has no commands yet (c.cmd, v1.0.0, char.go:11960-11969, 12524-12536).
+func (h *Helper) backHeld(player *FighterRuntime) bool {
+	if h.unborn {
+		return false
+	}
+	if h.Context.KeyCtrl[0] {
+		return h.Input.BackHeld()
+	}
+	return player.Input.BackHeld()
+}
+
 // tickHelper runs one helper of player slot, as Ikemen GO's charList.action runs
 // a char (char.go:7214-7247 actionPrepare, 14076-14090). A destroyed helper does
 // not act. The helper sees the opponent as it stands now.
@@ -138,9 +150,12 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.shownPalFX = h.Context.PalFX
 	// A helper without move time stands frozen through a pause, once it has acted.
 	h.heldByPause = !h.unborn && pausedFor(state, h.SuperMoveTime, h.PauseMoveTime)
+	backHeld := h.backHeld(rt)
+	h.holdsPlayersBack = backHeld && !h.Context.KeyCtrl[0]
 	h.unborn = false
 	if h.heldByPause {
 		settleInPause(&h.FighterRuntime)
+		h.Context.Guarding = canGuardNow(&h.Context, backHeld)
 		h.Context.MoveHit.Power = 0
 		holdInside(&h.FighterRuntime, cfg.limits(), cfg.Screen)
 		return nil
@@ -361,6 +376,8 @@ type turnHooks struct {
 	actors int
 	// seen are the explods SeeExplod last read in the turn.
 	seen seenExplods
+	// thrown are the projectiles SeeProjectile last read in the turn.
+	thrown seenProjectiles
 	// players are those of the match, while the turn lasts.
 	players *[match.MaxPlayers]FighterRuntime
 }
@@ -384,16 +401,18 @@ type helperBatch struct {
 // player itself) and gives them to ctx.
 func (m *turnHooks) forTurn(players *[match.MaxPlayers]FighterRuntime, slot int, prog FighterProgram, serial int, made int, ctx *evaluator.Context) {
 	m.born = made
+	ctx.HelpersMade = made
 	m.players = players
-	m.seen.isRead = false
+	m.seen.isRead, m.thrown.isRead = false, false
 	m.rt, m.slot, m.prog, m.serial, m.started = players[slot], slot, prog, serial, false
-	ctx.SpawnHelper, ctx.ActOnTarget, ctx.SeeExplod, ctx.Hooks = spawnFromTurn, actOnTarget, seeExplod, m
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.Hooks = spawnFromTurn, actOnTarget, m
+	ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps = seeExplod, seeProjectile, seeRemaps
 }
 
 // endTurn takes the hooks back from ctx, whose turn is over.
 func (m *turnHooks) endTurn(ctx *evaluator.Context) {
 	m.players = nil
-	ctx.SpawnHelper, ctx.ActOnTarget, ctx.SeeExplod, ctx.Hooks = nil, nil, nil, nil
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.Hooks = nil, nil, nil, nil, nil, nil
 }
 
 // spawnFromTurn is Context.SpawnHelper: the helper of the Helper controller
@@ -411,6 +430,7 @@ func spawnFromTurn(spawner *evaluator.Context, s evaluator.HelperSpawn) {
 	if len(m.b.helpers) > made {
 		m.b.helpers[made].Born = firstHelperBorn + m.born
 		m.born++
+		spawner.HelpersMade = m.born
 	}
 	spawner.Helpers = m.b.snaps
 }
@@ -496,14 +516,18 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 			ctx.Consts = ctx.Consts.WithSize(s.Size)
 		}
 		ctx.IsHelper, ctx.HelperID, ctx.KeyCtrl = true, s.ID, s.KeyCtrl
-		ctx.PlayerType = s.PlayerType
+		ctx.PlayerType, ctx.MadeWith = s.PlayerType, s.Params
+		ctx.MadeWith.Name = s.Name
+		if s.Name == "" {
+			ctx.MadeWith.Name = spawner.OwnName() + "'s helper" // v1.0.0, char.go:6886
+		}
 		ctx.ScreenBound, ctx.MoveCamera = s.PlayerType, [2]bool{s.PlayerType, s.PlayerType}
 		ctx.HelperSerial = b.nextHelper + 1
 		ctx.MadeOrder, ctx.RunOrder = b.made+1, b.runOrder
 		ctx.LifeMax = spawner.LifeMax
 		ctx.TakeStunMaxes(spawner)
 		ctx.AILevel = rt.Context.AILevel
-		ctx.IkemenChar, ctx.MugenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion
+		ctx.IkemenChar, ctx.MugenVersion, ctx.IkemenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion, rt.Context.IkemenVersion
 		ctx.SharesPalFX = !s.OwnPal
 		if !s.OwnClsnScale {
 			ctx.ClsnOfMaker, ctx.ClsnConsts = true, rt.Context.Consts

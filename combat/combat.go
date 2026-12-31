@@ -542,9 +542,8 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	}
 	p.GroundVelocityX = velocityX(params["ground.velocity"])
 	p.AirVelocityX = velocityX(params["air.velocity"])
-	downX, downY, _ := strings.Cut(params["down.velocity"], ",")
-	p.DownVelocityX = parseFloatOr(downX, p.AirVelocityX)
-	p.DownVelocityY = parseFloatOr(downY, p.AirVelocityY)
+	p.DownVelocityX = parseFloatOr(velocityXRaw(params["down.velocity"]), p.AirVelocityX)
+	p.DownVelocityY = parseFloatOr(velocityYRaw(params["down.velocity"]), p.AirVelocityY)
 	p.DownHitTime = parseIntOr(params["down.hittime"], defaultDownHitTime)
 	p.DownBounce = parseIntOr(params["down.bounce"], 0) != 0
 	p.GroundFall = parseIntOr(params["fall"], 0) != 0
@@ -573,9 +572,8 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.AirGuardCtrlTime = parseIntOr(params["airguard.ctrltime"], -1)
 	p.GuardVelocityX = parseFloatOr(velocityXRaw(params["guard.velocity"]), p.GroundVelocityX)
 	// Each part not written keeps its own default (v1.0.0, char.go:892-893).
-	airGuardX, airGuardY, _ := strings.Cut(params["airguard.velocity"], ",")
-	p.AirGuardVelocityX = parseFloatOr(airGuardX, p.AirVelocityX*1.5)
-	p.AirGuardVelocityY = parseFloatOr(airGuardY, p.AirVelocityY*0.5)
+	p.AirGuardVelocityX = parseFloatOr(velocityXRaw(params["airguard.velocity"]), p.AirVelocityX*1.5)
+	p.AirGuardVelocityY = parseFloatOr(velocityYRaw(params["airguard.velocity"]), p.AirVelocityY*0.5)
 	p.Score = scorePair(params["score"])
 	p.RedLife, p.HasRedLife = redLifePair(params["redlife"])
 	p.DizzyPoints = parseIntOr(params["dizzypoints"], Unwritten)
@@ -671,30 +669,39 @@ func hitFlag(raw string, written bool) int32 {
 	if !written {
 		raw = "MAF"
 	}
-	var f int32
+	flags, _ := ParseFlags(raw)
+	return flags
+}
+
+// ParseFlags is the letters of a hitflag or a guardflag; ok is false when one of them is none, the others being read
+// all the same.
+func ParseFlags(raw string) (flags int32, ok bool) {
+	ok = true
 	for _, c := range raw {
 		switch c {
 		case 'H', 'h':
-			f |= HitHigh
+			flags |= HitHigh
 		case 'L', 'l':
-			f |= HitLow
+			flags |= HitLow
 		case 'M', 'm':
-			f |= HitHigh | HitLow
+			flags |= HitHigh | HitLow
 		case 'A', 'a':
-			f |= HitAir
+			flags |= HitAir
 		case 'F', 'f':
-			f |= HitFall
+			flags |= HitFall
 		case 'D', 'd':
-			f |= HitDown
+			flags |= HitDown
 		case 'P', 'p':
-			f |= HitP
+			flags |= HitP
 		case '-':
-			f |= HitMinus
+			flags |= HitMinus
 		case '+':
-			f |= HitPlus
+			flags |= HitPlus
+		default:
+			ok = false
 		}
 	}
-	return f
+	return flags, ok
 }
 
 // HitFlagAllows reports whether a HitDef of this hitflag can hit a fighter
@@ -749,15 +756,16 @@ func velocityX(raw string) float64 {
 	return parseFloatOr(x, 0)
 }
 
-// velocityY is the y of an "x, y" velocity parameter, 0 when it has no y or
-// the y is not a literal number.
-func velocityY(raw string) float64 {
-	i := strings.IndexByte(raw, ',')
-	if i < 0 {
-		return 0
-	}
-	return parseFloatOr(raw[i+1:], 0)
+// velocityYRaw is the y part of an "x, y" or "x, y, z" velocity parameter as written.
+func velocityYRaw(raw string) string {
+	_, rest, _ := strings.Cut(raw, ",")
+	y, _, _ := strings.Cut(rest, ",")
+	return y
 }
+
+// velocityY is the y of a velocity parameter, 0 when it has none or it is not
+// a literal number.
+func velocityY(raw string) float64 { return parseFloatOr(velocityYRaw(raw), 0) }
 
 // parseFloatOr parses s as a decimal number, returning def when s is empty or
 // not one. The empty check comes first so that a missing parameter, the common

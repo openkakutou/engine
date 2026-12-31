@@ -45,6 +45,8 @@ type Opponent struct {
 	GetHit          GetHit
 	MoveContactTime int
 	HitDefAttr      int32
+	HitDefWritten   map[string]string
+	HitDefGuardDist [2]float64
 	// ScreenLeft, ScreenRight, Body and IkemenChar are what its edge
 	// distances read.
 	ScreenLeft, ScreenRight float64
@@ -69,6 +71,9 @@ type Opponent struct {
 	// SelfAnimExist(n) and PalNo read.
 	HitPauseTime, AnimElapsed, PalNo int
 	Anims, OpponentAnims             map[int]air.Animation
+	Sheet                            SpriteSheet
+	SpriteRemaps                     *SpriteRemaps
+	PalRemaps                        PalRemaps
 	OwnStates                        StateLookup
 	AnimFromOpponent                 bool
 	// Helpers are its player's helpers, for a redirected NumHelper.
@@ -92,6 +97,10 @@ type Opponent struct {
 	HelperSerial int
 	// MadeOrder is its Context.MadeOrder.
 	MadeOrder int
+	// MadeWith, PlayerType and KeyCtrl are its Context's.
+	MadeWith   HelperParams
+	PlayerType bool
+	KeyCtrl    [3]bool
 	// TickStart is where it was when the tick began, which the turn toward the
 	// opponent reads (Ikemen GO turns every fighter before any acts); HasTickStart
 	// tells it was given, else the turn reads Position.
@@ -140,21 +149,27 @@ type Opponent struct {
 	GameMode, Trans                                                                                                                                                                      string
 	Maps                                                                                                                                                                                 map[string]Value
 	Stun
-	InputTimes      InputTimes
-	Drawn           DrawnAnim
-	DrawOffset      [2]float64
-	BGPalFX         match.BGPalFX
-	ModifiedExplods []ExplodModification
-	NewExplods      []ExplodSpawn
-	PalRemapOps     []PalRemapOp
-	Targets         []TargetRef
-	TargetedBy      []TargetedBy
-	ProjContact     ProjContact
-	RemovedExplods  []ExplodRemoval
-	Reversal        map[string]string
-	RoundEnd        RoundEnd
-	SysFVars        [maxSysFVars]float32
-	TransAlpha      [2]int
+	InputTimes     InputTimes
+	Drawn          DrawnAnim
+	DrawOffset     [2]float64
+	AngleDraw      bool
+	AngleDrawScale [2]float64
+
+	Angle, AngleX, AngleY float64
+	IkemenVersion         [3]uint16
+	DisplayName           string
+	BGPalFX               match.BGPalFX
+	ModifiedExplods       []ExplodModification
+	NewExplods            []ExplodSpawn
+	PalRemapOps           []PalRemapOp
+	Targets               []TargetRef
+	TargetedBy            []TargetedBy
+	ProjContact           ProjContact
+	RemovedExplods        []ExplodRemoval
+	Reversal              map[string]string
+	RoundEnd              RoundEnd
+	SysFVars              [maxSysFVars]float32
+	TransAlpha            [2]int
 }
 
 // fillContext sets in c every field context carries; the others are left as
@@ -179,7 +194,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.AttackMuls = o.AttackMuls
 	c.GetHit = o.GetHit
 	c.MoveContactTime = o.MoveContactTime
-	c.HitDefAttr = o.HitDefAttr
+	c.HitDefAttr, c.HitDefWritten, c.HitDefGuardDist = o.HitDefAttr, o.HitDefWritten, o.HitDefGuardDist
 	c.InOpponentStates = o.InCustomState
 	c.OutOfState = true
 	c.InGuardDist = o.InGuardDist
@@ -201,6 +216,7 @@ func (o *Opponent) fillContext(c *Context) {
 	c.AuthorName = o.AuthorName
 	c.IsHelper = o.IsHelper
 	c.HelperID, c.HelperSerial, c.MadeOrder = o.HelperID, o.HelperSerial, o.MadeOrder
+	c.MadeWith, c.PlayerType, c.KeyCtrl = o.MadeWith, o.PlayerType, o.KeyCtrl
 	c.Helpers = o.Helpers
 	// A scratch Context is refilled: what an earlier redirection left stays no longer.
 	if o.ParentSnap != nil {
@@ -221,6 +237,8 @@ func (o *Opponent) fillContext(c *Context) {
 	c.Anims = o.Anims
 	c.OwnStates = o.OwnStates
 	c.OpponentAnims = o.OpponentAnims
+	c.Sheet = o.Sheet
+	c.SpriteRemaps, c.PalRemaps = o.SpriteRemaps, o.PalRemaps
 	c.AnimFromOpponent = o.AnimFromOpponent
 	c.PalNo = o.PalNo
 	c.Vars = o.Vars
@@ -248,6 +266,9 @@ func (o *Opponent) fillContext(c *Context) {
 	c.HitCount = o.HitCount
 	c.HitOverridden = o.HitOverridden
 	c.RunOrder, c.Drawn, c.DrawOffset = o.RunOrder, o.Drawn, o.DrawOffset
+	c.Angle, c.AngleX, c.AngleY = o.Angle, o.AngleX, o.AngleY
+	c.AngleDraw, c.AngleDrawScale = o.AngleDraw, o.AngleDrawScale
+	c.IkemenVersion, c.DisplayName = o.IkemenVersion, o.DisplayName
 	c.HomeSide, c.MatchNo = o.HomeSide, o.MatchNo
 	c.Defence, c.SprPriority, c.LayerNo = o.Defence, o.SprPriority, o.LayerNo
 	c.Ikemen100Bugs = o.Ikemen100Bugs
@@ -277,14 +298,11 @@ func (o *Opponent) fillContext(c *Context) {
 	c.Targets, c.TargetedBy = o.Targets, o.TargetedBy
 }
 
-// redirectKinds are the redirection keywords the parser knows, true for those
-// the engine answers. stateowner parses and then fails with "not supported
-// yet": the context does not carry who owns the state being run, and reading
-// 0 would be wrong.
+// redirectKinds are the redirection keywords.
 var redirectKinds = map[string]bool{
 	"p2": true, "enemy": true, "enemynear": true, "target": true,
 	"root": true, "parent": true, "helper": true, "playerid": true,
-	"player": true, "partner": true, "playerindex": true, "stateowner": false,
+	"player": true, "partner": true, "playerindex": true, "stateowner": true, "helperindex": true,
 }
 
 // IsRedirect reports whether word (any case) is a redirection keyword, which
@@ -358,7 +376,7 @@ const (
 )
 
 func (n redirectNode) p2Kind() redirectedP2 {
-	if n.kind == "root" || n.kind == "parent" || n.kind == "helper" {
+	if n.kind == "root" || n.kind == "parent" || n.kind == "helper" || n.kind == "helperindex" {
 		return readersP2
 	}
 	return n.reads
@@ -366,7 +384,7 @@ func (n redirectNode) p2Kind() redirectedP2 {
 
 // namesPlayer reports a redirection to a player by its number, id or index.
 func (n redirectNode) namesPlayer() bool {
-	return n.kind == "playerid" || n.kind == "player" || n.kind == "playerindex"
+	return n.kind == "playerid" || n.kind == "player" || n.kind == "playerindex" || n.kind == "helperindex"
 }
 
 // redirectTo is inner evaluated on the fighter n names, undefined when there is
@@ -546,6 +564,10 @@ func redirectTarget(n redirectNode, index int, ctx *Context) (target *Opponent, 
 	switch n.kind {
 	case "playerid", "player", "playerindex":
 		return playerRedirectTarget(n.kind, index, ctx)
+	case "stateowner":
+		return ctx.stateOwner()
+	case "helperindex":
+		return ctx.descendant(index)
 	case "enemy":
 		if len(ctx.Players) > 0 {
 			return ctx.nthEnemy(index), false
@@ -911,19 +933,20 @@ func (c *Context) Snapshot() Opponent {
 		Physics: c.Physics, PrevStateType: c.PrevStateType, PrevMoveType: c.PrevMoveType, PrevAnim: c.PrevAnim,
 		Defence: c.Defence, SprPriority: c.SprPriority, LayerNo: c.LayerNo,
 		AirJumpCount: c.AirJumpCount, Texts: c.Texts, AttackMuls: c.AttackMuls,
-		GetHit: c.GetHit, MoveContactTime: c.MoveContactTime, HitDefAttr: c.HitDefAttr,
+		GetHit: c.GetHit, MoveContactTime: c.MoveContactTime, HitDefAttr: c.HitDefAttr, HitDefWritten: c.HitDefWritten, HitDefGuardDist: c.HitDefGuardDist,
 		ScreenLeft: c.ScreenLeft, ScreenRight: c.ScreenRight, Body: c.Body, IkemenChar: c.IkemenChar, MugenVersion: c.MugenVersion,
 		Camera: c.Camera, NumProjectiles: c.NumProjectiles,
 		ProjectileIDs: c.ProjectileIDs, ProjectileTotal: c.ProjectileTotal, Name: c.Name, AuthorName: c.AuthorName,
-		HitPauseTime: c.HitPauseTime, AnimElapsed: c.AnimElapsed, PalNo: c.PalNo, Anims: c.Anims, OwnStates: c.OwnStates, OpponentAnims: c.OpponentAnims,
+		HitPauseTime: c.HitPauseTime, AnimElapsed: c.AnimElapsed, PalNo: c.PalNo, Anims: c.Anims, OwnStates: c.OwnStates, OpponentAnims: c.OpponentAnims, Sheet: c.Sheet, SpriteRemaps: c.SpriteRemaps, PalRemaps: c.PalRemaps,
 		AnimFromOpponent: c.AnimFromOpponent, Helpers: c.Helpers, ActiveCommands: c.ActiveCommands,
-		IsHelper: c.IsHelper, HelperID: c.HelperID, HelperSerial: c.HelperSerial, MadeOrder: c.MadeOrder, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
+		IsHelper: c.IsHelper, HelperID: c.HelperID, HelperSerial: c.HelperSerial, MadeOrder: c.MadeOrder, MadeWith: c.MadeWith, PlayerType: c.PlayerType, KeyCtrl: c.KeyCtrl, LocalScl: c.LocalScl, InCustomState: c.InOpponentStates,
 		InGuardDist: c.InGuardDist, ReversalAttr: c.ReversalAttr, HitBy: c.HitBy, UnhittableTime: c.UnhittableTime, MoveHit: c.MoveHit, CornerVelOff: c.CornerVelOff, Vars: c.Vars, FVars: c.FVars, SysVars: c.SysVars,
 		Consts: c.Consts, Team: c.Team, LifeMax: c.LifeMax,
 		AILevel: c.AILevel, Asserted: c.Asserted, ClsnConsts: c.ClsnConsts, ClsnOfMaker: c.ClsnOfMaker, ComboCount: c.ComboCount,
 		ContactGuarded: c.ContactGuarded, CounterHit: c.CounterHit, CustomDefence: c.CustomDefence, DefenceMulOnHit: c.DefenceMulOnHit,
 		ExplodIDs: c.ExplodIDs, ExplodOwnPal: c.ExplodOwnPal, ExplodSteps: c.ExplodSteps, ExtraVars: c.ExtraVars, FallDefenceMul: c.FallDefenceMul,
 		FirstAttack: c.FirstAttack, GameMode: c.GameMode, GuardCount: c.GuardCount, HitCount: c.HitCount, HitOverridden: c.HitOverridden, RunOrder: c.RunOrder, Drawn: c.Drawn, DrawOffset: c.DrawOffset,
+		Angle: c.Angle, AngleX: c.AngleX, AngleY: c.AngleY, AngleDraw: c.AngleDraw, AngleDrawScale: c.AngleDrawScale, IkemenVersion: c.IkemenVersion, DisplayName: c.DisplayName,
 		HomeSide: c.HomeSide, Ikemen100Bugs: c.Ikemen100Bugs, Maps: c.Maps, MatchNo: c.MatchNo, ModifiedExplods: c.ModifiedExplods, MoveReversedTime: c.MoveReversedTime,
 		NewExplods: c.NewExplods, NoRedLife: c.NoRedLife, PalRemapOps: c.PalRemapOps, PauseTime: c.PauseTime, SuperTime: c.SuperTime,
 		PauseTrigger: c.PauseTrigger, ProjContact: c.ProjContact, ReceivedDamage: c.ReceivedDamage, ReceivedHits: c.ReceivedHits,

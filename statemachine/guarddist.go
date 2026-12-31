@@ -21,18 +21,28 @@ func DefaultGuardDist(ctx *evaluator.Context) [2]float64 {
 	}
 }
 
-// OverrideGuardDist is reach with the parts guard.dist gives.
+// OverrideGuardDist is reach with the parts guard.dist, or its newer name guard.dist.width, gives: a back left out is 0,
+// and a negative part changes nothing (v1.0.0, bytecode.go:7767-7780, compiler_functions.go:2025-2032).
 func OverrideGuardDist(reach [2]float64, hitDef cns.Controller, ctx *evaluator.Context) [2]float64 {
-	raw, ok := hitDef.Parameters["guard.dist"]
-	if !ok {
-		return reach
-	}
-	for i, part := range evaluator.SplitList(raw) {
-		if i > 1 {
-			break
+	for _, key := range []string{"guard.dist", "guard.dist.width"} {
+		raw, ok := hitDef.Parameters[key]
+		if !ok {
+			continue
 		}
-		if v, err := evaluator.EvaluateMut(part, ctx); err == nil {
-			reach[i] = v.Number
+		given := [2]float64{-1, 0}
+		for i, part := range evaluator.SplitList(raw) {
+			if i > 1 {
+				break
+			}
+			v, err := evaluator.EvaluateMut(part, ctx)
+			if err == nil {
+				given[i] = v.Number
+			}
+		}
+		for i, v := range given {
+			if v >= 0 {
+				reach[i] = v
+			}
 		}
 	}
 	return reach

@@ -299,14 +299,11 @@ func TestEval_PlayerIDRedirection_UsesTheIdsOfTheStartOrder(t *testing.T) {
 	})
 }
 
-// system.go:1760-1780 playerIndex: the index-th live character in creation
-// order, the players first.
-// shortcut under test: the helpers come after the players grouped by player,
-// not in their global creation order.
+// playerIndex (v1.0.0, sys.go:1674-1690): the index-th live character in creation order, the players first.
 func TestEval_PlayerIndexRedirection_ListsPlayersThenHelpers(t *testing.T) {
 	ctx := squad(0, [4]float64{0, 100, -50, 300})
-	ctx.Helpers = []Opponent{{Valid: true, IsHelper: true, Name: "own helper"}}
-	ctx.Players[1].Helpers = []Opponent{{Valid: true, IsHelper: true, Name: "foe helper"}}
+	ctx.Helpers = []Opponent{{Valid: true, IsHelper: true, MadeOrder: 1, Name: "own helper"}}
+	ctx.Players[1].Helpers = []Opponent{{Valid: true, IsHelper: true, MadeOrder: 2, Name: "foe helper"}}
 	checkTriggers(t, ctx, map[string]float64{
 		"playerindex(0),playerno": 1, "playerindex(3),playerno": 4, "playerindex(-1),playerno": 0, "playerindex(6),playerno": 0,
 		`playerindex(4),name = "own helper"`: 1, `playerindex(5),name = "foe helper"`: 1,

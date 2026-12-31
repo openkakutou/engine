@@ -28,6 +28,15 @@ func (e ControllerEvent) Param(name string) EventParam {
 	return EventParam{}
 }
 
+// Number is the first value of a parameter, def when it is not written.
+func (e ControllerEvent) Number(name string, def float64) float64 {
+	values := e.Param(name).Values
+	if len(values) == 0 {
+		return def
+	}
+	return values[0]
+}
+
 // EnvShake is a screen shake, Ikemen GO's EnvShake time, freq, ampl and
 // phase (a HitDef's fall.envshake.*).
 type EnvShake struct {

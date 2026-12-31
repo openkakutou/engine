@@ -42,16 +42,20 @@ type callNode struct {
 // isNameAt reports an argument that is a name, never evaluated: Const(size.height), ExplodVar(1, 0, time).
 func (n callNode) isNameAt(i int) bool {
 	switch n.name {
-	case "const", "map", "mugenversion", "gameoption", "gamevar", "isasserted", "animelemvar", "hitbyattr", "movehitvar", "gethitvar", "inputtime", "stagevar", "stageconst":
+	case "const", "map", "mugenversion", "gameoption", "gamevar", "isasserted", "animelemvar", "hitbyattr", "movehitvar", "helpervar", "gethitvar", "inputtime", "stagevar", "stageconst", "spritevar", "drawpal", "zoomvar", "envshakevar", "hitdefvar", "alpha", "ikemenversion":
 		return true
 	case "palfxvar":
 		return readsBGTime(n)
-	case "explodvar", "stagebgvar":
+	case "explodvar", "stagebgvar", "projclsnoverlap":
 		return i == 2
-	case "clsnoverlap":
+	case "projvar":
+		return i >= 2
+	case "soundvar":
+		return i == 1
+	case "clsnoverlap", "clsnvar":
 		return i != 1
 	}
-	return false
+	return isHostTrigger(n.name)
 }
 
 // readersNode is an argument written after a redirection: it is read on the fighter whose expression it is, not on the

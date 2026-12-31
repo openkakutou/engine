@@ -124,8 +124,59 @@ func (c *Clock) State() int {
 	return 3
 }
 
-// defaultOverHitTime is over.hittime when the fight.def does not give one.
-const defaultOverHitTime = 10
+// The steps of a round before and after the fight, as the IntroState and OutroState triggers name them; 0 out of them.
+const (
+	IntroNone = iota
+	IntroBefore
+	IntroOfPlayers
+	IntroRoundCall
+	IntroFightCall
+)
+
+const (
+	OutroNone = iota
+	OutroDoubleKO
+	OutroDecided
+	OutroNoControl
+	OutroPoses
+	OutroOver
+)
+
+// IntroState is where the round is before its fight (introState, v1.0.0, system.go:1839-1863).
+// shortcut: with a dialogue to come, the tick it starts at is still that of the players' intros there.
+func (c *Clock) IntroState() int {
+	switch {
+	case c.intro > c.t.CtrlTime+1:
+		return IntroBefore
+	case c.dialogue || c.intro == c.t.CtrlTime+1:
+		return IntroOfPlayers
+	case c.intro == c.t.CtrlTime:
+		return IntroRoundCall
+	case c.intro > 0:
+		return IntroFightCall
+	}
+	return IntroNone
+}
+
+// OutroState is where the round is after its fight (outroState, v1.0.0, system.go:1865-1893).
+func (c *Clock) OutroState() int {
+	switch {
+	case c.intro >= 0:
+		return OutroNone
+	case c.intro < -(c.t.OverWaitTime + c.overTime()):
+		return OutroOver
+	case c.winPose <= 0:
+		return OutroPoses
+	case c.intro <= -c.t.OverWaitTime:
+		return OutroNoControl
+	case c.Ended() || c.overHitTime() == 1:
+		return OutroDecided
+	}
+	return OutroDoubleKO
+}
+
+// DefaultOverHitTime is over.hittime when the fight.def does not give one.
+const DefaultOverHitTime = 10
 
 // NoDamage reports that the fighters still alive cannot lose life: the round
 // is decided, over.hittime ticks have passed and over.waittime has not
@@ -138,7 +189,7 @@ func (c *Clock) NoDamage() bool {
 // overHitTime is over.hittime, its default when the fight.def gives none.
 func (c *Clock) overHitTime() int {
 	if c.t.OverHitTime == 0 {
-		return defaultOverHitTime
+		return DefaultOverHitTime
 	}
 	return c.t.OverHitTime
 }

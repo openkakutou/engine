@@ -18,7 +18,8 @@ func TestSnapshotOf_EveryFieldOfOpponentIsSet(t *testing.T) {
 	counter := 0
 	testfill.NonZero(reflect.ValueOf(&ctx).Elem(), &counter, 0)
 	testfill.NonZero(reflect.ValueOf(&fighter).Elem(), &counter, 0)
-	ctx.OwnStates = programStates{} // an interface, which NonZero leaves nil
+	ctx.OwnStates = programStates{} // an interface, which NonZero leaves nil, as the two sheets
+	ctx.Sheet = onePaletteSheet{}
 	o := snapshotOf(fighter, &ctx)
 	ov := reflect.ValueOf(o)
 	for i := 0; i < ov.NumField(); i++ {

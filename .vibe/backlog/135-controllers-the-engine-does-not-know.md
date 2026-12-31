@@ -15,8 +15,6 @@ Checked on 2026-12-29: of the 159 controllers in the table of Ikemen GO v1.0.0 (
 - **Drawing:** ShaderSet, TransformSprite
 - **Match:** MatchRestart, RoundTimeAdd, RoundTimeSet, Storyboard, LoadFile, SaveFile, LoadState, SaveState
 
-The `ZoomVar` trigger is not read either: the zoom's state is the game's (no character of the collection uses it).
-
 Some may be read by the game instead: not checked.
 
 The eight of item 125 act on the fighter that runs them alone: a `redirectid` that names another does nothing, and is reported. The `Target…` controllers, `HitAdd`, `LifeAdd`, `RedLifeAdd` and `RemapSprite` read theirs since decision 075. Not checked: the other controllers that take one.
@@ -27,7 +25,7 @@ The eight of item 125 act on the fighter that runs them alone: a `redirectid` th
 
 `AnimElemVar` (the Tag file of SEGA vs CAPCOM), `HitByAttr` and `MoveHitVar` are done; `ReversalDefAttr` (Akiha_TL) already was.
 
-`ExplodVar` and `ClsnOverlap` are done too (the game's `probe-explods` and `probe-clsn`, 1,307 frames each). Left out of `ExplodVar`: `drawpal` (as the `DrawPal` trigger), the friction, x and y angles and `xshear` an explod writes, which the engine does not read, and the element of an animation of a common file. Left out of `ClsnOverlap`: the `p2clsnrequire` of the HitDef. An explod that a `redirectid` makes or changes is seen by `ExplodVar` once the turn is over only (decision 075). `root, map(x) := 1` is still lost: no file of the collections read on 2026-12-31 writes one.
+`ExplodVar` and `ClsnOverlap` are done too (the game's `probe-explods` and `probe-clsn`, 1,307 frames each). Left out of `ExplodVar`: the friction, x and y angles and `xshear` an explod writes, which the engine does not read, and the element of an animation of a common file. Left out of `ClsnOverlap`: the `p2clsnrequire` of the HitDef. An explod that a `redirectid` makes or changes is seen by `ExplodVar` once the turn is over only (decision 075). `root, map(x) := 1` is still lost: no file of the collections read on 2026-12-31 writes one.
 
 `StageVar` (174 reads of the name or the author in 27 files of the quick-versus collection) and `StageConst` read the stage the host gives in `MatchInfo.Stage` (the game's `probe-stage`). Left out: `!StageVar(info.name) = "b"` and `StageConst` of a name that is also a redirection (`StageConst(enemy)`) are errors where Ikemen GO reads them, and a bound of the stage with a decimal part loses it; no file of the collections does any of it.
 
@@ -45,9 +43,16 @@ The match runs a tick of the background before the characters' turn, so that a c
 
 Left out: the angles, `xshear`, `focallength` and `projection` of an element; the colours a `ModifyBGCtrl` gives (its PalFX and palettes) and `ModifyBGCtrl3D`; the angles, `focallength`, `projection` and `window` of the shadow and the reflection in `ModifyStageVar`; in a team match, new starting places do not move those of the next round. No file of the collections uses any of it. Three slips of v1.0.0 are reproduced: `reflection.ydelta` writes the `yscale`, the first number of `reflection.offset` is not converted, and `StageVar(shadow.ydelta)` reads the `yscale`.
 
-The other unknown triggers searched for are in none of them, but for eight names that are also those of parameters or local variables: `Angle`, `XAngle`, `YAngle`, `Scale`, `Alpha`, `Offset` (the uses looked at are such) and `Index` and `LocalCoord` (not looked at).
+**Every trigger of the table of v1.0.0 is known** since 2026-12-31 (decision 076), most of the last forty checked by the game's `probe-triggers`: 1,307 ticks, every value the same. Left out:
 
-**Triggers:** tried one by one on 2026-12-30, BotBoundDist is unknown: unlike a controller, an unknown trigger stops the match. Listed as unknown by `IsKnownTrigger` over the table of v1.0.0 but not tried: ClsnVar, GroundAngle, HelperVar, ProjVar, SoundVar, SpriteVar and some fifty others. That list holds false alarms: TimeMod, AuthorName and TeamMode are in it, and are read in a comparison.
+- `HelperVar(ownprojectile)`, `preserve` and `clsnproxy` read back what was written, and the helper does nothing of it; a projectile's `ownpal` and `remappal` likewise.
+- `HitDefVar(guard.dist.height…)` and `depth…` read what the HitDef writes, else the constants: neither an `AttackDist` nor an earlier HitDef of the same state.
+- The `mul`, `dir`, `diradd` and `decay` of a `fall.envshake` are not kept from the HitDef.
+- `AnimPlayerNo` and `SpritePlayerNo` do not read the `animplayerno` and `spriteplayerno` of a `ChangeAnim`.
+- The x and y angles are kept and read, not drawn, nor `pivot`.
+- The game does not answer `Analog`, the length, position, volume and loop points of the music, `MotifVar`, `GameVar(persistlife)` and `persistmusic`, the name and the author of the lifebar, and a sound of the common file in `SoundVar`.
+- `SelfCommand` in the states of another reads the commands of the fighter, not of the owner of the state.
+- `IsHost` is always 0: v1.0.0 has a host online and in a replay, and the game does not play online yet. That is why it is not in `probe-triggers`, a recording being a replay. The lifebar's values, the music, `Analog`, `MotifVar`, `ProjClsnOverlap`, `XAngle` and `YAngle` are not in it either: tests of the engine and of the game alone cover them.
 
 ## Acceptance Criteria
 - [ ] The use of each in the collection is counted, and they are done in that order, each shown by a move of one of our characters (item 053) and a match recorded on Ikemen GO v1.0.0

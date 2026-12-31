@@ -559,7 +559,7 @@ func (rt *FighterRuntime) hitParams() *combat.HitDefParams {
 // parseHitDef is hitDef's parameters as from, its fighter or its projectile's place, lands
 // it, the unhittable time a throw gives by default included (char.go:1062-1078).
 func parseHitDef(hitDef cns.Controller, from *evaluator.Context) combat.HitDefParams {
-	params := combat.ParseHitDefAt(hitDef.Parameters, originLs(from))
+	params := combat.ParseHitDefAt(hitDef.Parameters, from.OriginScl())
 	params.Attr, _ = evaluator.ParseAttr(hitDef.Parameters["attr"], true)
 	times := &params.UnhittableTime
 	if times[0] != combat.Unwritten && times[1] != combat.Unwritten {

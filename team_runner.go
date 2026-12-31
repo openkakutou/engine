@@ -609,3 +609,6 @@ func (r *TeamRunner) anyAsserted(flag string) bool {
 	}
 	return false
 }
+
+// SlowTime is how many ticks of the slow motion of a KO are left.
+func (r *TeamRunner) SlowTime() int { return r.pacer.SlowTime() }

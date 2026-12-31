@@ -21,7 +21,8 @@ func (g givenFlags) on(flags evaluator.AssertFlags) evaluator.AssertFlags {
 }
 
 // awaitTurn starts the tick of a fighter: nothing given, its turn to come. It keeps the flags of the tick before under a
-// pause, and those a WinMUGEN character's hit pause keeps, and has no other until its turn (v1.0.0, char.go:11848-11861).
+// pause, and those a WinMUGEN character's hit pause keeps, and has no other until its turn; nor is it drawn turned,
+// moved or seen through, but in those cases (v1.0.0, char.go:11848-11861).
 func (rt *FighterRuntime) awaitTurn(state *match.TeamState) {
 	rt.given, rt.turnTaken, rt.flagsKept = givenFlags{}, false, evaluator.AssertFlags{}
 	switch {
@@ -29,6 +30,8 @@ func (rt *FighterRuntime) awaitTurn(state *match.TeamState) {
 		rt.flagsKept = rt.Context.Asserted
 	case rt.HitPause > 0 && rt.Context.RunsWinMugenStates():
 		rt.flagsKept = rt.Context.Asserted.KeptInHitPause()
+	default:
+		rt.Context.DrawPlainly()
 	}
 }
 

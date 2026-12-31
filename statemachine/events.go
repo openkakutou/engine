@@ -205,6 +205,10 @@ func applyEnvShake(ctrl cns.Controller, ctx *evaluator.Context) error {
 			*v = min(max(*v, -180), 180)
 		}
 	}
+	if ctx.MatchInfo.Shake != nil {
+		// What EnvShakeVar reads at once: the host starts the shake after the tick.
+		ctx.MatchInfo.Shake.Begin(&event)
+	}
 	ctx.Events = append(ctx.Events, event)
 	return nil
 }
@@ -230,6 +234,10 @@ func applyZoom(ctrl cns.Controller, ctx *evaluator.Context) error {
 		}
 		return !valid
 	})
+	if ctx.MatchInfo.Zoom != nil {
+		// What ZoomVar reads at once: the rest moves as the host runs the effect.
+		ctx.MatchInfo.Zoom.Lag, ctx.MatchInfo.Zoom.Time = event.Number("lag", 0), int(event.Number("time", 1))
+	}
 	for _, p := range event.Params {
 		if p.Name != "pos" {
 			continue
@@ -245,17 +253,22 @@ func applyZoom(ctrl cns.Controller, ctx *evaluator.Context) error {
 // applyFallEnvShake is fallEnvShake.Run (bytecode.go): the HitDef's
 // fall.envshake, when it has a time, is reported as an EnvShake event, then
 // spent so it does not shake again.
+// shortcut: the mul, dir, diradd and decay of a fall.envshake are not kept from the HitDef.
 func applyFallEnvShake(_ cns.Controller, ctx *evaluator.Context) error {
 	s := ctx.GetHit.FallEnvShake
 	if s.Time <= 0 {
 		return nil
 	}
-	ctx.Events = append(ctx.Events, evaluator.ControllerEvent{Type: "EnvShake", Params: []evaluator.EventParam{
+	event := evaluator.ControllerEvent{Type: "EnvShake", Params: []evaluator.EventParam{
 		{Name: "time", Values: []float64{float64(s.Time)}},
 		{Name: "freq", Values: []float64{s.Freq}},
 		{Name: "ampl", Values: []float64{match.ToCommon(s.Ampl, ctx.Scl())}},
 		{Name: "phase", Values: []float64{s.Phase}},
-	}})
+	}}
+	if ctx.MatchInfo.Shake != nil {
+		ctx.MatchInfo.Shake.Begin(&event)
+	}
+	ctx.Events = append(ctx.Events, event)
 	ctx.GetHit.FallEnvShake.Time = 0
 	return nil
 }

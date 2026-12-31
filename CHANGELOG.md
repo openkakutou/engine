@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.141.0] - 2026-12-31
+
+### Added
+
+- Every trigger of Ikemen GO v1.0.0 is known; a character that read one of these stopped the match. New ones: `HitDefVar`, `ProjVar`, `HelperVar`, `ClsnVar`, `ProjClsnOverlap`, `SpriteVar`, `DrawPal`, `ZoomVar`, `EnvShakeVar`, `SoundVar`, `BGMVar`, `GameVar`, `FightScreenVar`, `FightScreenState`, `MotifVar`, `MotifState`, `IntroState`, `OutroState`, `DebugMode`, `IsHost`, `Analog`, `Angle`, `XAngle`, `YAngle`, `Scale`, `Offset`, `Alpha`, `Attack`, `Index`, `LocalCoord`, `AnimPlayerNo`, `SpritePlayerNo`, `IkemenVersion`, `DisplayName`, `HelperName`, `SelfCommand`, `LastPlayerID`, `PlayerIndexExist`, `HelperIndexExist` and the older names `StageBackEdge` and `StageFrontEdge`. What a few of them leave out is in the backlog item 135.
+- `MatchInfo.Host` (`HostReads`), `MatchInfo.Shake` and `FighterProgram.Sheet`: what the host answers for the triggers that read what it holds (decision 076).
+- `Clock.IntroState`, `Clock.OutroState` and `SlowTime`: the step of the round before and after the fight.
+- `AngleSet`, `AngleAdd`, `AngleMul` and `AngleDraw` keep their `x` and `y`, which `XAngle` and `YAngle` read.
+
+### Fixed
+
+- A helper without `keyctrl` guards with the keys of its player, as in Ikemen GO v1.0.0: one that stands with control and is struck while its player holds back blocks the blow.
+- `guard.dist.width` is read as `guard.dist`, a distance left out is 0 and a negative one changes nothing, as in v1.0.0.
+- The y of `down.velocity` and `airguard.velocity` is no longer lost when a z is written after it.
+- What `AngleDraw`, `Offset` and `Trans` made of a fighter is no longer read of one whose turn is still to come.
+
 ## [2.140.0] - 2026-12-31
 
 ### Added
@@ -1742,7 +1758,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.140.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.141.0...HEAD
+[2.141.0]: https://github.com/openkakutou/engine/compare/v2.140.0...v2.141.0
 [2.140.0]: https://github.com/openkakutou/engine/compare/v2.139.0...v2.140.0
 [2.139.0]: https://github.com/openkakutou/engine/compare/v2.138.0...v2.139.0
 [2.138.0]: https://github.com/openkakutou/engine/compare/v2.137.0...v2.138.0
