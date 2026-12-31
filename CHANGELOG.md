@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- For a program that uses the Go module, `statemachine.ApplyController` changes the `Context` it is given even when it fails; `RunCompiled` still leaves it as it was. `zssexec.RunState` and `RunStateDuringHitPause` run a state on the `Context` itself.
+
+### Fixed
+
+- A helper written in ZSS that reads or writes itself through another fighter (`root, helper(5), var(1)`) sees what its turn has done so far, and what it writes stays, as in Ikemen GO v1.0.0.
+- Once the round takes no more damage, a trigger read after a `LifeAdd` or a `LifeSet` sees the life unchanged at once, no longer at the end of the turn.
+
 ## [2.142.0] - 2026-12-31
 
 ### Changed

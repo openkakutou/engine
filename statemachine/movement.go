@@ -389,7 +389,7 @@ func addLife(ctx *evaluator.Context, add float64, scaled, canKill bool) {
 			health = 0
 		}
 	}
-	ctx.Health = clampHealth(health, ctx)
+	SetLife(ctx, health)
 }
 
 // applyLifeSet sets the fighter's health, clamped to [0, max]. Ikemen GO
@@ -400,8 +400,19 @@ func applyLifeSet(c *ResolvedController, ctx *evaluator.Context) error {
 	if err != nil {
 		return err
 	}
-	ctx.Health = clampHealth(int(value), ctx)
+	SetLife(ctx, int(value))
 	return nil
+}
+
+// SetLife is lifeSet (char.go:8738-8743), the one place that writes a fighter's life
+// in a turn: nothing changes for a fighter that is alive in the time of the round
+// where no damage is taken, otherwise the life is clamped within 0 and the
+// character's life.
+func SetLife(ctx *evaluator.Context, life int) {
+	if ctx.RoundNoDamage && !ctx.KnockedOut {
+		return
+	}
+	ctx.Health = clampHealth(life, ctx)
 }
 
 // clampHealth keeps health within 0 and the character's life (lifeMax,

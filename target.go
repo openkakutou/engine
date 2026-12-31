@@ -287,9 +287,7 @@ func actOnTarget(attacker *evaluator.Context, op evaluator.TargetOp) {
 			m.actOnSelf(attacker, target, op)
 			continue
 		}
-		lifeBefore := target.ctx.Health
 		m.act(attacker, target, op)
-		holdLifeOfTheAlive(target.ctx, lifeBefore)
 	}
 }
 
@@ -303,7 +301,6 @@ func isSelf(ctx *evaluator.Context, ref evaluator.TargetRef) bool {
 func (m *turnHooks) actOnSelf(attacker *evaluator.Context, self *lentTarget, op evaluator.TargetOp) {
 	copied := *attacker
 	m.act(attacker, &lentTarget{ref: self.ref, ctx: &copied}, op)
-	holdLifeOfTheAlive(&copied, attacker.Health)
 	*attacker = copied
 }
 
@@ -465,11 +462,7 @@ func targetLifeAdd(attacker, target *evaluator.Context, op evaluator.TargetOp) {
 	if lost > 0 {
 		target.ReceivedDamage += lost
 	}
-	// Nothing changes the life of one that is alive once over.hittime has passed (lifeSet, v1.0.0, char.go:8738-8741).
-	if target.RoundNoDamage && !target.KnockedOut {
-		life = target.Health
-	}
-	target.Health = life
+	statemachine.SetLife(target, life)
 	// TargetLifeAdd takes the red life too, by default.lifetoredlifemul of
 	// the life it took, unless redlife = 0, and a heal raises it the same way;
 	// noredlifedamage is not read here (char.go:8660-8671).

@@ -163,6 +163,20 @@ func RunCompiled(ctx *evaluator.Context, state CompiledState, exists func(int) b
 	return effects, nil
 }
 
+// handlerCtx is the Context RunCompiled runs the controllers on, for the length of
+// one call, so that the Context of its caller is left as it was when the run fails.
+// A handler is reached through the registry's function value, and a pointer passed
+// to one is conservatively treated as leaking: the Context of every caller would
+// move to the heap, a Context-sized allocation per fighter and tick
+// (.vibe/decisions/016 measured it). A package variable is on the heap already, so
+// the pointer handed to the handlers is this one. The engine, whose states change
+// hundreds of times in one tick (backlog item 108), copies nothing: it runs them on
+// the Context of the fighter's runtime (RunCompiledInPlace), and ApplyController
+// runs on the Context it is given. No handler calls RunCompiled.
+// Unsynchronized, as the other package-level caches: the simulation is
+// single-threaded.
+var handlerCtx evaluator.Context
+
 // RunCompiledInPlace is RunCompiled on *ctx itself, which may be partly updated when
 // it fails. ctx reaches the controllers' handlers, function values, so the
 // compiler puts it on the heap: a caller that runs states every tick gives one
@@ -170,6 +184,11 @@ func RunCompiled(ctx *evaluator.Context, state CompiledState, exists func(int) b
 func RunCompiledInPlace(ctx *evaluator.Context, state CompiledState, exists func(int) bool, hitPause bool) (Effects, error) {
 	return runControllers(ctx, &state, exists, hitPause)
 }
+
+// appliedBuf is the buffer runControllers reports Effects.Applied in, kept between
+// runs so that a run does not allocate its list: it is only valid until the next
+// run, as Effects.Unsupported (decision 020).
+var appliedBuf []int
 
 func runControllers(working *evaluator.Context, state *CompiledState, exists func(int) bool, hitPause bool) (Effects, error) {
 	// Sounds is this call's own event log, never Context's carried-forward

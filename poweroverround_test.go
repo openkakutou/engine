@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -65,5 +66,29 @@ func TestTick_HitDuringTheRoundsNoDamageWindow_LeavesTheLifeOfTheFighterAlive(t 
 	}
 	if got := run(true); got != 1000 {
 		t.Errorf("life of the fighter hit in the no damage window = %d, want 1000", got)
+	}
+}
+
+// lifeSet refuses at once for a fighter alive in the round's no damage window (char.go:8738-8741): what a trigger reads
+// later in the same turn is the life it had, whichever controller tried to change it.
+func TestTick_LifeChangedInTheNoDamageWindow_IsReadUnchangedLaterInTheTurn(t *testing.T) {
+	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+		attacker[200] = standing(200,
+			ctrlWith("LifeAdd", "RoundState = 3", map[string]string{"value": "-100", "absolute": "1"}),
+			recordVar("5", "Life"),
+			ctrlWith("LifeSet", "RoundState = 3", map[string]string{"value": "500"}),
+			recordVar("6", "Life"))
+	})
+	for _, progress := range []*RoundProgress{{State: 2}, {State: 3, NoDamage: true}} {
+		s.tick++
+		res, err := Tick(s.state, s.programs, s.runtimes, s.in, TickConfig{Bounds: testBounds(), Tick: s.tick, ComboWindow: 60, Round: progress})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.state, s.runtimes = res.State, res.Fighters
+	}
+	vars := s.runtimes[match.SideP1].Context.Vars
+	if vars[5] != 1000 || vars[6] != 1000 {
+		t.Errorf("life read after a LifeAdd and after a LifeSet = %d and %d, want 1000 and 1000", vars[5], vars[6])
 	}
 }

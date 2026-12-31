@@ -316,20 +316,19 @@ func (p FighterProgram) withStates(states map[int]cns.StateDef, memo *evaluator.
 	return p
 }
 
-// stepScript runs state number of the .zss script.
+// stepScript runs state number of the .zss script on *ctx, where it stands.
 func (p FighterProgram) stepScript(ctx *evaluator.Context, number int, frozen bool) (stepEffects, error) {
-	var r zssexec.Result
+	var r zssexec.Effects
 	var err error
 	ctx.RanHitDefs = nil
 	if frozen {
-		r, err = zssexec.StepStateDuringHitPause(*ctx, number, p.script, p.hasState)
+		r, err = zssexec.RunStateDuringHitPause(ctx, number, p.script, p.hasState)
 	} else {
-		r, err = zssexec.StepState(*ctx, number, p.script, p.hasState)
+		r, err = zssexec.RunState(ctx, number, p.script, p.hasState)
 	}
 	if err != nil {
 		return stepEffects{}, err
 	}
-	*ctx = r.Context
 	ctx.RanHitDefs = nil
 	ctx.TurnSounds = append(ctx.TurnSounds, r.Sounds...)
 	return stepEffects{HasHitDef: r.HasHitDef, HitDef: r.HitDef, Unsupported: r.Unsupported, SkippedCalls: r.SkippedCalls, Warnings: r.Warnings}, nil
@@ -1207,7 +1206,6 @@ func tickSlots(
 		pullPower(state, &runtimes[i], &given[i])
 		runtimes[i].Context.P2 = &runtimes[p2[i]].Context
 		prepareCornerPush(&runtimes[i].Context, runtimes, live, i, 0, state.SuperTime > 0, screen)
-		lifeBefore := runtimes[i].Context.Health
 		runtimes[i].heldByPause = pausedFor(state, runtimes[i].SuperMoveTime, runtimes[i].PauseMoveTime)
 		runtimes[i].Context.NoRedLife = cfg.NoRedLife
 		runtimes[i].hooks.forTurn(runtimes, i, programs[i], 0, state.HelpersMade, &runtimes[i].Context)
@@ -1232,7 +1230,6 @@ func tickSlots(
 		}
 		runtimes[i].hooks.endTurn(&runtimes[i].Context)
 		runtimes[i].hooks.endTargets(state, runtimes)
-		holdLifeOfTheAlive(&runtimes[i].Context, lifeBefore)
 		settlePower(state, runtimes, &given, live)
 		if len(runtimes[i].Context.TagOps) > 0 {
 			applyTagOps(state, programs, runtimes, &runtimes[i].Context, &outs[i].Warnings)
@@ -1789,16 +1786,6 @@ func pullPower(state *match.TeamState, rt *FighterRuntime, given *powerGiven) {
 		rt.Context.Power = state.TeamPower[side]
 	}
 	*given = powerGiven{side: side, power: rt.Context.Power}
-}
-
-// holdLifeOfTheAlive gives back the life a fighter that was alive had when its
-// action began while the round forbids damage: lifeSet does nothing for an
-// alive fighter then (v1.0.0, char.go:8738-8741). A knocked out one keeps what
-// happened to it.
-func holdLifeOfTheAlive(ctx *evaluator.Context, lifeBefore int) {
-	if ctx.RoundNoDamage && !ctx.KnockedOut {
-		ctx.Health = lifeBefore
-	}
 }
 
 // roundEndedState is the RoundState from which the round is over (Ikemen GO's

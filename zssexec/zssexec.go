@@ -34,6 +34,11 @@ type Result struct {
 	// Context is the fighter's Context after running script's Statedef
 	// body for ctx.StateNo.
 	Context evaluator.Context
+	Effects
+}
+
+// Effects is what a run of a Statedef reports besides the Context.
+type Effects struct {
 	// Sounds lists the sound events the script's PlaySnd controllers
 	// recorded during this call, in order -- fresh per call, nil when there
 	// were none, never left in Context (see statemachine.Result.Sounds).
@@ -223,7 +228,7 @@ func Step(ctx evaluator.Context, prog CompiledScript) (Result, error) {
 // errors do (an unknown trigger name, a ChangeState target exists does not
 // report, ...).
 func StepState(ctx evaluator.Context, number int, prog CompiledScript, exists func(int) bool) (Result, error) {
-	return stepState(ctx, number, prog, exists, false)
+	return stepCopied(ctx, number, prog, exists, false)
 }
 
 // StepStateDuringHitPause is StepState for a fighter frozen by a hit pause,
@@ -236,29 +241,56 @@ func StepState(ctx evaluator.Context, number int, prog CompiledScript, exists fu
 // ignoreHitPause makes them (ctrlsIgnorehitpause): a Statedef's top level
 // never does, a Function's body always does.
 func StepStateDuringHitPause(ctx evaluator.Context, number int, prog CompiledScript, exists func(int) bool) (Result, error) {
-	return stepState(ctx, number, prog, exists, true)
+	return stepCopied(ctx, number, prog, exists, true)
+}
+
+// RunState is StepState on *ctx itself, which the statements update where it stands:
+// a read of the fighter through another one, its root for a helper, sees what the
+// turn has done so far, and what is written there stays. *ctx may be partly updated
+// when it fails.
+func RunState(ctx *evaluator.Context, number int, prog CompiledScript, exists func(int) bool) (Effects, error) {
+	return runState(ctx, number, prog, exists, false)
+}
+
+// RunStateDuringHitPause is RunState for a fighter frozen by a hit pause, as
+// StepStateDuringHitPause is for StepState.
+func RunStateDuringHitPause(ctx *evaluator.Context, number int, prog CompiledScript, exists func(int) bool) (Effects, error) {
+	return runState(ctx, number, prog, exists, true)
+}
+
+// stepCopy is the Context StepState runs on, empty between two calls: it keeps the
+// caller's Context where it is, a package variable being on the heap already.
+var stepCopy evaluator.Context
+
+func stepCopied(ctx evaluator.Context, number int, prog CompiledScript, exists func(int) bool, hitPause bool) (Result, error) {
+	stepCopy = ctx
+	defer func() { stepCopy = evaluator.Context{} }()
+	effects, err := runState(&stepCopy, number, prog, exists, hitPause)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Context: stepCopy, Effects: effects}, nil
 }
 
 // stepCtx is the Context the statements of a block run on, one block at a time,
-// empty between two. The expressions are functions the compiler cannot see through,
-// so one local to stepState would be made on the heap at every run. Unsynchronized
-// like localStack.
-var stepCtx evaluator.Context
+// nil between two runs. The expressions are functions the compiler cannot see through,
+// so a Context local to runState would be made on the heap at every run: the callers
+// give one they keep, or stepCopy. Unsynchronized like localStack.
+var stepCtx *evaluator.Context
 
-func stepState(ctx evaluator.Context, number int, prog CompiledScript, exists func(int) bool, hitPause bool) (Result, error) {
+func runState(working *evaluator.Context, number int, prog CompiledScript, exists func(int) bool, hitPause bool) (Effects, error) {
 	block, ok := prog.statedefs[number]
 	if !ok {
-		return Result{}, fmt.Errorf("zssexec: state %d not found in loaded .zss script", number)
+		return Effects{}, fmt.Errorf("zssexec: state %d not found in loaded .zss script", number)
 	}
 	for part := block; part != nil; part = part.next {
 		if part.err != nil {
-			return Result{}, fmt.Errorf("zssexec: %w", part.err)
+			return Effects{}, fmt.Errorf("zssexec: %w", part.err)
 		}
 	}
 
-	working := &stepCtx
-	*working = ctx
-	defer func() { stepCtx = evaluator.Context{} }()
+	stepCtx = working
+	defer func() { stepCtx = nil }()
 	working.Sounds = nil
 	working.Warnings = nil
 	working.Unsupported = working.Unsupported[:0]
@@ -273,7 +305,9 @@ func stepState(ctx evaluator.Context, number int, prog CompiledScript, exists fu
 		working.Locals = root.locals()
 		changed, err := r.stmts(part.stmts, root, 0, !hitPause)
 		if err != nil {
-			return Result{}, fmt.Errorf("zssexec: state %d: %w", number, err)
+			working.Locals = evaluator.LocalFrame{}
+			working.ZSS = false
+			return Effects{}, fmt.Errorf("zssexec: state %d: %w", number, err)
 		}
 		if changed {
 			break
@@ -291,11 +325,11 @@ func stepState(ctx evaluator.Context, number int, prog CompiledScript, exists fu
 	warnings := working.Warnings
 	working.Warnings = nil
 	unsupported := statemachine.TakeUnsupported(working)
-	res := Result{Context: *working, Sounds: sounds, Warnings: warnings, Unsupported: unsupported, SkippedCalls: skipped}
+	effects := Effects{Sounds: sounds, Warnings: warnings, Unsupported: unsupported, SkippedCalls: skipped}
 	if n := len(working.RanHitDefs); n > 0 {
-		res.HasHitDef, res.HitDef = true, working.RanHitDefs[n-1]
+		effects.HasHitDef, effects.HitDef = true, working.RanHitDefs[n-1]
 	}
-	return res, nil
+	return effects, nil
 }
 
 // maxCallDepth bounds how many nested "call F(...);" statements run will
@@ -404,7 +438,7 @@ func (r *runner) stmt(s stmt, fr frame, depth int) (bool, error) {
 
 	case letStmt:
 		for i, expr := range st.exprs {
-			v, err := evaluator.EvaluateMutShortCircuit(expr, &stepCtx)
+			v, err := evaluator.EvaluateMutShortCircuit(expr, stepCtx)
 			if err != nil {
 				return false, fmt.Errorf("evaluating let expression %q: %w", expr, err)
 			}
@@ -415,7 +449,7 @@ func (r *runner) stmt(s stmt, fr frame, depth int) (bool, error) {
 		return false, nil
 
 	case exprStmt:
-		if _, err := evaluator.EvaluateMutShortCircuit(st.expr, &stepCtx); err != nil {
+		if _, err := evaluator.EvaluateMutShortCircuit(st.expr, stepCtx); err != nil {
 			return false, fmt.Errorf("evaluating %q: %w", st.expr, err)
 		}
 		return false, nil
@@ -430,7 +464,7 @@ func (r *runner) stmt(s stmt, fr frame, depth int) (bool, error) {
 	case ctrlStmt:
 		// A HitDef's numbers are evaluated at its place by its handler, the last
 		// one that runs wins (bytecode.go:8631-8650).
-		changed, err := statemachine.ApplyController(st.ctrl, &stepCtx, r.exists)
+		changed, err := statemachine.ApplyController(st.ctrl, stepCtx, r.exists)
 		if err != nil {
 			return false, fmt.Errorf("applying %s: %w", st.ctrl.Type, err)
 		}
@@ -459,7 +493,7 @@ func (r *runner) block(b *blockStmt, fr frame, depth int) (bool, error) {
 		return r.loop(b, fr, depth)
 	}
 	if b.hasCond {
-		v, err := evaluator.EvaluateMutShortCircuit(b.cond, &stepCtx)
+		v, err := evaluator.EvaluateMutShortCircuit(b.cond, stepCtx)
 		if err != nil {
 			return false, fmt.Errorf("evaluating if condition %q: %w", b.cond, err)
 		}
@@ -491,7 +525,7 @@ const maxLoop = 2500
 func (r *runner) loop(b *blockStmt, fr frame, depth int) (bool, error) {
 	var bounds [3]int
 	for i, expr := range b.forExprs {
-		v, err := evaluator.EvaluateMutShortCircuit(expr, &stepCtx)
+		v, err := evaluator.EvaluateMutShortCircuit(expr, stepCtx)
 		if err != nil {
 			return false, fmt.Errorf("evaluating for expression %q: %w", expr, err)
 		}
@@ -566,7 +600,7 @@ func (r *runner) call(st callStmt, fr frame, depth int) (bool, error) {
 	callee := frame{base: pushFrame(len(fn.names)), names: fn.names}
 	stepCtx.Locals = fr.locals() // pushFrame may have moved the stack
 	for i, arg := range st.args {
-		v, err := evaluator.EvaluateMutShortCircuit(arg, &stepCtx)
+		v, err := evaluator.EvaluateMutShortCircuit(arg, stepCtx)
 		if err != nil {
 			return false, fmt.Errorf("evaluating argument %q of call to %q: %w", arg, st.name, err)
 		}

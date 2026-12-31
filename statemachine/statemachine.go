@@ -329,41 +329,11 @@ func IsSupportedController(controllerType string) bool {
 // not silent: its lower-cased name is added to ctx.Unsupported (once per
 // type), which Step surfaces as Result.Unsupported. HitDef is the exception:
 // it has no handler here because the root package's Tick acts on it.
+//
+// ctx is the Context the handler runs on, where it stands: a handler that applies
+// a controller to another fighter leaves it alone. A handler that fails may have
+// changed it; RunCompiled is the entry that leaves it as it was.
 func ApplyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(int) bool) (bool, error) {
-	if isStateChange(ctrl.Type) {
-		return true, applyChangeStateText(ctrl, ctx, exists)
-	}
-	working := &handlerCtx
-	*working = *ctx
-	changedState, err := applyController(ctrl, working, exists)
-	if err != nil {
-		return false, err
-	}
-	*ctx = *working
-	return changedState, nil
-}
-
-// handlerCtx is the Context the controllers run on for a caller that keeps its own
-// where it is, for the length of one RunCompiled or ApplyController call (neither
-// calls the other). A handler is reached through the registry's function value,
-// and a pointer passed to one is conservatively treated as leaking: the Context
-// of every caller would move to the heap, a Context-sized allocation per fighter
-// and tick (.vibe/decisions/016 measured it). A package variable is on the heap
-// already, so the pointer handed to the handlers is this one and the callers'
-// Contexts stay where they are. The engine, whose states change hundreds of times
-// in one tick (backlog item 108), copies nothing: it runs them on a Context of
-// its own (RunCompiledInPlace).
-// Unsynchronized, as the other package-level caches: the simulation is
-// single-threaded.
-var handlerCtx evaluator.Context
-
-// appliedBuf is the buffer runState reports Effects.Applied in, kept between
-// runs so that a run does not allocate its list: it is only valid until the
-// next run, as Effects.Unsupported (decision 020).
-var appliedBuf []int
-
-// applyController is ApplyController on ctx itself; ctx must be handlerCtx.
-func applyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(int) bool) (bool, error) {
 	if isStateChange(ctrl.Type) {
 		return true, applyChangeStateText(ctrl, ctx, exists)
 	}

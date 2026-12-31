@@ -191,7 +191,6 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.Context.BGPalFX, h.Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
 	rt.hooks.lendTargets(&h.FighterRuntime, runtimes)
 	inHitPause := h.HitPause > 0
-	lifeBefore := h.Context.Health
 	res, err := tickFighter(fighterPrograms{prog, programs[opponentProgramSlot(&h.Context, p2)]}, &h.FighterRuntime, helperIn, cfg.Tick, screen, cfg.Camera, round, *seed)
 	if err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
@@ -202,7 +201,6 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	takeHitDamage(&h.Context)
 	// Given at the end of the turn, a pause or not (actionRun, v1.0.0, char.go:12166-12169).
 	h.Context.MoveHit.Power = 0
-	holdLifeOfTheAlive(&h.Context, lifeBefore)
 	spendMoveTime(state, &h.FighterRuntime, inHitPause)
 	h.Context.DustSpacing++
 	h.Frame = res.Frame

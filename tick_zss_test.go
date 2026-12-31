@@ -522,3 +522,34 @@ func TestTick_ZssMapSetWithAssignmentInMap_SetsTheMap(t *testing.T) {
 		t.Errorf("map(score) = %v, want 5", got)
 	}
 }
+
+// A helper whose state is .zss runs on its own Context: what it reads of itself through its root is what it has just
+// written, and what it writes of itself that way stays.
+func TestTick_AZssHelperReadingAndWritingItselfThroughItsRoot_SeesItsTurn(t *testing.T) {
+	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+		attacker[200] = standing(200,
+			ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "pos": "-200, 0"}))
+	})
+	body := "[Statedef 1000; type: S; physics: N; anim: 0; ctrl: 0;]\n" +
+		"varSet{v: 1; value: 7}\n" +
+		"varSet{v: 2; value: root, helper(5), var(1)}\n" +
+		"varSet{v: 3; value: root, helper(5), var(5) := 9}"
+	states := make(map[int]cns.StateDef)
+	for n, def := range s.programs[match.SideP1].States {
+		states[n] = def
+	}
+	prog := NewFighterProgram(states, s.programs[match.SideP1].Animations, cmd.CommandFile{}).WithScripts([]zss.Script{mustScript(t, body)})
+	s.programs[match.SideP1] = prog
+	s.step()
+	helpers := s.runtimes[match.SideP1].Helpers
+	if len(helpers) != 1 {
+		t.Fatalf("%d helpers, want 1", len(helpers))
+	}
+	vars := helpers[0].Context.Vars
+	if vars[2] != 7 {
+		t.Errorf("var(2) = %d, want 7: the helper read its own var(1) through its root", vars[2])
+	}
+	if vars[5] != 9 {
+		t.Errorf("var(5) = %d, want 9: the helper wrote it in itself through its root", vars[5])
+	}
+}
