@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 depends_on: [147]
 ---
 # When noaicheat and a pause hold back the command the computer is given
