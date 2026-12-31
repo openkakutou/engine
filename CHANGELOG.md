@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.142.0] - 2026-12-31
+
 ### Changed
 
 - For a program that uses the Go module, the fighters are linked instead of copied (decision 079). `evaluator.Opponent` and `Context.Snapshot` no longer exist: `Context.P2`, `Parent` and `Root` are `*Context`, `Helpers` and `Players` are `[]*Context`, nil for none. `P2: evaluator.Opponent{Valid: true, Consts: c}` becomes `P2: &evaluator.Context{Consts: c}`, and `P2.Valid` becomes `P2 != nil`. `HelperSpawn.P2From` and `ProjectileSpawn.P2From` are an `evaluator.P2Place`: where P2 stood when the controller ran. `Context.VarOps` and `RedirectedVarOp` are gone, the write reaching the fighter itself. `Context.Valid`, `ReaderScl`, `ReaderHitID` and `ReaderIsIkemen` are gone too: who reads is kept beside the reading.
@@ -1769,7 +1771,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.141.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.142.0...HEAD
+[2.142.0]: https://github.com/openkakutou/engine/compare/v2.141.0...v2.142.0
 [2.141.0]: https://github.com/openkakutou/engine/compare/v2.140.0...v2.141.0
 [2.140.0]: https://github.com/openkakutou/engine/compare/v2.139.0...v2.140.0
 [2.139.0]: https://github.com/openkakutou/engine/compare/v2.138.0...v2.139.0
