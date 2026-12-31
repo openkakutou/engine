@@ -225,6 +225,10 @@ func transOf(ctrl cns.Controller, ctx *evaluator.Context) (string, [2]int, bool,
 	if !ok || !known {
 		return "", [2]int{}, false, nil
 	}
+	// The alpha of "sub" is only read for a character of Ikemen GO (v1.0.0, compiler.go:6500).
+	if trans == "sub" && !ctx.RunsIkemenStates() {
+		return trans, alpha, true, nil
+	}
 	if a, ok := ctrl.Parameters["alpha"]; ok {
 		for i, part := range evaluator.SplitList(a) {
 			if i > 1 || part == "" {

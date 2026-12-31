@@ -968,6 +968,18 @@ type MatchInfo struct {
 	TimePlayed, TimeTotal int
 	// Stage is what StageVar reads; nil gives empty texts and zeros.
 	Stage *StageInfo
+	// Background is the stage's moving background, run by the host; nil for a stage without any.
+	Background Background
+	// ChangeStage writes settings of the stage, those of one controller together. Stage and the bounds of the tick follow
+	// at once. Nil changes nothing.
+	ChangeStage func(changes []StageChange)
+}
+
+// StageChange is a setting of the stage under the name StageVar gives it, a list as shadow.color taking several
+// numbers, lengths in the stage's space.
+type StageChange struct {
+	Name   string
+	Values []float64
 }
 
 // RoundEnd is how the round ended, once decided (RoundState 3 and 4).

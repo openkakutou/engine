@@ -8,7 +8,6 @@ import (
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/hitdetect"
 	"github.com/openkakutou/engine/v2/match"
-	"github.com/openkakutou/stage"
 )
 
 // samePlace is under what distance two fighters are at the same place, for the
@@ -27,7 +26,7 @@ const samePlace = 0.0001
 // widths are read): a
 // crouching or lying fighter uses the ground box, as Ikemen GO does by
 // default (v1.0.0, char.go:4072-4090). See decisions 031 and 063.
-func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.StageBoundaries, screen [2]float64) {
+func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, limits [2]float64, screen [2]float64) {
 	if !p1.PlayerPush || !p2.PlayerPush {
 		return
 	}
@@ -61,7 +60,7 @@ func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, bounds *stage.
 	if p1.PushPriority <= p2.PushPriority {
 		p1.Position.X = match.Float32(p1.Position.X + dir*match.FromCommon(overlapX*f1, p1.Scl()))
 	}
-	p1.Position.X, p2.Position.X = heldX(p1, bounds, screen), heldX(p2, bounds, screen)
+	p1.Position.X, p2.Position.X = heldX(p1, limits, screen), heldX(p2, limits, screen)
 	// The push ends by setting the fighters' interpolation to where they are
 	// (char.go:14112-14113).
 	p1.HeldPos.X, p2.HeldPos.X = p1.Position.X, p2.Position.X
@@ -213,7 +212,7 @@ func pushPriority(ctx *evaluator.Context) int {
 // others, by id, each with all the others in the order they ran (v1.0.0, collisionDetection,
 // char.go:14155-14200; pushDetection, 13846-13856). So when one of the two is held by the edge, the
 // other has left three quarters of the overlap in the tick, and the rest goes in the next ones.
-func (p *hitPhase) push(bounds *stage.StageBoundaries, screen [2]float64) {
+func (p *hitPhase) push(limits [2]float64, screen [2]float64) {
 	getters := p.getters[:0]
 	for _, ref := range p.chars {
 		c := p.char(ref)
@@ -239,7 +238,7 @@ func (p *hitPhase) push(bounds *stage.StageBoundaries, screen [2]float64) {
 				continue
 			}
 			c := p.char(other)
-			pushFighters(&c.rt.Context, &getter.rt.Context, [2]air.Frame{p.frame(c), p.frame(getter)}, bounds, screen)
+			pushFighters(&c.rt.Context, &getter.rt.Context, [2]air.Frame{p.frame(c), p.frame(getter)}, limits, screen)
 		}
 	}
 }

@@ -381,6 +381,8 @@ func fighterTrigger(name string) readFunc {
 	case "numhelper":
 		// bytecode.go:2657-2660 counts the player's helpers.
 		return func(ctx *Context) Value { return intValue(float64(liveHelpers(ctx.Helpers, 0))) }
+	case "numstagebg":
+		return func(ctx *Context) Value { return countBackground(ctx, intValue(-1)) }
 	case "numexplod":
 		// The fighter's own explods (char.go:7326-7350 getMultipleExplods).
 		return func(ctx *Context) Value { return intValue(float64(len(ctx.ExplodIDs))) }
@@ -622,6 +624,10 @@ func compileFighterCall(n callNode) (c code, known bool) {
 		// The optional id picks which of the fighter's explods to count, all
 		// for a negative one (compiler.go:3415-3425, Explod.matchId).
 		return compileOptionalID(n, -1, countExplods), true
+	case "numstagebg":
+		return compileOptionalID(n, -1, countBackground), true
+	case "stagebgvar":
+		return compileStageBGVar(n), true
 	case "numtext":
 		// The optional id picks which of the fighter's texts to count (v1.0.0, compiler.go:3206-3210).
 		return compileOptionalID(n, -1, func(ctx *Context, id Value) Value {

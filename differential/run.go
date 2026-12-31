@@ -38,6 +38,9 @@ const (
 // A match recorded on v1.0.0 plays its five bugs (engine.TickConfig.Ikemen100Bugs), one recorded on
 // the nightly the corrected rules, as the game does.
 func RunEngine(m Match, referenceDir string) ([]Frame, error) {
+	if m.LeftBound >= m.RightBound {
+		return nil, fmt.Errorf("the stage of the match is empty (left bound %v, right bound %v)", m.LeftBound, m.RightBound)
+	}
 	if m.IsTeam() {
 		return runTeamEngine(m, referenceDir)
 	}

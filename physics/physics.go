@@ -24,11 +24,10 @@ import (
 // fighter can never move outside the stage, then gravity (0 when the caller's
 // physics type adds none) is subtracted from the vertical velocity.
 //
-// bounds is the current stage's horizontal movement limits, read-only. A
-// nil bounds, meaning no stage boundary data was supplied, and a bounds
-// whose Left is not strictly less than its Right, meaning the data is not a
-// usable range, both produce a descriptive error rather than a panic or a
-// silently unclamped result.
+// bounds is the current stage's horizontal movement limits, read-only. A nil
+// one, meaning no stage boundary data was supplied, is an error. A character
+// may close the limits on each other during the match (ModifyStageVar): the
+// left one is then looked at first, as in v1.0.0 (Clamp, common.go:86).
 func Step(f match.FighterState, bounds *stage.StageBoundaries, gravity float64) (match.FighterState, error) {
 	return StepIn(f, bounds, gravity, 1)
 }
@@ -46,13 +45,10 @@ func StepIn(f match.FighterState, bounds *stage.StageBoundaries, gravity, scl fl
 	return out, nil
 }
 
-// CheckBounds is the error of a stage's limits that are missing or no usable range.
+// CheckBounds is the error of a stage's limits that are missing.
 func CheckBounds(bounds *stage.StageBoundaries) error {
 	if bounds == nil {
 		return fmt.Errorf("physics: Step requires stage boundary data, got nil")
-	}
-	if bounds.Left >= bounds.Right {
-		return fmt.Errorf("physics: Step received an invalid stage boundary (left %d, right %d)", bounds.Left, bounds.Right)
 	}
 	return nil
 }

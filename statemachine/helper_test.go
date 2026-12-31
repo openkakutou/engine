@@ -200,6 +200,19 @@ func TestExplod_ReadsTransAndAlpha(t *testing.T) {
 	}
 }
 
+func TestTrans_TheAlphaOfSubIsOnlyForACharacterOfIkemenGO(t *testing.T) {
+	ctrl := cns.Controller{Type: "Trans", Parameters: map[string]string{"trans": "sub", "alpha": "100,50"}}
+	for ikemen, want := range map[bool][2]int{false: {255, 255}, true: {100, 50}} {
+		ctx := evaluator.Context{IkemenChar: ikemen}
+		if _, err := ApplyController(ctrl, &ctx, nil); err != nil {
+			t.Fatal(err)
+		}
+		if ctx.TransAlpha != want {
+			t.Errorf("ikemen %v: alpha %v, want %v", ikemen, ctx.TransAlpha, want)
+		}
+	}
+}
+
 func TestTrans_SetsHowTheFighterIsDrawn(t *testing.T) {
 	ctx := evaluator.Context{}
 	if _, err := ApplyController(cns.Controller{Type: "Trans", Parameters: map[string]string{"trans": "addalpha", "alpha": "100,156"}}, &ctx, nil); err != nil {

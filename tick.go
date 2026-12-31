@@ -732,6 +732,9 @@ type TickConfig struct {
 	// a game leaves it off.
 	Ikemen100Bugs bool
 	Bounds        *stage.StageBoundaries
+	// Limits, when set, are the left and right ends of Bounds with their decimals, in the common space: those of a
+	// stage finer than it.
+	Limits *[2]float64
 	// Screen is the left and right screen edges of this tick (Ikemen GO
 	// sys.xmin, sys.xmax, set from its camera), read by the edge distance
 	// triggers. Left not below Right means unset: the stage bounds stand in.
@@ -1081,7 +1084,7 @@ func tickSlots(
 	}
 	screen := screenEdges(cfg)
 	if edges := &cfg.MatchInfo.StageEdges; edges[0] >= edges[1] && cfg.Bounds != nil {
-		*edges = [2]float64{float64(cfg.Bounds.Left), float64(cfg.Bounds.Right)}
+		*edges = cfg.limits()
 	}
 	// Where every fighter stands as the tick begins, for the turns.
 	var tickStart [match.MaxPlayers]match.Position
@@ -1224,7 +1227,7 @@ func tickSlots(
 		// the fighters that act after it, the helpers bound to it and its
 		// explods read its position clamped. It is
 		// clamped again once the camera has moved (system.go:2918).
-		holdInside(&runtimes[i], cfg.Bounds, cfg.Screen)
+		holdInside(&runtimes[i], cfg.limits(), cfg.Screen)
 		state.Fighters[i].Position = runtimes[i].Context.Position
 		updateBinding(state, runtimes, &runtimes[i], i, 0)
 		// The projectiles of the turn join the live ones in the order they are thrown, before
@@ -1350,9 +1353,9 @@ func tickSlots(
 			cfg.Screen = cfg.FollowCamera(cameraTargets(runtimes, live))
 			showMovement(runtimes, live, 1)
 		}
-		holdAllInside(runtimes, live, cfg.Bounds, cfg.Screen)
+		holdAllInside(runtimes, live, cfg.limits(), cfg.Screen)
 	}
-	phase.push(cfg.Bounds, cfg.Screen)
+	phase.push(cfg.limits(), cfg.Screen)
 	rebindIfPushed(runtimes, actors)
 	// What the camera follows is read before the hits (track, char.go:12815-12873, in charUpdate).
 	var targets [match.MaxPlayers]CameraTarget
@@ -1414,7 +1417,7 @@ func tickSlots(
 	if cfg.FollowCamera != nil {
 		clamp = cfg.FollowCamera(targets)
 	}
-	holdAllInside(runtimes, live, cfg.Bounds, clamp)
+	holdAllInside(runtimes, live, cfg.limits(), clamp)
 	followBounds(runtimes, live, cfg.Camera.OrDefault(screen[0], screen[1]))
 	// The explods of a fighter that got hit in this tick's hit detection that were made to go
 	// with removeongethit go: Explod.update reads CSF_gethit after the hits (system.go:2976,
@@ -2651,9 +2654,9 @@ func showMovement(runtimes *[match.MaxPlayers]FighterRuntime, live []int, shown 
 
 // holdInside brings a fighter back inside the screen and the stage, the camera following it there
 // (xScreenBound, v1.0.0, char.go:10031-10051): at the end of its action and of every frame.
-func holdInside(rt *FighterRuntime, bounds *stage.StageBoundaries, screen [2]float64) {
+func holdInside(rt *FighterRuntime, limits [2]float64, screen [2]float64) {
 	ctx := &rt.Context
-	x := heldX(ctx, bounds, screen)
+	x := heldX(ctx, limits, screen)
 	if x == ctx.Position.X {
 		return
 	}
@@ -2673,7 +2676,7 @@ func cameraTargets(runtimes *[match.MaxPlayers]FighterRuntime, live []int) [matc
 // heldX is where the screen, then the stage, let the fighter stand: the screen unless a ScreenBound
 // controller lifted it this tick, the fighter is on standby or no screen is set (left not
 // below right), the stage unless the controller's stagebound did.
-func heldX(ctx *evaluator.Context, bounds *stage.StageBoundaries, screen [2]float64) float64 {
+func heldX(ctx *evaluator.Context, limits [2]float64, screen [2]float64) float64 {
 	x := ctx.Position.X
 	if ctx.ScreenBound && !ctx.Standby && screen[0] < screen[1] {
 		left, right := screenSpan(ctx, screen)
@@ -2681,17 +2684,17 @@ func heldX(ctx *evaluator.Context, bounds *stage.StageBoundaries, screen [2]floa
 	}
 	if ctx.StageBound {
 		scl := ctx.Scl()
-		x = clampX(x, match.FromCommon(float64(bounds.Left), scl), match.FromCommon(float64(bounds.Right), scl))
+		x = clampX(x, match.FromCommon(limits[0], scl), match.FromCommon(limits[1], scl))
 	}
 	return match.Float32(x)
 }
 
 // holdAllInside is holdInside for every player and helper.
-func holdAllInside(runtimes *[match.MaxPlayers]FighterRuntime, live []int, bounds *stage.StageBoundaries, screen [2]float64) {
+func holdAllInside(runtimes *[match.MaxPlayers]FighterRuntime, live []int, limits [2]float64, screen [2]float64) {
 	for _, i := range live {
-		holdInside(&runtimes[i], bounds, screen)
+		holdInside(&runtimes[i], limits, screen)
 		for h := range runtimes[i].Helpers {
-			holdInside(&runtimes[i].Helpers[h].FighterRuntime, bounds, screen)
+			holdInside(&runtimes[i].Helpers[h].FighterRuntime, limits, screen)
 		}
 	}
 }
@@ -2762,6 +2765,14 @@ func helperCameraTargets(helpers []Helper) []CameraTarget {
 	return targets
 }
 
+// limits are the ends of the stage in the common space. Bounds must be set.
+func (cfg *TickConfig) limits() [2]float64 {
+	if cfg.Limits != nil {
+		return *cfg.Limits
+	}
+	return [2]float64{float64(cfg.Bounds.Left), float64(cfg.Bounds.Right)}
+}
+
 // screenEdges is cfg.Screen, or the stage bounds when the caller gives no
 // screen (a far-away edge on each side without bounds either).
 func screenEdges(cfg TickConfig) [2]float64 {
@@ -2769,7 +2780,7 @@ func screenEdges(cfg TickConfig) [2]float64 {
 		return cfg.Screen
 	}
 	if cfg.Bounds != nil {
-		return [2]float64{float64(cfg.Bounds.Left), float64(cfg.Bounds.Right)}
+		return cfg.limits()
 	}
 	return [2]float64{-math.MaxFloat32, math.MaxFloat32}
 }
@@ -3254,7 +3265,7 @@ func land(ctx *evaluator.Context, prog FighterProgram, runs *stateRuns) error {
 // not done.
 func autoTurn(ctx *evaluator.Context) {
 	canTurn := ctx.Ctrl || ctx.RoundState > 2
-	if !canTurn || ctx.Asserted.Has("noautoturn") || !ctx.P2.Valid {
+	if !canTurn || ctx.Asserted.Has("noautoturn") || !ctx.P2.Valid || !ctx.MatchInfo.Stage.TurnsFighters() {
 		return
 	}
 	switch ctx.StateNo {

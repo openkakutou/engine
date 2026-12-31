@@ -46,7 +46,7 @@ func (n callNode) isNameAt(i int) bool {
 		return true
 	case "palfxvar":
 		return readsBGTime(n)
-	case "explodvar":
+	case "explodvar", "stagebgvar":
 		return i == 2
 	case "clsnoverlap":
 		return i != 1

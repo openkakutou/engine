@@ -412,7 +412,7 @@ func flightLimits(cfg TickConfig) (limits [2]float64, ok bool) {
 	if cfg.Bounds == nil {
 		return limits, false
 	}
-	return [2]float64{float64(cfg.Bounds.Left), float64(cfg.Bounds.Right)}, true
+	return cfg.limits(), true
 }
 
 // tickProjectiles is Ikemen GO's Projectile.tick (char.go:3182-3215): a

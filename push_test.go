@@ -38,7 +38,7 @@ func pushCtx(x, y float64, facing match.Facing, stateType byte) evaluator.Contex
 }
 
 func runPush(p1, p2 evaluator.Context, bounds *stage.StageBoundaries) (float64, float64) {
-	pushFighters(&p1, &p2, [2]air.Frame{pushBody, pushBody}, bounds, [2]float64{})
+	pushFighters(&p1, &p2, [2]air.Frame{pushBody, pushBody}, limitsOf(bounds), [2]float64{})
 	return p1.Position.X, p2.Position.X
 }
 
@@ -99,9 +99,9 @@ func TestPushFighters_AffectTeamFriendOnly_DoesNotPushTheEnemy(t *testing.T) {
 func TestPushFighters_ClsnTwoApart_DoesNotMove(t *testing.T) {
 	a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S')
 	thin := air.Frame{Clsn2: []air.ClsnBox{{Left: -2, Top: -60, Right: 2, Bottom: 0}}}
-	pushFighters(&a, &b, [2]air.Frame{thin, thin}, testBounds(), [2]float64{})
+	pushFighters(&a, &b, [2]air.Frame{thin, thin}, limitsOf(testBounds()), [2]float64{})
 	wantXs(t, a.Position.X, b.Position.X, 0, 20)
-	pushFighters(&a, &b, [2]air.Frame{}, testBounds(), [2]float64{})
+	pushFighters(&a, &b, [2]air.Frame{}, limitsOf(testBounds()), [2]float64{})
 	wantXs(t, a.Position.X, b.Position.X, 0, 20)
 }
 
@@ -151,7 +151,7 @@ func TestPushFighters_OneHeldByTheEdge_TheOtherTakesItsOwnHalf(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a, b := pushCtx(0, 0, match.FacingRight, 'S'), pushCtx(20, 0, match.FacingLeft, 'S')
 			a.ScreenBound, b.ScreenBound = tc.screenBound, tc.screenBound
-			pushFighters(&a, &b, [2]air.Frame{pushBody, pushBody}, tc.bounds, tc.screen)
+			pushFighters(&a, &b, [2]air.Frame{pushBody, pushBody}, limitsOf(tc.bounds), tc.screen)
 			wantXs(t, a.Position.X, b.Position.X, tc.wantX, tc.other)
 		})
 	}
@@ -186,7 +186,7 @@ func TestPushFighters_TheEdgeWidthsStopThePushShortOfTheScreen(t *testing.T) {
 		a.ScreenBound, b.ScreenBound = tc.screenBound, tc.screenBound
 		a.Side, b.Side = match.SideP1, match.SideP2
 		b.Body.Edge = [2]float64{8, 6}
-		pushFighters(&a, &b, [2]air.Frame{pushBody, pushBody}, testBounds(), [2]float64{-200, 30})
+		pushFighters(&a, &b, [2]air.Frame{pushBody, pushBody}, limitsOf(testBounds()), [2]float64{-200, 30})
 		if b.Position.X != tc.want {
 			t.Errorf("%s: P2 at %v, want %v", tc.name, b.Position.X, tc.want)
 		}
@@ -505,7 +505,7 @@ func TestPushFighters_PlayerHeight_RaisesTheTopOfTheSizeBox(t *testing.T) {
 	tall := air.Frame{Clsn2: []air.ClsnBox{{Left: -20, Top: -200, Right: 20, Bottom: 0}}}
 	push := func(p1 evaluator.Context) (float64, float64) {
 		p2 := pushCtx(20, 61, match.FacingLeft, 'S')
-		pushFighters(&p1, &p2, [2]air.Frame{tall, tall}, testBounds(), [2]float64{})
+		pushFighters(&p1, &p2, [2]air.Frame{tall, tall}, limitsOf(testBounds()), [2]float64{})
 		return p1.Position.X, p2.Position.X
 	}
 	x1, x2 := push(pushCtx(0, 0, match.FacingRight, 'S'))
@@ -605,5 +605,20 @@ func TestPushFighters_AnOverlapUnderTheStepOfAFloat32IsNone(t *testing.T) {
 	p1, p2 := runPush(pushCtx(x, 0, match.FacingRight, 'S'), pushCtx(274, 0, match.FacingLeft, 'S'), testBounds())
 	if p1 != x || p2 != 274 {
 		t.Errorf("positions %v and %v, want %v and 274", p1, p2, x)
+	}
+}
+
+func limitsOf(bounds *stage.StageBoundaries) [2]float64 {
+	cfg := TickConfig{Bounds: bounds}
+	return cfg.limits()
+}
+
+// A stage finer than the common space has limits between two of its units.
+func TestTickConfig_LimitsKeepTheirDecimals(t *testing.T) {
+	cfg := TickConfig{Bounds: &stage.StageBoundaries{Left: -8, Right: 8}, Limits: &[2]float64{-7.5, 7.5}}
+	ctx := evaluator.Context{StageBound: true}
+	ctx.Position.X = 20
+	if x := heldX(&ctx, cfg.limits(), [2]float64{}); x != 7.5 {
+		t.Errorf("held at %v, want 7.5", x)
 	}
 }

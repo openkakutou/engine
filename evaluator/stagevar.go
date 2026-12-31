@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// StageInfo is the stage of the match as StageVar reads it. It is shared by the fighters and never changed.
+// StageInfo is the stage of the match as StageVar reads it. It is shared by the fighters.
 type StageInfo struct {
 	Name, DisplayName, Author string
 	// LocalScl is the ratio of the stage's space to the common one; 0 reads as 1.
@@ -15,6 +15,27 @@ type StageInfo struct {
 	Numbers map[string]float64
 	// Constants are the numbers of its [Constants] by their lower-case name, for StageConst.
 	Constants map[string]float64
+}
+
+func (s *StageInfo) scl() float32 {
+	if s == nil || s.LocalScl == 0 {
+		return 1
+	}
+	return float32(s.LocalScl)
+}
+
+// FromFighter is a length the fighter writes, in the stage's space.
+func (s *StageInfo) FromFighter(v float64, ctx *Context) float64 {
+	return float64(float32(v) * (float32(ctx.Scl()) / s.scl()))
+}
+
+// TurnsFighters is false for a stage of "autoturn = 0", where nobody turns to face the opponent by themselves.
+func (s *StageInfo) TurnsFighters() bool {
+	if s == nil {
+		return true
+	}
+	autoturn, written := s.Numbers["stageinfo.autoturn"]
+	return !written || autoturn != 0
 }
 
 // stageNumber is how StageVar gives a number.
@@ -141,19 +162,20 @@ func compileStageVar(n callNode) code {
 		if stage == nil {
 			return intValue(0)
 		}
-		v := float32(stage.Numbers[source])
-		if number.isLength {
-			scl := float32(1)
-			if stage.LocalScl != 0 {
-				scl = float32(stage.LocalScl)
-			}
-			v = v * scl / float32(ctx.Scl())
-		}
-		if number.isFloat {
-			return floatValue(float64(v))
-		}
-		return intValue(float64(int32(v)))
+		return number.value(stage.Numbers[source], ctx)
 	})
+}
+
+// value is v, as the stage writes it, given to the fighter that reads it.
+func (n stageNumber) value(v float64, ctx *Context) Value {
+	given := float32(v)
+	if n.isLength {
+		given = given * ctx.MatchInfo.Stage.scl() / float32(ctx.Scl())
+	}
+	if n.isFloat {
+		return floatValue(float64(given))
+	}
+	return intValue(float64(int32(given)))
 }
 
 // compileStageText is StageVar(info.name) = "text", or != when not: the case does not count.

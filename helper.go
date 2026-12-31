@@ -142,7 +142,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	if h.heldByPause {
 		settleInPause(&h.FighterRuntime)
 		h.Context.MoveHit.Power = 0
-		holdInside(&h.FighterRuntime, cfg.Bounds, cfg.Screen)
+		holdInside(&h.FighterRuntime, cfg.limits(), cfg.Screen)
 		return nil
 	}
 	h.Context.Root = snapshotOf(rt.Context.FighterState, &rt.Context)
@@ -213,7 +213,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	}
 	forgetHitsReceived(&h.FighterRuntime)
 	settleInterPos(&h.FighterRuntime, res)
-	holdInside(&h.FighterRuntime, cfg.Bounds, cfg.Screen)
+	holdInside(&h.FighterRuntime, cfg.limits(), cfg.Screen)
 	updateBinding(state, runtimes, &h.FighterRuntime, slot, h.Serial)
 	armHitDef(&h.FighterRuntime, res, slot)
 	out.sounds = append(out.sounds, res.Sounds...)

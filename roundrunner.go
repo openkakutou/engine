@@ -150,6 +150,11 @@ func (r *RoundRunner) NextRound() error {
 	return nil
 }
 
+// PlaceStart moves the place a side's fighter starts from, for the rounds that follow and an intro skipped.
+func (r *RoundRunner) PlaceStart(side match.Side, position match.Position, facing match.Facing) {
+	r.starts[side].Position, r.starts[side].Facing = position, facing
+}
+
 // Progress counts the rounds of the match, the one that is Over with those before it.
 func (r *RoundRunner) Progress() round.Progress { return progressOf(r.Before, r.Decided, r.Over) }
 

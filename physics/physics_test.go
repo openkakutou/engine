@@ -109,13 +109,21 @@ func TestStep_ReturnsError_WhenBoundsIsNil(t *testing.T) {
 	}
 }
 
-func TestStep_ReturnsError_WhenBoundsIsInvalid(t *testing.T) {
-	f := match.FighterState{Position: match.Position{X: 0, Y: 0}}
-	bounds := &stage.StageBoundaries{Left: 100, Right: -100}
-
-	_, err := Step(f, bounds, testGravity)
-	if err == nil {
-		t.Fatal("Step returned no error for a left >= right stage boundary, want a descriptive error")
+// A character may close the stage's limits on each other (ModifyStageVar): the match goes on, as in v1.0.0, whose Clamp
+// looks at the left one first (common.go:86).
+func TestStep_HoldsTheFighterAtClosedLimits(t *testing.T) {
+	for _, c := range []struct {
+		left, right int
+		x, want     float64
+	}{{30, 30, 0, 30}, {30, 30, 90, 30}, {100, -100, 0, 100}, {100, -100, 150, -100}} {
+		f := match.FighterState{Position: match.Position{X: c.x}}
+		got, err := Step(f, &stage.StageBoundaries{Left: c.left, Right: c.right}, testGravity)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Position.X != c.want {
+			t.Errorf("limits %d and %d: from %v to %v, want %v", c.left, c.right, c.x, got.Position.X, c.want)
+		}
 	}
 }
 

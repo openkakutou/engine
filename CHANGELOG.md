@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.140.0] - 2026-12-31
+
+### Added
+
+- `MatchInfo.Background`: the stage's moving background, which the host runs. The triggers `StageBGVar` and `NumStageBG` read it, and the controllers `ModifyStageBG` and `ModifyBGCtrl` change it, as in Ikemen GO v1.0.0 (the projection, and the colours of a background controller, left out).
+- `MatchInfo.ChangeStage` and the controller `ModifyStageVar`: a character changes the settings of the stage, which the host keeps (the angles, projection, focal length and window of the shadow and the reflection left out). `RoundRunner.PlaceStart` moves the place a fighter starts its next round from.
+- `TickConfig.Limits`: the ends of a stage finer than the common space, with their decimals.
+
+### Fixed
+
+- A stage whose limits are closed on each other no longer stops the match: the fighters are held there, as in Ikemen GO v1.0.0.
+- The `alpha` of `trans = sub` is only read for a character made for Ikemen GO, as in v1.0.0; the others always subtract in full.
+- Nobody turns by themselves on a stage of `autoturn = 0`, as in Ikemen GO v1.0.0.
+
 ## [2.139.0] - 2026-12-31
 
 ### Added
@@ -1728,7 +1742,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.139.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.140.0...HEAD
+[2.140.0]: https://github.com/openkakutou/engine/compare/v2.139.0...v2.140.0
 [2.139.0]: https://github.com/openkakutou/engine/compare/v2.138.0...v2.139.0
 [2.138.0]: https://github.com/openkakutou/engine/compare/v2.137.0...v2.138.0
 [2.137.0]: https://github.com/openkakutou/engine/compare/v2.136.0...v2.137.0
