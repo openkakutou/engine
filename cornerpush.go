@@ -35,7 +35,8 @@ func cornerPushGroup(stateType byte, guarded bool) int {
 }
 
 // setCornerPush gives the striker the corner push of a hit that lands on the
-// defender, as it stands when hit (v1.0.0, char.go:11690-11712): the distance goes
+// defender, as it stands when hit (v1.0.0, char.go:11690-11712), the HitDef's distances
+// being those it was read with (HitDefParams.IkemenStates): the distance goes
 // along the striker's facing at the hit, p1facing turning it only afterwards
 // (11639-11649, 12037). It is not set by a projectile, nor by a hit a HitOverride
 // of the fighter hit catches (hoverIdx, 11632-11634); the caller sees to it.
@@ -45,7 +46,7 @@ func setCornerPush(striker, defender *evaluator.Context, params combat.HitDefPar
 		return
 	}
 	airAttr := evaluator.IsAirAttack(params.Attr)
-	off, mul := params.CornerPush(striker.IkemenChar, airAttr)
+	off, mul := params.CornerPush(airAttr)
 	facing := 1.0
 	if facingAtHit == match.FacingLeft {
 		facing = -1
@@ -92,18 +93,24 @@ func checkCornerPush(c *evaluator.Context, getters []*evaluator.Context, screen 
 }
 
 // cornerPushMul is the multiplier the distance takes after this tick: the
-// HitDef's, or for a negative one the friction of the fighter hit. v1.0.0 has
-// not the parameter, only its two defaults: 0.7 for a MUGEN character, the
-// friction for an Ikemen GO one (char.go:9750-9761).
+// HitDef's when it writes one (v1.0.0 has not the parameter), else the default of
+// the version of the states the char runs as it pushes: 0.7 for a MUGEN character,
+// the friction of the fighter hit for an Ikemen GO one (posUpdate, char.go:9746-9761).
 func cornerPushMul(c, getter *evaluator.Context) float64 {
 	if c.CornerVelMul >= 0 {
 		return c.CornerVelMul
+	}
+	if !c.StatesOwnerIsIkemen() {
+		return mugenCornerPushMul
 	}
 	if getter.StateType == 'C' || getter.StateType == 'L' {
 		return getter.Consts.Lookup("movement.crouch.friction").Number
 	}
 	return getter.Consts.Lookup("movement.stand.friction").Number
 }
+
+// mugenCornerPushMul is the multiplier of the corner push of a MUGEN character (char.go:9750-9753).
+const mugenCornerPushMul = 0.7
 
 // fadeCornerPush multiplies the distance by what checkCornerPush gave once
 // the char moved, ending it under 1 in the common space (v1.0.0, char.go:9858-9864).

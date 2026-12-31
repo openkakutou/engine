@@ -29,7 +29,7 @@ func applyReversalDef(ctrl cns.Controller, runner, on *evaluator.Context) error 
 		return err
 	}
 	on.DisarmReversal()
-	on.HitDefAttr, on.HitDefWritten = 0, resolved.Parameters
+	on.HitDefAttr, on.HitDefWritten, on.HitDefIkemen = 0, resolved.Parameters, on.RunsIkemenStates()
 	if on != runner {
 		giveHitDef(runner, on, cns.Controller{})
 	}

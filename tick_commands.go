@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"slices"
-
 	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
@@ -17,7 +15,8 @@ func (r *tickRun) commands() {
 	// before actionPrepare, 13376-13387): a fighter that acts first reads its enemy's commands of this tick.
 	for _, i := range r.live {
 		giveStunSettings(&runtimes[i], &r.cfg)
-		cheat := drawCheatCommand(state, &programs[i], &runtimes[i])
+		runtimes[i].Context.Cheats = programs[i].cheatList()
+		cheat := drawCheatCommand(state, &programs[runtimes[i].stateOwner(i)], &runtimes[i])
 		if runtimes[i].JamAI && runtimes[i].Context.AILevel > 0 {
 			r.inputs[i] = jamAIInput(state, &runtimes[i])
 			jamHelpers(state, &runtimes[i])
@@ -40,7 +39,7 @@ func (r *tickRun) commands() {
 // Command.Step, input.go:2543-2559).
 // shortcut: every command buffers through the end of a pause, whatever its
 // buffer.pauseend (default 1), as every one does in the hit pause.
-func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, inputs *[match.MaxPlayers]input.TickInput, i int, cheat string, tick int) {
+func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, inputs *[match.MaxPlayers]input.TickInput, i int, cheat int, tick int) {
 	rt := &runtimes[i]
 	held := pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime)
 	p2 := p2Slot(state, runtimes, i)
@@ -63,7 +62,7 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 		rt.forgetKeys()
 	} else {
 		rt.Input, rt.Context.ActiveCommands = input.StepWith(rt.Input, tick, ctx.Facing, inputs[i], programs[i].Commands, commandRules(state, rt, held))
-		rt.Context.CheatCommand = cheatKept(cheat, programs[i].Commands, false)
+		rt.Context.CheatCommand = cheat
 	}
 	rt.Input.HeldTimes(evaluator.InputTimeKeys, ctx.InputTimes[:])
 	rt.inputStepped = true
@@ -95,7 +94,7 @@ var commandCtx evaluator.Context
 // their player (char.go:13315). A helper made this tick has no list yet: it reads every
 // command as false and its keys count from the next tick (the list is made in Char.tick,
 // 12524-12535).
-func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime, cheat string, in input.TickInput, tick int) {
+func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime, cheat int, in input.TickInput, tick int) {
 	for n := range rt.Helpers {
 		h := &rt.Helpers[n]
 		if !h.Context.KeyCtrl[0] {
@@ -116,7 +115,7 @@ func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *Fighte
 		} else {
 			rules := commandRules(state, &h.FighterRuntime, held)
 			h.Input, h.Context.ActiveCommands = input.StepWith(h.Input, tick, h.Context.Facing, keys, prog.Commands, rules)
-			h.Context.CheatCommand = cheatKept(cheat, prog.Commands, true)
+			h.Context.Cheats, h.Context.CheatCommand = prog.cheatList(), cheat
 		}
 		h.Input.HeldTimes(evaluator.InputTimeKeys, h.Context.InputTimes[:])
 		h.basicKeys = keys.Directions(h.Context.Facing)
@@ -189,61 +188,51 @@ func advanceJam(state *match.TeamState, rt *FighterRuntime) input.TickInput {
 	return rt.AIJam.Input()
 }
 
-// firstCommandNamed is the first command of the file with that name, the one
-// whose steps decide whether a cheated command reads true (Char.command, char.go:5343-5376).
-func firstCommandNamed(f cmd.CommandFile, name string) (cmd.Command, bool) {
-	for _, c := range f.Commands {
-		if c.Name == name {
-			return c, true
-		}
+// withCheatList is p with the list of the commands the computer can be given, built from its Commands and
+// CommonCommands: once, with the program.
+func (p FighterProgram) withCheatList() FighterProgram {
+	p.cheats = input.CheatList(p.Commands, p.CommonCommands)
+	return p
+}
+
+// WithCommonCommands returns p with the commands of data/common.cmd that Ikemen GO appends to its command list, which the
+// computer's cheated command is drawn among (see FighterProgram.CommonCommands); the list is built again.
+func (p FighterProgram) WithCommonCommands(common []cmd.Command) FighterProgram {
+	p.CommonCommands = common
+	return p.withCheatList()
+}
+
+// cheatList is the list of the commands the computer can be given with the program p: the one built with it, else, for
+// a program of a struct literal, built on the spot.
+func (p FighterProgram) cheatList() []input.Cheat {
+	if p.cheats != nil {
+		return p.cheats
 	}
-	return cmd.Command{}, false
+	return input.CheatList(p.Commands, p.CommonCommands)
 }
 
 // drawCheatCommand draws the command the computer is given as the tick begins
 // (commandUpdate, char.go:13247-13252), for a fighter with an AILevel: while
 // the round is fought, RandF32(0, aiLevel/2 + 32) above 32, then the index of
-// one of its command names, by Rand(0, count - 1); else none. Both draws come
-// from the match's seed, player by player, before anyone acts. A human
+// one of the commands of owner, the program whose states the player runs
+// (root.cmd[root.ss.sb.playerNo], char.go:13249), by Rand(0, count - 1); else none.
+// It returns that index plus 1, 0 for none, as Context.CheatCommand keeps it.
+// Both draws come from the match's seed, player by player, before anyone acts. A human
 // (AILevel 0) draws nothing. The draw is made for a fighter whose keys do nothing too; it is
-// given (cheatKept) to the commands that are updated.
-func drawCheatCommand(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime) string {
+// given to the commands that are updated, and read in the list of whoever reads it (Context.CommandReads).
+func drawCheatCommand(state *match.TeamState, owner *FighterProgram, rt *FighterRuntime) int {
 	ctx := &rt.Context
 	if ctx.AILevel <= 0 || ctx.RoundState != 2 {
-		return ""
+		return 0
 	}
-	cheated := ""
+	cheated := 0
 	ctx.RandSeed = state.RandSeed
 	level := float32(ctx.AILevel)
 	if evaluator.RandomFloat32(ctx, 0, level/2+32) > 32 {
-		if names := cheatNames(prog); len(names) > 0 {
-			cheated = names[evaluator.RandomRange(ctx, 0, int32(len(names)-1))]
+		if count := len(owner.cheatList()); count > 0 {
+			cheated = int(evaluator.RandomRange(ctx, 0, int32(count-1))) + 1
 		}
 	}
 	state.RandSeed = ctx.RandSeed
 	return cheated
-}
-
-// cheatKept is the command the computer gave a fighter, as the fighter keeps it (cpucmd, char.go:13315) until its
-// commands are updated again, one whose keys do nothing keeping its last (char.go:13280-13285). Only a command that
-// can read true is kept: a player is not given one of a single key, a helper any (Char.command, char.go:5360-5370);
-// the noaicheat flag is read with the trigger (Context.CommandReads).
-func cheatKept(cheated string, f cmd.CommandFile, helper bool) string {
-	first, ok := firstCommandNamed(f, cheated)
-	if cheated == "" || !ok || !helper && !input.Cheatable(first) {
-		return ""
-	}
-	return cheated
-}
-
-// cheatNames are the names the cheated command is drawn among: the commands
-// of the character, then those of data/common.cmd it does not have.
-func cheatNames(prog *FighterProgram) []string {
-	names := input.DistinctNames(prog.Commands)
-	for _, name := range prog.CommonCommandNames {
-		if !slices.Contains(names, name) {
-			names = append(names, name)
-		}
-	}
-	return names
 }

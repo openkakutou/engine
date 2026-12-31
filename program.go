@@ -29,10 +29,10 @@ type FighterProgram struct {
 	States     map[int]cns.StateDef `json:"states"`
 	Animations []air.Animation      `json:"animations"`
 	Commands   cmd.CommandFile      `json:"commands"`
-	// CommonCommandNames are the names of data/common.cmd, which Ikemen GO
-	// appends to every character's command list: the computer's cheated command
-	// is drawn among them too. A Tag fighter has them in Commands already.
-	CommonCommandNames []string `json:"commonCommandNames,omitempty"`
+	// CommonCommands are the commands of data/common.cmd, which Ikemen GO appends to every character's command list: the
+	// computer's cheated command is drawn among their names too. A one-on-one fighter does not step them; a Tag
+	// fighter has them in Commands already.
+	CommonCommands []cmd.Command `json:"commonCommands,omitempty"`
 
 	// animIndex is Animations precomputed into a map keyed by Number, built
 	// once by NewFighterProgram -- see .vibe/decisions/013. It stays nil on a FighterProgram built via a raw struct literal
@@ -42,6 +42,10 @@ type FighterProgram struct {
 	// falls back to scanning Animations in that case, so neither of those
 	// existing construction paths needs to change.
 	animIndex map[int]air.Animation
+
+	// cheats is the list of the commands the computer can be given, built once with the program (withCheatList). Nil on a
+	// program built by a struct literal or decoded from JSON: cheatList then builds it on the spot.
+	cheats []input.Cheat
 
 	// compiled is States with each controller resolved once, built by
 	// NewFighterProgram and WithStates -- see .vibe/decisions/042. It is nil
@@ -172,7 +176,7 @@ func newFighterProgramFromFiles(files []StateFile, animations []air.Animation, c
 	}
 	prog := FighterProgram{States: states, Animations: animations, Commands: input.Remapped(commands), animIndex: indexAnimations(animations)}
 	prog.Constants = consts
-	return prog.WithScripts(scripts)
+	return prog.withCheatList().WithScripts(scripts)
 }
 
 // hasState reports whether number is defined in either format: the check of
@@ -337,7 +341,7 @@ func NewFighterProgram(states map[int]cns.StateDef, animations []air.Animation, 
 		Commands:   input.Remapped(commands),
 		animIndex:  indexAnimations(animations),
 		compiled:   statemachine.CompileStates(states),
-	}
+	}.withCheatList()
 }
 
 // indexAnimations is animations by number, the first of a number winning.

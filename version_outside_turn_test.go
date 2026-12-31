@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/openkakutou/character/cns"
-	"github.com/openkakutou/engine/v2/combat"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -90,14 +89,5 @@ func TestCheckCornerPush_AFighterInIkemenGOStatesWaitsForTheShakeWhateverItsOwnV
 		StateOwnerCharacter: evaluator.OwnerCharacter{IkemenChar: true}}
 	if got := push(thrown); got != 0 {
 		t.Errorf("a MUGEN fighter in the states of an Ikemen GO character is pushed by %v while the one it hit shakes, want 0", got)
-	}
-}
-
-func TestSetGuardTimes_AFighterInIkemenGOStatesGetsTheGuardTimesOfAnIkemenGOCharacter(t *testing.T) {
-	params := combat.HitDefParams{GuardHitTime: -1, GuardSlideTime: -1, GroundSlideTime: 7, GroundHitTime: 12}
-	thrown := evaluator.Context{InOpponentStates: true, StateOwnerCharacter: evaluator.OwnerCharacter{IkemenChar: true}}
-	setGuardTimes(&params, &thrown)
-	if params.GuardHitTime != 12 || params.GuardSlideTime != -1 {
-		t.Errorf("guard.hittime %d, guard.slidetime %d; want 12 and -1 (an Ikemen GO character's)", params.GuardHitTime, params.GuardSlideTime)
 	}
 }

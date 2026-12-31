@@ -533,7 +533,7 @@ func (change *stateChange) moveToOwner(on *evaluator.Context) {
 	}
 	on.InOpponentStates = true
 	on.StateOwner = change.ownerSlot
-	on.StateOwnerCharacter = evaluator.OwnerCharacter{Consts: change.owner.Consts, MugenVersion: change.owner.MugenVersion, IkemenChar: change.owner.IkemenChar}
+	on.StateOwnerCharacter = evaluator.OwnerCharacter{Consts: change.owner.Consts, MugenVersion: change.owner.MugenVersion, IkemenChar: change.owner.IkemenChar, Cheats: change.owner.Cheats}
 }
 
 // PendState is the change of a fighter to state number that another makes: the state is entered at the start of the

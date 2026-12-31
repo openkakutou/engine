@@ -132,10 +132,10 @@ type programRequest struct {
 // build returns the FighterProgram with its animation lookup and its .zss
 // scripts compiled once, at match creation. FighterProgram's own JSON
 // decoding only ever populates its exported States/Animations/Commands
-// fields, never the unexported index and compiled script (see
+// fields (and CommonCommands, which the computer's draw counts), never the unexported index and compiled script (see
 // .vibe/decisions/013 and 024).
 func (r programRequest) build() engine.FighterProgram {
-	prog := engine.NewFighterProgram(r.States, r.Animations, r.Commands).WithScripts(r.Scripts)
+	prog := engine.NewFighterProgram(r.States, r.Animations, r.Commands).WithCommonCommands(r.CommonCommands).WithScripts(r.Scripts)
 	return prog.WithLocalcoord(r.Localcoord[0], r.Localcoord[1])
 }
 

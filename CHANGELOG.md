@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- For a program that uses the Go module: `FighterProgram.CommonCommandNames` is `CommonCommands`, the commands themselves, given with `WithCommonCommands`; `Context.CheatCommand` is the index of the command plus one; `input.DistinctNames` is `input.CheatList`; `HitDefParams.CornerPush` no longer takes the version, which is `HitDefParams.IkemenStates`.
+
+### Fixed
+
+- A computer held or thrown by its opponent is given a command drawn among those of the opponent's list, as in Ikemen GO: it recovered from some throws when it should not, and missed other recoveries.
+- The commands of `data/common.cmd` that a character does not have can be given to its computer-played helpers.
+- A hit keeps the rules, MUGEN's or Ikemen GO's, it was made with: how long a guard slides and how far the attacker is pushed back at the edge of the screen no longer depend on what the attacker does when the hit lands. The same goes for a projectile.
+
 ## [2.144.0] - 2026-12-31
 
 ### Changed

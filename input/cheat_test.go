@@ -22,11 +22,14 @@ func TestCheatable_IsAMultiStepOrMultiKeyCommand(t *testing.T) {
 	}
 }
 
-// CommandList.Add groups the commands of a name at one index
-// (input.go:3031-3045): the names in the order of first appearance.
-func TestDistinctNames_AreInTheOrderOfFirstAppearanceWithoutRepeats(t *testing.T) {
-	f := cmd.CommandFile{Commands: []cmd.Command{{Name: "b"}, {Name: "a"}, {Name: "b"}, {Name: "c"}, {Name: "a"}}}
-	if got, want := DistinctNames(f), []string{"b", "a", "c"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("DistinctNames = %v, want %v", got, want)
+// CommandList.Add groups the commands of a name at one index (input.go:2923-2940): the names are in the order of first
+// appearance, the commands of the file before those of common.cmd, and what a player can be given is read in the first
+// command of the name.
+func TestCheatList_IsInTheOrderOfFirstAppearanceOwnThenCommonWithoutRepeats(t *testing.T) {
+	own := cmd.CommandFile{Commands: []cmd.Command{{Name: "b", Input: "a"}, {Name: "a", Input: "a+b"}, {Name: "b", Input: "F, a"}}}
+	common := []cmd.Command{{Name: "a", Input: "x"}, {Name: "recovery", Input: "x+y"}}
+	want := []Cheat{{"b", false}, {"a", true}, {"recovery", true}}
+	if got := CheatList(own, common); !reflect.DeepEqual(got, want) {
+		t.Errorf("CheatList = %v, want %v", got, want)
 	}
 }

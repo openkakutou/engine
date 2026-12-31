@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: [149]
 ---
 # The Command the Computer Is Given, Beyond Its Own List
@@ -13,11 +13,13 @@ Three differences with v1.0.0 in which command the computer is given, older than
 `cheatNames` also builds its list again at each draw that gives a command, though it never changes in a match.
 
 ## Acceptance Criteria
-- [ ] A computer whose character has no `recovery` command of its own can be given the one of `data/common.cmd`, with a `Tick` test that fails before
-- [ ] A computer in its opponent's states is given a command of the opponent's list, with a `Tick` test that fails before
-- [ ] `enemynear, command = "x"` read by a MUGEN character follows v1.0.0's place in the list, for a recognized command and a given one, or a decision says why not
-- [ ] The names are listed once, when the program of the fighter is built
-- [ ] The number and the order of the draws do not change
+- [x] A computer whose character has no `recovery` command of its own can be given the one of `data/common.cmd`, with a `Tick` test that fails before
+- [x] A computer in its opponent's states is given a command of the opponent's list, with a `Tick` test that fails before
+- [x] `enemynear, command = "x"` read by a MUGEN character follows v1.0.0's place in the list, for a recognized command and a given one, or a decision says why not
+- [x] The names are listed once, when the program of the fighter is built
+- [x] The number and the order of the draws do not change
 
 ## Notes
 Found by the review of items 149 and 150 on 2026-12-31 and read in the source; not seen in a match.
+- Done on 2026-12-31 (decision 085). The commands of the `data/common.cmd` that comes with v1.0.0 are blank or of a single key: a player is never given one of them, only a helper; the test of the first criterion uses a `common.cmd` of its own. The third criterion is answered by the known limit of decision 085 and goes on in item 157.
+- Of the 628 fights, 6 end otherwise (Supergirl, Steel, Ruby, Elsa, Lee Rekka, Blanka Groove K) and Catherine's differs on the way: in each, at the first tick that differs, Kung Fu Man or its opponent is in the other's states and the index drawn is, or is no longer, that of `recovery`.

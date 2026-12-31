@@ -400,32 +400,35 @@ type HitDefParams struct {
 	// CornerPush gives the defaults of the others.
 	CornerPushVelOff, CornerPushVelMul       [5]float64
 	HasCornerPushVelOff, HasCornerPushVelMul [5]bool
+	// IkemenStates is that the states that ran the HitDef are an Ikemen GO character's, whose defaults it takes: the guard
+	// times and the corner push distance (stWgi in the HitDef controller, v1.0.0, char.go:880, 923, 3679-3685). The one
+	// that reads the HitDef sets it, from what it kept when the controller ran; ParseHitDef leaves it false.
+	IkemenStates bool
 }
 
 // CornerPush is the five corner push distances and multipliers of the HitDef
-// (ground, air, down, guard, airguard), their absent values filled as Ikemen GO
-// does when it finishes the HitDef (v1.0.0, char.go:919-933): an attack in the air
-// (airAttr) has none. On the ground a MUGEN character takes 1.3 times
-// guard.velocity, and 0.7 as the multiplier; an Ikemen GO one (ikemenChar) the
-// ground velocity and -1, the friction of the fighter hit. The other groups
-// take the ground's. The numbers are float32.
-func (p HitDefParams) CornerPush(ikemenChar, airAttr bool) (off, mul [5]float64) {
+// (ground, air, down, guard, airguard), their absent distances filled as Ikemen GO
+// does when it finishes the HitDef (v1.0.0, char.go:919-933), by the version of the
+// states that ran it (IkemenStates): an attack in the air (airAttr) has none. On the
+// ground a MUGEN character takes 1.3 times guard.velocity, an Ikemen GO one the
+// ground velocity. The other groups take the ground's. The numbers are float32.
+// An absent multiplier, or a negative one, is -1: v1.0.0 has no such parameter, the
+// multiplier is the default of the version of the one that pushes, as it pushes
+// (posUpdate, char.go:9746-9761); a written one is the engine's.
+func (p HitDefParams) CornerPush(airAttr bool) (off, mul [5]float64) {
 	off, mul = p.CornerPushVelOff, p.CornerPushVelMul
 	if !p.HasCornerPushVelOff[0] {
 		switch {
 		case airAttr:
 			off[0] = 0
-		case ikemenChar:
+		case p.IkemenStates:
 			off[0] = float64(float32(p.GroundVelocityX))
 		default:
 			off[0] = float64(float32(p.GuardVelocityX) * float32(1.3))
 		}
 	}
 	if !p.HasCornerPushVelMul[0] {
-		mul[0] = 0.7
-		if ikemenChar {
-			mul[0] = -1
-		}
+		mul[0] = -1
 	}
 	for i := 1; i < len(off); i++ {
 		if !p.HasCornerPushVelOff[i] {

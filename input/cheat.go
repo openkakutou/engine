@@ -21,18 +21,28 @@ func Cheatable(c cmd.Command) bool {
 	return keys > 1
 }
 
-// DistinctNames are the names of the commands of the file in the order of
-// their first appearance: Ikemen GO's CommandList groups the commands of a name
-// at one index (Add, input.go:3031-3045), and the computer's cheated command is
-// drawn among these indexes (char.go:13246-13251).
-func DistinctNames(f cmd.CommandFile) []string {
-	names := make([]string, 0, len(f.Commands))
-	seen := make(map[string]bool, len(f.Commands))
-	for _, c := range f.Commands {
-		if !seen[c.Name] {
+// Cheat is one name of a fighter's command list, which the computer's cheated command is drawn among.
+type Cheat struct {
+	Name string
+	// Player is that a player can be given it: its first command is Cheatable. A helper is given any.
+	Player bool
+}
+
+// CheatList are the names of the command list of a character in the order of their first appearance, those of own then
+// those of common (data/common.cmd, appended to its text, compiler.go:8189-8203, 8621-8634): CommandList.Add groups the
+// commands of a name at one index (input.go:2923-2940), the first of them being the one Char.command reads for the steps
+// (char.go:5360-5370), and the computer's cheated command is an index among them (char.go:13246-13251).
+func CheatList(own cmd.CommandFile, common []cmd.Command) []Cheat {
+	list := make([]Cheat, 0, len(own.Commands)+len(common))
+	seen := make(map[string]bool, cap(list))
+	for _, commands := range [][]cmd.Command{own.Commands, common} {
+		for _, c := range commands {
+			if seen[c.Name] {
+				continue
+			}
 			seen[c.Name] = true
-			names = append(names, c.Name)
+			list = append(list, Cheat{Name: c.Name, Player: Cheatable(c)})
 		}
 	}
-	return names
+	return list
 }

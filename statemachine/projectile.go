@@ -60,6 +60,7 @@ func applyProjectile(ctrl cns.Controller, runner, on *evaluator.Context) error {
 		s.CancelAnim = s.RemAnim // projremanim unless given (bytecode.go:9025-9027)
 	}
 	s.From, s.FromFacing = on.Position, on.Facing
+	s.HitDefIkemen = on.RunsIkemenStates()
 	s.PosType = "p1"
 	if raw, ok := ctrl.Parameters["postype"]; ok {
 		s.PosType = posTypeOf(raw)

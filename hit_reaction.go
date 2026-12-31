@@ -375,7 +375,6 @@ func (r *hitReaction) guard() error {
 		getter.rt.changing = false
 	}
 	getter.rt.noteHitTick()
-	setGuardTimes(&r.params, &by.rt.Context)
 	target := guardReaction(ctx, r.defender, r.params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
 	snapToAttacker(by, ctx, &r.params, false)
 	holdsPauseMoveTime(r.state, getter.rt)

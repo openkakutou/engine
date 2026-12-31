@@ -557,10 +557,13 @@ func (rt *FighterRuntime) hitParams() *combat.HitDefParams {
 }
 
 // parseHitDef is hitDef's parameters as from, its fighter or its projectile's place, lands
-// it, the unhittable time a throw gives by default included (char.go:1062-1078).
+// it, the unhittable time a throw gives by default included (char.go:1062-1078). What the HitDef leaves out and the
+// version decides is filled with the one it kept when its controller ran (Context.HitDefIkemen), not the one from has now.
 func parseHitDef(hitDef cns.Controller, from *evaluator.Context) combat.HitDefParams {
 	params := combat.ParseHitDefAt(hitDef.Parameters, from.OriginScl())
 	params.Attr, _ = evaluator.ParseAttr(hitDef.Parameters["attr"], true)
+	params.IkemenStates = from.HitDefIkemen
+	setGuardTimes(&params, from.Ikemen100Bugs)
 	times := &params.UnhittableTime
 	if times[0] != combat.Unwritten && times[1] != combat.Unwritten {
 		return params
@@ -643,7 +646,7 @@ func (p *hitPhase) projectilesOn(getter hitGetter, slot int) error {
 		from := &tickWork.projectile
 		*from = rt.Context
 		from.Position, from.Facing, from.LocalScl = proj.Position, proj.Facing, proj.LocalScl()
-		from.AttackMuls = proj.AttackMuls
+		from.AttackMuls, from.HitDefIkemen = proj.AttackMuls, proj.HitDefIkemen
 		params := parseHitDef(proj.HitDef, from)
 		ofProjectile := evaluator.IsProjectileAttr(params.Attr)
 		if (touchedByProjectile && ofProjectile) || !p.projectileCanHit(getter, slot, proj, &params) {

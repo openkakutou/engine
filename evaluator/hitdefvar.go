@@ -37,6 +37,7 @@ func compileHitDefVar(n callNode) code {
 	return reading(func(ctx *Context) Value {
 		params := combat.ParseHitDefAt(ctx.HitDefWritten, ctx.OriginScl())
 		params.Attr, _ = ParseAttr(ctx.HitDefWritten["attr"], true)
+		params.IkemenStates = ctx.HitDefIkemen
 		return read(&hitDefRead{ctx: ctx, params: params, written: ctx.HitDefWritten})
 	})
 }
@@ -227,7 +228,7 @@ func hitDefCornerPush(name string) func(h *hitDefRead) float64 {
 			if len(h.written) == 0 {
 				return math.NaN() // no HitDef has given its defaults
 			}
-			off, _ := h.params.CornerPush(h.ctx.RunsIkemenStates(), IsAirAttack(h.params.Attr))
+			off, _ := h.params.CornerPush(IsAirAttack(h.params.Attr))
 			return off[i]
 		}
 	}

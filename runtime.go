@@ -253,7 +253,7 @@ func (p FighterProgram) versions() (mugen [2]int, ikemen bool) {
 // setStateOwnerCharacter gives ctx what it reads of the character of owner, whose states it runs.
 func setStateOwnerCharacter(ctx *evaluator.Context, owner FighterProgram) {
 	mugen, ikemen := owner.versions()
-	ctx.StateOwnerCharacter = evaluator.OwnerCharacter{Consts: owner.Constants, MugenVersion: mugen, IkemenChar: ikemen}
+	ctx.StateOwnerCharacter = evaluator.OwnerCharacter{Consts: owner.Constants, MugenVersion: mugen, IkemenChar: ikemen, Cheats: owner.cheatList()}
 }
 
 // takeStatesOf sends ctx into the states and animations of the character of the player in slot: its opponent's, in

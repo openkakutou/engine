@@ -17,7 +17,6 @@ import (
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/character/zss"
 	"github.com/openkakutou/engine/v2/evaluator"
-	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/statemachine"
 )
 
@@ -322,9 +321,9 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 		}
 		commonConst = commonConstFile
 	}
-	var commonNames []string
+	var commonCommands []cmd.Command
 	if common == nil || !common.commands {
-		commonNames, err = commonCommandNames(files, dirs)
+		commonCommands, err = commonCommandsOf(files, dirs)
 		if err != nil {
 			return FighterProgram{}, nil, err
 		}
@@ -347,7 +346,7 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 	prog.IkemenVersion = parseIkemenVersion(ch.IkemenVersion)
 	prog.MugenVersion = parseMugenVersion(ch.MugenVersion)
 	prog.Name, prog.Author, prog.DisplayName = ch.Name, ch.Author, ch.DisplayName
-	prog.CommonCommandNames = commonNames
+	prog = prog.WithCommonCommands(commonCommands)
 	prog.LocalcoordWidth, prog.LocalcoordHeight = width, height
 	return prog, missing, nil
 }
@@ -588,14 +587,13 @@ func withCommonCommands(files fileAccess, dirs []string, commands cmd.CommandFil
 	return commands, true, nil
 }
 
-// commonCommandNames are the distinct names of data/common.cmd in file order,
-// none when no folder holds the file.
-func commonCommandNames(files fileAccess, dirs []string) ([]string, error) {
+// commonCommandsOf are the commands of data/common.cmd in file order, none when no folder holds the file.
+func commonCommandsOf(files fileAccess, dirs []string) ([]cmd.Command, error) {
 	common, found, err := withCommonCommands(files, dirs, cmd.CommandFile{})
 	if err != nil || !found {
 		return nil, err
 	}
-	return input.DistinctNames(common), nil
+	return common.Commands, nil
 }
 
 // loadStateFile finds entry in dirs, falling back to "<entry>.zss", and

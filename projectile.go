@@ -63,6 +63,9 @@ type Projectile struct {
 	KeepsOnHit                      bool
 	Velocity, Accel, VelMul, RemVel [2]float64
 	HitDef                          cns.Controller
+	// HitDefIkemen is that the states that threw it are an Ikemen GO character's: its HitDef is read with that version
+	// (Context.HitDefIkemen), not with the one its thrower runs as it lands.
+	HitDefIkemen bool
 	// AttackMuls are its thrower's attack multipliers as it threw it (parentAttackMul,
 	// v1.0.0, char.go:2513).
 	AttackMuls evaluator.AttackMuls
@@ -208,7 +211,7 @@ func thrownProjectile(s *evaluator.ProjectileSpawn, thrower *evaluator.Context) 
 		Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
 		Written:  WrittenProjectile{Hits: s.Hits, Priority: s.Priority},
 		Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
-		HitDef: hitDef, AttackMuls: s.AttackMuls, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
+		HitDef: hitDef, HitDefIkemen: s.HitDefIkemen, AttackMuls: s.AttackMuls, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
 		Scl: thrower.Scl(), XScale: xscale, YScale: yscale, Scale: scale, Angle: s.Angle, SprPriority: s.SprPriority, LayerNo: s.LayerNo, Shadow: s.Shadow, Reflection: s.Reflection,
 	}
 	thrown.faceItsWay()

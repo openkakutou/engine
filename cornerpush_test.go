@@ -57,18 +57,26 @@ func TestCheckCornerPush_GetterReachingTheEdge_PushesTheAttackerTheWholeDistance
 	}
 }
 
-// A negative multiplier is the friction of the fighter hit: stand.friction
-// standing, crouch.friction crouching (char.go:9750-9761; defaults 0.85 and
-// 0.82).
-func TestCheckCornerPush_NegativeMultiplier_IsTheFrictionOfTheGetter(t *testing.T) {
+// A negative multiplier is the default of the version of the states the attacker runs as it pushes: the friction of the
+// fighter hit for an Ikemen GO character's, stand.friction standing, crouch.friction crouching (defaults 0.85 and
+// 0.82), 0.7 for a MUGEN one's (char.go:9750-9761).
+func TestCheckCornerPush_NegativeMultiplier_IsTheDefaultOfTheVersionOfThePusher(t *testing.T) {
+	ikemen := func() *evaluator.Context {
+		attacker := cornerAttacker(-6, -1)
+		attacker.IkemenChar = true
+		return attacker
+	}
 	standing := cornerGetter(100, 0)
-	_, mul := checkCornerPush(cornerAttacker(-6, -1), []*evaluator.Context{standing}, cornerScreen, false)
+	_, mul := checkCornerPush(ikemen(), []*evaluator.Context{standing}, cornerScreen, false)
 	wantCornerPush(t, 0, mul, 0, 0.85)
 
 	crouching := cornerGetter(100, 0)
 	crouching.StateType = 'C'
-	_, mul = checkCornerPush(cornerAttacker(-6, -1), []*evaluator.Context{crouching}, cornerScreen, false)
+	_, mul = checkCornerPush(ikemen(), []*evaluator.Context{crouching}, cornerScreen, false)
 	wantCornerPush(t, 0, mul, 0, 0.82)
+
+	_, mul = checkCornerPush(cornerAttacker(-6, -1), []*evaluator.Context{standing}, cornerScreen, false)
+	wantCornerPush(t, 0, mul, 0, 0.7)
 }
 
 // An Ikemen GO attacker waits for the getter's shake to end; a MUGEN one does

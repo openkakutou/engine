@@ -3,6 +3,7 @@ package evaluator
 import (
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"math"
 	"strings"
@@ -423,10 +424,14 @@ type Context struct {
 	// held/triggered this tick, checked by the Command trigger. A nil map
 	// reads every command as not active.
 	ActiveCommands map[string]bool
-	// CheatCommand is the command the computer gave the fighter when its commands were last updated, "" for none
-	// (Ikemen GO's cpucmd, v1.0.0, char.go:13315): kept until the next update, and read with the Command trigger
-	// (CommandReads). The engine keeps only one that can read true.
-	CheatCommand string
+	// CheatCommand is the index, plus 1, of the command the computer gave the fighter when its commands were last
+	// updated, 0 for none (Ikemen GO's cpucmd, v1.0.0, char.go:13250, 13315): in the list of the owner of the states it
+	// ran then. It is kept until the next update, and the Command trigger finds what it is in the list it reads
+	// (CommandReads).
+	CheatCommand int
+	// Cheats is the command list of the fighter's own character, the names the computer's index counts, set by the
+	// engine as the commands are updated.
+	Cheats []input.Cheat
 	// Sounds is the list of SoundEvents a PlaySnd controller recorded
 	// during the current statemachine.Step call, in trigger order. Unlike
 	// Vars/Power, this is not persistent fighter state: it is a per-tick
@@ -636,6 +641,11 @@ type Context struct {
 	// HitDefWritten are the parameters of the last HitDef or ReversalDef the fighter ran, their numbers evaluated, for
 	// HitDefVar; nil since it entered a state without hitdefpersist. Never changed in place.
 	HitDefWritten map[string]string
+	// HitDefIkemen is that the states that ran that HitDef or ReversalDef are an Ikemen GO character's: the owner of the
+	// state, or the fighter itself in a negative state (stWgi at the controller, v1.0.0, char.go:3679-3685). Set where the
+	// controller runs, it is the version the HitDef keeps: what it leaves out is read with it, whatever the fighter runs
+	// when the HitDef lands.
+	HitDefIkemen bool
 	// HitDefGuardDist is the current HitDef's guard.dist x reach, front and
 	// back (its constants' size.attack.dist.width when the HitDef gives
 	// none), which the engine reads to set the InGuardDist of the fighters it
@@ -1292,6 +1302,8 @@ type OwnerCharacter struct {
 	Consts       *Constants
 	MugenVersion [2]int
 	IkemenChar   bool
+	// Cheats is its command list.
+	Cheats []input.Cheat
 }
 
 // RunsIkemenStates reports that what runs now is of an Ikemen GO character (stWgi, v1.0.0,
@@ -1375,10 +1387,31 @@ func (c *Context) DropCounters(n int) {
 }
 
 // CommandReads is what the Command trigger reads for a command name: the command is recognized, or the computer gave it to
-// the fighter and noaicheat is not asserted at this moment (Char.command, v1.0.0, char.go:5344-5376).
+// the fighter and noaicheat is not asserted at this moment (Char.command, v1.0.0, char.go:5343-5376). The computer gave
+// an index: it is the command of that place in the list the trigger reads, a MUGEN reader's states reading the list
+// of the owner of the fighter's states and any other the fighter's own, as `recovery` does (OC_command,
+// bytecode.go:2194-2212).
+// shortcut: through a redirection the name is not looked up in the list of the reader's owner to read its place in the
+// fighter's: the name is read in the fighter's list, as for the commands it recognizes (bytecode.go:2205-2211).
 func (c *Context) CommandReads(name string) bool {
 	if c.ActiveCommands[name] {
 		return true
 	}
-	return c.CheatCommand == name && c.AILevel > 0 && !c.Asserted.Has("noaicheat")
+	if c.CheatCommand == 0 || c.AILevel <= 0 || c.Asserted.Has("noaicheat") {
+		return false
+	}
+	list := c.Cheats
+	if c.InOpponentStates && !c.readerIsIkemen() && name != "recovery" {
+		list = c.StateOwnerCharacter.Cheats
+	}
+	return c.cheatedIn(list, c.CheatCommand-1, name)
+}
+
+// cheatedIn is that the command the computer gave, the index of list, is name, and can read true: a player is not given
+// a command of a single key, a helper any (Char.command, char.go:5360-5370).
+func (c *Context) cheatedIn(list []input.Cheat, index int, name string) bool {
+	if index < 0 || index >= len(list) || list[index].Name != name {
+		return false
+	}
+	return c.IsHelper || list[index].Player
 }

@@ -1,9 +1,12 @@
 package evaluator
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func hitDefContext(written map[string]string) Context {
-	return Context{HitDefWritten: written, HitDefGuardDist: [2]float64{120, 10}, IkemenChar: true}
+	return Context{HitDefWritten: written, HitDefGuardDist: [2]float64{120, 10}, IkemenChar: true, HitDefIkemen: true}
 }
 
 func TestHitDefVar_ReadsWhatTheHitDefWrites(t *testing.T) {
@@ -63,5 +66,16 @@ func TestHitDefVar_RefusesWhatItCannotRead(t *testing.T) {
 		if _, err := Evaluate(text, Context{}); err == nil {
 			t.Errorf("%s: no error", text)
 		}
+	}
+}
+
+// A HitDef is read with the version it was run with, not the one the fighter has when HitDefVar asks: an Ikemen GO
+// character reading the HitDef a MUGEN character's states ran has 1.3 times guard.velocity as its corner push
+// (finalizeParams, v1.0.0, char.go:919-925).
+func TestHitDefVar_ReadsTheCornerPushWithTheVersionTheHitDefWasRunWith(t *testing.T) {
+	ctx := hitDefContext(map[string]string{"attr": "S, NA", "ground.velocity": "-5", "guard.velocity": "-6"})
+	ctx.HitDefIkemen = false
+	if got := evaluated(t, "HitDefVar(Ground.CornerPush.VelOff)", ctx); math.Abs(got.Number+7.8) > 1e-5 {
+		t.Errorf("HitDefVar(Ground.CornerPush.VelOff) = %v, want -7.8", got)
 	}
 }

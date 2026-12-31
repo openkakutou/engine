@@ -18,22 +18,20 @@ func fallShakeAmpl(ampl, attackerScl, defenderScl float64) float64 {
 }
 
 // setGuardTimes gives an attack without a guard.hittime its ground.hittime (nightly 4aa65050, char.go:982). v1.0.0
-// gives the ground.slidetime of an attacker in the states of a MUGEN character (char.go:878-884), which stays the
-// default of guard.slidetime, and so of guard.ctrltime, for that attacker.
-func setGuardTimes(params *combat.HitDefParams, attacker *evaluator.Context) {
+// gives the ground.slidetime of a HitDef run by the states of a MUGEN character (char.go:878-884), which stays the
+// default of guard.slidetime, and so of guard.ctrltime, for that attack. bugs is Ikemen100Bugs.
+func setGuardTimes(params *combat.HitDefParams, bugs bool) {
 	if params.GuardHitTime >= 0 {
 		return
 	}
 	params.GuardHitTime = params.GroundHitTime
-	// v1.0.0 reads the version in the HitDef controller, in the turn (minus 0, bytecode.go:7997): that of the
-	// states the attacker ran then.
-	if attacker.StatesOwnerIsIkemen() {
+	if params.IkemenStates {
 		return
 	}
 	if params.GuardSlideTime < 0 {
 		params.GuardSlideTime = params.GroundSlideTime
 	}
-	if attacker.Ikemen100Bugs {
+	if bugs {
 		params.GuardHitTime = params.GroundSlideTime
 	}
 }
