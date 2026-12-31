@@ -141,6 +141,9 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 	// reverser (hpFix, char.go:14343, 14348).
 	if hitTypeFor(params, att.Context.StateType) != 0 {
 		rt.pauseOnContact(params.PauseTime[0])
+		// Its hits count for its side, and for the attacker as hits received (hitResultCheck, v1.0.0, char.go:11447-11453).
+		att.Context.ReceivedHits += params.NumHits
+		addComboHits(p.state, p.runtimes, hitDefSide(hitDef, rev), params.NumHits)
 	}
 	if !att.gotHitTick {
 		att.HitPause = attackerHitPause(rev, params.PauseTime[1])

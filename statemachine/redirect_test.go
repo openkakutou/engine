@@ -1,11 +1,13 @@
 package statemachine
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
@@ -33,12 +35,8 @@ func spyOn(t *testing.T, e *controllerEntry) *call {
 		e.act = func(_ cns.Controller, runner, on *evaluator.Context) error { got.record(runner, on); return nil }
 	case e.resolvedAct != nil:
 		e.resolvedAct = func(_ *ResolvedController, runner, on *evaluator.Context) error { got.record(runner, on); return nil }
-	case e.forMatch != nil:
-		e.forMatch = func(_ cns.Controller, ctx *evaluator.Context) error { got.record(ctx, ctx); return nil }
-	case e.legacy.handler != nil:
-		e.legacy.handler = func(_ cns.Controller, ctx *evaluator.Context) error { got.record(ctx, ctx); return nil }
 	default:
-		e.legacy.resolved = func(_ *ResolvedController, ctx *evaluator.Context) error { got.record(ctx, ctx); return nil }
+		e.forMatch = func(_ cns.Controller, ctx *evaluator.Context) error { got.record(ctx, ctx); return nil }
 	}
 	return got
 }
@@ -63,22 +61,14 @@ func runWith(t *testing.T, name string, e *controllerEntry, runner *evaluator.Co
 
 // Every type is run through one function that resolves its redirectid (v1.0.0, getRedirectedChar,
 // bytecode.go:4858-4874): a type that acts on the fighter named is given it, one that takes no redirectid in v1.0.0
-// runs whatever it says, the others are reported and not run.
+// runs whatever it says.
 func TestControllers_RedirectIDIsResolvedForEveryType(t *testing.T) {
-	var acting, unredirected, adapted, reading int
+	var acting, unredirected int
 	for name, e := range controllers {
-		if e.legacy.readsRedirect {
-			reading++
-			continue
-		}
-		moved := e.act != nil || e.resolvedAct != nil
-		switch {
-		case e.forMatch != nil:
+		if e.forMatch != nil {
 			unredirected++
-		case moved:
+		} else {
 			acting++
-		default:
-			adapted++
 		}
 		t.Run(name, func(t *testing.T) {
 			got := spyOn(t, e)
@@ -106,18 +96,13 @@ func TestControllers_RedirectIDIsResolvedForEveryType(t *testing.T) {
 				t.Errorf("an id nobody has: %d calls more, warnings %v, want none and one warning", got.count-before, runner.Warnings)
 			}
 			runWith(t, name, e, runner, "enemynear, ID")
-			switch {
-			case moved && (got.count != before+1 || got.runner != runner || got.on != enemy):
+			if got.count != before+1 || got.runner != runner || got.on != enemy {
 				t.Errorf("a redirectid naming the enemy: %d calls, run by %p on %p, want one by the runner %p on the enemy %p", got.count-before, got.runner, got.on, runner, enemy)
-			case !moved && got.count != before:
-				t.Errorf("a redirectid naming the enemy: %d calls, want none", got.count-before)
-			case !moved && !slices.Contains(runner.Unsupported, name+":redirectid"):
-				t.Errorf("unsupported %v, want %s:redirectid", runner.Unsupported, name)
 			}
 		})
 	}
-	if acting == 0 || unredirected == 0 || adapted == 0 || reading == 0 {
-		t.Errorf("%d types act on the one named, %d take no redirectid, %d are adapted, %d read it themselves: want some of each", acting, unredirected, adapted, reading)
+	if acting == 0 || unredirected == 0 {
+		t.Errorf("%d types act on the one named, %d take no redirectid: want some of each", acting, unredirected)
 	}
 }
 
@@ -581,12 +566,13 @@ func init() {
 		want: []any{1000, 800, 0, 700, 700, 3},
 	}
 	namedCases["gethitvarset"] = namedCase{
-		params:  map[string]string{"xvel": differs, "fall.yvel": differs, "fall.xvel": differs, "fall.damage": differs, "yaccel": differs, "fall": flag},
+		params: map[string]string{"xvel": differs, "fall.yvel": differs, "fall.xvel": differs, "fall.damage": differs, "yaccel": differs, "fall": flag,
+			"fall.envshake.time": differs, "fall.envshake.freq": differs, "fall.envshake.phase": differs, "fall.envshake.ampl": differs},
 		prepare: inSpaces,
 		observe: bothOf(func(c *evaluator.Context) any {
-			return [7]any{c.GetHit.Xvel, c.GetHit.FallYvel, c.GetHit.FallXvel, c.GetHit.HasFallXvel, c.GetHit.FallDamage, c.GetHit.Yaccel, c.GetHit.Fall}
+			return [8]any{c.GetHit.Xvel, c.GetHit.FallYvel, c.GetHit.FallXvel, c.GetHit.HasFallXvel, c.GetHit.FallDamage, c.GetHit.Yaccel, c.GetHit.Fall, c.GetHit.FallEnvShake}
 		}),
-		want: []any{[7]any{0.0, 0.0, 0.0, false, 0, 0.0, false}, [7]any{6.0, 6.0, 6.0, true, 3, 6.0, true}},
+		want: []any{[8]any{0.0, 0.0, 0.0, false, 0, 0.0, false, evaluator.EnvShake{}}, [8]any{6.0, 6.0, 6.0, true, 3, 6.0, true, evaluator.EnvShake{Time: 3, Freq: 3, Phase: 3, Ampl: 6}}},
 	}
 	// Family 8, animation and colours.
 	namedCases["changeanim"] = namedCase{
@@ -621,6 +607,325 @@ func init() {
 			want:    []any{[2]any{"", 0.0}, [2]any{name, 3.0}},
 		}
 	}
+	// Family 9, explods, dust and texts: the explod is the one named's, its places are in its space (bytecode.go:6192,
+	// 6247-6290, 7220, 10954-10958), a text is written in the space of the runner (bytecode.go:13634).
+	spawnOf := func(c *evaluator.Context) evaluator.ExplodSpawn {
+		if len(c.NewExplods) == 0 {
+			return evaluator.ExplodSpawn{}
+		}
+		return c.NewExplods[0]
+	}
+	modificationOf := func(c *evaluator.Context) evaluator.ExplodModification {
+		if len(c.ModifiedExplods) == 0 {
+			return evaluator.ExplodModification{}
+		}
+		return c.ModifiedExplods[0]
+	}
+	withExplod := func(runner, enemy *evaluator.Context) {
+		inSpaces(runner, enemy)
+		enemy.QueueExplod(evaluator.ExplodSpawn{ID: 7})
+	}
+	sevenOrNine := "Cond(TeamSide = 1, 7, 9)"
+	namedCases["explod"] = namedCase{
+		params: map[string]string{"pos": differs + ", " + differs, "vel": differs, "accel": differs, "anim": differs, "id": differs, "postype": "p1"},
+		prepare: func(runner, enemy *evaluator.Context) {
+			inSpaces(runner, enemy)
+			enemy.LayerNo = 1
+			enemy.Anims = map[int]air.Animation{3: {}}
+		},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			s := spawnOf(enemy)
+			return []any{len(runner.NewExplods), len(enemy.NewExplods), s.Pos, s.Vel, s.Accel, s.Anim, s.ID, s.LayerNo}
+		},
+		want: []any{0, 1, [2]float64{6, 6}, [2]float64{6, 0}, [2]float64{6, 0}, 3, 3, 1},
+	}
+	namedCases["modifyexplod"] = namedCase{
+		params:  map[string]string{"id": sevenOrNine, "postype": "p1", "pos": differs + ", " + differs},
+		prepare: withExplod,
+		observe: func(runner, enemy *evaluator.Context) []any {
+			m := modificationOf(enemy)
+			return []any{len(runner.ModifiedExplods), len(enemy.ModifiedExplods), m.ID, m.Pos}
+		},
+		want: []any{0, 1, 7, [2]float64{6, 6}},
+	}
+	namedCases["removeexplod"] = namedCase{
+		params:  map[string]string{"id": sevenOrNine},
+		prepare: withExplod,
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{len(runner.RemovedExplods), len(enemy.RemovedExplods), len(enemy.ExplodIDs)}
+		},
+		want: []any{0, 1, 0},
+	}
+	namedCases["explodbindtime"] = namedCase{
+		params:  map[string]string{"id": sevenOrNine, "time": differs},
+		prepare: withExplod,
+		observe: func(runner, enemy *evaluator.Context) []any {
+			m := modificationOf(enemy)
+			return []any{len(runner.ModifiedExplods), m.ID, m.BindTime}
+		},
+		want: []any{0, 7, 3},
+	}
+	namedCases["gamemakeanim"] = namedCase{
+		params:  map[string]string{"pos": differs + ", " + differs, "value": differs},
+		prepare: inSpaces,
+		observe: func(runner, enemy *evaluator.Context) []any {
+			s := spawnOf(enemy)
+			return []any{len(runner.NewExplods), len(enemy.NewExplods), s.Pos, s.Anim}
+		},
+		want: []any{0, 1, [2]float64{6, 6}, 3},
+	}
+	// A dust is placed as written, in no space but the common one (bytecode.go:10954-10958).
+	namedCases["makedust"] = namedCase{
+		params: map[string]string{"pos": differs + ", " + differs, "spacing": "1"},
+		prepare: func(runner, enemy *evaluator.Context) {
+			inSpaces(runner, enemy)
+			runner.DustSpacing, enemy.DustSpacing = 5, 5
+			enemy.LayerNo = 1
+		},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			s := spawnOf(enemy)
+			return []any{len(runner.NewExplods), len(enemy.NewExplods), s.Pos, s.LayerNo, enemy.DustSpacing}
+		},
+		want: []any{0, 1, [2]float64{3, 3}, 1, 0},
+	}
+	textOf := func(c *evaluator.Context) evaluator.Text {
+		if len(c.Texts) == 0 {
+			return evaluator.Text{}
+		}
+		return c.Texts[0]
+	}
+	// The runner is in a space four times as wide as the one it ends in, the enemy in one twice as wide: the text is
+	// written in the runner's, whose 0.25 gives 0.75.
+	textSpaces := func(runner, enemy *evaluator.Context) {
+		runner.Consts, enemy.Consts = evaluator.DefaultConstantsAt(1280, 960), evaluator.DefaultConstantsAt(640, 480)
+		enemy.Texts = []evaluator.Text{{ID: 7}}
+	}
+	namedCases["text"] = namedCase{
+		params:  map[string]string{"id": differs, "pos": differs + ", " + differs, "text": `"hi"`},
+		prepare: func(runner, enemy *evaluator.Context) { textSpaces(runner, enemy); enemy.Texts = nil },
+		observe: func(runner, enemy *evaluator.Context) []any {
+			t := textOf(enemy)
+			return []any{len(runner.Texts), len(enemy.Texts), t.ID, t.Pos}
+		},
+		want: []any{0, 1, 3, [2]float64{0.75, 0.75}},
+	}
+	namedCases["modifytext"] = namedCase{
+		params:  map[string]string{"id": sevenOrNine, "removetime": differs},
+		prepare: textSpaces,
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{len(runner.Texts), textOf(enemy).RemoveTime, len(runner.Warnings)}
+		},
+		want: []any{0, 3, 0},
+	}
+	namedCases["removetext"] = namedCase{
+		params:  map[string]string{"id": sevenOrNine},
+		prepare: textSpaces,
+		observe: func(runner, enemy *evaluator.Context) []any { return []any{len(enemy.Texts)} },
+		want:    []any{0},
+	}
+	// Family 10, sounds and messages: what is asked is the one named's, in its space and on its channels
+	// (bytecode.go:5103-5183, 11302-11363, 13217-13350, 11107-11135, 11657-11675).
+	twoSounds := func(runner, enemy *evaluator.Context) {
+		inSpaces(runner, enemy)
+		runner.Consts, enemy.Consts = evaluator.DefaultConstantsAt(320, 240), evaluator.DefaultConstantsAt(320, 240)
+		enemy.Facing = match.FacingLeft
+		enemy.AskedSounds = []evaluator.SoundEvent{{Channel: 3}, {Channel: 5}}
+	}
+	channelsOf := func(c *evaluator.Context) any {
+		var channels []int
+		for _, sound := range c.AskedSounds {
+			channels = append(channels, sound.Channel)
+		}
+		return fmt.Sprint(channels)
+	}
+	namedCases["playsnd"] = namedCase{
+		params: map[string]string{"value": "5, 7", "channel": differs, "pan": differs},
+		prepare: func(runner, enemy *evaluator.Context) {
+			twoSounds(runner, enemy)
+			enemy.AskedSounds, enemy.Position.X = nil, 10
+		},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			if len(enemy.AskedSounds) == 0 {
+				return []any{len(runner.Sounds), 0, 0, 0.0, 0.0}
+			}
+			s := enemy.AskedSounds[0]
+			return []any{len(runner.Sounds), len(enemy.AskedSounds), s.Channel, s.X, s.Mix.Pan}
+		},
+		want: []any{0, 1, 3, 2.5, -0.75},
+	}
+	namedCases["stopsnd"] = namedCase{
+		params:  map[string]string{"channel": differs},
+		prepare: twoSounds,
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{channelsOf(runner), channelsOf(enemy), len(runner.Events), len(enemy.Events)}
+		},
+		want: []any{"[]", "[5]", 0, 1},
+	}
+	namedCases["sndpan"] = namedCase{
+		params:  map[string]string{"channel": differs, "pan": differs},
+		prepare: twoSounds,
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{enemy.AskedSounds[0].Mix.Pan, enemy.AskedSounds[1].Mix.Pan, len(runner.Events), len(enemy.Events)}
+		},
+		want: []any{-0.75, 0.0, 0, 1},
+	}
+	namedCases["modifysnd"] = namedCase{
+		params:  map[string]string{"channel": differs, "freqmul": "Cond(TeamSide = 1, 2, 4)"},
+		prepare: twoSounds,
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{enemy.AskedSounds[0].Mix.FreqMul, enemy.AskedSounds[1].Mix.FreqMul, len(runner.Events), len(enemy.Events)}
+		},
+		want: []any{2.0, 0.0, 0, 1},
+	}
+	// The shake is the match's, shown at the runner's scale from what the hit of the one named gave.
+	namedCases["fallenvshake"] = namedCase{
+		prepare: func(runner, enemy *evaluator.Context) {
+			inSpaces(runner, enemy)
+			runner.GetHit.FallEnvShake = evaluator.EnvShake{Time: 7, Ampl: 8}
+			enemy.GetHit.FallEnvShake = evaluator.EnvShake{Time: 5, Ampl: 8}
+		},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			var shake evaluator.ControllerEvent
+			if len(runner.Events) > 0 {
+				shake = runner.Events[0]
+			}
+			return []any{runner.GetHit.FallEnvShake.Time, enemy.GetHit.FallEnvShake.Time, shake.Number("time", 0), shake.Number("ampl", 0)}
+		},
+		want: []any{7, 0, 5.0, 4.0},
+	}
+	for _, name := range []string{"VictoryQuote", "ForceFeedback"} {
+		namedCases[strings.ToLower(name)] = namedCase{
+			params: map[string]string{"value": differs},
+			observe: func(runner, enemy *evaluator.Context) []any {
+				var value float64
+				if len(enemy.Events) > 0 {
+					value = enemy.Events[0].Number("value", 0)
+				}
+				return []any{len(runner.Events), len(enemy.Events), value}
+			},
+			want: []any{0, 1, 3.0},
+		}
+	}
+	namedCases["dialogue"] = namedCase{
+		params: map[string]string{"text1": `"hello"`, "force": flag},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{strings.Join(runner.Dialogue, "|"), runner.DialogueForce, strings.Join(enemy.Dialogue, "|"), enemy.DialogueForce}
+		},
+		want: []any{"", false, "hello", true},
+	}
+	// Family 11, attacks: the HitDef is the one named's, its numbers read on the runner and written as they are, and the
+	// engine is told to arm it (bytecode.go:7966-8070, 8098-8258, 8433).
+	var armed []*evaluator.Context
+	var armedTypes []string
+	armSpy := func(runner, enemy *evaluator.Context) {
+		armed, armedTypes = nil, nil
+		runner.ArmHitDef = func(_, on *evaluator.Context, hitDef cns.Controller) {
+			armed, armedTypes = append(armed, on), append(armedTypes, hitDef.Type)
+		}
+	}
+	namedCases["hitdef"] = namedCase{
+		params:  map[string]string{"attr": "S, NA", "damage": differs},
+		prepare: armSpy,
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{len(runner.RanHitDefs), runner.HitDefAttr != 0, enemy.HitDefAttr != 0, enemy.HitDefWritten["damage"], len(armed) == 1 && armed[0] == enemy}
+		},
+		want: []any{0, false, true, "3", true},
+	}
+	namedCases["reversaldef"] = namedCase{
+		params:  map[string]string{"reversal.attr": "SCA, NA", "attr": "S, NA", "damage": differs},
+		prepare: armSpy,
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{runner.ReversalAttr != 0, enemy.ReversalAttr != 0, enemy.Reversal["damage"], len(armed) == 1 && armed[0] == enemy && armedTypes[0] == ""}
+		},
+		want: []any{false, true, "3", true},
+	}
+	// The speeds, the offset and the bounds are in the space of the one that throws it, a whole number for a bound.
+	namedCases["projectile"] = namedCase{
+		params:  map[string]string{"projid": differs, "velocity": differs, "offset": differs + ", " + differs, "projstagebound": differs, "projhits": differs, "projscale": differs},
+		prepare: inSpaces,
+		observe: func(runner, enemy *evaluator.Context) []any {
+			var s evaluator.ProjectileSpawn
+			if len(enemy.NewProjectiles) > 0 {
+				s = enemy.NewProjectiles[0]
+			}
+			return []any{len(runner.NewProjectiles), len(enemy.NewProjectiles), len(runner.ThrowsFor), s.ID, s.Velocity, s.Offset, s.StageBound, s.Hits, s.Scale, s.TeamSide}
+		},
+		want: []any{0, 1, 1, 3, [2]float64{6, 0}, [2]float64{6, 6}, 6, 3, [2]float64{3, 1}, match.SideP2},
+	}
+	namedCases["modifyprojectile"] = namedCase{
+		params:  map[string]string{"id": sevenOrNine, "projhits": differs},
+		prepare: func(runner, enemy *evaluator.Context) { enemy.ProjectileIDs = []int{7} },
+		observe: func(runner, enemy *evaluator.Context) []any {
+			var change evaluator.ProjectileChange
+			if len(runner.ProjectileChanges) > 0 {
+				change = runner.ProjectileChanges[0]
+			}
+			return []any{len(runner.ProjectileChanges), change.Slot, change.ID, change.Values.Hits}
+		},
+		want: []any{1, 1, 7, 3},
+	}
+	// Family 12, helpers, pauses and tags: a helper is made by the one named, its places in its space; a pause is
+	// its own, its effect the runner's (bytecode.go:5443-5470, 5612-5800, 10420-10560).
+	namedCases["helper"] = namedCase{
+		params: map[string]string{"id": differs, "stateno": differs, "pos": differs + ", " + differs, "size.xscale": differs},
+		prepare: func(runner, enemy *evaluator.Context) {
+			inSpaces(runner, enemy)
+			enemy.Position.X = 10
+		},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			var h evaluator.HelperSpawn
+			if len(enemy.NewHelpers) > 0 {
+				h = enemy.NewHelpers[0]
+			}
+			return []any{len(runner.NewHelpers), len(enemy.NewHelpers), h.ID, h.StateNo, h.Pos, h.From.X, h.Size["size.xscale"]}
+		},
+		want: []any{0, 1, 3, 3, [2]float64{6, 6}, 10.0, 3.0},
+	}
+	namedCases["destroyself"] = namedCase{
+		params: map[string]string{"removetexts": flag},
+		prepare: func(runner, enemy *evaluator.Context) {
+			enemy.IsHelper = true
+			runner.Texts, enemy.Texts = []evaluator.Text{{ID: 1}}, []evaluator.Text{{ID: 1}}
+		},
+		observe: func(runner, enemy *evaluator.Context) []any {
+			return []any{runner.Destroyed, len(runner.Texts), enemy.Destroyed, len(enemy.Texts)}
+		},
+		want: []any{false, 1, true, 0},
+	}
+	pause := func(c *evaluator.Context) evaluator.PauseRequest { return c.Pause }
+	superPause := func(c *evaluator.Context) evaluator.PauseRequest { return c.SuperPause }
+	for name, read := range map[string]func(*evaluator.Context) evaluator.PauseRequest{"pause": pause, "superpause": superPause} {
+		namedCases[name] = namedCase{
+			params:  map[string]string{"time": differs, "movetime": "Cond(TeamSide = 1, 2, 4)", "poweradd": differs},
+			prepare: func(runner, enemy *evaluator.Context) { enemy.Consts = evaluator.DefaultConstantsAt(320, 240) },
+			observe: func(runner, enemy *evaluator.Context) []any {
+				return []any{read(runner).Set, read(enemy).Set, read(enemy).Time, read(enemy).MoveTime, read(enemy).ByAnother}
+			},
+			want: []any{false, true, 3, 2, name == "superpause"},
+		}
+	}
+	namedCases["superpause"] = namedCase{
+		params:  map[string]string{"time": differs, "poweradd": differs, "p2defmul": differs, "sound": "5, 7", "anim": differs},
+		prepare: func(runner, enemy *evaluator.Context) { enemy.Consts = evaluator.DefaultConstantsAt(320, 240) },
+		observe: func(runner, enemy *evaluator.Context) []any {
+			r := enemy.SuperPause
+			return []any{runner.SuperPause.Set, r.Set, r.Time, r.PowerAdd, enemy.Power, r.P2DefMul, r.Anim, r.ByAnother, r.By.Slot, len(runner.Sounds), len(enemy.AskedSounds)}
+		},
+		want: []any{false, true, 3, 3, 3, 3.0, 3, true, 0, 0, 1},
+	}
+	for _, name := range []string{"TagIn", "TagOut"} {
+		namedCases[strings.ToLower(name)] = namedCase{
+			params: map[string]string{"stateno": differs, "memberno": differs},
+			observe: func(runner, enemy *evaluator.Context) []any {
+				var op evaluator.TagOp
+				if len(runner.TagOps) > 0 {
+					op = runner.TagOps[0]
+				}
+				return []any{runner.StateNo, enemy.StateNo, len(runner.TagOps), op.Target, op.State, op.Member}
+			},
+			want: []any{0, 0, 1, 1, 3, 2},
+		}
+	}
 }
 
 // Each type moved acts on the one its redirectid names, with the parameters read on the one that runs it: the
@@ -632,6 +937,11 @@ func TestControllers_ActOnTheOneNamed(t *testing.T) {
 		_, elsewhere := provedElsewhere[name]
 		if moved && !hasCase && !elsewhere {
 			t.Errorf("%s acts on the fighter named and has no case in namedCases", name)
+		}
+	}
+	for name := range provedElsewhere {
+		if e := controllers[name]; e == nil || (e.act == nil && e.resolvedAct == nil) {
+			t.Errorf("%s is said to be proved elsewhere and does not act on the fighter named", name)
 		}
 	}
 	for name, c := range namedCases {

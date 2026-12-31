@@ -245,20 +245,6 @@ func ikemenAtoi(raw string) int32 {
 	return int32(n)
 }
 
-// ControllerHandler computes one non-state-changing controller type's
-// effect on *ctx, in place. It must not keep ctx past its return: ctx is a
-// Context reused by the next controller, and by the next fighter. ChangeState
-// is deliberately not shaped as a ControllerHandler and is not registered through
-// RegisterController: unlike every other controller type, it also needs the
-// exists predicate to validate its target and it terminates Step's
-// controller loop early, so it stays ApplyController's one direct,
-// statically-dispatched special case.
-//
-// A handler acts on the fighter that runs the controller. One registered through
-// RegisterController is not given the redirectid of the controller: written for another
-// fighter, the controller is reported in Unsupported and not run (legacy.go).
-type ControllerHandler func(ctrl cns.Controller, ctx *evaluator.Context) error
-
 func init() {
 	registerResolvedActing(ControllerTypeVarSet, applyVarSet)
 	registerResolvedActing("VarAdd", applyVarAdd)
@@ -268,7 +254,7 @@ func init() {
 	registerResolvedActing("RootVarAdd", applyRootVarAssign("RootVarAdd", true))
 	registerResolvedActing("VarRangeSet", applyVarRangeSet)
 	registerResolvedActing(ControllerTypePowerAdd, applyPowerAdd)
-	RegisterController(ControllerTypePlaySnd, applyPlaySnd)
+	registerActing(ControllerTypePlaySnd, applyPlaySnd)
 }
 
 // isStateChange reports whether a controller type (any case) changes the
@@ -280,7 +266,7 @@ func isStateChange(controllerType string) bool {
 }
 
 // IsSupportedController reports whether controllerType (case-insensitive)
-// is ChangeState or a type registered through RegisterController.
+// is ChangeState, SelfState or a type of the registry (redirect.go).
 func IsSupportedController(controllerType string) bool {
 	t := strings.ToLower(controllerType)
 	if isStateChange(t) {
@@ -296,9 +282,9 @@ func IsSupportedController(controllerType string) bool {
 // reports whether a given state number is defined in whatever the caller is
 // currently executing -- used only to validate a ChangeState target.
 //
-// ChangeState is handled directly (see ControllerHandler's doc comment);
-// every other type dispatches through whatever handler was registered for
-// ctrl.Type via RegisterController.
+// ChangeState and SelfState are handled directly: unlike every other controller type they need the exists predicate
+// to validate their target and they end Step's run of the controllers;
+// every other type dispatches through the function registered for ctrl.Type (redirect.go).
 //
 // Exported (rather than kept as Step's own private helper) so `.zss`
 // execution (engine/zssexec) can apply this same small set of controller
@@ -920,9 +906,9 @@ func isASCIILetter(b byte) bool {
 // it never decodes or plays the audio itself (see .vibe/decisions/017).
 //
 // The event carries every parameter Ikemen GO's playSnd.Run reads (v1.0.0,
-// bytecode.go:5103-5183) but redirectid, how the sound plays in its Mix
-// (playSndMix).
-func applyPlaySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
+// bytecode.go:5103-5183), how the sound plays in its Mix (playSndMix). It is a sound of the
+// fighter on, of its player's file, on its channels, at its place.
+func applyPlaySnd(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	raw, ok := ctrl.Parameters["value"]
 	if !ok {
 		return fmt.Errorf(`PlaySnd is missing its required "value" parameter`)
@@ -933,31 +919,31 @@ func applyPlaySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	}
 	parts := value.halves
 
-	groupVal, err := evaluator.EvaluateMut(parts[0], ctx)
+	groupVal, err := evaluator.EvaluateMut(parts[0], runner)
 	if err != nil {
 		return fmt.Errorf("PlaySnd value group %q: %w", parts[0], err)
 	}
-	sampleVal, err := evaluator.EvaluateMut(parts[1], ctx)
+	sampleVal, err := evaluator.EvaluateMut(parts[1], runner)
 	if err != nil {
 		return fmt.Errorf("PlaySnd value sample %q: %w", parts[1], err)
 	}
-	event := evaluator.SoundEvent{Group: groupVal.Int(), Sample: sampleVal.Int(), Common: value.prefix == 'f', Channel: -1, From: ctx.HelperSerial,
-		X: match.ToCommon(ctx.Position.X, ctx.Scl())}
+	event := evaluator.SoundEvent{Group: groupVal.Int(), Sample: sampleVal.Int(), Common: value.prefix == 'f', Channel: -1, From: on.HelperSerial,
+		X: match.ToCommon(on.Position.X, on.Scl())}
 	if expr, ok := ctrl.Parameters["channel"]; ok {
-		channel, err := evaluator.EvaluateMut(expr, ctx)
+		channel, err := evaluator.EvaluateMut(expr, runner)
 		if err != nil {
 			return fmt.Errorf("PlaySnd channel %q: %w", expr, err)
 		}
 		event.Channel = channel.Int()
 	}
 	if expr, ok := ctrl.Parameters["lowpriority"]; ok {
-		lowPriority, err := evaluator.EvaluateMut(expr, ctx)
+		lowPriority, err := evaluator.EvaluateMut(expr, runner)
 		if err != nil {
 			return fmt.Errorf("PlaySnd lowpriority %q: %w", expr, err)
 		}
 		event.LowPriority = lowPriority.Bool()
 	}
-	mix, err := playSndMix(ctrl, ctx, value.prefix != 0, event.Channel)
+	mix, err := playSndMix(ctrl, runner, on, value.prefix != 0, event.Channel)
 	if err != nil {
 		return err
 	}
@@ -968,7 +954,7 @@ func applyPlaySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return nil
 	}
 
-	ctx.Sounds = append(ctx.Sounds, event)
+	askSound(runner, on, event)
 	return nil
 }
 

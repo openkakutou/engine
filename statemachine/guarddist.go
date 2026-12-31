@@ -8,8 +8,8 @@ import (
 // GuardDist is the guard.dist x reach, front and back, of a HitDef or a ReversalDef the fighter
 // gives itself: its values, else the reach the fighter has already, the one of an AttackDist of the
 // state or the default it was entered with (v1.0.0, char.go:760, bytecode.go:4902-4909).
-func GuardDist(hitDef cns.Controller, ctx *evaluator.Context) [2]float64 {
-	return OverrideGuardDist(ctx.HitDefGuardDist, hitDef, ctx)
+func GuardDist(hitDef cns.Controller, runner, on *evaluator.Context) [2]float64 {
+	return OverrideGuardDist(on.HitDefGuardDist, hitDef, runner)
 }
 
 // DefaultGuardDist is the reach of an attack with no guard.dist: the

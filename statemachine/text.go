@@ -10,31 +10,31 @@ import (
 )
 
 func init() {
-	RegisterController("Text", applyText)
-	RegisterController("ModifyText", applyModifyText)
-	RegisterController("RemoveText", applyRemoveText)
+	registerActing("Text", applyText)
+	registerActing("ModifyText", applyModifyText)
+	registerActing("RemoveText", applyRemoveText)
 }
 
 // textProjections are the names projection takes (paramProjection, compiler.go:6349-6367).
 var textProjections = map[string]int{"orthographic": 0, "perspective": 1, "perspective2": 2}
 
 // applyText is text.Run (v1.0.0, bytecode.go:13622-13794): one more text on the screen, of the debug font unless font
-// names one, for removetime (1) ticks.
-func applyText(ctrl cns.Controller, ctx *evaluator.Context) error {
+// names one, for removetime (1) ticks. The text is on's, written in the space of runner (bytecode.go:13634).
+func applyText(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	// Without room for it the parameters are not evaluated.
-	if ctx.TextsFull() {
+	if on.TextsFull() {
 		return nil
 	}
-	t := evaluator.NewText(float64(ctx.Consts.RawLocalScl()))
-	width, _ := ctx.Consts.Localcoord()
-	id, written, err := evalOptional(ctrl, "id", ctx)
+	t := evaluator.NewText(float64(runner.Consts.RawLocalScl()))
+	width, _ := runner.Consts.Localcoord()
+	id, written, err := evalOptional(ctrl, "id", runner)
 	if err != nil {
 		return err
 	}
 	if written {
 		t.ID = int(id)
 	}
-	w := textWriter{ctrl: ctrl, ctx: ctx, width: float64(width), own: float64(width), making: true, scale: [2]float64{1, 1}}
+	w := textWriter{ctrl: ctrl, ctx: runner, width: float64(width), own: float64(width), making: true, scale: [2]float64{1, 1}}
 	if err := w.read(); err != nil {
 		return err
 	}
@@ -46,38 +46,38 @@ func applyText(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if t.Text == "" {
 		t.FormatParams()
 	}
-	ctx.AddText(t)
+	on.AddText(t)
 	return nil
 }
 
-// applyModifyText is modifyText.Run (v1.0.0, bytecode.go:13803-14050): the fighter's texts of the id, all without one,
+// applyModifyText is modifyText.Run (v1.0.0, bytecode.go:13803-14050): the texts of on of the id, all without one,
 // or the one at index among them, take the parameters it writes.
-func applyModifyText(ctrl cns.Controller, ctx *evaluator.Context) error {
-	id, index, err := textsNamed(ctrl, ctx)
+func applyModifyText(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	id, index, err := textsNamed(ctrl, runner)
 	if err != nil {
 		return err
 	}
 	// Without a text of it the parameters are not evaluated.
-	if !ctx.EachText(id, index, func(*evaluator.Text) {}) {
-		ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("found no texts with ID %d and index %d", id, index))
+	if !on.EachText(id, index, func(*evaluator.Text) {}) {
+		runner.Warnings = append(runner.Warnings, fmt.Sprintf("found no texts with ID %d and index %d", id, index))
 		return nil
 	}
-	width, _ := ctx.Consts.Localcoord()
-	w := textWriter{ctrl: ctrl, ctx: ctx, width: float64(width), own: float64(width)}
+	width, _ := runner.Consts.Localcoord()
+	w := textWriter{ctrl: ctrl, ctx: runner, width: float64(width), own: float64(width)}
 	if err := w.read(); err != nil {
 		return err
 	}
-	ctx.EachText(id, index, w.apply)
+	on.EachText(id, index, w.apply)
 	return nil
 }
 
 // applyRemoveText is removeText.Run (v1.0.0, bytecode.go:14052-14078).
-func applyRemoveText(ctrl cns.Controller, ctx *evaluator.Context) error {
-	id, index, err := textsNamed(ctrl, ctx)
+func applyRemoveText(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	id, index, err := textsNamed(ctrl, runner)
 	if err != nil {
 		return err
 	}
-	ctx.RemoveTexts(id, index)
+	on.RemoveTexts(id, index)
 	return nil
 }
 

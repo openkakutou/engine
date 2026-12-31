@@ -58,7 +58,7 @@ func TestExplod_TheDefaultPosType(t *testing.T) {
 		want    string
 	}{{false, [2]int{0, 5}, "p1"}, {false, [2]int{1, 0}, "p1"}, {false, [2]int{1, 1}, ""}, {true, [2]int{1, 1}, ""}} {
 		ctx := &evaluator.Context{IkemenChar: c.ikemen, MugenVersion: c.version}
-		if err := applyExplod(cns.Controller{Type: "Explod", Parameters: map[string]string{"anim": "1", "pos": "30, 0"}}, ctx); err != nil {
+		if err := applyExplod(cns.Controller{Type: "Explod", Parameters: map[string]string{"anim": "1", "pos": "30, 0"}}, ctx, ctx); err != nil {
 			t.Fatal(err)
 		}
 		if got := ctx.NewExplods[0].PosType; got != c.want {

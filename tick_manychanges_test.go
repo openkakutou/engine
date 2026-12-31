@@ -47,7 +47,7 @@ func TestTick_ThousandChangeStatesInOneTick_RunsEachNewStateAndKeepsItsEffects(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	ran, out, err := manyChangesTick(prog, rt)
+	ran, _, err := manyChangesTick(prog, rt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,10 +66,10 @@ func TestTick_ThousandChangeStatesInOneTick_RunsEachNewStateAndKeepsItsEffects(t
 		t.Errorf("StateNo, PrevStateNo, Time = %d, %d, %d, want 200, 200, 1", ctx.StateNo, ctx.PrevStateNo, ctx.Time)
 	}
 	want := []evaluator.SoundEvent{{Group: 5, Sample: 7}, {Group: 5, Sample: 7}, {Group: 5, Sample: 7}, {Group: 5, Sample: 7}}
-	if len(out.Sounds) != len(want) {
-		t.Fatalf("%d sounds, want %d (the 250th, 500th, 750th and 1000th runs)", len(out.Sounds), len(want))
+	if len(ctx.AskedSounds) != len(want) {
+		t.Fatalf("%d sounds, want %d (the 250th, 500th, 750th and 1000th runs)", len(ctx.AskedSounds), len(want))
 	}
-	for i, s := range out.Sounds {
+	for i, s := range ctx.AskedSounds {
 		if s.Group != want[i].Group || s.Sample != want[i].Sample {
 			t.Errorf("sound %d = %d,%d, want %d,%d", i, s.Group, s.Sample, want[i].Group, want[i].Sample)
 		}

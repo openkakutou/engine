@@ -12,7 +12,7 @@ import (
 )
 
 func init() {
-	RegisterController("Dialogue", applyDialogue)
+	registerActing("Dialogue", applyDialogue)
 }
 
 var dialogueTextKey = regexp.MustCompile(`^text([0-9]+)$`)
@@ -22,9 +22,9 @@ var dialogueTextKey = regexp.MustCompile(`^text([0-9]+)$`)
 // become the character's dialogue lines, the first starting the list again, for
 // the fight screen to play before the fight; hidebars and force are kept. A text is
 // kept as typed, between its quotes (compiler.go:1575-1584).
-// shortcut: redirectid is not read, and a helper's lines are its own, not its
-// root's.
-func applyDialogue(ctrl cns.Controller, ctx *evaluator.Context) error {
+// The lines and the force are those of the player of the fighter on, a helper's included (bytecode.go:12007-12033).
+func applyDialogue(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	player := on.Player()
 	var keys []int
 	for key := range ctrl.Parameters {
 		if m := dialogueTextKey.FindStringSubmatch(strings.ToLower(key)); m != nil {
@@ -33,18 +33,20 @@ func applyDialogue(ctrl cns.Controller, ctx *evaluator.Context) error {
 		}
 	}
 	sort.Ints(keys)
-	hide, hasHide, err := evalOptional(ctrl, "hidebars", ctx)
+	hide, hasHide, err := evalOptional(ctrl, "hidebars", runner)
 	if err != nil {
 		return err
 	}
 	if hasHide {
-		ctx.DialogueHideBars = hide != 0
+		runner.Player().DialogueHideBars = hide != 0
 	}
-	force, hasForce, err := evalOptional(ctrl, "force", ctx)
+	force, hasForce, err := evalOptional(ctrl, "force", runner)
 	if err != nil {
 		return err
 	}
-	ctx.DialogueForce = hasForce && force != 0
+	if hasForce && force != 0 {
+		player.DialogueForce = true
+	}
 	reset := true
 	for _, n := range keys {
 		raw, ok := lookupFold(ctrl.Parameters, fmt.Sprintf("text%d", n))
@@ -54,10 +56,10 @@ func applyDialogue(ctrl cns.Controller, ctx *evaluator.Context) error {
 		text := strings.TrimSpace(raw)
 		text = strings.TrimSuffix(strings.TrimPrefix(text, `"`), `"`)
 		if reset {
-			ctx.Dialogue = nil
+			player.Dialogue = nil
 			reset = false
 		}
-		ctx.Dialogue = append(ctx.Dialogue[:len(ctx.Dialogue):len(ctx.Dialogue)], text)
+		player.Dialogue = append(player.Dialogue[:len(player.Dialogue):len(player.Dialogue)], text)
 	}
 	return nil
 }

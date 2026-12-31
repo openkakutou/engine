@@ -1193,6 +1193,7 @@ func tickSlots(
 	// reported.
 	for _, i := range live {
 		runtimes[i].Context.Events, runtimes[i].Context.SoundCuts = nil, evaluator.SoundCuts{}
+		runtimes[i].Context.AskedSounds = nil
 		for h := range runtimes[i].Helpers {
 			runtimes[i].Helpers[h].Context.SoundCuts = evaluator.SoundCuts{}
 		}
@@ -1296,6 +1297,11 @@ func tickSlots(
 		helpers[a.slot].warnings = append(helpers[a.slot].warnings, rt.hooks.take(rt)...)
 		for _, h := range rt.Helpers[before:] {
 			actors = append(actors, actor{slot: a.slot, serial: h.Serial})
+		}
+		if len(rt.hooks.others) > 0 {
+			fresh := len(actors) - (len(rt.Helpers) - before)
+			actors = rt.hooks.takeOthers(runtimes, actors, &helpers[a.slot].warnings)
+			sortByCreation(actors[fresh:], runtimes)
 		}
 	}
 	letFallFromDestroyed(runtimes, live)
@@ -1425,7 +1431,7 @@ func tickSlots(
 
 	var result slotsTick
 	for _, i := range live {
-		asked := soundsThatOutliveTheHits(&runtimes[i], append(outs[i].Sounds, helpers[i].sounds...))
+		asked := soundsThatOutliveTheHits(&runtimes[i], runtimes[i].Context.AskedSounds)
 		result.Sounds[i] = append(asked, hitSounds[i]...)
 		result.Warnings[i] = append(outs[i].Warnings, helpers[i].warnings...)
 	}
@@ -1950,7 +1956,6 @@ type fighterTickOutput struct {
 	HitDef    cns.Controller
 	// HitSide is the teamside of that HitDef.
 	HitSide  match.Side
-	Sounds   []evaluator.SoundEvent
 	Warnings []string
 	// Frozen reports the fighter was frozen this tick (its hit pause after a
 	// hit it landed, or a pause that left it no move time): only controllers
@@ -2861,9 +2866,8 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 	if frozen {
 		warnings = warnProjectilesRefused(ctx, &runs)
 	}
-	sounds := ctx.TurnSounds
 	if frozen {
-		ctx.TurnSounds = nil
+		handOnSounds(ctx)
 		// The runtime keeps every other field it had.
 		// A ChangeAnim of the hit pause shows its frame at once (char.go:5043).
 		changed := ctx.Anim != animBefore || ctx.AnimElapsed != elapsedBefore
@@ -2877,7 +2881,7 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 		runtime.Unsupported, runtime.SkippedCalls = unsupported, skippedCalls
 		// A HitDef that a controller with ignorehitpause gives in the pause can hit at once (hitDef.Run,
 		// v1.0.0; atktmp is set whatever the pause, char.go:12409-12411).
-		return fighterTickOutput{Frame: frame, Frozen: true, Sounds: sounds, Warnings: warnings, HasHitDef: runs.hasHitDef, HitDef: runs.hitDef, HitSide: runs.hitSide}, nil
+		return fighterTickOutput{Frame: frame, Frozen: true, Warnings: warnings, HasHitDef: runs.hasHitDef, HitDef: runs.hitDef, HitSide: runs.hitSide}, nil
 	}
 	// Ikemen GO actionRun moves the fighter after its states (posUpdate, v1.0.0,
 	// char.go:12029), then lands it (char.go:12030-12036).
@@ -2957,8 +2961,7 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 		ctx.GetHit.HitTime--
 	}
 
-	sounds = ctx.TurnSounds // landing may have run a state
-	ctx.TurnSounds = nil
+	handOnSounds(ctx) // landing may have run a state
 	runtime.shown, runtime.hasShown = frame, true
 	runtime.Input = newInputState
 	runtime.Unsupported, runtime.SkippedCalls = unsupported, skippedCalls
@@ -2968,7 +2971,6 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 		HasHitDef: runs.hasHitDef,
 		HitDef:    runs.hitDef,
 		HitSide:   runs.hitSide,
-		Sounds:    sounds,
 		Warnings:  warnings,
 		Start:     start,
 	}, nil
@@ -3245,6 +3247,14 @@ func appendMissing(dst, src []string) []string {
 		}
 	}
 	return dst
+}
+
+// handOnSounds gives the sounds of the turn that ends to the list of the player, where a StopSnd, a SndPan or a
+// ModifySnd of another fighter reaches them.
+func handOnSounds(ctx *evaluator.Context) {
+	player := ctx.Player()
+	player.AskedSounds = append(player.AskedSounds, ctx.TurnSounds...)
+	ctx.TurnSounds = nil
 }
 
 // soundsThatOutliveTheHits are the sounds the player and its helpers asked for in their turn, less those that end when

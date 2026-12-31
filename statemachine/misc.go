@@ -17,7 +17,7 @@ func init() {
 	registerActing("HitAdd", applyHitAdd)
 	registerActing("AttackDist", applyAttackDist)
 	registerActing("Offset", applyOffset)
-	RegisterController("ExplodBindTime", applyExplodBindTime)
+	registerActing("ExplodBindTime", applyExplodBindTime)
 }
 
 // applyVarRandom is varRandom.Run (bytecode.go:11373-11402): var(v) of the fighter on gets a random
@@ -203,23 +203,23 @@ func applyOffset(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	return nil
 }
 
-// applyExplodBindTime is explodBindTime.Run: the fighter's explods with id
+// applyExplodBindTime is explodBindTime.Run (bytecode.go:11558): the explods of on with id
 // (every one for -1) take bindtime time (0), a ModifyExplod of it alone.
-func applyExplodBindTime(ctrl cns.Controller, ctx *evaluator.Context) error {
+func applyExplodBindTime(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	m := evaluator.ExplodModification{SetBindTime: true, KeepsStep: true}
 	m.ID, m.Index = -1, -1
-	id, ok, err := evalOptional(ctrl, "id", ctx)
+	id, ok, err := evalOptional(ctrl, "id", runner)
 	if err != nil {
 		return err
 	}
 	if ok {
 		m.ID = int(id)
 	}
-	t, _, err := evalOptional(ctrl, "time", ctx)
+	t, _, err := evalOptional(ctrl, "time", runner)
 	if err != nil {
 		return err
 	}
 	m.BindTime = int(t)
-	ctx.QueueExplodModification(m)
+	on.QueueExplodModification(m)
 	return nil
 }

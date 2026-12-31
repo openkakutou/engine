@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
@@ -46,7 +47,6 @@ type Helper struct {
 // helperTick is what a player's helpers did this tick, merged into the
 // player's own report.
 type helperTick struct {
-	sounds   []evaluator.SoundEvent
 	warnings []string
 }
 
@@ -210,10 +210,9 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	holdInside(&h.FighterRuntime, cfg.limits(), cfg.Screen)
 	updateBinding(runtimes, &h.FighterRuntime, slot, h.Serial)
 	armHitDef(&h.FighterRuntime, res, slot)
-	out.sounds = append(out.sounds, res.Sounds...)
 	out.warnings = append(out.warnings, res.Warnings...)
 	handOnEvents(rt, h.Context.Events)
-	if len(h.Context.NewProjectiles) > 0 || len(h.Context.ProjectileChanges) > 0 {
+	if len(h.Context.NewProjectiles) > 0 || len(h.Context.ProjectileChanges) > 0 || len(h.Context.ThrowsFor) > 0 {
 		spawnProjectiles(&h.Context, rt, runtimes)
 	}
 	return nil
@@ -337,6 +336,10 @@ type turnHooks struct {
 	serial   int
 	started  bool
 	b        helperBatch
+	// others are the batches the turn made for the players that are not its own, one for each.
+	others []otherBatch
+	// first is the creation counter of the match as the turn began.
+	first int
 	// chosen is a scratch list of the targets a controller acts on.
 	chosen []evaluator.TargetRef
 	// actors is how many act in the tick, before those the turn makes.
@@ -348,6 +351,12 @@ type turnHooks struct {
 	// state and players are those of the match, while the turn lasts.
 	state   *match.TeamState
 	players *[match.MaxPlayers]FighterRuntime
+}
+
+// otherBatch is the helpers a turn made for the player of slot.
+type otherBatch struct {
+	slot int
+	b    helperBatch
 }
 
 // helperBatch holds what a player's turn (and its helpers') made in the tick,
@@ -370,12 +379,12 @@ type helperBatch struct {
 // forTurn readies the hooks of the player slot for a turn of its fighter serial (0: the
 // player itself) and gives them to ctx.
 func (m *turnHooks) forTurn(state *match.TeamState, players *[match.MaxPlayers]FighterRuntime, programs *[match.MaxPlayers]FighterProgram, slot int, serial int, ctx *evaluator.Context) {
-	m.born = state.HelpersMade
+	m.born, m.first = state.HelpersMade, state.HelpersMade
 	ctx.HelpersMade = state.HelpersMade
 	m.state, m.players = state, players
 	m.seen.isRead, m.thrown.isRead = false, false
 	m.rt, m.slot, m.programs, m.serial, m.started = &players[slot], slot, programs, serial, false
-	ctx.SpawnHelper, ctx.ActOnTarget, ctx.Hooks = spawnFromTurn, actOnTarget, m
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.ArmHitDef, ctx.Hooks = spawnFromTurn, actOnTarget, armGivenHitDef, m
 	ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps = seeExplod, seeProjectile, seeRemaps
 }
 
@@ -383,28 +392,84 @@ func (m *turnHooks) forTurn(state *match.TeamState, players *[match.MaxPlayers]F
 func (m *turnHooks) endTurn(ctx *evaluator.Context) {
 	m.state, m.players = nil, nil
 	m.chosen = m.chosen[:0]
-	ctx.SpawnHelper, ctx.ActOnTarget, ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.Hooks = nil, nil, nil, nil, nil, nil
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.ArmHitDef, ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.Hooks = nil, nil, nil, nil, nil, nil, nil
+}
+
+// armGivenHitDef is Context.ArmHitDef: the HitDef of the fighter on is the one given, as armHitDef keeps one its states
+// ran, the fighter on being a player or a helper, whether it has acted or not.
+func armGivenHitDef(runner, on *evaluator.Context, hitDef cns.Controller) {
+	m := runner.Hooks.(*turnHooks)
+	rt := runtimeOf(m.players, evaluator.TargetRef{Slot: on.SelfSlot(), Serial: on.HelperSerial})
+	if rt == nil {
+		return
+	}
+	rt.hitDefHelpers, rt.parsedHitDef = nil, nil
+	rt.HitDef, rt.HitDefHits = hitDef, 0
+	if hitDef.Type == "" {
+		return
+	}
+	rt.HitDefSide, rt.hitDefOwner = hitDefSide(hitDef, on), rt.stateOwner(on.SelfSlot())
 }
 
 // spawnFromTurn is Context.SpawnHelper: the helper of the Helper controller
 // spawner just ran, made at once.
-func spawnFromTurn(spawner *evaluator.Context, s evaluator.HelperSpawn) {
-	m := spawner.Hooks.(*turnHooks)
-	if !m.started {
-		m.started = true
-		m.b = helperBatch{nextHelper: m.rt.NextHelper}
-		m.b.link(m.rt)
-	}
-	made := len(m.b.helpers)
-	m.b.made = m.born
-	m.b.runOrder = m.actors + made + 1
-	spawnHelper(m.rt, &m.b, spawner, m.serial, m.programs[m.slot], s)
-	if len(m.b.helpers) > made {
-		m.b.helpers[made].Born = firstHelperBorn + m.born
+func spawnFromTurn(runner, on *evaluator.Context, s evaluator.HelperSpawn) {
+	m := runner.Hooks.(*turnHooks)
+	slot := on.SelfSlot()
+	b := m.batchOf(slot)
+	made := len(b.helpers)
+	b.made = m.born
+	b.runOrder = m.actors + m.born - m.first + 1
+	spawnHelper(&m.players[slot], b, runner, on, on.HelperSerial, m.programs[slot], s)
+	if len(b.helpers) > made {
+		b.helpers[made].Born = firstHelperBorn + m.born
 		m.born++
-		spawner.HelpersMade = m.born
+		runner.HelpersMade = m.born
 	}
-	spawner.Helpers = m.b.links
+	on.Helpers = b.links
+}
+
+// batchOf is the batch of what the turn makes for the player of slot, begun when it is the first.
+func (m *turnHooks) batchOf(slot int) *helperBatch {
+	if slot == m.slot {
+		if !m.started {
+			m.started = true
+			m.b = helperBatch{nextHelper: m.rt.NextHelper}
+			m.b.link(m.rt)
+		}
+		return &m.b
+	}
+	for i := range m.others {
+		if m.others[i].slot == slot {
+			return &m.others[i].b
+		}
+	}
+	rt := &m.players[slot]
+	m.others = append(m.others, otherBatch{slot: slot, b: helperBatch{nextHelper: rt.NextHelper}})
+	other := &m.others[len(m.others)-1].b
+	other.link(rt)
+	return other
+}
+
+// sortByCreation puts the helpers in the order they were made, which is the order they act in.
+func sortByCreation(made []actor, runtimes *[match.MaxPlayers]FighterRuntime) {
+	born := func(a actor) int { return findHelper(runtimes[a.slot].Helpers, a.serial).Born }
+	slices.SortStableFunc(made, func(a, b actor) int { return born(a) - born(b) })
+}
+
+// takeOthers moves the helpers the turn made for the other players into their lists, and returns the actors they are, the
+// warnings added to those of the turn.
+func (m *turnHooks) takeOthers(runtimes *[match.MaxPlayers]FighterRuntime, actors []actor, warnings *[]string) []actor {
+	for i := range m.others {
+		rt := &runtimes[m.others[i].slot]
+		before := len(rt.Helpers)
+		*warnings = append(*warnings, m.others[i].b.takeBatch(rt)...)
+		for _, h := range rt.Helpers[before:] {
+			actors = append(actors, actor{slot: m.others[i].slot, serial: h.Serial})
+		}
+	}
+	m.others = m.others[:0]
+	return actors
 }
 
 // firstHelperBorn is the order of the first helper: after the players (their
@@ -439,7 +504,7 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 	b.link(rt)
 	spawner.RandSeed = *seed
 	for _, s := range spawner.NewHelpers {
-		spawnHelper(rt, b, spawner, serial, prog, s)
+		spawnHelper(rt, b, spawner, spawner, serial, prog, s)
 	}
 	*seed = spawner.RandSeed
 	spawner.NewHelpers = nil
@@ -454,7 +519,7 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 // makes none. Its header draws Random from spawner's seed, which the draws leave
 // advanced.
 // shortcut: a missing state is not entered empty as Ikemen GO does.
-func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context, serial int, prog FighterProgram, s evaluator.HelperSpawn) {
+func spawnHelper(rt *FighterRuntime, b *helperBatch, runner, spawner *evaluator.Context, serial int, prog FighterProgram, s evaluator.HelperSpawn) {
 	if len(rt.Helpers)+len(b.helpers) >= helperMax {
 		b.warnings = append(b.warnings, fmt.Sprintf("Reached limit of %d helpers. Helper creation skipped", helperMax))
 		return
@@ -506,20 +571,20 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 		ctx.Root, ctx.Parent = &rt.Context, spawner
 		ctx.P2, ctx.P2Slot, ctx.P2Last = spawner.P2, spawner.P2Slot, spawner.P2Last
 		ctx.Team, ctx.Players = rt.Context.Team, rt.Context.Players
-		ctx.ScreenLeft, ctx.ScreenRight, ctx.Camera = spawner.ScreenLeft, spawner.ScreenRight, spawner.Camera
-		ctx.Round, ctx.RoundStart, ctx.RoundState, ctx.GameTime = spawner.Round, spawner.RoundStart, spawner.RoundState, spawner.GameTime
-		ctx.RandSeed = spawner.RandSeed
-		ctx.Score, ctx.ScoreBefore = spawner.Score, spawner.ScoreBefore
-		ctx.BGPalFX, ctx.SpecialFlags = spawner.BGPalFX, spawner.SpecialFlags
+		ctx.ScreenLeft, ctx.ScreenRight, ctx.Camera = runner.ScreenLeft, runner.ScreenRight, runner.Camera
+		ctx.Round, ctx.RoundStart, ctx.RoundState, ctx.GameTime = runner.Round, runner.RoundStart, runner.RoundState, runner.GameTime
+		ctx.RandSeed = runner.RandSeed
+		ctx.Score, ctx.ScoreBefore = runner.Score, runner.ScoreBefore
+		ctx.BGPalFX, ctx.SpecialFlags = runner.BGPalFX, runner.SpecialFlags
 		ctx.CountsDizzyPoints, ctx.CountsGuardPoints = spawner.CountsDizzyPoints, spawner.CountsGuardPoints
 	})
 	if err != nil {
 		b.warnings = append(b.warnings, fmt.Sprintf("helper %d: %v", s.ID, err))
 		return
 	}
-	spawner.RandSeed = hrt.Context.RandSeed
-	spawner.Score = hrt.Context.Score
-	spawner.BGPalFX, spawner.SpecialFlags = hrt.Context.BGPalFX, hrt.Context.SpecialFlags
+	runner.RandSeed = hrt.Context.RandSeed
+	runner.Score = hrt.Context.Score
+	runner.BGPalFX, runner.SpecialFlags = hrt.Context.BGPalFX, hrt.Context.SpecialFlags
 	hrt.PauseMoveTime, hrt.SuperMoveTime = s.PauseMoveTime, s.SuperMoveTime
 	b.nextHelper++
 	holder := b.nextHelper

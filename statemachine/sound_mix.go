@@ -40,7 +40,7 @@ func heldVolume(volume int) int { return min(max(volume, 0), maxVolume) }
 
 // playSndMix reads how the sound of a PlaySnd plays, its parameters evaluated in the compiler's order: the match's next
 // draws of Random depend on it (playSnd, v1.0.0, compiler_functions.go:378-429, and playSnd.Run, bytecode.go:5103-5183).
-func playSndMix(ctrl cns.Controller, ctx *evaluator.Context, prefixed bool, channel int) (evaluator.SoundMix, error) {
+func playSndMix(ctrl cns.Controller, runner, on *evaluator.Context, prefixed bool, channel int) (evaluator.SoundMix, error) {
 	mix := DefaultMix()
 	mix.StopOnGetHit = channel == 0
 	percent, scaled, loops, count := fullVolume, false, false, 0
@@ -68,7 +68,7 @@ func playSndMix(ctrl cns.Controller, ctx *evaluator.Context, prefixed bool, chan
 		if strings.TrimSpace(expr) == "" {
 			continue
 		}
-		v, err := evaluator.EvaluateMut(expr, ctx)
+		v, err := evaluator.EvaluateMut(expr, runner)
 		if err != nil {
 			return mix, fmt.Errorf("PlaySnd %s %q: %w", p.name, expr, err)
 		}
@@ -82,28 +82,27 @@ func playSndMix(ctrl cns.Controller, ctx *evaluator.Context, prefixed bool, chan
 	case loops:
 		mix.Plays = -1
 		// A MUGEN character's volume does nothing on a sound that loops.
-		if !scaled && !ctx.RunsIkemenStates() {
+		if !scaled && !runner.RunsIkemenStates() {
 			percent = fullVolume
 		}
 	}
-	mix.Volume = ownVolume(ctx, percent)
+	mix.Volume = ownVolume(on, percent)
 	if prefixed {
 		mix.Volume = prefixedVolume(percent)
 	}
 	// The abspan of a PlaySnd is in the common space (bytecode.go:5135-5138).
-	mix.Pan = worldX(mix.Pan, ctx.Facing)
+	mix.Pan = worldX(mix.Pan, on.Facing)
 	if !mix.AbsPan {
-		mix.Pan = match.ToCommon(mix.Pan, ctx.Scl())
+		mix.Pan = match.ToCommon(mix.Pan, on.Scl())
 	}
 	return mix, nil
 }
 
 // applySndPan is sndPan.Run (v1.0.0, bytecode.go:11336-11363): the event of the channel (-1, all of them) and of the
-// side its sounds go to, from the caller's place whoever they were heard from. A sound asked for earlier in the tick
+// side its sounds go to, from the place of on whoever they were heard from. A sound asked for earlier in the tick
 // starts there.
-// shortcut: redirectid is not read, the sounds are the caller's.
-func applySndPan(ctrl cns.Controller, ctx *evaluator.Context) error {
-	event := eventOf("SndPan", ctrl, ctx, []string{"channel", "pan", "abspan"})
+func applySndPan(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	event := eventOf("SndPan", ctrl, runner, []string{"channel", "pan", "abspan"})
 	channel, pan, abs := -1, 0.0, false
 	if v := event.Param("channel").Values; len(v) > 0 {
 		channel = int(v[0])
@@ -115,35 +114,31 @@ func applySndPan(ctrl cns.Controller, ctx *evaluator.Context) error {
 		pan, abs = v[0], true
 	}
 	// Its abspan is in the character's own space, unlike a PlaySnd's.
-	pan = match.ToCommon(worldX(pan, ctx.Facing), ctx.Scl())
+	pan = match.ToCommon(worldX(pan, on.Facing), on.Scl())
 	name := "pan"
 	if abs {
 		name = "abspan"
 	}
-	event.From = ctx.HelperSerial
+	event.From = on.HelperSerial
 	event.Params = []evaluator.EventParam{
 		{Name: "channel", Values: []float64{float64(channel)}},
 		{Name: name, Values: []float64{pan}},
 	}
-	ctx.Events = append(ctx.Events, event)
-	for _, sounds := range [][]evaluator.SoundEvent{ctx.TurnSounds, ctx.Sounds} {
-		for i := range sounds {
-			if channel < 0 || sounds[i].Channel == channel {
-				sounds[i].Mix.Pan, sounds[i].Mix.AbsPan = pan, abs
-				sounds[i].AtOther = false
-			}
-		}
-	}
+	giveEvent(runner, on, event)
+	eachSoundOf(on, channel, func(s *evaluator.SoundEvent) {
+		s.Mix.Pan, s.Mix.AbsPan = pan, abs
+		s.AtOther = false
+	})
 	return nil
 }
 
 // applyModifySnd is modifySnd.Run (v1.0.0, bytecode.go:13217-13350): the event of the caller's sounds of the channel (-1,
 // all of them) that play, with the volume, freqmul and priority to give them, each only when written. A sound asked for
 // earlier in the tick starts with them.
-// shortcut: the pan, the loop, the position and the stops are not read, nor redirectid: each is reported in Unsupported.
-func applyModifySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
-	reportUnreadParams(ctrl, ctx, "channel", "volume", "volumescale", "freqmul", "priority")
-	written := eventOf("ModifySnd", ctrl, ctx, []string{"channel", "volume", "volumescale", "freqmul", "priority"})
+// shortcut: the pan, the loop, the position and the stops are not read: each is reported in Unsupported.
+func applyModifySnd(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	reportUnreadParams(ctrl, runner, "redirectid", "channel", "volume", "volumescale", "freqmul", "priority")
+	written := eventOf("ModifySnd", ctrl, runner, []string{"channel", "volume", "volumescale", "freqmul", "priority"})
 	value := func(name string) (float64, bool) {
 		v := written.Param(name).Values
 		if len(v) == 0 {
@@ -155,12 +150,12 @@ func applyModifySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if v, ok := value("channel"); ok {
 		channel = v
 	}
-	event := evaluator.ControllerEvent{Type: written.Type, From: ctx.HelperSerial}
+	event := evaluator.ControllerEvent{Type: written.Type, From: on.HelperSerial}
 	give := func(name string, v float64) {
 		event.Params = append(event.Params, evaluator.EventParam{Name: name, Values: []float64{v}})
 	}
 	give("channel", channel)
-	volume, hasVolume := modifiedVolume(value, ctx)
+	volume, hasVolume := modifiedVolume(value, on)
 	if hasVolume {
 		give("volume", float64(volume))
 	}
@@ -173,25 +168,55 @@ func applyModifySnd(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if hasPriority {
 		give("priority", priority)
 	}
-	ctx.Events = append(ctx.Events, event)
-	for _, sounds := range [][]evaluator.SoundEvent{ctx.TurnSounds, ctx.Sounds} {
+	giveEvent(runner, on, event)
+	eachSoundOf(on, int(channel), func(s *evaluator.SoundEvent) {
+		if hasVolume {
+			s.Mix.Volume = volume
+		}
+		if hasSpeed {
+			s.Mix.FreqMul = speed
+		}
+		if hasPriority {
+			s.Mix.Priority = int(priority)
+		}
+	})
+	return nil
+}
+
+// giveEvent reports an event for the fighter on: with the events of the runner when it is on, else with those of its
+// player, marked with its own serial when it is a helper, where those of a player that has not acted yet, or has, are
+// kept.
+func giveEvent(runner, on *evaluator.Context, event evaluator.ControllerEvent) {
+	if on == runner {
+		runner.Events = append(runner.Events, event)
+		return
+	}
+	event.From = on.HelperSerial
+	player := on.Player()
+	player.Events = append(player.Events, event)
+}
+
+// askSound lists a sound of the fighter on: in the sounds of its turn when it is the one that runs, in those of its
+// player otherwise, whether on has acted or not.
+func askSound(runner, on *evaluator.Context, event evaluator.SoundEvent) {
+	if on == runner {
+		runner.Sounds = append(runner.Sounds, event)
+		return
+	}
+	player := on.Player()
+	player.AskedSounds = append(player.AskedSounds, event)
+}
+
+// eachSoundOf calls do with each sound of the fighter on asked for this tick, on the channel, or on any for a negative
+// one (getOwnChannels, v1.0.0, char.go:6386-6396).
+func eachSoundOf(on *evaluator.Context, channel int, do func(s *evaluator.SoundEvent)) {
+	for _, sounds := range [][]evaluator.SoundEvent{on.TurnSounds, on.Sounds, on.Player().AskedSounds} {
 		for i := range sounds {
-			if channel >= 0 && sounds[i].Channel != int(channel) {
-				continue
-			}
-			mix := &sounds[i].Mix
-			if hasVolume {
-				mix.Volume = volume
-			}
-			if hasSpeed {
-				mix.FreqMul = speed
-			}
-			if hasPriority {
-				mix.Priority = int(priority)
+			if sounds[i].From == on.HelperSerial && (channel < 0 || sounds[i].Channel == channel) {
+				do(&sounds[i])
 			}
 		}
 	}
-	return nil
 }
 
 // modifiedVolume is the volume of a ModifySnd, in 256ths: volume 0 is 512, twice that of a PlaySnd, volumescale a percentage of

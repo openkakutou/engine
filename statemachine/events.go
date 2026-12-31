@@ -12,9 +12,8 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 )
 
-// eventControllers are reported as events with their parameters, for the
-// game to draw (backlog item 052); the full Explod and helper lifecycle is
-// item 029.
+// eventControllers are the events of the controllers that act on the fighter their redirectid names, reported with their
+// parameters, for the game to draw (backlog item 052): they are the events of its player.
 var eventControllers = [...]string{"ForceFeedback", "VictoryQuote"}
 
 // namedEventControllers are the events of the controllers that act on the fighter their redirectid names: the trail is its.
@@ -25,9 +24,8 @@ var matchEventControllers = [...]string{"EnvColor", "BGPalFX", "AllPalFX"}
 
 func init() {
 	for _, t := range eventControllers {
-		RegisterController(t, func(ctrl cns.Controller, ctx *evaluator.Context) error {
-			event := controllerEvent(t, ctrl, ctx)
-			ctx.Events = append(ctx.Events, event)
+		registerActing(t, func(ctrl cns.Controller, runner, on *evaluator.Context) error {
+			giveEvent(runner, on, controllerEvent(t, ctrl, runner))
 			return nil
 		})
 	}
@@ -47,19 +45,19 @@ func init() {
 			return nil
 		})
 	}
-	RegisterController("StopSnd", applyStopSnd)
-	RegisterController("SndPan", applySndPan)
-	RegisterController("ModifySnd", applyModifySnd)
+	registerActing("StopSnd", applyStopSnd)
+	registerActing("SndPan", applySndPan)
+	registerActing("ModifySnd", applyModifySnd)
 	registerActing("RemapPal", applyRemapPal)
 	registerActing("LifebarAction", applyLifebarAction)
-	RegisterController("GameMakeAnim", applyGameMakeAnim)
-	RegisterController("MakeDust", applyMakeDust)
+	registerActing("GameMakeAnim", applyGameMakeAnim)
+	registerActing("MakeDust", applyMakeDust)
 	registerResolvedActing("SprPriority", applySprPriority)
 	registerResolvedActing("Width", applyWidth)
 	registerResolvedActing("Height", applyHeight)
 	registerForMatch("EnvShake", applyEnvShake)
 	registerForMatch("Zoom", applyZoom)
-	RegisterController("FallEnvShake", applyFallEnvShake)
+	registerActing("FallEnvShake", applyFallEnvShake)
 	registerActing("ScreenBound", applyScreenBound)
 }
 
@@ -109,20 +107,24 @@ func eventOf(typ string, ctrl cns.Controller, ctx *evaluator.Context, names []st
 }
 
 // applyStopSnd is stopSnd.Run (v1.0.0, bytecode.go:11302-11325): the sounds of the channel stop, those of every player for
-// -1, all the caller's under -1. One the fighter asked for earlier in the tick is stopped before anyone hears it: it is taken out, so a host
-// stops first, then plays the sounds of the tick.
+// -1, all those of on under -1. One the fighter asked for earlier in the tick is stopped before anyone hears it: it is
+// taken out, so a host stops first, then plays the sounds of the tick.
 // shortcut: a channel of -1 leaves the sounds the other players asked for in the same tick.
-func applyStopSnd(ctrl cns.Controller, ctx *evaluator.Context) error {
-	event := controllerEvent("StopSnd", ctrl, ctx)
-	event.From = ctx.HelperSerial
-	ctx.Events = append(ctx.Events, event)
+func applyStopSnd(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	event := controllerEvent("StopSnd", ctrl, runner)
+	event.From = on.HelperSerial
+	giveEvent(runner, on, event)
 	channel := -1
 	if v := event.Param("channel").Values; len(v) > 0 {
 		channel = int(v[0])
 	}
-	stopped := func(s evaluator.SoundEvent) bool { return channel < 0 || s.Channel == channel }
-	ctx.TurnSounds = slices.DeleteFunc(ctx.TurnSounds, stopped)
-	ctx.Sounds = slices.DeleteFunc(ctx.Sounds, stopped)
+	stopped := func(s evaluator.SoundEvent) bool {
+		return s.From == on.HelperSerial && (channel < 0 || s.Channel == channel)
+	}
+	on.TurnSounds = slices.DeleteFunc(on.TurnSounds, stopped)
+	on.Sounds = slices.DeleteFunc(on.Sounds, stopped)
+	player := on.Player()
+	player.AskedSounds = slices.DeleteFunc(player.AskedSounds, stopped)
 	return nil
 }
 
@@ -264,26 +266,26 @@ func applyZoom(ctrl cns.Controller, ctx *evaluator.Context) error {
 	return nil
 }
 
-// applyFallEnvShake is fallEnvShake.Run (bytecode.go): the HitDef's
-// fall.envshake, when it has a time, is reported as an EnvShake event, then
-// spent so it does not shake again.
+// applyFallEnvShake is fallEnvShake.Run (bytecode.go:11107-11135): the fall.envshake of the hit on has taken, when it has a
+// time, is reported as an EnvShake event of the match, its amplitude in the space of runner, then spent so it does not
+// shake again.
 // shortcut: the mul, dir, diradd and decay of a fall.envshake are not kept from the HitDef.
-func applyFallEnvShake(_ cns.Controller, ctx *evaluator.Context) error {
-	s := ctx.GetHit.FallEnvShake
+func applyFallEnvShake(_ cns.Controller, runner, on *evaluator.Context) error {
+	s := on.GetHit.FallEnvShake
 	if s.Time <= 0 {
 		return nil
 	}
 	event := evaluator.ControllerEvent{Type: "EnvShake", Params: []evaluator.EventParam{
 		{Name: "time", Values: []float64{float64(s.Time)}},
 		{Name: "freq", Values: []float64{s.Freq}},
-		{Name: "ampl", Values: []float64{match.ToCommon(s.Ampl, ctx.Scl())}},
+		{Name: "ampl", Values: []float64{match.ToCommon(s.Ampl, runner.Scl())}},
 		{Name: "phase", Values: []float64{s.Phase}},
 	}}
-	if ctx.MatchInfo.Shake != nil {
-		ctx.MatchInfo.Shake.Begin(&event)
+	if runner.MatchInfo.Shake != nil {
+		runner.MatchInfo.Shake.Begin(&event)
 	}
-	ctx.Events = append(ctx.Events, event)
-	ctx.GetHit.FallEnvShake.Time = 0
+	runner.Events = append(runner.Events, event)
+	on.GetHit.FallEnvShake.Time = 0
 	return nil
 }
 

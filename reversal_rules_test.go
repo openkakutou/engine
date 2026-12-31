@@ -139,3 +139,28 @@ func TestReversalSpark_IsOnTheReverser(t *testing.T) {
 		t.Errorf("spark at %v, %v, want %v, %v", x, y, wantX, wantY)
 	}
 }
+
+// A reversal counts as a hit of the reverser's side, as the hit of a HitDef does (hitResultCheck, v1.0.0,
+// char.go:11447-11453): its numhits are added to the combo of its side and to the hits its attacker received, unless
+// its type is none.
+func TestReverse_CountsAsAHit_UnlessItsTypeIsNone(t *testing.T) {
+	for name, c := range map[string]struct {
+		params map[string]string
+		hits   int
+	}{
+		"of the default type": {hits: 1},
+		"of numhits 3":        {params: map[string]string{"numhits": "3"}, hits: 3},
+		"of type none":        {params: map[string]string{"ground.type": "None", "air.type": "None"}, hits: 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := reversedBy(t, match.SideP1, c.params)
+			// Two attackers of the other side are reversed, each reversal a hit.
+			if got := m.Runtimes[0].Context.ComboCount; got != 2*c.hits {
+				t.Errorf("combo of the reverser's side %d, want %d", got, 2*c.hits)
+			}
+			if got := m.Runtimes[1].Context.ReceivedHits; got != c.hits {
+				t.Errorf("hits received by a reversed attacker %d, want %d", got, c.hits)
+			}
+		})
+	}
+}

@@ -17,7 +17,10 @@ import (
 func tagContext() evaluator.Context {
 	players := make([]*evaluator.Context, match.MaxPlayers)
 	for slot := 0; slot < 4; slot++ {
-		players[slot] = &evaluator.Context{FighterState: match.FighterState{Side: match.SideOfSlot(slot)}}
+		players[slot] = &evaluator.Context{FighterState: match.FighterState{Side: match.SideOfSlot(slot)}, Team: evaluator.TeamInfo{Slot: slot}}
+	}
+	for _, player := range players[:4] {
+		player.Players = players
 	}
 	return evaluator.Context{
 		FighterState: match.FighterState{StateNo: 200},

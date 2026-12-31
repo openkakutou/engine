@@ -166,24 +166,40 @@ func evalHitDefPart(expr string, ctx *evaluator.Context) (evaluator.Value, error
 }
 
 func init() {
-	RegisterController(ControllerTypeHitDef, func(ctrl cns.Controller, ctx *evaluator.Context) error {
-		resolved, err := resolveHitDef(ctrl, ctx)
-		if err != nil {
-			return err
-		}
-		ctx.DisarmReversal()
-		ctx.HitDefWritten = resolved.Parameters
-		// Its reach is set where it runs: an AttackDist after it in the state has the last word
-		// (v1.0.0, bytecode.go:10986-10991; drill-prepared, tick 676).
-		if attr, err := evaluator.ParseAttr(resolved.Parameters["attr"], true); err == nil && attr > 0 {
-			ctx.HitDefGuardDist = GuardDist(resolved, ctx)
-			// The controllers after it read it at once: HitDefAttr (hitDef.Run writes the fighter's own
-			// HitDef, v1.0.0, bytecode.go:7966-8000; homer-vs-computer-riesz, tick 710).
-			ctx.HitDefAttr = attr
-		}
-		ctx.RanHitDefs = append(ctx.RanHitDefs[:len(ctx.RanHitDefs):len(ctx.RanHitDefs)], resolved)
+	registerActing(ControllerTypeHitDef, applyHitDef)
+}
+
+// applyHitDef is hitDef.Run (v1.0.0, bytecode.go:7966-8000): the HitDef of the fighter on, its numbers evaluated on runner and
+// written as they are, in no space but the one on has. A fighter that is not the runner is given it at once, as the
+// engine arms it; the runner's own is taken by the engine when its turn ends.
+func applyHitDef(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	resolved, err := resolveHitDef(ctrl, runner)
+	if err != nil {
+		return err
+	}
+	on.DisarmReversal()
+	on.HitDefWritten = resolved.Parameters
+	// Its reach is set where it runs: an AttackDist after it in the state has the last word
+	// (v1.0.0, bytecode.go:10986-10991; drill-prepared, tick 676).
+	if attr, err := evaluator.ParseAttr(resolved.Parameters["attr"], true); err == nil && attr > 0 {
+		on.HitDefGuardDist = GuardDist(resolved, runner, on)
+		// The controllers after it read it at once: HitDefAttr (hitDef.Run writes the fighter's own
+		// HitDef, v1.0.0, bytecode.go:7966-8000; homer-vs-computer-riesz, tick 710).
+		on.HitDefAttr = attr
+	}
+	if on != runner {
+		giveHitDef(runner, on, resolved)
 		return nil
-	})
+	}
+	runner.RanHitDefs = append(runner.RanHitDefs[:len(runner.RanHitDefs):len(runner.RanHitDefs)], resolved)
+	return nil
+}
+
+// giveHitDef has the engine arm the HitDef on the fighter on, when it is there to.
+func giveHitDef(runner, on *evaluator.Context, hitDef cns.Controller) {
+	if runner.ArmHitDef != nil {
+		runner.ArmHitDef(runner, on, hitDef)
+	}
 }
 
 // resolveSoundNo evaluates a hitsound or guardsound written as expressions after its

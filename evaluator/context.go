@@ -285,13 +285,20 @@ type Context struct {
 	// it counts for NumHelper from then on and its header draws Random before
 	// the controllers that follow. Without it the controller only notes the spawn
 	// in NewHelpers.
-	SpawnHelper func(spawner *Context, s HelperSpawn)
+	SpawnHelper func(runner, on *Context, s HelperSpawn)
 	// ActOnTarget, when the engine sets it for a fighter's turn, does a Target*
 	// controller of the runner on the targets of the fighter on, which is the runner
 	// or the one its redirectid names, at once, as Ikemen GO's do (bytecode.go:
 	// 10399-10775): the controllers that follow read what it did. Without it the
 	// controller does nothing, as with no target.
 	ActOnTarget func(runner, on *Context, op TargetOp)
+	// ArmHitDef, when the engine sets it for a fighter's turn, gives the fighter on, another than the runner, the HitDef
+	// the runner ran for it, at once; a controller with no type takes its HitDef away (bytecode.go:7966-8010). Without it
+	// the fighter keeps the HitDef it had.
+	ArmHitDef func(runner, on *Context, hitDef cns.Controller)
+	// ThrowsFor are the fighters, others than itself, that the Projectile controllers of its turn threw for: their
+	// projectiles join those of their player at the end of its turn (spawnProjectile, v1.0.0, char.go:7555-7571).
+	ThrowsFor []*Context
 	// SeeExplod, when the engine sets it for a fighter's turn, is the explod of owner, the runner or a fighter it
 	// redirects to, that ExplodVar names, as the controllers of the tick have left it. Without it there is none.
 	SeeExplod func(runner, owner *Context, id, index int) (e ExplodState, found bool)
@@ -424,6 +431,10 @@ type Context struct {
 	// TurnSounds are those of the states the fighter has run earlier in its turn, kept here for a
 	// StopSnd to take out; nil between the turns.
 	TurnSounds []SoundEvent
+	// AskedSounds, on a player, are the sounds that it and its helpers asked for this tick, in the order they were asked,
+	// and those that another fighter asked for them: a StopSnd, a SndPan or a ModifySnd reaches those of the one it names
+	// whether that one acted or not. The tick takes them at its end and empties them at its start.
+	AskedSounds []SoundEvent
 	// SoundCuts says which of the char's sounds that already play this tick ended.
 	SoundCuts SoundCuts
 	// Unsupported lists, lower-cased and deduplicated, the controller types
@@ -1111,6 +1122,7 @@ type PauseRequest struct {
 	// Brightness is how bright the screen stays, 0 to 1: 0.5 with darken, 1 without, or the brightness parameter / 256
 	// (superPause.Run, v1.0.0, bytecode.go:10473, 10493-10502).
 	Brightness float64
+	// PowerAdd is the power the SuperPause gave as it ran (poweradd, bytecode.go:10513-10514).
 	PowerAdd   int
 	Anim       int
 	AnimCommon bool
@@ -1118,6 +1130,10 @@ type PauseRequest struct {
 	// P2DefMul multiplies the defence of an opponent being hit (Const
 	// super.targetdefencemul unless a positive p2defmul is given).
 	P2DefMul float64
+	// By is the fighter that ran the SuperPause when it is not the one that holds the request (ByAnother): its effect is
+	// its explod, not the holder's (superPause.Run, v1.0.0, bytecode.go:10534-10550).
+	By        TargetRef
+	ByAnother bool
 }
 
 // AnimDefined reports whether animation no can be switched to: the invisible -2 always,

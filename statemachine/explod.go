@@ -11,14 +11,14 @@ import (
 )
 
 func init() {
-	RegisterController("Explod", applyExplod)
-	RegisterController("RemoveExplod", applyRemoveExplod)
-	RegisterController("ModifyExplod", applyModifyExplod)
+	registerActing("Explod", applyExplod)
+	registerActing("RemoveExplod", applyRemoveExplod)
+	registerActing("ModifyExplod", applyModifyExplod)
 	registerActing("Trans", applyTrans)
 }
 
-// applyExplod is the Explod controller (bytecode.go:6773-7074, defaults
-// char.go:1885-1930): it records an explod for the engine to make. anim
+// applyExplod is the Explod controller (bytecode.go:6186-7074, defaults
+// char.go:1885-1930): it records an explod of the fighter on for the engine to make, its places in the space of on. anim
 // defaults to 0, F names a common fightfx animation; postype p1, bindtime 1,
 // removetime -2 (until the animation ends), facing and vfacing 1. The postype of a
 // MUGEN 1.1 or an Ikemen GO character defaults to none.
@@ -30,35 +30,35 @@ func init() {
 // shortcut: the interpolation, afterimage, xangle, yangle and the other Ikemen GO
 // extensions are not applied; the draws ignore ExplodMax (512), past which
 // Ikemen GO makes no explod and draws nothing.
-func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
+func applyExplod(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	e := &readSpawn
 	*e = evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1},
-		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, LayerNo: ctx.LayerNo, Reflection: -1}
+		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, LayerNo: on.LayerNo, Reflection: -1}
 	// Those of an Ikemen GO character too, whose mugenversion is 1.1 whatever it writes (v1.0.0,
 	// bytecode.go:6202-6205, compiler.go:8152-8156).
-	if ctx.StatesMugenVersion() == [2]int{1, 1} {
+	if runner.StatesMugenVersion() == [2]int{1, 1} {
 		e.PosType = ""
 	}
-	if usesGoFx(ctrl) && ctx.GoFxAnims == nil {
-		reportUnsupported(ctx, "explod:gofx")
+	if usesGoFx(ctrl) && runner.GoFxAnims == nil {
+		reportUnsupported(runner, "explod:gofx")
 		return nil
 	}
-	ctrl, err := drawnInOrder(ctrl, ctx, explodBeforeRandom)
+	ctrl, err := drawnInOrder(ctrl, runner, explodBeforeRandom)
 	if err != nil {
 		return err
 	}
-	offset, err := drawRandomOffset(ctrl, ctx)
+	offset, err := drawRandomOffset(ctrl, runner, on)
 	if err != nil {
 		return err
 	}
-	ctrl, err = drawnInOrder(ctrl, ctx, explodAfterRandom)
+	ctrl, err = drawnInOrder(ctrl, runner, explodAfterRandom)
 	if err != nil {
 		return err
 	}
-	if err := readExplod(ctrl, ctx, e); err != nil {
+	if err := readExplod(ctrl, runner, on, e); err != nil {
 		return err
 	}
-	if err := readExplodColours(ctrl, ctx, e, true); err != nil {
+	if err := readExplodColours(ctrl, runner, e, true); err != nil {
 		return err
 	}
 	if _, ok := ctrl.Parameters["random"]; ok {
@@ -67,7 +67,7 @@ func applyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		e.Pos[1] = float64(float32(e.Pos[1]) + float32(offset[1]))
 	}
 	e.ID = max(e.ID, 0)
-	queueValid(e, ctx)
+	queueValid(e, on)
 	return nil
 }
 
@@ -92,25 +92,26 @@ func queueValid(e *evaluator.ExplodSpawn, ctx *evaluator.Context) {
 // applyGameMakeAnim is GameMakeAnim, an explod of the fighter with the id 0, that NumExplod counts (gameMakeAnim.Run,
 // v1.0.0, bytecode.go:7214-7271): its value is an animation of the common fightfx unless S is before it, at pos from the
 // fighter less its size.draw.offset, over everything or, with under, among the fighters.
-func applyGameMakeAnim(ctrl cns.Controller, ctx *evaluator.Context) error {
+func applyGameMakeAnim(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	e := &readSpawn
 	*e = evaluator.ExplodSpawn{PosType: "p1", Facing: 1, VFacing: 1, BindTime: 1, RemoveTime: -2, Scale: [2]float64{1, 1},
 		PalFX: evaluator.NewPalFX(0), RemapPal: [2]int{-1, 0}, Reflection: -1, OwnPal: true, LayerNo: 1, SprPriority: math.MinInt32}
+	scale := spaceScale(runner, on)
 	for i, part := range evaluator.SplitList(ctrl.Parameters["pos"]) {
 		if i >= len(e.Pos) || part == "" {
 			break
 		}
-		v, err := evalPart(ctrl, "pos", part, ctx)
+		v, err := evalPart(ctrl, "pos", part, runner)
 		if err != nil {
 			return err
 		}
-		e.Pos[i] = v.Float()
+		e.Pos[i] = v.Float() * scale
 	}
-	offset, err := drawRandomOffset(ctrl, ctx)
+	offset, err := drawRandomOffset(ctrl, runner, on)
 	if err != nil {
 		return err
 	}
-	under, _, err := evalOptional(ctrl, "under", ctx)
+	under, _, err := evalOptional(ctrl, "under", runner)
 	if err != nil {
 		return err
 	}
@@ -121,17 +122,17 @@ func applyGameMakeAnim(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if value := strings.TrimSpace(ctrl.Parameters["value"]); value != "" {
 		prefix, number := splitAnimPrefix(value)
 		e.Common = !strings.EqualFold(prefix, "s")
-		v, err := evalPart(ctrl, "value", number, ctx)
+		v, err := evalPart(ctrl, "value", number, runner)
 		if err != nil {
 			return err
 		}
 		e.Anim = v.Int()
 	}
 	for i, key := range [2]string{"size.draw.offset.x", "size.draw.offset.y"} {
-		drawn := float32(ctx.Consts.Lookup(key).Float())
+		drawn := float32(on.Consts.Lookup(key).Float())
 		e.Pos[i] = float64(float32(e.Pos[i]) + float32(offset[i]) - drawn)
 	}
-	queueValid(e, ctx)
+	queueValid(e, on)
 	return nil
 }
 
@@ -245,10 +246,10 @@ func transOf(ctrl cns.Controller, ctx *evaluator.Context) (string, [2]int, bool,
 }
 
 // drawRandomOffset is the random parameter of Explod, ModifyExplod and
-// GameMakeAnim (bytecode.go:6843-6851): for each part, up to three, v is
-// evaluated and RandF(-v/2, v/2) drawn, even for the third, which the engine
+// GameMakeAnim (bytecode.go:6255-6261): for each part, up to three, v is
+// evaluated and RandF(-v/2, v/2) drawn in the space of on, even for the third, which the engine
 // has no depth to give to. It returns the first two draws.
-func drawRandomOffset(ctrl cns.Controller, ctx *evaluator.Context) ([2]float64, error) {
+func drawRandomOffset(ctrl cns.Controller, runner, on *evaluator.Context) ([2]float64, error) {
 	var offset [2]float64
 	raw, ok := ctrl.Parameters["random"]
 	if !ok {
@@ -258,12 +259,12 @@ func drawRandomOffset(ctrl cns.Controller, ctx *evaluator.Context) ([2]float64, 
 		if i > 2 || part == "" {
 			break
 		}
-		v, err := evalPart(ctrl, "random", part, ctx)
+		v, err := evalPart(ctrl, "random", part, runner)
 		if err != nil {
 			return offset, err
 		}
-		half := float32(v.Float()) / 2
-		drawn := evaluator.RandomFloat(ctx, -half, half)
+		half := float32(v.Float()) / 2 * float32(spaceScale(runner, on))
+		drawn := evaluator.RandomFloat(runner, -half, half)
 		if i < 2 {
 			offset[i] = float64(drawn)
 		}
@@ -273,8 +274,8 @@ func drawRandomOffset(ctrl cns.Controller, ctx *evaluator.Context) ([2]float64, 
 
 // readExplod reads into e the Explod parameters ctrl writes, leaving the
 // others as they are.
-func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.ExplodSpawn) error {
-	if err := readTrans(ctrl, ctx, e); err != nil {
+func readExplod(ctrl cns.Controller, runner, on *evaluator.Context, e *evaluator.ExplodSpawn) error {
+	if err := readTrans(ctrl, runner, e); err != nil {
 		return err
 	}
 	if raw, ok := ctrl.Parameters["shadow"]; ok {
@@ -282,14 +283,14 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 			if i > 2 || part == "" {
 				break
 			}
-			v, err := evalPart(ctrl, "shadow", part, ctx)
+			v, err := evalPart(ctrl, "shadow", part, runner)
 			if err != nil {
 				return err
 			}
 			e.Shadow[i] = v.Int()
 		}
 	}
-	if v, ok, err := evalOptional(ctrl, "reflection", ctx); err != nil {
+	if v, ok, err := evalOptional(ctrl, "reflection", runner); err != nil {
 		return err
 	} else if ok {
 		e.Reflection = int(v)
@@ -300,7 +301,7 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 		if e.GoFx || strings.EqualFold(prefix, "f") {
 			e.Common = true
 		}
-		v, err := evaluator.EvaluateMut(number, ctx)
+		v, err := evaluator.EvaluateMut(number, runner)
 		if err != nil {
 			return err
 		}
@@ -312,7 +313,7 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 	}{{"id", &e.ID}, {"bindtime", &e.BindTime}, {"removetime", &e.RemoveTime}, {"sprpriority", &e.SprPriority},
 		{"supermovetime", &e.SuperMoveTime}, {"pausemovetime", &e.PauseMoveTime}}
 	for _, p := range ints {
-		v, ok, err := evalOptional(ctrl, p.key, ctx)
+		v, ok, err := evalOptional(ctrl, p.key, runner)
 		if err != nil {
 			return err
 		}
@@ -320,25 +321,25 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 			*p.dst = int(v)
 		}
 	}
-	if v, ok, err := evalOptional(ctrl, "ignorehitpause", ctx); err != nil {
+	if v, ok, err := evalOptional(ctrl, "ignorehitpause", runner); err != nil {
 		return err
 	} else if ok {
 		e.HoldsInHitPause = v == 0
 	}
-	bindID, hasBind, err := evalOptional(ctrl, "bindid", ctx)
+	bindID, hasBind, err := evalOptional(ctrl, "bindid", runner)
 	if err != nil {
 		return err
 	}
 	if hasBind {
 		e.HasBind = true
 		e.BindID = int(bindID)
-		e.Bind, e.BindExists = ctx.RefOfID(e.BindID)
+		e.Bind, e.BindExists = runner.RefOfID(e.BindID)
 		if bindID == -1 {
 			// The fighter itself (v1.0.0, bytecode.go:6398-6403, 7068-7075).
-			e.Bind, e.BindExists = evaluator.TargetRef{Slot: ctx.SelfSlot(), Serial: ctx.HelperSerial}, true
+			e.Bind, e.BindExists = evaluator.TargetRef{Slot: on.SelfSlot(), Serial: on.HelperSerial}, true
 		}
 	}
-	superMove, hasSuperMove, err := evalOptional(ctrl, "supermove", ctx)
+	superMove, hasSuperMove, err := evalOptional(ctrl, "supermove", runner)
 	if err != nil {
 		return err
 	}
@@ -351,7 +352,7 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 		dst *int
 	}{{"facing", &e.Facing}, {"vfacing", &e.VFacing}}
 	for _, p := range flags {
-		v, ok, err := evalOptional(ctrl, p.key, ctx)
+		v, ok, err := evalOptional(ctrl, p.key, runner)
 		if err != nil {
 			return err
 		}
@@ -364,7 +365,7 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 		dst *bool
 	}{{"ontop", &e.OnTop}, {"removeongethit", &e.RemoveOnGetHit}}
 	for _, p := range bools {
-		v, ok, err := evalOptional(ctrl, p.key, ctx)
+		v, ok, err := evalOptional(ctrl, p.key, runner)
 		if err != nil {
 			return err
 		}
@@ -372,7 +373,7 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 			*p.dst = v != 0
 		}
 	}
-	if err := readExplodLayer(ctrl, ctx, e); err != nil {
+	if err := readExplodLayer(ctrl, runner, e); err != nil {
 		return err
 	}
 	if raw, ok := ctrl.Parameters["postype"]; ok {
@@ -384,10 +385,12 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 	if raw, ok := ctrl.Parameters["space"]; ok {
 		e.Space = explodSpace(raw)
 	}
+	scale := spaceScale(runner, on)
 	pairs := []struct {
-		key string
-		dst *[2]float64
-	}{{"pos", &e.Pos}, {"vel", &e.Vel}, {"accel", &e.Accel}, {"scale", &e.Scale}}
+		key    string
+		dst    *[2]float64
+		factor float64
+	}{{"pos", &e.Pos, scale}, {"vel", &e.Vel, scale}, {"accel", &e.Accel, scale}, {"scale", &e.Scale, 1}}
 	for _, p := range pairs {
 		raw, ok := ctrl.Parameters[p.key]
 		// vel, else velocity (compiler_functions.go:894-906).
@@ -401,14 +404,14 @@ func readExplod(ctrl cns.Controller, ctx *evaluator.Context, e *evaluator.Explod
 			if i > 1 || part == "" {
 				break
 			}
-			v, err := evalPart(ctrl, p.key, part, ctx)
+			v, err := evalPart(ctrl, p.key, part, runner)
 			if err != nil {
 				return err
 			}
-			p.dst[i] = v.Float()
+			p.dst[i] = v.Float() * p.factor
 		}
 	}
-	angle, ok, err := evalOptional(ctrl, "angle", ctx)
+	angle, ok, err := evalOptional(ctrl, "angle", runner)
 	if err != nil {
 		return err
 	}
@@ -475,9 +478,9 @@ func posTypeOf(raw string) string {
 // applyRemoveExplod is RemoveExplod (bytecode.go:12321-12340): it removes
 // the fighter's explods with that id, all without one, or the one of them that
 // index names.
-func applyRemoveExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
+func applyRemoveExplod(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	id := -1
-	v, ok, err := evalOptional(ctrl, "id", ctx)
+	v, ok, err := evalOptional(ctrl, "id", runner)
 	if err != nil {
 		return err
 	}
@@ -485,13 +488,13 @@ func applyRemoveExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		id = int(v)
 	}
 	index := -1
-	if v, ok, err = evalOptional(ctrl, "index", ctx); err != nil {
+	if v, ok, err = evalOptional(ctrl, "index", runner); err != nil {
 		return err
 	}
 	if ok {
 		index = int(v)
 	}
-	ctx.QueueExplodRemoval(evaluator.ExplodRemoval{ID: id, Index: index})
+	on.QueueExplodRemoval(evaluator.ExplodRemoval{ID: id, Index: index})
 	return nil
 }
 
@@ -500,28 +503,27 @@ func applyRemoveExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 // MUGEN character's pos, vel, accel, facing and vfacing need a postype too;
 // an Ikemen GO character's positive bindtime and removetime count from the
 // explod's age.
-// shortcut: redirectid and the parameters Explod does not read are
-// ignored.
-func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
+// shortcut: the parameters Explod does not read are ignored.
+func applyModifyExplod(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	m := &readModification
-	*m = evaluator.ExplodModification{Relative: ctx.RunsIkemenStates()}
+	*m = evaluator.ExplodModification{Relative: runner.RunsIkemenStates()}
 	m.Index = -1
 	m.ID, m.Facing, m.VFacing, m.Scale = -1, 1, 1, [2]float64{1, 1}
 	m.RemapPal = [2]int{-1, 0}
 	// the index, remappal and the id first, and nothing more without an explod of it. The others in the
 	// compiler's order, but for those a MUGEN character may not change without a postype (v1.0.0,
 	// bytecode.go:6596-6640, 6684-6900; compiler_functions.go:858-863).
-	index, hasIndex, err := evalOptional(ctrl, "index", ctx)
+	index, hasIndex, err := evalOptional(ctrl, "index", runner)
 	if err != nil {
 		return err
 	}
 	if hasIndex {
 		m.Index = int(index)
 	}
-	if ctrl, err = drawnInOrder(ctrl, ctx, []string{"remappal"}); err != nil {
+	if ctrl, err = drawnInOrder(ctrl, runner, []string{"remappal"}); err != nil {
 		return err
 	}
-	id, hasID, err := evalOptional(ctrl, "id", ctx)
+	id, hasID, err := evalOptional(ctrl, "id", runner)
 	if err != nil {
 		return err
 	}
@@ -530,41 +532,41 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 		ctrl.Parameters["id"] = strconv.Itoa(int(id))
 		m.ID = int(id)
 	}
-	if !ctx.HasExplod(m.ID, m.Index) {
+	if !on.HasExplod(m.ID, m.Index) {
 		return nil
 	}
 	_, hasPosType := ctrl.Parameters["postype"]
-	unlocked := ctx.RunsIkemenStates() || hasPosType
+	unlocked := runner.RunsIkemenStates() || hasPosType
 	if !unlocked {
 		ctrl.Parameters = maps.Clone(ctrl.Parameters)
 		for _, key := range [...]string{"space", "facing", "vfacing", "pos", "random", "vel", "velocity", "accel"} {
 			delete(ctrl.Parameters, key)
 		}
 	}
-	if ctrl, err = drawnInOrder(ctrl, ctx, explodBeforeRandom); err != nil {
+	if ctrl, err = drawnInOrder(ctrl, runner, explodBeforeRandom); err != nil {
 		return err
 	}
-	if m.PosOffset, err = drawRandomOffset(ctrl, ctx); err != nil {
+	if m.PosOffset, err = drawRandomOffset(ctrl, runner, on); err != nil {
 		return err
 	}
-	if ctrl, err = drawnInOrder(ctrl, ctx, explodAfterRandom); err != nil {
+	if ctrl, err = drawnInOrder(ctrl, runner, explodAfterRandom); err != nil {
 		return err
 	}
-	if err := readExplod(ctrl, ctx, &m.ExplodSpawn); err != nil {
+	if err := readExplod(ctrl, runner, on, &m.ExplodSpawn); err != nil {
 		return err
 	}
-	if err := readExplodColours(ctrl, ctx, &m.ExplodSpawn, false); err != nil {
+	if err := readExplodColours(ctrl, runner, &m.ExplodSpawn, false); err != nil {
 		return err
 	}
 	// The palfx parameters are read once for each explod reached that has a palette
 	// of its own, none when there is none: what they draw or assign follows
 	// (bytecode.go:7710-7717).
 	if writesPalFX(ctrl) {
-		for _, own := range ctx.ExplodsWithOwnPal(m.ID, m.Index) {
+		for _, own := range on.ExplodsWithOwnPal(m.ID, m.Index) {
 			var ops []evaluator.PalFXOp
 			if own {
 				var err error
-				if ops, err = palFXOps(ctrl, ctx, "palfx."); err != nil {
+				if ops, err = palFXOps(ctrl, runner, "palfx."); err != nil {
 					return err
 				}
 			}
@@ -584,7 +586,7 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	m.SetBindTime, m.SetRemoveTime, m.SetSprPriority = has("bindtime"), has("removetime"), has("sprpriority")
 	m.SetOnTop, m.SetRemoveOnGetHit = has("ontop"), has("removeongethit")
 	// A MUGEN character could not modify the anim (bytecode.go:7498-7502).
-	m.SetAnim = ctx.RunsIkemenStates() && has("anim")
+	m.SetAnim = runner.RunsIkemenStates() && has("anim")
 	m.SetScale, m.SetAngle = has("scale"), has("angle")
 	m.SetRemapPal = has("remappal")
 	m.SetReflection = has("reflection")
@@ -593,11 +595,11 @@ func applyModifyExplod(ctrl cns.Controller, ctx *evaluator.Context) error {
 	}
 	m.SetLayerNo, m.SetUnder = has("layerno"), has("under")
 	m.SetSpace = has("space")
-	m.ResetPlacement = !ctx.RunsIkemenStates() && m.SetPosType
+	m.ResetPlacement = !runner.RunsIkemenStates() && m.SetPosType
 	m.SetTrans = m.Trans != ""
 	m.SetHoldsInHitPause = has("ignorehitpause")
 	m.SetSuperMoveTime, m.SetPauseMoveTime = has("supermove") || has("supermovetime"), has("pausemovetime")
-	ctx.QueueExplodModification(*m)
+	on.QueueExplodModification(*m)
 	return nil
 }
 

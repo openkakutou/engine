@@ -1,15 +1,13 @@
 package statemachine
 
 import (
-	"fmt"
-
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 )
 
 func init() {
-	registerReadingRedirect("TagIn", applyTagIn)
-	registerReadingRedirect("TagOut", applyTagOut)
+	registerActing("TagIn", applyTagIn)
+	registerActing("TagOut", applyTagOut)
 }
 
 // tagInParams and tagOutParams are the parameters of TagIn and TagOut in the
@@ -21,42 +19,25 @@ var (
 	tagOutParams = [...]string{"self", "partner", "stateno", "memberno", "partnerstateno"}
 )
 
-func applyTagIn(ctrl cns.Controller, ctx *evaluator.Context) error {
-	return applyTag(ctrl, ctx, true, tagInParams[:])
+func applyTagIn(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	return applyTag(ctrl, runner, on, true, tagInParams[:])
 }
 
-func applyTagOut(ctrl cns.Controller, ctx *evaluator.Context) error {
-	return applyTag(ctrl, ctx, false, tagOutParams[:])
+func applyTagOut(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	return applyTag(ctrl, runner, on, false, tagOutParams[:])
 }
 
-// applyTag is TagIn and TagOut. The fighter it acts on (redirectid, else
-// itself) changes state and control at once when it is the running fighter;
-// every other effect (standby, member order, leader, another fighter's state
-// and control, the partner) is recorded as a TagOp for the engine, which owns
-// the match state.
+// applyTag is TagIn and TagOut (bytecode.go:5274-5440). The fighter on changes state and control at once when it is
+// the running fighter; every other effect (standby, member order, leader, another fighter's state
+// and control, the partner) is recorded as a TagOp of the runner for the engine, which owns
+// the match state and applies it as the runner's turn ends.
 // shortcut: the parameters are evaluated against the running fighter before
 // any effect applies, where Ikemen GO applies each as it reads it; a state
 // entered here is not checked for existing (no "changed to invalid state"
 // warning).
-func applyTag(ctrl cns.Controller, ctx *evaluator.Context, in bool, params []string) error {
-	name := "TagOut"
-	if in {
-		name = "TagIn"
-	}
-	op := evaluator.TagOp{In: in, Target: ctx.SelfSlot(), Serial: ctx.HelperSerial, State: -1, Ctrl: -1, Standby: -1, Partner: -1, PartnerState: -1, PartnerCtrl: -1}
-	if raw, ok := ctrl.Parameters["redirectid"]; ok {
-		v, err := evaluator.EvaluateMut(raw, ctx)
-		if err != nil {
-			return fmt.Errorf("%s redirectid %q: %w", name, raw, err)
-		}
-		ref, found := ctx.RefOfID(v.Int())
-		if !found {
-			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid RedirectID for %s: %d", name, v.Int()))
-			return nil
-		}
-		op.Target, op.Serial = ref.Slot, ref.Serial
-	}
-	onSelf := op.Target == ctx.SelfSlot() && op.Serial == ctx.HelperSerial
+func applyTag(ctrl cns.Controller, runner, on *evaluator.Context, in bool, params []string) error {
+	op := evaluator.TagOp{In: in, Target: on.SelfSlot(), Serial: on.HelperSerial, State: -1, Ctrl: -1, Standby: -1, Partner: -1, PartnerState: -1, PartnerCtrl: -1}
+	onSelf := on == runner
 	self := -1
 	partnerState := -1
 	partnerCtrl := -1
@@ -65,7 +46,7 @@ read:
 		if _, given := ctrl.Parameters[key]; !given {
 			continue
 		}
-		value, _, err := evalOptional(ctrl, key, ctx)
+		value, _, err := evalOptional(ctrl, key, runner)
 		if err != nil {
 			return err
 		}
@@ -83,7 +64,7 @@ read:
 				break read
 			}
 			if onSelf {
-				enterTagState(ctx, n)
+				enterTagState(runner, n)
 			} else {
 				op.State = n
 			}
@@ -99,7 +80,7 @@ read:
 			partnerState = n
 		case "ctrl":
 			if onSelf {
-				ctx.Ctrl = n != 0
+				runner.Ctrl = n != 0
 			} else {
 				op.Ctrl = boolInt(n != 0)
 			}
@@ -121,7 +102,7 @@ read:
 	if op.Partner != -1 {
 		op.PartnerState, op.PartnerCtrl = partnerState, partnerCtrl
 	}
-	ctx.TagOps = append(ctx.TagOps, op)
+	runner.TagOps = append(runner.TagOps, op)
 	return nil
 }
 

@@ -11,7 +11,7 @@ import (
 // one that follows still writes on it.
 func TestApplyController_FromAHandlerOnAnotherFighter_LeavesTheActingFighterAlone(t *testing.T) {
 	other := &evaluator.Context{}
-	RegisterController("ReentrantForTest", func(ctrl cns.Controller, ctx *evaluator.Context) error {
+	registerForTest(t, "ReentrantForTest", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		ctx.Vars[1] = 4
 		_, err := ApplyController(cns.Controller{Type: "VarSet", Parameters: map[string]string{"v": "2", "value": "8"}}, other, nil)
 		ctx.Vars[3] = 6

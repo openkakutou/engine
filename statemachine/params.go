@@ -16,8 +16,7 @@ import (
 // reads the resolved form (Compile), the conformance report reads the same
 // table (ParameterExpressions) and the load refuses what Ikemen GO refuses
 // (Refusal). A controller type joins by adding its entry and writing its
-// handler on a ResolvedController (registerResolved); the types not moved
-// keep their ControllerHandler.
+// handler on a ResolvedController (registerResolvedActing).
 
 // ReadMode is how Ikemen GO's compiler reads one parameter.
 type ReadMode int
@@ -481,9 +480,6 @@ func (e compiledExpression) eval(ctx *evaluator.Context) (evaluator.Value, error
 	}
 	return e.expr.EvalMut(ctx)
 }
-
-// ResolvedHandler is the handler of a controller type read through the table.
-type ResolvedHandler func(c *ResolvedController, ctx *evaluator.Context) error
 
 // textParses memoizes the parse of the parameter texts a caller of
 // ApplyController hands in (a .zss controller statement), by text, as the

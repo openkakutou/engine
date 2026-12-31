@@ -184,7 +184,7 @@ func TestText_ReadsTheTextOfAFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ctx evaluator.Context
-	if err := applyText(states[0].Controllers[0], &ctx); err != nil {
+	if err := applyText(states[0].Controllers[0], &ctx, &ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := ctx.Texts[0].Text; got != "READY FOR 3 ?" {

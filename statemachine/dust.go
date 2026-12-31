@@ -16,29 +16,29 @@ const (
 	landingState = 52
 )
 
-// applyMakeDust is MakeDust (v1.0.0, bytecode.go:10916-10966). Its pos2 shows nothing there: the dust of pos has just
+// applyMakeDust is MakeDust (v1.0.0, bytecode.go:10916-10966), the dust of the fighter on. Its pos2 shows nothing there: the dust of pos has just
 // set the count of makeDust back to 0, and spacing is at least 1.
-// shortcut: redirectid is not read.
-func applyMakeDust(ctrl cns.Controller, ctx *evaluator.Context) error {
+// The places are as written, in no space of the fighter's but the common one.
+func applyMakeDust(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	var pos [2]float64
 	for i, part := range evaluator.SplitList(ctrl.Parameters["pos"]) {
 		if i >= len(pos) || part == "" {
 			break
 		}
-		v, err := evalPart(ctrl, "pos", part, ctx)
+		v, err := evalPart(ctrl, "pos", part, runner)
 		if err != nil {
 			return err
 		}
 		pos[i] = v.Float()
 	}
-	spacing, written, err := evalOptional(ctrl, "spacing", ctx)
+	spacing, written, err := evalOptional(ctrl, "spacing", runner)
 	if err != nil {
 		return err
 	}
 	if !written {
 		spacing = dustSpacing
 	}
-	makeDust(ctx, pos, int(spacing))
+	makeDust(on, pos, int(spacing))
 	return nil
 }
 

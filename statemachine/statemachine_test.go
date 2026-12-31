@@ -760,16 +760,23 @@ func TestStep_RealCharacterIdleStateFixture_ProducesExpectedControllerApplicatio
 	}
 }
 
+// registerForTest registers a controller type that exists for the length of the test.
+func registerForTest(t *testing.T, controllerType string, handler matchFunc) {
+	t.Helper()
+	registerForMatch(controllerType, handler)
+	t.Cleanup(func() { delete(controllers, strings.ToLower(controllerType)) })
+}
+
 // This test proves ApplyController's dispatch is registry-based, not a
 // hardcoded switch: a controller type this package has never heard of
-// ("TestOnlyController") is made dispatchable purely by calling
-// RegisterController -- no case is added anywhere for it. A hardcoded
+// ("TestOnlyController") is made dispatchable purely by registering it
+// -- no case is added anywhere for it. A hardcoded
 // switch could not pass this test no matter how it were extended, since
 // the type name only exists inside the test.
-func TestRegisterController_NewControllerType_IsDispatchedWithoutEditingApplyController(t *testing.T) {
+func TestRegistry_NewControllerType_IsDispatchedWithoutEditingApplyController(t *testing.T) {
 	const controllerType = "TestOnlyController"
 	called := false
-	RegisterController(controllerType, func(ctrl cns.Controller, ctx *evaluator.Context) error {
+	registerForTest(t, controllerType, func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		called = true
 		return nil
 	})
@@ -789,13 +796,13 @@ func TestRegisterController_NewControllerType_IsDispatchedWithoutEditingApplyCon
 	}
 }
 
-// RegisterController must match case-insensitively, the same way the
+// The registry must match case-insensitively, the same way the
 // three built-in controller types (ChangeState/VarSet/PowerAdd) already
 // do -- a real .cns file's Type casing is not guaranteed.
-func TestRegisterController_MatchesControllerTypeCaseInsensitively(t *testing.T) {
+func TestRegistry_MatchesControllerTypeCaseInsensitively(t *testing.T) {
 	const controllerType = "AnotherTestOnlyController"
 	called := false
-	RegisterController(controllerType, func(ctrl cns.Controller, ctx *evaluator.Context) error {
+	registerForTest(t, controllerType, func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		called = true
 		return nil
 	})

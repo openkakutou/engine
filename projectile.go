@@ -151,7 +151,7 @@ func (p *Projectile) LocalScl() float64 {
 }
 
 // spawnProjectiles turns the Projectile controllers the thrower (the player
-// or one of its helpers) ran this tick into the player's projectiles. The ModifyProjectile controllers it ran
+// or one of its helpers) ran this tick into the player's projectiles, those it ran for another fighter too. The ModifyProjectile controllers it ran
 // change the live projectiles between the throws, in the order they ran.
 func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime) {
 	forEachThrow(thrower, func(s *evaluator.ProjectileSpawn) {
@@ -160,6 +160,10 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime, runtimes *
 		changeProjectiles(change, thrower.Scl(), changedPlayer(change, rt, runtimes))
 	})
 	thrower.NewProjectiles, thrower.ProjectileChanges = nil, nil
+	for _, other := range thrower.ThrowsFor {
+		spawnProjectiles(other, &runtimes[other.SelfSlot()], runtimes)
+	}
+	thrower.ThrowsFor = nil
 }
 
 // forEachThrow goes through the Projectile and the ModifyProjectile controllers the thrower ran, in the order they ran.

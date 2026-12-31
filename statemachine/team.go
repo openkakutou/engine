@@ -86,6 +86,13 @@ var getHitVarSetters = []struct {
 	{"down.recovertime", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.DownRecoverTime = v.Int() }},
 	{"fall", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.Fall = v.Bool() }},
 	{"fall.damage", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallDamage = v.Int() }},
+	// The amplitude is a whole number, as the one of v1.0.0's get-hit variables (bytecode.go:14798-14799).
+	{"fall.envshake.ampl", func(on *evaluator.Context, v evaluator.Value, scale float64) {
+		on.GetHit.FallEnvShake.Ampl = float64(int32(match.ToCommon(v.Float(), scale)))
+	}},
+	{"fall.envshake.freq", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallEnvShake.Freq = v.Float() }},
+	{"fall.envshake.phase", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallEnvShake.Phase = v.Float() }},
+	{"fall.envshake.time", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallEnvShake.Time = v.Int() }},
 	{"fall.recover", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallRecover = v.Bool() }},
 	{"fall.recovertime", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallRecoverTime = v.Int() }},
 	{"fall.xvel", func(on *evaluator.Context, v evaluator.Value, scale float64) {

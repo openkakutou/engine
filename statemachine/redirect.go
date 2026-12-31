@@ -18,18 +18,21 @@ type ActFunc func(ctrl cns.Controller, runner, on *evaluator.Context) error
 // ResolvedActFunc is ActFunc for a controller type read through the parameter table.
 type ResolvedActFunc func(c *ResolvedController, runner, on *evaluator.Context) error
 
+// matchFunc is the function of a controller that takes no redirectid: it acts on the match or on the stage, for the
+// fighter that runs it.
+type matchFunc func(ctrl cns.Controller, ctx *evaluator.Context) error
+
 // controllerEntry is how one controller type runs. A type acts on the fighter its redirectid names through act or
-// resolvedAct; one that v1.0.0 does not redirect runs through forMatch; the others are still the handlers of legacy.go.
+// resolvedAct; one that v1.0.0 does not redirect runs through forMatch.
 type controllerEntry struct {
 	act         ActFunc
 	resolvedAct ResolvedActFunc
-	forMatch    ControllerHandler
-	legacy      legacyHandlers
+	forMatch    matchFunc
 	// spec is the table of a type read through it.
 	spec ControllerSpec
 }
 
-// controllers maps a lower-cased controller type name (ChangeState excepted: see ControllerHandler) to how it runs, each
+// controllers maps a lower-cased controller type name (ChangeState excepted: see ApplyController) to how it runs, each
 // type registering itself from its own file's init. Unsynchronized like this package's other package-level state: engine
 // targets a single-threaded GOOS=js GOARCH=wasm build with no goroutines in the simulation loop.
 var controllers = map[string]*controllerEntry{}
@@ -48,13 +51,13 @@ func registerResolvedActing(controllerType string, act ResolvedActFunc) {
 // registerForMatch registers a controller type that takes no redirectid in v1.0.0 and acts on the match, or on the stage:
 // a redirectid written on it is not read, and the controller runs (bytecode.go:6054, 6072, 10302, 10809, 11687,
 // 14234, 12980).
-func registerForMatch(controllerType string, handler ControllerHandler) {
+func registerForMatch(controllerType string, handler matchFunc) {
 	controllers[strings.ToLower(controllerType)] = &controllerEntry{forMatch: handler}
 }
 
 // isTable is whether the type is read through the parameter table.
 func (e *controllerEntry) isTable() bool {
-	return e.resolvedAct != nil || e.legacy.resolved != nil
+	return e.resolvedAct != nil
 }
 
 // runText runs a controller handed in as text (a .zss statement, a caller's own) for runner.
@@ -66,9 +69,6 @@ func (e *controllerEntry) runText(ctrl cns.Controller, runner *evaluator.Context
 	if e.forMatch != nil {
 		return e.forMatch(ctrl, runner)
 	}
-	if e.act == nil {
-		return e.legacy.runText(ctrl, runner)
-	}
 	on, err := namedOnText(ctrl, runner)
 	if err != nil || on == nil {
 		return err
@@ -78,9 +78,6 @@ func (e *controllerEntry) runText(ctrl cns.Controller, runner *evaluator.Context
 
 // runResolved runs a controller whose parameters are resolved, for runner.
 func (e *controllerEntry) runResolved(c *ResolvedController, runner *evaluator.Context) error {
-	if e.resolvedAct == nil {
-		return e.legacy.runResolved(c, runner)
-	}
 	on, err := namedOnResolved(c, runner)
 	if err != nil || on == nil {
 		return err

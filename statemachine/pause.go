@@ -10,11 +10,11 @@ import (
 )
 
 func init() {
-	RegisterController("Pause", func(ctrl cns.Controller, ctx *evaluator.Context) error {
-		return applyPause(ctrl, ctx, false)
+	registerActing("Pause", func(ctrl cns.Controller, runner, on *evaluator.Context) error {
+		return applyPause(ctrl, runner, on, false)
 	})
-	RegisterController("SuperPause", func(ctrl cns.Controller, ctx *evaluator.Context) error {
-		return applyPause(ctrl, ctx, true)
+	registerActing("SuperPause", func(ctrl cns.Controller, runner, on *evaluator.Context) error {
+		return applyPause(ctrl, runner, on, true)
 	})
 }
 
@@ -46,14 +46,17 @@ func askBrightness(ctrl cns.Controller, ctx *evaluator.Context, r *evaluator.Pau
 // movetime, pausebg and endcmdbuftime of a SuperPause in a .cns are read
 // loosely (see readsLoosely).
 // Its sound (askPauseSound) is played too.
+// The request is the one of the fighter on, whose move time, defence and side it is; it is taken as it stands when the
+// tick ends, so that of another fighter given to the one that asks for its own is that of the last to run
+// (bytecode.go:10420-10560, char.go:9155-9215). The effect of a SuperPause is an explod of the runner.
 // shortcut: pausebg is checked for Ikemen GO's
 // compile errors but its value is not applied; upgrade when the engine models it.
-func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
+func applyPause(ctrl cns.Controller, runner, on *evaluator.Context, super bool) error {
 	r := evaluator.PauseRequest{Set: true, Darken: super, Unhittable: super, Anim: -1}
 	if super {
 		r.Time, r.Anim, r.AnimCommon = 30, 100, true
-		r.P2DefMul = ctx.Consts.Lookup("super.targetdefencemul").Number
-		v, ok, err := evalOptional(ctrl, "p2defmul", ctx)
+		r.P2DefMul = on.Consts.Lookup("super.targetdefencemul").Number
+		v, ok, err := evalOptional(ctrl, "p2defmul", runner)
 		if err != nil {
 			return err
 		}
@@ -66,7 +69,7 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 		dst *int
 	}{{"time", &r.Time}, {"movetime", &r.MoveTime}, {"poweradd", &r.PowerAdd}}
 	for _, p := range ints {
-		v, ok, err := evalParam(ctrl, p.key, ctx)
+		v, ok, err := evalParam(ctrl, p.key, runner)
 		if err != nil {
 			return err
 		}
@@ -76,18 +79,18 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 	}
 	// shortcut: an endcmdbuftime the engine cannot evaluate (Ln(0) and the like,
 	// which Ikemen GO reads as a number) is left out, as when it was not read.
-	if v, ok, err := evalParam(ctrl, "endcmdbuftime", ctx); err == nil && ok {
+	if v, ok, err := evalParam(ctrl, "endcmdbuftime", runner); err == nil && ok {
 		r.EndCmdBufTime = int(v)
 	}
 	if super {
-		checkUnusedLoose(ctrl, "pausebg", ctx)
+		checkUnusedLoose(ctrl, "pausebg", runner)
 	}
 	bools := []struct {
 		key string
 		dst *bool
 	}{{"darken", &r.Darken}, {"unhittable", &r.Unhittable}}
 	for _, p := range bools {
-		v, ok, err := evalOptional(ctrl, p.key, ctx)
+		v, ok, err := evalOptional(ctrl, p.key, runner)
 		if err != nil {
 			return err
 		}
@@ -96,7 +99,7 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 		}
 	}
 	if super {
-		if err := askBrightness(ctrl, ctx, &r); err != nil {
+		if err := askBrightness(ctrl, runner, &r); err != nil {
 			return err
 		}
 	}
@@ -105,7 +108,7 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 		// number (getDataPrefix, v1.0.0, compiler.go:6071-6115).
 		prefix, number := splitAnimPrefix(raw)
 		r.AnimCommon = !strings.EqualFold(prefix, "s")
-		v, err := evalPart(ctrl, "anim", number, ctx)
+		v, err := evalPart(ctrl, "anim", number, runner)
 		if err != nil {
 			return err
 		}
@@ -116,7 +119,7 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 			if i > 1 || part == "" {
 				break
 			}
-			v, err := evalPart(ctrl, "pos", part, ctx)
+			v, err := evalPart(ctrl, "pos", part, runner)
 			if err != nil {
 				return err
 			}
@@ -124,7 +127,7 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 		}
 	}
 	if raw, ok := ctrl.Parameters["sound"]; ok && super {
-		if err := askPauseSound(raw, ctx); err != nil {
+		if err := askPauseSound(raw, runner, on); err != nil {
 			return err
 		}
 	}
@@ -138,24 +141,28 @@ func applyPause(ctrl cns.Controller, ctx *evaluator.Context, super bool) error {
 		r.EndCmdBufTime = 0
 	}
 	if super {
-		ctx.SuperPause = r
+		// The power is given as the controller runs (bytecode.go:10513-10514).
+		owner := on.Player()
+		owner.Power = owner.ClampPower(owner.Power + r.PowerAdd)
+		r.ByAnother, r.By = on != runner, evaluator.TargetRef{Slot: runner.SelfSlot(), Serial: runner.HelperSerial}
+		on.SuperPause = r
 	} else {
-		ctx.Pause = r
+		on.Pause = r
 	}
 	return nil
 }
 
-// askPauseSound records the sound of a SuperPause (superPause_sound, v1.0.0, bytecode.go:10521-10529): one of the
+// askPauseSound records the sound of a SuperPause of the fighter on (superPause_sound, v1.0.0, bytecode.go:10521-10529): one of the
 // character with the prefix S, a common one with F or none (getDataPrefix with ffxDefault,
 // compiler_functions.go:3475); none for a group below 0 (playSound, char.go:6399).
-func askPauseSound(raw string, ctx *evaluator.Context) error {
+func askPauseSound(raw string, runner, on *evaluator.Context) error {
 	value, err := splitPlaySndValue(raw)
 	if err != nil {
 		return err
 	}
 	var numbers [2]int
 	for i, part := range value.halves {
-		v, err := evaluator.EvaluateMut(part, ctx)
+		v, err := evaluator.EvaluateMut(part, runner)
 		if err != nil {
 			return fmt.Errorf("SuperPause sound %q: %w", part, err)
 		}
@@ -165,7 +172,7 @@ func askPauseSound(raw string, ctx *evaluator.Context) error {
 		common := value.prefix != 's'
 		mix := DefaultMix()
 		mix.AbsPan = true // from the middle of the screen: v1.0.0 gives it no place
-		ctx.Sounds = append(ctx.Sounds, evaluator.SoundEvent{Group: numbers[0], Sample: numbers[1], Common: common, Channel: -1, From: ctx.HelperSerial, Mix: mix})
+		askSound(runner, on, evaluator.SoundEvent{Group: numbers[0], Sample: numbers[1], Common: common, Channel: -1, From: on.HelperSerial, Mix: mix})
 	}
 	return nil
 }

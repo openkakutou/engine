@@ -225,7 +225,7 @@ func (p *askedPause) takes(slot, time int, ctx *evaluator.Context) bool {
 // SuperPause the darkening, the power it adds, its effect explod (shown
 // through the pause). Its p2defmul is raiseDefenceOfTheHit's.
 func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, asker actor, rt *FighterRuntime, running *runningPauses) {
-	slot, root := asker.slot, &runtimes[asker.slot]
+	slot := asker.slot
 	pause, r := rt.Context.Pause, rt.Context.SuperPause
 	rt.Context.Pause, rt.Context.SuperPause = evaluator.PauseRequest{}, evaluator.PauseRequest{}
 	if pause.Set {
@@ -245,23 +245,37 @@ func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		state.SuperTime = r.Time
 	}
 	state.SuperDarken, state.SuperBrightness, state.SuperEndCmdBufTime = r.Darken, r.Brightness, r.EndCmdBufTime
-	// A helper's power and explods are its player's.
-	c := &rt.Context
-	root.Context.Power = root.Context.ClampPower(root.Context.Power + r.PowerAdd)
-	if r.Anim >= 0 && len(root.Explods) < explodMax {
-		// A p1 explod of the fighter with no id, on layer 1 with its own palette, in the fighter's space and where it
-		// is drawn (superPause.Run, v1.0.0, bytecode.go:10534-10550; setPos and update, char.go:1768-1777, 1986-1992).
-		effect := newExplod(asker.serial)
-		effect.Anim, effect.Common, effect.BaseFacing = r.Anim, r.AnimCommon, c.Facing
-		effect.Scl = c.Scl()
-		follow(&effect, c)
-		effect.Rel = [2]float64{r.Pos[0] * facingSign(c.Facing), r.Pos[1]}
-		effect.RemoveTime, effect.OnTop, effect.PosType, effect.Space = -2, true, "p1", "stage"
-		effect.SuperMoveTime, effect.PauseMoveTime = -1, -1
-		effect.OwnPal, effect.LayerNo = true, 1
-		effect.place(evaluator.Camera{})
-		root.Explods = append(root.Explods, effect)
+	if r.Anim < 0 {
+		return
 	}
+	maker, makerSlot, makerSerial := rt, slot, asker.serial
+	if r.ByAnother {
+		maker, makerSlot, makerSerial = runtimeOf(runtimes, r.By), r.By.Slot, r.By.Serial
+	}
+	if maker != nil {
+		addPauseEffect(&runtimes[makerSlot], maker, makerSerial, r)
+	}
+}
+
+// addPauseEffect shows the effect of the SuperPause r that the fighter maker, of serial in the player root, ran: its
+// explod. A helper's explods are its player's.
+func addPauseEffect(root, maker *FighterRuntime, serial int, r evaluator.PauseRequest) {
+	if len(root.Explods) >= explodMax {
+		return
+	}
+	// A p1 explod of the fighter with no id, on layer 1 with its own palette, in the fighter's space and where it
+	// is drawn (superPause.Run, v1.0.0, bytecode.go:10534-10550; setPos and update, char.go:1768-1777, 1986-1992).
+	c := &maker.Context
+	effect := newExplod(serial)
+	effect.Anim, effect.Common, effect.BaseFacing = r.Anim, r.AnimCommon, c.Facing
+	effect.Scl = c.Scl()
+	follow(&effect, c)
+	effect.Rel = [2]float64{r.Pos[0] * facingSign(c.Facing), r.Pos[1]}
+	effect.RemoveTime, effect.OnTop, effect.PosType, effect.Space = -2, true, "p1", "stage"
+	effect.SuperMoveTime, effect.PauseMoveTime = -1, -1
+	effect.OwnPal, effect.LayerNo = true, 1
+	effect.place(evaluator.Camera{})
+	root.Explods = append(root.Explods, effect)
 }
 
 // pausingRuntime is the char a, one that left in the tick included: what it asked for in it holds.
