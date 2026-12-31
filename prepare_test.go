@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
@@ -194,5 +195,25 @@ func TestTick_AHelperWithKeyCtrlIsReadWalkingByAFighterThatActsBeforeIt(t *testi
 		if got := varsOf(m, 0, 1)[0]; got != tt.want {
 			t.Errorf("keyctrl %s: the player read its helper in state %d, want %d", tt.keyCtrl, got, tt.want)
 		}
+	}
+}
+
+// The command the computer gives a helper with keyctrl reaches it before anyone acts (commandUpdate, char.go:13296-
+// 13315, called before actionPrepare, char.go:13376-13387): its player reads it in the same tick. Kyo XIII dashes
+// from (Helper(11500), command = "FF").
+func TestTick_APlayerReadsAtOnceTheCommandTheComputerGivesItsKeyCtrlHelper(t *testing.T) {
+	read := ctrlWith("VarSet", "NumHelper(5)", map[string]string{"var(2)": `helper(5), command = "cheated"`})
+	prog := spawnerProgram(map[string]string{"keyctrl": "1"}, read)
+	prog.Commands = cmd.CommandFile{Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1}, Commands: []cmd.Command{{Name: "other", Input: "b"}, {Name: "cheated", Input: "a"}}}
+	state, progs, rts := projMatch(t, prog, 900)
+	rts[0].Context.AILevel = 8
+	made, _ := runProj(t, state, progs, rts, 1)
+	made.State.RandSeed = cheatSeed
+	res, err := Tick(made.State, progs, made.Fighters, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: 2, ComboWindow: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Fighters[match.SideP1].Context.Vars[2]; got != 1 {
+		t.Errorf("the player read its helper's command %d in the tick the computer gave it, want 1", got)
 	}
 }
