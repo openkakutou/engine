@@ -53,10 +53,10 @@ func TestRedirection_Failing_PutsTheReadingBack(t *testing.T) {
 func TestRedirection_LeavesTheFighterReadUnmarked(t *testing.T) {
 	current = readState{}
 	reader := &Context{LocalScl: 2}
-	target := &Context{LocalScl: 4}
+	target := &Context{LocalScl: 4, InState: true}
 	redirected := enterRedirect(target, reader, ownP2)
-	if redirected != target || redirected.OutOfState || redirected.P2 != nil {
-		t.Errorf("the Context read is not the fighter itself, unmarked: OutOfState %v, P2 %v", redirected.OutOfState, redirected.P2)
+	if redirected != target || !redirected.InState || redirected.P2 != nil {
+		t.Errorf("the Context read is not the fighter itself, left as it was: InState %v, P2 %v", redirected.InState, redirected.P2)
 	}
 	if !redirected.outOfState() {
 		t.Errorf("a fighter read through a redirection is out of the state it is in")

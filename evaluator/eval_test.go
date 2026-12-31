@@ -798,7 +798,7 @@ func TestEvaluate_IntPowerInAWinMugenState(t *testing.T) {
 		{"WinMUGEN", Context{MugenVersion: win}, [4]float64{512, 4096, 729, 32}},
 		{"MUGEN 1.0", Context{MugenVersion: mugen1}, [4]float64{4096, 512, 243, 64}},
 		{"Ikemen GO without mugenversion", Context{MugenVersion: win, IkemenChar: true}, [4]float64{4096, 512, 243, 64}},
-		{"in a WinMUGEN opponent's states", Context{MugenVersion: mugen1, InOpponentStates: true, StateOwnerCharacter: OwnerCharacter{MugenVersion: win}}, [4]float64{512, 4096, 729, 32}},
+		{"in a WinMUGEN opponent's states", Context{MugenVersion: mugen1, InState: true, InOpponentStates: true, StateOwnerCharacter: OwnerCharacter{MugenVersion: win}}, [4]float64{512, 4096, 729, 32}},
 	} {
 		for i, expr := range []string{"2 ** 12", "2 ** 9", "3 ** 5", "2 ** 6"} {
 			v, err := Evaluate(expr, tt.ctx)

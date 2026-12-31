@@ -72,7 +72,7 @@ func TestChangeState_DoesNotTurnWhenIkemenGoWouldNot(t *testing.T) {
 		{"noautoturn asserted", func(c *evaluator.Context) { _ = c.Asserted.Set("noautoturn", true) }},
 		{"no opponent", func(c *evaluator.Context) { c.P2 = nil }},
 		{"running the states of an Ikemen GO opponent", func(c *evaluator.Context) {
-			c.InOpponentStates, c.StateOwnerCharacter.IkemenChar = true, true
+			c.InState, c.InOpponentStates, c.StateOwnerCharacter.IkemenChar = true, true, true
 		}},
 	}
 	for _, c := range cases {

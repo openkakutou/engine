@@ -1143,8 +1143,8 @@ func tickSlots(
 		pullPower(state, &runtimes[i], &given[i])
 	}
 	sharePowerMax(state, runtimes)
-	// Every command is updated before anyone acts (char.go:13924-14003, 14066-
-	// 14072): a fighter that acts first reads its enemy's commands of this tick.
+	// Every command is updated before anyone acts (commandUpdate, char.go:13236-13320, run
+	// before actionPrepare, 13376-13387): a fighter that acts first reads its enemy's commands of this tick.
 	var jammed [match.MaxPlayers]input.TickInput
 	for _, i := range live {
 		if runtimes[i].JamAI && runtimes[i].Context.AILevel > 0 {
@@ -1157,7 +1157,7 @@ func tickSlots(
 	var keys [match.MaxPlayers]input.TickInput
 	for _, i := range live {
 		giveStunSettings(&runtimes[i], &cfg)
-		drawCheatCommand(state, &programs[i], &runtimes[i])
+		cheat := drawCheatCommand(state, &programs[i], &runtimes[i])
 		if runtimes[i].JamAI && runtimes[i].Context.AILevel > 0 {
 			jammed[i] = jamAIInput(state, &runtimes[i])
 			jamHelpers(state, &runtimes[i])
@@ -1166,8 +1166,8 @@ func tickSlots(
 		if ignoresKeys(&runtimes[i].Context, &runtimes[i].Context) {
 			keys[i] = input.TickInput{}
 		}
-		stepCommands(state, programs, runtimes, &keys, i, cfg.Tick)
-		stepHelperCommands(state, &programs[i], &runtimes[i], inputs[i], cfg.Tick)
+		stepCommands(state, programs, runtimes, &keys, i, cheat, cfg.Tick)
+		stepHelperCommands(state, &programs[i], &runtimes[i], cheat, inputs[i], cfg.Tick)
 	}
 	countDownUnhittable(runtimes, live)
 	dropTargets(runtimes, live)
@@ -1503,11 +1503,11 @@ func tickSlots(
 // marks its runtime so that tickFighter does not step them again. A fighter
 // the pause holds has them updated too, without its turn, and in the last
 // endcmdbuftime ticks of the pause their buffer time is kept and the command
-// that completes lasts a tick longer (commandUpdate, char.go:13960-14000;
+// that completes lasts a tick longer (commandUpdate, char.go:13236-13320;
 // Command.Step, input.go:2543-2559).
 // shortcut: every command buffers through the end of a pause, whatever its
 // buffer.pauseend (default 1), as every one does in the hit pause.
-func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, inputs *[match.MaxPlayers]input.TickInput, i int, tick int) {
+func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, inputs *[match.MaxPlayers]input.TickInput, i int, cheat string, tick int) {
 	rt := &runtimes[i]
 	held := pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime)
 	p2 := p2Slot(state, runtimes, i)
@@ -1518,7 +1518,7 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	defer clearContext(ctx)
 	*ctx = rt.Context
 	ctx.P2, ctx.P2Last = &runtimes[p2].Context, isOutOfFight(state, runtimes, p2)
-	ctx.OutOfState = true
+	ctx.InState = false
 	if !held {
 		autoTurn(ctx)
 		// Every fighter turns before any acts: the first to act sees the others turned.
@@ -1530,11 +1530,7 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 		rt.forgetKeys()
 	} else {
 		rt.Input, rt.Context.ActiveCommands = input.StepWith(rt.Input, tick, ctx.Facing, inputs[i], programs[i].Commands, commandRules(state, rt, held))
-	}
-	if cheated := rt.Context.CheatCommand; cheated != "" && rt.Context.AILevel > 0 && !ctx.Asserted.Has("noaicheat") {
-		if first, ok := firstCommandNamed(programs[i].Commands, cheated); ok && input.Cheatable(first) {
-			rt.Context.ActiveCommands[cheated] = true
-		}
+		rt.Context.CheatCommand = cheatKept(cheat, programs[i].Commands, false)
 	}
 	rt.Input.HeldTimes(evaluator.InputTimeKeys, ctx.InputTimes[:])
 	rt.inputStepped = true
@@ -1560,14 +1556,20 @@ func (rt *FighterRuntime) forgetKeys() {
 // fighter at a time, empty between two: kept as the memory of a tick is (tickMemory).
 var commandCtx evaluator.Context
 
+// leaveState ends the turn of a fighter: what reads it from now on is not the state it is in (minus 1 after
+// actionRun, 3 after update, v1.0.0, char.go:12191, 12472).
+func leaveState(ctx *evaluator.Context) { ctx.InState = false }
+
 // clearContext empties a Context that is kept, so that it holds nothing of a match.
 func clearContext(ctx *evaluator.Context) { *ctx = evaluator.Context{} }
 
 // stepHelperCommands updates the commands of the player's helpers with keyctrl, which have
 // a command list of their own, before anyone acts, one held by a pause too
-// (commandUpdate, char.go:13967-14003). A helper made this tick has no list yet: it reads
-// every command as false and its keys count from the next tick (Char.tick, 13097-13109).
-func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime, in input.TickInput, tick int) {
+// (commandUpdate, char.go:13236-13320), and gives them the command the computer drew for
+// their player (char.go:13315). A helper made this tick has no list yet: it reads every
+// command as false and its keys count from the next tick (the list is made in Char.tick,
+// 12524-12535).
+func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime, cheat string, in input.TickInput, tick int) {
 	for n := range rt.Helpers {
 		h := &rt.Helpers[n]
 		if !h.Context.KeyCtrl[0] {
@@ -1588,17 +1590,10 @@ func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *Fighte
 		} else {
 			rules := commandRules(state, &h.FighterRuntime, held)
 			h.Input, h.Context.ActiveCommands = input.StepWith(h.Input, tick, h.Context.Facing, keys, prog.Commands, rules)
+			h.Context.CheatCommand = cheatKept(cheat, prog.Commands, true)
 		}
 		h.Input.HeldTimes(evaluator.InputTimeKeys, h.Context.InputTimes[:])
 		h.basicKeys = keys.Directions(h.Context.Facing)
-		// The computer gives a helper with keyctrl its command, whatever it is (char.go:5693-5703), unless it asserted
-		// noaicheat in the tick before.
-		cheated := rt.Context.CheatCommand
-		if !held && h.Context.ActiveCommands != nil && cheated != "" && h.Context.AILevel > 0 && !h.Context.Asserted.Has("noaicheat") {
-			if _, ok := firstCommandNamed(prog.Commands, cheated); ok {
-				h.Context.ActiveCommands[cheated] = true
-			}
-		}
 	}
 }
 
@@ -1615,7 +1610,7 @@ func commandRules(state *match.TeamState, rt *FighterRuntime, held bool) input.R
 }
 
 // countDownUnhittable takes a tick off the unhittable and the undarkened times of every char before anyone acts,
-// a pause or a hit pause holding it or not (actionPrepare, char.go:12483-12489).
+// a pause or a hit pause holding it or not (actionPrepare, char.go:11912-11914).
 func countDownUnhittable(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	forEachChar(runtimes, live, func(_ evaluator.TargetRef, rt *FighterRuntime) {
 		if rt.Context.UnhittableTime > 0 {
@@ -1686,7 +1681,7 @@ func jamAIInput(state *match.TeamState, rt *FighterRuntime) input.TickInput {
 }
 
 // jamHelpers asks the computer's keys again for each helper of the player with
-// keyctrl, right after the player's own (commandUpdate, char.go:13960-13969):
+// keyctrl, right after the player's own (commandUpdate, char.go:13236-13320):
 // the helper has a command list of its own, and its InputUpdate calls the
 // player's AiInput.Update once more, which draws from the match's seed and
 // moves the same counters, then reads the keys (input.go:2786-2790). A helper
@@ -1721,7 +1716,7 @@ func advanceJam(state *match.TeamState, rt *FighterRuntime) input.TickInput {
 }
 
 // firstCommandNamed is the first command of the file with that name, the one
-// whose steps decide whether a cheated command reads true (char.go:5693).
+// whose steps decide whether a cheated command reads true (Char.command, char.go:5343-5376).
 func firstCommandNamed(f cmd.CommandFile, name string) (cmd.Command, bool) {
 	for _, c := range f.Commands {
 		if c.Name == name {
@@ -1732,32 +1727,39 @@ func firstCommandNamed(f cmd.CommandFile, name string) (cmd.Command, bool) {
 }
 
 // drawCheatCommand draws the command the computer is given as the tick begins
-// (commandUpdate, char.go:13935-13944), for a fighter with an AILevel: while
+// (commandUpdate, char.go:13247-13252), for a fighter with an AILevel: while
 // the round is fought, RandF32(0, aiLevel/2 + 32) above 32, then the index of
 // one of its command names, by Rand(0, count - 1); else none. Both draws come
 // from the match's seed, player by player, before anyone acts. A human
-// (AILevel 0) draws nothing. One whose keys do nothing keeps the command it had, the draws being made all
-// the same (v1.0.0, char.go:13280-13315).
-func drawCheatCommand(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime) {
+// (AILevel 0) draws nothing. The draw is made for a fighter whose keys do nothing too; it is
+// given (cheatKept) to the commands that are updated.
+func drawCheatCommand(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime) string {
 	ctx := &rt.Context
-	if ctx.AILevel <= 0 {
-		return
+	if ctx.AILevel <= 0 || ctx.RoundState != 2 {
+		return ""
 	}
-	if ignoresKeys(ctx, ctx) {
-		defer func(kept string) { ctx.CheatCommand = kept }(ctx.CheatCommand)
-	}
-	ctx.CheatCommand = ""
-	if ctx.RoundState != 2 {
-		return
-	}
+	cheated := ""
 	ctx.RandSeed = state.RandSeed
 	level := float32(ctx.AILevel)
 	if evaluator.RandomFloat32(ctx, 0, level/2+32) > 32 {
 		if names := cheatNames(prog); len(names) > 0 {
-			ctx.CheatCommand = names[evaluator.RandomRange(ctx, 0, int32(len(names)-1))]
+			cheated = names[evaluator.RandomRange(ctx, 0, int32(len(names)-1))]
 		}
 	}
 	state.RandSeed = ctx.RandSeed
+	return cheated
+}
+
+// cheatKept is the command the computer gave a fighter, as the fighter keeps it (cpucmd, char.go:13315) until its
+// commands are updated again, one whose keys do nothing keeping its last (char.go:13280-13285). Only a command that
+// can read true is kept: a player is not given one of a single key, a helper any (Char.command, char.go:5360-5370);
+// the noaicheat flag is read with the trigger (Context.CommandReads).
+func cheatKept(cheated string, f cmd.CommandFile, helper bool) string {
+	first, ok := firstCommandNamed(f, cheated)
+	if cheated == "" || !ok || !helper && !input.Cheatable(first) {
+		return ""
+	}
+	return cheated
 }
 
 // cheatNames are the names the cheated command is drawn among: the commands
@@ -2686,7 +2688,8 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 	if ctx.PalFX.Time != 0 {
 		ctx.PalFX.Age++
 	}
-	ctx.OutOfState = true // until its current state runs
+	ctx.InState = false   // until its current state runs
+	defer leaveState(ctx) // and again when its turn is over (minus 1 after actionRun, char.go:12191)
 	ctx.Round = round
 	ctx.GameTime = tick
 	ctx.RandSeed = seed
@@ -2792,7 +2795,7 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 		frame = currentFrame(findAnimation(progs.anims(ctx), ctx.Anim), ctx.AnimElapsed)
 	}
 
-	ctx.OutOfState = false
+	ctx.InState = true
 	result, err := progs.states(ctx).stepIn(ctx, ctx.StateNo, frozen)
 	if err != nil {
 		return fighterTickOutput{}, err
@@ -2823,9 +2826,9 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 	// State +1 (stored as -10) runs after the current state, even in a pause
 	// (char.go:12551-12561); a state change it makes is entered and run too.
 	if prog.hasState(zssexec.RelativeState) {
-		ctx.OutOfState = true
+		ctx.InState = false
 		after, err := prog.stepIn(ctx, zssexec.RelativeState, frozen)
-		ctx.OutOfState = false
+		ctx.InState = true
 		if err != nil {
 			return fighterTickOutput{}, err
 		}
@@ -4208,7 +4211,9 @@ func setGuardTimes(params *combat.HitDefParams, attacker *evaluator.Context) {
 		return
 	}
 	params.GuardHitTime = params.GroundHitTime
-	if attacker.RunsIkemenStates() {
+	// v1.0.0 reads the version in the HitDef controller, in the turn (minus 0, bytecode.go:7997): that of the
+	// states the attacker ran then.
+	if attacker.StatesOwnerIsIkemen() {
 		return
 	}
 	if params.GuardSlideTime < 0 {

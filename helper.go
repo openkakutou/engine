@@ -161,7 +161,6 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.Context.Team = rt.Context.Team
 	h.Context.RoundStart = rt.Context.RoundStart
 	h.Context.RoundState, h.Context.RoundEnd = rt.Context.RoundState, rt.Context.RoundEnd
-	h.Context.CheatCommand = rt.Context.CheatCommand
 	h.Context.RoundTimer, h.Context.RoundTimerMax = rt.Context.RoundTimer, rt.Context.RoundTimerMax
 	h.Context.PauseTime, h.Context.SuperTime = rt.Context.PauseTime, rt.Context.SuperTime
 	// A helper with keyctrl reads the player's input, so its commands are

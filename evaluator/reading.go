@@ -87,10 +87,10 @@ func (c *Context) readerHitID() int {
 	return 0
 }
 
-// outOfState is that what reads the fighter now is not the state it is in: OutOfState, or another fighter's
+// outOfState is that what reads the fighter now is not the state it is in: no InState, or another fighter's
 // expression through a redirection (minus other than 0, v1.0.0, char.go:3679-3685).
 func (c *Context) outOfState() bool {
-	return c.OutOfState || current.at == c
+	return !c.InState || current.at == c
 }
 
 // p2 is the P2 the fighter has for the expression read: its own, or the one the redirection gave it.

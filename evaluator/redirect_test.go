@@ -748,7 +748,7 @@ func TestP2Dist_IsCutByTheVersionOfTheStatesOwner(t *testing.T) {
 		own, owner [2]int
 		want       float64
 	}{{[2]int{1, 0}, [2]int{0, 5}, 87}, {[2]int{0, 5}, [2]int{1, 0}, 87.75}} {
-		ctx := Context{MugenVersion: c.own, InOpponentStates: true, StateOwnerCharacter: OwnerCharacter{MugenVersion: c.owner}, P2: &Context{}}
+		ctx := Context{MugenVersion: c.own, InState: true, InOpponentStates: true, StateOwnerCharacter: OwnerCharacter{MugenVersion: c.owner}, P2: &Context{}}
 		ctx.P2.Position.X = 87.75
 		v, err := Evaluate("P2Dist X", ctx)
 		if err != nil {
@@ -769,7 +769,7 @@ func TestVersion_IsTheFightersOwnOutOfTheStateItIsIn(t *testing.T) {
 	held := Context{MugenVersion: win, InOpponentStates: true, StateOwnerCharacter: OwnerCharacter{MugenVersion: one}, P2: &Context{}}
 	held.P2.Position.X = 50.5
 	for outOfState, want := range map[bool]float64{true: 50, false: 50.5} {
-		held.OutOfState = outOfState
+		held.InState = !outOfState
 		v, err := Evaluate("P2Dist X", held)
 		if err != nil {
 			t.Fatal(err)

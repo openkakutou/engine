@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- For a program that uses the Go module: `Context.OutOfState` is `Context.InState`, the other way round; `Context.CheatCommand` is kept until the commands of the fighter are updated again, and is read by `Context.CommandReads`.
+
+### Fixed
+
+- `noaicheat` counts when the `command` trigger is read, so only one asserted earlier in the same tick stops the command the computer is given, and a helper held by a pause is given it too, as in v1.0.0.
+- What a fighter does to one in a custom state follows the version of that fighter, no longer that of the states it runs: the life a `LifeAdd` leaves without `kill`, and the `persistent` counters kept by a state it is given.
+
 ## [2.143.0] - 2026-12-31
 
 ### Changed

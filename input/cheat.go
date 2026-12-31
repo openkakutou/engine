@@ -4,7 +4,7 @@ import "github.com/openkakutou/character/cmd"
 
 // Cheatable reports a command a computer player can be given without pressing
 // it: one of more than one step, or whose first step holds more than one key
-// (Char.command, char.go:5693-5703; a helper is given any command).
+// (Char.command, char.go:5343-5376; a helper is given any command).
 func Cheatable(c cmd.Command) bool {
 	steps := compileCached(c.Input).steps
 	if len(steps) > 1 {
@@ -24,7 +24,7 @@ func Cheatable(c cmd.Command) bool {
 // DistinctNames are the names of the commands of the file in the order of
 // their first appearance: Ikemen GO's CommandList groups the commands of a name
 // at one index (Add, input.go:3031-3045), and the computer's cheated command is
-// drawn among these indexes (char.go:13935-13944).
+// drawn among these indexes (char.go:13246-13251).
 func DistinctNames(f cmd.CommandFile) []string {
 	names := make([]string, 0, len(f.Commands))
 	seen := make(map[string]bool, len(f.Commands))

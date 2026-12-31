@@ -219,11 +219,15 @@ type Context struct {
 	// FrameChanged says that another fighter changed the animation after the turn of this one took its frame: the hits
 	// read the frame it has now.
 	FrameChanged bool
-	// OutOfState is that what reads the fighter now is not the state it is in: its commands and
-	// basic actions, a negative state of its own (minus other than 0, v1.0.0, char.go:3679-3685). The
-	// version that decides is then its own, in another's states too. Another fighter's expression
-	// through a redirection is the same, see Context.outOfState.
-	OutOfState bool
+	// InState is that the fighter runs its current state now, and what follows in its turn (minus 0, v1.0.0,
+	// char.go:3679-3685, 11991, 12191): the version that decides is then that of the owner of the state. Anywhere else
+	// it is false, and the version is the fighter's own, in another's states too: its commands and basic actions, a
+	// negative state of its own, a fighter that has not acted yet, another one acting on it, the hit checks, the push
+	// between two fighters (pushDetection, char.go:13936; not the corner push, read in the turn, see
+	// StatesOwnerIsIkemen) (minus other than 0: 3 at the start, 1 after actionRun, 2 after actionFinish, 3 after
+	// update, char.go:3497, 12191, 12254, 12472). Another fighter's expression through a redirection is the same, see
+	// Context.outOfState.
+	InState bool
 	// StateOwnerCharacter is the character whose states and animations the fighter runs besides its own: the owner of
 	// its custom state, set with StateOwner (the engine's takeStatesOf), else its opponent's, whose animation ChangeAnim2
 	// shows. The engine sets it at each turn: the fighter reads it without a link to that fighter, which a match handed
@@ -419,10 +423,9 @@ type Context struct {
 	// held/triggered this tick, checked by the Command trigger. A nil map
 	// reads every command as not active.
 	ActiveCommands map[string]bool
-	// CheatCommand is the name of the command the computer is given this
-	// tick, "" for none (Ikemen GO's cpucmd, drawn by the engine for a fighter
-	// whose AILevel is above 0): it reads as a command made for a helper or a
-	// command of several steps or keys.
+	// CheatCommand is the command the computer gave the fighter when its commands were last updated, "" for none
+	// (Ikemen GO's cpucmd, v1.0.0, char.go:13315): kept until the next update, and read with the Command trigger
+	// (CommandReads). The engine keeps only one that can read true.
 	CheatCommand string
 	// Sounds is the list of SoundEvents a PlaySnd controller recorded
 	// during the current statemachine.Step call, in trigger order. Unlike
@@ -1293,9 +1296,19 @@ type OwnerCharacter struct {
 
 // RunsIkemenStates reports that what runs now is of an Ikemen GO character (stWgi, v1.0.0,
 // char.go:3679-3685): the owner of the state the fighter is in, the fighter itself out of it
-// (OutOfState).
+// (InState).
 func (c *Context) RunsIkemenStates() bool {
-	if c.InOpponentStates && !c.outOfState() {
+	if c.outOfState() {
+		return c.IkemenChar
+	}
+	return c.StatesOwnerIsIkemen()
+}
+
+// StatesOwnerIsIkemen reports that the character whose states the fighter runs is an Ikemen GO one, in whatever
+// phase it is asked (stOgi, v1.0.0, char.go:3669-3671), for what v1.0.0 reads in the turn of the fighter and the
+// engine reads after it.
+func (c *Context) StatesOwnerIsIkemen() bool {
+	if c.InOpponentStates {
 		return c.StateOwnerCharacter.IkemenChar
 	}
 	return c.IkemenChar
@@ -1359,4 +1372,13 @@ func (c *Context) DropCounters(n int) {
 	for i := n; i < 64*len(c.Spent); i++ {
 		c.Spent[i/64] &^= 1 << (i % 64)
 	}
+}
+
+// CommandReads is what the Command trigger reads for a command name: the command is recognized, or the computer gave it to
+// the fighter and noaicheat is not asserted at this moment (Char.command, v1.0.0, char.go:5344-5376).
+func (c *Context) CommandReads(name string) bool {
+	if c.ActiveCommands[name] {
+		return true
+	}
+	return c.CheatCommand == name && c.AILevel > 0 && !c.Asserted.Has("noaicheat")
 }
