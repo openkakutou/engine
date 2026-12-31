@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 depends_on: [147]
 ---
 # tick.go cut into the steps of a tick
