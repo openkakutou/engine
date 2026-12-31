@@ -473,7 +473,7 @@ func TestTick_LandedHit_WithoutTheGetHitState_ShakesTheDefenderAndDoesNotFail(t 
 			s.step()
 			d := s.ctx(match.SideP2)
 			// Without the state the defender enters it empty, as Ikemen GO
-			// (char.go:6880-6887).
+			// (char.go:6639-6647).
 			want := c.want
 			if d.StateNo != want || !d.GetHit.Active || d.GetHit.HitShakeTime != 8 {
 				t.Fatalf("defender StateNo=%d GetHit=%+v, want state %d with the get-hit vars applied", d.StateNo, d.GetHit, want)

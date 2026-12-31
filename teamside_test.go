@@ -296,7 +296,7 @@ func TestTickTeams_PlayerPushAffectTeam_PushesPartnersAndSkipsEnemiesAsAsked(t *
 	}
 }
 
-// ModifyPlayer teamside (compiler_functions.go:6469, bytecode.go:15905-15915):
+// ModifyPlayer teamside (compiler_functions.go:6377-6378, bytecode.go:14639):
 // 0, 1 or 2 is neutral or a team, others are ignored; the enemies are
 // evaluated again, so the next HitDef and P2 see the new teams.
 func TestTickTeams_ModifyPlayerTeamSide_ChangesTheFightersTeamAndItsEnemies(t *testing.T) {

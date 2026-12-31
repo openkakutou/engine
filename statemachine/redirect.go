@@ -28,8 +28,7 @@ type controllerEntry struct {
 	act         ActFunc
 	resolvedAct ResolvedActFunc
 	forMatch    matchFunc
-	// spec is the table of a type read through it.
-	spec ControllerSpec
+	spec        ControllerSpec
 }
 
 // controllers maps a lower-cased controller type name (ChangeState excepted: see ApplyController) to how it runs, each
@@ -37,7 +36,7 @@ type controllerEntry struct {
 // targets a single-threaded GOOS=js GOARCH=wasm build with no goroutines in the simulation loop.
 var controllers = map[string]*controllerEntry{}
 
-// registerActing registers a controller type that acts on the fighter its redirectid names.
+// registerActing, unlike registerForMatch, runs the controller on the fighter its redirectid names.
 func registerActing(controllerType string, act ActFunc) {
 	controllers[strings.ToLower(controllerType)] = &controllerEntry{act: act}
 }
@@ -55,7 +54,6 @@ func registerForMatch(controllerType string, handler matchFunc) {
 	controllers[strings.ToLower(controllerType)] = &controllerEntry{forMatch: handler}
 }
 
-// isTable is whether the type is read through the parameter table.
 func (e *controllerEntry) isTable() bool {
 	return e.resolvedAct != nil
 }
@@ -76,7 +74,6 @@ func (e *controllerEntry) runText(ctrl cns.Controller, runner *evaluator.Context
 	return e.act(ctrl, runner, on)
 }
 
-// runResolved runs a controller whose parameters are resolved, for runner.
 func (e *controllerEntry) runResolved(c *ResolvedController, runner *evaluator.Context) error {
 	on, err := namedOnResolved(c, runner)
 	if err != nil || on == nil {
@@ -85,8 +82,7 @@ func (e *controllerEntry) runResolved(c *ResolvedController, runner *evaluator.C
 	return e.resolvedAct(c, runner, on)
 }
 
-// resolveText resolves a controller handed in as text, where the one value reused is, since the simulation is
-// single-threaded and a function does not keep it.
+// resolveText resolves a text controller into the shared textResolved: safe, single-threaded, and no handler keeps it.
 func resolveText(spec ControllerSpec, ctrl cns.Controller, runner *evaluator.Context, into *ResolvedController) {
 	parse := parseFunc(textParse)
 	if runner.ZSS {

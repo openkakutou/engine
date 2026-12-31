@@ -39,7 +39,7 @@ func TestRun_CharacterWithUnknownTriggerAndUnsupportedController_ReportsExpected
 	}
 	// Once per name per state per tick, while each fighter runs state 0:
 	// the input script walks them into states this character lacks, which
-	// they enter empty as Ikemen GO does (char.go:6880-6887), 21 runs of
+	// they enter empty as Ikemen GO does (char.go:6639-6647), 21 runs of
 	// state 0 in all over the 20 ticks.
 	wantUnsupported := []Count{{Name: "notarealcontroller", Count: 21}}
 	if !reflect.DeepEqual(c.UnsupportedControllers, wantUnsupported) {

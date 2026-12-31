@@ -193,11 +193,17 @@ func warnedInvalidState(warnings []string) bool {
 // which variable it writes.
 func helperScenario(t *testing.T, helperStates map[int]cns.StateDef, attackerExtra ...cns.Controller) *hitScenario {
 	t.Helper()
+	return helperScenarioAt(t, "0, 0", helperStates, attackerExtra...)
+}
+
+// helperScenarioAt is helperScenario with the helper made at pos from player 2.
+func helperScenarioAt(t *testing.T, pos string, helperStates map[int]cns.StateDef, attackerExtra ...cns.Controller) *hitScenario {
+	t.Helper()
 	return newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
 		attacker[200] = standing(200, attackerExtra...)
 		attacker[1001] = standing(1001, recordVar("6", "1"))
 		attacker[2000] = standing(2000, recordVar("7", "1"), ctrlWith("SelfState", "Time = 1", map[string]string{"value": "1002"}))
-		defender[0] = standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "pos": "0, 0"}))
+		defender[0] = standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "pos": pos}))
 		defender[1001] = standing(1001, recordVar("8", "1"))
 		defender[1002] = standing(1002, recordVar("9", "1"))
 		for number, def := range helperStates {

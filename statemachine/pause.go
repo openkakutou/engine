@@ -37,7 +37,7 @@ func askBrightness(ctrl cns.Controller, ctx *evaluator.Context, r *evaluator.Pau
 }
 
 // applyPause records a Pause or SuperPause (bytecode.go pause.Run and
-// superPause.Run, 11160-11245): time (30 for a SuperPause), movetime (0);
+// superPause.Run, 10420-10560): time (30 for a SuperPause), movetime (0);
 // a SuperPause also darkens (darken, 1), adds poweradd, shows anim (100 of
 // the common fightfx; a S prefix is the character's, -1 none) at pos and
 // makes the fighter unhittable (unhittable, 1).
@@ -52,6 +52,8 @@ func askBrightness(ctrl cns.Controller, ctx *evaluator.Context, r *evaluator.Pau
 // shortcut: pausebg is checked for Ikemen GO's
 // compile errors but its value is not applied; upgrade when the engine models it.
 func applyPause(ctrl cns.Controller, runner, on *evaluator.Context, super bool) error {
+	// The power is given as the controller runs, not kept in the request.
+	var powerAdd int
 	r := evaluator.PauseRequest{Set: true, Darken: super, Unhittable: super, Anim: -1}
 	if super {
 		r.Time, r.Anim, r.AnimCommon = 30, 100, true
@@ -67,7 +69,7 @@ func applyPause(ctrl cns.Controller, runner, on *evaluator.Context, super bool) 
 	ints := []struct {
 		key string
 		dst *int
-	}{{"time", &r.Time}, {"movetime", &r.MoveTime}, {"poweradd", &r.PowerAdd}}
+	}{{"time", &r.Time}, {"movetime", &r.MoveTime}, {"poweradd", &powerAdd}}
 	for _, p := range ints {
 		v, ok, err := evalParam(ctrl, p.key, runner)
 		if err != nil {
@@ -141,10 +143,10 @@ func applyPause(ctrl cns.Controller, runner, on *evaluator.Context, super bool) 
 		r.EndCmdBufTime = 0
 	}
 	if super {
-		// The power is given as the controller runs (bytecode.go:10513-10514).
+		// The power is given as the controller runs (bytecode.go:10518-10519).
 		owner := on.Player()
-		owner.Power = owner.ClampPower(owner.Power + r.PowerAdd)
-		r.ByAnother, r.By = on != runner, evaluator.TargetRef{Slot: runner.SelfSlot(), Serial: runner.HelperSerial}
+		owner.Power = owner.ClampPower(owner.Power + powerAdd)
+		r.By = runner.Ref()
 		on.SuperPause = r
 	} else {
 		on.Pause = r

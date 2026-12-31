@@ -54,7 +54,7 @@ func madeHelpers(n int) *FighterRuntime {
 func TestDropDestroyedHelpers_LinksTheOnesLeftToTheNewList(t *testing.T) {
 	rt := madeHelpers(3)
 	rt.Helpers[0].Context.Destroyed = true
-	dropDestroyedHelpers(rt, 0, nil)
+	dropDestroyedHelpers(rt, 0, nil, nil)
 	if len(rt.Helpers) != 2 {
 		t.Fatalf("%d helpers left, want 2", len(rt.Helpers))
 	}
@@ -71,7 +71,7 @@ func TestDropDestroyedHelpers_LinksTheOnesLeftToTheNewList(t *testing.T) {
 func TestDropDestroyedHelpers_LeavesTheLinksWhenNoneLeft(t *testing.T) {
 	rt := madeHelpers(2)
 	before := rt.Context.Helpers
-	dropDestroyedHelpers(rt, 0, nil)
+	dropDestroyedHelpers(rt, 0, nil, nil)
 	if len(before) != 2 || &rt.Context.Helpers[0] != &before[0] {
 		t.Error("the list of helpers was made again though none left")
 	}

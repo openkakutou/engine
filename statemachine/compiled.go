@@ -201,6 +201,11 @@ func runControllers(working *evaluator.Context, state *CompiledState, exists fun
 	if working.CountersCarried && state.number >= 0 {
 		correctCounters(working, state.controllers)
 	}
+	// moved is that a controller of the run changed the state of the fighter itself and went on (continue = 1): the persistent
+	// counters are those of the new state from then on, which the controllers of the old one that follow do not count in.
+	// shortcut: v1.0.0 keeps counting them in the slice of the old state (StateBlock.Run writes into the ps it captured,
+	// bytecode.go:4604-4611, 4728-4730), and runs the new state before them (changeStateEx, char.go:6746-6755).
+	moved := false
 	for i := range state.controllers {
 		ctrl := &state.controllers[i]
 		if hitPause && !ctrl.ignoreHitPause {
@@ -212,7 +217,7 @@ func runControllers(working *evaluator.Context, state *CompiledState, exists fun
 			continue
 		}
 		// A negative state's controllers count nothing.
-		if state.number >= 0 && working.CountDown(i) {
+		if state.number >= 0 && !moved && working.CountDown(i) {
 			continue
 		}
 		pass, err := ctrl.triggersPass(working)
@@ -224,19 +229,30 @@ func runControllers(working *evaluator.Context, state *CompiledState, exists fun
 		}
 		applied = append(applied, i)
 
+		// Whether this controller changed the state is told by the flag, which it sets and the run before it may have left.
+		changedBefore := working.StateChanged
+		working.StateChanged = false
 		changedState, err := ctrl.apply(working, exists)
+		changedHere := working.StateChanged
+		working.StateChanged = changedBefore || changedHere
 		if err != nil {
 			return Effects{}, fmt.Errorf("statemachine: state %d controller %d (%s): %w", state.number, i, ctrl.ctrl.Type, err)
 		}
-		if changedState {
+		if changedState || changedHere {
 			if working.HitPauseTime > 0 && !working.RunsIkemenStates() {
 				working.HitStateChange = i + 1
 			}
+		}
+		if changedState {
 			break
+		}
+		if changedHere {
+			moved = true
+			continue
 		}
 		// A run that kept the state sets the counter again: once for
 		// persistent 0, every N ticks for N.
-		if state.number >= 0 {
+		if state.number >= 0 && !moved {
 			working.SetCounter(i, ctrl.persist)
 		}
 	}

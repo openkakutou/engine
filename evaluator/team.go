@@ -65,10 +65,11 @@ func IDBefore(joined JoinOrder, a, b int) bool {
 	return false
 }
 
-// selfSlot is the slot of the fighter's player. In a one-on-one match, where
-// Players is empty and P2 is the only other player, it is the side.
+// selfSlot is the slot of the fighter's player: its place in the team, which a Tick gives every fighter, one on one too, and
+// never its side, which its teamside changes (v1.0.0's playerNo against teamside). A fighter that has no place yet, one built by
+// hand, has the slot of its side.
 func (c *Context) selfSlot() int {
-	if len(c.Players) > 0 {
+	if len(c.Players) > 0 || c.Team.Size > 0 {
 		return c.Team.Slot
 	}
 	return int(c.Side)
@@ -86,7 +87,7 @@ func (c *Context) rootAt(slot int) (player *Context, self, ok bool) {
 	if len(c.Players) > 0 {
 		return c.Players[slot], false, c.Players[slot] != nil
 	}
-	if p2 := c.p2(); p2 != nil && slot == int(p2.Side) {
+	if p2 := c.p2(); p2 != nil && slot == p2.selfSlot() {
 		return p2, false, true
 	}
 	return nil, false, false
@@ -96,7 +97,7 @@ func (c *Context) rootAt(slot int) (player *Context, self, ok bool) {
 func (c *Context) presentSlots() uint8 {
 	present := slotBit(c.selfSlot())
 	if len(c.Players) == 0 {
-		if c.Side >= 0 {
+		if c.Side >= 0 || c.Team.Size > 0 {
 			// One on one there is always the other side, which a fighter read through a
 			// redirection does not carry.
 			present |= slotBit(int(match.SideP1)) | slotBit(int(match.SideP2))
@@ -232,8 +233,9 @@ func (c *Context) OfRef(ref TargetRef) *Context {
 	return c.findHelper(func(h *Context) bool { return h.Team.Slot == ref.Slot && h.HelperSerial == ref.Serial })
 }
 
-// Player is the player the fighter belongs to: its own for a helper, which has its player's power and combo
-// (powerOwner, v1.0.0, char.go:5486-5495), the fighter itself for a player.
+// Player is the player the fighter belongs to: the fighter itself for a player, its Root for a helper, whose power and combo
+// are read there (powerOwner, v1.0.0, char.go:5486-5495; comboCount, char.go:5336-5341). A helper without a Root is its own
+// player.
 func (c *Context) Player() *Context {
 	if c.IsHelper && c.Root != nil {
 		return c.Root
@@ -590,9 +592,5 @@ func (c *Context) playersReached() []*Context {
 	if len(c.Players) > 0 {
 		return c.Players
 	}
-	own := c
-	if c.IsHelper {
-		own = c.Root
-	}
-	return []*Context{own, c.p2()}
+	return []*Context{c.Player(), c.p2()}
 }

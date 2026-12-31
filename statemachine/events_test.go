@@ -150,7 +150,7 @@ func TestScreenBound_DefaultsToFalse(t *testing.T) {
 }
 
 // width.Run (bytecode.go:10256-10293) reads one or two floats, the second 0
-// when absent; compiler_functions.go:2618-2652 compiles "edge =" as no edge
+// when absent; compiler_functions.go:2581-2615 compiles "edge =" as no edge
 // at all and "edge = 32," as the one value 32 (argExpression drops the comma).
 func TestApplyController_WidthEdgeReadsLikeIkemen(t *testing.T) {
 	cases := []struct {
@@ -187,7 +187,7 @@ func TestApplyController_WidthEdgeIkemenRefusesStaysAnError(t *testing.T) {
 
 // width.Run's value sets the player width and the edge width (bytecode.go:
 // 10281-10289); the compiler adds it only when neither edge nor player is
-// written, even empty (compiler_functions.go:2618-2652).
+// written, even empty (compiler_functions.go:2581-2615).
 func TestApplyController_WidthValueSetsTheEdgeWidth(t *testing.T) {
 	cases := []struct {
 		name   string

@@ -36,7 +36,7 @@ func runOps(t *testing.T, attacker, defender *evaluator.Context, ctrls ...cns.Co
 	hooks := &turnHooks{}
 	ctx := &runtimes[0].Context
 	ctx.P2 = &runtimes[1].Context
-	hooks.forTurn(&state, &runtimes, &programs, 0, 0, ctx)
+	hooks.forTurn(&state, &runtimes, &programs, 0, ctx)
 	for _, c := range ctrls {
 		if _, err := statemachine.ApplyController(c, ctx, nil); err != nil {
 			t.Fatal(err)
@@ -562,7 +562,7 @@ func TestTargetVelSet_ChangesTheTargetAtOnceInTheTurn(t *testing.T) {
 	var programs [match.MaxPlayers]FighterProgram
 	hooks := &turnHooks{}
 	ctx := &runtimes[0].Context
-	hooks.forTurn(&match.TeamState{}, &runtimes, &programs, 0, 0, ctx)
+	hooks.forTurn(&match.TeamState{}, &runtimes, &programs, 0, ctx)
 	if _, err := statemachine.ApplyController(cns.Controller{Type: "TargetVelSet", Parameters: map[string]string{"x": "4", "y": "-6"}}, ctx, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -584,7 +584,7 @@ func TestTargetVelSet_ChangesAHelperOfAnotherPlayerWhereItStands(t *testing.T) {
 	var programs [match.MaxPlayers]FighterProgram
 	hooks := &turnHooks{}
 	ctx := &runtimes[0].Context
-	hooks.forTurn(&match.TeamState{}, &runtimes, &programs, 0, 0, ctx)
+	hooks.forTurn(&match.TeamState{}, &runtimes, &programs, 0, ctx)
 	if _, err := statemachine.ApplyController(cns.Controller{Type: "TargetVelSet", Parameters: map[string]string{"x": "4"}}, ctx, nil); err != nil {
 		t.Fatal(err)
 	}

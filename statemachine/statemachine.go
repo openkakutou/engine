@@ -107,7 +107,7 @@ type Effects struct {
 	// .vibe/decisions/020.
 	Unsupported []string
 	// Warnings lists the Ikemen GO console warnings of this call, in order
-	// ("changed to invalid state N (from state M)", char.go:6880-6887); nil
+	// ("changed to invalid state N (from state M)", char.go:6639-6647); nil
 	// when there were none.
 	Warnings []string
 }
@@ -319,7 +319,7 @@ func ApplyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(in
 
 // TurnOnChange turns a MUGEN character toward an opponent behind it as it
 // changes state with control, standing or crouching, while the round state is
-// 2 or less (changeStateEx, char.go:6966-6974); not one with an ikemenversion,
+// 2 or less (changeStateEx, char.go:6731-6735); not one with an ikemenversion,
 // whose states' version counts when it runs another's.
 // shortcut: the opponent's noturntarget and the stage's autoturn switch are not
 // read, as in the engine's own autoTurn.
@@ -391,21 +391,26 @@ func applyChangeState(c *ResolvedController, runner *evaluator.Context, exists f
 	if err != nil {
 		return false, err
 	}
-	// A target below 0 warns and goes to state 0 (stateChange1, Max(0, no), char.go:6567, 6624-6629).
+	// A target below 0 warns and goes to state 0 (stateChange1, Max(0, no), char.go:6569, 6617-6622).
 	if change.target < 0 {
 		runner.Warnings = append(runner.Warnings, "attempted to change to negative state")
 		change.target = 0
 	}
 	// A target the character does not have is not an error: Ikemen GO warns and enters an empty state
-	// (changeStateEx, char.go:6880-6887); the caller enters it with unchanged types and physics.
-	if !change.defined(runner, on, exists) {
-		runner.Warnings = append(runner.Warnings, fmt.Sprintf("changed to invalid state %d (from state %d)", change.target, on.StateNo))
-	}
+	// (stateChange1, char.go:6639-6647); the caller enters it with unchanged types and physics.
+	change.warnIfUndefined(runner, on, exists)
 	if on == runner {
 		TurnOnChange(on)
 	}
 	change.apply(runner, on)
 	return change.stop, nil
+}
+
+// warnIfUndefined warns, as stateChange1 does, of a state the file it goes to lacks: it is entered empty all the same.
+func (change *stateChange) warnIfUndefined(runner, on *evaluator.Context, exists func(int) bool) {
+	if !change.defined(runner, on, exists) {
+		runner.Warnings = append(runner.Warnings, fmt.Sprintf("changed to invalid state %d (from state %d)", change.target, on.StateNo))
+	}
 }
 
 // evalStateChange reads the parameters of a ChangeState or a SelfState on the runner.
@@ -453,7 +458,12 @@ func (change *stateChange) readSelfStateOwner(c *ResolvedController, runner, on 
 	if !found {
 		return nil
 	}
-	change.owner = runner.OfRef(ref).Player()
+	named := runner.OfRef(ref)
+	if named == nil {
+		runner.Warnings = append(runner.Warnings, fmt.Sprintf("SelfState readplayerid %d names a player out of reach", int(id)))
+		return nil
+	}
+	change.owner = named.Player()
 	change.ownerSlot = ref.Slot
 	return nil
 }
@@ -471,16 +481,21 @@ func (change *stateChange) statesOwner(runner, on *evaluator.Context) *evaluator
 
 // defined reports whether the file the fighter goes to has the state. exists is the one of the states the runner runs.
 func (change *stateChange) defined(runner, on *evaluator.Context, exists func(int) bool) bool {
+	runnerChangesItself := on == runner
+	if runnerChangesItself && change.owner == nil {
+		return exists(change.target)
+	}
 	owner := change.statesOwner(runner, on)
-	if on == runner && (change.owner == nil || (owner == on.Player() && !on.InOpponentStates)) {
+	// A SelfState to the player whose states the runner already runs is a change in them.
+	if runnerChangesItself && owner == on.Player() && !on.InOpponentStates {
 		return exists(change.target)
 	}
 	return owner != nil && owner.OwnStates != nil && owner.OwnStates.HasState(change.target)
 }
 
 // apply changes the state of the fighter named. Its animation is its own, even in the states of another; a missing
-// one changes nothing (changeAnimEx, v1.0.0, char.go:4648-4661, 6739). A ctrl is only set when it is not negative
-// (changeStateEx, char.go:6976-6983).
+// one changes nothing (changeAnimEx, v1.0.0, char.go:4648-4661, 6738-6740). A ctrl is only set when it is not negative
+// (changeStateEx, char.go:6742-6744).
 func (change *stateChange) apply(runner, on *evaluator.Context) {
 	if change.hasAnim && int(change.anim) != -1 {
 		number := int(change.anim)
@@ -784,7 +799,7 @@ func applyVarRangeSet(c *ResolvedController, runner, on *evaluator.Context) erro
 
 // applyPowerAdd adds the "value" parameter (an evaluated MUGEN trigger expression, positive or negative) to the power of
 // the player of the fighter on (a helper's own), then clamps the result to [0, the player's PowerMax], as Ikemen GO's
-// setPower does (powerAdd.Run, bytecode.go:10139-10160; char.go:9019-9029).
+// setPower does (powerAdd.Run, bytecode.go:10139-10160; char.go:8796-8816).
 func applyPowerAdd(c *ResolvedController, runner, on *evaluator.Context) error {
 	p := c.param(valueParamValue)
 	if !p.present {

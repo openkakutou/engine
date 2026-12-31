@@ -151,19 +151,28 @@ func (p *Projectile) LocalScl() float64 {
 }
 
 // spawnProjectiles turns the Projectile controllers the thrower (the player
-// or one of its helpers) ran this tick into the player's projectiles, those it ran for another fighter too. The ModifyProjectile controllers it ran
-// change the live projectiles between the throws, in the order they ran.
+// or one of its helpers, rt being its player) ran this tick into the player's projectiles, those it ran for another fighter
+// too, which it finds through rt's hooks as the turn left them: a helper the turn made is not in its player's list yet.
+// The ModifyProjectile controllers it ran change the live projectiles between the throws, in the order they ran.
 func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime) {
+	throwProjectiles(thrower, rt, runtimes)
+	for _, ref := range thrower.ThrowsFor {
+		other := rt.hooks.fighterOf(runtimes, ref)
+		if other != nil {
+			throwProjectiles(&other.Context, &runtimes[ref.Slot], runtimes)
+		}
+	}
+	thrower.ThrowsFor = nil
+}
+
+// throwProjectiles makes the projectiles of the controllers the thrower ran, for the player rt, and clears them.
+func throwProjectiles(thrower *evaluator.Context, rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime) {
 	forEachThrow(thrower, func(s *evaluator.ProjectileSpawn) {
 		rt.Projectiles = append(rt.Projectiles, thrownProjectile(s, thrower))
 	}, func(change *evaluator.ProjectileChange) {
 		changeProjectiles(change, thrower.Scl(), changedPlayer(change, rt, runtimes))
 	})
 	thrower.NewProjectiles, thrower.ProjectileChanges = nil, nil
-	for _, other := range thrower.ThrowsFor {
-		spawnProjectiles(other, &runtimes[other.SelfSlot()], runtimes)
-	}
-	thrower.ThrowsFor = nil
 }
 
 // forEachThrow goes through the Projectile and the ModifyProjectile controllers the thrower ran, in the order they ran.

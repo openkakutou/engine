@@ -42,7 +42,6 @@ Defined in: `match/state.go`
 | ActiveCommands | `map[string]bool` | Command names currently recognized, checked by the `Command` trigger; populated from `input.Step`'s return value; a nil map reads every command as inactive |
 | Players | `[]*Context` | Team match: a link to the `Context` of every player, indexed by slot (nil for an empty one), set by the engine as a tick begins and cut from what it hands back; read by team triggers and `partner`/`enemy`/`player` redirections (item 089) |
 | Team | `TeamInfo` | The fighter's place in its team: slot, effective mode, size, member number, leader, team options read by `GameOption` |
-| TagOps | `[]TagOp` | TagIn/TagOut that ran this tick, applied by the root package to the `TeamState` |
 Zero value is valid and usable (reads as a fighter that just entered state 0 with no input). See `.vibe/decisions/002` for why this is a separate type from `match.FighterState`.
 Defined in: `evaluator/context.go`
 
@@ -214,14 +213,6 @@ Defined in: `team.go` (root package)
 | TeamMember.Program, Start, LoseOnKO | `FighterProgram`, `match.FighterState`, `bool` | `Start.Health` is the character's life the options derive the life max from |
 Input of `NewTeamRunner`. Defined in: `team_runner.go` (root package)
 
-## evaluator.TagOp
-| Field | Type | Notes |
-|---|---|---|
-| In | `bool` | TagIn; false is TagOut |
-| Target | `int` | Slot acted on (redirectid), the running fighter's own by default |
-| State, Ctrl | `int` | State and control given to a target other than the running fighter; -1 when not given |
-| Member, Leader, HasMember, HasLeader | `int`, `bool` | Team order swap and new leader |
-| Standby | `int` | 1 standby, 0 back in, -1 unchanged |
-| Partner, PartnerState, PartnerCtrl | `int` | `partnerTag` target and what it gets; -1 for none |
+## evaluator.TeamStep
+One thing a TagIn or a TagOut does to the team of a fighter: its `Kind` (standby, order, leader, partner) and its `Value`.
 Defined in: `evaluator/context.go`
-

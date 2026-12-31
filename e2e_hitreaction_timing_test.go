@@ -876,7 +876,7 @@ func TestHit_CrouchingFighterKnockedOutEntersTheStandingGetHitState(t *testing.T
 	}
 }
 
-// A state the character lacks is entered empty (stateChange1, char.go:6880-6887).
+// A state the character lacks is entered empty (stateChange1, char.go:6639-6647).
 func TestHit_HitOverrideToAStateTheCharacterLacksStillChangesTheState(t *testing.T) {
 	s := scenarioWithOverride(t, "SCA, AA", evaluator.HitOverride{StateNo: 778}, nil)
 	s.step()

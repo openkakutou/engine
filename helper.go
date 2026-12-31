@@ -183,7 +183,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	}
 	h.Context.P2, h.Context.P2Slot, h.Context.P2Last = &runtimes[p2].Context, p2, isOutOfFight(state, runtimes, p2)
 	prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
-	rt.hooks.forTurn(state, runtimes, programs, slot, h.Serial, &h.Context)
+	rt.hooks.forTurn(state, runtimes, programs, slot, &h.Context)
 	h.Context.Score, h.Context.ScoreBefore = state.Score, state.ScoreBefore
 	h.Context.BGPalFX, h.Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
 	inHitPause := h.HitPause > 0
@@ -201,10 +201,6 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.Context.DustSpacing++
 	h.Frame = res.Frame
 	rt.hooks.endTurn(&h.Context)
-	if len(h.Context.TagOps) > 0 {
-		applyTagOps(state, programs, runtimes, &h.Context, &out.warnings)
-		syncTeamPlaces(state, runtimes, live)
-	}
 	forgetHitsReceived(&h.FighterRuntime)
 	settleInterPos(&h.FighterRuntime, res)
 	holdInside(&h.FighterRuntime, cfg.limits(), cfg.Screen)
@@ -221,9 +217,10 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 // dropDestroyedHelpers takes the helpers that ran DestroySelf off the player's list once
 // everyone has acted (Char.update's pruning, char.go:14099-14110). It adds to pausing those of
 // them that asked for a pause in the tick, which starts without them (setPauseTime writes
-// it as the controller runs, char.go:9384-9410). The links of those left are set again, in a list of their own: the
+// it as the controller runs, char.go:9384-9410), and those that ran the SuperPause of another fighter, listed in makers:
+// the effect of the pause is their explod (pauseMakers). The links of those left are set again, in a list of their own: the
 // ones that departed keep the list they had.
-func dropDestroyedHelpers(rt *FighterRuntime, slot int, pausing []departedHelper) []departedHelper {
+func dropDestroyedHelpers(rt *FighterRuntime, slot int, pausing []departedHelper, makers []evaluator.TargetRef) []departedHelper {
 	before := len(rt.Helpers)
 	kept := rt.Helpers[:0]
 	rt.departedAsserted = evaluator.AssertFlags{}
@@ -247,7 +244,7 @@ func dropDestroyedHelpers(rt *FighterRuntime, slot int, pausing []departedHelper
 		if len(h.Context.ExplodSteps) > 0 {
 			rt.departed = append(rt.departed, h)
 		}
-		if h.Context.Pause.Set || h.Context.SuperPause.Set {
+		if h.Context.Pause.Set || h.Context.SuperPause.Set || slices.Contains(makers, h.Context.Ref()) {
 			left := h.FighterRuntime // a copy of its own: h would go to the heap for every helper
 			pausing = append(pausing, departedHelper{actor: actor{slot: slot, serial: h.Serial}, rt: &left})
 		}
@@ -322,26 +319,22 @@ type departedHelper struct {
 }
 
 // turnHooks is what the callbacks of a fighter's turn need: to make its helpers
-// at their Helper controllers, the fighter, its program, whose helper makes them
-// (0 for the player), and the batch of what it made; to act on its targets at its
+// at their Helper controllers, the fighter, its program, and the batch of what it made; to act on its targets at its
 // Target* controllers, the targets. One lives with each player and is set again
 // for each turn, so a turn that does neither allocates nothing.
 type turnHooks struct {
 	slot int
-	// born is the creation counter of the match as the turn began, and as it ends.
-	born int
-	rt   *FighterRuntime // the player: the helpers it makes are the batch's, not its own
+	// born is the creation counter of the match, advanced by each helper the turn makes; first is its value as the turn began.
+	born, first int
+	rt          *FighterRuntime // the player: the helpers it makes are the batch's, not its own
 	// programs are those of the match: a controller acts for the fighter that runs it, whichever player it is of.
 	programs *[match.MaxPlayers]FighterProgram
-	serial   int
 	started  bool
 	b        helperBatch
 	// others are the batches the turn made for the players that are not its own, one for each.
 	others []otherBatch
-	// first is the creation counter of the match as the turn began.
-	first int
 	// chosen is a scratch list of the targets a controller acts on.
-	chosen []evaluator.TargetRef
+	chosen []chosenTarget
 	// actors is how many act in the tick, before those the turn makes.
 	actors int
 	// seen are the explods SeeExplod last read in the turn.
@@ -376,15 +369,15 @@ type helperBatch struct {
 	runOrder int
 }
 
-// forTurn readies the hooks of the player slot for a turn of its fighter serial (0: the
-// player itself) and gives them to ctx.
-func (m *turnHooks) forTurn(state *match.TeamState, players *[match.MaxPlayers]FighterRuntime, programs *[match.MaxPlayers]FighterProgram, slot int, serial int, ctx *evaluator.Context) {
+// forTurn readies the hooks of the player slot for a turn of one of its fighters, the player or a helper, and gives them
+// to ctx.
+func (m *turnHooks) forTurn(state *match.TeamState, players *[match.MaxPlayers]FighterRuntime, programs *[match.MaxPlayers]FighterProgram, slot int, ctx *evaluator.Context) {
 	m.born, m.first = state.HelpersMade, state.HelpersMade
 	ctx.HelpersMade = state.HelpersMade
 	m.state, m.players = state, players
 	m.seen.isRead, m.thrown.isRead = false, false
-	m.rt, m.slot, m.programs, m.serial, m.started = &players[slot], slot, programs, serial, false
-	ctx.SpawnHelper, ctx.ActOnTarget, ctx.ArmHitDef, ctx.Hooks = spawnFromTurn, actOnTarget, armGivenHitDef, m
+	m.rt, m.slot, m.programs, m.started = &players[slot], slot, programs, false
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.NoteTarget, ctx.ActOnTeam, ctx.ArmHitDef, ctx.Hooks = spawnFromTurn, actOnTarget, noteTarget, actOnTeam, armGivenHitDef, m
 	ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps = seeExplod, seeProjectile, seeRemaps
 }
 
@@ -392,14 +385,14 @@ func (m *turnHooks) forTurn(state *match.TeamState, players *[match.MaxPlayers]F
 func (m *turnHooks) endTurn(ctx *evaluator.Context) {
 	m.state, m.players = nil, nil
 	m.chosen = m.chosen[:0]
-	ctx.SpawnHelper, ctx.ActOnTarget, ctx.ArmHitDef, ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.Hooks = nil, nil, nil, nil, nil, nil, nil
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.NoteTarget, ctx.ActOnTeam, ctx.ArmHitDef, ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.Hooks = nil, nil, nil, nil, nil, nil, nil, nil, nil
 }
 
 // armGivenHitDef is Context.ArmHitDef: the HitDef of the fighter on is the one given, as armHitDef keeps one its states
 // ran, the fighter on being a player or a helper, whether it has acted or not.
 func armGivenHitDef(runner, on *evaluator.Context, hitDef cns.Controller) {
 	m := runner.Hooks.(*turnHooks)
-	rt := runtimeOf(m.players, evaluator.TargetRef{Slot: on.SelfSlot(), Serial: on.HelperSerial})
+	rt := m.targetOf(on.Ref())
 	if rt == nil {
 		return
 	}
@@ -564,7 +557,6 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, runner, spawner *evaluator.
 		ctx.AILevel = rt.Context.AILevel
 		ctx.IkemenChar, ctx.MugenVersion, ctx.IkemenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion, rt.Context.IkemenVersion
 		ctx.SharesPalFX = !s.OwnPal
-		ctx.PushAffectTeam = 1
 		if !s.OwnClsnScale {
 			ctx.ClsnOfMaker, ctx.ClsnConsts = true, rt.Context.Consts
 		}
@@ -586,6 +578,10 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, runner, spawner *evaluator.
 	runner.Score = hrt.Context.Score
 	runner.BGPalFX, runner.SpecialFlags = hrt.Context.BGPalFX, hrt.Context.SpecialFlags
 	hrt.PauseMoveTime, hrt.SuperMoveTime = s.PauseMoveTime, s.SuperMoveTime
+	// Prepared as the others are before anyone acts, once, as it is made (helperInit ends with actionPrepare, v1.0.0,
+	// char.go:6948): a helper of helpertype = player pushes in the tick it is made. What another fighter sets on it before
+	// its first turn stays.
+	hrt.startOver()
 	b.nextHelper++
 	holder := b.nextHelper
 	if s.OwnPal {

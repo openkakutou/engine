@@ -57,7 +57,7 @@ func hostNumber(trigger, variable string) readFunc {
 		if host == nil {
 			return intValue(0)
 		}
-		return host.Number(trigger, variable, ctx.ref())
+		return host.Number(trigger, variable, ctx.Ref())
 	}
 }
 
@@ -130,7 +130,7 @@ func compileSoundVar(n callNode) code {
 		if host == nil {
 			return none
 		}
-		v, plays := host.Sound(ctx.ref(), channel.Int(), name.name)
+		v, plays := host.Sound(ctx.Ref(), channel.Int(), name.name)
 		if !plays {
 			return none
 		}

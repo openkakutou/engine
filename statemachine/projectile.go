@@ -69,7 +69,7 @@ func applyProjectile(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	on.ThrowProjectile(s.ID)
 	on.NewProjectiles = append(on.NewProjectiles, s)
 	if on != runner {
-		runner.ThrowsFor = append(runner.ThrowsFor, on)
+		runner.ThrowsFor = append(runner.ThrowsFor, on.Ref())
 	}
 	return nil
 }

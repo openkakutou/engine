@@ -30,75 +30,90 @@ func tagContext() evaluator.Context {
 	}
 }
 
-func runTag(t *testing.T, typ string, params map[string]string) (evaluator.Context, evaluator.TagOp, bool) {
-	t.Helper()
-	ctx, _ := applyOnTagContext(t, typ, params)
-	if len(ctx.TagOps) == 0 {
-		return ctx, evaluator.TagOp{}, false
-	}
-	if len(ctx.TagOps) != 1 {
-		t.Fatalf("%d tag ops, want at most 1", len(ctx.TagOps))
-	}
-	return ctx, ctx.TagOps[0], true
+// teamCall is one step a Tag controller asked of the team, and the fighter it was asked on.
+type teamCall struct {
+	slot, serial int
+	step         evaluator.TeamStep
 }
 
-// applyOnTagContext runs one controller on tagContext.
-func applyOnTagContext(t *testing.T, typ string, params map[string]string) (evaluator.Context, error) {
+// runTag runs one controller on tagContext, with the steps it asks of the team recorded and the given partner (slot 2) found
+// for a TeamPartner, and gives the context, the steps in the order they were asked and the partner.
+func runTag(t *testing.T, typ string, params map[string]string) (evaluator.Context, []teamCall, *evaluator.Context) {
+	t.Helper()
+	return runTagOn(t, nil, typ, params)
+}
+
+// runTagOn is runTag on a tagContext that prepare has changed.
+func runTagOn(t *testing.T, prepare func(*evaluator.Context), typ string, params map[string]string) (evaluator.Context, []teamCall, *evaluator.Context) {
 	t.Helper()
 	ctx := tagContext()
-	_, err := ApplyController(cns.Controller{Type: typ, Parameters: params}, &ctx, func(int) bool { return true })
-	if err != nil {
+	if prepare != nil {
+		prepare(&ctx)
+	}
+	partner := ctx.Players[2]
+	var calls []teamCall
+	ctx.ActOnTeam = func(runner, on *evaluator.Context, step evaluator.TeamStep) *evaluator.Context {
+		calls = append(calls, teamCall{slot: on.SelfSlot(), serial: on.HelperSerial, step: step})
+		if step.Kind == evaluator.TeamPartner {
+			return partner
+		}
+		return nil
+	}
+	if _, err := ApplyController(cns.Controller{Type: typ, Parameters: params}, &ctx, func(int) bool { return true }); err != nil {
 		t.Fatalf("%s: %v", typ, err)
 	}
-	return ctx, nil
+	return ctx, calls, partner
+}
+
+func standby(slot, value int) teamCall {
+	return teamCall{slot: slot, step: evaluator.TeamStep{Kind: evaluator.TeamStandby, Value: value}}
+}
+
+func wantCalls(t *testing.T, got, want []teamCall, why string) {
+	t.Helper()
+	if !slices.Equal(got, want) {
+		t.Errorf("steps %+v, want %+v (%s)", got, want, why)
+	}
 }
 
 func TestTagOut_NoParameter_PutsItselfOnStandby(t *testing.T) {
-	_, op, ok := runTag(t, "TagOut", nil)
-	want := evaluator.TagOp{Target: 0, State: -1, Ctrl: -1, Standby: 1, Partner: -1, PartnerState: -1, PartnerCtrl: -1}
-	if !ok || op != want {
-		t.Errorf("op = %+v, want %+v (bytecode.go:5961-5967: self defaults to 1)", op, want)
-	}
+	_, calls, _ := runTag(t, "TagOut", nil)
+	wantCalls(t, calls, []teamCall{standby(0, 1)}, "bytecode.go:5413-5418: self defaults to 1")
 }
 
 func TestTagIn_NoParameter_BringsItselfIn(t *testing.T) {
-	_, op, _ := runTag(t, "TagIn", nil)
-	if !op.In || op.Standby != 0 || op.Target != 0 {
-		t.Errorf("op = %+v, want TagIn on self clearing standby (bytecode.go:5884-5890)", op)
-	}
+	_, calls, _ := runTag(t, "TagIn", nil)
+	wantCalls(t, calls, []teamCall{standby(0, 0)}, "bytecode.go:5334-5336")
 }
 
 func TestTagIn_SelfZero_LeavesStandbyAlone(t *testing.T) {
-	_, op, _ := runTag(t, "TagIn", map[string]string{"self": "0"})
-	if op.Standby != -1 {
-		t.Errorf("Standby = %d, want -1: an explicit self = 0 keeps the flag (bytecode.go:5859-5860, 5888)", op.Standby)
-	}
+	_, calls, _ := runTag(t, "TagIn", map[string]string{"self": "0"})
+	wantCalls(t, calls, nil, "an explicit self = 0 keeps the flag (bytecode.go:5306-5307, 5334)")
 }
 
 func TestTagIn_StateNoOnSelf_ChangesItsStateAtOnceAndBringsItIn(t *testing.T) {
-	ctx, op, _ := runTag(t, "TagIn", map[string]string{"stateno": "6565611"})
+	ctx, calls, _ := runTag(t, "TagIn", map[string]string{"stateno": "6565611"})
 	if ctx.StateNo != 6565611 || ctx.PrevStateNo != 200 || ctx.Time != 0 || !ctx.StateChanged {
-		t.Errorf("state %d (prev %d, time %d, changed %v), want 6565611 from 200 entered (bytecode.go:5840-5849)", ctx.StateNo, ctx.PrevStateNo, ctx.Time, ctx.StateChanged)
+		t.Errorf("state %d (prev %d, time %d, changed %v), want 6565611 from 200 entered (bytecode.go:5289-5293)", ctx.StateNo, ctx.PrevStateNo, ctx.Time, ctx.StateChanged)
 	}
-	if op.State != -1 || op.Standby != 0 {
-		t.Errorf("op = %+v, want the state already applied and standby cleared (stateno implies self)", op)
-	}
+	wantCalls(t, calls, []teamCall{standby(0, 0)}, "stateno implies self")
 }
 
-func TestTagIn_StateNoAndRedirectID_SendsThatFighterToTheStateForTheEngine(t *testing.T) {
-	ctx, op, _ := runTag(t, "TagIn", map[string]string{"stateno": "6565600", "redirectid": "57"})
+func TestTagIn_StateNoAndRedirectID_SendsThatFighterToTheStateAtOnce(t *testing.T) {
+	ctx, calls, _ := runTagOn(t, func(ctx *evaluator.Context) { ctx.Players[2].Ctrl = true }, "TagIn", map[string]string{"stateno": "6565600", "redirectid": "57"})
 	if ctx.StateNo != 200 {
 		t.Errorf("own state = %d, want 200: the state is the redirected fighter's", ctx.StateNo)
 	}
-	if op.Target != 2 || op.State != 6565600 || op.Standby != 0 {
-		t.Errorf("op = %+v, want target slot 2 (id 57), state 6565600, standby cleared", op)
+	if got := ctx.Players[2].StateNo; got != 6565600 || !ctx.Players[2].StateEntryPending || !ctx.Players[2].Ctrl {
+		t.Errorf("the fighter named is in state %d (entry pending %v, control %v), want 6565600 pending with its control", got, ctx.Players[2].StateEntryPending, ctx.Players[2].Ctrl)
 	}
+	wantCalls(t, calls, []teamCall{standby(2, 0)}, "the standby of the fighter named, after its state")
 }
 
 func TestTagIn_InvalidRedirectID_WarnsAndDoesNothing(t *testing.T) {
-	ctx, _, ok := runTag(t, "TagIn", map[string]string{"redirectid": "999", "stateno": "5"})
-	if ok || ctx.StateNo != 200 {
-		t.Errorf("op ran (%v) or state changed to %d, want nothing (bytecode.go:5416-5431)", ok, ctx.StateNo)
+	ctx, calls, _ := runTag(t, "TagIn", map[string]string{"redirectid": "999", "stateno": "5"})
+	if len(calls) != 0 || ctx.StateNo != 200 {
+		t.Errorf("steps %+v or state changed to %d, want nothing (bytecode.go:4858-4874)", calls, ctx.StateNo)
 	}
 	if len(ctx.Warnings) != 1 || !strings.Contains(ctx.Warnings[0], "invalid RedirectID for TagIn: 999") {
 		t.Errorf("warnings = %v, want Ikemen GO's \"invalid RedirectID for TagIn: 999\"", ctx.Warnings)
@@ -106,72 +121,98 @@ func TestTagIn_InvalidRedirectID_WarnsAndDoesNothing(t *testing.T) {
 }
 
 func TestTagIn_NegativeStateNo_StopsReadingTheOtherParametersButStillBringsItIn(t *testing.T) {
-	ctx, op, _ := runTag(t, "TagIn", map[string]string{"stateno": "-1", "memberno": "2", "leader": "3"})
-	if ctx.StateNo != 200 || op.HasMember || op.HasLeader {
-		t.Errorf("state %d, op %+v, want no state change and memberno and leader unread (bytecode.go:5848-5849 returns false)", ctx.StateNo, op)
+	ctx, calls, _ := runTag(t, "TagIn", map[string]string{"stateno": "-1", "memberno": "2", "leader": "3"})
+	if ctx.StateNo != 200 {
+		t.Errorf("state %d, want no state change (bytecode.go:5291-5293 returns false)", ctx.StateNo)
 	}
-	if op.Standby != 0 {
-		t.Errorf("Standby = %d, want 0: with no self or partner given the default self applies afterwards (bytecode.go:5884-5886)", op.Standby)
-	}
+	wantCalls(t, calls, []teamCall{standby(0, 0)}, "memberno and leader unread; with no self or partner given the default self applies afterwards (bytecode.go:5329-5331)")
 }
 
 func TestTagIn_CtrlOnSelf_SetsControlAndImpliesSelf(t *testing.T) {
-	cases := []struct {
+	for _, c := range []struct {
 		value string
 		want  bool
-	}{{"1", true}, {"0", false}}
-	for _, c := range cases {
+	}{{"1", true}, {"0", false}} {
 		ctx := tagContext()
 		ctx.Ctrl = !c.want
-		_, err := ApplyController(cns.Controller{Type: "TagIn", Parameters: map[string]string{"ctrl": c.value}}, &ctx, func(int) bool { return true })
-		if err != nil {
+		if _, err := ApplyController(cns.Controller{Type: "TagIn", Parameters: map[string]string{"ctrl": c.value}}, &ctx, func(int) bool { return true }); err != nil {
 			t.Fatal(err)
 		}
-		if ctx.Ctrl != c.want || ctx.TagOps[0].Standby != 0 {
-			t.Errorf("ctrl = %s: Ctrl %v, standby %d, want %v and 0", c.value, ctx.Ctrl, ctx.TagOps[0].Standby, c.want)
+		if ctx.Ctrl != c.want {
+			t.Errorf("ctrl = %s: Ctrl %v, want %v", c.value, ctx.Ctrl, c.want)
 		}
+	}
+	_, calls, _ := runTag(t, "TagIn", map[string]string{"ctrl": "1"})
+	wantCalls(t, calls, []teamCall{standby(0, 0)}, "ctrl implies self")
+}
+
+func TestTagIn_CtrlOnAnother_SetsItsControlAtOnce(t *testing.T) {
+	ctx, _, _ := runTag(t, "TagIn", map[string]string{"ctrl": "0", "redirectid": "57"})
+	if !ctx.Ctrl {
+		t.Error("the control of the running fighter changed, want the one named")
+	}
+	if ctx.Players[2].Ctrl {
+		t.Error("the fighter named has control, want it taken at once (crun.setCtrl, bytecode.go:5316-5317)")
 	}
 }
 
 func TestTagIn_PartnerWithStateAndCtrl_TargetsThePartnerAndLeavesItselfAlone(t *testing.T) {
-	_, op, _ := runTag(t, "TagIn", map[string]string{"partner": "0", "partnerstateno": "5", "partnerctrl": "1"})
-	if op.Partner != 0 || op.PartnerState != 5 || op.PartnerCtrl != 1 || op.Standby != -1 {
-		t.Errorf("op = %+v, want partner 0, state 5, ctrl 1, own standby untouched (bytecode.go:5884, 5893-5900)", op)
+	_, calls, partner := runTag(t, "TagIn", map[string]string{"partner": "0", "partnerstateno": "5", "partnerctrl": "1"})
+	wantCalls(t, calls, []teamCall{
+		{step: evaluator.TeamStep{Kind: evaluator.TeamPartner, Value: 0}},
+		standby(2, 0),
+	}, "the partner comes in, its own standby untouched (bytecode.go:5331-5336, 5339-5352)")
+	if partner.StateNo != 5 || !partner.Ctrl {
+		t.Errorf("the partner is in state %d with control %v, want 5 and partnerctrl = 1 given at once", partner.StateNo, partner.Ctrl)
 	}
 }
 
 func TestTagIn_NegativePartner_IsIgnoredAndDefaultsToSelf(t *testing.T) {
-	_, op, _ := runTag(t, "TagIn", map[string]string{"partner": "-1"})
-	if op.Partner != -1 || op.Standby != 0 {
-		t.Errorf("op = %+v, want no partner and the self default (bytecode.go:5861-5867)", op)
-	}
+	_, calls, _ := runTag(t, "TagIn", map[string]string{"partner": "-1"})
+	wantCalls(t, calls, []teamCall{standby(0, 0)}, "no partner and the self default (bytecode.go:5309-5313)")
 }
 
 func TestTagIn_MemberNoAndLeader_AreTheOneBasedNumbersLessOne(t *testing.T) {
-	_, op, _ := runTag(t, "TagIn", map[string]string{"memberno": "2", "leader": "3"})
-	if !op.HasMember || op.Member != 1 || !op.HasLeader || op.Leader != 2 {
-		t.Errorf("op = %+v, want member 1 and leader slot 2 (bytecode.go:5856-5858, 5876-5878)", op)
-	}
+	_, calls, _ := runTag(t, "TagIn", map[string]string{"memberno": "2", "leader": "3"})
+	wantCalls(t, calls, []teamCall{
+		{step: evaluator.TeamStep{Kind: evaluator.TeamOrder, Value: 1}},
+		{step: evaluator.TeamStep{Kind: evaluator.TeamLeader, Value: 2}},
+		standby(0, 0),
+	}, "bytecode.go:5303-5306, 5323-5326, in the order of the parameters")
 }
 
 func TestTagOut_PartnerStateNoAlone_LeavesItselfInTheFight(t *testing.T) {
-	_, op, _ := runTag(t, "TagOut", map[string]string{"partnerstateno": "7"})
-	if op.Standby != -1 || op.Partner != -1 {
-		t.Errorf("op = %+v, want no standby change and no partner: partnerstateno alone does nothing (bytecode.go:5961-5964)", op)
-	}
+	_, calls, _ := runTag(t, "TagOut", map[string]string{"partnerstateno": "7"})
+	wantCalls(t, calls, nil, "partnerstateno alone does nothing (bytecode.go:5413-5418)")
 }
 
 func TestTagOut_StateNo_ChangesStateAndPutsItOnStandby(t *testing.T) {
-	ctx, op, _ := runTag(t, "TagOut", map[string]string{"stateno": "6565610"})
-	if ctx.StateNo != 6565610 || op.Standby != 1 {
-		t.Errorf("state %d, standby %d, want 6565610 and 1", ctx.StateNo, op.Standby)
+	ctx, calls, _ := runTag(t, "TagOut", map[string]string{"stateno": "6565610"})
+	if ctx.StateNo != 6565610 {
+		t.Errorf("state %d, want 6565610", ctx.StateNo)
+	}
+	wantCalls(t, calls, []teamCall{standby(0, 1)}, "bytecode.go:5413-5418")
+}
+
+func TestTagOut_PartnerAndMemberNo_ActInTheOrderRead(t *testing.T) {
+	_, calls, partner := runTag(t, "TagOut", map[string]string{"partner": "1", "memberno": "2", "partnerstateno": "9"})
+	wantCalls(t, calls, []teamCall{
+		{step: evaluator.TeamStep{Kind: evaluator.TeamOrder, Value: 1}},
+		{step: evaluator.TeamStep{Kind: evaluator.TeamPartner, Value: 1}},
+		standby(2, 1),
+	}, "the partner leaves, its own standby untouched")
+	if partner.StateNo != 9 {
+		t.Errorf("the partner is in state %d, want 9", partner.StateNo)
 	}
 }
 
-func TestTagOut_PartnerAndMemberNo_AreRecorded(t *testing.T) {
-	_, op, _ := runTag(t, "TagOut", map[string]string{"partner": "1", "memberno": "2", "partnerstateno": "9"})
-	if op.Partner != 1 || op.PartnerState != 9 || !op.HasMember || op.Member != 1 || op.Standby != -1 {
-		t.Errorf("op = %+v, want partner 1, state 9, member 1, own standby untouched", op)
+func TestTagIn_WithoutATeam_ChangesTheStateAndControlAlone(t *testing.T) {
+	ctx := tagContext()
+	if _, err := ApplyController(cns.Controller{Type: "TagIn", Parameters: map[string]string{"stateno": "300", "ctrl": "0", "memberno": "2", "partner": "0"}}, &ctx, func(int) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if ctx.StateNo != 300 || ctx.Ctrl {
+		t.Errorf("state %d, control %v, want 300 and none: no team steps without ActOnTeam", ctx.StateNo, ctx.Ctrl)
 	}
 }
 
@@ -181,10 +222,15 @@ func TestRedirectID_OfAHelper_NamesThatHelper(t *testing.T) {
 	const own, other = 58, 59
 	helper := evaluator.Context{IsHelper: true, HelperSerial: 4, MadeOrder: 1}
 	helper.P2 = &evaluator.Context{FighterState: match.FighterState{Side: match.SideP2}}
-	helper.Helpers = []*evaluator.Context{{HelperSerial: 9, MadeOrder: 2}}
+	helper.Helpers = []*evaluator.Context{{HelperSerial: 9, MadeOrder: 2, OwnStates: knownStates{}}}
 	for id, serial := range map[int]int{own: 4, other: 9} {
 		ctx := helper
 		redirect := strconv.Itoa(id)
+		var calls []teamCall
+		ctx.ActOnTeam = func(runner, on *evaluator.Context, step evaluator.TeamStep) *evaluator.Context {
+			calls = append(calls, teamCall{slot: on.SelfSlot(), serial: on.HelperSerial, step: step})
+			return nil
+		}
 		if err := applyCtrl(t, &ctx, "TagIn", map[string]string{"stateno": "300", "redirectid": redirect}); err != nil {
 			t.Fatal(err)
 		}
@@ -197,8 +243,11 @@ func TestRedirectID_OfAHelper_NamesThatHelper(t *testing.T) {
 		if len(ctx.Warnings) != 0 {
 			t.Fatalf("id %d: warnings %v", id, ctx.Warnings)
 		}
-		if op := ctx.TagOps[0]; op.Serial != serial || (ctx.StateNo == 300) != (id == own) {
-			t.Errorf("id %d: TagIn on helper %d, own state %d", id, op.Serial, ctx.StateNo)
+		if (ctx.StateNo == 300) != (id == own) {
+			t.Errorf("id %d: own state %d", id, ctx.StateNo)
+		}
+		if id == other && !slices.ContainsFunc(calls, func(c teamCall) bool { return c.serial == serial }) {
+			t.Errorf("id %d: TagIn steps %+v, none on helper %d", id, calls, serial)
 		}
 		if op := ctx.PalRemapOps[0]; op.Target != 0 || op.Serial != serial {
 			t.Errorf("id %d: RemapPal on %d of player %d", id, op.Serial, op.Target)
@@ -219,13 +268,18 @@ func TestRedirectID_OfMinusOne_IsNobody(t *testing.T) {
 		"LifebarAction": {"text": "hit"},
 	} {
 		ctx := evaluator.Context{}
+		called := false
+		ctx.ActOnTeam = func(runner, on *evaluator.Context, step evaluator.TeamStep) *evaluator.Context {
+			called = true
+			return nil
+		}
 		params["redirectid"] = "-1"
 		if err := applyCtrl(t, &ctx, kind, params); err != nil {
 			t.Fatal(err)
 		}
 		messages := slices.DeleteFunc(ctx.Events, func(e evaluator.ControllerEvent) bool { return e.Type != "LifebarAction" })
-		if len(ctx.TagOps) != 0 || len(ctx.PalRemapOps) != 0 || len(messages) != 0 || ctx.StateNo == 300 {
-			t.Errorf("%s acted: %+v %+v %+v, state %d", kind, ctx.TagOps, ctx.PalRemapOps, messages, ctx.StateNo)
+		if called || len(ctx.PalRemapOps) != 0 || len(messages) != 0 || ctx.StateNo == 300 {
+			t.Errorf("%s acted: team %v, %+v %+v, state %d", kind, called, ctx.PalRemapOps, messages, ctx.StateNo)
 		}
 		if len(ctx.Warnings) != 1 {
 			t.Errorf("%s: warnings %v, want one", kind, ctx.Warnings)
@@ -237,5 +291,21 @@ func TestRedirectID_OfMinusOne_IsNobody(t *testing.T) {
 	}
 	if !ctx.NewExplods[0].BindExists {
 		t.Error("a bindid of -1 names nobody, want the fighter itself")
+	}
+}
+
+// knownStates is a character that has every state.
+type knownStates struct{}
+
+func (knownStates) HasState(int) bool { return true }
+
+// A state the fighter named lacks is entered empty, with the warning of stateChange1 (char.go:6639-6647), as a ChangeState does.
+func TestTagIn_StateNoTheFighterNamedLacks_WarnsAndEntersItEmpty(t *testing.T) {
+	ctx, _, _ := runTag(t, "TagIn", map[string]string{"stateno": "999", "redirectid": "57"})
+	if got := ctx.Players[2].StateNo; got != 999 {
+		t.Errorf("the fighter named is in state %d, want 999", got)
+	}
+	if len(ctx.Warnings) != 1 || !strings.Contains(ctx.Warnings[0], "changed to invalid state 999") {
+		t.Errorf("warnings %v, want the invalid state warning", ctx.Warnings)
 	}
 }

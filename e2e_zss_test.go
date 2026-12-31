@@ -487,7 +487,7 @@ func TestE2EScenarios_WalkAndJump_FailOnACharacterThatDoesNotMove(t *testing.T) 
 	}
 	prog := NewFighterProgram(nil, nil, ch.Commands).WithScripts([]zss.Script{mustScript(t, "[StateDef 0; type: S; physics: S;]\nnull{}")})
 	// It enters the walk and jump states empty, as Ikemen GO does
-	// (char.go:6880-6887): no walk animation, no jump, so both still fail.
+	// (char.go:6639-6647): no walk animation, no jump, so both still fail.
 	if err := scenarioWalkForward(t, prog); err == nil {
 		t.Error("walk scenario on a standing-only character passed, want a failure")
 	}

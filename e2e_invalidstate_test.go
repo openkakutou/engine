@@ -14,7 +14,7 @@ import (
 // State 200 ends with a ChangeState to state 0, which the character does not
 // have. Ikemen GO warns "changed to invalid state 0 (from state 200)" and
 // enters an empty state whose state type, move type and physics are
-// unchanged (char.go:6880-6887); the match goes on.
+// unchanged (char.go:6639-6647); the match goes on.
 
 // loadWithoutCommon loads a reference character with no search folder.
 func loadWithoutCommon(t *testing.T, defPath string) FighterProgram {

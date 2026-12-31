@@ -18,7 +18,7 @@ func withPower(t *testing.T, power string) evaluator.Context {
 }
 
 // Ikemen GO clamps every power change to the character's powerMax, its
-// [Data] power (setPower, char.go:9019-9029; powerMax char.go:4148).
+// [Data] power (setPower, char.go:8796-8816; powerMax char.go:4148).
 func TestPowerAdd_IsCappedAtTheCharactersOwnPower(t *testing.T) {
 	for _, tc := range []struct {
 		power string

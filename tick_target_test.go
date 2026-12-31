@@ -69,7 +69,7 @@ func TestTick_AFighterInState5150IsNoTarget(t *testing.T) {
 	}
 }
 
-// A Target* controller acts when it runs (each targetX.Run, bytecode.go:10399-10775): the controllers after
+// A Target* controller acts when it runs (each targetX.Run, bytecode.go:9690-10080, 13444-13600, hitAdd.Run, 11608): the controllers after
 // it in the turn read what it did.
 func TestTick_TheControllersAfterATargetControllerReadWhatItDid(t *testing.T) {
 	for _, c := range []struct {
@@ -229,7 +229,7 @@ func TestTick_ATargetDroppedInTheHitPauseOfAFighterJustHitGoesTo5050(t *testing.
 	}
 }
 
-// targetDrop asks the char that runs the controller whether it was hit (char.go:8851): a helper's TargetDrop
+// targetDrop asks the char that runs the controller whether it was hit (char.go:8629): a helper's TargetDrop
 // does not send its target to 5050 because its player, in its hit pause, was just hit.
 func TestTick_AHelpersTargetDropDoesNotReadThatItsPlayerWasHit(t *testing.T) {
 	prog := spawnerProgram(nil)

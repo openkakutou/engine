@@ -16,8 +16,8 @@ func init() {
 }
 
 // TeamSideParam is the teamside parameter of a HitDef, a Projectile or a
-// ModifyPlayer as Ikemen GO reads it (bytecode.go:8262-8270, 9559-9565,
-// 15905-15915): 0 is the neutral side (-1), 1 and 2 the teams (0 and 1);
+// ModifyPlayer as Ikemen GO reads it (bytecode.go:7597-7605, 8849-8856, 14639;
+// compiler_functions.go:6377-6378): 0 is the neutral side (-1), 1 and 2 the teams (0 and 1);
 // another number is no side, valid false.
 func TeamSideParam(raw string, ctx *evaluator.Context) (side match.Side, valid bool, err error) {
 	v, err := evaluator.EvaluateMut(raw, ctx)
@@ -32,7 +32,7 @@ func TeamSideParam(raw string, ctx *evaluator.Context) (side match.Side, valid b
 }
 
 // applyModifyPlayer is ModifyPlayer's lifemax, dizzypointsmax and guardpointsmax (v1.0.0, bytecode.go:14603-14640), then
-// its teamside (compiler_functions.go:6469, bytecode.go:15905-15915), on the fighter on: it changes team, which the
+// its teamside (compiler_functions.go:6377-6378, bytecode.go:14639), on the fighter on: it changes team, which the
 // engine reads as its Side when it works out the enemies again, a number past 2 ignored.
 // shortcut: the other parameters of ModifyPlayer (displayname...) are not read: each is reported in Unsupported as
 // "modifyplayer:<name>".

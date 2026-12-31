@@ -36,7 +36,7 @@ func TestGlobalAsserted_CountsTheHelpers(t *testing.T) {
 		want   bool
 	}{"one that acts": {helper, true}, "one a pause holds": {held, false}, "one that ends in the tick": {gone, true}} {
 		rt := FighterRuntime{Helpers: []Helper{c.helper}}
-		dropDestroyedHelpers(&rt, 0, nil)
+		dropDestroyedHelpers(&rt, 0, nil, nil)
 		if got := GlobalAsserted(&rt, "nobg"); got != c.want {
 			t.Errorf("%s: asserted %v, want %v", name, got, c.want)
 		}

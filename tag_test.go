@@ -200,10 +200,10 @@ func TestTickTeams_TagInWithRedirectID_BringsThatFighterInAndSendsItToTheState(t
 	m.State.SetStandby(2, true)
 	res := tickTeams(t, m, 1, noInput)
 	if res.State.IsStandby(2) {
-		t.Error("slot 2 is still on standby, want it brought in (bytecode.go:5884-5890)")
+		t.Error("slot 2 is still on standby, want it brought in (bytecode.go:5334-5336)")
 	}
 	if got := res.State.Fighters[2].StateNo; got != 7000 {
-		t.Errorf("slot 2 state = %d, want 7000 (bytecode.go:5840-5849 on the redirected fighter)", got)
+		t.Errorf("slot 2 state = %d, want 7000 (bytecode.go:5289-5293 on the redirected fighter)", got)
 	}
 	if res.State.Fighters[0].StateNo != 0 {
 		t.Errorf("slot 0 state = %d, want 0: the state is the redirected fighter's", res.State.Fighters[0].StateNo)
@@ -216,7 +216,7 @@ func TestTickTeams_TagInWithRedirectID_BringsThatFighterInAndSendsItToTheState(t
 // The state a Tag controller sends a fighter that already ran this tick to is
 // entered at that fighter's next tick: changeStateEx runs stateChange2 at once only when the
 // fighter is at its own phase (c.minus == 0), else the entry is left pending
-// (char.go:6985, 6943-6944). Ikemen GO's trace shows the new state number with
+// (changeStateEx, char.go:6746, stateChange2, 6704-6725). Ikemen GO's trace shows the new state number with
 // the old state type and animation on that tick.
 func TestTickTeams_TagInState_IsEnteredOnTheTargetsNextTick(t *testing.T) {
 	m := tagMatch(t, 2, tagSwitcher("TagIn", map[string]string{"partner": "0", "partnerstateno": "7000"}))
@@ -249,7 +249,7 @@ func TestTickTeams_TagInPartnerCtrl_SetsThePartnersControl(t *testing.T) {
 	m.Runtimes[2].Context.Ctrl = false
 	tickTeams(t, m, 1, noInput)
 	if !m.Runtimes[2].Context.Ctrl || m.State.IsStandby(2) {
-		t.Errorf("partner ctrl %v, standby %v, want true, false (bytecode.go:5893-5900)", m.Runtimes[2].Context.Ctrl, m.State.IsStandby(2))
+		t.Errorf("partner ctrl %v, standby %v, want true, false (bytecode.go:5345-5350)", m.Runtimes[2].Context.Ctrl, m.State.IsStandby(2))
 	}
 }
 
@@ -302,20 +302,69 @@ func TestTickTeams_TagInInvalidMemberNo_WarnsAsIkemenGoDoes(t *testing.T) {
 	}
 }
 
-// A TagIn whose redirectid is a helper's id sends that helper into the state, its player staying in its own.
-func TestApplyTagOps_OnAHelper_LeavesItsPlayerAlone(t *testing.T) {
-	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
-		0: {wakeProgram(), at(-300, match.FacingRight)},
-		1: {bodyProgram(), at(300, match.FacingLeft)},
-		2: {bodyProgram(), at(-200, match.FacingRight)},
-		3: {bodyProgram(), at(200, match.FacingLeft)},
+// A TagIn whose redirectid is a helper's id sends that helper into the state, its player staying in its own and in the fight.
+func TestTick_TagInForAHelper_LeavesItsPlayerAlone(t *testing.T) {
+	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+		attacker[200] = standing(200,
+			ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000"}),
+			ctrlWith("TagIn", "Time = 1", map[string]string{"stateno": "300", "redirectid": "helper(5), ID"}))
+		attacker[1000] = standing(1000)
+		attacker[300] = standing(300)
 	})
-	m.Programs[0].States[300] = standing(300)
-	m.Runtimes[0].Helpers = []Helper{{Serial: 7}}
-	ctx := evaluator.Context{TagOps: []evaluator.TagOp{{Serial: 7, State: 300, Ctrl: 1, Standby: 1, Partner: -1}}}
-	applyTagOps(&m.State, &m.Programs, &m.Runtimes, &ctx, &[]string{})
-	helper, player := m.Runtimes[0].Helpers[0].Context, m.Runtimes[0].Context
-	if helper.StateNo != 300 || !helper.Ctrl || player.StateNo == 300 || m.State.IsStandby(0) || len(ctx.TagOps) != 0 {
-		t.Errorf("helper in %d (control %v), player in %d (standby %v)", helper.StateNo, helper.Ctrl, player.StateNo, m.State.IsStandby(0))
+	s.step()
+	s.step()
+	helper, player := s.runtimes[match.SideP1].Helpers[0].Context, s.ctx(match.SideP1)
+	if helper.StateNo != 300 || player.StateNo != 200 || player.Standby {
+		t.Errorf("helper in %d, player in %d (standby %v), want 300, 200, no standby", helper.StateNo, player.StateNo, player.Standby)
+	}
+}
+
+// TagIn and TagOut act at once, parameter by parameter (tagIn.Run, v1.0.0, bytecode.go:5274-5355): a ChangeState that follows
+// has the last word on the fighter named, and what a controller after reads of it is what the TagIn made it.
+func TestTick_TagInForAnother_ActsAtOnce(t *testing.T) {
+	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+		attacker[200] = standing(200,
+			namingTheEnemy("TagIn", map[string]string{"stateno": "1000", "ctrl": "0"}),
+			recordVar("3", "enemynear, StateNo"),
+			recordVar("4", "enemynear, Ctrl"),
+			namingTheEnemy("ChangeState", map[string]string{"value": "2000"}))
+		defender[0] = standing(0)
+		defender[1000] = standing(1000)
+		defender[2000] = standing(2000)
+	})
+	s.step()
+	if got := s.ctx(match.SideP2).StateNo; got != 2000 {
+		t.Errorf("the enemy is in state %d, want 2000: the ChangeState after the TagIn has the last word", got)
+	}
+	runner := s.ctx(match.SideP1)
+	if runner.Vars[3] != 1000 || runner.Vars[4] != 0 {
+		t.Errorf("read right after the TagIn: StateNo %v and Ctrl %v, want 1000 and 0", runner.Vars[3], runner.Vars[4])
+	}
+}
+
+// A TagIn without ctrl changes the state of the fighter named as a ChangeState does (crun.changeState(sn, -1, -1, ""),
+// bytecode.go:5288-5293): the control it has is left as it is until the state is entered.
+func TestTick_TagInStateNoForAnother_LeavesItsControl(t *testing.T) {
+	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+		attacker[200] = standing(200,
+			namingTheEnemy("TagIn", map[string]string{"stateno": "1000"}),
+			recordVar("4", "enemynear, Ctrl"))
+		defender[0] = standing(0)
+		defender[1000] = standing(1000)
+	})
+	s.step()
+	if got := s.ctx(match.SideP1).Vars[4]; got != 1 {
+		t.Errorf("Ctrl of the enemy read after the TagIn = %v, want 1: it had control and no ctrl was given", got)
+	}
+}
+
+// The partner is sent into partnerstateno the same way (bytecode.go:5339-5345): its control stays as it is without partnerctrl.
+func TestTickTeams_TagInPartnerStateNo_LeavesThePartnersControl(t *testing.T) {
+	m := tagMatch(t, 2, tagSwitcher("TagIn", map[string]string{"partner": "0", "partnerstateno": "7000"}))
+	m.State.SetStandby(0, true)
+	m.Runtimes[0].Context.Ctrl = true
+	tickTeams(t, m, 1, noInput)
+	if !m.Runtimes[0].Context.Ctrl || m.Runtimes[0].Context.StateNo != 7000 {
+		t.Errorf("partner: control %v, state %d, want control kept and state 7000", m.Runtimes[0].Context.Ctrl, m.Runtimes[0].Context.StateNo)
 	}
 }

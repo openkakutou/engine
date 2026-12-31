@@ -77,8 +77,9 @@ func TestTick_PauseForAnother_IsTheOneNamedsAndTheLastAskedWins(t *testing.T) {
 	for name, c := range map[string]struct {
 		attacker, defender cns.Controller
 		pause              int
+		moveTime           [2]int // the move time of each player after the tick: the one named keeps it, not the runner
 	}{
-		"given to the one that acts after":    {attacker: namingTheEnemy("Pause", map[string]string{"time": "5", "movetime": "2"}), pause: 5},
+		"given to the one that acts after":    {attacker: namingTheEnemy("Pause", map[string]string{"time": "5", "movetime": "2"}), pause: 5, moveTime: [2]int{0, 2}},
 		"asked by both, the later is its own": {attacker: namingTheEnemy("Pause", map[string]string{"time": "5"}), defender: ctrlWith("Pause", "Time = 0", map[string]string{"time": "3"}), pause: 3},
 		"asked by both, the later is given":   {attacker: ctrlWith("Pause", "Time = 0", map[string]string{"time": "3"}), defender: namingTheEnemy("Pause", map[string]string{"time": "5"}), pause: 5},
 	} {
@@ -96,6 +97,10 @@ func TestTick_PauseForAnother_IsTheOneNamedsAndTheLastAskedWins(t *testing.T) {
 			res := s.step()
 			if got := res.State.PauseTime; got != c.pause {
 				t.Errorf("pause of %d ticks, want %d", got, c.pause)
+			}
+			got := [2]int{s.runtimes[match.SideP1].PauseMoveTime, s.runtimes[match.SideP2].PauseMoveTime}
+			if got != c.moveTime {
+				t.Errorf("move time of player 1 and 2 %v, want %v", got, c.moveTime)
 			}
 		})
 	}
@@ -120,5 +125,29 @@ func TestTick_SuperPauseForAnother_GivesPowerAtOnceAndTheEffectIsTheRunners(t *t
 	runner, named := s.runtimes[match.SideP1], s.runtimes[match.SideP2]
 	if len(runner.Explods) != 1 || len(named.Explods) != 0 {
 		t.Errorf("%d explods of the runner and %d of the one named, want the effect on the runner's alone", len(runner.Explods), len(named.Explods))
+	}
+}
+
+// A helper that gives its player a SuperPause and destroys itself in the same tick still has the effect explod: it is the
+// helper's, made as the controller runs (superPause.Run, v1.0.0, bytecode.go:10534-10550), where the helper stood.
+func TestTick_SuperPauseForAnother_KeepsItsEffectWhenTheRunnerDestroysItself(t *testing.T) {
+	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+		attacker[200] = standing(200)
+		defender[0] = standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "pos": "40, 0"}))
+		defender[1000] = standing(1000,
+			ctrlWith("SuperPause", "Time = 0", map[string]string{"time": "6", "anim": "30", "redirectid": "root, ID"}),
+			ctrlWith("DestroySelf", "Time = 0", nil))
+	})
+	s.step()
+	player := s.runtimes[match.SideP2]
+	if len(player.Helpers) != 0 {
+		t.Fatalf("%d helpers left, want none", len(player.Helpers))
+	}
+	if len(player.Explods) != 1 {
+		t.Fatalf("the player has %d explods, want the one effect of the pause", len(player.Explods))
+	}
+	// Player 2 at 5 faces left: its helper stands 40 in front of it.
+	if got := player.Explods[0].Position.X; got != -35 {
+		t.Errorf("effect at %v, want -35, where the helper stood", got)
 	}
 }

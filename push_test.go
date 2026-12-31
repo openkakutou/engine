@@ -622,3 +622,44 @@ func TestTickConfig_LimitsKeepTheirDecimals(t *testing.T) {
 		t.Errorf("held at %v, want 7.5", x)
 	}
 }
+
+// A helper of helpertype = player is prepared as soon as it is made (helperInit ends with actionPrepare, v1.0.0,
+// char.go:6948, which sets CSF_playerpush for a player type, 11787-11800): it pushes the enemy in the tick it is made, a
+// plain helper does not (Dhalsim's helpers of state 1205, corpus fight 495).
+func TestTick_APlayerTypeHelperPushesInTheTickItIsMade(t *testing.T) {
+	for _, c := range []struct {
+		params  map[string]string
+		x, want float64
+	}{
+		{map[string]string{"id": "5", "stateno": "50", "pos": "180, 0", "helpertype": "player"}, 200, 206},
+		{map[string]string{"id": "5", "stateno": "50", "pos": "180, 0"}, 200, 200},
+	} {
+		maker := pushProgram(ctrlWith("Helper", "Time = 0", c.params))
+		maker.States[50] = standing(50)
+		p1 := match.FighterState{Side: match.SideP1, Facing: match.FacingRight, Health: 1000}
+		p2 := match.FighterState{Side: match.SideP2, Facing: match.FacingLeft, Position: match.Position{X: c.x}, Health: 1000}
+		progs := [2]FighterProgram{maker, pushProgram()}
+		rt1, err := progs[0].NewRuntime(p1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rt2, err := progs[1].NewRuntime(p2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, err := match.NewMatchState(1, 0, p1, p2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := Tick(*st, progs, [2]FighterRuntime{rt1, rt2}, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, Round: &RoundProgress{State: 2}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Fighters[0].Helpers) != 1 {
+			t.Fatal("no helper")
+		}
+		if got := res.State.Fighters[1].Position.X; got != c.want {
+			t.Errorf("helper %v: the enemy at %v, want %v", c.params["helpertype"], got, c.want)
+		}
+	}
+}

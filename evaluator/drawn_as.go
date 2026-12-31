@@ -171,8 +171,8 @@ func helperOfSerial(helpers []*Context, serial int) *Context {
 	return nil
 }
 
-// ref names the fighter.
-func (c *Context) ref() TargetRef {
+// Ref names the fighter: its slot and, for a helper, its serial.
+func (c *Context) Ref() TargetRef {
 	return TargetRef{Slot: c.selfSlot(), Serial: c.HelperSerial}
 }
 

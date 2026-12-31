@@ -223,8 +223,9 @@ func (p *askedPause) takes(slot, time int, ctx *evaluator.Context) bool {
 // in the next tick as Ikemen GO buffers it (setPauseTime, setSuperPauseTime,
 // char.go:9384-9440): the pause time, the fighter's move time; for a
 // SuperPause the darkening, the power it adds, its effect explod (shown
-// through the pause). Its p2defmul is raiseDefenceOfTheHit's.
-func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, asker actor, rt *FighterRuntime, running *runningPauses) {
+// through the pause), made by the fighter that ran the controller, a helper that left in the tick included (departed).
+// Its p2defmul is raiseDefenceOfTheHit's.
+func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, asker actor, rt *FighterRuntime, departed []departedHelper, running *runningPauses) {
 	slot := asker.slot
 	pause, r := rt.Context.Pause, rt.Context.SuperPause
 	rt.Context.Pause, rt.Context.SuperPause = evaluator.PauseRequest{}, evaluator.PauseRequest{}
@@ -248,12 +249,9 @@ func startPause(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	if r.Anim < 0 {
 		return
 	}
-	maker, makerSlot, makerSerial := rt, slot, asker.serial
-	if r.ByAnother {
-		maker, makerSlot, makerSerial = runtimeOf(runtimes, r.By), r.By.Slot, r.By.Serial
-	}
+	maker := pausingRuntime(runtimes, actor{slot: r.By.Slot, serial: r.By.Serial}, departed)
 	if maker != nil {
-		addPauseEffect(&runtimes[makerSlot], maker, makerSerial, r)
+		addPauseEffect(&runtimes[r.By.Slot], maker, r.By.Serial, r)
 	}
 }
 
@@ -276,6 +274,18 @@ func addPauseEffect(root, maker *FighterRuntime, serial int, r evaluator.PauseRe
 	effect.OwnPal, effect.LayerNo = true, 1
 	effect.place(evaluator.Camera{})
 	root.Explods = append(root.Explods, effect)
+}
+
+// pauseMakers are the fighters that ran a SuperPause that another holds: the effect of that pause is the explod of the
+// fighter that ran it, which can be a helper that destroys itself in the tick.
+func pauseMakers(runtimes *[match.MaxPlayers]FighterRuntime, live []int) []evaluator.TargetRef {
+	var makers []evaluator.TargetRef
+	forEachChar(runtimes, live, func(ref evaluator.TargetRef, rt *FighterRuntime) {
+		if rt.Context.SuperPause.Set && rt.Context.SuperPause.By != ref {
+			makers = append(makers, rt.Context.SuperPause.By)
+		}
+	})
+	return makers
 }
 
 // pausingRuntime is the char a, one that left in the tick included: what it asked for in it holds.

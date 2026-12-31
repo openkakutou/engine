@@ -9,7 +9,7 @@ import (
 // done for real on each runtime: the walk, jump, crouch or guard its keys give it, and its flags and the way it is drawn
 // starting over. v1.0.0 goes in run order; here the players come first, each followed by its helpers, which makes no
 // difference: a char is prepared from its own state, flags and keys alone, and draws no random number. A helper made in the
-// tick has no commands yet, and one destroyed does not act: neither is prepared.
+// tick is prepared when it is made (spawnHelper), and one destroyed does not act: it is not prepared.
 func prepareActions(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	for _, i := range live {
 		rt := &runtimes[i]

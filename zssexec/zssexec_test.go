@@ -165,7 +165,7 @@ func TestStep_ChangeStateTargetingNonexistentState_ChangesStateAndWarns(t *testi
 
 	got, err := Step(ctx, script)
 	if err != nil {
-		t.Fatalf("Step: %v, want none (Ikemen GO char.go:6880-6887)", err)
+		t.Fatalf("Step: %v, want none (Ikemen GO char.go:6639-6647)", err)
 	}
 	want := []string{"changed to invalid state 999 (from state 0)"}
 	if got.Context.StateNo != 999 || !reflect.DeepEqual(got.Warnings, want) {

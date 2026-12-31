@@ -158,39 +158,59 @@ func forEachChar(runtimes *[match.MaxPlayers]FighterRuntime, live []int, do func
 	}
 }
 
-// refOf is the char ctx is.
-func refOf(ctx *evaluator.Context) evaluator.TargetRef {
-	return evaluator.TargetRef{Slot: ctx.SelfSlot(), Serial: ctx.HelperSerial}
+// fighterOf is the one lookup of a char by its ref while a turn lasts: the runtime of a player, of a helper of its list, or
+// of a helper the turn made for it that its list does not hold yet (a char of sys.chars as soon as newHelper has run,
+// v1.0.0, char.go:6856). nil for a helper that is gone. The runtime is good until the turn makes another helper.
+func (m *turnHooks) fighterOf(runtimes *[match.MaxPlayers]FighterRuntime, ref evaluator.TargetRef) *FighterRuntime {
+	rt := runtimeOf(runtimes, ref)
+	if rt != nil {
+		return rt
+	}
+	return m.madeInTurn(ref)
 }
 
-// targetOf is the runtime of the char ref names, looked up as the controller runs: nil for a helper that is gone or that
-// ran DestroySelf (playerID, v1.0.0, sys.go:1646-1662). A helper the turn made is found before it joins its player.
-func (m *turnHooks) targetOf(ref evaluator.TargetRef) *FighterRuntime {
-	rt := runtimeOf(m.players, ref)
-	if rt == nil {
-		rt = m.madeInTurn(ref)
-	}
-	if rt == nil || rt.Context.Destroyed {
-		return nil
-	}
-	return rt
-}
-
-// madeInTurn is the runtime of a helper of the turn's batch, nil for any other.
+// madeInTurn is the runtime of a helper of the batches the turn made, nil for any other.
 func (m *turnHooks) madeInTurn(ref evaluator.TargetRef) *FighterRuntime {
-	if !m.started || ref.Slot != m.slot {
+	batch := m.madeFor(ref.Slot)
+	if batch == nil {
 		return nil
 	}
-	h := findHelper(m.b.helpers, ref.Serial)
+	h := findHelper(batch.helpers, ref.Serial)
 	if h == nil {
 		return nil
 	}
 	return &h.FighterRuntime
 }
 
-// flaggedHit is whether the char by is flagged as hit (CSF_gethit).
+// madeFor is the batch of what the turn has made for the player of slot, nil when it made nothing for it.
+func (m *turnHooks) madeFor(slot int) *helperBatch {
+	if slot == m.slot {
+		if !m.started {
+			return nil
+		}
+		return &m.b
+	}
+	for i := range m.others {
+		if m.others[i].slot == slot {
+			return &m.others[i].b
+		}
+	}
+	return nil
+}
+
+// targetOf is the runtime of the char ref names, looked up as the controller runs: nil for a helper that is gone or that
+// ran DestroySelf (playerID, v1.0.0, sys.go:1646-1662).
+func (m *turnHooks) targetOf(ref evaluator.TargetRef) *FighterRuntime {
+	rt := m.fighterOf(m.players, ref)
+	if rt == nil || rt.Context.Destroyed {
+		return nil
+	}
+	return rt
+}
+
+// flaggedHit is whether by has CSF_gethit (got hit this tick).
 func (m *turnHooks) flaggedHit(by evaluator.TargetRef) bool {
-	rt := runtimeOf(m.players, by)
+	rt := m.fighterOf(m.players, by)
 	return rt != nil && rt.gotHitTick
 }
 
@@ -199,8 +219,8 @@ func (m *turnHooks) flaggedHit(by evaluator.TargetRef) bool {
 // them each time.
 func (m *turnHooks) addHits(attacker *evaluator.Context, hits int) {
 	if len(attacker.Targets) > 0 {
-		for _, ref := range m.chosenTargets(attacker, evaluator.TargetOp{Kind: "hitadd", Value: hits}) {
-			m.targetOf(ref).Context.ReceivedHits += hits
+		for _, chosen := range m.chosenTargets(attacker, evaluator.TargetOp{Kind: "hitadd", Value: hits}) {
+			chosen.rt.Context.ReceivedHits += hits
 			m.countComboHits(attacker, hits)
 		}
 		return
@@ -230,17 +250,18 @@ func playerSeenBy(ctx *evaluator.Context, slot int) *evaluator.Context {
 	return nil
 }
 
-// countComboHits is addComboHits (v1.0.0, fightscreen.go:6059); a fighter of no team has no combo.
+// countComboHits is addComboHits for the side of the fighter (v1.0.0, fightscreen.go:6059).
 func (m *turnHooks) countComboHits(attacker *evaluator.Context, hits int) {
-	if attacker.Side < 0 {
-		return
-	}
-	addComboHits(m.state, m.players, match.SideOfSlot(attacker.SelfSlot()), hits)
+	addComboHits(m.state, m.players, attacker.Side, hits)
 }
 
 // addComboHits adds hits to the combo of the side, which each player of the side holds and every fighter of the side
-// reads through its player (the one sys.comboCount[side] of v1.0.0, fightscreen.go:6059-6063).
+// reads through its player (the one sys.comboCount[side] of v1.0.0, fightscreen.go:6059-6063). A side below 0, of no
+// team, has no combo (fightscreen.go:6059-6061).
 func addComboHits(state *match.TeamState, players *[match.MaxPlayers]FighterRuntime, side match.Side, hits int) {
+	if side < 0 {
+		return
+	}
 	for slot := int(side); slot < match.MaxPlayers; slot += 2 {
 		if state.IsPresent(slot) {
 			players[slot].Context.ComboCount += hits
@@ -250,13 +271,9 @@ func addComboHits(state *match.TeamState, players *[match.MaxPlayers]FighterRunt
 
 // actOnTarget is Context.ActOnTarget: a Target* controller that runner just ran, or its HitAdd, acts on the targets of
 // attacker, which is runner or the fighter its redirectid names, and what runner reads of them is as they now stand
-// (the targetX.Run of bytecode.go:10399-10775). The match's values, the seed and the score, are runner's.
+// (the targetX.Run of bytecode.go:9690-10080, 13444-13600, hitAdd.Run, 11608). The match's values, the seed and the score are runner's.
 func actOnTarget(runner, attacker *evaluator.Context, op evaluator.TargetOp) {
 	m := runner.Hooks.(*turnHooks)
-	if op.Kind == "targetadd" {
-		m.noteHolder(attacker, op.Ref)
-		return
-	}
 	if op.Kind == "targetdrop" {
 		m.dropTargets(runner, attacker, op)
 		return
@@ -265,25 +282,32 @@ func actOnTarget(runner, attacker *evaluator.Context, op evaluator.TargetOp) {
 		m.addHits(attacker, op.Value)
 		return
 	}
-	for _, ref := range m.chosenTargets(attacker, op) {
-		m.act(runner, attacker, ref, op)
+	for _, chosen := range m.chosenTargets(attacker, op) {
+		m.act(runner, attacker, chosen, op)
 	}
 }
 
-// noteHolder tells the char ref that holder holds it (ghv.addId, v1.0.0, char.go:9905-9906).
-func (m *turnHooks) noteHolder(holder *evaluator.Context, ref evaluator.TargetRef) {
+// noteTarget is Context.NoteTarget: it tells the char ref that holder holds it (ghv.addId, v1.0.0, char.go:9905-9906).
+func noteTarget(runner, holder *evaluator.Context, ref evaluator.TargetRef) {
+	m := runner.Hooks.(*turnHooks)
 	target := m.targetOf(ref)
 	if target == nil {
 		return
 	}
-	noteTargetedBy(&target.Context, refOf(holder), airJuggle(holder))
+	noteTargetedBy(&target.Context, holder.Ref(), airJuggle(holder))
+}
+
+// chosenTarget is a target a controller acts on: the char and its runtime, found once.
+type chosenTarget struct {
+	ref evaluator.TargetRef
+	rt  *FighterRuntime
 }
 
 // chosenTargets is getTarget(id, index), all of them, those of a hit id, or the one of an
 // index among those (char.go:8561-8586); BindToTarget takes the first (8618), and HitAdd the first of
 // any id (v1.0.0, char.go:7521-7553). A char that cannot be a target is not counted. The list is the hooks' own,
 // good until the next call.
-func (m *turnHooks) chosenTargets(attacker *evaluator.Context, op evaluator.TargetOp) []evaluator.TargetRef {
+func (m *turnHooks) chosenTargets(attacker *evaluator.Context, op evaluator.TargetOp) []chosenTarget {
 	m.chosen = m.chosen[:0]
 	for _, ref := range attacker.Targets {
 		target := m.targetOf(ref)
@@ -293,7 +317,7 @@ func (m *turnHooks) chosenTargets(attacker *evaluator.Context, op evaluator.Targ
 		if op.Kind != "hitadd" && op.ID >= 0 && target.Context.GetHit.HitID != op.ID {
 			continue
 		}
-		m.chosen = append(m.chosen, ref)
+		m.chosen = append(m.chosen, chosenTarget{ref: ref, rt: target})
 	}
 	index := op.Index
 	if op.Kind == "bindtotarget" {
@@ -317,8 +341,8 @@ func (m *turnHooks) chosenTargets(attacker *evaluator.Context, op evaluator.Targ
 // its life, scaled by its defence unless absolute, never killing it without kill;
 // TargetPowerAdd adds power; TargetVelSet and TargetVelAdd set or add to its
 // velocity, x toward its facing.
-func (m *turnHooks) act(runner, attacker *evaluator.Context, ref evaluator.TargetRef, op evaluator.TargetOp) {
-	target := &m.targetOf(ref).Context
+func (m *turnHooks) act(runner, attacker *evaluator.Context, chosen chosenTarget, op evaluator.TargetOp) {
+	target := &chosen.rt.Context
 	switch op.Kind {
 	case "bindtotarget":
 		bindToTarget(attacker, target, op)
@@ -326,11 +350,11 @@ func (m *turnHooks) act(runner, attacker *evaluator.Context, ref evaluator.Targe
 		attScl, tarScl := attacker.Scl(), target.Scl()
 		x := match.ToCommon(target.Position.X, tarScl) - match.ToCommon(attacker.Position.X, attScl)
 		y := match.ToCommon(target.Position.Y, tarScl) - match.ToCommon(attacker.Position.Y, attScl)
-		m.bind(attacker, ref, op.Time, x*facingSign(attacker.Facing), y)
+		m.bind(attacker, chosen, op.Time, x*facingSign(attacker.Facing), y)
 	case "targetbind":
 		// pos is in the attacker's space (char.go:8608-8612).
 		attScl := attacker.Scl()
-		m.bind(attacker, ref, op.Time, match.ToCommon(op.X, attScl), -match.ToCommon(op.Y, attScl))
+		m.bind(attacker, chosen, op.Time, match.ToCommon(op.X, attScl), -match.ToCommon(op.Y, attScl))
 	case "targetfacing":
 		if op.Value > 0 {
 			target.Facing = attacker.Facing
@@ -339,7 +363,7 @@ func (m *turnHooks) act(runner, attacker *evaluator.Context, ref evaluator.Targe
 			target.Facing = attacker.Facing.Opposite()
 		}
 	case "targetstate":
-		m.sendTarget(refOf(attacker), target, op.Value)
+		m.sendTarget(attacker.Ref(), target, op.Value)
 	case "targetlifeadd":
 		targetLifeAdd(attacker, target, op)
 	case "targetredlifeadd":
@@ -370,16 +394,16 @@ func (m *turnHooks) act(runner, attacker *evaluator.Context, ref evaluator.Targe
 
 // bind is targetBind (char.go:8604-8616): the target is placed once the binder has
 // acted (updateBinding). A time of 0 binds nothing, and a binder its own target
-// held is free (setBindTime, setBindToId, char.go:10192-10223). A fighter its own target is bound to no one:
+// held is free (setBindTime, setBindToId, char.go:9909-9940). A fighter its own target is bound to no one:
 // setBindToId lets go of the bind it has just made (char.go:9923-9937).
-func (m *turnHooks) bind(binder *evaluator.Context, ref evaluator.TargetRef, time int, x, y float64) {
-	by := refOf(binder)
-	if binder.GetHit.Bind.IsBy(ref.Slot, ref.Serial) {
+func (m *turnHooks) bind(binder *evaluator.Context, chosen chosenTarget, time int, x, y float64) {
+	by := binder.Ref()
+	if binder.GetHit.Bind.IsBy(chosen.ref.Slot, chosen.ref.Serial) {
 		binder.GetHit.Bind = evaluator.TargetBind{}
 	}
-	target := &m.targetOf(ref).Context
+	target := &chosen.rt.Context
 	target.GetHit.Bind = evaluator.TargetBind{}
-	if time == 0 || ref == by {
+	if time == 0 || chosen.ref == by {
 		return
 	}
 	target.GetHit.Bind = evaluator.TargetBind{Held: true, Slot: by.Slot, Serial: by.Serial, Time: time, X: x, Y: y}
@@ -388,7 +412,7 @@ func (m *turnHooks) bind(binder *evaluator.Context, ref evaluator.TargetRef, tim
 // sendTarget is TargetState (char.go:8739-8752): the target's state number changes
 // and its control goes (stateChange1); the state is entered, header and all, when
 // the target next acts out of a hit pause (stateChange2, char.go:6943-6945). One
-// the attacker lacks is entered empty (char.go:6880-6887). A target whose keys have moved it this tick
+// the attacker lacks is entered empty (char.go:6639-6647). A target whose keys have moved it this tick
 // is in that state already, made before anyone acted: it is its PrevStateNo (v1.0.0, char.go:13385-13387;
 // drill-prepared, tick 574).
 func (m *turnHooks) sendTarget(by evaluator.TargetRef, target *evaluator.Context, number int) {
@@ -499,19 +523,19 @@ func targetVelocity(attacker, target *evaluator.Context, op evaluator.TargetOp) 
 // dropTargets is TargetDrop: the targets with the hit id excludeid stay (none does
 // when it is below 0) and with keepone one of them only, picked at random, a draw even for
 // one. Without excludeid, a target held by a char still flagged as hit (CSF_gethit) goes to
-// 5050 (targetDrop, char.go:8820-8860).
+// 5050 (targetDrop, char.go:8585-8640).
 func (m *turnHooks) dropTargets(runner, attacker *evaluator.Context, op evaluator.TargetOp) {
-	by := refOf(attacker)
-	// The flag is the char's own that runs it (char.go:8851), not its player's for a helper.
+	by := attacker.Ref()
+	// The flag is the char's own that runs it (char.go:8629), not its player's for a helper.
 	hit := m.flaggedHit(by)
-	stay := make([]evaluator.TargetRef, 0, len(attacker.Targets))
+	stay := make([]chosenTarget, 0, len(attacker.Targets))
 	for _, ref := range attacker.Targets {
 		target := m.targetOf(ref)
 		if target == nil {
 			continue
 		}
 		if op.ExcludeID >= 0 && target.Context.GetHit.HitID == op.ExcludeID {
-			stay = append(stay, ref)
+			stay = append(stay, chosenTarget{ref: ref, rt: target})
 			continue
 		}
 		if hit && op.ExcludeID < 0 && isTargetBound(&target.Context) {
@@ -521,14 +545,17 @@ func (m *turnHooks) dropTargets(runner, attacker *evaluator.Context, op evaluato
 	}
 	if op.KeepOne && op.ExcludeID >= 0 && len(stay) > 0 {
 		kept := stay[evaluator.RandomRange(runner, 0, int32(len(stay)-1))]
-		for _, ref := range stay {
-			if ref != kept {
-				letGo(by, &m.targetOf(ref).Context)
+		for _, other := range stay {
+			if other.ref != kept.ref {
+				letGo(by, &other.rt.Context)
 			}
 		}
-		stay = []evaluator.TargetRef{kept}
+		stay = []chosenTarget{kept}
 	}
-	attacker.Targets = stay
+	attacker.Targets = make([]evaluator.TargetRef, 0, len(stay))
+	for _, held := range stay {
+		attacker.Targets = append(attacker.Targets, held.ref)
+	}
 }
 
 // isTargetBound reports that one of the chars whose target the char is has bound it (char.go:8116).

@@ -48,7 +48,7 @@ type ParamSpec struct {
 	Required bool
 	// ReadUnless lists parameters that, written (blank or not), make the
 	// compiler not read this one (Width reads value only when neither edge
-	// nor player is written, compiler_functions.go:2618-2652).
+	// nor player is written, compiler_functions.go:2581-2615).
 	ReadUnless []string
 }
 
@@ -157,7 +157,7 @@ var (
 // Source: Ikemen GO src/compiler_functions.go @ 54d4148a: varSet, varAdd,
 // parentVarSet, parentVarAdd (2891-2937), varRandom (4175), varRangeSet (4081),
 // changeStateSub, posSetSub, lifeAdd, lifeSet, powerAdd, powerSet, ctrlSet,
-// turn, gravity, width (2618-2652), sprPriority.
+// turn, gravity, width (2581-2615), sprPriority.
 var controllerSpecs = map[string]ControllerSpec{
 	"varset":       varAssignSpec,
 	"varadd":       varAssignSpec,

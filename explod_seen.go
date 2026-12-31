@@ -40,7 +40,7 @@ type seenExplods struct {
 // explodsSeen is explodsAsLeft, made again only for another fighter or once it has queued more: a loop reads every
 // explod one by one.
 func (m *turnHooks) explodsSeen(owner *evaluator.Context) []Explod {
-	by := evaluator.TargetRef{Slot: owner.SelfSlot(), Serial: owner.HelperSerial}
+	by := owner.Ref()
 	steps := len(owner.ExplodSteps)
 	if !m.seen.isRead || m.seen.by != by || m.seen.steps != steps {
 		m.seen = seenExplods{isRead: true, by: by, steps: steps, explods: explodsAsLeft(m.players, by.Slot, owner)}

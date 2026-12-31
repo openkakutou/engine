@@ -899,9 +899,9 @@ func init() {
 			params:  map[string]string{"time": differs, "movetime": "Cond(TeamSide = 1, 2, 4)", "poweradd": differs},
 			prepare: func(runner, enemy *evaluator.Context) { enemy.Consts = evaluator.DefaultConstantsAt(320, 240) },
 			observe: func(runner, enemy *evaluator.Context) []any {
-				return []any{read(runner).Set, read(enemy).Set, read(enemy).Time, read(enemy).MoveTime, read(enemy).ByAnother}
+				return []any{read(runner).Set, read(enemy).Set, read(enemy).Time, read(enemy).MoveTime}
 			},
-			want: []any{false, true, 3, 2, name == "superpause"},
+			want: []any{false, true, 3, 2},
 		}
 	}
 	namedCases["superpause"] = namedCase{
@@ -909,21 +909,28 @@ func init() {
 		prepare: func(runner, enemy *evaluator.Context) { enemy.Consts = evaluator.DefaultConstantsAt(320, 240) },
 		observe: func(runner, enemy *evaluator.Context) []any {
 			r := enemy.SuperPause
-			return []any{runner.SuperPause.Set, r.Set, r.Time, r.PowerAdd, enemy.Power, r.P2DefMul, r.Anim, r.ByAnother, r.By.Slot, len(runner.Sounds), len(enemy.AskedSounds)}
+			return []any{runner.SuperPause.Set, r.Set, r.Time, enemy.Power, r.P2DefMul, r.Anim, r.By.Slot, len(runner.Sounds), len(enemy.AskedSounds)}
 		},
-		want: []any{false, true, 3, 3, 3, 3.0, 3, true, 0, 0, 1},
+		want: []any{false, true, 3, 3, 3.0, 3, 0, 0, 1},
 	}
 	for _, name := range []string{"TagIn", "TagOut"} {
+		var calls []teamCall
 		namedCases[strings.ToLower(name)] = namedCase{
 			params: map[string]string{"stateno": differs, "memberno": differs},
-			observe: func(runner, enemy *evaluator.Context) []any {
-				var op evaluator.TagOp
-				if len(runner.TagOps) > 0 {
-					op = runner.TagOps[0]
+			prepare: func(runner, enemy *evaluator.Context) {
+				calls = nil
+				runner.ActOnTeam = func(_, on *evaluator.Context, step evaluator.TeamStep) *evaluator.Context {
+					calls = append(calls, teamCall{slot: on.SelfSlot(), serial: on.HelperSerial, step: step})
+					return nil
 				}
-				return []any{runner.StateNo, enemy.StateNo, len(runner.TagOps), op.Target, op.State, op.Member}
 			},
-			want: []any{0, 0, 1, 1, 3, 2},
+			observe: func(runner, enemy *evaluator.Context) []any {
+				if len(calls) < 1 {
+					return []any{runner.StateNo, enemy.StateNo, len(calls)}
+				}
+				return []any{runner.StateNo, enemy.StateNo, len(calls), calls[0].slot, calls[0].step.Value}
+			},
+			want: []any{0, 3, 2, 1, 2},
 		}
 	}
 }

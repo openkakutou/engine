@@ -10,7 +10,7 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 )
 
-// bytecode.go:8262-8270, 9559-9565, 15905-15915: 0 is neutral (-1), 1 and 2
+// bytecode.go:7597-7605, 8849-8856, 14639: 0 is neutral (-1), 1 and 2
 // the teams (0 and 1), anything else no side.
 func TestTeamSideParam_MapsZeroToTwoOntoNeutralAndTheTeams(t *testing.T) {
 	cases := []struct {

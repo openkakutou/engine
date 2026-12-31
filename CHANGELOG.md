@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Every controller written with a `redirectid` acts at once on the fighter it names, and a later trigger of the same turn reads what it did, as in v1.0.0. A length is converted to the space of the fighter named. The seed, the score and the flags of the match stay those of the fighter that runs it. An id nobody has warns and does nothing.
 - What `PosFreeze`, `PlayerPush`, `Width`, `Height`, `ModifyShadow` and `ModifyReflection` set is cleared for everyone before anyone acts, as in v1.0.0, so one fighter can set it on another whichever acts first.
 - `AllPalFX`, `BGPalFX`, `EnvShake`, `EnvColor`, `Zoom`, `ModifyStageVar`, `ModifyStageBG`, `ModifyBGCtrl` and `Null` run whatever `redirectid` is written on them, as in v1.0.0, which reads none.
-- For a program that uses the Go module: `Context.ActOnTarget` and `Context.SpawnHelper` take the fighter that runs the controller and the one it acts on; `Context.AssertOps`, `Context.RedirectedOps`, `evaluator.RedirectedOp`, `statemachine.RegisterController`, `ControllerHandler` and `ResolvedHandler` are gone.
+- For a program that uses the Go module: `Context.ActOnTarget` and `Context.SpawnHelper` take the fighter that runs the controller and the one it acts on; `Context.AssertOps`, `Context.RedirectedOps`, `evaluator.RedirectedOp`, `evaluator.TagOp`, `Context.TagOps`, `statemachine.RegisterController`, `ControllerHandler` and `ResolvedHandler` are gone.
 - For a program that uses the Go module, `statemachine.ApplyController` changes the `Context` it is given even when it fails; `RunCompiled` still leaves it as it was. `zssexec.RunState` and `RunStateDuringHitPause` run a state on the `Context` itself.
 
 ### Fixed
@@ -23,6 +23,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `RootVarSet` and `RootVarAdd` run by a player write nothing, a player having no root: they wrote on the player.
 - `HitFallSet` leaves `xvel` and `yvel` out for a fighter that nobody holds as a target.
 - `ParentVarSet`, `ParentVarAdd`, `RootVarSet` and `RootVarAdd` read their value even where nothing is written, so a `Random` in it draws a number.
+- A hit counts in the combo of the side its `teamside` names, and in none for `teamside = 0`.
+- A fighter that `ModifyPlayer` puts in no team, or in the other one, keeps its own place in the match: its helpers, its projectiles and its pauses are its own.
+- `TagIn` and `TagOut` act at once, parameter by parameter, and leave the control as it is when they are given none.
+- A `HitDef` given to a fighter that has already run its own in the tick replaces it.
+- A `ChangeAnim` given to a helper that has acted shows its new boxes in the same tick.
+- `ChangeState` with `continue = 1` leaves the `persistent` counters of the new state alone.
 - A `ReversalDef` counts its hits in the combo of its side.
 - A `SuperPause` gives its power as it runs, no longer at the next tick.
 - A `Dialogue` without `force` no longer takes away the `force` of one before it.

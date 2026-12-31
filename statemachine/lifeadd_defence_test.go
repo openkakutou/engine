@@ -18,7 +18,7 @@ func defended(t *testing.T, defence string) evaluator.Context {
 	return evaluator.Context{Consts: c, FighterState: match.FighterState{Health: 100}, IkemenChar: true}
 }
 
-// char.go:8921-8931 lifeAdd: the value is divided by the final defence
+// char.go:8698-8708 lifeAdd: the value is divided by the final defence
 // unless absolute.
 func TestApplyController_LifeAdd_IsScaledByDefenceUnlessAbsolute(t *testing.T) {
 	if got := apply(t, controller("LifeAdd", "value", "-30"), defended(t, "200")).Health; got != 85 {
@@ -41,7 +41,7 @@ func TestApplyController_LifeAdd_ScaledLossIsAtLeastOne(t *testing.T) {
 	}
 }
 
-// bytecode.go:10804-10810: a MUGEN character's healing is always absolute.
+// bytecode.go:10096-10101: a MUGEN character's healing is always absolute.
 func TestApplyController_LifeAdd_MugenHealingIsAbsolute(t *testing.T) {
 	ctx := defended(t, "200")
 	ctx.Health = 50

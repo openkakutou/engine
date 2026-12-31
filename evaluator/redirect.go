@@ -207,11 +207,8 @@ func enemyOf(redirected, reader *Context, standing bool) *Context {
 // playerOf is the player of the reader, its root for a helper, as it stands now; with standing, none
 // once it is KO, which leaves it out of the P2 of its enemies.
 func playerOf(reader *Context, standing bool) *Context {
-	player := reader.Root
-	if !reader.IsHelper {
-		player = reader
-	}
-	if standing && player != nil && player.OverKO {
+	player := reader.Player()
+	if standing && player.OverKO {
 		return nil
 	}
 	return player
@@ -219,10 +216,7 @@ func playerOf(reader *Context, standing bool) *Context {
 
 // playerHitID is the id of the hit the fighter, or a helper's player, last took.
 func (c *Context) playerHitID() int {
-	if c.IsHelper && c.Root != nil {
-		return c.Root.GetHit.HitID
-	}
-	return c.GetHit.HitID
+	return c.Player().GetHit.HitID
 }
 
 // redirectStack is the reading each redirection in progress interrupted, innermost last.
@@ -350,7 +344,7 @@ func (c *Context) charOf(ref TargetRef) *Context {
 		if player != nil {
 			helpers = player.Helpers
 		}
-	case ref.Slot == int(c.Side):
+	case ref.Slot == c.selfSlot():
 		player, helpers = c.Root, c.Helpers
 	}
 	if ref.Serial == 0 {

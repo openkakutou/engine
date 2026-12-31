@@ -13,10 +13,11 @@ import (
 )
 
 // eventControllers are the events of the controllers that act on the fighter their redirectid names, reported with their
-// parameters, for the game to draw (backlog item 052): they are the events of its player.
+// parameters, for the game to draw (backlog item 052): kept on the player of that fighter, whose events the game reads.
 var eventControllers = [...]string{"ForceFeedback", "VictoryQuote"}
 
-// namedEventControllers are the events of the controllers that act on the fighter their redirectid names: the trail is its.
+// namedEventControllers are the events of the controllers that act on the fighter their redirectid names, kept on that
+// fighter itself, not on its player: the trail is its.
 var namedEventControllers = [...]string{"AfterImage", "AfterImageTime"}
 
 // matchEventControllers are the events of the controllers that take no redirectid.
@@ -118,13 +119,10 @@ func applyStopSnd(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	if v := event.Param("channel").Values; len(v) > 0 {
 		channel = int(v[0])
 	}
-	stopped := func(s evaluator.SoundEvent) bool {
-		return s.From == on.HelperSerial && (channel < 0 || s.Channel == channel)
+	stopped := func(s evaluator.SoundEvent) bool { return isSoundOf(&s, on, channel) }
+	for _, list := range soundListsOf(on) {
+		*list = slices.DeleteFunc(*list, stopped)
 	}
-	on.TurnSounds = slices.DeleteFunc(on.TurnSounds, stopped)
-	on.Sounds = slices.DeleteFunc(on.Sounds, stopped)
-	player := on.Player()
-	player.AskedSounds = slices.DeleteFunc(player.AskedSounds, stopped)
 	return nil
 }
 
@@ -147,7 +145,7 @@ func applySprPriority(c *ResolvedController, runner, on *evaluator.Context) erro
 
 // applyWidth is width.Run's edge and player widths: the front and back widths of on against the screen edges (edge) and
 // of its push box (player), for this tick. value sets both, and the compiler keeps it only when neither edge nor player
-// is written (compiler_functions.go:2618-2652, bytecode.go:9548-9590).
+// is written (compiler_functions.go:2581-2615, bytecode.go:9548-9590).
 func applyWidth(c *ResolvedController, runner, on *evaluator.Context) error {
 	edge := c.param(widthEdge)
 	player := c.param(widthPlayer)
@@ -328,13 +326,7 @@ func applyScreenBound(ctrl cns.Controller, runner, on *evaluator.Context) error 
 // side of the fighter on, 1 or 2 as the TeamSide trigger numbers it
 // (lifebarAction.Run, bytecode.go:12200-12207).
 func applyLifebarAction(ctrl cns.Controller, runner, on *evaluator.Context) error {
-	var names []string
-	for _, name := range slices.Sorted(maps.Keys(ctrl.Parameters)) {
-		if name != "redirectid" {
-			names = append(names, name)
-		}
-	}
-	event := eventOf("LifebarAction", ctrl, runner, names)
+	event := controllerEvent("LifebarAction", ctrl, runner)
 	event.Params = append(event.Params, evaluator.EventParam{Name: "side", Values: []float64{float64(on.Side) + 1}})
 	runner.Events = append(runner.Events, event)
 	return nil

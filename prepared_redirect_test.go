@@ -36,7 +36,8 @@ func TestTick_WidthForAnother_StaysWhenTheOneNamedActsAfter(t *testing.T) {
 	}
 }
 
-// A helper made in the tick is not prepared, and a char starts with the push of an enemy (clear, char.go:3567).
+// A helper made in the tick is prepared as it is made (helperInit ends with actionPrepare, char.go:6948), and a char starts
+// with the push of an enemy (clear, char.go:3567).
 func TestTick_HelperMadeInTheTick_PushesTheEnemySide(t *testing.T) {
 	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
 		attacker[200] = standing(200, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "0"}))

@@ -336,7 +336,7 @@ func readExplod(ctrl cns.Controller, runner, on *evaluator.Context, e *evaluator
 		e.Bind, e.BindExists = runner.RefOfID(e.BindID)
 		if bindID == -1 {
 			// The fighter itself (v1.0.0, bytecode.go:6398-6403, 7068-7075).
-			e.Bind, e.BindExists = evaluator.TargetRef{Slot: on.SelfSlot(), Serial: on.HelperSerial}, true
+			e.Bind, e.BindExists = on.Ref(), true
 		}
 	}
 	superMove, hasSuperMove, err := evalOptional(ctrl, "supermove", runner)

@@ -132,7 +132,7 @@ func TestTick_ZssFaceP2_TurnsTowardAnOpponentBehind(t *testing.T) {
 }
 
 // A Statedef's poweradd is capped at the character's own [Data] power, as
-// every power change is in Ikemen GO (setPower, char.go:9019-9029).
+// every power change is in Ikemen GO (setPower, char.go:8796-8816).
 func TestTick_StatedefPowerAdd_IsCappedAtTheCharactersPower(t *testing.T) {
 	states := map[int]cns.StateDef{
 		0:  {Number: 0, Type: cns.StateTypeStanding, Ctrl: true, Controllers: []cns.Controller{changeTo("20")}},

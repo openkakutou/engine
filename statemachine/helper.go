@@ -170,7 +170,7 @@ func readsHelpers(ctrl cns.Controller) bool {
 	return false
 }
 
-// applyDestroySelf is DestroySelf (bytecode.go:5443-5470, char.go:7125-7150): it removes the helper on
+// applyDestroySelf is DestroySelf (bytecode.go:5443-5470, char.go:6825-6853): it removes the helper on
 // at the end of the tick and, like ChangeState, ends its state's run when it is the runner's own
 // (ApplyController reports it); a player ignores it, as does a helper under
 // AssertSpecial nodestroyself.

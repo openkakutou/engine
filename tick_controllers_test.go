@@ -627,7 +627,7 @@ func TestTick_PosFreezeKeepsThePositionThatTick(t *testing.T) {
 
 // An animation the character does not have leaves the one it plays as it is, with its
 // element and time: the state's anim and a ChangeAnim to a missing number do nothing
-// (changeAnimEx, char.go:5005-5016). Litchi's state 7001 asks for anim 48, which her .air
+// (changeAnimEx, char.go:4648-4661). Litchi's state 7001 asks for anim 48, which her .air
 // does not define, and her anim 40 goes on.
 func TestEnterState_AnAnimTheCharacterLacksKeepsTheCurrentOne(t *testing.T) {
 	ctx := evaluator.Context{Anims: map[int]air.Animation{0: {}, 40: {}}}
@@ -668,7 +668,7 @@ func TestEnterState_TheStatesAnimIsTheFightersOwnAfterAChangeAnim2(t *testing.T)
 }
 
 // ChangeAnim to a missing animation still applies elem to the animation that plays
-// (bytecode.go:6055-6058).
+// (bytecode.go:5503-5507).
 func TestChangeAnim_ToAMissingAnimStillMovesTheElementOfTheCurrentOne(t *testing.T) {
 	ctx := evaluator.Context{Anims: map[int]air.Animation{40: {Frames: []air.Frame{{Time: 5}, {Time: 5}, {Time: 7}}}}}
 	ctx.Anim = 40

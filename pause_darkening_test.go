@@ -108,7 +108,7 @@ func TestStartPause_TheLastSuperPauseToRunSaysHowBrightTheScreenIs(t *testing.T)
 	runtimes[0].Context.SuperPause = evaluator.PauseRequest{Set: true, Time: 60, Darken: true, Brightness: 0.5, Anim: -1}
 	runtimes[1].Context.SuperPause = evaluator.PauseRequest{Set: true, Time: 30, Brightness: 1, Anim: -1}
 	for slot := range 2 {
-		startPause(&state, &runtimes, actor{slot: slot}, &runtimes[slot], &running)
+		startPause(&state, &runtimes, actor{slot: slot}, &runtimes[slot], nil, &running)
 	}
 	if state.SuperTime != 60 || state.SuperDarken || state.SuperBrightness != 1 {
 		t.Errorf("SuperPause of %d, darkens %v at %v, want 60 and a bright screen", state.SuperTime, state.SuperDarken, state.SuperBrightness)

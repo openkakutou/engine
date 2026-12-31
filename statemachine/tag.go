@@ -12,7 +12,7 @@ func init() {
 
 // tagInParams and tagOutParams are the parameters of TagIn and TagOut in the
 // order Ikemen GO's compiler stores, and its controller reads, them
-// (compiler_functions.go:482-550; bytecode.go:5827-5978): the order decides
+// (compiler_functions.go:487-554; bytecode.go:5274-5432): the order decides
 // which parameters a negative value stops before.
 var (
 	tagInParams  = [...]string{"self", "partner", "stateno", "memberno", "partnerstateno", "ctrl", "partnerctrl", "leader"}
@@ -27,18 +27,13 @@ func applyTagOut(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	return applyTag(ctrl, runner, on, false, tagOutParams[:])
 }
 
-// applyTag is TagIn and TagOut (bytecode.go:5274-5440). The fighter on changes state and control at once when it is
-// the running fighter; every other effect (standby, member order, leader, another fighter's state
-// and control, the partner) is recorded as a TagOp of the runner for the engine, which owns
-// the match state and applies it as the runner's turn ends.
-// shortcut: the parameters are evaluated against the running fighter before
-// any effect applies, where Ikemen GO applies each as it reads it; a state
-// entered here is not checked for existing (no "changed to invalid state"
-// warning).
+// applyTag is TagIn and TagOut (tagIn.Run, tagOut.Run, v1.0.0, bytecode.go:5274-5432), which act at once, each parameter
+// as it is read: the fighter on changes state and control, its team changes order, leader and standby, and its partner is
+// brought in or out and sent into a state, as the controllers that follow read them. The team is the engine's: its steps
+// go through Context.ActOnTeam.
 func applyTag(ctrl cns.Controller, runner, on *evaluator.Context, in bool, params []string) error {
-	op := evaluator.TagOp{In: in, Target: on.SelfSlot(), Serial: on.HelperSerial, State: -1, Ctrl: -1, Standby: -1, Partner: -1, PartnerState: -1, PartnerCtrl: -1}
-	onSelf := on == runner
 	self := -1
+	partner := -1
 	partnerState := -1
 	partnerCtrl := -1
 read:
@@ -58,52 +53,75 @@ read:
 			if n < 0 {
 				break read
 			}
-			op.Partner = n
+			partner = n
 		case "stateno":
 			if n < 0 {
 				break read
 			}
-			if onSelf {
-				enterTagState(runner, n)
-			} else {
-				op.State = n
-			}
+			changeTagState(runner, on, n)
 			if self == -1 {
 				self = 1
 			}
 		case "memberno":
-			op.Member, op.HasMember = n-1, true
+			teamStep(runner, on, evaluator.TeamOrder, n-1)
 		case "partnerstateno":
 			if n < 0 {
 				break read
 			}
 			partnerState = n
 		case "ctrl":
-			if onSelf {
-				runner.Ctrl = n != 0
-			} else {
-				op.Ctrl = boolInt(n != 0)
-			}
+			on.Ctrl = n != 0
 			if self == -1 {
 				self = 1
 			}
 		case "partnerctrl":
 			partnerCtrl = boolInt(n != 0)
 		case "leader":
-			op.Leader, op.HasLeader = n-1, true
+			teamStep(runner, on, evaluator.TeamLeader, n-1)
 		}
 	}
-	if self == -1 && op.Partner == -1 && (in || partnerState == -1) {
+	if self == -1 && partner == -1 && (in || partnerState == -1) {
 		self = 1
 	}
 	if self == 1 {
-		op.Standby = boolInt(!in)
+		teamStep(runner, on, evaluator.TeamStandby, boolInt(!in))
 	}
-	if op.Partner != -1 {
-		op.PartnerState, op.PartnerCtrl = partnerState, partnerCtrl
+	if partner == -1 {
+		return nil
 	}
-	runner.TagOps = append(runner.TagOps, op)
+	mate := teamStep(runner, on, evaluator.TeamPartner, partner)
+	if mate == nil {
+		return nil
+	}
+	teamStep(runner, mate, evaluator.TeamStandby, boolInt(!in))
+	if partnerState >= 0 {
+		changeTagState(runner, mate, partnerState)
+	}
+	if partnerCtrl != -1 {
+		mate.Ctrl = partnerCtrl == 1
+	}
 	return nil
+}
+
+// teamStep asks the engine for one step on the team of the fighter on, and gives the partner a TeamPartner finds.
+func teamStep(runner, on *evaluator.Context, kind evaluator.TeamStepKind, value int) *evaluator.Context {
+	if runner.ActOnTeam == nil {
+		return nil
+	}
+	return runner.ActOnTeam(runner, on, evaluator.TeamStep{Kind: kind, Value: value})
+}
+
+// changeTagState is the crun.changeState(number, -1, -1, "") of a Tag controller (tagIn.Run, tagOut.Run, v1.0.0,
+// bytecode.go:5289-5290, 5342-5343, 5384-5385, 5425-5426), the same change of state as a ChangeState with a redirectid: the
+// control stays as it is, and the state is entered at the fighter's own turn when it is not the runner. A state the file
+// lacks is entered empty (stateChange1, char.go:6639-6647), as ChangeState does.
+// shortcut: the warning for it is given for another fighter only: the states the runner runs are not known here.
+func changeTagState(runner, on *evaluator.Context, number int) {
+	change := stateChange{target: number}
+	if on != runner {
+		change.warnIfUndefined(runner, on, nil)
+	}
+	change.apply(runner, on)
 }
 
 func boolInt(b bool) int {
@@ -111,15 +129,4 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-// enterTagState is the ChangeState a Tag controller makes on the running
-// fighter (changeState, char.go:6966-6994): it is entered before the state
-// runs, as a ChangeState's.
-func enterTagState(ctx *evaluator.Context, number int) {
-	ctx.PrevStateNo = ctx.StateNo
-	ctx.StateNo = number
-	ctx.Time = 0
-	ctx.StateChanged = true
-	ctx.ChangeCounters()
 }

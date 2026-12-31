@@ -258,8 +258,8 @@ func changeAnim(ctrl cns.Controller, runner, on *evaluator.Context, fromOwner bo
 	if anim < 0 && anim != invisibleAnim {
 		anim = 0
 	}
-	// A missing animation changes nothing (changeAnimEx, char.go:5005-5016).
-	// The element still moves in the animation that plays (bytecode.go:6055-6058).
+	// A missing animation changes nothing (changeAnimEx, char.go:4648-4661).
+	// The element still moves in the animation that plays (bytecode.go:5503-5507).
 	if on.AnimDefined(anim, fromOwner) {
 		on.ChangeAnim(anim, fromOwner)
 	}
@@ -354,8 +354,8 @@ func applyTurn(_ *ResolvedController, _, on *evaluator.Context) error {
 // false, damage that would reach 0 leaves 1; the result is clamped to
 // [0, max] by lifeSet. Unless "absolute", the value is divided by the
 // final defence of on, a loss of less than 1 then counting 1
-// (char.go:8921-8931); a healing is always absolute when the fighter that runs the
-// controller is a MUGEN character's (bytecode.go:10804-10810).
+// (char.go:8698-8708); a healing is always absolute when the fighter that runs the
+// controller is a MUGEN character's (bytecode.go:10096-10101).
 // A fighter already at 0 health stays there: Ikemen GO keeps its KO flag
 // through lifeAdd, while the engine reads KO from health alone, so adding
 // life to a KO'd fighter must not revive it (see .vibe/decisions/020).

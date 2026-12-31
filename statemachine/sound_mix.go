@@ -207,12 +207,25 @@ func askSound(runner, on *evaluator.Context, event evaluator.SoundEvent) {
 	player.AskedSounds = append(player.AskedSounds, event)
 }
 
+// soundListsOf are the lists the sounds of the fighter on asked for this tick are in: those of its earlier turn, of its
+// turn, and those another fighter asked of it in its player's.
+func soundListsOf(on *evaluator.Context) [3]*[]evaluator.SoundEvent {
+	return [3]*[]evaluator.SoundEvent{&on.TurnSounds, &on.Sounds, &on.Player().AskedSounds}
+}
+
+// isSoundOf is whether the sound is one of the fighter on, on the channel, or on any for a negative one
+// (getOwnChannels, v1.0.0, char.go:6386-6396).
+func isSoundOf(s *evaluator.SoundEvent, on *evaluator.Context, channel int) bool {
+	return s.From == on.HelperSerial && (channel < 0 || s.Channel == channel)
+}
+
 // eachSoundOf calls do with each sound of the fighter on asked for this tick, on the channel, or on any for a negative
-// one (getOwnChannels, v1.0.0, char.go:6386-6396).
+// one.
 func eachSoundOf(on *evaluator.Context, channel int, do func(s *evaluator.SoundEvent)) {
-	for _, sounds := range [][]evaluator.SoundEvent{on.TurnSounds, on.Sounds, on.Player().AskedSounds} {
+	for _, list := range soundListsOf(on) {
+		sounds := *list
 		for i := range sounds {
-			if sounds[i].From == on.HelperSerial && (channel < 0 || sounds[i].Channel == channel) {
+			if isSoundOf(&sounds[i], on, channel) {
 				do(&sounds[i])
 			}
 		}

@@ -701,7 +701,7 @@ type TickResult struct {
 	// Warnings is each fighter's Ikemen GO console warnings of this tick, in
 	// the order they happened: a state change to a state the character does
 	// not have reads "changed to invalid state N (from state M)"
-	// (char.go:6880-6887), and the fighter enters an empty state. nil for a
+	// (char.go:6639-6647), and the fighter enters an empty state. nil for a
 	// side with none; a fresh slice, allocated only when a warning happens.
 	Warnings [2][]string
 	// Unsupported is each fighter's controller types that fired this tick
@@ -1210,7 +1210,7 @@ func tickSlots(
 		prepareCornerPush(&runtimes[i].Context, runtimes, live, i, 0, state.SuperTime > 0, screen)
 		runtimes[i].heldByPause = pausedFor(state, runtimes[i].SuperMoveTime, runtimes[i].PauseMoveTime)
 		runtimes[i].Context.NoRedLife = cfg.NoRedLife
-		runtimes[i].hooks.forTurn(state, runtimes, programs, i, 0, &runtimes[i].Context)
+		runtimes[i].hooks.forTurn(state, runtimes, programs, i, &runtimes[i].Context)
 		runtimes[i].Context.Score, runtimes[i].Context.ScoreBefore = state.Score, state.ScoreBefore
 		runtimes[i].Context.BGPalFX, runtimes[i].Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
 		out, err := tickOrFreeze(state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, &runtimes[i], keys[i], cfg.Tick, screen, cfg.Camera, state.Round, state.RandSeed)
@@ -1230,10 +1230,6 @@ func tickSlots(
 		}
 		runtimes[i].hooks.endTurn(&runtimes[i].Context)
 		settlePower(state, runtimes, &given, live)
-		if len(runtimes[i].Context.TagOps) > 0 {
-			applyTagOps(state, programs, runtimes, &runtimes[i].Context, &outs[i].Warnings)
-			syncTeamPlaces(state, runtimes, live)
-		}
 		// What the controllers did to position, velocity, facing, health and
 		// power is the fighter's new state: hit detection below and the
 		// next fighter's tick see it, as in Ikemen GO where a controller's
@@ -1249,6 +1245,9 @@ func tickSlots(
 		// clamped again once the camera has moved (system.go:2918).
 		holdInside(&runtimes[i], cfg.limits(), cfg.Screen)
 		updateBinding(runtimes, &runtimes[i], i, 0)
+		// Its HitDef is armed as its turn ends, as a helper's is: one another fighter gives it later replaces it, one it was
+		// given earlier is replaced by the one it runs (hitDef.Run, v1.0.0, bytecode.go:7966-7999).
+		armHitDef(&runtimes[i], out, i)
 		// The projectiles of the turn join the live ones in the order they are thrown, before
 		// those of the helpers that act later: that order is the one they hit in
 		// (spawnProjectile, v1.0.0, char.go:7555-7571; match ramlethal-ex-moves-4, tick 1283).
@@ -1294,21 +1293,22 @@ func tickSlots(
 		// What the turn made joins the player's helpers, and acts after the others.
 		state.HelpersMade = max(state.HelpersMade, rt.hooks.born)
 		before := len(rt.Helpers)
+		firstMade := len(actors)
 		helpers[a.slot].warnings = append(helpers[a.slot].warnings, rt.hooks.take(rt)...)
 		for _, h := range rt.Helpers[before:] {
 			actors = append(actors, actor{slot: a.slot, serial: h.Serial})
 		}
 		if len(rt.hooks.others) > 0 {
-			fresh := len(actors) - (len(rt.Helpers) - before)
 			actors = rt.hooks.takeOthers(runtimes, actors, &helpers[a.slot].warnings)
-			sortByCreation(actors[fresh:], runtimes)
+			sortByCreation(actors[firstMade:], runtimes)
 		}
 	}
 	letFallFromDestroyed(runtimes, live)
 	untieDestroyedHelpers(runtimes, live)
 	var departedPausing []departedHelper
+	makers := pauseMakers(runtimes, live)
 	for _, i := range live {
-		departedPausing = dropDestroyedHelpers(&runtimes[i], i, departedPausing)
+		departedPausing = dropDestroyedHelpers(&runtimes[i], i, departedPausing, makers)
 	}
 	finishActions(state, runtimes, live, cfg, hitSounds)
 	bindHelpers(runtimes, actors)
@@ -1334,6 +1334,15 @@ func tickSlots(
 		if ctx := &runtimes[i].Context; ctx.FrameChanged {
 			frames[i] = currentFrame(findAnimation(fighterPrograms{programs[i], programs[opponentProgramSlot(ctx, p2[i])]}.anims(ctx), ctx.Anim), ctx.AnimElapsed)
 			ctx.FrameChanged = false
+		}
+		// A helper that has acted and was given another animation by a fighter that acted after it shows the new boxes too.
+		for h := range runtimes[i].Helpers {
+			helper := &runtimes[i].Helpers[h]
+			if helper.Context.FrameChanged {
+				anims := fighterPrograms{programs[i], programs[opponentProgramSlot(&helper.Context, helper.Context.P2Slot)]}.anims(&helper.Context)
+				helper.Frame = currentFrame(findAnimation(anims, helper.Context.Anim), helper.Context.AnimElapsed)
+				helper.Context.FrameChanged = false
+			}
 		}
 	}
 	// Ikemen GO pushes the fighters apart before hit detection, in
@@ -1365,9 +1374,6 @@ func tickSlots(
 		for h := range runtimes[i].Helpers {
 			runtimes[i].Helpers[h].gotHitTick = false
 		}
-	}
-	for _, i := range live {
-		armHitDef(&runtimes[i], outs[i], i)
 	}
 	// A pause holds the projectiles without move time left for it, which still hit and
 	// trade: their collisions read no pause (globalCollision, system.go:2726-2734).
@@ -1455,7 +1461,7 @@ func tickSlots(
 		if rt == nil {
 			continue
 		}
-		startPause(state, runtimes, a, rt, &running)
+		startPause(state, runtimes, a, rt, departedPausing, &running)
 		settlePower(state, runtimes, &given, live)
 	}
 
@@ -3211,7 +3217,7 @@ func startsGuard(ctx *evaluator.Context, back, noHardcodedKeys bool) bool {
 
 // basicChangeState changes to state number as a ChangeState with no anim or
 // ctrl does (statemachine applyChangeState); a character without that state
-// enters it empty, with Ikemen GO's warning (char.go:6880-6887).
+// enters it empty, with Ikemen GO's warning (char.go:6639-6647).
 func basicChangeState(ctx *evaluator.Context, prog FighterProgram, number int) {
 	warnIfMissing(ctx, prog, number)
 	ctx.PrevStateNo = ctx.StateNo
@@ -3808,11 +3814,11 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		ctx.PendingFacing = 0
 	}
 	// The hit adds its numhits to the defender's received hits and to the
-	// side's combo count (addComboHits, char.go:12080-12085), unless a
+	// combo count of the HitDef's teamside (addComboHits(hd.teamside, hd.numhits), char.go:11454), unless a
 	// HitOverride caught it or its type is none for the defender's stance.
 	if !guarded && !caught && !hit.TypeNone {
 		ctx.ReceivedHits += params.NumHits
-		addComboHits(state, runtimes, match.SideOfSlot(by.slot), params.NumHits)
+		addComboHits(state, runtimes, by.hitSide(), params.NumHits)
 	}
 	// p2stateno sends the defender into the attacker's state of that number
 	// instead of its get-hit state.
@@ -4023,7 +4029,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	target := getHitState(params, ctx)
 	if target != 0 {
 		// A character without the get-hit state enters it empty, warned
-		// (char.go:6880-6887).
+		// (char.go:6639-6647).
 		warnIfMissing(ctx, defender, target)
 		leaveCustomState(ctx)
 		pendState(ctx, target)
@@ -4163,10 +4169,9 @@ func hitTypeNone(params combat.HitDefParams, stateType byte) bool {
 }
 
 // pendStateChange is p1stateno's change of the striker's state (Ikemen GO
-// stateChange1, then setSCF(SCF_ctrl, false), char.go:6802-6853,
-// 12207-12209): the number changes and control goes at the hit, but the
-// state is entered -- its header run -- at the start of the striker's next
-// tick out of its hit pause (stateChange2, char.go:6943-6944), so the hit
+// stateChange1, then setCtrl(false), char.go:6560-6702, 11652-11654, 13782-13784): the number changes and control goes at
+// the hit, but the state is entered -- its header run -- at the start of the striker's next
+// tick out of its hit pause (stateChange2, char.go:6704-6725), so the hit
 // count added this tick stays until then. A state the character lacks
 // leaves it where it is.
 func pendStateChange(prog FighterProgram, ctx *evaluator.Context, number int) {
@@ -4177,11 +4182,11 @@ func pendStateChange(prog FighterProgram, ctx *evaluator.Context, number int) {
 }
 
 // pendState is the change of a fighter to state number as the hit makes it
-// (stateChange1, char.go:6802-6853, with control removed as the get-hit
-// change's ctrl 0 does, changeStateEx(5000, pn, -1, 0), char.go:6981-6982,
-// 13176-13197): the number changes at the hit, and the state is entered, its
+// (stateChange1, char.go:6560-6702, with control removed as the get-hit
+// change's ctrl 0 does, changeStateEx(5000, pn, -1, 0), char.go:6742-6744,
+// 12614-12619): the number changes at the hit, and the state is entered, its
 // header and controllers run, at the start of the fighter's next tick
-// (stateChange2, char.go:6943-6944), shaking or not.
+// (stateChange2, char.go:6704-6725), shaking or not.
 func pendState(ctx *evaluator.Context, number int) {
 	ctx.ResetCounters()
 	pendGivenState(ctx, number)
@@ -4786,7 +4791,7 @@ func customStatePrev(ctx *evaluator.Context) int {
 // enterOverrideState is the HitOverride's stateChange1 over the get-hit change
 // (char.go:13205-13211): the number changes at the hit and the state is entered
 // when the fighter next acts, one the character lacks entered empty
-// (char.go:6880-6887); the get-hit state is its previous state.
+// (char.go:6639-6647); the get-hit state is its previous state.
 func enterOverrideState(ctx *evaluator.Context, prog FighterProgram, number, getHit int) {
 	warnIfMissing(ctx, prog, number)
 	pendState(ctx, number)

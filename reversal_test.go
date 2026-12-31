@@ -441,3 +441,32 @@ func TestReversible_FollowsTheAttackersHitDefAndGuardFlags(t *testing.T) {
 		}
 	}
 }
+
+// A ReversalDef of teamside = 0 belongs to no team (TeamSideParam gives side -1): its reversal counts no combo and does not
+// panic (addComboHits, v1.0.0, fightscreen.go:6059-6061: a side below 0 returns).
+func TestAddComboHits_ANeutralSide_CountsNothing(t *testing.T) {
+	var players [match.MaxPlayers]FighterRuntime
+	state := &match.TeamState{Present: 1<<0 | 1<<1}
+	addComboHits(state, &players, match.Side(-1), 2)
+	for slot := range players {
+		if got := players[slot].Context.ComboCount; got != 0 {
+			t.Errorf("slot %d combo count = %d, want 0", slot, got)
+		}
+	}
+}
+
+func TestTick_AReversalDefOfTeamSideZero_ReversesAndCountsNoCombo(t *testing.T) {
+	neutral := reversalDef("1")
+	neutral.Parameters["teamside"] = "0"
+	reversals, _ := reversedAt(t, neutral)
+	if len(reversals) == 0 {
+		t.Fatal("nothing was reversed")
+	}
+	for _, res := range playStance(t, neutral) {
+		for slot, f := range res.Fighters {
+			if f.Context.ComboCount != 0 {
+				t.Fatalf("fighter %d combo count = %d, want 0", slot, f.Context.ComboCount)
+			}
+		}
+	}
+}

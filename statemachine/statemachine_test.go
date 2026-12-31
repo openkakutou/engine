@@ -195,7 +195,7 @@ func TestStep_ChangeStateTargetingNonexistentState_ChangesStateAndWarnsLikeIkeme
 
 	result, err := Step(ctx, states)
 	if err != nil {
-		t.Fatalf("Step: %v, want no error for a missing target (Ikemen GO char.go:6880-6887)", err)
+		t.Fatalf("Step: %v, want no error for a missing target (Ikemen GO char.go:6639-6647)", err)
 	}
 	if result.Context.StateNo != 999 || result.Context.PrevStateNo != 0 || !result.Context.StateChanged {
 		t.Errorf("StateNo, PrevStateNo, StateChanged = %d, %d, %v, want 999, 0, true", result.Context.StateNo, result.Context.PrevStateNo, result.Context.StateChanged)
@@ -1303,5 +1303,67 @@ func TestTurnOnChange_OpponentCrossedThisTick_IsSeenWhereItIsNow(t *testing.T) {
 	TurnOnChange(&ctx)
 	if ctx.Facing != match.FacingLeft {
 		t.Errorf("facing %v after a change with the opponent behind now, want left", ctx.Facing)
+	}
+}
+
+// A ChangeState on oneself with continue = 1 goes on with the controllers of the old state, whose counters are those of the
+// state it left (StateBlock.Run writes into the slice captured when the run began, stateChange1 gives the new state a fresh
+// one, v1.0.0, bytecode.go:4604-4611, char.go:6649-6672): a persistent = 0 controller of the old state that runs after it
+// does not spend the place it has in the new state.
+func TestStep_ChangeStateWithContinue_LeavesTheCountersOfTheNewState(t *testing.T) {
+	states := map[int]cns.StateDef{
+		200: {Number: 200, Controllers: []cns.Controller{
+			{Type: "ChangeState", Triggers: []string{"1"}, Parameters: map[string]string{"value": "210", "continue": "1"}},
+			{Type: "VarAdd", Triggers: []string{"1"}, Parameters: map[string]string{"var(0)": "1", "persistent": "0"}},
+		}},
+		210: {Number: 210, Controllers: []cns.Controller{
+			{Type: "VarAdd", Triggers: []string{"0"}, Parameters: map[string]string{"var(2)": "1"}},
+			{Type: "VarAdd", Triggers: []string{"1"}, Parameters: map[string]string{"var(1)": "1", "persistent": "0"}},
+		}},
+	}
+	r, err := StepState(evaluator.Context{FighterState: match.FighterState{StateNo: 200}}, 200, states)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Context.StateNo != 210 || r.Context.Vars[0] != 1 {
+		t.Fatalf("state %d, var(0) = %d after the first run, want 210 and 1: the run went on", r.Context.StateNo, r.Context.Vars[0])
+	}
+	r, err = StepState(r.Context, 210, states)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Context.Vars[1] != 1 {
+		t.Errorf("var(1) = %d, want 1: the persistent = 0 controller of state 210 runs on its first tick", r.Context.Vars[1])
+	}
+}
+
+// In a hit pause a change of state made by a controller is noted, so that the controller at its place in the new state is not
+// run until the pause is over (v1.0.0, char.go:6666, bytecode.go:4576-4583), whether the run stops or goes on.
+func TestStep_ChangeStateWithContinueInAHitPause_NotesTheController(t *testing.T) {
+	states := map[int]cns.StateDef{
+		200: {Number: 200, Controllers: []cns.Controller{
+			{Type: "ChangeState", Triggers: []string{"1"}, Parameters: map[string]string{"value": "210", "continue": "1", "ignorehitpause": "1"}},
+		}},
+		210: {Number: 210},
+	}
+	ctx := evaluator.Context{FighterState: match.FighterState{StateNo: 200}, HitPauseTime: 2}
+	r, err := StepStateDuringHitPause(ctx, 200, states)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Context.StateNo != 210 || r.Context.HitStateChange != 1 {
+		t.Errorf("state %d, HitStateChange %d, want 210 and 1", r.Context.StateNo, r.Context.HitStateChange)
+	}
+}
+
+// A SelfState whose readplayerid names a player the fighter cannot reach warns and goes nowhere, as it does for an id
+// nobody has (a character cannot crash the simulation with it).
+func TestApplyController_SelfStateReadPlayerIDOfAnUnreachablePlayer_Warns(t *testing.T) {
+	ctx := evaluator.Context{FighterState: match.FighterState{StateNo: 200}}
+	if _, err := ApplyController(cns.Controller{Type: "SelfState", Parameters: map[string]string{"value": "300", "readplayerid": "57"}}, &ctx, func(int) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if len(ctx.Warnings) != 1 {
+		t.Errorf("warnings %v, want one", ctx.Warnings)
 	}
 }

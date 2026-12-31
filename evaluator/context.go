@@ -236,9 +236,6 @@ type Context struct {
 	// in (Scl): 0 reads the ratio of its own character. FollowStateOwner sets
 	// it when the state it enters belongs to a character of another localcoord.
 	LocalScl float64
-	// TagOps are the TagIn and TagOut controllers that ran this tick, whose
-	// effects on the match the engine applies after the fighter's turn.
-	TagOps []TagOp
 	// CommonAnims are the animation numbers of the common fightfx file the
 	// game draws F animations from. An Explod of an F animation outside it is
 	// invalid and not made (commitExplod, char.go:7385-7394); nil means the
@@ -289,16 +286,25 @@ type Context struct {
 	// ActOnTarget, when the engine sets it for a fighter's turn, does a Target*
 	// controller of the runner on the targets of the fighter on, which is the runner
 	// or the one its redirectid names, at once, as Ikemen GO's do (bytecode.go:
-	// 10399-10775): the controllers that follow read what it did. Without it the
+	// 9690-10080, 11608, 13444-13600): the controllers that follow read what it did. Without it the
 	// controller does nothing, as with no target.
 	ActOnTarget func(runner, on *Context, op TargetOp)
+	// ActOnTeam, when the engine sets it for a fighter's turn, does one step of a TagIn or TagOut of the runner on the team of
+	// the fighter on, at once and in the order the controller reads its parameters (tagIn.Run, tagOut.Run, v1.0.0,
+	// bytecode.go:5274-5432): the controllers that follow read what it did. It returns the partner a TeamPartner asks for.
+	// Without it the steps on the team do nothing: the state and the control are the controller's own.
+	ActOnTeam func(runner, on *Context, step TeamStep) (partner *Context)
+	// NoteTarget, when the engine sets it for a fighter's turn, tells the char ref that the fighter holder, the runner or the one
+	// its redirectid names, holds it, as a TargetAdd of the runner makes it do (ghv.addId, v1.0.0, char.go:9905-9906).
+	NoteTarget func(runner, holder *Context, ref TargetRef)
 	// ArmHitDef, when the engine sets it for a fighter's turn, gives the fighter on, another than the runner, the HitDef
 	// the runner ran for it, at once; a controller with no type takes its HitDef away (bytecode.go:7966-8010). Without it
 	// the fighter keeps the HitDef it had.
 	ArmHitDef func(runner, on *Context, hitDef cns.Controller)
 	// ThrowsFor are the fighters, others than itself, that the Projectile controllers of its turn threw for: their
-	// projectiles join those of their player at the end of its turn (spawnProjectile, v1.0.0, char.go:7555-7571).
-	ThrowsFor []*Context
+	// projectiles join those of their player at the end of its turn (spawnProjectile, v1.0.0, char.go:7555-7571). A ref, not
+	// the Context: a helper the turn made moves in memory as the turn makes others.
+	ThrowsFor []TargetRef
 	// SeeExplod, when the engine sets it for a fighter's turn, is the explod of owner, the runner or a fighter it
 	// redirects to, that ExplodVar names, as the controllers of the tick have left it. Without it there is none.
 	SeeExplod func(runner, owner *Context, id, index int) (e ExplodState, found bool)
@@ -309,7 +315,7 @@ type Context struct {
 	HelpersMade int
 	// SeeRemaps is the palette remaps owner is drawn with, the RemapPal runner has run in the turn done.
 	SeeRemaps func(runner, owner *Context) PalRemaps
-	// Hooks is what SpawnHelper, ActOnTarget, SeeExplod, SeeProjectile, SeeRemaps
+	// Hooks is what SpawnHelper, ActOnTarget, ActOnTeam, SeeExplod, SeeProjectile, SeeRemaps
 	// need, the engine's.
 	Hooks     any
 	Destroyed bool
@@ -1052,8 +1058,6 @@ type TargetOp struct {
 	// them all) and, with KeepOne, one of those at random (char.go:8790-8858).
 	ExcludeID int
 	KeepOne   bool
-	// Ref is the char TargetAdd adds to the targets, which the engine tells who holds it.
-	Ref TargetRef
 }
 
 // HitOverride is a HitOverride slot: a hit of its attr sends the fighter to
@@ -1108,7 +1112,7 @@ type BeforeHits struct {
 }
 
 // PauseRequest is a Pause or SuperPause that ran (bytecode.go pause.Run,
-// superPause.Run, 11160-11245): its time (30 for a SuperPause), the move
+// superPause.Run, 10420-10560): its time (30 for a SuperPause), the move
 // time the fighter keeps, and for a SuperPause the darkening, the power it
 // adds, its effect animation (100 of the common fightfx unless anim, -1 for
 // none) at pos, and whether the fighter is unhittable during it.
@@ -1122,18 +1126,15 @@ type PauseRequest struct {
 	// Brightness is how bright the screen stays, 0 to 1: 0.5 with darken, 1 without, or the brightness parameter / 256
 	// (superPause.Run, v1.0.0, bytecode.go:10473, 10493-10502).
 	Brightness float64
-	// PowerAdd is the power the SuperPause gave as it ran (poweradd, bytecode.go:10513-10514).
-	PowerAdd   int
 	Anim       int
 	AnimCommon bool
 	Pos        [2]float64
 	// P2DefMul multiplies the defence of an opponent being hit (Const
 	// super.targetdefencemul unless a positive p2defmul is given).
 	P2DefMul float64
-	// By is the fighter that ran the SuperPause when it is not the one that holds the request (ByAnother): its effect is
-	// its explod, not the holder's (superPause.Run, v1.0.0, bytecode.go:10534-10550).
-	By        TargetRef
-	ByAnother bool
+	// By is the fighter that ran the SuperPause, which is not always the one that holds the request: its effect is its explod,
+	// not the holder's (superPause.Run, v1.0.0, bytecode.go:10534-10550).
+	By TargetRef
 }
 
 // AnimDefined reports whether animation no can be switched to: the invisible -2 always,
@@ -1164,33 +1165,24 @@ func (c *Context) ShownAnims() map[int]air.Animation {
 	return c.Anims
 }
 
-// TagOp is a TagIn or TagOut that ran (bytecode.go:5827-5978): what it does
-// to the fighter it targets and to the team, its numbers already evaluated
-// in Ikemen GO's parameter order. -1 stands for a parameter not given.
-type TagOp struct {
-	// In is TagIn; false is TagOut.
-	In bool
-	// Target is the slot of the fighter (redirectid) the controller acts
-	// on, the running fighter's own without one; Serial its helper it acts on, 0 for the player itself.
-	Target, Serial int
-	// State, when not -1, sends a target other than the running fighter into
-	// that state (the running fighter's own is changed at once).
-	State int
-	// Ctrl is 0 or 1 to set a target other than the running fighter's
-	// control (TagIn only).
-	Ctrl int
-	// Member is the place (0 for the first) to swap the target with when
-	// HasMember; Leader the slot (TagIn's leader less 1) to make leader when
-	// HasLeader. Either may be out of range: the engine then ignores or
-	// warns as Ikemen GO does.
-	Member, Leader       int
-	HasMember, HasLeader bool
-	// Standby is 1 to put the target on standby, 0 to bring it in, -1 to
-	// leave it.
-	Standby int
-	// Partner is partnerTag's n, -1 for none; PartnerState the state it
-	// enters and PartnerCtrl its control (0 or 1), -1 for none.
-	Partner, PartnerState, PartnerCtrl int
+// TeamStepKind is what a TagIn or TagOut asks of the team of a fighter.
+type TeamStepKind int
+
+const (
+	// TeamStandby puts the fighter on standby (Value 1) or brings it in (0): setSCF and unsetSCF of SCF_standby.
+	TeamStandby TeamStepKind = iota
+	// TeamOrder swaps the place of the fighter in its team with the place Value, 0 for the first (changeTagOrder).
+	TeamOrder
+	// TeamLeader makes the member Value, 0 for the first, the leader of the team of the fighter (changeTagLeader).
+	TeamLeader
+	// TeamPartner is partnerTag(Value): the fighter gives the partner of the fighter on, nil for none.
+	TeamPartner
+)
+
+// TeamStep is one step of a TagIn or TagOut on the team of a fighter.
+type TeamStep struct {
+	Kind  TeamStepKind
+	Value int
 }
 
 // SlotOfID is the slot of the player with that id, for a redirectid; ok is

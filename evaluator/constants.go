@@ -684,7 +684,7 @@ func atof(s string) float64 {
 const DefaultPowerMax = 3000
 
 // PowerMax is the fighter's power cap, its [Data] power, to which Ikemen GO
-// clamps every power change (setPower, char.go:9019-9029; powerMax,
+// clamps every power change (setPower, char.go:8796-8816; powerMax,
 // char.go:4148), or its team's when it shares its power.
 func (c *Context) PowerMax() int {
 	if c.Team.PowerMax > 0 {

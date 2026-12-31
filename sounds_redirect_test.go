@@ -95,16 +95,30 @@ func TestTick_StopSndForAnother_StopsTheSoundsOfTheOneNamed(t *testing.T) {
 	})
 }
 
-// SndPan and ModifySnd of another reach the sounds of the one named the same way.
-func TestTick_SndPanAndModifySndForAnother_ChangeTheSoundsOfTheOneNamed(t *testing.T) {
+// SndPan and ModifySnd of another change the channels of the one named as they stand when the controller runs
+// (sndPan.Run and modifySnd.Run read crun.getOwnChannels, v1.0.0, bytecode.go:11336-11363, 13217-13350): the sound it asked
+// for before is panned, at twice the speed; the one it asks for after is not, whoever names it.
+func TestTick_SndPanAndModifySndForAnother_ChangeTheSoundsTheOneNamedHasAsked(t *testing.T) {
 	pan := namingTheEnemy("SndPan", map[string]string{"channel": "3", "pan": "40"})
 	modify := namingTheEnemy("ModifySnd", map[string]string{"channel": "3", "freqmul": "2"})
-	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
-		attacker[200] = standing(200, ownSound("3"))
-		defender[0] = standing(0, pan, modify)
+	t.Run("named has acted", func(t *testing.T) {
+		s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+			attacker[200] = standing(200, ownSound("3"))
+			defender[0] = standing(0, pan, modify)
+		})
+		got := s.step().Sounds[match.SideP1]
+		if len(got) != 1 || got[0].Mix.Pan != 40 || got[0].Mix.AbsPan || got[0].Mix.FreqMul != 2 {
+			t.Errorf("sounds of the one named %+v, want one panned 40 (player 1 faces right), at twice the speed", got)
+		}
 	})
-	got := s.step().Sounds[match.SideP1]
-	if len(got) != 1 || got[0].Mix.Pan == 0 || got[0].Mix.FreqMul != 2 {
-		t.Errorf("sounds of the one named %v, want one panned, at twice the speed", got)
-	}
+	t.Run("named has not acted", func(t *testing.T) {
+		s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+			attacker[200] = standing(200, pan, modify)
+			defender[0] = standing(0, ownSound("3"))
+		})
+		got := s.step().Sounds[match.SideP2]
+		if len(got) != 1 || got[0].Mix.Pan != 0 || got[0].Mix.FreqMul != 1 {
+			t.Errorf("sounds of the one named %+v, want one that plays as it was asked: it had none when it was named", got)
+		}
+	})
 }

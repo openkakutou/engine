@@ -39,8 +39,8 @@ func applyTargetAdd(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	if !slices.Contains(on.Targets, ref) {
 		on.Targets = append(slices.Clip(on.Targets), ref)
 	}
-	if runner.ActOnTarget != nil {
-		runner.ActOnTarget(runner, on, evaluator.TargetOp{Kind: "targetadd", Ref: ref})
+	if runner.NoteTarget != nil {
+		runner.NoteTarget(runner, on, ref)
 	}
 	return nil
 }
