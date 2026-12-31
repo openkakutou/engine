@@ -39,11 +39,11 @@ func init() {
 	registerResolved(ControllerTypeCtrlSet, applyCtrlSet)
 	RegisterController(ControllerTypeStateTypeSet, applyStateTypeSet)
 	registerResolved(ControllerTypeTurn, applyTurn)
-	registerResolved(ControllerTypeLifeAdd, redirectableResolved(applyLifeAdd))
+	registerResolvedActing(ControllerTypeLifeAdd, applyLifeAdd)
 	registerResolved(ControllerTypeLifeSet, applyLifeSet)
-	registerResolved(ControllerTypeRedLifeAdd, redirectableResolved(applyRedLifeAdd))
+	registerResolvedActing(ControllerTypeRedLifeAdd, applyRedLifeAdd)
 	registerResolved(ControllerTypeRedLifeSet, applyRedLifeSet)
-	registerResolved(ControllerTypeScoreAdd, applyScoreAdd)
+	registerResolvedReadingRedirect(ControllerTypeScoreAdd, applyScoreAdd)
 	registerResolved(ControllerTypeGravity, applyGravity)
 	RegisterController(ControllerTypeNull, applyNull)
 	RegisterController(ControllerTypePlayerPush, applyPlayerPush)
@@ -333,27 +333,27 @@ func applyTurn(_ *ResolvedController, ctx *evaluator.Context) error {
 	return nil
 }
 
-// applyLifeAdd adds "value" to the fighter's health. Ikemen GO bytecode.go
+// applyLifeAdd adds "value" to the health of the fighter on. Ikemen GO bytecode.go
 // lifeAdd.Run calls char.go lifeAdd: "kill" defaults to true and, when
 // false, damage that would reach 0 leaves 1; the result is clamped to
 // [0, max] by lifeSet. Unless "absolute", the value is divided by the
-// fighter's final defence, a loss of less than 1 then counting 1
-// (char.go:8921-8931); a MUGEN character's healing is always absolute
-// (bytecode.go:10804-10810).
+// final defence of on, a loss of less than 1 then counting 1
+// (char.go:8921-8931); a healing is always absolute when the fighter that runs the
+// controller is a MUGEN character's (bytecode.go:10804-10810).
 // A fighter already at 0 health stays there: Ikemen GO keeps its KO flag
 // through lifeAdd, while the engine reads KO from health alone, so adding
 // life to a KO'd fighter must not revive it (see .vibe/decisions/020).
-func applyLifeAdd(c *ResolvedController, ctx *evaluator.Context) error {
-	value, err := c.evalRequired(lifeAddValue, ctx)
+func applyLifeAdd(c *ResolvedController, runner, on *evaluator.Context) error {
+	value, err := c.evalRequired(lifeAddValue, runner)
 	if err != nil {
 		return err
 	}
-	kill, hasKill, err := c.evalParam(lifeAddKill, ctx)
+	kill, hasKill, err := c.evalParam(lifeAddKill, runner)
 	if err != nil {
 		return err
 	}
 	canKill := !hasKill || kill != 0
-	absolute, _, err := c.evalParam(lifeAddAbsolute, ctx)
+	absolute, _, err := c.evalParam(lifeAddAbsolute, runner)
 	if err != nil {
 		return err
 	}
@@ -362,7 +362,7 @@ func applyLifeAdd(c *ResolvedController, ctx *evaluator.Context) error {
 		return nil
 	}
 	add := float64(int(value))
-	addLife(ctx, add, absolute == 0 && (ctx.RunsIkemenStates() || add < 0), canKill)
+	addLife(on, add, absolute == 0 && (runner.RunsIkemenStates() || add < 0), canKill)
 	return nil
 }
 
@@ -527,15 +527,15 @@ func applyPlayerPush(ctrl cns.Controller, ctx *evaluator.Context) error {
 	return nil
 }
 
-// applyRedLifeAdd adds "value" to the red life, divided by the final defence unless
+// applyRedLifeAdd adds "value" to the red life of the fighter on, divided by its final defence unless
 // "absolute", rounded, and kept between the life and the life max (redLifeAdd,
 // char.go:9082-9092; bytecode.go:13278-13295).
-func applyRedLifeAdd(c *ResolvedController, ctx *evaluator.Context) error {
-	value, err := c.evalRequired(redLifeAddValue, ctx)
+func applyRedLifeAdd(c *ResolvedController, runner, on *evaluator.Context) error {
+	value, err := c.evalRequired(redLifeAddValue, runner)
 	if err != nil {
 		return err
 	}
-	absolute, _, err := c.evalParam(lifeAddAbsolute, ctx)
+	absolute, _, err := c.evalParam(lifeAddAbsolute, runner)
 	if err != nil {
 		return err
 	}
@@ -543,10 +543,10 @@ func applyRedLifeAdd(c *ResolvedController, ctx *evaluator.Context) error {
 		return nil
 	}
 	add := float64(int(value))
-	if defence := ctx.FinalDefence(); absolute == 0 && defence != 0 {
+	if defence := on.FinalDefence(); absolute == 0 && defence != 0 {
 		add /= defence
 	}
-	SetRedLifeTo(ctx, ctx.RedLife+int(math.Round(add)))
+	SetRedLifeTo(on, on.RedLife+int(math.Round(add)))
 	return nil
 }
 

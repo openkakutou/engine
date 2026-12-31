@@ -22,7 +22,7 @@ var textProjections = map[string]int{"orthographic": 0, "perspective": 1, "persp
 // names one, for removetime (1) ticks.
 func applyText(ctrl cns.Controller, ctx *evaluator.Context) error {
 	// Without room for it the parameters are not evaluated.
-	if namesAnother(ctrl, ctx) || ctx.TextsFull() {
+	if ctx.TextsFull() {
 		return nil
 	}
 	t := evaluator.NewText(float64(ctx.Consts.RawLocalScl()))
@@ -53,9 +53,6 @@ func applyText(ctrl cns.Controller, ctx *evaluator.Context) error {
 // applyModifyText is modifyText.Run (v1.0.0, bytecode.go:13803-14050): the fighter's texts of the id, all without one,
 // or the one at index among them, take the parameters it writes.
 func applyModifyText(ctrl cns.Controller, ctx *evaluator.Context) error {
-	if namesAnother(ctrl, ctx) {
-		return nil
-	}
 	id, index, err := textsNamed(ctrl, ctx)
 	if err != nil {
 		return err
@@ -76,9 +73,6 @@ func applyModifyText(ctrl cns.Controller, ctx *evaluator.Context) error {
 
 // applyRemoveText is removeText.Run (v1.0.0, bytecode.go:14052-14078).
 func applyRemoveText(ctrl cns.Controller, ctx *evaluator.Context) error {
-	if namesAnother(ctrl, ctx) {
-		return nil
-	}
 	id, index, err := textsNamed(ctrl, ctx)
 	if err != nil {
 		return err
@@ -105,16 +99,6 @@ func textsNamed(ctrl cns.Controller, ctx *evaluator.Context) (id, index int, err
 		index = int(v)
 	}
 	return id, index, nil
-}
-
-// namesAnother tells that redirectid gives the text to another fighter, and reports it.
-// shortcut: such a text is not shown; upgrade when a character writes one (none of the collection does).
-func namesAnother(ctrl cns.Controller, ctx *evaluator.Context) bool {
-	if _, written := ctrl.Parameters["redirectid"]; !written {
-		return false
-	}
-	reportUnsupported(ctx, strings.ToLower(ctrl.Type)+":redirectid")
-	return true
 }
 
 // textWriter evaluates the parameters of a Text or a ModifyText once, in the order Ikemen GO reads them (textSub, v1.0.0,

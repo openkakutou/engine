@@ -12,9 +12,9 @@ import (
 func init() {
 	RegisterController("ChangeAnim2", applyChangeAnim2)
 	for _, t := range [...]string{"BindToTarget", "TargetBind", "TargetFacing", "TargetState", "TargetLifeAdd", "TargetRedLifeAdd", "TargetDizzyPointsAdd", "TargetGuardPointsAdd", "TargetPowerAdd", "TargetScoreAdd", "TargetVelSet", "TargetVelAdd", "TargetDrop"} {
-		RegisterController(t, redirectable(applyTargetOp))
+		registerActing(t, applyTargetOp)
 	}
-	RegisterController("TargetAdd", redirectable(applyTargetAdd))
+	registerActing("TargetAdd", applyTargetAdd)
 }
 
 // applyChangeAnim2 is ChangeAnim with the animation of the state's owner, the
@@ -25,24 +25,23 @@ func applyChangeAnim2(ctrl cns.Controller, ctx *evaluator.Context) error {
 }
 
 // applyTargetAdd is targetAdd.Run (v1.0.0, bytecode.go:14906-14927, targetAddSctrl, char.go:9893-9907): the player or the
-// helper with the id playerid becomes a target of the fighter, which counts it at once; the engine notes on the target
-// who holds it, also at once.
-func applyTargetAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
-	id, err := evalRequired(ctrl, "playerid", ctx)
+// helper with the id playerid becomes a target of the fighter on, which counts it at once; the engine notes on the target
+// who holds it, also at once, when it was a target already too (ghv.addId).
+func applyTargetAdd(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	id, err := evalRequired(ctrl, "playerid", runner)
 	if err != nil {
 		return err
 	}
-	ref, found := ctx.RefOfID(int(id))
+	ref, found := runner.RefOfID(int(id))
 	if !found {
-		ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("Invalid player ID for TargetAdd: %d", int(id)))
+		runner.Warnings = append(runner.Warnings, fmt.Sprintf("Invalid player ID for TargetAdd: %d", int(id)))
 		return nil
 	}
-	if slices.Contains(ctx.Targets, ref) {
-		return nil
+	if !slices.Contains(on.Targets, ref) {
+		on.Targets = append(slices.Clip(on.Targets), ref)
 	}
-	ctx.Targets = append(slices.Clip(ctx.Targets), ref)
-	if ctx.ActOnTarget != nil {
-		ctx.ActOnTarget(ctx, evaluator.TargetOp{Kind: "targetadd", Ref: ref})
+	if runner.ActOnTarget != nil {
+		runner.ActOnTarget(runner, on, evaluator.TargetOp{Kind: "targetadd", Ref: ref})
 	}
 	return nil
 }
@@ -66,21 +65,21 @@ func bindPoint(raw string) int {
 	return BindFoot
 }
 
-// applyTargetOp evaluates a Target* controller and has the engine act on the
-// fighter's target at once (Ikemen GO targetBind.Run and siblings, bytecode.go):
+// applyTargetOp evaluates a Target* controller on runner and has the engine act at once on the targets of on
+// (Ikemen GO targetBind.Run and siblings, bytecode.go):
 // TargetBind's pos (x, y) and time (1), TargetFacing's and TargetState's
 // value, TargetLifeAdd's value, kill (1) and absolute (0), TargetPowerAdd's
 // value, TargetVelSet / TargetVelAdd's x and y; BindToTarget's pos (x, y and
 // the target's Foot, Mid or Head) and time (1).
 // id and index choose the target among the fighter's, excludeid and keepone are TargetDrop's
 // (getTarget, targetDrop, char.go:8561-8586, 8790-8858).
-func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
+func applyTargetOp(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	op := evaluator.TargetOp{Kind: strings.ToLower(ctrl.Type), Time: 1, Kill: true, ID: -1, Index: -1, ExcludeID: -1, KeepOne: true}
 	for _, p := range []struct {
 		key string
 		dst *int
 	}{{"id", &op.ID}, {"index", &op.Index}, {"excludeid", &op.ExcludeID}} {
-		v, ok, err := evalOptional(ctrl, p.key, ctx)
+		v, ok, err := evalOptional(ctrl, p.key, runner)
 		if err != nil {
 			return err
 		}
@@ -88,7 +87,7 @@ func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
 			*p.dst = int(v)
 		}
 	}
-	if v, ok, err := evalOptional(ctrl, "keepone", ctx); err != nil {
+	if v, ok, err := evalOptional(ctrl, "keepone", runner); err != nil {
 		return err
 	} else if ok {
 		op.KeepOne = v != 0
@@ -103,7 +102,7 @@ func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
 			if part == "" {
 				break
 			}
-			v, err := evalPart(ctrl, "pos", part, ctx)
+			v, err := evalPart(ctrl, "pos", part, runner)
 			if err != nil {
 				return err
 			}
@@ -114,14 +113,14 @@ func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
 			}
 		}
 	}
-	x, hasX, err := evalOptional(ctrl, "x", ctx)
+	x, hasX, err := evalOptional(ctrl, "x", runner)
 	if err != nil {
 		return err
 	}
 	if hasX {
 		op.X, op.HasX = x, true
 	}
-	y, hasY, err := evalOptional(ctrl, "y", ctx)
+	y, hasY, err := evalOptional(ctrl, "y", runner)
 	if err != nil {
 		return err
 	}
@@ -129,7 +128,7 @@ func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
 		op.Y, op.HasY = y, true
 	}
 	if op.Kind == "targetscoreadd" {
-		points, _, err := evalOptional(ctrl, "value", ctx)
+		points, _, err := evalOptional(ctrl, "value", runner)
 		if err != nil {
 			return err
 		}
@@ -146,7 +145,7 @@ func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
 		ints = ints[1:] // read above, once: a Random in it draws once
 	}
 	for _, p := range ints {
-		v, ok, err := evalOptional(ctrl, p.key, ctx)
+		v, ok, err := evalOptional(ctrl, p.key, runner)
 		if err != nil {
 			return err
 		}
@@ -159,7 +158,7 @@ func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
 		dst *bool
 	}{{"kill", &op.Kill}, {"absolute", &op.Absolute}}
 	for _, p := range bools {
-		v, ok, err := evalOptional(ctrl, p.key, ctx)
+		v, ok, err := evalOptional(ctrl, p.key, runner)
 		if err != nil {
 			return err
 		}
@@ -167,18 +166,20 @@ func applyTargetOp(ctrl cns.Controller, ctx *evaluator.Context) error {
 			*p.dst = v != 0
 		}
 	}
-	if dizzy, ok, err := evalOptional(ctrl, "dizzy", ctx); err != nil {
+	if dizzy, ok, err := evalOptional(ctrl, "dizzy", runner); err != nil {
 		return err
 	} else if ok && op.Kind == "targetlifeadd" {
 		op.NoDizzy = dizzy == 0
 	}
-	if redLife, ok, err := evalOptional(ctrl, "redlife", ctx); err != nil {
+	if redLife, ok, err := evalOptional(ctrl, "redlife", runner); err != nil {
 		return err
 	} else if ok && op.Kind == "targetlifeadd" {
 		op.NoRedLife = redLife == 0
 	}
-	if ctx.ActOnTarget != nil {
-		ctx.ActOnTarget(ctx, op)
+	scale := spaceScale(runner, on)
+	op.X, op.Y = op.X*scale, op.Y*scale
+	if runner.ActOnTarget != nil {
+		runner.ActOnTarget(runner, on, op)
 	}
 	return nil
 }

@@ -2,35 +2,17 @@ package statemachine
 
 import (
 	"math"
-	"strings"
 
 	"github.com/openkakutou/engine/v2/evaluator"
 )
 
 func init() {
-	registerStun("DizzySet", applyStunFlag(func(ctx *evaluator.Context) *bool { return &ctx.Dizzy }))
-	registerStun("GuardBreakSet", applyStunFlag(func(ctx *evaluator.Context) *bool { return &ctx.GuardBreak }))
-	registerStun("DizzyPointsAdd", applyStunPointsAdd(AddDizzyPoints))
-	registerStun("GuardPointsAdd", applyStunPointsAdd(AddGuardPoints))
-	registerStun("DizzyPointsSet", applyStunPointsSet(SetDizzyPoints))
-	registerStun("GuardPointsSet", applyStunPointsSet(SetGuardPoints))
-}
-
-// registerStun registers a controller of the dizziness or of the guard, which acts on the fighter that runs it.
-// shortcut: with the redirectid of another it does nothing, and is reported in Unsupported as "dizzyset:redirectid".
-func registerStun(name string, run ResolvedHandler) {
-	registerResolved(name, func(c *ResolvedController, ctx *evaluator.Context) error {
-		id, redirected, err := c.evalParam(redirectIDIndex, ctx)
-		if err != nil {
-			return err
-		}
-		named, _ := ctx.RefOfID(int(id))
-		if self := (evaluator.TargetRef{Slot: ctx.SelfSlot(), Serial: ctx.HelperSerial}); redirected && named != self {
-			reportUnsupported(ctx, strings.ToLower(name)+":redirectid")
-			return nil
-		}
-		return run(c, ctx)
-	})
+	registerResolved("DizzySet", applyStunFlag(func(ctx *evaluator.Context) *bool { return &ctx.Dizzy }))
+	registerResolved("GuardBreakSet", applyStunFlag(func(ctx *evaluator.Context) *bool { return &ctx.GuardBreak }))
+	registerResolved("DizzyPointsAdd", applyStunPointsAdd(AddDizzyPoints))
+	registerResolved("GuardPointsAdd", applyStunPointsAdd(AddGuardPoints))
+	registerResolved("DizzyPointsSet", applyStunPointsSet(SetDizzyPoints))
+	registerResolved("GuardPointsSet", applyStunPointsSet(SetGuardPoints))
 }
 
 // applyStunFlag is dizzySet.Run and guardBreakSet.Run (v1.0.0, bytecode.go:12093-12130): value is the flag.

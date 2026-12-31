@@ -253,18 +253,11 @@ func ikemenAtoi(raw string) int32 {
 // exists predicate to validate its target and it terminates Step's
 // controller loop early, so it stays ApplyController's one direct,
 // statically-dispatched special case.
+//
+// A handler acts on the fighter that runs the controller. One registered through
+// RegisterController is not given the redirectid of the controller: written for another
+// fighter, the controller is reported in Unsupported and not run (legacy.go).
 type ControllerHandler func(ctrl cns.Controller, ctx *evaluator.Context) error
-
-// controllerHandlers maps a lower-cased controller type name (excluding
-// ChangeState, see ControllerHandler's doc comment) to the handler that
-// applies its effect, each type registering itself through
-// RegisterController from its own file's init -- growing this set is an
-// addition to this registration, never a change to ApplyController's own
-// code (unlike a switch statement, which would need a new case per type).
-// Unsynchronized like this package's other package-level state: engine
-// targets a single-threaded GOOS=js GOARCH=wasm build with no goroutines
-// in the simulation loop.
-var controllerHandlers = map[string]ControllerHandler{}
 
 func init() {
 	registerResolved(ControllerTypeVarSet, applyVarSet)
@@ -276,19 +269,6 @@ func init() {
 	registerResolved("VarRangeSet", applyVarRangeSet)
 	registerResolved(ControllerTypePowerAdd, applyPowerAdd)
 	RegisterController(ControllerTypePlaySnd, applyPlaySnd)
-}
-
-// RegisterController associates a controller type name (matched
-// case-insensitively, matching real .cns files' inconsistent casing) with
-// the handler that applies its effect. Called during package
-// initialization for this package's own built-in types; also usable by
-// any future non-state-changing controller type -- built into this
-// package or, if ever needed, added from outside it -- without modifying
-// ApplyController's code. Re-registering the same type name
-// (case-insensitively) replaces its previous handler. Does not accept
-// ChangeState; see ControllerHandler's doc comment.
-func RegisterController(controllerType string, handler ControllerHandler) {
-	controllerHandlers[strings.ToLower(controllerType)] = handler
 }
 
 // isStateChange reports whether a controller type (any case) changes the
@@ -306,7 +286,7 @@ func IsSupportedController(controllerType string) bool {
 	if isStateChange(t) {
 		return true
 	}
-	_, ok := controllerHandlers[t]
+	_, ok := controllers[t]
 	return ok
 }
 
@@ -338,13 +318,13 @@ func ApplyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(in
 		return true, applyChangeStateText(ctrl, ctx, exists)
 	}
 	t := lowerType(ctrl.Type)
-	handler, ok := controllerHandlers[t]
+	entry, ok := controllers[t]
 	if !ok {
 		reportUnsupported(ctx, t)
 		return false, nil
 	}
 	wasDestroyed := ctx.Destroyed
-	if err := handler(ctrl, ctx); err != nil {
+	if err := entry.runText(ctrl, ctx); err != nil {
 		return false, err
 	}
 	// DestroySelf ends the state's run like a state change (bytecode.go:6013).

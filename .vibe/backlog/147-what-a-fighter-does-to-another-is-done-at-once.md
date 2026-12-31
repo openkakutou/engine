@@ -36,8 +36,8 @@ Steps, each with the tests green:
 3. One function sets the life, which refuses in the time where no damage is taken. (done on 2026-12-31)
 4. What a turn needs to act on others works for any fighter; the seed, the score and the flags of the match stay those of the one that runs. (done on 2026-12-31)
 5. The targets are looked up at each controller, and the holder is noted at once: `lentTarget` and `AddedTargets` go. (done on 2026-12-31)
-6. The function of a controller receives two fighters, the one that runs it and the one it acts on, as v1.0.0's `c` and `crun`; `redirectid` is resolved in one place. The 18 types that wait today move first: `RedirectedOps` and the values written back as text go. The others move in item 148, the compiler telling when none is left.
-7. `AssertSpecial` acts at once: `AssertOps` goes.
+6. The function of a controller receives two fighters, the one that runs it and the one it acts on, as v1.0.0's `c` and `crun`; `redirectid` is resolved in one place. The 18 types that wait today move first: `RedirectedOps` and the values written back as text go. The others move in item 148, the compiler telling when none is left. (done on 2026-12-31)
+7. `AssertSpecial` acts at once: `AssertOps` goes. (done on 2026-12-31)
 8. The combo of a `HitAdd` and the power a helper adds are seen at once.
 
 What v1.0.0 delays too, and stays so: the entry of a state given to another, the placing of a bound target, the damage and power of a hit, the pauses, the KO, the removal of destroyed helpers.

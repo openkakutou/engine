@@ -233,9 +233,6 @@ type Context struct {
 	// in (Scl): 0 reads the ratio of its own character. FollowStateOwner sets
 	// it when the state it enters belongs to a character of another localcoord.
 	LocalScl float64
-	// AssertOps are what the AssertSpecial controllers that ran this tick do to others than the fighter: the engine
-	// does it after the fighter's turn.
-	AssertOps []AssertOp
 	// TagOps are the TagIn and TagOut controllers that ran this tick, whose
 	// effects on the match the engine applies after the fighter's turn.
 	TagOps []TagOp
@@ -287,10 +284,11 @@ type Context struct {
 	// in NewHelpers.
 	SpawnHelper func(spawner *Context, s HelperSpawn)
 	// ActOnTarget, when the engine sets it for a fighter's turn, does a Target*
-	// controller on the fighter's target at once, as Ikemen GO's do (bytecode.go:
+	// controller of the runner on the targets of the fighter on, which is the runner
+	// or the one its redirectid names, at once, as Ikemen GO's do (bytecode.go:
 	// 10399-10775): the controllers that follow read what it did. Without it the
 	// controller does nothing, as with no target.
-	ActOnTarget func(attacker *Context, op TargetOp)
+	ActOnTarget func(runner, on *Context, op TargetOp)
 	// SeeExplod, when the engine sets it for a fighter's turn, is the explod of owner, the runner or a fighter it
 	// redirects to, that ExplodVar names, as the controllers of the tick have left it. Without it there is none.
 	SeeExplod func(runner, owner *Context, id, index int) (e ExplodState, found bool)
@@ -527,9 +525,6 @@ type Context struct {
 	// DrawOffset is an Offset's drawing offset (x, y down) for the tick
 	// (Ikemen GO c.offset, back to 0 each unfrozen tick).
 	DrawOffset [2]float64
-	// RedirectedOps are the controllers the fighter ran this tick on another's behalf (redirectid), for the engine to
-	// run on that one at the end of the turn.
-	RedirectedOps []RedirectedOp
 	AttackMuls
 	PushPriority   int
 	PushAffectTeam int
@@ -1148,16 +1143,6 @@ func (c *Context) ShownAnims() map[int]air.Animation {
 		return c.OpponentAnims
 	}
 	return c.Anims
-}
-
-// AssertOp is one flag of an AssertSpecial that acts on others (assertSpecial.Run, v1.0.0, bytecode.go:5035-5085).
-type AssertOp struct {
-	// To is the fighter redirectid names, for a flag of its own. Everyone takes a flag of the match away from all
-	// (unsetGSF).
-	To       TargetRef
-	Everyone bool
-	Flag     string
-	On       bool
 }
 
 // TagOp is a TagIn or TagOut that ran (bytecode.go:5827-5978): what it does

@@ -345,10 +345,12 @@ type turnHooks struct {
 	b        helperBatch
 	// chosen is a scratch list of the targets a controller acts on.
 	chosen []evaluator.TargetRef
-	// addedPower is the power the turn gave each player through a helper of the player type, comboHits what the
-	// HitAdds of the turn gave the combo of the fighter's side.
-	addedPower [match.MaxPlayers]int
-	comboHits  int
+	// addedPower is the power the turn gave each player through a helper of the player type. comboHits is what the
+	// HitAdds of the turn gave the combo of the side of each player, through its helpers, playerComboHits through the
+	// player itself.
+	addedPower      [match.MaxPlayers]int
+	comboHits       [match.MaxPlayers]int
+	playerComboHits [match.MaxPlayers]int
 	// actors is how many act in the tick, before those the turn makes.
 	actors int
 	// seen are the explods SeeExplod last read in the turn.

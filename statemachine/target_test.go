@@ -17,6 +17,6 @@ func TestApplyController_TargetBind_AValueIsNotRead(t *testing.T) {
 }
 
 // recordOps is an ActOnTarget that only keeps what it is given.
-func recordOps(ops *[]evaluator.TargetOp) func(*evaluator.Context, evaluator.TargetOp) {
-	return func(_ *evaluator.Context, op evaluator.TargetOp) { *ops = append(*ops, op) }
+func recordOps(ops *[]evaluator.TargetOp) func(runner, on *evaluator.Context, op evaluator.TargetOp) {
+	return func(_, _ *evaluator.Context, op evaluator.TargetOp) { *ops = append(*ops, op) }
 }

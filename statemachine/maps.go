@@ -19,11 +19,11 @@ func init() {
 		{"RootMapSet", rootMaps, false}, {"RootMapAdd", rootMaps, true},
 		{"TeamMapSet", teamMaps, false}, {"TeamMapAdd", teamMaps, true},
 	} {
-		RegisterController(c.name, func(ctrl cns.Controller, ctx *evaluator.Context) error {
+		registerReadingRedirect(c.name, func(ctrl cns.Controller, ctx *evaluator.Context) error {
 			return applyMapSet(ctrl, ctx, c.owners, c.add)
 		})
 	}
-	RegisterController("MapReset", applyMapReset)
+	registerReadingRedirect("MapReset", applyMapReset)
 }
 
 // mapOwners are the maps a controller of the MapSet family writes, seen from the fighter that runs it or that its
@@ -104,22 +104,14 @@ func mapHolderOf(ctrl cns.Controller, ctx *evaluator.Context) (holder mapHolder,
 	if ctx.Maps == nil {
 		ctx.Maps = make(map[string]evaluator.Value)
 	}
-	self := mapHolder{maps: ctx.Maps, parent: ctx.Parent, isHelper: ctx.IsHelper, slot: ctx.SelfSlot()}
-	ref, redirected, err := redirectedRef(ctrl, ctx)
-	if err != nil {
+	named, err := namedOnText(ctrl, ctx)
+	if err != nil || named == nil {
 		return mapHolder{}, false, err
 	}
-	switch redirected {
-	case redirectNobody:
-		return mapHolder{}, false, nil
-	case redirectSelf:
-		return self, true, nil
+	if named == ctx {
+		return mapHolder{maps: ctx.Maps, parent: ctx.Parent, isHelper: ctx.IsHelper, slot: ctx.SelfSlot()}, true, nil
 	}
-	named := ctx.OfRef(ref)
-	if named == nil {
-		return mapHolder{}, false, nil
-	}
-	return mapHolder{maps: named.Maps, parent: named.Parent, isHelper: named.IsHelper, slot: ref.Slot}, true, nil
+	return mapHolder{maps: named.Maps, parent: named.Parent, isHelper: named.IsHelper, slot: named.SelfSlot()}, true, nil
 }
 
 // applyMapSet is a controller of the MapSet family (mapSetSub, compiler_functions.go; mapSet, v1.0.0,

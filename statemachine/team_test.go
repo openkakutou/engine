@@ -74,6 +74,22 @@ func TestGetHitVarSet_TeamSide_IsReadBackByGetHitVar(t *testing.T) {
 	}
 }
 
+// getHitVarSet.Run (v1.0.0, bytecode.go:14780-14781): chainid is the hit id of ghv, which GetHitVar(chainid) reads.
+func TestGetHitVarSet_ChainID_IsReadBackByGetHitVar(t *testing.T) {
+	ctx := evaluator.Context{}
+	run(t, &ctx, "GetHitVarSet", map[string]string{"chainid": "42"})
+	v, err := evaluator.Evaluate("GetHitVar(chainid)", ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Int() != 42 || ctx.GetHit.HitID != 42 {
+		t.Errorf("GetHitVar(chainid) = %v and the hit id %d, want 42 and 42", v, ctx.GetHit.HitID)
+	}
+	if len(ctx.Unsupported) != 0 {
+		t.Errorf("reported unsupported: %v", ctx.Unsupported)
+	}
+}
+
 func TestProjectile_TeamSide_IsTheThrowersUnlessGiven(t *testing.T) {
 	for _, tc := range []struct {
 		params map[string]string

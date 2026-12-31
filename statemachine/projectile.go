@@ -11,7 +11,7 @@ import (
 
 func init() {
 	RegisterController("Projectile", applyProjectile)
-	RegisterController("ModifyProjectile", applyModifyProjectile)
+	registerReadingRedirect("ModifyProjectile", applyModifyProjectile)
 }
 
 // projectileKeys are the Projectile parameters that are not its HitDef's.

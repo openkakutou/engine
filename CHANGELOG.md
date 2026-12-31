@@ -8,10 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- A controller written with a `redirectid` acts at once on the fighter it names, and a later trigger of the same turn reads what it did, as in v1.0.0: the `Target…` controllers, `BindToTarget`, `TargetAdd`, `HitAdd`, `LifeAdd`, `RedLifeAdd`, `RemapSprite` and `AssertSpecial`. The seed, the score and the flags of the match stay those of the fighter that runs it.
+- The other controllers written with the `redirectid` of another fighter are reported in `Unsupported` as `<type>:redirectid`, and no longer act on the fighter that runs them. An id nobody has warns and does nothing.
+- `Context.ActOnTarget` takes the fighter that runs the controller and the one it acts on. `Context.AssertOps`, `Context.RedirectedOps` and `evaluator.RedirectedOp` are gone.
 - For a program that uses the Go module, `statemachine.ApplyController` changes the `Context` it is given even when it fails; `RunCompiled` still leaves it as it was. `zssexec.RunState` and `RunStateDuringHitPause` run a state on the `Context` itself.
 
 ### Fixed
 
+- `GetHitVarSet` sets `chainid`, the id of the hit the fighter is in.
+- `TargetAdd` of a fighter that is a target already notes its holder as the last one, as in v1.0.0.
 - A helper written in ZSS that reads or writes itself through another fighter (`root, helper(5), var(1)`) sees what its turn has done so far, and what it writes stays, as in Ikemen GO v1.0.0.
 - Once the round takes no more damage, a trigger read after a `LifeAdd` or a `LifeSet` sees the life unchanged at once, no longer at the end of the turn.
 - A target added by `TargetAdd` is reached by the controllers that follow in the same turn: its life changes and `TargetBind` places it in that tick, as in v1.0.0.

@@ -230,17 +230,22 @@ func playerSeenBy(ctx *evaluator.Context, slot int) *evaluator.Context {
 	return nil
 }
 
-// countComboHits is addComboHits (v1.0.0, fightscreen.go:6059); a fighter of no team has no combo.
+// countComboHits is addComboHits (v1.0.0, fightscreen.go:6059); a fighter of no team has no combo. The combo of the side
+// is given at the end of the turn, by the player of the fighter that counted: a player's own is counted already.
 func (m *turnHooks) countComboHits(attacker *evaluator.Context, hits int) {
 	if attacker.Side < 0 {
 		return
 	}
 	attacker.ComboCount += hits
-	m.comboHits += hits
+	if attacker.IsHelper {
+		m.comboHits[attacker.SelfSlot()] += hits
+		return
+	}
+	m.playerComboHits[attacker.SelfSlot()] += hits
 }
 
-// giveAddedHits gives the match what the HitAdds of the turn counted for the combo, and the players the power
-// given to their helpers.
+// giveAddedHits gives the players what the HitAdds of the turn counted for the combo of their side, and the power given
+// to their helpers.
 func (m *turnHooks) giveAddedHits(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime) {
 	for slot := range runtimes {
 		if !state.IsPresent(slot) {
@@ -250,25 +255,27 @@ func (m *turnHooks) giveAddedHits(state *match.TeamState, runtimes *[match.MaxPl
 		if m.addedPower[slot] != 0 {
 			ctx.Power = ctx.ClampPower(ctx.Power + m.addedPower[slot])
 		}
-		countedInTurn := slot == m.slot && m.serial == 0
-		if slot&1 == m.slot&1 && !countedInTurn {
-			runtimes[slot].Context.ComboCount += m.comboHits
+		for counted := slot & 1; counted < match.MaxPlayers; counted += 2 {
+			ctx.ComboCount += m.comboHits[counted]
+			if counted != slot {
+				ctx.ComboCount += m.playerComboHits[counted]
+			}
 		}
 	}
-	m.comboHits, m.addedPower = 0, [match.MaxPlayers]int{}
+	m.comboHits, m.playerComboHits, m.addedPower = [match.MaxPlayers]int{}, [match.MaxPlayers]int{}, [match.MaxPlayers]int{}
 }
 
-// actOnTarget is Context.ActOnTarget: a Target* controller that attacker just
-// ran, or its HitAdd, acts on its targets, and what attacker reads of them is as they
-// now stand (the targetX.Run of bytecode.go:10399-10775).
-func actOnTarget(attacker *evaluator.Context, op evaluator.TargetOp) {
-	m := attacker.Hooks.(*turnHooks)
+// actOnTarget is Context.ActOnTarget: a Target* controller that runner just ran, or its HitAdd, acts on the targets of
+// attacker, which is runner or the fighter its redirectid names, and what runner reads of them is as they now stand
+// (the targetX.Run of bytecode.go:10399-10775). The match's values, the seed and the score, are runner's.
+func actOnTarget(runner, attacker *evaluator.Context, op evaluator.TargetOp) {
+	m := runner.Hooks.(*turnHooks)
 	if op.Kind == "targetadd" {
 		m.noteHolder(attacker, op.Ref)
 		return
 	}
 	if op.Kind == "targetdrop" {
-		m.dropTargets(attacker, op)
+		m.dropTargets(runner, attacker, op)
 		return
 	}
 	if op.Kind == "hitadd" {
@@ -276,7 +283,7 @@ func actOnTarget(attacker *evaluator.Context, op evaluator.TargetOp) {
 		return
 	}
 	for _, ref := range m.chosenTargets(attacker, op) {
-		m.act(attacker, ref, op)
+		m.act(runner, attacker, ref, op)
 	}
 }
 
@@ -327,7 +334,7 @@ func (m *turnHooks) chosenTargets(attacker *evaluator.Context, op evaluator.Targ
 // its life, scaled by its defence unless absolute, never killing it without kill;
 // TargetPowerAdd adds power; TargetVelSet and TargetVelAdd set or add to its
 // velocity, x toward its facing.
-func (m *turnHooks) act(attacker *evaluator.Context, ref evaluator.TargetRef, op evaluator.TargetOp) {
+func (m *turnHooks) act(runner, attacker *evaluator.Context, ref evaluator.TargetRef, op evaluator.TargetOp) {
 	target := &m.targetOf(ref).Context
 	switch op.Kind {
 	case "bindtotarget":
@@ -373,7 +380,7 @@ func (m *turnHooks) act(attacker *evaluator.Context, ref evaluator.TargetRef, op
 	case "targetscoreadd":
 		// v1.0.0, char.go:8503-8512
 		if !target.IsHelper || target.PlayerType {
-			statemachine.AddScore(&attacker.Score, target.Side, target.Asserted, op.Score)
+			statemachine.AddScore(&runner.Score, target.Side, target.Asserted, op.Score)
 		}
 	case "targetvelset", "targetveladd":
 		targetVelocity(attacker, target, op)
@@ -512,7 +519,7 @@ func targetVelocity(attacker, target *evaluator.Context, op evaluator.TargetOp) 
 // when it is below 0) and with keepone one of them only, picked at random, a draw even for
 // one. Without excludeid, a target held by a char still flagged as hit (CSF_gethit) goes to
 // 5050 (targetDrop, char.go:8820-8860).
-func (m *turnHooks) dropTargets(attacker *evaluator.Context, op evaluator.TargetOp) {
+func (m *turnHooks) dropTargets(runner, attacker *evaluator.Context, op evaluator.TargetOp) {
 	by := refOf(attacker)
 	// The flag is the char's own that runs it (char.go:8851), not its player's for a helper.
 	hit := m.flaggedHit(by)
@@ -532,7 +539,7 @@ func (m *turnHooks) dropTargets(attacker *evaluator.Context, op evaluator.Target
 		letGo(by, &target.Context)
 	}
 	if op.KeepOne && op.ExcludeID >= 0 && len(stay) > 0 {
-		kept := stay[evaluator.RandomRange(attacker, 0, int32(len(stay)-1))]
+		kept := stay[evaluator.RandomRange(runner, 0, int32(len(stay)-1))]
 		for _, ref := range stay {
 			if ref != kept {
 				letGo(by, &m.targetOf(ref).Context)

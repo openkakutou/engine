@@ -1297,11 +1297,6 @@ func tickSlots(
 		for _, h := range rt.Helpers[before:] {
 			actors = append(actors, actor{slot: a.slot, serial: h.Serial})
 		}
-		// Once the helpers of the turn are there: a flag may be for one of them.
-		applyAssertOps(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
-		if err := runRedirectedOps(state, programs, runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial}); err != nil {
-			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(a.slot), err)
-		}
 	}
 	letFallFromDestroyed(runtimes, live)
 	untieDestroyedHelpers(runtimes, live)

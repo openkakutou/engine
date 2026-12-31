@@ -12,8 +12,8 @@ func init() {
 	registerResolved("PowerSet", applyPowerSet)
 	RegisterController("AttackMulSet", applyAttackMulSet)
 	RegisterController("MoveHitReset", applyMoveHitReset)
-	RegisterController("RemapSprite", redirectable(applyRemapSprite))
-	RegisterController("HitAdd", redirectable(applyHitAdd))
+	registerActing("RemapSprite", applyRemapSprite)
+	registerActing("HitAdd", applyHitAdd)
 	RegisterController("AttackDist", applyAttackDist)
 	RegisterController("Offset", applyOffset)
 	RegisterController("ExplodBindTime", applyExplodBindTime)
@@ -102,43 +102,43 @@ func applyMoveHitReset(_ cns.Controller, ctx *evaluator.Context) error {
 	return nil
 }
 
-// applyHitAdd is hitAdd (v1.0.0, char.go:7521-7553): value adds to the
-// fighter's hit counts and to the hits its target has received, not to its GetHitVar(hitcount).
-func applyHitAdd(ctrl cns.Controller, ctx *evaluator.Context) error {
-	v, ok, err := evalOptional(ctrl, "value", ctx)
+// applyHitAdd is hitAdd (v1.0.0, char.go:7521-7553): value adds to the hit counts of the fighter on and to the hits its
+// target has received, not to its GetHitVar(hitcount).
+func applyHitAdd(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	v, ok, err := evalOptional(ctrl, "value", runner)
 	if err != nil || !ok || int(v) == 0 {
 		return err
 	}
-	ctx.HitCount += int(v)
-	ctx.UniqHitCount += int(v)
-	if ctx.ActOnTarget != nil {
-		ctx.ActOnTarget(ctx, evaluator.TargetOp{Kind: "hitadd", Value: int(v)})
+	on.HitCount += int(v)
+	on.UniqHitCount += int(v)
+	if runner.ActOnTarget != nil {
+		runner.ActOnTarget(runner, on, evaluator.TargetOp{Kind: "hitadd", Value: int(v)})
 	}
 	return nil
 }
 
-// applyRemapSprite is remapSprite.Run (v1.0.0, bytecode.go:12527-12566): reset forgets the remaps, then preset
-// adds those of a [RemapPreset] section of the constants file, then source and dest add one: the sprite dest is shown
-// wherever the animation names source.
-func applyRemapSprite(ctrl cns.Controller, ctx *evaluator.Context) error {
-	reset, _, err := evalOptional(ctrl, "reset", ctx)
+// applyRemapSprite is remapSprite.Run (v1.0.0, bytecode.go:12527-12566): reset forgets the remaps of the fighter on, then
+// preset adds those of a [RemapPreset] section of its constants file, then source and dest add one: the sprite dest is
+// shown wherever the animation names source.
+func applyRemapSprite(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	reset, _, err := evalOptional(ctrl, "reset", runner)
 	if err != nil {
 		return err
 	}
 	if reset != 0 {
-		ctx.SpriteRemaps = nil
+		on.SpriteRemaps = nil
 	}
 	preset := strings.Trim(strings.TrimSpace(ctrl.Parameters["preset"]), `"`)
-	ctx.SpriteRemaps = ctx.SpriteRemaps.WithAll(ctx.Consts.RemapPreset(preset))
-	source, err := spriteParam(ctrl, "source", ctx)
+	on.SpriteRemaps = on.SpriteRemaps.WithAll(on.Consts.RemapPreset(preset))
+	source, err := spriteParam(ctrl, "source", runner)
 	if err != nil {
 		return err
 	}
-	dest, err := spriteParam(ctrl, "dest", ctx)
+	dest, err := spriteParam(ctrl, "dest", runner)
 	if err != nil {
 		return err
 	}
-	ctx.SpriteRemaps = ctx.SpriteRemaps.With(source, dest)
+	on.SpriteRemaps = on.SpriteRemaps.With(source, dest)
 	return nil
 }
 

@@ -72,6 +72,7 @@ var getHitVarSetters = []struct {
 	name string
 	set  func(ctx *evaluator.Context, v evaluator.Value)
 }{
+	{"chainid", func(ctx *evaluator.Context, v evaluator.Value) { ctx.GetHit.HitID = v.Int() }},
 	{"dizzypoints", func(ctx *evaluator.Context, v evaluator.Value) { ctx.PendingDizzyPoints = v.Int() }},
 	{"down.recover", func(ctx *evaluator.Context, v evaluator.Value) { ctx.GetHit.DownRecover = v.Bool() }},
 	{"down.recovertime", func(ctx *evaluator.Context, v evaluator.Value) { ctx.GetHit.DownRecoverTime = v.Int() }},

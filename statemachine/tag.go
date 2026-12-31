@@ -8,8 +8,8 @@ import (
 )
 
 func init() {
-	RegisterController("TagIn", applyTagIn)
-	RegisterController("TagOut", applyTagOut)
+	registerReadingRedirect("TagIn", applyTagIn)
+	registerReadingRedirect("TagOut", applyTagOut)
 }
 
 // tagInParams and tagOutParams are the parameters of TagIn and TagOut in the

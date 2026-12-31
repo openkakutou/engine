@@ -231,8 +231,8 @@ func TestApplyController_AssertSpecialForNobodyWarns(t *testing.T) {
 	if err := applyCtrl(t, &ctx, "AssertSpecial", map[string]string{"flag": "nowalk", "redirectid": "9999"}); err != nil {
 		t.Fatal(err)
 	}
-	if ctx.Asserted.Has("nowalk") || len(ctx.AssertOps) != 0 || len(ctx.Warnings) != 1 {
-		t.Errorf("asserted %v, for others %v, warnings %v, want one warning only", ctx.Asserted, ctx.AssertOps, ctx.Warnings)
+	if ctx.Asserted.Has("nowalk") || len(ctx.Warnings) != 1 {
+		t.Errorf("asserted %v, warnings %v, want one warning only", ctx.Asserted, ctx.Warnings)
 	}
 }
 

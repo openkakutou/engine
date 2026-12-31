@@ -561,3 +561,29 @@ func (c *Context) MaxLife() int {
 	}
 	return constOr(c, "data.life", 1000)
 }
+
+// EachChar calls do on every player and every helper the fighter reaches, itself included, the helpers that ran
+// DestroySelf in the tick too: they leave their list when the tick ends.
+func (c *Context) EachChar(do func(*Context)) {
+	for _, player := range c.playersReached() {
+		if player == nil {
+			continue
+		}
+		do(player)
+		for _, helper := range player.Helpers {
+			do(helper)
+		}
+	}
+}
+
+// playersReached are the players the fighter reads: every one of a team match, else its own and its P2.
+func (c *Context) playersReached() []*Context {
+	if len(c.Players) > 0 {
+		return c.Players
+	}
+	own := c
+	if c.IsHelper {
+		own = c.Root
+	}
+	return []*Context{own, c.p2()}
+}

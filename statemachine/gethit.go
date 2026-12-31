@@ -20,7 +20,7 @@ func init() {
 	RegisterController("HitFallDamage", applyHitFallDamage)
 	RegisterController("PosFreeze", applyPosFreeze)
 	RegisterController("DefenceMulSet", applyDefenceMulSet)
-	RegisterController("AssertSpecial", applyAssertSpecial)
+	registerActing("AssertSpecial", applyAssertSpecial)
 	RegisterController("HitBy", func(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return applyHitBy(ctrl, ctx, false)
 	})
@@ -216,27 +216,14 @@ func applyDefenceMulSet(ctrl cns.Controller, ctx *evaluator.Context) error {
 var assertFlagParams = [...]string{"flag", "flag2", "flag3", "flag4", "flag5", "flag6", "flag7", "flag8"}
 
 // applyAssertSpecial is assertSpecial.Run (v1.0.0, bytecode.go:5035-5085): each flag parameter is asserted, or cleared
-// with enabled 0, for the fighter redirectid names. A flag of the match has no owner: cleared, nobody asserts it any more.
-func applyAssertSpecial(ctrl cns.Controller, ctx *evaluator.Context) error {
-	id, redirected, err := evalOptional(ctrl, "redirectid", ctx)
+// with enabled 0, for the fighter on. A flag of the match has no owner: the runner asserts it, and clearing it takes it
+// from everyone.
+func applyAssertSpecial(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	enabled, hasEnabled, err := evalOptional(ctrl, "enabled", runner)
 	if err != nil {
 		return err
 	}
-	self := evaluator.TargetRef{Slot: ctx.SelfSlot(), Serial: ctx.HelperSerial}
-	to := self
-	if redirected {
-		named, found := ctx.RefOfID(int(id))
-		if !found {
-			ctx.Warnings = append(ctx.Warnings, fmt.Sprintf("invalid RedirectID for AssertSpecial: %d", int(id)))
-			return nil
-		}
-		to = named
-	}
-	enabled, hasEnabled, err := evalOptional(ctrl, "enabled", ctx)
-	if err != nil {
-		return err
-	}
-	on := !hasEnabled || enabled != 0
+	set := !hasEnabled || enabled != 0
 	named := false
 	for _, key := range assertFlagParams {
 		name, ok := ctrl.Parameters[key]
@@ -245,10 +232,10 @@ func applyAssertSpecial(ctrl cns.Controller, ctx *evaluator.Context) error {
 		}
 		named = true
 		// NoKO is for everyone in MUGEN (v1.0.0, bytecode.go:5059-5077).
-		if strings.EqualFold(strings.TrimSpace(name), "noko") && !ctx.RunsIkemenStates() {
+		if strings.EqualFold(strings.TrimSpace(name), "noko") && !runner.RunsIkemenStates() {
 			name = "globalnoko"
 		}
-		if err := assertFlag(ctx, name, on, to, self); err != nil {
+		if err := assertFlag(runner, on, name, set); err != nil {
 			return fmt.Errorf("AssertSpecial %s: %w", key, err)
 		}
 	}
@@ -258,24 +245,24 @@ func applyAssertSpecial(ctrl cns.Controller, ctx *evaluator.Context) error {
 	return nil
 }
 
-// assertFlag sets or clears one flag: at once for the fighter that runs the controller, else through AssertOps.
-func assertFlag(ctx *evaluator.Context, name string, on bool, to, self evaluator.TargetRef) error {
-	ofTheMatch := evaluator.OfTheMatch(name)
-	if to != self && !ofTheMatch {
-		var known evaluator.AssertFlags
-		if err := known.Set(name, on); err != nil {
-			return err
-		}
-		ctx.AssertOps = append(ctx.AssertOps, evaluator.AssertOp{To: to, Flag: name, On: on})
-		return nil
+// assertFlag sets or clears one flag at once: on the fighter on, or on the runner for a flag of the match, which is the
+// match's too, and which clearing takes away from every fighter that asserted it.
+func assertFlag(runner, on *evaluator.Context, name string, set bool) error {
+	if !evaluator.OfTheMatch(name) {
+		return on.Asserted.Set(name, set)
 	}
-	if ofTheMatch {
-		if err := ctx.SpecialFlags.Set(name, on); err != nil {
-			return err
-		}
+	if err := runner.SpecialFlags.Set(name, set); err != nil {
+		return err
 	}
-	if ofTheMatch && !on {
-		ctx.AssertOps = append(ctx.AssertOps, evaluator.AssertOp{Everyone: true, Flag: name})
+	if !set {
+		runner.EachChar(func(fighter *evaluator.Context) { takeFlag(fighter, runner, name) })
 	}
-	return ctx.Asserted.Set(name, on)
+	return runner.Asserted.Set(name, set)
+}
+
+// takeFlag clears a flag of the match from a fighter but the runner, whose own controllers set and clear it in their order.
+func takeFlag(fighter, runner *evaluator.Context, name string) {
+	if fighter != runner {
+		_ = fighter.Asserted.Set(name, false)
+	}
 }

@@ -29,14 +29,12 @@ type compiledController struct {
 	// unsupported list name it.
 	lowerType string
 	// stateChange is true for ChangeState and SelfState, which are no
-	// registered handler. handler is nil for a type with no handler.
+	// registered handler. entry is nil for a type with no handler.
 	stateChange bool
-	handler     ControllerHandler
-	// resolved and resolvedHandler are set for a controller type read through
-	// the parameter table (params.go): its parameters are read once, here, and
-	// handler is not used.
-	resolved        *ResolvedController
-	resolvedHandler ResolvedHandler
+	entry       *controllerEntry
+	// resolved is set for a controller type read through the parameter table
+	// (params.go): its parameters are read once, here, and the entry runs it.
+	resolved *ResolvedController
 	// persist is the controller's persistent as persistentValue reads it, 1
 	// (every tick) in a negative state.
 	persist        int32
@@ -94,9 +92,8 @@ func compileWith(number int, def cns.StateDef, memo *evaluator.ParseMemo) Compil
 func compileController(number int, ctrl cns.Controller, memo *evaluator.ParseMemo) compiledController {
 	c := compiledController{ctrl: ctrl, lowerType: lowerType(ctrl.Type), persist: 1}
 	c.stateChange = isStateChange(ctrl.Type)
-	c.handler = controllerHandlers[c.lowerType]
+	c.entry = controllers[c.lowerType]
 	if spec, moved := controllerSpecs[c.lowerType]; moved {
-		c.resolvedHandler = resolvedHandlers[c.lowerType]
 		c.resolved = &ResolvedController{}
 		resolve(spec, ctrl, false, memo.Parse, c.resolved)
 	}
@@ -329,16 +326,16 @@ func (c *compiledController) apply(ctx *evaluator.Context, exists func(int) bool
 	if c.stateChange {
 		return true, applyChangeState(c.resolved, ctx, exists)
 	}
-	if c.handler == nil {
+	if c.entry == nil {
 		reportUnsupported(ctx, c.lowerType)
 		return false, nil
 	}
 	wasDestroyed := ctx.Destroyed
 	var err error
-	if c.resolvedHandler != nil {
-		err = c.resolvedHandler(c.resolved, ctx)
+	if c.entry.isTable() {
+		err = c.entry.runResolved(c.resolved, ctx)
 	} else {
-		err = c.handler(c.ctrl, ctx)
+		err = c.entry.runText(c.ctrl, ctx)
 	}
 	if err != nil {
 		return false, err

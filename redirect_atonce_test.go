@@ -91,8 +91,8 @@ func TestTick_LifeAddForAnother(t *testing.T) {
 	}
 }
 
-// A redirected or late TargetScoreAdd gives its points as one that runs at once does (v1.0.0, char.go:8505-8514).
-func TestTick_TargetScoreAddAtTheEndOfTheTurn(t *testing.T) {
+// A TargetScoreAdd gives its points for the side of its target (v1.0.0, char.go:8505-8514).
+func TestTick_TargetScoreAdd_GivesItsPointsToTheSideOfTheTarget(t *testing.T) {
 	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
 		attacker[200] = standing(200,
 			ctrlWith("TargetAdd", "Time = 0", map[string]string{"playerid": "enemynear, ID"}),
@@ -180,9 +180,9 @@ func TestTick_AVariableWrittenInAnotherFighter_IsReadByTheOthersTheNextTick(t *t
 	}
 }
 
-// An operation that waits for the end of the turn takes the parameters it was given as it was written, before or after a
-// write made at once; the write is in the fighter by the time it runs.
-func TestTick_AWriteAtOnceAndAnOperationThatWaits_KeepTheOrderOfTheController(t *testing.T) {
+// A controller for another takes the parameters as they stand when it runs, before or after a write in the fighter it
+// names.
+func TestTick_AWriteAndALifeAddForAnother_KeepTheOrderOfTheController(t *testing.T) {
 	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
 		take := map[string]string{"value": "0 - enemynear, var(12)", "absolute": "1", "redirectid": "enemynear, ID"}
 		attacker[200] = standing(200,
@@ -211,9 +211,8 @@ func TestTick_AWriteInATrigger_IsMadeOnceATick(t *testing.T) {
 	}
 }
 
-// What the turn wrote in the target it holds is neither lost nor taken back when the target is given back, whichever
-// came first.
-func TestTick_AVariableWrittenInATargetOfTheTurn_SurvivesItsGivingBack(t *testing.T) {
+// What the turn wrote in the target it holds stays, whichever came first.
+func TestTick_AVariableWrittenInATargetOfTheTurn_StaysWhateverCameFirst(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		order []string
@@ -289,5 +288,135 @@ func TestTick_AFighterWritingInItselfThroughARedirection_WritesInItsOwnTurn(t *t
 	s.step()
 	if got := s.runtimes[0].Context.Vars; got[31] != 0 || got[32] != 4 || got[22] != 4 {
 		t.Errorf("var(31) = %d, var(32) = %d, var(22) = %d, want 0, 4 and 4", got[31], got[32], got[22])
+	}
+}
+
+// probe-act, scenario 1 (v1.0.0 writes 10001): a helper's TargetAdd for its root counts the target at once.
+func TestTick_ShadowTargetAddForTheRoot_TheRootCountsItAtOnce(t *testing.T) {
+	s := shadowScenario(t,
+		ctrlWith("TargetAdd", "1", map[string]string{"redirectid": "root, ID", "playerid": "enemynear, ID"}),
+		recordVar("5", "root, NumTarget"))
+	s.step()
+	shadow := s.runtimes[0].Helpers[0].Context
+	if shadow.Vars[5] != 1 {
+		t.Errorf("root, NumTarget read %d in the same turn, want 1", shadow.Vars[5])
+	}
+	if len(shadow.Targets) != 0 {
+		t.Errorf("the shadow has targets %v, want none: the root holds it", shadow.Targets)
+	}
+}
+
+// probe-act, scenario 2 (v1.0.0 writes 20001): the state a helper gives the target of its root is the target's state
+// for the controllers that follow.
+func TestTick_ShadowTargetStateForTheRoot_TheTargetIsReadInTheNewState(t *testing.T) {
+	s := shadowScenario(t,
+		ctrlWith("TargetAdd", "1", map[string]string{"redirectid": "root, ID", "playerid": "enemynear, ID"}),
+		ctrlWith("TargetState", "1", map[string]string{"redirectid": "root, ID", "value": "1500"}),
+		recordVar("5", "enemynear, StateNo"))
+	s.programs[0].States[1500] = standing(1500)
+	s.step()
+	if got := s.runtimes[0].Helpers[0].Context.Vars[5]; got != 1500 {
+		t.Errorf("enemynear, StateNo read %d, want 1500", got)
+	}
+}
+
+// probe-act, scenario 3 (v1.0.0 writes 30003): the life taken from the one named is read at once, and the fighter keeps
+// its own.
+func TestTick_LifeAddForAnother_IsReadAtOnce(t *testing.T) {
+	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+		attacker[200] = standing(200,
+			recordVar("1", "enemynear, Life"),
+			ctrlWith("LifeAdd", "1", map[string]string{"redirectid": "enemynear, ID", "value": "-3", "absolute": "1"}),
+			recordVar("2", "enemynear, Life"))
+		defender[0] = standing(0)
+	})
+	s.step()
+	own := s.runtimes[0].Context
+	if own.Vars[1] != 1000 || own.Vars[2] != 997 || own.Health != 1000 {
+		t.Errorf("enemynear, Life read %d then %d and the fighter has %d, want 1000, 997 and 1000", own.Vars[1], own.Vars[2], own.Health)
+	}
+}
+
+// probe-act, scenario 4 (v1.0.0 writes 40000): noscore given to the enemy counts for the next ScoreAdd of the same turn.
+func TestTick_NoScoreGivenToAnother_StopsItsScoreAddOfTheSameTurn(t *testing.T) {
+	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+		attacker[200] = standing(200,
+			ctrlWith("AssertSpecial", "1", map[string]string{"flag": "noscore", "redirectid": "enemynear, ID"}),
+			ctrlWith("ScoreAdd", "1", map[string]string{"redirectid": "enemynear, ID", "value": "7"}),
+			recordVar("1", "enemynear, IsAsserted(noscore)"))
+		defender[0] = standing(0)
+	})
+	s.step()
+	if got := s.state.Score; got[0]+got[1] != 0 {
+		t.Errorf("points %v, want none: noscore stops them", got)
+	}
+	if got := s.runtimes[0].Context.Vars[1]; got != 1 {
+		t.Errorf("enemynear, IsAsserted(noscore) read %d, want 1", got)
+	}
+}
+
+// probe-act, scenario 7 (v1.0.0 writes 70100): a helper made in the turn is the one a LifeAdd names, and its life is
+// read changed.
+func TestTick_LifeAddForAHelperMadeInTheTurn_IsReadAtOnce(t *testing.T) {
+	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+		attacker[200] = standing(200,
+			ctrlWith("Helper", "Time = 0", map[string]string{"id": "994", "stateno": "2994", "pos": "-200, 0"}),
+			ctrlWith("LifeAdd", "Time = 0", map[string]string{"redirectid": "Helper(994), ID", "value": "-100", "absolute": "1"}),
+			recordVar("1", "Helper(994), Life", "Time = 0"))
+		attacker[2994] = standing(2994)
+		defender[0] = standing(0)
+	})
+	s.step()
+	own := s.runtimes[0].Context
+	if own.Vars[1] != 900 || own.Health != 1000 {
+		t.Errorf("Helper(994), Life read %d and the fighter has %d, want 900 and 1000", own.Vars[1], own.Health)
+	}
+}
+
+// The random number a controller of the one named draws is the match's: the next draw of the runner follows it.
+func TestTick_RedirectedTargetDrop_MovesTheSeedOfTheRunner(t *testing.T) {
+	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+		attacker[200] = hitTarget(200,
+			ctrlWith("TargetAdd", "Time = 0", map[string]string{"redirectid": "enemynear, ID", "playerid": "ID"}),
+			ctrlWith("TargetDrop", "Time = 0", map[string]string{"redirectid": "enemynear, ID", "excludeid": "5", "keepone": "1"}))
+		defender[0] = standing(0)
+	})
+	s.runtimes[0].Context.GetHit.HitID = 5
+	s.state.RandSeed = 1234
+	s.step()
+	if got := s.runtimes[0].Context.RandSeed; got != s.state.RandSeed || got == 1234 {
+		t.Errorf("seed of the runner %d, of the match %d, want the same, moved from 1234", got, s.state.RandSeed)
+	}
+}
+
+// v1.0.0, char.go:9895-9907: a TargetAdd of a fighter that is a target already still notes the holder, last, with the
+// juggle points it had.
+func TestTick_TargetAddOfATarget_NotesTheHolderLastWithItsJugglePoints(t *testing.T) {
+	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+		attacker[200] = standing(200, ctrlWith("TargetAdd", "Time = 0", map[string]string{"playerid": "enemynear, ID"}))
+		defender[0] = hitTarget(0)
+	})
+	holder := evaluator.TargetRef{Slot: 0}
+	other := evaluator.TargetRef{Slot: 1, Serial: 9}
+	s.runtimes[0].Context.Targets = []evaluator.TargetRef{{Slot: 1}}
+	s.runtimes[1].Context.TargetedBy = []evaluator.TargetedBy{{TargetRef: holder, Juggle: 7}, {TargetRef: other, Juggle: 2}}
+	s.step()
+	got := s.runtimes[1].Context.TargetedBy
+	want := []evaluator.TargetedBy{{TargetRef: other, Juggle: 2}, {TargetRef: holder, Juggle: 7}}
+	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("the enemy is held by %v, want %v", got, want)
+	}
+}
+
+// An AssertSpecial for the helper made in the turn is there, and the fighter that gave it has no flag of its own.
+func TestTick_AssertSpecialForAnother_LeavesTheGiverAlone(t *testing.T) {
+	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+		attacker[200] = standing(200,
+			ctrlWith("AssertSpecial", "1", map[string]string{"flag": "nowalk", "redirectid": "enemynear, ID"}))
+		defender[0] = standing(0)
+	})
+	s.step()
+	if s.runtimes[0].Context.Asserted.Has("nowalk") || !s.runtimes[1].Context.Asserted.Has("nowalk") {
+		t.Errorf("flag of the giver %v, of the enemy %v, want the enemy's only", s.runtimes[0].Context.Asserted.Has("nowalk"), s.runtimes[1].Context.Asserted.Has("nowalk"))
 	}
 }

@@ -485,9 +485,6 @@ func (e compiledExpression) eval(ctx *evaluator.Context) (evaluator.Value, error
 // ResolvedHandler is the handler of a controller type read through the table.
 type ResolvedHandler func(c *ResolvedController, ctx *evaluator.Context) error
 
-// resolvedHandlers are the handlers of the moved types, by lower-cased type.
-var resolvedHandlers = map[string]ResolvedHandler{}
-
 // textParses memoizes the parse of the parameter texts a caller of
 // ApplyController hands in (a .zss controller statement), by text, as the
 // parse caches of the evaluator do; zssTextParses is for a .zss expression.
@@ -518,24 +515,6 @@ func zssTextParse(raw string) (*evaluator.Expression, error) {
 // resolved: one value reused, since the simulation is single-threaded and a
 // handler does not keep it.
 var textResolved ResolvedController
-
-// registerResolved registers the handler of a moved controller type: the
-// compile resolves its parameters once, and ApplyController, which is handed
-// a controller as text (a .zss statement, a caller's own), resolves it at each
-// call and runs the same handler.
-func registerResolved(controllerType string, handler ResolvedHandler) {
-	lower := strings.ToLower(controllerType)
-	spec := controllerSpecs[lower]
-	resolvedHandlers[lower] = handler
-	RegisterController(controllerType, func(ctrl cns.Controller, ctx *evaluator.Context) error {
-		parse := parseFunc(textParse)
-		if ctx.ZSS {
-			parse = zssTextParse
-		}
-		resolve(spec, ctrl, ctx.ZSS, parse, &textResolved)
-		return handler(&textResolved, ctx)
-	})
-}
 
 // ZSSRefusal returns why Ikemen GO refuses a .zss controller at load, or nil. Only
 // one cause is known so far: a VarSet or VarAdd (or the parent and root forms) with a
