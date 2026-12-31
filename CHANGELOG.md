@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.145.0] - 2026-12-31
+
 ### Changed
 
 - For a program that uses the Go module: `FighterProgram.CommonCommandNames` is `CommonCommands`, the commands themselves, given with `WithCommonCommands`; `Context.CheatCommand` is the index of the command plus one; `input.DistinctNames` is `input.CheatList`; `HitDefParams.CornerPush` no longer takes the version, which is `HitDefParams.IkemenStates`.
@@ -1833,7 +1835,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.144.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.145.0...HEAD
+[2.145.0]: https://github.com/openkakutou/engine/compare/v2.144.0...v2.145.0
 [2.144.0]: https://github.com/openkakutou/engine/compare/v2.143.0...v2.144.0
 [2.143.0]: https://github.com/openkakutou/engine/compare/v2.142.0...v2.143.0
 [2.142.0]: https://github.com/openkakutou/engine/compare/v2.141.0...v2.142.0
