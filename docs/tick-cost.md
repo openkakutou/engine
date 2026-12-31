@@ -64,8 +64,7 @@ The copies counted are those two functions' only. Other copies of an `Opponent` 
 made by assignment and are not counted: `snapshotOf` copies the parent and the root
 of a helper, `enterRedirect` gives a redirected fighter its P2 (`CurrentP2`,
 `enemyOf`, `playerOf`), `helperWithLiveParent` and `ownerOfHelpers` fill `readHelper`
-and `liveOwner`, `tickFighter` copies the runtime's `Context` into `turnCtx`, and a
-target lent to a turn (`lentTarget`) holds a copy of a fighter too. Running the check alongside other tests would add their
+and `liveOwner`, and a target lent to a turn (`lentTarget`) holds a copy of a fighter too. Running the check alongside other tests would add their
 allocations and copies: the test does not call `t.Parallel`.
 
 ## Guard the cost of a read on another fighter
@@ -109,8 +108,8 @@ Built with `-tags comparereadings`, two kinds of reading are read twice: through
 copies of the other fighters the reader holds, as the engine does, and on a scratch
 copy of the reader in which each of them is the fighter as it stands at that instant
 (`evaluator/compare_readings.go`, with the root package's `compare_readings.go`
-telling where the fighters are: `turnCtx` for the fighter of the turn, the hooks'
-targets lent and helpers made, else the runtimes). The kinds are every redirection
+telling where the fighters are: the hooks'
+targets lent and helpers made, else the runtimes, the fighter of the turn's included). The kinds are every redirection
 that only reads, and every trigger that reads another fighter with no redirection
 (`readsOthers`: `P2StateNo`, `P2Life`, `P2StateType`, `P2MoveType`, `P2Name`,
 `P3Name` to `P8Name`, `P2Dist`, `P2BodyDist`, `ParentDist`, `RootDist`, `ParentExist`,

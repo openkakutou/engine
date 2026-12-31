@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 depends_on: [144]
 ---
 # The copies of the fighters are replaced by a direct reading

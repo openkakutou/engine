@@ -31,10 +31,15 @@ func remapsAsLeft(players *[match.MaxPlayers]FighterRuntime, runner *evaluator.C
 	}
 	for i := range players {
 		player := &players[i]
-		apply(&player.Context, player.Context.PalRemapOps)
+		// The fighter of the turn is the runtime itself, the ops it has queued all there: only the first ones count.
+		if &player.Context != runner {
+			apply(&player.Context, player.Context.PalRemapOps)
+		}
 		for j := range player.Helpers {
 			helper := &player.Helpers[j].Context
-			apply(helper, helper.PalRemapOps)
+			if helper != runner {
+				apply(helper, helper.PalRemapOps)
+			}
 		}
 	}
 	apply(runner, runner.PalRemapOps[:ops])

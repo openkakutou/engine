@@ -175,7 +175,7 @@ type lentTarget struct {
 }
 
 // lendTargets readies the targets of rt, whose turn begins.
-func (m *turnHooks) lendTargets(rt *FighterRuntime, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime) {
+func (m *turnHooks) lendTargets(rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime) {
 	m.targets = m.targets[:0]
 	for _, ref := range rt.Context.Targets {
 		target := runtimeOf(runtimes, ref)
@@ -183,9 +183,6 @@ func (m *turnHooks) lendTargets(rt *FighterRuntime, state *match.TeamState, runt
 			continue
 		}
 		m.targets = append(m.targets, lentTarget{ref: ref, ctx: target.Context, prepared: target.prepared, asserted: target.shownFlags()})
-		if ref.Serial == 0 {
-			m.targets[len(m.targets)-1].ctx.FighterState = state.Fighters[ref.Slot]
-		}
 	}
 }
 
@@ -202,9 +199,6 @@ func (m *turnHooks) takeTargetsBack(state *match.TeamState, runtimes *[match.Max
 			continue
 		}
 		target.Context, target.prepared = lent.ctx, lent.prepared
-		if lent.ref.Serial == 0 {
-			state.Fighters[lent.ref.Slot] = lent.ctx.FighterState
-		}
 	}
 	m.targets = m.targets[:0]
 	m.giveAddedHits(state, runtimes)
@@ -691,9 +685,6 @@ func updateBinding(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRu
 		} else {
 			target.Velocity = binder.Context.Velocity
 			bindTo(&binder.Context, target)
-			if ref.Serial == 0 {
-				state.Fighters[ref.Slot] = target.FighterState
-			}
 		}
 		refreshSnapshot(state, runtimes, ref.Slot)
 	}

@@ -25,11 +25,10 @@ func pausedFor(state *match.TeamState, superMoveTime, pauseMoveTime int) bool {
 // tickOrFreeze is tickFighter for a fighter the pause leaves moving, its
 // move time counting down; a frozen one stays as it was, showing its current
 // frame.
-func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime FighterRuntime, fighter match.FighterState, opponent evaluator.Opponent, in input.TickInput, tick int, screen [2]float64, camera evaluator.Camera, round int, seed int32) (fighterTickOutput, error) {
+func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime *FighterRuntime, opponent evaluator.Opponent, in input.TickInput, tick int, screen [2]float64, camera evaluator.Camera, round int, seed int32) (fighterTickOutput, error) {
 	if pausedFor(state, runtime.SuperMoveTime, runtime.PauseMoveTime) {
-		runtime.Context.FighterState = fighter
 		runtime.Context.Events, runtime.Context.SoundCuts = nil, evaluator.SoundCuts{}
-		settleInPause(&runtime)
+		settleInPause(runtime)
 		// Its commands were updated for the tick (stepCommands).
 		runtime.inputStepped = false
 		// A frozen fighter draws nothing, and hands on the match's seed as it is.
@@ -37,24 +36,24 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime Fighter
 		// The guard flag is computed again from the keys, a guard state
 		// forcing it only while the fighter acts (char.go:12535-12543,
 		// 12895-12897).
-		runtime.Context.Guarding = canGuardNow(&runtime.Context, in.Directions(fighter.Facing).Back)
+		runtime.Context.Guarding = canGuardNow(&runtime.Context, in.Directions(runtime.Context.Facing).Back)
 		takeHitPower(&runtime.Context)
 		runtime.Unsupported, runtime.SkippedCalls = runtime.Unsupported[:0], runtime.SkippedCalls[:0]
 		frame := runtime.shown
 		if !runtime.hasShown {
 			frame = currentFrame(findAnimation(progs.anims(&runtime.Context), runtime.Context.Anim), runtime.Context.AnimElapsed)
 		}
-		return fighterTickOutput{Runtime: runtime, Frame: frame, Frozen: true}, nil
+		return fighterTickOutput{Frame: frame, Frozen: true}, nil
 	}
 	inHitPause := runtime.HitPause > 0
-	out, err := tickFighter(progs, runtime, fighter, opponent, in, tick, screen, camera, round, seed)
-	takeHitDamage(&out.Runtime.Context)
-	takeHitPower(&out.Runtime.Context)
-	spendMoveTime(state, &out.Runtime, inHitPause)
-	if out.Runtime.Context.ProjContact.Kind != evaluator.ProjContactNone {
-		out.Runtime.Context.ProjContact.Time++ // char.go:12713-12715
+	out, err := tickFighter(progs, runtime, opponent, in, tick, screen, camera, round, seed)
+	takeHitDamage(&runtime.Context)
+	takeHitPower(&runtime.Context)
+	spendMoveTime(state, runtime, inHitPause)
+	if runtime.Context.ProjContact.Kind != evaluator.ProjContactNone {
+		runtime.Context.ProjContact.Time++ // char.go:12713-12715
 	}
-	out.Runtime.Context.DustSpacing++
+	runtime.Context.DustSpacing++
 	return out, err
 }
 
@@ -289,7 +288,7 @@ func raiseDefenceOfTheHit(state *match.TeamState, runtimes *[match.MaxPlayers]Fi
 		return
 	}
 	for other := range runtimes {
-		if !state.IsPresent(other) || !isEnemy(state, slot, other) {
+		if !state.IsPresent(other) || !isEnemy(state, runtimes, slot, other) {
 			continue
 		}
 		raiseDefence(&runtimes[other].Context, r.P2DefMul)

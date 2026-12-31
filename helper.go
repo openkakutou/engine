@@ -139,7 +139,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	if p2 < 0 {
 		return nil
 	}
-	opponent := snapshotOf(state.Fighters[p2], &runtimes[p2].Context)
+	opponent := snapshotOf(runtimes[p2].Context.FighterState, &runtimes[p2].Context)
 	runtimes[p2].showBeforeTurn(&opponent)
 	// A helper new this tick is read before it runs, one held by a pause
 	// does not run: both see the tick's screen and camera.
@@ -201,27 +201,29 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	rt.hooks.runnerHit = h.gotHitTick
 	h.Context.Score, h.Context.ScoreBefore = state.Score, state.ScoreBefore
 	h.Context.BGPalFX, h.Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
-	rt.hooks.lendTargets(&h.FighterRuntime, state, runtimes)
+	rt.hooks.lendTargets(&h.FighterRuntime, runtimes)
 	inHitPause := h.HitPause > 0
 	lifeBefore := h.Context.Health
-	res, err := tickFighter(fighterPrograms{prog, programs[opponentProgramSlot(&h.Context, p2)]}, h.FighterRuntime, h.Context.FighterState, opponent, helperIn, cfg.Tick, screen, cfg.Camera, round, *seed)
+	res, err := tickFighter(fighterPrograms{prog, programs[opponentProgramSlot(&h.Context, p2)]}, &h.FighterRuntime, opponent, helperIn, cfg.Tick, screen, cfg.Camera, round, *seed)
 	if err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
-	*seed = res.Runtime.Context.RandSeed
-	state.Score = res.Runtime.Context.Score
-	state.BGPalFX, state.SpecialFlags = res.Runtime.Context.BGPalFX, res.Runtime.Context.SpecialFlags
-	takeHitDamage(&res.Runtime.Context)
+	*seed = h.Context.RandSeed
+	state.Score = h.Context.Score
+	state.BGPalFX, state.SpecialFlags = h.Context.BGPalFX, h.Context.SpecialFlags
+	takeHitDamage(&h.Context)
 	// Given at the end of the turn, a pause or not (actionRun, v1.0.0, char.go:12166-12169).
-	res.Runtime.Context.MoveHit.Power = 0
-	holdLifeOfTheAlive(&res.Runtime.Context, lifeBefore)
-	spendMoveTime(state, &res.Runtime, inHitPause)
-	res.Runtime.Context.DustSpacing++
-	h.FighterRuntime, h.Frame = res.Runtime, res.Frame
+	h.Context.MoveHit.Power = 0
+	holdLifeOfTheAlive(&h.Context, lifeBefore)
+	spendMoveTime(state, &h.FighterRuntime, inHitPause)
+	h.Context.DustSpacing++
+	h.Frame = res.Frame
 	h.prepared = nil
 	rt.hooks.endTurn(&h.Context)
 	rt.hooks.takeTargetsBack(state, runtimes)
-	givePowerToRoot(state, rt, slot, h.Context.Power)
+	// A helper's power is its player's (powerOwner, char.go:5814-5827): its turn left it the player's; the team's
+	// pool, when power is shared, takes the change when the power is settled, as for the player's own.
+	rt.Context.Power = h.Context.Power
 	if len(h.Context.TagOps) > 0 {
 		applyTagOps(state, programs, runtimes, &h.Context, &out.warnings)
 		syncTeamPlaces(state, runtimes, live)
@@ -356,7 +358,7 @@ type turnHooks struct {
 	slot int
 	// born is the creation counter of the match as the turn began, and as it ends.
 	born    int
-	rt      FighterRuntime // a copy as the turn begins: the helpers it makes are the batch's
+	rt      *FighterRuntime // the player: the helpers it makes are the batch's, not its own
 	prog    FighterProgram
 	serial  int
 	started bool
@@ -405,7 +407,7 @@ func (m *turnHooks) forTurn(players *[match.MaxPlayers]FighterRuntime, slot int,
 	m.players = players
 	noteTurnStart(m, slot, serial)
 	m.seen.isRead, m.thrown.isRead = false, false
-	m.rt, m.slot, m.prog, m.serial, m.started = players[slot], slot, prog, serial, false
+	m.rt, m.slot, m.prog, m.serial, m.started = &players[slot], slot, prog, serial, false
 	ctx.SpawnHelper, ctx.ActOnTarget, ctx.Hooks = spawnFromTurn, actOnTarget, m
 	ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps = seeExplod, seeProjectile, seeRemaps
 }
@@ -428,7 +430,7 @@ func spawnFromTurn(spawner *evaluator.Context, s evaluator.HelperSpawn) {
 	made := len(m.b.helpers)
 	m.b.made = m.born
 	m.b.runOrder = m.actors + made + 1
-	spawnHelper(&m.rt, &m.b, spawner, m.serial, m.prog, s)
+	spawnHelper(m.rt, &m.b, spawner, m.serial, m.prog, s)
 	if len(m.b.helpers) > made {
 		m.b.helpers[made].Born = firstHelperBorn + m.born
 		m.born++
@@ -729,15 +731,6 @@ func bindHelper(rt *FighterRuntime, h *Helper) {
 	case -1:
 		h.Context.Facing = to.Facing.Opposite()
 	}
-}
-
-// givePowerToRoot sets the power of a player to what its helper's turn left it
-// (a helper's power is its player's, powerOwner, char.go:5814-5827), in the
-// match state; the team's pool, when power is shared, takes the change when its
-// power is settled, as it does for the player's own.
-func givePowerToRoot(state *match.TeamState, rt *FighterRuntime, slot, power int) {
-	rt.Context.Power = power
-	state.Fighters[slot].Power = power
 }
 
 // spawnPlace is Ikemen GO's helperPos (char.go:7249-7300) for a helper or a

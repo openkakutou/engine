@@ -40,17 +40,12 @@ func stateNoOf(t *testing.T, slot, serial int) int {
 	return o.StateNo
 }
 
-func TestRealOpponent_TheFighterOfTheTurn_IsReadInTheContextOfTheTurn(t *testing.T) {
+func TestRealOpponent_TheFighterOfTheTurn_IsReadInItsRuntime(t *testing.T) {
 	runtimes := readingMatch(t)
-	turnCtx = evaluator.Context{}
-	turnCtx.Team.Slot, turnCtx.StateNo = 0, 2
 	noteTurnStart(runtimes[0].hooks, 0, 0)
-	if got := stateNoOf(t, 0, 0); got != 1 {
-		t.Errorf("before tickFighter has copied the runtime, StateNo = %d, want the runtime's 1", got)
-	}
-	noteTurnInTurnCtx()
+	runtimes[0].Context.StateNo = 2
 	if got := stateNoOf(t, 0, 0); got != 2 {
-		t.Errorf("in turnCtx, StateNo = %d, want 2", got)
+		t.Errorf("in the turn, StateNo = %d, want the runtime's 2", got)
 	}
 	noteTurnEnd(runtimes[0].hooks)
 	runtimes[0].Context.StateNo = 3

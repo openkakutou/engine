@@ -105,7 +105,7 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 	if caught {
 		override, _ = catchOverride(att, params, rev, false)
 	}
-	programs, state := p.programs, p.state
+	programs := p.programs
 	if attacker.ref.Serial != 0 {
 		rev.ReversedHelpers = append(slices.Clip(rev.ReversedHelpers), attacker.ref)
 	} else {
@@ -194,12 +194,6 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 	}
 	if unhittable[0] >= 0 {
 		rev.UnhittableTime = unhittable[0]
-	}
-	if reverser.isPlayer() {
-		state.Fighters[reverser.ref.Slot] = rev.FighterState
-	}
-	if attacker.isPlayer() {
-		state.Fighters[attacker.ref.Slot] = att.Context.FighterState
 	}
 }
 

@@ -5,7 +5,7 @@ package engine
 // This comparison goes away with backlog item 146, which replaces the copies of the fighters.
 //
 // It tells the evaluator (evaluator/compare_readings.go) where the fighters really are while the
-// tick runs: the one whose turn runs is worked on in turnCtx, a target lent to the turn in the
+// tick runs: the one whose turn runs is worked on in its runtime, a target lent to the turn in the
 // turn's hooks, a helper made in the turn in the hooks' batch, the others in the runtimes.
 
 import (
@@ -23,12 +23,10 @@ var reading struct {
 	tickStart [match.MaxPlayers]match.Position
 	// acted are the fighters that have had their turn in the tick.
 	acted map[actor]bool
-	// turn is the fighter whose turn runs, with hooks, when turnOn; inTurnCtx is that tickFighter
-	// has copied it into turnCtx, where its state is from then until the turn ends.
-	turn      actor
-	hooks     *turnHooks
-	turnOn    bool
-	inTurnCtx bool
+	// turn is the fighter whose turn runs, with hooks, when turnOn.
+	turn   actor
+	hooks  *turnHooks
+	turnOn bool
 }
 
 func noteTick(runtimes *[match.MaxPlayers]FighterRuntime, tickStart *[match.MaxPlayers]match.Position) {
@@ -37,15 +35,13 @@ func noteTick(runtimes *[match.MaxPlayers]FighterRuntime, tickStart *[match.MaxP
 }
 
 func noteTurnStart(hooks *turnHooks, slot, serial int) {
-	reading.turn, reading.hooks, reading.turnOn, reading.inTurnCtx = actor{slot, serial}, hooks, true, false
+	reading.turn, reading.hooks, reading.turnOn = actor{slot, serial}, hooks, true
 }
-
-func noteTurnInTurnCtx() { reading.inTurnCtx = true }
 
 // noteTurnEnd ends the turn of hooks; it was the fighter's own turn, and not one a controller
 // with a redirectid runs at the end of another's, when hooks are those of its player.
 func noteTurnEnd(hooks *turnHooks) {
-	reading.turnOn, reading.inTurnCtx = false, false
+	reading.turnOn = false
 	if reading.runtimes[hooks.slot].hooks == hooks {
 		reading.acted[actor{hooks.slot, hooks.serial}] = true
 	}
@@ -59,9 +55,6 @@ func realContext(slot, serial int) (*evaluator.Context, *Helper) {
 	}
 	rt := &reading.runtimes[slot]
 	if reading.turnOn {
-		if reading.turn == (actor{slot, serial}) && reading.inTurnCtx {
-			return &turnCtx, findHelper(rt.Helpers, serial)
-		}
 		if lent := reading.hooks.lent(evaluator.TargetRef{Slot: slot, Serial: serial}); lent != nil && lent.changed {
 			return &lent.ctx, findHelper(rt.Helpers, serial)
 		}

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/evaluator"
@@ -59,5 +60,31 @@ func TestTick_DrawPalReadsTheRemapsOfTheTick(t *testing.T) {
 	}
 	if got, want := [3]int(fighter.Helpers[1].Context.Vars[:3]), [3]int{4, 4, 9}; got != want {
 		t.Errorf("the helper with its own read %v, want %v", got, want)
+	}
+}
+
+// The remaps the fighter of the turn has asked for count once whether its turn runs on its own runtime (its ops are
+// in players) or on a copy of it (they are not). It passed before remapsAsLeft left the runner out of the runtimes it
+// reads, RemapPal done twice giving the same list in the chains tried: it keeps the two readings equal.
+func TestRemapsAsLeft_TheOpsOfTheFighterOfTheTurn_AreDoneOnce(t *testing.T) {
+	ops := []evaluator.PalRemapOp{
+		{Target: -1, Source: [2]int{1, 1}, Dest: [2]int{1, 2}},
+		{Target: -1, Source: [2]int{1, 2}, Dest: [2]int{1, 3}},
+		{Target: -1, Source: [2]int{1, 1}, Dest: [2]int{1, 4}},
+	}
+	var apart, inPlace [match.MaxPlayers]FighterRuntime
+	runner := evaluator.Context{PalRemapOps: ops}
+	inPlace[0].Context.PalRemapOps = ops
+	got := remapsAsLeft(&inPlace, &inPlace[0].Context, 0, 0, len(ops))
+	want := remapsAsLeft(&apart, &runner, 0, 0, len(ops))
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the runner's ops done on its own runtime: %v, on a copy: %v", got, want)
+	}
+	helper := Helper{Serial: 1}
+	helper.Context.IsHelper, helper.Context.HelperSerial, helper.Context.PalRemapOps = true, 1, ops
+	inPlace[0].Context.PalRemapOps, inPlace[0].Helpers = nil, []Helper{helper}
+	got = remapsAsLeft(&inPlace, &inPlace[0].Helpers[0].Context, 0, 0, len(ops))
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("a helper's ops done on its own runtime: %v, on a copy: %v", got, want)
 	}
 }

@@ -144,7 +144,8 @@ func TestTickFighter_IgnoreHitPauseHitDef_CanHitWhileFrozen(t *testing.T) {
 		return rt
 	}
 
-	unfrozen, err := tickFighter(fighterPrograms{prog, prog}, build(0), fighter, evaluator.Opponent{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	unfrozenRuntime := build(0)
+	unfrozen, err := tickFighter(fighterPrograms{prog, prog}, &unfrozenRuntime, evaluator.Opponent{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatalf("tickFighter (unfrozen): %v", err)
 	}
@@ -152,7 +153,8 @@ func TestTickFighter_IgnoreHitPauseHitDef_CanHitWhileFrozen(t *testing.T) {
 		t.Fatal("control case: the same HitDef must start a hit on an unfrozen tick")
 	}
 
-	frozen, err := tickFighter(fighterPrograms{prog, prog}, build(3), fighter, evaluator.Opponent{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	frozenRuntime := build(3)
+	frozen, err := tickFighter(fighterPrograms{prog, prog}, &frozenRuntime, evaluator.Opponent{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatalf("tickFighter (frozen): %v", err)
 	}

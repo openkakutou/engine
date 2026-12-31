@@ -166,7 +166,7 @@ func RunCompiled(ctx *evaluator.Context, state CompiledState, exists func(int) b
 // RunCompiledInPlace is RunCompiled on *ctx itself, which may be partly updated when
 // it fails. ctx reaches the controllers' handlers, function values, so the
 // compiler puts it on the heap: a caller that runs states every tick gives one
-// it keeps, as the engine's turnCtx (.vibe/decisions/062).
+// it keeps, as the engine does with the Context of a fighter's runtime (.vibe/decisions/062).
 func RunCompiledInPlace(ctx *evaluator.Context, state CompiledState, exists func(int) bool, hitPause bool) (Effects, error) {
 	return runControllers(ctx, &state, exists, hitPause)
 }

@@ -858,7 +858,7 @@ func TestTick_AHelperMadeByAHelperStartsFromItsMakersPower(t *testing.T) {
 }
 
 // With PowerShare the PowerAdd of a helper's turn joins the team's power once:
-// givePowerToRoot and the settling of the team's power both added it.
+// the helper handing its power to its player and the settling of the team's power both added it.
 func TestTickTeams_PowerShare_AHelpersHeaderPowerAddCountsOnce(t *testing.T) {
 	spawner := spawnerProgram(nil)
 	s := spawner.States[1000]

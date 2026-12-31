@@ -22,7 +22,7 @@ func applyTagOps(state *match.TeamState, programs *[match.MaxPlayers]FighterProg
 			op.State, op.Ctrl, op.Standby, op.HasMember = -1, -1, -1, false
 		}
 		if op.State >= 0 {
-			enterOtherState(state, programs, runtimes, target, op.State)
+			enterOtherState(programs, runtimes, target, op.State)
 		}
 		if op.HasMember {
 			if err := state.ChangeTagOrder(target, op.Member); err != nil {
@@ -44,7 +44,7 @@ func applyTagOps(state *match.TeamState, programs *[match.MaxPlayers]FighterProg
 		if partner, ok := state.PartnerTag(target, op.Partner); ok {
 			state.SetStandby(partner, !op.In)
 			if op.PartnerState >= 0 {
-				enterOtherState(state, programs, runtimes, partner, op.PartnerState)
+				enterOtherState(programs, runtimes, partner, op.PartnerState)
 			}
 			if op.PartnerCtrl >= 0 {
 				runtimes[partner].Context.Ctrl = op.PartnerCtrl == 1
@@ -75,11 +75,9 @@ func tagHelper(program FighterProgram, rt *FighterRuntime, op evaluator.TagOp) {
 // 6943-6944, 6985).
 // shortcut: a state the fighter does not have is not entered, without the
 // warning Ikemen GO gives.
-func enterOtherState(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slot, number int) {
+func enterOtherState(programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, slot, number int) {
 	ctx := &runtimes[slot].Context
-	ctx.FighterState = state.Fighters[slot]
 	pendStateChange(programs[slot], ctx, number)
-	state.Fighters[slot] = ctx.FighterState
 }
 
 // syncTeamPlaces copies what the match state says of standby, member order

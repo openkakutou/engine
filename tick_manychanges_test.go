@@ -35,8 +35,10 @@ func manyChangesStates() map[int]cns.StateDef {
 	}
 }
 
-func manyChangesTick(prog FighterProgram, rt FighterRuntime) (fighterTickOutput, error) {
-	return tickFighter(fighterPrograms{prog, prog}, rt, rt.Context.FighterState, evaluator.Opponent{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+// manyChangesTick runs a tick on a copy of rt, which it returns as the tick left it.
+func manyChangesTick(prog FighterProgram, rt FighterRuntime) (FighterRuntime, fighterTickOutput, error) {
+	out, err := tickFighter(fighterPrograms{prog, prog}, &rt, evaluator.Opponent{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	return rt, out, err
 }
 
 func TestTick_ThousandChangeStatesInOneTick_RunsEachNewStateAndKeepsItsEffects(t *testing.T) {
@@ -45,11 +47,11 @@ func TestTick_ThousandChangeStatesInOneTick_RunsEachNewStateAndKeepsItsEffects(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := manyChangesTick(prog, rt)
+	ran, out, err := manyChangesTick(prog, rt)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := out.Runtime.Context
+	ctx := ran.Context
 	if ctx.Vars[0] != manyChangesRuns {
 		t.Errorf("var(0) = %d, want %d (one run of state 200 per change)", ctx.Vars[0], manyChangesRuns)
 	}
@@ -84,7 +86,7 @@ func TestTick_ThousandChangeStatesInOneTick_DoesNotAllocatePerRun(t *testing.T) 
 		t.Fatal(err)
 	}
 	allocs := testing.AllocsPerRun(20, func() {
-		if _, err := manyChangesTick(prog, rt); err != nil {
+		if _, _, err := manyChangesTick(prog, rt); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -102,7 +104,7 @@ func BenchmarkTick_ThousandChangeStatesInOneTick(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := manyChangesTick(prog, rt); err != nil {
+		if _, _, err := manyChangesTick(prog, rt); err != nil {
 			b.Fatal(err)
 		}
 	}

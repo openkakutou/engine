@@ -18,9 +18,9 @@ const allSlots = 1<<match.MaxPlayers - 1
 // fighter's teamside is its FighterState.Side, which ModifyPlayer changes.
 // A player on standby (Tag) is nobody's enemy.
 // shortcut: disabled players do not exist yet.
-func isEnemy(state *match.TeamState, fighter, other int) bool {
-	side := state.Fighters[other].Side
-	return side >= 0 && side != state.Fighters[fighter].Side && !state.IsStandby(other)
+func isEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, fighter, other int) bool {
+	side := runtimes[other].Context.Side
+	return side >= 0 && side != runtimes[fighter].Context.Side && !state.IsStandby(other)
 }
 
 // fights reports that neither fighter is on standby: a standby one neither

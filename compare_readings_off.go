@@ -12,6 +12,4 @@ func noteTick(*[match.MaxPlayers]FighterRuntime, *[match.MaxPlayers]match.Positi
 
 func noteTurnStart(*turnHooks, int, int) {}
 
-func noteTurnInTurnCtx() {}
-
 func noteTurnEnd(*turnHooks) {}
