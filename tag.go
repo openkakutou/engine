@@ -81,13 +81,10 @@ func enterOtherState(programs *[match.MaxPlayers]FighterProgram, runtimes *[matc
 }
 
 // syncTeamPlaces copies what the match state says of standby, member order
-// and leader to every fighter's context and snapshot, after a Tag controller
+// and leader to every fighter's context, after a Tag controller
 // changed them.
 func syncTeamPlaces(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	for _, i := range live {
 		setTeamPlace(state, &runtimes[i], i)
-	}
-	for _, i := range live {
-		refreshSnapshot(state, runtimes, i)
 	}
 }

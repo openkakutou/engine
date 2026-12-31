@@ -1260,7 +1260,7 @@ func TestTurnToP2_OpponentOf640_IsBehindInTheCommonSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 50}, Facing: match.FacingRight}, StateType: 'S'}
-	ctx.P2 = evaluator.Opponent{Valid: true, FighterState: match.FighterState{Position: match.Position{X: 90}}, Consts: wide}
+	ctx.P2 = &evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 90}}, Consts: wide}
 	TurnToP2(&ctx)
 	if ctx.Facing != match.FacingLeft {
 		t.Errorf("facing = %v, want left (turned toward the opponent behind it)", ctx.Facing)
@@ -1274,7 +1274,7 @@ func TestTurnToP2_OpponentOf640_IsBehindInTheCommonSpace(t *testing.T) {
 // later, not in the tick it crosses.
 func TestTurnToP2_OpponentCrossingThisTick_IsSeenWhereTheTickStarted(t *testing.T) {
 	ctx := evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 50}, Facing: match.FacingRight}, StateType: 'S'}
-	ctx.P2 = evaluator.Opponent{Valid: true, FighterState: match.FighterState{Position: match.Position{X: 40}}, TickStart: match.Position{X: 60}, HasTickStart: true}
+	ctx.P2 = &evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 40}}, TickStart: match.Position{X: 60}, HasTickStart: true}
 	TurnToP2(&ctx)
 	if ctx.Facing != match.FacingRight {
 		t.Errorf("turned to %v on the tick the opponent crossed, want it to turn on the next", ctx.Facing)
@@ -1292,7 +1292,7 @@ func TestTurnToP2_OpponentCrossingThisTick_IsSeenWhereTheTickStarted(t *testing.
 // acted first, is already behind the fighter.
 func TestTurnOnChange_OpponentCrossedThisTick_IsSeenWhereItIsNow(t *testing.T) {
 	ctx := evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 50}, Facing: match.FacingRight}, StateType: 'S', Ctrl: true}
-	ctx.P2 = evaluator.Opponent{Valid: true, FighterState: match.FighterState{Position: match.Position{X: 40}}, TickStart: match.Position{X: 60}, HasTickStart: true}
+	ctx.P2 = &evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 40}}, TickStart: match.Position{X: 60}, HasTickStart: true}
 	TurnOnChange(&ctx)
 	if ctx.Facing != match.FacingLeft {
 		t.Errorf("facing %v after a change with the opponent behind now, want left", ctx.Facing)

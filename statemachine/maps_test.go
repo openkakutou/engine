@@ -27,8 +27,8 @@ func wantMap(t *testing.T, who string, m map[string]evaluator.Value, name string
 // reads see it at once: they share the map.
 func TestApplyController_ParentAndRootMaps(t *testing.T) {
 	root, parent := mapsOf("shadows", 1), mapsOf()
-	ctx := evaluator.Context{IsHelper: true, HelperSerial: 2, Root: evaluator.Opponent{Valid: true, Maps: root},
-		Parent: evaluator.Opponent{Valid: true, IsHelper: true, HelperSerial: 1, Maps: parent}}
+	ctx := evaluator.Context{IsHelper: true, HelperSerial: 2, Root: &evaluator.Context{Maps: root},
+		Parent: &evaluator.Context{IsHelper: true, HelperSerial: 1, Maps: parent}}
 	applyMap(t, &ctx, "ParentMapSet", map[string]string{"map": `"Follower"`, "value": "3"})
 	applyMap(t, &ctx, "ParentMapAdd", map[string]string{"map(follower)": "2"})
 	applyMap(t, &ctx, "RootMapAdd", map[string]string{"map": `"shadows"`, "value": "1"})
@@ -56,9 +56,9 @@ func TestApplyController_MapOfAParentThatIsGone(t *testing.T) {
 
 // v1.0.0, char.go:9579-9607: every player of the side, not the other side, nor the helper that runs it.
 func TestApplyController_TeamMaps(t *testing.T) {
-	all := make([]evaluator.Opponent, 4)
+	all := make([]*evaluator.Context, 4)
 	for i := range all {
-		all[i] = evaluator.Opponent{Valid: true, Maps: mapsOf("together", 1)}
+		all[i] = &evaluator.Context{Maps: mapsOf("together", 1)}
 	}
 	ctx := evaluator.Context{IsHelper: true, HelperSerial: 1, Players: all, Root: all[0]}
 	applyMap(t, &ctx, "TeamMapAdd", map[string]string{"map": "together", "value": "2"})
@@ -88,7 +88,7 @@ func TestApplyController_MapReset(t *testing.T) {
 // id nobody has does nothing.
 func TestApplyController_MapSetForAnother(t *testing.T) {
 	enemy := mapsOf()
-	ctx := evaluator.Context{P2Slot: 1, P2: evaluator.Opponent{Valid: true, Maps: enemy, FighterState: match.FighterState{Side: match.SideP2}}, Maps: mapsOf("mine", 6)}
+	ctx := evaluator.Context{P2Slot: 1, P2: &evaluator.Context{Maps: enemy, FighterState: match.FighterState{Side: match.SideP2}}, Maps: mapsOf("mine", 6)}
 	applyMap(t, &ctx, "MapSet", map[string]string{"map": "x", "value": "map(mine)", "redirectid": "enemynear, ID"})
 	wantMap(t, "the enemy", enemy, "x", 6)
 	applyMap(t, &ctx, "MapSet", map[string]string{"map": "y", "value": "1", "redirectid": "999"})
@@ -151,7 +151,7 @@ func TestApplyController_RemapSpritePreset(t *testing.T) {
 
 // redirectid: v1.0.0, bytecode.go:12527-12531.
 func TestApplyController_RemapSpriteOfAnother(t *testing.T) {
-	ctx := evaluator.Context{P2Slot: 1, P2: evaluator.Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideP2}}}
+	ctx := evaluator.Context{P2Slot: 1, P2: &evaluator.Context{FighterState: match.FighterState{Side: match.SideP2}}}
 	applyMap(t, &ctx, "RemapSprite", map[string]string{"preset": "Red", "source": "0, 0", "dest": "7, 5 + 2", "redirectid": "enemynear, ID"})
 	if ctx.SpriteRemaps != nil || len(ctx.RedirectedOps) != 1 {
 		t.Fatalf("remaps %v, asked of others %v; want none of its own and one asked", ctx.SpriteRemaps, ctx.RedirectedOps)

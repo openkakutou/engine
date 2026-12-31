@@ -14,3 +14,10 @@ Code is moved, not changed: a behaviour to correct gets its own commit.
 ## Acceptance Criteria
 - [ ] `tickSlots` reads as the list of the steps, and no function of the package is longer than about 100 lines without its reason written
 - [ ] No match changes, reference or recorded
+
+## Notes
+What the review of item 146 found, there before it:
+
+- `tickSlots` holds every phase of a tick (about 430 lines), `applyHitReaction` is about 290 lines, and `tickFighter` mixes what readies the `Context` with the turn itself.
+- `FighterRuntime` gathers unrelated concerns, and `evaluator.Context` has about 190 fields.
+- The controllers that write a map are listed by hand in several places (`statemachine/inspect.go`, `statemachine/maps.go`): one list would do.

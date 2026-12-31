@@ -253,28 +253,38 @@ func TestTickTeams_TargetControllers_ActOnTheEnemyHitNotTheP2(t *testing.T) {
 	}
 }
 
-func TestTickTeams_EveryFighterSeesTheSnapshotsOfAllPlayersBySlot(t *testing.T) {
+// Every fighter reads every player by slot, the Context of each, nil for an empty slot (Context.Players); a tick
+// hands none of these links back.
+func TestTickTeams_EveryFighterReadsAllPlayersBySlot(t *testing.T) {
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
 		0: {bodyProgram(), at(-300, match.FacingRight)},
 		1: {bodyProgram(), at(300, match.FacingLeft)},
 		2: {bodyProgram(), at(-200, match.FacingRight)},
 		3: {bodyProgram(), at(200, match.FacingLeft)},
 	})
-	res := tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
-	for viewer := 0; viewer < 4; viewer++ {
+	tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	for viewer := range 4 {
+		if m.Runtimes[viewer].Context.Players != nil {
+			t.Errorf("slot %d holds its players once the tick is over", viewer)
+		}
+	}
+	linkFighters(&m.Runtimes, []int{0, 1, 2, 3})
+	for viewer := range 4 {
 		players := m.Runtimes[viewer].Context.Players
 		if len(players) != match.MaxPlayers {
 			t.Fatalf("slot %d sees %d players, want %d", viewer, len(players), match.MaxPlayers)
 		}
-		for slot := 0; slot < match.MaxPlayers; slot++ {
-			if players[slot].Valid != (slot < 4) {
-				t.Errorf("slot %d sees player %d valid = %v, want %v", viewer, slot, players[slot].Valid, slot < 4)
+		for slot := range match.MaxPlayers {
+			want := &m.Runtimes[slot].Context
+			if slot >= 4 {
+				want = nil
 			}
-			if slot < 4 && players[slot].Position != res.State.Fighters[slot].Position {
-				t.Errorf("slot %d sees player %d at %v, want %v", viewer, slot, players[slot].Position, res.State.Fighters[slot].Position)
+			if players[slot] != want {
+				t.Errorf("slot %d sees player %d as %p, want %p", viewer, slot, players[slot], want)
 			}
 		}
 	}
+	unlinkFighters(&m.Runtimes)
 }
 
 func TestTickTeams_SideWithoutFighter_ReturnsError(t *testing.T) {
@@ -352,15 +362,16 @@ func TestTickTeams_PowerShare_PowerAddByAPartnerLandsOnTheTeamPower(t *testing.T
 // Ikemen GO reads a redirected Power from the live owner (getPower,
 // char.go:5825-5827): once P3 adds to the team power, the fighters acting
 // after it read P1's new power through partner/enemy redirections.
-func TestTickTeams_PowerShare_SnapshotsOfTheTeamShowItsNewPowerAtOnce(t *testing.T) {
+func TestTickTeams_PowerShare_TheTeamShowsItsNewPowerAtOnce(t *testing.T) {
 	m := powerMatch(t, [4]string{"0", "0", "30", "0"})
 	tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
+	m.Link()
 	players := m.Runtimes[3].Context.Players
 	if len(players) == 0 {
-		t.Fatal("P4 has no snapshots of the other players")
+		t.Fatal("P4 does not read the other players")
 	}
 	if got := players[0].Power; got != 30 {
-		t.Errorf("P4's snapshot of P1 power = %d, want 30 (P3's add on the team power)", got)
+		t.Errorf("P4 reads P1 power = %d, want 30 (P3's add on the team power)", got)
 	}
 }
 
@@ -453,7 +464,7 @@ func TestTickTeams_PowerShare_TwoHitStateHeadersInOneTickAddUp(t *testing.T) {
 	}
 }
 
-func TestTickTeams_SnapshotsCarryTheLifeMaxOfTheirPlayer(t *testing.T) {
+func TestTickTeams_PlayersReadTheLifeMaxOfEachPlayer(t *testing.T) {
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
 		0: {bodyProgram(), at(-300, match.FacingRight)},
 		1: {bodyProgram(), at(300, match.FacingLeft)},
@@ -462,9 +473,10 @@ func TestTickTeams_SnapshotsCarryTheLifeMaxOfTheirPlayer(t *testing.T) {
 	})
 	m.State.LifeMax = [match.MaxPlayers]int{1200, 800, 600, 700}
 	tickTeams(t, m, 1, noInput)
+	m.Link()
 	for slot, want := range []int{1200, 800, 600, 700} {
 		if got := m.Runtimes[0].Context.Players[slot].LifeMax; got != want {
-			t.Errorf("snapshot of slot %d LifeMax = %d, want %d", slot, got, want)
+			t.Errorf("slot %d reads LifeMax %d of player %d, want %d", 0, got, slot, want)
 		}
 	}
 }

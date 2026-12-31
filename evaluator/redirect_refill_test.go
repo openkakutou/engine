@@ -7,15 +7,13 @@ import (
 	"github.com/openkakutou/engine/v2/match"
 )
 
-// A redirection reads the fighter it names as it is when the expression runs:
-// nothing of an earlier read is kept (enterRedirect refills the Context it
-// reads from every time).
+// A redirection reads the fighter it names where it stands when the expression runs.
 
 func redirectCtx() *Context {
 	ctx := &Context{}
 	ctx.IsHelper, ctx.HelperSerial = true, 1
-	ctx.Root = Opponent{Valid: true}
-	ctx.P2 = Opponent{Valid: true}
+	ctx.Root = &Context{}
+	ctx.P2 = &Context{}
 	return ctx
 }
 
@@ -43,9 +41,9 @@ func TestEvaluate_RedirectedVariable_ReadsTheValueItHasAtEachEvaluation(t *testi
 func TestEvaluate_RedirectedToAHelper_FollowsTheHelpersThereAre(t *testing.T) {
 	ctx := redirectCtx()
 	ctx.IsHelper = false
-	helper := Opponent{Valid: true, HelperID: 3}
+	helper := &Context{HelperID: 3}
 	helper.Vars[0] = 9
-	ctx.Helpers = []Opponent{helper}
+	ctx.Helpers = []*Context{helper}
 	if got := evalInt(t, "Helper(3),Var(0)", ctx); got != 9 {
 		t.Fatalf("with the helper = %d, want 9", got)
 	}
@@ -54,7 +52,7 @@ func TestEvaluate_RedirectedToAHelper_FollowsTheHelpersThereAre(t *testing.T) {
 		t.Errorf("after the helper was destroyed = %d, want 0", got)
 	}
 	helper.Vars[0] = 4
-	ctx.Helpers = []Opponent{{Valid: true, HelperID: 8}, helper}
+	ctx.Helpers = []*Context{{HelperID: 8}, helper}
 	if got := evalInt(t, "Helper(3),Var(0)", ctx); got != 4 {
 		t.Errorf("with another helper spawned before it = %d, want 4", got)
 	}
@@ -73,7 +71,7 @@ func TestEvaluate_RedirectedToTheTarget_FollowsTheEnemyThatIsHit(t *testing.T) {
 		t.Errorf("without a target = %d, want 0", got)
 	}
 	ctx.Targets = []TargetRef{{Slot: 1}}
-	ctx.P2 = Opponent{Valid: true, MoveType: 'H'}
+	ctx.P2 = &Context{MoveType: 'H'}
 	ctx.P2.Vars[2] = 6
 	if got := evalInt(t, "Target,Var(2)", ctx); got != 6 {
 		t.Errorf("another enemy hit = %d, want 6", got)
@@ -88,7 +86,7 @@ func TestEvaluate_RedirectionOfARootThenOfTheEnemy_DoesNotKeepTheRootsOpponent(t
 	if got := evalInt(t, "Root,P2Dist X", ctx); got != 20 {
 		t.Fatalf("Root,P2Dist X = %d, want 20", got)
 	}
-	// The enemy has no opponent in its own snapshot: 0, not the root's 20.
+	// The enemy has no opponent of its own: 0, not the root's 20.
 	if got := evalInt(t, "P2,P2Dist X", ctx); got != 0 {
 		t.Errorf("P2,P2Dist X after a root read = %d, want 0", got)
 	}
@@ -98,15 +96,10 @@ func TestEvaluate_RedirectionOfARootThenOfTheEnemy_DoesNotKeepTheRootsOpponent(t
 	}
 }
 
-// varSet on the redirected char, v1.0.0, bytecode.go:2402-2405: the write is seen at once, and given to the engine.
+// varSet on the redirected char, v1.0.0, bytecode.go:2402-2405: the write is seen at once.
 func TestEvaluate_AssignmentInARedirection_WritesToTheFighterItNames(t *testing.T) {
 	ctx := redirectCtx()
 	ctx.Root.Vars[1] = 5
-	var written []VarOp
-	ctx.WriteOther = func(_ *Context, to TargetRef, op VarOp) error {
-		written = append(written, op)
-		return nil
-	}
 	expr, err := Parse("Root,Var(1) := 9 + Var(2)")
 	if err != nil {
 		t.Fatal(err)
@@ -119,21 +112,18 @@ func TestEvaluate_AssignmentInARedirection_WritesToTheFighterItNames(t *testing.
 	if ctx.Root.Vars[1] != 10 || ctx.Vars[1] != 7 {
 		t.Errorf("var(1) of the root = %d and of the reader = %d, want 10 and 7", ctx.Root.Vars[1], ctx.Vars[1])
 	}
-	if len(written) != 1 || written[0].Index != 1 || written[0].Value.Int() != 10 {
-		t.Errorf("given to the engine: %+v, want var(1) := 10", written)
-	}
 }
 
 func TestEvaluate_RedirectionsChainedDeeperThanTheScratchLevels_ReadTheSameAsShallowOnes(t *testing.T) {
 	ctx := redirectCtx()
 	ctx.IsHelper = false
 	// Helper 1 of helper 1 of ... six levels down, var(0) = 3 in the last.
-	chain := Opponent{Valid: true, HelperID: 1}
+	chain := &Context{HelperID: 1}
 	chain.Vars[0] = 3
 	for range 5 {
-		chain = Opponent{Valid: true, HelperID: 1, Helpers: []Opponent{chain}}
+		chain = &Context{HelperID: 1, Helpers: []*Context{chain}}
 	}
-	ctx.Helpers = []Opponent{chain}
+	ctx.Helpers = []*Context{chain}
 	expr := "Helper(1),Helper(1),Helper(1),Helper(1),Helper(1),Helper(1),Var(0)"
 	if got := evalInt(t, expr, ctx); got != 3 {
 		t.Errorf("six chained redirections = %d, want 3", got)
@@ -155,10 +145,9 @@ func BenchmarkEvaluate_RedirectedTriggers(b *testing.B) {
 	}
 }
 
-// What a := in a redirection writes goes with the Context it was written
-// in: the variables Opponent does not carry (var(60) and up, fvar(40) and up,
-// sysfvar, map) must read as they do in any other redirection afterwards.
-func TestEvaluate_AssignmentOfAVariableTheSnapshotDoesNotCarry_IsNotSeenByTheNextRedirection(t *testing.T) {
+// A := in a redirection writes in the fighter it names only: a variable of the root (var(60) and up, fvar(40) and up,
+// sysfvar, map) is not read in P2 afterwards.
+func TestEvaluate_AssignmentOfAVariableOfTheRoot_IsNotSeenByTheNextRedirectionToP2(t *testing.T) {
 	for _, tc := range []struct{ assign, read string }{
 		{"Root,var(70) := 1", "P2,var(70)"},
 		{"Root,fvar(45) := 1.5", "P2,fvar(45)"},
@@ -180,9 +169,7 @@ func TestEvaluate_AssignmentOfAVariableTheSnapshotDoesNotCarry_IsNotSeenByTheNex
 	}
 }
 
-// The Context a redirection reads shares its slices and maps with the
-// fighter it was filled from (Helpers, Anims, Consts, Players); a := in the
-// redirection must not write through them, but to the variables of the fighter it names.
+// A := in a redirection writes the variables and the maps of the fighter it names, not those of the fighter that reads.
 func TestEvaluate_AssignmentInARedirection_DoesNotWriteTheFightersOwnMapsOrVariables(t *testing.T) {
 	ctx := redirectCtx()
 	ctx.Maps = map[string]Value{}
@@ -197,24 +184,19 @@ func TestEvaluate_AssignmentInARedirection_DoesNotWriteTheFightersOwnMapsOrVaria
 	}
 }
 
-// Nothing a redirection that writes nothing reads leaves a trace in the
-// Context it read from but the fields fillContext sets: after a battery of
-// redirected triggers, Random included, the Context is the one built the long
-// way (the fields it does not set are zero, which is what a redirected
-// fighter's snapshot does not carry).
-func TestEvaluate_RedirectedTriggers_LeaveTheScratchContextAsFreshlyBuilt(t *testing.T) {
+// Nothing a redirection that writes nothing reads leaves a trace in the fighter it read: after a battery of redirected
+// triggers, Random included, it is as it was (the match's random seed is the reader's).
+func TestEvaluate_RedirectedTriggers_LeaveTheFighterReadAsItWas(t *testing.T) {
 	ctx := redirectCtx()
 	ctx.RandSeed = 777
 	ctx.Root.Vars[3] = 2
 	ctx.Root.Position = match.Position{X: 12, Y: -3}
+	want := *ctx.Root
 	for _, expr := range []string{"Root,Random", "Root,Var(3) + Pos X", "Root,P2Dist X", "Root,Time", "Root,StateNo = 0", "Root,Anim"} {
 		evalInt(t, expr, ctx)
 	}
-	var want Context
-	ctx.Root.fillContext(&want)
-	want.Players = ctx.Players
-	if !reflect.DeepEqual(redirectContexts[0].Context, want) {
-		t.Errorf("the Context a redirection read from is not the one built from the snapshot")
+	if !reflect.DeepEqual(*ctx.Root, want) {
+		t.Errorf("the fighter a redirection read is not as it was")
 	}
 }
 
@@ -223,7 +205,7 @@ func TestEvaluate_RedirectedTriggers_LeaveTheScratchContextAsFreshlyBuilt(t *tes
 func TestEvaluate_RedirectedP2_IsTheReaderOneOnOne(t *testing.T) {
 	ctx := &Context{}
 	ctx.Side, ctx.StateNo, ctx.Position = match.SideP2, 1050, match.Position{X: -30}
-	ctx.P2 = Opponent{Valid: true}
+	ctx.P2 = &Context{}
 	ctx.P2.Side, ctx.P2.Position, ctx.P2.Facing = match.SideP1, match.Position{X: 45}, match.FacingLeft
 	if got := evalInt(t, "enemynear,P2Dist X", ctx); got != 75 {
 		t.Errorf("enemynear,P2Dist X = %d, want 75", got)
@@ -238,7 +220,7 @@ func TestEvaluate_RedirectedP2_IsTheReaderOneOnOne(t *testing.T) {
 	helper := &Context{}
 	helper.Side, helper.IsHelper, helper.Position = match.SideP2, true, match.Position{X: 500}
 	helper.P2 = ctx.P2
-	helper.Root = Opponent{Valid: true}
+	helper.Root = &Context{}
 	helper.Root.Side, helper.Root.Position = match.SideP2, match.Position{X: -30}
 	if got := evalInt(t, "enemynear,P2Dist X", helper); got != 75 {
 		t.Errorf("read by a helper = %d, want 75, the distance to its player", got)
@@ -248,10 +230,12 @@ func TestEvaluate_RedirectedP2_IsTheReaderOneOnOne(t *testing.T) {
 func TestEvaluate_RedirectedP2_IsItsNearestEnemyInATeam(t *testing.T) {
 	ctx := &Context{}
 	ctx.Side, ctx.Position, ctx.Team.Slot = match.SideP1, match.Position{X: -100}, 0
-	ctx.Players = make([]Opponent, match.MaxPlayers)
+	ctx.Players = make([]*Context, match.MaxPlayers)
 	for slot, x := range []float64{-100, 60, 20, 150} {
-		p := &ctx.Players[slot]
-		p.Valid, p.Side, p.Position, p.Facing, p.Team.Slot = true, match.Side(slot%2), match.Position{X: x}, match.FacingLeft, slot
+		p := &Context{}
+		ctx.Players[slot] = p
+		p.Players = ctx.Players
+		p.Side, p.Position, p.Facing, p.Team.Slot = match.Side(slot%2), match.Position{X: x}, match.FacingLeft, slot
 	}
 	if got := evalInt(t, "enemy(0),P2Dist X", ctx); got != 40 {
 		t.Errorf("enemy(0),P2Dist X = %d, want 40, to the reader's partner", got)
@@ -263,7 +247,7 @@ func TestEvaluate_RedirectedP2_IsItsNearestEnemyInATeam(t *testing.T) {
 func TestEvaluate_RedirectedEnemies_AreTheReader(t *testing.T) {
 	ctx := &Context{}
 	ctx.Side, ctx.StateNo = match.SideP2, 1050
-	ctx.P2 = Opponent{Valid: true}
+	ctx.P2 = &Context{}
 	ctx.P2.Side = match.SideP1
 	for _, stateNo := range []int{1050, 5150} {
 		ctx.StateNo, ctx.OverKO = stateNo, stateNo == 5150
@@ -281,7 +265,7 @@ func TestEvaluate_RedirectedEnemies_AreTheReader(t *testing.T) {
 func TestEvaluate_RedirectedP2BodyDistY_FollowsTheReadersVersion(t *testing.T) {
 	ctx := &Context{IkemenChar: true, MugenVersion: [2]int{1, 1}}
 	ctx.Side, ctx.Position = match.SideP1, match.Position{Y: 200}
-	ctx.P2 = Opponent{Valid: true, MugenVersion: [2]int{1, 0}}
+	ctx.P2 = &Context{MugenVersion: [2]int{1, 0}}
 	ctx.P2.Side = match.SideP2
 	bodies := evalInt(t, "EnemyNear, P2BodyDist Y", ctx)
 	ctx.IkemenChar, ctx.MugenVersion = false, [2]int{1, 0}

@@ -64,8 +64,7 @@ func TestTick_DrawPalReadsTheRemapsOfTheTick(t *testing.T) {
 }
 
 // The remaps the fighter of the turn has asked for count once whether its turn runs on its own runtime (its ops are
-// in players) or on a copy of it (they are not). It passed before remapsAsLeft left the runner out of the runtimes it
-// reads, RemapPal done twice giving the same list in the chains tried: it keeps the two readings equal.
+// in players) or on a copy of it (they are not).
 func TestRemapsAsLeft_TheOpsOfTheFighterOfTheTurn_AreDoneOnce(t *testing.T) {
 	ops := []evaluator.PalRemapOp{
 		{Target: -1, Source: [2]int{1, 1}, Dest: [2]int{1, 2}},

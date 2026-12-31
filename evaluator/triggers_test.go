@@ -416,12 +416,12 @@ func TestEval_EdgeDistancesFollowFacing(t *testing.T) {
 // the moment (the distances are tested in the root package, e2e_guarddist_test.go).
 func TestEval_InGuardDistReadsTheFlagOfTheLastHitDetection(t *testing.T) {
 	ctx := fighterCtx()
-	ctx.P2 = Opponent{Valid: true, MoveType: 'A', HitDefAttr: 1}
+	ctx.P2 = &Context{MoveType: 'A', HitDefAttr: 1}
 	if mustEval(t, "InGuardDist", ctx).Bool() {
 		t.Error("flag off: want out, whatever the opponent is doing")
 	}
 	ctx.InGuardDist = true
-	ctx.P2 = Opponent{}
+	ctx.P2 = &Context{}
 	if !mustEval(t, "InGuardDist", ctx).Bool() {
 		t.Error("flag on: want in")
 	}
@@ -431,7 +431,7 @@ func TestEval_InGuardDistReadsTheFlagOfTheLastHitDetection(t *testing.T) {
 // none yet (backlog item 024), so a fighter, or its opponent, has 0.
 func TestEval_NumProjIsZeroWithoutProjectiles(t *testing.T) {
 	ctx := fighterCtx()
-	ctx.P2 = Opponent{Valid: true}
+	ctx.P2 = &Context{}
 	if got := mustEval(t, "NumProj + p2,NumProj", ctx); got.Number != 0 || got.Kind != KindInt {
 		t.Errorf("NumProj + p2,NumProj = %v kind %v, want int 0", got.Number, got.Kind)
 	}
@@ -451,7 +451,7 @@ func TestEval_HitPauseTimeReadsTheRemainingPause(t *testing.T) {
 func TestEval_IDIsFiftySixPlusTheSide(t *testing.T) {
 	ctx := fighterCtx()
 	ctx.Side = match.SideP2
-	ctx.P2 = Opponent{Valid: true}
+	ctx.P2 = &Context{}
 	ctx.P2.Side = match.SideP1
 	if got := mustEval(t, "ID * 100 + p2,ID", ctx); got.Number != 5756 {
 		t.Errorf("ID * 100 + p2,ID = %v, want 5756", got.Number)
@@ -464,7 +464,7 @@ func TestEval_IDIsFiftySixPlusTheSide(t *testing.T) {
 // are the maximum too.
 func TestEval_JugglePointsIsTheMaximumWithoutJuggleTracking(t *testing.T) {
 	ctx := fighterCtx()
-	ctx.P2 = Opponent{Valid: true}
+	ctx.P2 = &Context{}
 	if got := mustEval(t, "JugglePoints(p2, ID)", ctx); got.Number != 15 {
 		t.Errorf("JugglePoints(p2, ID) = %v, want data.airjuggle 15", got.Number)
 	}

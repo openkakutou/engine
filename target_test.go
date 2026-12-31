@@ -34,6 +34,7 @@ func runOps(t *testing.T, attacker, defender *evaluator.Context, ctrls ...cns.Co
 	state.Fighters[1] = defender.FighterState
 	hooks := &turnHooks{}
 	ctx := &runtimes[0].Context
+	ctx.P2 = &runtimes[1].Context
 	hooks.forTurn(&runtimes, 0, FighterProgram{}, 0, 0, ctx)
 	hooks.lendTargets(&runtimes[0], &runtimes)
 	for _, c := range ctrls {
@@ -43,7 +44,7 @@ func runOps(t *testing.T, attacker, defender *evaluator.Context, ctrls ...cns.Co
 	}
 	hooks.endTurn(ctx)
 	hooks.endTargets(&state, &runtimes)
-	updateBinding(&state, &runtimes, &runtimes[0], 0, 0)
+	updateBinding(&runtimes, &runtimes[0], 0, 0)
 	*attacker, *defender = runtimes[0].Context, runtimes[1].Context
 }
 
@@ -543,23 +544,22 @@ func TestHitAdd_CountsForTheHitsReceivedAndForTheCombo(t *testing.T) {
 			a.Targets, d.TargetedBy = nil, nil
 		}
 		d.MoveType, d.ReceivedHits, d.Side = tt.moveType, tt.received, match.SideP2
-		a.P2 = d.Snapshot()
 		runOps(t, &a, &d, hitAdd)
-		if d.ReceivedHits != tt.wants || a.ComboCount != tt.wantCombo || a.P2.ReceivedHits != tt.wants {
-			t.Errorf("%s: received %d (read as %d), combo %d, want %d and %d", tt.name, d.ReceivedHits, a.P2.ReceivedHits, a.ComboCount, tt.wants, tt.wantCombo)
+		if d.ReceivedHits != tt.wants || a.ComboCount != tt.wantCombo {
+			t.Errorf("%s: received %d, combo %d, want %d and %d", tt.name, d.ReceivedHits, a.ComboCount, tt.wants, tt.wantCombo)
 		}
 	}
 }
 
 // A Target* controller changes the target where it stands, as v1.0.0's do on the *Char: the runtime of
-// the match has the change while the turn lasts, and the attacker reads it in its copies of the target.
+// the match has the change while the turn lasts.
 func TestTargetVelSet_ChangesTheTargetAtOnceInTheTurn(t *testing.T) {
 	a, d := boundPair()
 	a.P2Slot = 1
-	a.P2 = snapshotOf(d.FighterState, &d)
 	var runtimes [match.MaxPlayers]FighterRuntime
 	runtimes[0] = FighterRuntime{Context: a}
 	runtimes[1].Context = d
+	runtimes[0].Context.P2 = &runtimes[1].Context
 	hooks := &turnHooks{}
 	ctx := &runtimes[0].Context
 	hooks.forTurn(&runtimes, 0, FighterProgram{}, 0, 0, ctx)
@@ -570,13 +570,9 @@ func TestTargetVelSet_ChangesTheTargetAtOnceInTheTurn(t *testing.T) {
 	if got := runtimes[1].Context.Velocity; got.X != -4 || got.Y != 6 {
 		t.Errorf("the target of the match has velocity %v in the turn, want -4,6", got)
 	}
-	if got := ctx.P2.Velocity; got.X != -4 || got.Y != 6 {
-		t.Errorf("the attacker reads %v of its target, want -4,6", got)
-	}
 }
 
-// A helper that is a target of another player's turn is changed in the list of helpers of its player, and what the
-// attacker reads of it is shown too.
+// A helper that is a target of another player's turn is changed in the list of helpers of its player.
 func TestTargetVelSet_ChangesAHelperOfAnotherPlayerWhereItStands(t *testing.T) {
 	var runtimes [match.MaxPlayers]FighterRuntime
 	runtimes[0].Context.Targets = []evaluator.TargetRef{{Slot: 1, Serial: 7}}
@@ -586,8 +582,6 @@ func TestTargetVelSet_ChangesAHelperOfAnotherPlayerWhereItStands(t *testing.T) {
 	helper.Context.IsHelper, helper.Context.HelperSerial = true, 7
 	helper.Context.Facing = match.FacingRight
 	runtimes[1].Helpers = []Helper{helper}
-	runtimes[0].Context.P2.Helpers = []evaluator.Opponent{snapshotOf(helper.Context.FighterState, &helper.Context)}
-	runtimes[0].Context.P2.Helpers[0].HelperSerial = 7
 	hooks := &turnHooks{}
 	ctx := &runtimes[0].Context
 	hooks.forTurn(&runtimes, 0, FighterProgram{}, 0, 0, ctx)
@@ -597,9 +591,6 @@ func TestTargetVelSet_ChangesAHelperOfAnotherPlayerWhereItStands(t *testing.T) {
 	}
 	if got := runtimes[1].Helpers[0].Context.Velocity.X; got != 4 {
 		t.Errorf("the helper in its player's list has x velocity %v in the turn, want 4", got)
-	}
-	if got := ctx.P2.Helpers[0].Velocity.X; got != 4 {
-		t.Errorf("the attacker reads x velocity %v of the helper, want 4", got)
 	}
 	hooks.endTurn(ctx)
 	hooks.endTargets(&match.TeamState{}, &runtimes)

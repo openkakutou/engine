@@ -164,9 +164,10 @@ func compileZoomVar(n callNode) code {
 	}
 	none := ZoomState{Scale: 1}
 	return reading(func(ctx *Context) Value {
-		if ctx.runner().MatchInfo.Zoom == nil {
+		zoom := ctx.runner().MatchInfo.Zoom
+		if zoom == nil {
 			return read(ctx, &none)
 		}
-		return read(ctx, ctx.runner().MatchInfo.Zoom)
+		return read(ctx, zoom)
 	})
 }

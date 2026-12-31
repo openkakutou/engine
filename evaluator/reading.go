@@ -3,8 +3,8 @@ package evaluator
 // A redirected expression ("p2, X", "helper(5), X") reads a Context that is not its own: the one of the fighter it
 // names. What belongs to the reading, not to that fighter, is kept here, beside the reading: who reads, whether the
 // fighter read is in the state it runs, and the P2 it has for this expression. The simulation is single-threaded, so
-// one package variable holds the reading in progress; enterRedirect sets it and leaveRedirect puts the one before it
-// back, so that nothing has to be written on the fighter read.
+// one package variable holds the reading in progress; withRedirect and its two variants (redirect.go) set it and put the
+// one before it back, so that nothing has to be written on the fighter read.
 
 // readState is the reading in progress of the Context at.
 type readState struct {
@@ -21,17 +21,34 @@ type readState struct {
 	// isIkemen is whether what the reader runs is of an Ikemen GO character.
 	isIkemen bool
 	// p2 is the P2 that at has for this expression.
-	p2 *Opponent
+	p2 *Context
 }
 
 // current is the reading in progress.
 var current readState
 
+// runAsOwnReader is run on ctx, a fighter a redirection reads, with the scale and the Ikemen GO flag of ctx itself
+// where the reader's were, as the trigger names its own (ownReaderNode). The reading before is put back when run returns,
+// or panics.
+func runAsOwnReader(ctx *Context, run func(*Context) (Value, error)) (Value, error) {
+	redirectStack = append(redirectStack, current)
+	defer leaveRedirect()
+	current.scl, current.isIkemen = ctx.Scl(), ctx.RunsIkemenStates()
+	return run(ctx)
+}
+
+// ResetReading drops the reading a recovered panic left, as a tick begins.
+func ResetReading() {
+	current = readState{}
+	redirectStack = redirectStack[:0]
+}
+
 // leaveRedirect ends the reading enterRedirect began and puts back the one it interrupted, also when the
 // expression failed.
 func leaveRedirect() {
-	redirectDepth--
-	current = redirectContexts[redirectDepth].before
+	last := len(redirectStack) - 1
+	current = redirectStack[last]
+	redirectStack = redirectStack[:last]
 }
 
 // runner is the fighter whose expression is being read, itself or the one that redirected to this Context: the only one
@@ -77,11 +94,11 @@ func (c *Context) outOfState() bool {
 }
 
 // p2 is the P2 the fighter has for the expression read: its own, or the one the redirection gave it.
-func (c *Context) p2() *Opponent {
+func (c *Context) p2() *Context {
 	if current.at == c {
 		return current.p2
 	}
-	return &c.P2
+	return c.P2
 }
 
 // p2Last is that the fighter has no P2 any more, its enemies being all over KO. A fighter a redirection reads

@@ -52,14 +52,12 @@ func TestEval_StateOwner(t *testing.T) {
 // order they were made.
 func familyOf(t *testing.T) Context {
 	ctx := duel(t, 0, match.FacingRight, 10, match.FacingLeft)
-	helper := func(serial int) Opponent {
-		h := Opponent{Valid: true, IsHelper: true, HelperSerial: serial, MadeOrder: serial, HelperID: 100 + serial, ParentIsOwner: true}
-		return h
+	helper := func(serial int) *Context {
+		return &Context{IsHelper: true, HelperSerial: serial, MadeOrder: serial, HelperID: 100 + serial, Parent: &Context{}}
 	}
 	first, second, third := helper(1), helper(2), helper(3)
-	second.ParentIsOwner = false
-	second.ParentSnap = &Opponent{Valid: true, IsHelper: true, HelperSerial: 1}
-	ctx.Helpers = []Opponent{third, first, second}
+	second.Parent = &Context{IsHelper: true, HelperSerial: 1}
+	ctx.Helpers = []*Context{third, first, second}
 	ctx.HelpersMade = 3
 	return ctx
 }

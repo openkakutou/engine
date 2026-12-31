@@ -52,7 +52,7 @@ go get -u github.com/openkakutou/engine/v2
 - [docs/departures.md](docs/departures.md) — the five bugs of Ikemen GO v1.0.0 that the engine corrects, and how to play them to check a recording
 - [docs/wasm.md](docs/wasm.md) — the WebAssembly module's JavaScript API, how to build it locally, and the release pipeline that publishes it
 - [docs/samematch.md](docs/samematch.md) — how every tick of 19 matches is compared with its recorded state, so that a change of the engine shows
-- [docs/tick-cost.md](docs/tick-cost.md) — what a tick costs in time, memory and copies, and the checks that fail when it asks for more
+- [docs/tick-cost.md](docs/tick-cost.md) — what a tick costs in time and memory, and the checks that fail when it asks for more
 <!-- vibe:end:docs-index -->
 
 <!-- vibe:begin:usage -->

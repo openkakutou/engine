@@ -37,7 +37,7 @@ func manyChangesStates() map[int]cns.StateDef {
 
 // manyChangesTick runs a tick on a copy of rt, which it returns as the tick left it.
 func manyChangesTick(prog FighterProgram, rt FighterRuntime) (FighterRuntime, fighterTickOutput, error) {
-	out, err := tickFighter(fighterPrograms{prog, prog}, &rt, evaluator.Opponent{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	out, err := tickFighterAgainst(fighterPrograms{prog, prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	return rt, out, err
 }
 

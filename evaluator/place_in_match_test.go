@@ -9,15 +9,15 @@ import (
 
 // Two players, each with helpers made in turn: the first of player 2 came before the second of player 1.
 func matchWithHelpers() Context {
-	helper := func(id, order int) Opponent {
-		return Opponent{Valid: true, IsHelper: true, HelperID: id, HelperSerial: order, MadeOrder: order}
+	helper := func(id, order int) *Context {
+		return &Context{IsHelper: true, HelperID: id, HelperSerial: order, MadeOrder: order}
 	}
 	gone := helper(12, 2)
 	gone.Destroyed = true
 	return Context{
 		FighterState: match.FighterState{Side: match.SideP1},
-		Helpers:      []Opponent{helper(10, 1), gone, helper(11, 4)},
-		P2:           Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideP2}, Helpers: []Opponent{helper(20, 3)}},
+		Helpers:      []*Context{helper(10, 1), gone, helper(11, 4)},
+		P2:           &Context{FighterState: match.FighterState{Side: match.SideP2}, Helpers: []*Context{helper(20, 3)}},
 	}
 }
 
@@ -45,7 +45,7 @@ func TestPlayerIndex_NamesTheCharacterOfThatIndex(t *testing.T) {
 
 func TestLocalCoord_IsTheSpaceOfTheCharacterItself(t *testing.T) {
 	wide := &Constants{width: 1280, height: 720}
-	ctx := Context{Consts: wide, P2: Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideP2}}}
+	ctx := Context{Consts: wide, P2: &Context{FighterState: match.FighterState{Side: match.SideP2}}}
 	for text, want := range map[string]float64{
 		"LocalCoord X": 1280, "LocalCoord Y": 720, "P2, LocalCoord X": 320, "P2, LocalCoord Y": 240,
 	} {

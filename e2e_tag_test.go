@@ -129,6 +129,7 @@ func TestE2E_Tag2v2_NonLeadersTagOutAtTheFightStartAndWaitOutsideTheScreen(t *te
 			t.Errorf("slot %d Ctrl = %v, want %v", slot, got, ctrl)
 		}
 	}
+	e.r.Match.Link()
 	if got, want := e.r.Match.Runtimes[0].Context.P2.Position, e.fighter(1).Position; got != want {
 		t.Errorf("P1's P2 at %v, want P2's %v: the waiting enemy is nobody's enemy", got, want)
 	}
@@ -168,6 +169,7 @@ func TestE2E_Tag2v2_ShiftCommandBringsThePartnerInAndTheLeaderOut(t *testing.T) 
 		t.Errorf("leader member %d, MemberNo of P1, P3 = %d, %d, want 1, 1, 0 (changeTagLeader, char.go:6517-6582)", st.Leader[0], st.MemberNo[0], st.MemberNo[2])
 	}
 	e.step("")
+	e.r.Match.Link()
 	leader, err := evaluator.Evaluate("TeamLeader", e.r.Match.Runtimes[1].Context)
 	if err != nil || leader.Int() != 2 {
 		t.Errorf("TeamLeader read by P2 = %v, %v, want 2: its own side's leader is unchanged", leader, err)

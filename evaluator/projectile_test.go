@@ -14,7 +14,7 @@ func TestEvaluate_ProjCancelTimeIsMinusOneWithoutCancel(t *testing.T) {
 // states, also redirected.
 func TestEvaluate_InCustomState(t *testing.T) {
 	ctx := Context{InOpponentStates: true}
-	ctx.P2 = Opponent{Valid: true, InCustomState: false}
+	ctx.P2 = &Context{InOpponentStates: false}
 	for expr, want := range map[string]bool{"InCustomState": true, "p2,InCustomState": false} {
 		v, err := Evaluate(expr, ctx)
 		if err != nil || v.Bool() != want {

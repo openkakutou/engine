@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: [144]
 ---
 # The copies of the fighters are replaced by a direct reading
@@ -26,7 +26,7 @@ How steps 4 and 5 are done, in three parts, the tests green and the matches the 
 - c. `Context.P2`, `Parent`, `Root`, `Helpers` and `Players` become links to the real `Context` of each, set in one place, again whenever the list of helpers changes, and cut from the match handed back. `Opponent`, `Snapshot`, `fillContext`, `snapshotOf`, `refreshSnapshot` and the comparison go.
 
 ## Acceptance Criteria
-- [ ] No reference match of `samematch` and no recorded match of the `game` repository changes, or the change is proven closer to v1.0.0
-- [ ] `evaluator.Opponent` and `VarOps` no longer exist, nor the comparison of item 144
-- [ ] A tick costs no more than before, by the check of item 144 and as `docs/tick-cost.md` says
-- [ ] A new `Context` field is read on another fighter without any other line of code
+- [x] No reference match of `samematch` and no recorded match of the `game` repository changes, or the change is proven closer to v1.0.0
+- [x] `evaluator.Opponent` and `VarOps` no longer exist, nor the comparison of item 144
+- [x] A tick costs no more than before, by the check of item 144 and as `docs/tick-cost.md` says
+- [x] A new `Context` field is read on another fighter without any other line of code

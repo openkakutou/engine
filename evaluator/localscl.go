@@ -37,39 +37,13 @@ func (c *Context) toReader(v float64) float64 {
 	return match.Rescale(v, c.Scl(), current.scl)
 }
 
-// Scl is the opponent's localscl, as Context.Scl.
-func (o *Opponent) Scl() float64 {
-	if o.LocalScl != 0 {
-		return o.LocalScl
-	}
-	return float64(o.Consts.RawLocalScl())
-}
-
 // ownerScl is the ratio of the character whose states the fighter runs now:
 // its own, or the one of StateOwner in a custom state.
 func (c *Context) ownerScl() float64 {
 	if !c.InOpponentStates {
 		return float64(c.Consts.RawLocalScl())
 	}
-	return float64(c.customStateOwner().Consts.RawLocalScl())
-}
-
-// customStateOwner is the player whose states and animations a fighter runs
-// when they are not its own: StateOwner in a team match, else its P2.
-func (c *Context) customStateOwner() *Opponent {
-	if c.StateOwner >= 0 && c.StateOwner < len(c.Players) {
-		return &c.Players[c.StateOwner]
-	}
-	run := c.runner()
-	if run == c {
-		return &c.P2
-	}
-	// A redirection gives its fighter a P2 only when the expression reads it.
-	if run.Side == c.Side {
-		return &run.P2
-	}
-	player := playerOf(run, false)
-	return &player
+	return float64(c.StateOwnerCharacter.Consts.RawLocalScl())
 }
 
 // FollowStateOwner is stateChange1's rescale (char.go:6814-6852): when the state
@@ -124,7 +98,7 @@ func (c *Context) ClsnScale() (anim, xscale, yscale float64) {
 // shownConsts are the constants of the character whose animation the fighter shows.
 func (c *Context) shownConsts() *Constants {
 	if c.AnimFromOpponent {
-		return c.customStateOwner().Consts
+		return c.StateOwnerCharacter.Consts
 	}
 	return c.Consts
 }

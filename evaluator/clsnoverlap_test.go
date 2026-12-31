@@ -14,7 +14,7 @@ func facingFighters() Context {
 		{Time: 2, Clsn2: body, Clsn1: []air.ClsnBox{{Left: 0, Top: -40, Right: 19, Bottom: -30}}},
 		{Time: -1, Clsn2: body, Clsn1: []air.ClsnBox{{Left: 0, Top: -40, Right: 20, Bottom: -30}}},
 	}}}
-	ctx := Context{Anims: anims, RunOrder: 1, P2: Opponent{Valid: true, Anims: anims, RunOrder: 2}}
+	ctx := Context{Anims: anims, RunOrder: 1, P2: &Context{Anims: anims, RunOrder: 2}}
 	ctx.P2.Side, ctx.P2.Position, ctx.P2.Facing = match.SideP2, match.Position{X: 30}, match.FacingLeft
 	ctx.P2.Team.Slot = 1
 	return ctx

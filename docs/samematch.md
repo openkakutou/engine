@@ -23,7 +23,7 @@ samematch/testdata/reference.json ◄┘  compared; the first differing tick is 
   alone plays: no `game`.
 - A changed match fails with the character, the tick, and the command below.
 - It also plays the four of them that need no collection to check what a tick asks for:
-  memory, allocations and copies of the fighters (`docs/tick-cost.md`).
+  memory and allocations (`docs/tick-cost.md`).
 - The reference holds 32 bits per tick in hex (about 5 KB a match). Updating it
   is explicit, like the differential's baseline, and writes only the matches
   the run played:
@@ -46,17 +46,6 @@ The same digests compare two versions of the engine on any character of the
 collection, both sides played by the computer: `cmd/matchcost -digests`
 (`docs/tick-cost.md`).
 
-## Opponent
+## The links between the fighters
 
-`evaluator.Opponent` is the state of the other fighters, copied by hand. Two
-reflect tests fail when a field is forgotten: `TestSnapshotOf_EveryFieldOfOpponentIsSet`
-(`tick.go`'s `snapshotOf` must set every field of an Opponent, from a Context
-with everything in it) and `TestOpponent_EveryFieldIsCarriedByFillContext`
-(`evaluator/opponent.go`'s `fillContext` must carry every field into the
-Context a redirection reads; the two lists at the top of the test name the
-exceptions).
-
-Built with `-tags comparereadings`, `go test ./samematch -run TestReadings` plays the same
-matches with every redirected trigger, and every trigger that reads another fighter, read a
-second time on the fighters themselves; the digests must stay the reference's, and the
-differences are printed (`docs/tick-cost.md`, until backlog item 146 replaces the copies).
+`Context.P2`, `Parent`, `Root`, `Helpers` and `Players` point to the fighters of the match: they are skipped (`skips` in `samematch/hash.go`), as are `TickStart` and `StateOwnerCharacter` (the constants and versions of the state owner), which come from the fighters and their programs. A tick hands none of the links back, so they are nil in every match the digest reads. `TestRedirection_ReadsTheSameAsTheFighterItself` (`evaluator/redirection_test.go`) shows that a field of the `Context` is read on another fighter with no other line of code.

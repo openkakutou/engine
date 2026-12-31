@@ -25,7 +25,7 @@ func TestEvaluate_GetHitVarAttrComparesTheHitTaken(t *testing.T) {
 		{"GetHitVar(attr) = CA, SA", hit, false},
 		{"GetHitVar(attr) != SCA, SA", hit, false},
 		{"GetHitVar(attr) = SCA, SA", Context{}, false},
-		{"p2, GetHitVar(attr) = SCA, SA", Context{P2: hit.Snapshot()}, true},
+		{"p2, GetHitVar(attr) = SCA, SA", Context{P2: &hit}, true},
 	} {
 		got, err := Evaluate(c.expr, c.ctx)
 		if err != nil {
@@ -40,9 +40,9 @@ func TestEvaluate_GetHitVarAttrComparesTheHitTaken(t *testing.T) {
 
 // GetHitVar(playerid) and (playerno) name who landed the hit (v1.0.0, bytecode.go:3168-3171, char.go:842-843).
 func TestEvaluate_GetHitVarNamesWhoLandedTheHit(t *testing.T) {
-	helper := Opponent{Valid: true, IsHelper: true, HelperSerial: 4, MadeOrder: 2}
+	helper := &Context{IsHelper: true, HelperSerial: 4, MadeOrder: 2}
 	reader := func(hit GetHit) Context {
-		return Context{P2: Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideP2}, Helpers: []Opponent{helper}}, GetHit: hit}
+		return Context{P2: &Context{FighterState: match.FighterState{Side: match.SideP2}, Helpers: []*Context{helper}}, GetHit: hit}
 	}
 	for _, c := range []struct {
 		name string

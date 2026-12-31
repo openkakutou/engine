@@ -700,10 +700,16 @@ func (c *Context) RunsWinMugenStates() bool {
 	return !c.RunsIkemenStates() && c.StatesMugenVersion() == winMugen
 }
 
+// IsWinMugenCharacter reports that the fighter's own character is written for WinMUGEN, whatever states it runs:
+// what stWgi tells at minus other than 0 (v1.0.0, char.go:3679-3685).
+func (c *Context) IsWinMugenCharacter() bool {
+	return !c.IkemenChar && c.MugenVersion == winMugen
+}
+
 // StatesMugenVersion is the mugenversion of the character RunsIkemenStates tells of.
 func (c *Context) StatesMugenVersion() [2]int {
 	if c.InOpponentStates && !c.outOfState() {
-		return c.customStateOwner().MugenVersion
+		return c.StateOwnerCharacter.MugenVersion
 	}
 	return c.MugenVersion
 }

@@ -24,8 +24,8 @@ func TestHelperVar_GivesTheHelperTypeAsANumber(t *testing.T) {
 }
 
 func TestHelperVar_IsReadThroughARedirection(t *testing.T) {
-	helper := Opponent{Valid: true, IsHelper: true, HelperID: 7, PlayerType: true, KeyCtrl: [3]bool{true}, MadeWith: HelperParams{OwnClsnScale: true}}
-	ctx := Context{Helpers: []Opponent{helper}}
+	helper := &Context{IsHelper: true, HelperID: 7, PlayerType: true, KeyCtrl: [3]bool{true}, MadeWith: HelperParams{OwnClsnScale: true}}
+	ctx := Context{Helpers: []*Context{helper}}
 	for text, want := range map[string]float64{
 		"Helper(7), HelperVar(HelperType)": 2, "Helper(7), HelperVar(KeyCtrl)": 1, "Helper(7), HelperVar(OwnClsnScale)": 1,
 	} {

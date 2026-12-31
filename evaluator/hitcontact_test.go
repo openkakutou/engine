@@ -151,7 +151,7 @@ func TestEval_HitDefAttr_OfTheOpponent_ReadsItsAttribute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := Context{P2: Opponent{Valid: true, MoveType: 'A', HitDefAttr: scAT}}
+	ctx := Context{P2: &Context{MoveType: 'A', HitDefAttr: scAT}}
 	if got := evalFloat(t, "p2,hitDefAttr = SC,AT", ctx); got != 1 {
 		t.Errorf("p2,hitDefAttr = SC,AT = %v, want 1", got)
 	}

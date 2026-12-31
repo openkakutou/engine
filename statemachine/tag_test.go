@@ -15,9 +15,9 @@ import (
 // player, so playerID ids are 56 (slot 0), 57 (slot 2), 58 (slot 1), 59
 // (slot 3) (initPlayerID, system.go:2235-2262).
 func tagContext() evaluator.Context {
-	players := make([]evaluator.Opponent, match.MaxPlayers)
+	players := make([]*evaluator.Context, match.MaxPlayers)
 	for slot := 0; slot < 4; slot++ {
-		players[slot] = evaluator.Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideOfSlot(slot)}}
+		players[slot] = &evaluator.Context{FighterState: match.FighterState{Side: match.SideOfSlot(slot)}}
 	}
 	return evaluator.Context{
 		FighterState: match.FighterState{StateNo: 200},
@@ -177,8 +177,8 @@ func TestTagOut_PartnerAndMemberNo_AreRecorded(t *testing.T) {
 func TestRedirectID_OfAHelper_NamesThatHelper(t *testing.T) {
 	const own, other = 58, 59
 	helper := evaluator.Context{IsHelper: true, HelperSerial: 4, MadeOrder: 1}
-	helper.P2 = evaluator.Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideP2}}
-	helper.Helpers = []evaluator.Opponent{{Valid: true, HelperSerial: 9, MadeOrder: 2}}
+	helper.P2 = &evaluator.Context{FighterState: match.FighterState{Side: match.SideP2}}
+	helper.Helpers = []*evaluator.Context{{HelperSerial: 9, MadeOrder: 2}}
 	for id, serial := range map[int]int{own: 4, other: 9} {
 		ctx := helper
 		redirect := strconv.Itoa(id)

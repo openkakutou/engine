@@ -160,13 +160,13 @@ func TestConstants_WidthsThatAreNotPowersOfTwo_ScaleTheDefaultsByTheirRatio(t *t
 // is (distX and distY, v1.0.0, char.go:8977-9012).
 func TestEval_TheDistancesOfABoundCharacter_AreFromItsBinder(t *testing.T) {
 	helper := Context{IsHelper: true, Bind: HelperBind{Root: true, Time: 1, Pos: [2]float64{5, -20}}}
-	helper.Root.Valid, helper.Root.Position = true, match.Position{X: 50, Y: 10}
-	helper.P2.Valid, helper.P2.Position = true, match.Position{X: 100}
+	helper.Root = &Context{FighterState: match.FighterState{Position: match.Position{X: 50, Y: 10}}}
+	helper.P2 = &Context{FighterState: match.FighterState{Position: match.Position{X: 100}}}
 	free := helper
 	free.Bind.Time = 0
 	target := Context{}
 	target.GetHit.Bind = TargetBind{Held: true, Slot: 1, X: 5, Y: 20}
-	target.P2.Valid, target.P2.Position = true, match.Position{X: 100, Y: 10}
+	target.P2 = &Context{FighterState: match.FighterState{Position: match.Position{X: 100, Y: 10}}}
 	ikemen := helper
 	ikemen.IkemenChar = true
 	for _, tt := range []struct {
@@ -191,7 +191,7 @@ func TestEval_TheDistancesOfAHeldEnemy_AreFromItsBinderForBothSides(t *testing.T
 		held := Context{FighterState: match.FighterState{Side: match.Side(1 - reader), Position: match.Position{X: 90}}, Team: TeamInfo{Slot: 1 - reader}}
 		held.GetHit.Bind = TargetBind{Held: true, Slot: reader, X: 30}
 		binder := Context{FighterState: match.FighterState{Side: match.Side(reader), Position: match.Position{X: 40}}, Team: TeamInfo{Slot: reader}}
-		binder.P2, binder.P2Slot = held.Snapshot(), 1-reader
+		binder.P2, binder.P2Slot = &held, 1-reader
 		if got := evalFloat(t, "enemy, p2dist x", binder); got != -30 {
 			t.Errorf("read by player %d: enemy, p2dist x = %v, want -30", reader+1, got)
 		}

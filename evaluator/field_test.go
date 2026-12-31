@@ -34,16 +34,15 @@ func TestIntTriggers_ReadTheFieldOfTheirName(t *testing.T) {
 	}
 }
 
-// What a redirection reads straight from a snapshot is what it reads through the
-// Context made from it.
-func TestRedirect_ReadFromTheSnapshot_IsTheSameAsThroughItsContext(t *testing.T) {
-	var o Opponent
+// What a redirection reads straight from the fighter (onOpponent) is what the general path reads of it.
+func TestRedirect_QuickRead_IsTheSameAsTheGeneralPath(t *testing.T) {
+	var o Context
 	counter := 0
 	testfill.NonZero(reflect.ValueOf(&o).Elem(), &counter, 0)
 	o.StateType, o.MoveType = 'C', 'H'
-	o.Helpers = []Opponent{{Valid: true, HelperID: 7}, {Valid: true, HelperID: 7, Destroyed: true}, {Valid: true, HelperID: 8}}
-	var ctx Context
-	o.fillContext(&ctx)
+	o.P2, o.Parent, o.Root, o.Players = nil, nil, nil, nil
+	o.Helpers = []*Context{{HelperID: 7}, {HelperID: 7, Destroyed: true}, {HelperID: 8}}
+	ctx := &o
 	exprs := []string{"var(0)", "var(59)", "fvar(0)", "fvar(39)", "statetype = C", "statetype != C", "movetype = H", "movetype != A",
 		"numhelper(7)", "numhelper(0)", "sysvar(1)", "sysfvar(1)"}
 	for name := range intTriggers {
@@ -59,11 +58,11 @@ func TestRedirect_ReadFromTheSnapshot_IsTheSameAsThroughItsContext(t *testing.T)
 			continue
 		}
 		direct++
-		if got, want := e.code.onOpponent(&o), e.code.read(&ctx); got != want {
-			t.Errorf("%s read from the snapshot = %v, through its Context %v", expr, got, want)
+		if got, want := e.code.onOpponent(ctx), e.code.read(ctx); got != want {
+			t.Errorf("%s read quickly = %v, by the general path %v", expr, got, want)
 		}
 	}
 	if direct < 18 {
-		t.Errorf("%d of %d expressions are read from the snapshot, want most of them", direct, len(exprs))
+		t.Errorf("%d of %d expressions are read quickly, want most of them", direct, len(exprs))
 	}
 }

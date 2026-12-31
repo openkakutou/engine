@@ -12,13 +12,12 @@ import (
 
 // squadPlayer is the root player of slot in a 2v2 Simul match: slot&1 its
 // side, named "N<number>", at x, facing right on side P1 and left on side P2.
-func squadPlayer(slot int, x float64) Opponent {
+func squadPlayer(slot int, x float64) *Context {
 	facing := match.FacingRight
 	if slot&1 == 1 {
 		facing = match.FacingLeft
 	}
-	return Opponent{
-		Valid: true,
+	return &Context{
 		FighterState: match.FighterState{
 			Side: match.SideOfSlot(slot), Position: match.Position{X: x}, Facing: facing,
 			Health: 1000 + slot, StateNo: 0,
@@ -31,9 +30,10 @@ func squadPlayer(slot int, x float64) Opponent {
 // squad is the view slot self has of a 2v2 Simul match whose four players are
 // at xs (by slot); its P2 is set by the test when it reads it.
 func squad(self int, xs [4]float64) Context {
-	players := make([]Opponent, match.MaxPlayers)
+	players := make([]*Context, match.MaxPlayers)
 	for slot, x := range xs {
 		players[slot] = squadPlayer(slot, x)
+		players[slot].Players = players
 	}
 	return Context{
 		FighterState: players[self].FighterState,
@@ -47,7 +47,7 @@ func squad(self int, xs [4]float64) Context {
 // P2; side is the fighter's own.
 func onevone(side match.Side) Context {
 	ctx := Context{FighterState: match.FighterState{Side: side}, Team: TeamInfo{Slot: int(side), Mode: match.TeamSingle, Size: 1}}
-	ctx.P2 = Opponent{Valid: true, FighterState: match.FighterState{Side: 1 - side, Health: 400}, Name: "Foe"}
+	ctx.P2 = &Context{FighterState: match.FighterState{Side: 1 - side, Health: 400}, Name: "Foe"}
 	return ctx
 }
 
@@ -136,14 +136,14 @@ func TestEval_TeamTriggers_InOneOnOne_ReadSingle(t *testing.T) {
 // char.go:6027-6040: numPlayer counts every character, helpers included.
 func TestEval_NumPlayer_CountsHelpersOfEveryPlayer(t *testing.T) {
 	ctx := squad(0, [4]float64{0, 100, -50, 300})
-	ctx.Helpers = []Opponent{{Valid: true, IsHelper: true}, {Valid: true, IsHelper: true}}
-	ctx.Players[1].Helpers = []Opponent{{Valid: true, IsHelper: true}}
+	ctx.Helpers = []*Context{{IsHelper: true}, {IsHelper: true}}
+	ctx.Players[1].Helpers = []*Context{{IsHelper: true}}
 	if got := evalFloat(t, "numplayer", ctx); got != 7 {
 		t.Errorf("numplayer = %v, want 4 players + 3 helpers", got)
 	}
 	one := onevone(match.SideP1)
-	one.Helpers = []Opponent{{Valid: true, IsHelper: true}}
-	one.P2.Helpers = []Opponent{{Valid: true, IsHelper: true}, {Valid: true, IsHelper: true}}
+	one.Helpers = []*Context{{IsHelper: true}}
+	one.P2.Helpers = []*Context{{IsHelper: true}, {IsHelper: true}}
 	if got := evalFloat(t, "numplayer", one); got != 5 {
 		t.Errorf("one-on-one numplayer = %v, want 2 players + 3 helpers", got)
 	}
@@ -163,7 +163,7 @@ func TestEval_NumEnemy_CountsKnockedOutEnemiesNotPartners(t *testing.T) {
 	}
 	// 1v2: a Single fighter against a pair sees both.
 	single := squad(1, [4]float64{0, 100, -50, 300})
-	single.Players[3].Valid = false
+	single.Players[3] = nil
 	if got := evalFloat(t, "numenemy", single); got != 2 {
 		t.Errorf("numenemy of a lone fighter against two = %v, want 2", got)
 	}
@@ -193,7 +193,7 @@ func TestEval_PlayerExistTriggers_InOneOnOne(t *testing.T) {
 		"playerindexexist(0)": 1, "playerindexexist(1)": 1, "playerindexexist(2)": 0,
 		"playeridexist(56)": 1, "playeridexist(57)": 1, "playeridexist(58)": 0,
 	})
-	ctx.Helpers = []Opponent{{Valid: true, IsHelper: true}}
+	ctx.Helpers = []*Context{{IsHelper: true}}
 	checkTriggers(t, ctx, map[string]float64{"playerindexexist(2)": 1, "playerindexexist(3)": 0})
 }
 
@@ -283,7 +283,7 @@ func TestEval_P4Name_IsTheSecondEnemyOfTheP2List(t *testing.T) {
 // there is none; char.go:5496-5503.
 func TestEval_PlayerRedirection_ReadsTheRootOfThatNumber(t *testing.T) {
 	ctx := squad(2, [4]float64{0, 100, -50, 300})
-	ctx.Health = 777 // the fighter itself is read live, not from its snapshot
+	ctx.Health = 777
 	checkTriggers(t, ctx, map[string]float64{
 		"player(1),playerno": 1, "player(2),playerno": 2, "player(3),life": 777, "player(4),playerno": 4,
 		"player(5),life": 0, "player(0),life": 0, "player(-2),life": 0, "player(9),life": 0,
@@ -302,8 +302,8 @@ func TestEval_PlayerIDRedirection_UsesTheIdsOfTheStartOrder(t *testing.T) {
 // playerIndex (v1.0.0, sys.go:1674-1690): the index-th live character in creation order, the players first.
 func TestEval_PlayerIndexRedirection_ListsPlayersThenHelpers(t *testing.T) {
 	ctx := squad(0, [4]float64{0, 100, -50, 300})
-	ctx.Helpers = []Opponent{{Valid: true, IsHelper: true, MadeOrder: 1, Name: "own helper"}}
-	ctx.Players[1].Helpers = []Opponent{{Valid: true, IsHelper: true, MadeOrder: 2, Name: "foe helper"}}
+	ctx.Helpers = []*Context{{IsHelper: true, MadeOrder: 1, Name: "own helper"}}
+	ctx.Players[1].Helpers = []*Context{{IsHelper: true, MadeOrder: 2, Name: "foe helper"}}
 	checkTriggers(t, ctx, map[string]float64{
 		"playerindex(0),playerno": 1, "playerindex(3),playerno": 4, "playerindex(-1),playerno": 0, "playerindex(6),playerno": 0,
 		`playerindex(4),name = "own helper"`: 1, `playerindex(5),name = "foe helper"`: 1,

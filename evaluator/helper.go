@@ -2,6 +2,24 @@ package evaluator
 
 import "github.com/openkakutou/engine/v2/match"
 
+// P2Place is what postype p2 reads of the P2 of the fighter whose Helper or Projectile controller ran: where it stood,
+// which way it faced and the ratio of its space, as the controller ran. Valid is false for a fighter with no P2.
+type P2Place struct {
+	Valid    bool
+	Position match.Position
+	Facing   match.Facing
+	Scl      float64
+}
+
+// PlaceOfP2 is the place of the fighter's P2 as it stands now.
+func (c *Context) PlaceOfP2() P2Place {
+	p2 := c.CurrentP2()
+	if p2 == nil {
+		return P2Place{}
+	}
+	return P2Place{Valid: true, Position: p2.Position, Facing: p2.Facing, Scl: p2.Scl()}
+}
+
 // HelperSpawn is a Helper controller that ran: what the engine needs to
 // create the helper (Ikemen GO helper.Run, bytecode.go:6161-6300; newHelper
 // and helperInit, char.go:7156-7247). Pos is in the content's units (x
@@ -18,9 +36,8 @@ type HelperSpawn struct {
 	// the spawner is when its tick ends (helperPos, char.go:7214-7215, 7256).
 	From       match.Position
 	FromFacing match.Facing
-	// P2From is where the spawner's P2 stood when the controller ran (the
-	// Opponent it read), for postype p2 (helperPos, char.go:7260-7269).
-	P2From Opponent
+	// P2From is where the spawner's P2 stood when the controller ran, for postype p2 (helperPos, char.go:7260-7269).
+	P2From P2Place
 	// ScreenLeft and ScreenRight are the screen's edges as the controller ran, which
 	// postype left, right, front and back count from.
 	ScreenLeft, ScreenRight float64

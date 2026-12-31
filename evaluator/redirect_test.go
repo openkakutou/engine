@@ -33,8 +33,7 @@ func duel(t *testing.T, selfX float64, selfFacing match.Facing, oppX float64, op
 		FighterState: match.FighterState{Position: match.Position{X: selfX}, Facing: selfFacing},
 		StateType:    'S',
 		Consts:       c,
-		P2: Opponent{
-			Valid:        true,
+		P2: &Context{
 			FighterState: match.FighterState{Position: match.Position{X: oppX}, Facing: oppFacing},
 			StateType:    'S',
 			Consts:       c,
@@ -84,7 +83,7 @@ func TestEval_P2BodyDistX_IsTheGapBetweenSizeBoxesLikeIkemenGO(t *testing.T) {
 		// Same facing, opponent ahead: their back edge (100-10) against my front (20): 70.
 		{"opponent ahead, same facing, uses its back width", duel(t, 0, match.FacingRight, 100, match.FacingRight), 70},
 		{"mirrored: facing left, opponent ahead, same facing", duel(t, 0, match.FacingLeft, -100, match.FacingLeft), 70},
-		// Opponent behind and facing the same way: Ikemen GO's front-width branch.
+		// *Context behind and facing the same way: Ikemen GO's front-width branch.
 		{"opponent behind, same facing", duel(t, -70, match.FacingRight, -100, match.FacingRight), -30 - 20 + 20},
 	}
 	for _, tc := range cases {
@@ -145,7 +144,7 @@ func TestEval_P2BodyDistY_IsP2DistYForAMugenCharacter(t *testing.T) {
 	}
 }
 
-func TestEval_P2Triggers_ReadTheOpponentSnapshot(t *testing.T) {
+func TestEval_P2Triggers_ReadTheOpponent(t *testing.T) {
 	ctx := duel(t, 0, match.FacingRight, 10, match.FacingLeft)
 	ctx.P2.StateNo = 5000
 	ctx.P2.Health = 640
@@ -341,24 +340,24 @@ func TestEval_RedirectedEdgeDistances(t *testing.T) {
 }
 
 // A helper reads its parent and its root (char.go:5340-5382), and a player
-// its helpers by id (char.go:5383-5410), through the snapshots the engine
+// its helpers by id (char.go:5383-5410), through the links the engine
 // gives it; var(n) and fvar(n) read through them.
 func TestEval_HelperRedirections_ReadParentRootAndHelpers(t *testing.T) {
 	ctx := Context{IsHelper: true, HelperID: 7}
-	ctx.Parent = Opponent{Valid: true, IsHelper: true, HelperID: 3}
+	ctx.Parent = &Context{IsHelper: true, HelperID: 3}
 	ctx.Parent.StateNo = 1100
-	ctx.Root = Opponent{Valid: true}
+	ctx.Root = &Context{}
 	ctx.Root.StateNo = 1000
 	ctx.Root.Vars[5] = 9
 	ctx.Root.FVars[2] = 1.5
 	ctx.Root.HitPauseTime = 3
 	ctx.Round = 2
-	h1 := Opponent{Valid: true, IsHelper: true, HelperID: 3}
+	h1 := &Context{IsHelper: true, HelperID: 3}
 	h1.StateNo = 1100
-	h2 := Opponent{Valid: true, IsHelper: true, HelperID: 7}
+	h2 := &Context{IsHelper: true, HelperID: 7}
 	h2.StateNo = 1200
-	ctx.Helpers = []Opponent{h1, h2}
-	ctx.P2 = Opponent{Valid: true, Helpers: []Opponent{h1}}
+	ctx.Helpers = []*Context{h1, h2}
+	ctx.P2 = &Context{Helpers: []*Context{h1}}
 	for expr, want := range map[string]float64{
 		"parent,stateno": 1100, "root,stateno": 1000, "root,var(5)": 9, "root,fvar(2)": 1.5,
 		"parent,ishelper": 1, "root,ishelper": 0, "root,hitpausetime": 3, "root,roundno": 2,
@@ -390,7 +389,7 @@ func TestEval_APlayerHasNoParentOrRoot(t *testing.T) {
 // neither equal nor unequal.
 func TestEval_NameTriggers(t *testing.T) {
 	ctx := Context{Name: "Kung Fu Man", AuthorName: "Elecbyte"}
-	ctx.P2 = Opponent{Valid: true, Name: "Ryu", AuthorName: "Soy Sauce"}
+	ctx.P2 = &Context{Name: "Ryu", AuthorName: "Soy Sauce"}
 	for expr, want := range map[string]float64{
 		`name = "kung fu man"`: 1, `P1Name = "Kung Fu Man"`: 1, `name != "Ryu"`: 1,
 		`p2name = "RYU"`: 1, `"ryu" = p2name`: 1, `p2name != "Ryu"`: 0,
@@ -435,7 +434,7 @@ func TestEval_StateTimeIsTime(t *testing.T) {
 func TestEval_TeamSide(t *testing.T) {
 	ctx := Context{}
 	ctx.Side = 1
-	ctx.P2 = Opponent{Valid: true}
+	ctx.P2 = &Context{}
 	if got := evalFloat(t, "teamside", ctx); got != 2 {
 		t.Errorf("P2 teamside = %v, want 2", got)
 	}
@@ -448,9 +447,9 @@ func TestEval_SurveyTriggers(t *testing.T) {
 	ctx := Context{Round: 3, IsHelper: true}
 	ctx.Time = 6
 	ctx.Position.X, ctx.Position.Y = 10, 5
-	ctx.Parent = Opponent{Valid: true}
+	ctx.Parent = &Context{}
 	ctx.Parent.Position.X, ctx.Parent.Position.Y = 40, 0
-	ctx.Root = Opponent{Valid: true}
+	ctx.Root = &Context{}
 	ctx.Root.Position.X = -20
 	ctx.ScreenLeft = -100
 	ctx.GameTime = 50
@@ -475,7 +474,7 @@ func TestEval_SurveyTriggers(t *testing.T) {
 }
 
 func TestEval_ConstantsStageVarAndPlayerIDExist(t *testing.T) {
-	ctx := Context{P2: Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideP2}}}
+	ctx := Context{P2: &Context{FighterState: match.FighterState{Side: match.SideP2}}}
 	for expr, want := range map[string]float64{
 		"floor(pi * 1000)": 3141, "floor(e * 1000)": 2718,
 		`stagevar(info.name) = "Training"`: 0, `stagevar(info.author) != "x"`: 1, "stagevar(camera.boundleft)": 0,
@@ -520,7 +519,7 @@ func TestEval_RoundEndTriggers(t *testing.T) {
 func TestEval_PlayerRedirections(t *testing.T) {
 	ctx := Context{}
 	ctx.Health = 700
-	ctx.P2 = Opponent{Valid: true}
+	ctx.P2 = &Context{}
 	ctx.P2.Side, ctx.P2.Health = 1, 400
 	for expr, want := range map[string]float64{
 		"playerid(56),life": 700, "playerid(57),life": 400, "playerid(3),life": 0,
@@ -536,8 +535,8 @@ func TestEval_PlayerRedirections(t *testing.T) {
 // same opponent.
 func TestEval_RedirectedTypeComparison(t *testing.T) {
 	ctx := Context{IsHelper: true}
-	ctx.Root = Opponent{Valid: true, MoveType: 'A'}
-	ctx.P2 = Opponent{Valid: true, MoveType: 'H'}
+	ctx.Root = &Context{MoveType: 'A'}
+	ctx.P2 = &Context{MoveType: 'H'}
 	for expr, want := range map[string]float64{
 		"root,p2movetype = H": 1, "root,movetype = A": 1, "root,movetype != A": 0, "root,statetype = S": 0,
 	} {
@@ -676,53 +675,49 @@ func TestEval_Command_ReadsTheCommandsOfTheFighterRedirectedTo(t *testing.T) {
 // shield stands at 210 facing it (char.go parentDist; scan of round 14, p10).
 func TestEval_HelperRedirectionReadsTheHelpersParent(t *testing.T) {
 	var ctx Context
-	parent := Opponent{Valid: true}
+	parent := &Context{}
 	parent.Position.X = -70
-	helper := Opponent{Valid: true, IsHelper: true, HelperID: 191, ParentSnap: &parent}
+	helper := &Context{IsHelper: true, HelperID: 191, Parent: parent}
 	helper.Position.X = 210
 	helper.Facing = match.FacingLeft
-	ctx.Helpers = []Opponent{helper}
+	ctx.Helpers = []*Context{helper}
 	if got := evalFloat(t, "helper(191), parentdist x", ctx); got != 280 {
 		t.Errorf("helper(191), parentdist x = %v, want 280", got)
 	}
 }
 
-// The parent of a helper read through helper(id) is the player as it stands now, not as the
-// helper saw it on its last turn; a destroyed parent is undefined (bytecode.go:3386).
+// The parent of a helper read through helper(id) is the player as it stands now; a destroyed
+// parent is undefined (bytecode.go:3386).
 func TestEval_HelperRedirectionReadsTheParentLiveAndNotADestroyedOne(t *testing.T) {
 	var ctx Context
 	ctx.Position.X = 500
-	stale := Opponent{Valid: true}
-	stale.Position.X = -70
-	helper := Opponent{Valid: true, IsHelper: true, HelperID: 191, ParentSnap: &stale, ParentIsOwner: true}
+	helper := &Context{IsHelper: true, HelperID: 191, Parent: &ctx}
 	helper.Position.X = 210
 	helper.Facing = match.FacingLeft
-	ctx.Helpers = []Opponent{helper}
+	ctx.Helpers = []*Context{helper}
 	if got := evalFloat(t, "helper(191), parentdist x", ctx); got != -290 {
 		t.Errorf("live parent: helper(191), parentdist x = %v, want -290 (the player at 500)", got)
 	}
-	gone := Opponent{Valid: true, Destroyed: true}
-	helper.ParentSnap, helper.ParentIsOwner = &gone, false
-	ctx.Helpers = []Opponent{helper}
+	gone := &Context{Destroyed: true}
+	helper.Parent = gone
+	ctx.Helpers = []*Context{helper}
 	if got := evalFloat(t, "helper(191), parentdist x", ctx); got != 0 {
 		t.Errorf("destroyed parent: parentdist x = %v, want 0 (undefined)", got)
 	}
 }
 
 // When the reader of helper(id) is another helper, the parent that is their player is the root the
-// reader holds, not the stale snapshot taken of the helper read.
+// reader holds.
 func TestEval_HelperRedirectionFromAHelperReadsThePlayerAsItsRoot(t *testing.T) {
 	var ctx Context
 	ctx.IsHelper = true
-	root := Opponent{Valid: true}
+	root := &Context{}
 	root.Position.X = 500
 	ctx.Root = root
-	stale := Opponent{Valid: true}
-	stale.Position.X = -70
-	helper := Opponent{Valid: true, IsHelper: true, HelperID: 191, ParentSnap: &stale, ParentIsOwner: true}
+	helper := &Context{IsHelper: true, HelperID: 191, Parent: root}
 	helper.Position.X = 210
 	helper.Facing = match.FacingLeft
-	ctx.Helpers = []Opponent{helper}
+	ctx.Helpers = []*Context{helper}
 	if got := evalFloat(t, "helper(191), parentdist x", ctx); got != -290 {
 		t.Errorf("helper(191), parentdist x from a helper = %v, want -290 (the player at 500)", got)
 	}
@@ -734,8 +729,8 @@ func TestEval_HelperRedirectionReadsTheLiveParentsVariables(t *testing.T) {
 	var ctx Context
 	ctx.Vars[5], ctx.FVars[2], ctx.LifeMax = 7, 1.5, 1200
 	ctx.GetHit.HitCount = 3
-	helper := Opponent{Valid: true, IsHelper: true, HelperID: 191, ParentIsOwner: true}
-	ctx.Helpers = []Opponent{helper}
+	helper := &Context{IsHelper: true, HelperID: 191, Parent: &ctx}
+	ctx.Helpers = []*Context{helper}
 	for expr, want := range map[string]float64{
 		"helper(191), parent, var(5)": 7, "helper(191), parent, fvar(2)": 1.5, "helper(191), parent, lifemax": 1200, "helper(191), parent, gethitvar(hitcount)": 3,
 	} {
@@ -753,7 +748,7 @@ func TestP2Dist_IsCutByTheVersionOfTheStatesOwner(t *testing.T) {
 		own, owner [2]int
 		want       float64
 	}{{[2]int{1, 0}, [2]int{0, 5}, 87}, {[2]int{0, 5}, [2]int{1, 0}, 87.75}} {
-		ctx := Context{MugenVersion: c.own, InOpponentStates: true, P2: Opponent{Valid: true, MugenVersion: c.owner}}
+		ctx := Context{MugenVersion: c.own, InOpponentStates: true, StateOwnerCharacter: OwnerCharacter{MugenVersion: c.owner}, P2: &Context{}}
 		ctx.P2.Position.X = 87.75
 		v, err := Evaluate("P2Dist X", ctx)
 		if err != nil {
@@ -771,7 +766,7 @@ func TestP2Dist_IsCutByTheVersionOfTheStatesOwner(t *testing.T) {
 // character only).
 func TestVersion_IsTheFightersOwnOutOfTheStateItIsIn(t *testing.T) {
 	win, one := [2]int{0, 5}, [2]int{1, 0}
-	held := Context{MugenVersion: win, InOpponentStates: true, P2: Opponent{Valid: true, MugenVersion: one}}
+	held := Context{MugenVersion: win, InOpponentStates: true, StateOwnerCharacter: OwnerCharacter{MugenVersion: one}, P2: &Context{}}
 	held.P2.Position.X = 50.5
 	for outOfState, want := range map[bool]float64{true: 50, false: 50.5} {
 		held.OutOfState = outOfState
@@ -784,7 +779,7 @@ func TestVersion_IsTheFightersOwnOutOfTheStateItIsIn(t *testing.T) {
 		}
 	}
 	reader := Context{MugenVersion: one}
-	reader.P2 = Opponent{Valid: true, IkemenChar: true, MugenVersion: [2]int{1, 1}, InCustomState: true, StateType: 'A', ScreenLeft: -100, ScreenRight: 200}
+	reader.P2 = &Context{IkemenChar: true, MugenVersion: [2]int{1, 1}, InOpponentStates: true, StateType: 'A', ScreenLeft: -100, ScreenRight: 200}
 	reader.P2.Facing = match.FacingRight
 	v, err := Evaluate("EnemyNear, BackEdgeBodyDist", reader)
 	if err != nil {
@@ -792,30 +787,5 @@ func TestVersion_IsTheFightersOwnOutOfTheStateItIsIn(t *testing.T) {
 	}
 	if v.Number != 100 {
 		t.Errorf("EnemyNear, BackEdgeBodyDist of an Ikemen GO character held in the air = %v, want 100", v.Number)
-	}
-}
-
-// FighterCopies counts the copies of a fighter made for another to read, which cost 3 KB each: a
-// read through the snapshot of the fighter, as the general path does, makes one; one that reads
-// the field in the snapshot itself makes none.
-func TestFighterCopies_CountsTheSnapshotsAndTheContextsFilledFromOne(t *testing.T) {
-	ctx := &Context{}
-	ctx.P2 = Opponent{Valid: true, Ctrl: true}
-	cases := []struct {
-		name string
-		do   func()
-		want int
-	}{
-		{"Snapshot", func() { ctx.Snapshot() }, 1},
-		{"a read on the general path", func() { evalInt(t, "p2, Ctrl", ctx) }, 1},
-		{"a read that takes the field in the snapshot", func() { evalInt(t, "p2, StateNo", ctx) }, 0},
-		{"a read of the fighter itself", func() { evalInt(t, "StateNo", ctx) }, 0},
-	}
-	for _, tc := range cases {
-		before := FighterCopies
-		tc.do()
-		if got := FighterCopies - before; got != tc.want {
-			t.Errorf("%s: %d copies, want %d", tc.name, got, tc.want)
-		}
 	}
 }

@@ -33,7 +33,7 @@ type mapOwners func(runner *evaluator.Context, of mapHolder) []map[string]evalua
 // mapHolder is a fighter as the MapSet family sees it: its maps, and where its parent and its team are.
 type mapHolder struct {
 	maps     map[string]evaluator.Value
-	parent   *evaluator.Opponent
+	parent   *evaluator.Context
 	isHelper bool
 	slot     int
 }
@@ -45,7 +45,7 @@ func ownMaps(_ *evaluator.Context, of mapHolder) []map[string]evaluator.Value {
 // parentMaps is empty for a player, which has no parent, and for a helper whose parent is gone (v1.0.0,
 // char.go:9563-9570).
 func parentMaps(_ *evaluator.Context, of mapHolder) []map[string]evaluator.Value {
-	if !of.isHelper || of.parent == nil || !of.parent.Valid {
+	if !of.isHelper || of.parent == nil {
 		return nil
 	}
 	return []map[string]evaluator.Value{of.parent.Maps}
@@ -90,9 +90,9 @@ func playerOf(ctx *evaluator.Context, slot int) map[string]evaluator.Value {
 		return ctx.Maps
 	case slot == ctx.SelfSlot():
 		return ctx.Root.Maps
-	case len(ctx.Players) > slot && ctx.Players[slot].Valid:
+	case len(ctx.Players) > slot && ctx.Players[slot] != nil:
 		return ctx.Players[slot].Maps
-	case slot == ctx.P2Slot:
+	case slot == ctx.P2Slot && ctx.P2 != nil:
 		return ctx.P2.Maps
 	}
 	return nil
@@ -104,7 +104,7 @@ func mapHolderOf(ctrl cns.Controller, ctx *evaluator.Context) (holder mapHolder,
 	if ctx.Maps == nil {
 		ctx.Maps = make(map[string]evaluator.Value)
 	}
-	self := mapHolder{maps: ctx.Maps, parent: &ctx.Parent, isHelper: ctx.IsHelper, slot: ctx.SelfSlot()}
+	self := mapHolder{maps: ctx.Maps, parent: ctx.Parent, isHelper: ctx.IsHelper, slot: ctx.SelfSlot()}
 	ref, redirected, err := redirectedRef(ctrl, ctx)
 	if err != nil {
 		return mapHolder{}, false, err
@@ -119,7 +119,7 @@ func mapHolderOf(ctrl cns.Controller, ctx *evaluator.Context) (holder mapHolder,
 	if named == nil {
 		return mapHolder{}, false, nil
 	}
-	return mapHolder{maps: named.Maps, parent: named.ParentSnap, isHelper: named.IsHelper, slot: ref.Slot}, true, nil
+	return mapHolder{maps: named.Maps, parent: named.Parent, isHelper: named.IsHelper, slot: ref.Slot}, true, nil
 }
 
 // applyMapSet is a controller of the MapSet family (mapSetSub, compiler_functions.go; mapSet, v1.0.0,

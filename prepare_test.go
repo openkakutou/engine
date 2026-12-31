@@ -217,3 +217,37 @@ func TestTick_APlayerReadsAtOnceTheCommandTheComputerGivesItsKeyCtrlHelper(t *te
 		t.Errorf("the player read its helper's command %d in the tick the computer gave it, want 1", got)
 	}
 }
+
+// What a hit pause keeps is decided by the version of the fighter itself, also in the states of another character
+// (actionPrepare runs at minus 3, where stWgi is the fighter's own, v1.0.0, char.go:11718, 3679-3685, 11850): an attacker
+// a ReversalDef's p2stateno sent into the reverser's states keeps its flags when it is a WinMUGEN character, whatever
+// the reverser is, and loses them when it is not.
+func TestTick_AFlagInAHitPauseFollowsTheVersionOfTheReversedFighterNotOfTheStatesItRuns(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		attacker [2]uint16
+		reverser [2]uint16
+		want     bool
+	}{
+		{"a WinMUGEN attacker in MUGEN 1.0 states", [2]uint16{0, 5}, [2]uint16{1, 0}, true},
+		{"a MUGEN 1.1 attacker in WinMUGEN states", [2]uint16{1, 1}, [2]uint16{0, 5}, false},
+	} {
+		reverser := reverserWith(map[string]string{"p2stateno": "900"})
+		reverser.MugenVersion = tt.reverser
+		attacker := withHurtBox(timedHitProgram("Time = 0", nil, ctrlWith("AssertSpecial", "1", map[string]string{"flag": "nojump"})))
+		attacker.MugenVersion = tt.attacker
+		m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+			0: {reverser, at(0, match.FacingRight)}, 1: {attacker, at(20, match.FacingLeft)},
+			2: {hurtProgram(), at(-900, match.FacingRight)}, 3: {hurtProgram(), at(900, match.FacingLeft)},
+		})
+		tickTeams(t, m, 1, noInput)
+		ctx := &m.Runtimes[1].Context
+		if !ctx.InOpponentStates || m.Runtimes[1].HitPause <= 0 {
+			t.Fatalf("%s: the attacker is in the reverser's states %v with a hit pause of %d, the test shows nothing", tt.name, ctx.InOpponentStates, m.Runtimes[1].HitPause)
+		}
+		tickTeams(t, m, 2, noInput)
+		if got := ctx.Asserted.Has("nojump"); got != tt.want {
+			t.Errorf("%s: the attacker has nojump after a tick of its hit pause: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}

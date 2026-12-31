@@ -186,8 +186,8 @@ func compileStageText(name, text string, not bool) code {
 	}
 	return reading(func(ctx *Context) Value {
 		value := ""
-		if ctx.runner().MatchInfo.Stage != nil {
-			value = read(ctx.runner().MatchInfo.Stage)
+		if stage := ctx.runner().MatchInfo.Stage; stage != nil {
+			value = read(stage)
 		}
 		return boolValue(strings.EqualFold(value, text) != not)
 	})
@@ -201,9 +201,10 @@ func compileStageConst(n callNode) code {
 		return failing(fmt.Errorf("evaluator: StageConst() expects a name"))
 	}
 	return reading(func(ctx *Context) Value {
-		if ctx.runner().MatchInfo.Stage == nil {
+		stage := ctx.runner().MatchInfo.Stage
+		if stage == nil {
 			return floatValue(0)
 		}
-		return floatValue(float64(float32(ctx.runner().MatchInfo.Stage.Constants[name])))
+		return floatValue(float64(float32(stage.Constants[name])))
 	})
 }

@@ -23,7 +23,7 @@ func turnCtx() evaluator.Context {
 	return evaluator.Context{
 		FighterState: match.FighterState{Facing: match.FacingRight},
 		StateType:    'S', Ctrl: true, RoundState: 2,
-		P2:    evaluator.Opponent{Valid: true, FighterState: match.FighterState{Position: match.Position{X: -50}}},
+		P2:    &evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: -50}}},
 		Anims: map[int]air.Animation{5: {Number: 5, Frames: frame}, 6: {Number: 6, Frames: frame}},
 	}
 }
@@ -70,9 +70,9 @@ func TestChangeState_DoesNotTurnWhenIkemenGoWouldNot(t *testing.T) {
 		{"round decided (round state 3)", func(c *evaluator.Context) { c.RoundState = 3 }},
 		{"nofacep2 asserted", func(c *evaluator.Context) { _ = c.Asserted.Set("nofacep2", true) }},
 		{"noautoturn asserted", func(c *evaluator.Context) { _ = c.Asserted.Set("noautoturn", true) }},
-		{"no opponent", func(c *evaluator.Context) { c.P2.Valid = false }},
+		{"no opponent", func(c *evaluator.Context) { c.P2 = nil }},
 		{"running the states of an Ikemen GO opponent", func(c *evaluator.Context) {
-			c.InOpponentStates, c.P2.IkemenChar = true, true
+			c.InOpponentStates, c.StateOwnerCharacter.IkemenChar = true, true
 		}},
 	}
 	for _, c := range cases {

@@ -124,7 +124,7 @@ func TestApplyController_Helper_ReadsItsSizesInOrder(t *testing.T) {
 			t.Fatalf("sizes %v, want xscale %v then yscale %v", size, want[0], want[1])
 		}
 	}
-	full := evaluator.Context{RandSeed: 12345, Helpers: make([]evaluator.Opponent, evaluator.HelperMax)}
+	full := evaluator.Context{RandSeed: 12345, Helpers: make([]*evaluator.Context, evaluator.HelperMax)}
 	if _, err := ApplyController(ctrl, &full, nil); err != nil {
 		t.Fatal(err)
 	}

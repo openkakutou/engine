@@ -785,10 +785,3 @@ func noteRedLife(defender, attacker *evaluator.Context, params *combat.HitDefPar
 	scaled = min(scaled, float64(lifeBefore))
 	defender.PendingRedLife += int(math.Round(scaled))
 }
-
-// noteRootProjectile is Context.NoteRootProjectile: the projectile id the helper thrower throws is counted in its player
-// as the controller runs, the helpers that act next reading it there.
-func noteRootProjectile(thrower *evaluator.Context, id int) {
-	m := thrower.Hooks.(*turnHooks)
-	m.fighterToWrite(evaluator.TargetRef{Slot: thrower.SelfSlot()}).NoteProjectile(id)
-}

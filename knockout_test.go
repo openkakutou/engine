@@ -120,7 +120,7 @@ func TestRoundRunner_ADeadlyHitAfterOverHitTimeKnocksNobodyOut(t *testing.T) {
 func TestTargetLifeAdd_LeavesTheLifeOfTheAliveAfterOverHitTime(t *testing.T) {
 	for _, tt := range []struct{ held, knockedOut bool }{{true, false}, {true, true}, {false, false}} {
 		target := evaluator.Context{RoundNoDamage: tt.held, FighterState: match.FighterState{Health: 100, KnockedOut: tt.knockedOut}}
-		targetLifeAdd(&evaluator.Context{}, &target, evaluator.AssertFlags{}, evaluator.TargetOp{Value: -40, Kill: true, Absolute: true})
+		targetLifeAdd(&evaluator.Context{}, &target, evaluator.TargetOp{Value: -40, Kill: true, Absolute: true})
 		want := 60
 		if tt.held && !tt.knockedOut {
 			want = 100

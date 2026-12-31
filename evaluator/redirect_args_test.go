@@ -9,7 +9,7 @@ import (
 // The match probe-clsn; v1.0.0, compiler.go:1124-1126 (OC_nordrun) and 1198-1200 (OC_rdreset).
 // OC_run, v1.0.0, bytecode.go:2029-2032: the redirected fighter reads its Cond itself, lengths included.
 func TestRedirection_CondKeepsTheLengthsOfTheRedirected(t *testing.T) {
-	ctx := Context{P2: Opponent{Valid: true, LocalScl: 0.5}, LocalScl: 1}
+	ctx := Context{P2: &Context{LocalScl: 0.5}, LocalScl: 1}
 	ctx.P2.Side, ctx.P2.Velocity.X = match.SideP2, 8
 	for text, want := range map[string]float64{"enemy, Vel X": 4, "enemy, Cond(1, Vel X, 0)": 8, "enemy, IfElse(1, enemy, Vel X, 0)": 4} {
 		if got := evalFloat(t, text, ctx); got != want {
@@ -25,7 +25,7 @@ func TestRedirection_DrawsRandomFromTheSeedOfTheMatch(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx := Context{P2: Opponent{Valid: true}, RandSeed: 4321}
+		ctx := Context{P2: &Context{}, RandSeed: 4321}
 		plain := Context{RandSeed: 4321}
 		got, err := expr.EvalMut(&ctx)
 		if err != nil {
@@ -38,7 +38,7 @@ func TestRedirection_DrawsRandomFromTheSeedOfTheMatch(t *testing.T) {
 }
 
 func TestRedirection_ReadsItsArgumentsOnTheReader(t *testing.T) {
-	ctx := Context{P2: Opponent{Valid: true}}
+	ctx := Context{P2: &Context{}}
 	ctx.P2.Side = match.SideP2
 	ctx.Vars[0], ctx.Vars[2], ctx.Vars[3] = 2, 12, 13
 	ctx.P2.Vars[0], ctx.P2.Vars[2], ctx.P2.Vars[3] = 3, 22, 23
@@ -62,20 +62,15 @@ func TestRedirection_ReadsItsArgumentsOnTheReader(t *testing.T) {
 
 // "player(1), Cond(...)" of player 1 is a plain Cond.
 func TestRedirection_CondOnTheReaderItself(t *testing.T) {
-	ctx := Context{P2: Opponent{Valid: true}, RandSeed: 4321}
+	ctx := Context{P2: &Context{}, RandSeed: 4321}
 	ctx.P2.Side = match.SideP2
 	expr, err := Parse("player(1), Cond(Random >= 0, Var(1) := 7, 0)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	current = readState{}
-	writes := 0
-	ctx.WriteOther = func(*Context, TargetRef, VarOp) error {
-		writes++
-		return nil
-	}
 	got, err := expr.EvalMut(&ctx)
-	if err != nil || got.Int() != 7 || ctx.Vars[1] != 7 || writes != 0 {
-		t.Errorf("= %v, %v, with var(1) = %d and %d writes to others, want 7, 7 and none", got, err, ctx.Vars[1], writes)
+	if err != nil || got.Int() != 7 || ctx.Vars[1] != 7 || ctx.P2.Vars[1] != 0 {
+		t.Errorf("= %v, %v, with var(1) = %d and %d in the opponent, want 7, 7 and 0", got, err, ctx.Vars[1], ctx.P2.Vars[1])
 	}
 }

@@ -44,6 +44,7 @@ func TestE2E_Simul2v2_EveryFighterStepsAndTheKickHitsTheNearestEnemy(t *testing.
 	if x := m.State.Fighters[2].Position.X; x != -110 {
 		t.Errorf("P3 X = %v, want -110: teammates do not push", x)
 	}
+	m.Link()
 	if got, want := m.Runtimes[0].Context.P2.Position, m.State.Fighters[1].Position; got != want {
 		t.Errorf("P1's P2 at %v, want the nearest enemy (slot 1) at %v", got, want)
 	}

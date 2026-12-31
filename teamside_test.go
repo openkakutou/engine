@@ -341,6 +341,7 @@ func TestTickTeams_ModifyPlayerToTheOtherTeam_TurnsItsPartnersIntoEnemiesAndTheE
 	if got, want := healths(m), [4]int{1000, 1000, 970, 1000}; got != want {
 		t.Errorf("health = %v, want %v", got, want)
 	}
+	m.Link()
 	if got := m.Runtimes[0].Context.P2.Position.X; got != -50 {
 		t.Errorf("slot 0's P2 at x = %v, want -50 (slot 2, its only enemy now)", got)
 	}

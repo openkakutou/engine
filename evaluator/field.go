@@ -93,29 +93,29 @@ func varField(kind string, idx int) (f intField, ok bool) {
 	return 0, false
 }
 
-// onOpponent reads the field in the snapshot of another fighter, nil when a
-// snapshot has no such int.
+// onOpponent reads the field in another fighter, without the reading state a redirection sets, nil when the
+// int has no such quick read.
 func (f intField) onOpponent() opponentFunc {
 	if f < maxVars {
-		return func(o *Opponent) Value { return intValue(float64(o.Vars[f])) }
+		return func(o *Context) Value { return intValue(float64(o.Vars[f])) }
 	}
 	switch f {
 	case fieldTime:
-		return func(o *Opponent) Value { return intValue(float64(o.Time)) }
+		return func(o *Context) Value { return intValue(float64(o.Time)) }
 	case fieldStateNo:
-		return func(o *Opponent) Value { return intValue(float64(o.StateNo)) }
+		return func(o *Context) Value { return intValue(float64(o.StateNo)) }
 	case fieldPrevStateNo:
-		return func(o *Opponent) Value { return intValue(float64(o.PrevStateNo)) }
+		return func(o *Context) Value { return intValue(float64(o.PrevStateNo)) }
 	case fieldAnim:
-		return func(o *Opponent) Value { return intValue(float64(o.Anim)) }
+		return func(o *Context) Value { return intValue(float64(o.Anim)) }
 	case fieldLife:
-		return func(o *Opponent) Value { return intValue(float64(o.Health)) }
+		return func(o *Context) Value { return intValue(float64(o.Health)) }
 	case fieldPower:
-		return func(o *Opponent) Value { return intValue(float64(o.Power)) }
+		return func(o *Context) Value { return intValue(float64(o.Power)) }
 	case fieldHitPauseTime:
-		return func(o *Opponent) Value { return intValue(float64(o.HitPauseTime)) }
+		return func(o *Context) Value { return intValue(float64(o.HitPauseTime)) }
 	case fieldMoveContact:
-		return func(o *Opponent) Value { return intValue(float64(o.MoveContactTime)) }
+		return func(o *Context) Value { return intValue(float64(o.MoveContactTime)) }
 	}
 	return nil
 }

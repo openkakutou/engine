@@ -64,9 +64,6 @@ func TestTick_AHelperSpawnsAndRunsItsOwnStates(t *testing.T) {
 	if x := all[1].Helpers[match.SideP1][0].Context.Position.X; x != 34 {
 		t.Errorf("tick 2 x = %v, want 34", x)
 	}
-	if n := all[1].Fighters[match.SideP1].Context.Helpers; len(n) != 1 || n[0].HelperID != 5 {
-		t.Errorf("the player's helpers = %+v, want helper 5 (NumHelper, helper(5))", n)
-	}
 }
 
 func TestTick_AHelperReadsItsRootAndDestroysItself(t *testing.T) {
@@ -386,8 +383,8 @@ func TestSpawnHelpers_PostypeP2OfAnotherSpace_IsConvertedToTheSpawnersSpace(t *t
 	}
 	prog := FighterProgram{States: map[int]cns.StateDef{1000: standing(1000)}}
 	rt := FighterRuntime{}
-	opponent := evaluator.Opponent{Valid: true, Consts: wide, FighterState: match.FighterState{Position: match.Position{X: 100}, Facing: match.FacingRight}}
-	spawner := &evaluator.Context{NewHelpers: []evaluator.HelperSpawn{{ID: 1, StateNo: 1000, PosType: "p2", Pos: [2]float64{10, 0}, Facing: 1, P2From: opponent}}}
+	opponent := &evaluator.Context{Consts: wide, FighterState: match.FighterState{Position: match.Position{X: 100}, Facing: match.FacingRight}}
+	spawner := &evaluator.Context{NewHelpers: []evaluator.HelperSpawn{{ID: 1, StateNo: 1000, PosType: "p2", Pos: [2]float64{10, 0}, Facing: 1, P2From: evaluator.P2Place{Valid: true, Position: opponent.Position, Facing: opponent.Facing, Scl: opponent.Scl()}}}}
 	spawnHelpers(&rt, spawner, 0, prog, nil, new(int32))
 	if len(rt.Helpers) != 1 {
 		t.Fatalf("%d helpers, want 1", len(rt.Helpers))
@@ -606,7 +603,7 @@ func TestTick_GetHitVarDamageAddsUpTheHitsOfTheTick(t *testing.T) {
 }
 
 // A helper whose parent helper is gone has no parent: its ParentVarSet does nothing, it does not write its player's
-// variable (char.go:5188-5199, 8288-8298). Replaces TestApplyVarOps_OfAHelperWhoseParentHelperIsGone_WritesNothing.
+// variable (char.go:5188-5199, 8288-8298).
 func TestTick_AHelperWhoseParentHelperIsGone_WritesNothingInItsPlayer(t *testing.T) {
 	prog := spawnerProgram(nil)
 	prog.States[1000] = standing(1000,
@@ -640,6 +637,26 @@ func TestTick_AHelperWritesEveryKindOfVariableOfItsRoot(t *testing.T) {
 	root := final.Fighters[match.SideP1].Context
 	if root.Vars[9] != 100 || root.SysVars[2] != 5 || root.FVars[3] != 0.5 || root.SysFVars[1] != 1.5 || extraVar(&root, 100) != 8 {
 		t.Errorf("var(9) %d, sysvar(2) %d, fvar(3) %v, sysfvar(1) %v, var(100) %d, want 100, 5, 0.5, 1.5 and 8", root.Vars[9], root.SysVars[2], root.FVars[3], root.SysFVars[1], extraVar(&root, 100))
+	}
+}
+
+// A helper writes in the map of its root, by a controller and by an assignment in an expression: the player reads it.
+func TestTick_AHelperWritesTheMapOfItsRoot(t *testing.T) {
+	prog := spawnerProgram(nil, recordVar("5", "map(x)", "Time = 1"), recordVar("6", "map(y)", "Time = 1"))
+	prog.States[1000] = standing(1000,
+		ctrlWith("RootMapSet", "Time = 0", map[string]string{"map(x)": "3"}),
+		recordVar("1", "root, map(y) := 4", "Time = 0"))
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 3)
+	player := all[2].Fighters[match.SideP1].Context
+	if got := evaluator.MapValueIn(player.Maps, "x").Number; got != 3 {
+		t.Errorf("map(x) of the player = %v, want 3", got)
+	}
+	if got := evaluator.MapValueIn(player.Maps, "y").Number; got != 4 {
+		t.Errorf("map(y) of the player = %v, want 4", got)
+	}
+	if player.Vars[5] != 3 || player.Vars[6] != 4 {
+		t.Errorf("the player read map(x) as %d and map(y) as %d at its next turn, want 3 and 4", player.Vars[5], player.Vars[6])
 	}
 }
 
@@ -1242,43 +1259,33 @@ func TestTick_AHitDefThenAChangeStateIntoAHitDefPersistStateIsKept(t *testing.T)
 	}
 }
 
-// listsHeldBy counts the helper lists o leads to, through its helpers, its parent and its root.
-func listsHeldBy(o *evaluator.Opponent, seen map[*evaluator.Opponent]bool) {
-	if len(o.Helpers) > 0 && !seen[&o.Helpers[0]] {
-		seen[&o.Helpers[0]] = true
-		for i := range o.Helpers {
-			listsHeldBy(&o.Helpers[i], seen)
-		}
-	}
-	for _, kin := range []*evaluator.Opponent{o.ParentSnap, o.RootSnap} {
-		if kin != nil {
-			listsHeldBy(kin, seen)
-		}
-	}
-}
-
-// What a fighter holds of its helpers is of the tick, not a chain back to the start of the match: a helper that acts
-// before its parent kept the parent's list of the tick before, that the one before, and a match grew without end.
-func TestTick_TheHelpersOfPastTicksAreLetGo(t *testing.T) {
+// The match a tick hands back holds no link to a fighter: the Contexts it points to live in the memory of the tick, and
+// the next tick sets them again.
+func TestTick_TheMatchHandedBackHoldsNoLink(t *testing.T) {
 	prog := FighterProgram{States: map[int]cns.StateDef{
-		0: standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "50"}),
-			// One made in the middle of each tick, with helpers to act after it.
-			ctrlWith("Helper", "Time > 1", map[string]string{"id": "7", "stateno": "70"})),
+		0:  standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "50"})),
 		50: standing(50, ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "60"})),
 		60: {Number: 60, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack},
-		70: standing(70, ctrlWith("DestroySelf", "Time = 1", nil)),
 	}, Animations: []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}}}
 	state, progs, rts := projMatch(t, prog, 300)
-	_, all := runProj(t, state, progs, rts, 40)
-	held := func(tick int) int {
-		seen := map[*evaluator.Opponent]bool{}
-		ctx := all[tick-1].Fighters[0].Context
-		snap := ctx.Snapshot()
-		listsHeldBy(&snap, seen)
-		return len(seen)
+	_, all := runProj(t, state, progs, rts, 5)
+	linked := func(ctx *evaluator.Context) bool {
+		return ctx.P2 != nil || ctx.Parent != nil || ctx.Root != nil || ctx.Helpers != nil || ctx.Players != nil
 	}
-	if early, late := held(10), held(40); late > early {
-		t.Errorf("%d lists of helpers held after 10 ticks, %d after 40", early, late)
+	helpers := 0
+	for _, fighter := range all[4].Fighters {
+		if linked(&fighter.Context) {
+			t.Errorf("a fighter handed back holds a link")
+		}
+		for _, h := range fighter.Helpers {
+			helpers++
+			if linked(&h.Context) {
+				t.Errorf("a helper handed back holds a link")
+			}
+		}
+	}
+	if helpers == 0 {
+		t.Fatal("no helper was handed back, the test shows nothing")
 	}
 }
 

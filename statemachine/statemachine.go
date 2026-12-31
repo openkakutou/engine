@@ -390,7 +390,7 @@ func applyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(in
 func TurnOnChange(ctx *evaluator.Context) {
 	ikemenStates := ctx.RunsIkemenStates()
 	grounded := ctx.StateType == 'S' || ctx.StateType == 'C'
-	if ikemenStates || ctx.IsHelper || !ctx.Ctrl || !grounded || ctx.RoundState > 2 || !ctx.P2.Valid {
+	if ikemenStates || ctx.IsHelper || !ctx.Ctrl || !grounded || ctx.RoundState > 2 || ctx.P2 == nil {
 		return
 	}
 	if ctx.Asserted.Has("nofacep2") || ctx.Asserted.Has("noautoturn") {
@@ -644,10 +644,10 @@ func applyParentVarAssign(name string, add bool) ResolvedHandler {
 		if err != nil || !ok {
 			return err
 		}
-		if !ctx.Parent.Valid {
+		if ctx.Parent == nil {
 			return nil
 		}
-		return ctx.WriteVarOf(evaluator.TargetRef{Slot: ctx.SelfSlot(), Serial: ctx.Parent.HelperSerial}, op)
+		return ctx.Parent.ApplyVarOp(op)
 	}
 }
 
@@ -659,7 +659,14 @@ func applyRootVarAssign(name string, add bool) ResolvedHandler {
 		if err != nil || !ok {
 			return err
 		}
-		if err := ctx.WriteVarOf(evaluator.TargetRef{Slot: ctx.SelfSlot()}, op); err != nil {
+		root := ctx
+		if ctx.IsHelper {
+			root = ctx.Root
+		}
+		if root == nil {
+			return nil
+		}
+		if err := root.ApplyVarOp(op); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		return nil

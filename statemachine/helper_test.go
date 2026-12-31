@@ -227,7 +227,7 @@ func TestTrans_SetsHowTheFighterIsDrawn(t *testing.T) {
 // its own is read (v1.0.0, bytecode.go:5625 before 5630): Magneto's shock wave puts each one
 // 64 further with NumHelper.
 func TestHelper_CountsItselfInItsParameters(t *testing.T) {
-	ctx := evaluator.Context{Helpers: []evaluator.Opponent{{HelperID: 5}}}
+	ctx := evaluator.Context{Helpers: []*evaluator.Context{{HelperID: 5}}}
 	ctrl := cns.Controller{Type: "Helper", Parameters: map[string]string{"id": "5", "pos": "64 * NumHelper(5), NumHelper", "stateno": "NumHelper(5)"}}
 	if _, err := ApplyController(ctrl, &ctx, nil); err != nil {
 		t.Fatal(err)

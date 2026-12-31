@@ -24,56 +24,6 @@ func runRedirectedOps(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	return nil
 }
 
-// fighterToWrite is the Context to write of the fighter ref names: the player or helper itself, or the helper the turn has
-// made but its player does not hold yet. nil for a helper that is gone.
-func (m *turnHooks) fighterToWrite(ref evaluator.TargetRef) *evaluator.Context {
-	if ref.Serial == 0 {
-		return &m.players[ref.Slot].Context
-	}
-	if h := findHelper(m.players[ref.Slot].Helpers, ref.Serial); h != nil {
-		return &h.Context
-	}
-	if !m.started || ref.Slot != m.slot {
-		return nil
-	}
-	for i := range m.b.helpers {
-		if m.b.helpers[i].Serial == ref.Serial {
-			return &m.b.helpers[i].Context
-		}
-	}
-	return nil
-}
-
-// writeVarOfOther is Context.WriteOther: the variable of the fighter to names is written where it stands. A fighter that is
-// gone, as the parent helper of an orphan, takes none (v1.0.0, char.go:5188-5199, 8288-8298).
-func writeVarOfOther(writer *evaluator.Context, to evaluator.TargetRef, op evaluator.VarOp) error {
-	m := writer.Hooks.(*turnHooks)
-	named := m.fighterToWrite(to)
-	if named == nil {
-		return nil
-	}
-	m.written = append(m.written, to)
-	return named.ApplyVarOp(op)
-}
-
-// shareVarWrites gives the copies the others hold of the fighters hooks' turn wrote a variable in.
-func shareVarWrites(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, hooks *turnHooks) {
-	for _, ref := range hooks.written {
-		named := runtimeOf(runtimes, ref)
-		if named == nil {
-			continue
-		}
-		helpers := runtimes[ref.Slot].Context.Helpers
-		for i := range helpers {
-			if ref.Serial != 0 && helpers[i].HelperSerial == ref.Serial {
-				helpers[i].TakeVarsOf(&named.Context)
-			}
-		}
-		refreshSnapshot(state, runtimes, ref.Slot)
-	}
-	hooks.written = hooks.written[:0]
-}
-
 // noteAddedTargets tells the targets holder added in its turn that it holds them (ghv.addId, v1.0.0, char.go:9905-9906).
 func noteAddedTargets(runtimes *[match.MaxPlayers]FighterRuntime, holder evaluator.TargetRef, ctx *evaluator.Context) {
 	for _, ref := range ctx.AddedTargets {
@@ -99,13 +49,11 @@ func runFor(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, 
 	_, err := statemachine.ApplyController(op.Controller, &named.Context, programs[op.To.Slot].hasState)
 	hooks.endTurn(&named.Context)
 	hooks.endTargets(state, runtimes)
-	shareVarWrites(state, runtimes, hooks)
 	if err != nil {
 		return err
 	}
 	state.Score, state.SpecialFlags = named.Context.Score, named.Context.SpecialFlags
 	holdLifeOfTheAlive(&named.Context, lifeBefore)
 	noteAddedTargets(runtimes, op.To, &named.Context)
-	refreshSnapshot(state, runtimes, op.To.Slot)
 	return nil
 }

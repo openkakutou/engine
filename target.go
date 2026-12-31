@@ -201,7 +201,6 @@ func (m *turnHooks) addHits(attacker *evaluator.Context, hits int) {
 				attacker.ReceivedHits += hits
 			} else {
 				target.ctx.ReceivedHits += hits
-				showTarget(attacker, target)
 			}
 			m.countComboHits(attacker, hits)
 		}
@@ -217,21 +216,17 @@ func (m *turnHooks) addHits(attacker *evaluator.Context, hits int) {
 			continue
 		}
 		enemy.ReceivedHits += hits
-		if slot == attacker.P2Slot {
-			attacker.P2.ReceivedHits = enemy.ReceivedHits
-		}
-		m.addedHits[slot] += hits
 		m.countComboHits(attacker, hits)
 	}
 }
 
 // playerSeenBy is what a fighter reads of the player of slot, nil when there is none.
-func playerSeenBy(ctx *evaluator.Context, slot int) *evaluator.Opponent {
-	if len(ctx.Players) > 0 && ctx.Players[slot].Valid {
-		return &ctx.Players[slot]
+func playerSeenBy(ctx *evaluator.Context, slot int) *evaluator.Context {
+	if len(ctx.Players) > 0 {
+		return ctx.Players[slot]
 	}
-	if len(ctx.Players) == 0 && slot == ctx.P2Slot {
-		return &ctx.P2
+	if slot == ctx.P2Slot {
+		return ctx.P2
 	}
 	return nil
 }
@@ -245,7 +240,7 @@ func (m *turnHooks) countComboHits(attacker *evaluator.Context, hits int) {
 	m.comboHits += hits
 }
 
-// giveAddedHits gives the match what the HitAdds of the turn counted, and the players the power
+// giveAddedHits gives the match what the HitAdds of the turn counted for the combo, and the players the power
 // given to their helpers.
 func (m *turnHooks) giveAddedHits(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime) {
 	for slot := range runtimes {
@@ -253,7 +248,6 @@ func (m *turnHooks) giveAddedHits(state *match.TeamState, runtimes *[match.MaxPl
 			continue
 		}
 		ctx := &runtimes[slot].Context
-		ctx.ReceivedHits += m.addedHits[slot]
 		if m.addedPower[slot] != 0 {
 			ctx.Power = ctx.ClampPower(ctx.Power + m.addedPower[slot])
 		}
@@ -262,7 +256,7 @@ func (m *turnHooks) giveAddedHits(state *match.TeamState, runtimes *[match.MaxPl
 			runtimes[slot].Context.ComboCount += m.comboHits
 		}
 	}
-	m.addedHits, m.comboHits, m.addedPower = [match.MaxPlayers]int{}, 0, [match.MaxPlayers]int{}
+	m.comboHits, m.addedPower = 0, [match.MaxPlayers]int{}
 }
 
 // lent is the target of the turn ref names, nil when it is gone.
@@ -296,7 +290,6 @@ func actOnTarget(attacker *evaluator.Context, op evaluator.TargetOp) {
 		lifeBefore := target.ctx.Health
 		m.act(attacker, target, op)
 		holdLifeOfTheAlive(target.ctx, lifeBefore)
-		showTarget(attacker, target)
 	}
 }
 
@@ -345,42 +338,6 @@ func (m *turnHooks) chosenTargets(attacker *evaluator.Context, op evaluator.Targ
 	return m.chosen[index : index+1]
 }
 
-// showTarget refreshes what the attacker, and in a team match the fighters that
-// act after it, read of its target.
-func showTarget(attacker *evaluator.Context, target *lentTarget) {
-	seen := snapshotOf(target.ctx.FighterState, target.ctx)
-	if target.ref.Serial != 0 {
-		showHelper(attacker, target.ref, seen)
-		return
-	}
-	if len(attacker.Players) > 0 {
-		attacker.Players[target.ref.Slot] = seen
-	}
-	if target.ref.Slot == attacker.P2Slot {
-		seen.TickStart, seen.HasTickStart = attacker.P2.TickStart, attacker.P2.HasTickStart
-		attacker.P2 = seen
-	}
-}
-
-// showHelper puts seen, a helper that is a target, where the attacker reads it.
-func showHelper(attacker *evaluator.Context, ref evaluator.TargetRef, seen evaluator.Opponent) {
-	put := func(helpers []evaluator.Opponent) []evaluator.Opponent {
-		i := slices.IndexFunc(helpers, func(h evaluator.Opponent) bool { return h.HelperSerial == ref.Serial })
-		if i < 0 {
-			return helpers
-		}
-		shown := slices.Clone(helpers)
-		shown[i] = seen
-		return shown
-	}
-	if len(attacker.Players) > 0 {
-		attacker.Players[ref.Slot].Helpers = put(attacker.Players[ref.Slot].Helpers)
-	}
-	if ref.Slot == attacker.P2Slot {
-		attacker.P2.Helpers = put(attacker.P2.Helpers)
-	}
-}
-
 // act does one controller: TargetBind and BindToTarget bind the target for time;
 // TargetFacing turns it the attacker's way (value > 0) or away; TargetState sends
 // it into the attacker's state value (a custom state); TargetLifeAdd adds value to
@@ -411,9 +368,9 @@ func (m *turnHooks) act(attacker *evaluator.Context, lent *lentTarget, op evalua
 	case "targetstate":
 		m.sendTarget(lent, op.Value)
 	case "targetlifeadd":
-		targetLifeAdd(attacker, target, target.Asserted, op)
+		targetLifeAdd(attacker, target, op)
 	case "targetredlifeadd":
-		targetRedLifeAdd(target, target.Asserted, op)
+		targetRedLifeAdd(target, op)
 	case "targetdizzypointsadd":
 		if !target.Dizzy && !target.Asserted.Has("nodizzypointsdamage") {
 			statemachine.AddDizzyPoints(target, targetStunPoints(attacker, target, op))
@@ -466,7 +423,7 @@ func (m *turnHooks) sendTarget(lent *lentTarget, number int) {
 	}
 	target := lent.ctx
 	warnIfMissing(target, m.prog, number)
-	target.InOpponentStates, target.StateOwner = true, m.slot
+	takeStatesOf(target, m.prog, m.slot)
 	target.FollowStateOwner()
 	pendGivenState(target, number)
 }
@@ -484,7 +441,7 @@ func inIkemenStates(attacker, target *evaluator.Context) bool {
 // final defence unless absolute, 1 at least when it is a loss, no more than the
 // life, one life left without kill, rounded (computeDamage, char.go:8889-8917,
 // called with an attack multiplier of 1 from targetLifeAdd, char.go:8660).
-func targetLifeAdd(attacker, target *evaluator.Context, asserted evaluator.AssertFlags, op evaluator.TargetOp) {
+func targetLifeAdd(attacker, target *evaluator.Context, op evaluator.TargetOp) {
 	if op.Value == 0 {
 		// computeDamage returns 0 at once for a damage of 0 (char.go:8892).
 		return
@@ -527,7 +484,7 @@ func targetLifeAdd(attacker, target *evaluator.Context, asserted evaluator.Asser
 		target.RedLife = 0
 	}
 	// Then the dizzy points, unless dizzy = 0 (v1.0.0, char.go:8449-8456).
-	if !op.NoDizzy && !target.Dizzy && !asserted.Has("nodizzypointsdamage") {
+	if !op.NoDizzy && !target.Dizzy && !target.Asserted.Has("nodizzypointsdamage") {
 		mul := lifeToPoints(attacker, target.GetHit.Attr, "lifetodizzypointsmul")
 		statemachine.AddDizzyPoints(target, -float64(taken)*mul)
 	}
@@ -536,7 +493,7 @@ func targetLifeAdd(attacker, target *evaluator.Context, asserted evaluator.Asser
 // targetRedLifeAdd adds the value to the red life, scaled like a damage (defence
 // unless absolute, a value of less than 1 counting 1, no more than the life)
 // (char.go:8719-8727).
-func targetRedLifeAdd(target *evaluator.Context, asserted evaluator.AssertFlags, op evaluator.TargetOp) {
+func targetRedLifeAdd(target *evaluator.Context, op evaluator.TargetOp) {
 	add := float64(op.Value)
 	// computeDamage divides by the final defence (char.go:8897).
 	if def := target.FinalDefence(); !op.Absolute && def > 0 {
@@ -546,7 +503,7 @@ func targetRedLifeAdd(target *evaluator.Context, asserted evaluator.AssertFlags,
 		add = 1
 	}
 	add = min(add, float64(target.Health))
-	if !asserted.Has("noredlifedamage") {
+	if !target.Asserted.Has("noredlifedamage") {
 		statemachine.SetRedLifeTo(target, target.RedLife+int(math.Round(add)))
 	}
 }
@@ -588,13 +545,13 @@ func (m *turnHooks) dropTargets(attacker *evaluator.Context, op evaluator.Target
 		if m.runnerHit && op.ExcludeID < 0 && isTargetBound(target.ctx) {
 			letFall(target.ctx)
 		}
-		m.letGo(attacker, target)
+		m.letGo(target)
 	}
 	if op.KeepOne && op.ExcludeID >= 0 && len(stay) > 0 {
 		kept := stay[evaluator.RandomRange(attacker, 0, int32(len(stay)-1))]
 		for _, ref := range stay {
 			if ref != kept {
-				m.letGo(attacker, m.lent(ref))
+				m.letGo(m.lent(ref))
 			}
 		}
 		stay = []evaluator.TargetRef{kept}
@@ -609,12 +566,11 @@ func isTargetBound(ctx *evaluator.Context) bool {
 }
 
 // letGo frees a target dropped by the char whose turn it is, whoever bound it.
-func (m *turnHooks) letGo(attacker *evaluator.Context, target *lentTarget) {
+func (m *turnHooks) letGo(target *lentTarget) {
 	if isTargetBound(target.ctx) {
 		target.ctx.GetHit.Bind = evaluator.TargetBind{}
 	}
 	forgetTargetedBy(target.ctx, evaluator.TargetRef{Slot: m.slot, Serial: m.serial})
-	showTarget(attacker, target)
 }
 
 // letFall frees a bound fighter its binder can hold no more and sends it to its own
@@ -650,7 +606,7 @@ func letFallFromDestroyed(runtimes *[match.MaxPlayers]FighterRuntime, live []int
 // pause does it too, one held by a pause does not. A helper that ran DestroySelf in the turn
 // holds nothing any more: its target goes on as it was (playerID gives no destroyed helper,
 // v1.0.0, char.go:9952-9956, 12182-12186; match ronald-moves-2, tick 479).
-func updateBinding(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, binder *FighterRuntime, slot, serial int) {
+func updateBinding(runtimes *[match.MaxPlayers]FighterRuntime, binder *FighterRuntime, slot, serial int) {
 	if binder.heldByPause {
 		return
 	}
@@ -666,7 +622,6 @@ func updateBinding(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRu
 			target.Velocity = binder.Context.Velocity
 			bindTo(&binder.Context, target)
 		}
-		refreshSnapshot(state, runtimes, ref.Slot)
 	}
 }
 

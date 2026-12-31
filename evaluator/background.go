@@ -55,10 +55,11 @@ func compileStageBGVar(n callNode) code {
 		return failing(fmt.Errorf("evaluator: StageBGVar: unknown variable %q", name.name))
 	}
 	return apply2To(n.args[0], n.args[1], func(ctx *Context, id, index Value) Value {
-		if ctx.runner().MatchInfo.Background == nil || index.Int() < 0 {
+		background := ctx.runner().MatchInfo.Background
+		if background == nil || index.Int() < 0 {
 			return undefined
 		}
-		v, found := ctx.runner().MatchInfo.Background.Read(id.Int(), index.Int(), name.name)
+		v, found := background.Read(id.Int(), index.Int(), name.name)
 		if !found {
 			return undefined
 		}
@@ -71,8 +72,9 @@ func countBackground(ctx *Context, id Value) Value {
 	if id.Kind == KindUndefined {
 		return undefined
 	}
-	if ctx.runner().MatchInfo.Background == nil {
+	background := ctx.runner().MatchInfo.Background
+	if background == nil {
 		return intValue(0)
 	}
-	return intValue(float64(ctx.runner().MatchInfo.Background.Count(id.Int())))
+	return intValue(float64(background.Count(id.Int())))
 }

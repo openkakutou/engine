@@ -327,3 +327,30 @@ func TestTickTeams_AFighterHoldsEveryFighterItHit(t *testing.T) {
 		t.Errorf("the two fighters hit have %d and %d of life, want 50 less for the second one", a, b)
 	}
 }
+
+// A Helper or a Projectile of postype p2 is made where P2 stood as its controller ran, not where a TargetBind of the
+// same turn has put P2 by the time the turn ends (helperPos, v1.0.0, char.go:6915, 7584; commitProjectile, bc.go:8356).
+func TestTick_AFighterOfPostypeP2IsMadeWhereP2StoodWhenTheControllerRan(t *testing.T) {
+	bind := ctrlWith("TargetBind", "Time = 0", map[string]string{"pos": "30, 0", "time": "3"})
+	for _, tt := range []struct {
+		name  string
+		spawn cns.Controller
+		x     func(TickResult) float64
+	}{
+		{"helper", ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "postype": "p2", "pos": "0, 0"}),
+			func(res TickResult) float64 { return res.Helpers[match.SideP1][0].Context.Position.X }},
+		{"projectile", ctrlWith("Projectile", "Time = 0", map[string]string{"projanim": "100", "velocity": "0, 0", "attr": "S, SP", "postype": "p2", "offset": "0, 0"}),
+			func(res TickResult) float64 { return res.Projectiles[match.SideP1][0].Position.X }},
+	} {
+		state, progs, rts := targetPair(t, []cns.Controller{tt.spawn, bind}, nil)
+		progs[0].States[1000] = standing(1000)
+		progs[0].Animations = append(progs[0].Animations, air.Animation{Number: 100, Frames: []air.Frame{{Time: -1, Clsn1: projBox}}})
+		res, _ := runProj(t, state, progs, rts, 1)
+		if got := res.Fighters[match.SideP2].Context.Position.X; got != 30 {
+			t.Fatalf("%s: P2 is at %v after the bind, want 30: the test shows nothing", tt.name, got)
+		}
+		if got := tt.x(res); got != 100 {
+			t.Errorf("%s: made at x %v, want 100 where P2 stood", tt.name, got)
+		}
+	}
+}

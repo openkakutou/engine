@@ -6,9 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- For a program that uses the Go module, the fighters are linked instead of copied (decision 079). `evaluator.Opponent` and `Context.Snapshot` no longer exist: `Context.P2`, `Parent` and `Root` are `*Context`, `Helpers` and `Players` are `[]*Context`, nil for none. `P2: evaluator.Opponent{Valid: true, Consts: c}` becomes `P2: &evaluator.Context{Consts: c}`, and `P2.Valid` becomes `P2 != nil`. `HelperSpawn.P2From` and `ProjectileSpawn.P2From` are an `evaluator.P2Place`: where P2 stood when the controller ran. `Context.VarOps` and `RedirectedVarOp` are gone, the write reaching the fighter itself. `Context.Valid`, `ReaderScl`, `ReaderHitID` and `ReaderIsIkemen` are gone too: who reads is kept beside the reading.
+- The match a tick hands back holds no link between its fighters. To read one through another between two ticks (`p2, StateNo`), call `TickResult.Link` or `TeamMatch.Link` first.
+- `Context.StateOwnerCharacter` says what a fighter reads of the character whose states or animations it runs, which was read in `P2`.
+
 ### Fixed
 
 - A player sees at once the command the computer gives to its helper, as in Ikemen GO v1.0.0.
+- `root, map(x) := 3` writes the map of the player, as in v1.0.0: the value was lost.
 
 ## [2.141.0] - 2026-12-31
 

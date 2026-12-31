@@ -157,7 +157,7 @@ func TestParse_OldProjectileTriggersReadAsIkemenGOReadsThem(t *testing.T) {
 // expression: Shion's 'P2Name! = "millia"' is P2Name = "millia".
 func TestEvaluate_NameTriggerSkipsTokensBeforeItsEquality(t *testing.T) {
 	ctx := Context{}
-	ctx.P2 = Opponent{Valid: true, Name: "Millia"}
+	ctx.P2 = &Context{Name: "Millia"}
 	for expr, want := range map[string]bool{`P2Name! = "millia"`: true, `P2Name != "millia"`: false, `p2name = "Kyo"`: false} {
 		v, err := Evaluate(expr, ctx)
 		if err != nil || v.Bool() != want {
@@ -174,7 +174,7 @@ func TestEvaluate_ReversalDefAttr(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := Context{ReversalAttr: attr}
-	ctx.P2 = Opponent{Valid: true, ReversalAttr: attr}
+	ctx.P2 = &Context{ReversalAttr: attr}
 	for expr, want := range map[string]bool{"ReversalDefAttr = SCA, AA": true, "ReversalDefAttr = SCA, AT": false, "p2,reversaldefattr = SCA,AA,AT,AP": true} {
 		v, err := Evaluate(expr, ctx)
 		if err != nil || v.Bool() != want {

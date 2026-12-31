@@ -221,6 +221,11 @@ type Context struct {
 	// version that decides is then its own, in another's states too. Another fighter's expression
 	// through a redirection is the same, see Context.outOfState.
 	OutOfState bool
+	// StateOwnerCharacter is the character whose states and animations the fighter runs besides its own: the owner of
+	// its custom state, set with StateOwner (the engine's takeStatesOf), else its opponent's, whose animation ChangeAnim2
+	// shows. The engine sets it at each turn: the fighter reads it without a link to that fighter, which a match handed
+	// back does not hold.
+	StateOwnerCharacter OwnerCharacter
 	// StateOwner is the slot whose character's states and animations a custom
 	// state is (while InOpponentStates): the one that sent the fighter there.
 	StateOwner int
@@ -259,11 +264,11 @@ type Context struct {
 	// their boxes with Consts.
 	ClsnOfMaker bool
 	ClsnConsts  *Constants
-	// Parent and Root are a helper's parent and root as the engine saw them
-	// before the helper acted (zero on a player); Helpers are the player's
-	// helpers, for helper(id) and NumHelper, on the player and its helpers.
-	Parent, Root Opponent
-	Helpers      []Opponent
+	// Parent and Root are a helper's parent and root, the fighters themselves (nil on a player and when the
+	// parent is gone); Helpers are the player's helpers, for helper(id) and NumHelper, on the player and its
+	// helpers. The engine sets these links (Link, in the root package); a match handed back by Tick holds none.
+	Parent, Root *Context
+	Helpers      []*Context
 	// NewHelpers are the Helper controllers that ran this tick, which the
 	// engine turns into helpers; Destroyed is set by DestroySelf on a helper.
 	NewHelpers []HelperSpawn
@@ -296,15 +301,7 @@ type Context struct {
 	HelpersMade int
 	// SeeRemaps is the palette remaps owner is drawn with, the RemapPal runner has run in the turn done.
 	SeeRemaps func(runner, owner *Context) PalRemaps
-	// WriteOther, when the engine sets it for a fighter's turn, writes the variable of the fighter to names, another
-	// than the writer, at once, as Ikemen GO does (bytecode.go:2402-2405). Without it only the copies the writer holds
-	// of that fighter take the write.
-	WriteOther func(writer *Context, to TargetRef, op VarOp) error
-	// NoteRootProjectile, when the engine sets it for a fighter's turn, counts a projectile id its helper throws in
-	// the player it is of, as the controller runs (spawnProjectile, char.go:7556-7568). Without it only the copies the
-	// helper holds of its root count it.
-	NoteRootProjectile func(thrower *Context, id int)
-	// Hooks is what SpawnHelper, ActOnTarget, SeeExplod, SeeProjectile, SeeRemaps, WriteOther and NoteRootProjectile
+	// Hooks is what SpawnHelper, ActOnTarget, SeeExplod, SeeProjectile, SeeRemaps
 	// need, the engine's.
 	Hooks     any
 	Destroyed bool
@@ -558,15 +555,16 @@ type Context struct {
 	// recorded it when the hit landed (see .vibe/decisions/018). Its zero
 	// value is "no hit taken yet".
 	GetHit GetHit
-	// P2 is the opponent as it stood when this fighter's turn in the tick
-	// began, set by Tick before the fighter acts: the opponent triggers and
-	// the redirections to it read it. See Opponent.
-	P2 Opponent
-	// Players is every player of a team match as it stands, indexed by slot
-	// (Valid is false for an empty one), set before each fighter acts. It is
-	// empty in a one-on-one match, where P2 is the only other player. It
-	// shares the buffer the tick reuses: read it before the next tick.
-	Players []Opponent
+	// P2 is the opponent, the fighter itself (nil when there is none), set by the engine: the opponent
+	// triggers and the redirections to it read it.
+	P2 *Context
+	// TickStart is where the fighter was when the tick began, which the turn toward it reads (Ikemen GO
+	// turns every fighter before any acts); HasTickStart tells it was given, else the turn reads Position.
+	TickStart    match.Position
+	HasTickStart bool
+	// Players is every player of a team match, indexed by slot (nil for an empty one), set by the engine.
+	// It is empty in a one-on-one match, where P2 is the only other player.
+	Players []*Context
 	// Team is where the fighter stands in its team, set by the engine each
 	// tick, for TeamMode, TeamSize, NumPartner, PlayerNo and the redirections
 	// by slot.
@@ -1289,12 +1287,20 @@ func (c *Context) SetCounter(i int, n int32) {
 	}
 }
 
+// OwnerCharacter is what a fighter reads of the character whose states it runs: its constants, its mugenversion and
+// whether it is an Ikemen GO one.
+type OwnerCharacter struct {
+	Consts       *Constants
+	MugenVersion [2]int
+	IkemenChar   bool
+}
+
 // RunsIkemenStates reports that what runs now is of an Ikemen GO character (stWgi, v1.0.0,
 // char.go:3679-3685): the owner of the state the fighter is in, the fighter itself out of it
 // (OutOfState).
 func (c *Context) RunsIkemenStates() bool {
 	if c.InOpponentStates && !c.outOfState() {
-		return c.customStateOwner().IkemenChar
+		return c.StateOwnerCharacter.IkemenChar
 	}
 	return c.IkemenChar
 }

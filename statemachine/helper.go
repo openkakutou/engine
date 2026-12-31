@@ -25,7 +25,7 @@ func init() {
 // shortcut: the Ikemen GO extensions immortal, standby... are not read; clsnproxy, preserve and ownprojectile are kept
 // for HelperVar alone, as is the helpertype projectile, which Ikemen GO makes nothing of either.
 func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
-	s := evaluator.HelperSpawn{PosType: "p1", Facing: 1, RemapPal: [2]int{-1, 0}, Name: strings.Trim(strings.TrimSpace(ctrl.Parameters["name"]), `"`), From: ctx.Position, FromFacing: ctx.Facing, P2From: ctx.CurrentP2()}
+	s := evaluator.HelperSpawn{PosType: "p1", Facing: 1, RemapPal: [2]int{-1, 0}, Name: strings.Trim(strings.TrimSpace(ctrl.Parameters["name"]), `"`), From: ctx.Position, FromFacing: ctx.Facing, P2From: ctx.PlaceOfP2()}
 	s.ScreenLeft, s.ScreenRight = ctx.ViewEdges()
 	// Without room for one more, newHelper comes back before any parameter is read (v1.0.0, bytecode.go:5625).
 	if len(ctx.Helpers) < evaluator.HelperMax {
@@ -50,12 +50,11 @@ func applyHelper(ctrl cns.Controller, ctx *evaluator.Context) error {
 // before the parameters (bytecode.go:5625), so a NumHelper in its pos counts it (match
 // magneto-moves-1, tick 1626).
 func readHelper(ctrl cns.Controller, ctx *evaluator.Context, s *evaluator.HelperSpawn) error {
-	made := &evaluator.Opponent{}
+	made := &evaluator.Context{}
 	if readsHelpers(ctrl) {
 		standing := ctx.Helpers
 		defer func() { ctx.Helpers = standing }()
-		ctx.Helpers = append(slices.Clone(standing), evaluator.Opponent{})
-		made = &ctx.Helpers[len(standing)]
+		ctx.Helpers = append(slices.Clone(standing), made)
 	}
 
 	readBool := func(key string, dst *bool) error {

@@ -965,9 +965,8 @@ func (p *parser) parseRedirect(kind string) (node, error) {
 		}
 		inner = binaryNode{op: op, left: id, right: identifierNode{name: strings.ToLower(letter.text)}}
 	}
-	assigns := p.hasAssign
-	p.hasAssign = outerAssign || assigns
-	return redirectNode{kind: kind, arg: arg, inner: inner, assigns: assigns, reads: reads}, nil
+	p.hasAssign = outerAssign || p.hasAssign
+	return redirectNode{kind: kind, arg: arg, inner: inner, reads: reads}, nil
 }
 
 // enemiesNamed is what the words of a redirected expression read of the enemies of the fighter it is

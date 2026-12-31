@@ -1,7 +1,6 @@
 package evaluator
 
 import (
-	"errors"
 	"testing"
 )
 
@@ -11,10 +10,11 @@ import (
 func TestRedirection_Nested_ReadsForTheOutermostReaderAndPutsEachBack(t *testing.T) {
 	current = readState{}
 	reader := &Context{LocalScl: 2}
+	reader.Root = &Context{}
 	reader.Root.GetHit.HitID = 77
 	reader.IsHelper = true
-	first := enterRedirect(&Opponent{LocalScl: 4}, reader, noP2)
-	second := enterRedirect(&Opponent{LocalScl: 8}, first, noP2)
+	first := enterRedirect(&Context{LocalScl: 4}, reader, noP2)
+	second := enterRedirect(&Context{LocalScl: 8}, first, noP2)
 	if got := second.readerScl(); got != 2 {
 		t.Errorf("inner reading scales to %v, want the reader's 2", got)
 	}
@@ -38,13 +38,12 @@ func TestRedirection_Nested_ReadsForTheOutermostReaderAndPutsEachBack(t *testing
 func TestRedirection_Failing_PutsTheReadingBack(t *testing.T) {
 	current = readState{}
 	ctx := redirectCtx()
-	ctx.WriteOther = func(*Context, TargetRef, VarOp) error { return errors.New("no write") }
-	for _, expr := range []string{"Root, Var(1) := 3", "Root, Var(1) := 3 + Root, Var(2)"} {
+	for _, expr := range []string{"Root, Var(1) := StageVar(camera.nothing)", "Root, Var(1) := StageVar(camera.nothing) + Root, Var(2)"} {
 		if _, err := EvaluateMut(expr, ctx); err == nil {
 			t.Fatalf("%q did not fail, the test shows nothing", expr)
 		}
-		if current != (readState{}) || redirectDepth != 0 {
-			t.Errorf("after %q failed, a reading is left: %+v at depth %d", expr, current, redirectDepth)
+		if current != (readState{}) || len(redirectStack) != 0 {
+			t.Errorf("after %q failed, a reading is left: %+v with %d levels left", expr, current, len(redirectStack))
 		}
 	}
 }
@@ -54,16 +53,35 @@ func TestRedirection_Failing_PutsTheReadingBack(t *testing.T) {
 func TestRedirection_LeavesTheFighterReadUnmarked(t *testing.T) {
 	current = readState{}
 	reader := &Context{LocalScl: 2}
-	target := &Opponent{LocalScl: 4, Valid: true}
-	scratch := enterRedirect(target, reader, ownP2)
-	if scratch.OutOfState || scratch.P2.Valid {
-		t.Errorf("the Context read carries marks: OutOfState %v, P2 %v", scratch.OutOfState, scratch.P2.Valid)
+	target := &Context{LocalScl: 4}
+	redirected := enterRedirect(target, reader, ownP2)
+	if redirected != target || redirected.OutOfState || redirected.P2 != nil {
+		t.Errorf("the Context read is not the fighter itself, unmarked: OutOfState %v, P2 %v", redirected.OutOfState, redirected.P2)
 	}
-	if !scratch.outOfState() {
+	if !redirected.outOfState() {
 		t.Errorf("a fighter read through a redirection is out of the state it is in")
 	}
 	leaveRedirect()
-	if scratch.outOfState() || scratch.readerScl() != 4 {
-		t.Errorf("once read, the fighter is marked: out of its state %v, scale %v", scratch.outOfState(), scratch.readerScl())
+	if redirected.outOfState() || redirected.readerScl() != 4 {
+		t.Errorf("once read, the fighter is marked: out of its state %v, scale %v", redirected.outOfState(), redirected.readerScl())
+	}
+}
+
+// A read that panics while another fighter is read leaves the reading of it behind; ResetReading, which a tick
+// begins with, clears it.
+func TestResetReading_AfterARecoveredPanicInARedirectedRead_LeavesNoReading(t *testing.T) {
+	current = readState{}
+	reader := redirectCtx()
+	reader.SeeExplod = func(_, _ *Context, _, _ int) (ExplodState, bool) { panic("a host hook failed") }
+	func() {
+		defer func() { _ = recover() }()
+		_, _ = EvaluateMut("P2, ExplodVar(900, 0, Time)", reader)
+	}()
+	if current.at != reader.P2 || len(redirectStack) != 1 {
+		t.Fatalf("after the panic the reading is %+v with %d levels, want it on P2 with 1: the test shows nothing", current, len(redirectStack))
+	}
+	ResetReading()
+	if current != (readState{}) || len(redirectStack) != 0 {
+		t.Errorf("after ResetReading a reading is left: %+v with %d levels", current, len(redirectStack))
 	}
 }

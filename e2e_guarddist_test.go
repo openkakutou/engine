@@ -39,7 +39,7 @@ type guardRig struct {
 	t        *testing.T
 	state    match.MatchState
 	programs [2]FighterProgram
-	runtimes [2]FighterRuntime
+	res      TickResult
 	tick     int
 }
 
@@ -75,7 +75,7 @@ func newGuardRig(t *testing.T, p1 map[int]cns.StateDef, p1Start int, p2X float64
 		t:        t,
 		state:    *ms,
 		programs: [2]FighterProgram{{States: p1}, {States: p2, Animations: anims}},
-		runtimes: [2]FighterRuntime{r1, r2},
+		res:      TickResult{Fighters: [2]FighterRuntime{r1, r2}},
 	}
 }
 
@@ -84,14 +84,14 @@ var holdBack = input.TickInput{Right: true} // back for P2, which faces left
 func (g *guardRig) step(p2 input.TickInput) {
 	g.t.Helper()
 	g.tick++
-	res, err := Tick(g.state, g.programs, g.runtimes, [2]input.TickInput{match.SideP2: p2}, TickConfig{Bounds: testBounds(), Tick: g.tick, ComboWindow: 60})
+	res, err := Tick(g.state, g.programs, g.res.Fighters, [2]input.TickInput{match.SideP2: p2}, TickConfig{Bounds: testBounds(), Tick: g.tick, ComboWindow: 60})
 	if err != nil {
 		g.t.Fatalf("tick %d: %v", g.tick, err)
 	}
-	g.state, g.runtimes = res.State, res.Fighters
+	g.state, g.res = res.State, res
 }
 
-func (g *guardRig) p2() evaluator.Context { return g.runtimes[match.SideP2].Context }
+func (g *guardRig) p2() evaluator.Context { return g.res.Fighters[match.SideP2].Context }
 
 // inGuardDist is the InGuardDist trigger of P2 as its states read it.
 func (g *guardRig) inGuardDist() bool {
@@ -188,7 +188,7 @@ func TestGuardDist_ReachIsTheConstantAfterAStateChange(t *testing.T) {
 	}
 	g.step(input.TickInput{}) // Time 1 of state 300: moves to 301
 	g.step(input.TickInput{}) // first tick of 301, in the hit detection of which its reach is read
-	if no := g.runtimes[match.SideP1].Context.StateNo; no != 301 {
+	if no := g.res.Fighters[match.SideP1].Context.StateNo; no != 301 {
 		t.Fatalf("P1 state %d, want 301", no)
 	}
 	if !g.inGuardDist() {
@@ -251,9 +251,9 @@ func TestGuardDist_ProjectilePutsTheOpponentInGuardDistanceWithItsOwnReach(t *te
 			for k, v := range c.extra {
 				params[k] = v
 			}
-			throwProjectile(&g.runtimes[match.SideP1], match.SideP1, params)
-			g.runtimes[match.SideP1].Projectiles[0].Hits = c.hits
-			g.runtimes[match.SideP1].Projectiles[0].Status = c.status
+			throwProjectile(&g.res.Fighters[match.SideP1], match.SideP1, params)
+			g.res.Fighters[match.SideP1].Projectiles[0].Hits = c.hits
+			g.res.Fighters[match.SideP1].Projectiles[0].Status = c.status
 			g.step(input.TickInput{})
 			if got := g.inGuardDist(); got != c.want {
 				t.Errorf("InGuardDist = %v, want %v", got, c.want)
@@ -267,7 +267,7 @@ func TestGuardDist_ProjectilePutsTheOpponentInGuardDistanceWithItsOwnReach(t *te
 // afterwards does not move it.
 func TestGuardDist_ProjectileReachIsFixedWhenItIsThrown(t *testing.T) {
 	g := newGuardRig(t, map[int]cns.StateDef{}, 0, 60, 0)
-	owner := &g.runtimes[match.SideP1]
+	owner := &g.res.Fighters[match.SideP1]
 	owner.Context.Vars[0] = 100
 	throwProjectile(owner, match.SideP1, map[string]string{"attr": "S, SP", "guard.dist": "var(0), 0"})
 	owner.Context.Vars[0] = 0
@@ -295,7 +295,7 @@ func TestGuardDist_OwnProjectileDoesNotCountForItsThrower(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			g := newGuardRig(t, map[int]cns.StateDef{}, 0, 50, 0)
-			thrower := &g.runtimes[c.owner]
+			thrower := &g.res.Fighters[c.owner]
 			throwProjectile(thrower, c.side, map[string]string{"attr": "S, SP", "affectteam": "B", "guard.dist": "90, 10"})
 			g.step(input.TickInput{})
 			if got := g.inGuardDist(); got != c.want {
@@ -382,7 +382,7 @@ func TestGuardStart_BackWalksOnNoStandGuardOfTwoTicksBefore(t *testing.T) {
 func TestGuardStart_GuardEntryTurnsTowardAnOpponentBehind(t *testing.T) {
 	g := newGuardRig(t, attackerStates(nil), 300, 100, 1, standing(1))
 	g.programs[match.SideP2].Animations = append(g.programs[match.SideP2].Animations, air.Animation{Number: 5, Frames: []air.Frame{{Time: 3}}})
-	g.runtimes[match.SideP2].Context.Facing = match.FacingRight
+	g.res.Fighters[match.SideP2].Context.Facing = match.FacingRight
 	g.state.Fighters[match.SideP2].Facing = match.FacingRight
 	g.step(input.TickInput{})
 	g.step(input.TickInput{Left: true}) // back for a fighter facing right
@@ -425,7 +425,7 @@ func TestGuardEnd_State140GoesBackToStandingByItself(t *testing.T) {
 			end := cns.StateDef{Number: 140, Type: c.typ, Anim: 140}
 			extra := []cns.StateDef{end, standing(11), standing(51)}
 			g := newGuardRig(t, map[int]cns.StateDef{}, 0, 100, 140, extra...)
-			g.runtimes[match.SideP2].Context.Ctrl = false // state 140 gives none
+			g.res.Fighters[match.SideP2].Context.Ctrl = false // state 140 gives none
 			for tick := 1; tick <= 3; tick++ {
 				g.step(input.TickInput{})
 				if no := g.p2().StateNo; no != 140 {
@@ -466,6 +466,9 @@ func TestGuardDist_HitDefTeamsideDecidesWhoIsInItsReach(t *testing.T) {
 	}
 }
 
+// link sets the links of the fighters a tick handed back, which an expression with a redirection reads through.
+func (g *guardRig) link() { g.res.Link() }
+
 // A helper is a getter like a player (char.go:14140-14183 loops over every
 // char): its own InGuardDist, and the one the root, parent and helper
 // redirections read, follow the attack that reaches it.
@@ -481,7 +484,8 @@ func TestGuardDist_HelperInGuardDistanceReadThroughItselfAndTheRedirections(t *t
 	g.programs[match.SideP2].States[1000] = p2[1000]
 	g.step(input.TickInput{}) // the helper is spawned, and the attack reaches it and its player
 	g.step(input.TickInput{}) // P2 reads the helper's flag of the tick before
-	helper := &g.runtimes[match.SideP2].Helpers[0]
+	g.link()
+	helper := &g.res.Fighters[match.SideP2].Helpers[0]
 	if !helper.Context.InGuardDist {
 		t.Error("helper 100 ahead of an attack of reach 160: want its InGuardDist")
 	}
@@ -505,7 +509,8 @@ func TestGuardDist_ReadThroughTheOpponentRedirection(t *testing.T) {
 	g := newGuardRig(t, attackerStates(nil), 300, 100, 0)
 	g.step(input.TickInput{})
 	g.step(input.TickInput{})
-	v, err := evaluator.Evaluate("p2,InGuardDist", g.runtimes[match.SideP1].Context)
+	g.link()
+	v, err := evaluator.Evaluate("p2,InGuardDist", g.res.Fighters[match.SideP1].Context)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -530,7 +535,7 @@ func TestGuardStart_NoGuardWithoutControlOrWithNoHardcodedKeys(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			g := newGuardRig(t, attackerStates(nil), 300, 100, c.start, c.extra...)
-			g.runtimes[match.SideP2].Context.Ctrl = c.start == 0
+			g.res.Fighters[match.SideP2].Context.Ctrl = c.start == 0
 			g.step(input.TickInput{})
 			g.step(holdBack)
 			if no := g.p2().StateNo; no != c.start {
@@ -551,11 +556,11 @@ func TestGuardStart_AHelperNeedsKeyCtrl(t *testing.T) {
 	}{{"0", 0, 1000}, {"1", 0, 120}, {"1", 4, 1000}} {
 		spawn := ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "pos": "0, 0", "keyctrl": c.keyCtrl})
 		g := newGuardRig(t, attackerStates(nil), 300, 100, 0, standing(0, spawn), standing(1000))
-		g.runtimes[match.SideP2].Context.AILevel = c.aiLevel
+		g.res.Fighters[match.SideP2].Context.AILevel = c.aiLevel
 		g.step(input.TickInput{})
 		g.step(holdBack)
 		g.step(holdBack)
-		if no := g.runtimes[match.SideP2].Helpers[0].Context.StateNo; no != c.want {
+		if no := g.res.Fighters[match.SideP2].Helpers[0].Context.StateNo; no != c.want {
 			t.Errorf("keyctrl %s, computer level %v: helper in state %d, want %d", c.keyCtrl, c.aiLevel, no, c.want)
 		}
 	}
@@ -570,7 +575,7 @@ func TestBasicActions_ThePlayerSeesThoseOfItsHelperBeforeItActs(t *testing.T) {
 	g := newGuardRig(t, attackerStates(nil), 300, 100, 0, standing(0, spawn), standing(-2, see), standing(1000))
 	g.step(input.TickInput{})
 	g.step(input.TickInput{Down: true})
-	if got := g.runtimes[match.SideP2].Context.Vars[3]; got != 10 {
+	if got := g.res.Fighters[match.SideP2].Context.Vars[3]; got != 10 {
 		t.Errorf("the player read its helper in state %d, want 10", got)
 	}
 }
@@ -635,12 +640,12 @@ func TestGuardDist_TheLastOfAHitDefAndAnAttackDistDecides(t *testing.T) {
 // (v1.0.0, char.go:8993-8997, 13466; luigi-vs-cavendish of the collection, tick 647).
 func TestGuardDist_AHairApartIsAtOnePlace(t *testing.T) {
 	g := newGuardRig(t, attackerStates(nil), 300, 100, 0)
-	attacker := &g.runtimes[match.SideP1]
+	attacker := &g.res.Fighters[match.SideP1]
 	attacker.Context.MoveType, attacker.Context.HitDefGuardDist = 'A', [2]float64{160, 0}
 	team := match.TeamState{}
 	team.Fighters[0], team.Fighters[1] = g.state.Fighters[0], g.state.Fighters[1]
 	var runtimes [match.MaxPlayers]FighterRuntime
-	runtimes[0], runtimes[1] = g.runtimes[0], g.runtimes[1]
+	runtimes[0], runtimes[1] = g.res.Fighters[0], g.res.Fighters[1]
 	for _, c := range []struct {
 		apart float64
 		want  bool
@@ -658,8 +663,8 @@ func TestGuardDist_AProjectilePlayingItsLastAnimationCounts(t *testing.T) {
 	g := newGuardRig(t, map[int]cns.StateDef{}, 0, projReach-1, 0)
 	g.programs[match.SideP1].Animations = append(g.programs[match.SideP1].Animations, air.Animation{Number: 77, Frames: []air.Frame{{Time: 20}}})
 	g.programs[match.SideP1].animIndex = nil
-	throwProjectile(&g.runtimes[match.SideP1], match.SideP1, map[string]string{"attr": "S, SP"})
-	proj := &g.runtimes[match.SideP1].Projectiles[0]
+	throwProjectile(&g.res.Fighters[match.SideP1], match.SideP1, map[string]string{"attr": "S, SP"})
+	proj := &g.res.Fighters[match.SideP1].Projectiles[0]
 	proj.Status, proj.Anim, proj.RemoveDone = ProjectileRemoved, 77, true
 	g.step(input.TickInput{})
 	if !g.inGuardDist() {
@@ -702,7 +707,7 @@ func TestGuardDist_DefenderOf640_IsMeasuredInTheAttackersSpace(t *testing.T) {
 	}
 	for x, want := range map[float64]bool{300: true, 340: false} {
 		g := newGuardRig(t, attackerStates(nil), 300, x, 0)
-		g.runtimes[match.SideP2].Context.Consts = wide
+		g.res.Fighters[match.SideP2].Context.Consts = wide
 		g.step(input.TickInput{})
 		if got := g.inGuardDist(); got != want {
 			t.Errorf("defender of 640 at x %v: InGuardDist = %v, want %v", x, got, want)
@@ -718,7 +723,7 @@ func TestGuarding_AHelperGuardsWithTheKeysOfItsPlayer(t *testing.T) {
 		g := newGuardRig(t, map[int]cns.StateDef{300: standing(300)}, 300, 100, 0, standing(-2, spawn), standing(1000))
 		guards := func(p2 input.TickInput) bool {
 			g.step(p2)
-			return g.runtimes[match.SideP2].Helpers[0].Context.Guarding
+			return g.res.Fighters[match.SideP2].Helpers[0].Context.Guarding
 		}
 		if guards(holdBack) {
 			t.Errorf("keyctrl %s: it guards in its first action", keyCtrl)

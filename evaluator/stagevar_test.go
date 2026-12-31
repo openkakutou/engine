@@ -30,12 +30,12 @@ func TestStageVar(t *testing.T) {
 		"StageVar(camera.zoomin)":                           0,
 		"StageVar(shadow.ydelta) = StageVar(shadow.yscale)": 1,
 	} {
-		ctx.P2.Valid = true
 		expr, err := Parse(expression)
 		if err != nil {
 			t.Errorf("%s: %v", expression, err)
 			continue
 		}
+		ctx.P2 = &Context{}
 		got, err := expr.Eval(*ctx)
 		if err != nil || got.Float() != want {
 			t.Errorf("%s = %v (%v), want %v", expression, got.Float(), err, want)

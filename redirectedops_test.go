@@ -164,7 +164,7 @@ func TestTick_AVariableWrittenInAnotherFighter_IsReadByItBeforeAndAfterItsTurn(t
 	}
 }
 
-// The next tick shows what a write left, in the copy every fighter holds of the other.
+// The next tick reads what a write in another fighter left.
 func TestTick_AVariableWrittenInAnotherFighter_IsReadByTheOthersTheNextTick(t *testing.T) {
 	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
 		attacker[200] = standing(200, recordVar("10", "enemynear, var(11) := 7"), recordVar("12", "enemynear, var(14)"))

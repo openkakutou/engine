@@ -61,7 +61,7 @@ func TestEvaluate_HitVel_IsTheVelocityOfTheHitTaken(t *testing.T) {
 			}
 		}
 	}
-	got, err := EvaluateMut("EnemyNear,HitVel Y > 1", &Context{P2: Opponent{Valid: true, GetHit: hit.GetHit}})
+	got, err := EvaluateMut("EnemyNear,HitVel Y > 1", &Context{P2: &Context{GetHit: hit.GetHit}})
 	if err != nil || !got.Bool() {
 		t.Errorf("EnemyNear,HitVel Y > 1 = %v, %v, want true", got, err)
 	}

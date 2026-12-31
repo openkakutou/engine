@@ -39,7 +39,7 @@ func TestClsnVar_OfNoBoxIsUndefined(t *testing.T) {
 
 func TestClsnVar_IsGivenInTheSpaceOfWhoReads(t *testing.T) {
 	boxed := boxedContext()
-	wide := Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideP2}, Anims: boxed.Anims, Consts: &Constants{width: 640, height: 480, raw: 0.5}}
+	wide := &Context{FighterState: match.FighterState{Side: match.SideP2}, Anims: boxed.Anims, Consts: &Constants{width: 640, height: 480, raw: 0.5}}
 	if got := evalFloat(t, "P2, ClsnVar(Clsn1, 0, Front)", Context{P2: wide}); got != 22.5 {
 		t.Errorf("ClsnVar = %v, want 22.5", got)
 	}

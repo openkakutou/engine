@@ -172,7 +172,7 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 		// at the reversal, the state entered at the attacker's next tick, its
 		// movetype H and no control (char.go:11597-11609).
 		c := &att.Context
-		c.InOpponentStates, c.StateOwner = true, reverser.ref.Slot
+		takeStatesOf(c, programs[reverser.ref.Slot], reverser.ref.Slot)
 		c.FollowStateOwner()
 		pendGivenState(c, params.P2StateNo)
 		c.ChangeMoveType('H')

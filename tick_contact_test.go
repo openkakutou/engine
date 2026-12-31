@@ -348,8 +348,7 @@ func tickAllocs(t *testing.T, ctrls []cns.Controller) float64 {
 	return testing.AllocsPerRun(100, run)
 }
 
-// The opponent snapshot is a value in Context, not a pointer, so reading the
-// opponent and the contact triggers costs no allocation beyond what the same
+// Reading the opponent and the contact triggers costs no allocation beyond what the same
 // controllers cost with literal values (input recognition and the applied
 // controllers' bookkeeping, already there).
 func TestTick_OpponentAndContactTriggers_WarmTickAddsNoAllocation(t *testing.T) {

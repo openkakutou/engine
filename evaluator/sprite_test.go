@@ -87,8 +87,7 @@ func TestSpriteVar_IsInTheSpaceOfTheReader(t *testing.T) {
 	enemy := spriteContext()
 	ctx := Context{LocalScl: 0.5}
 	enemy.LocalScl = 1
-	ctx.P2 = enemy.Snapshot()
-	ctx.P2.Valid = true
+	ctx.P2 = &enemy
 	if got := evaluated(t, "P2, SpriteVar(Width)", ctx); got.Number != 80 {
 		t.Errorf("P2, SpriteVar(Width) = %v, want 80", got)
 	}

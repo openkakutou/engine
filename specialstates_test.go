@@ -198,7 +198,7 @@ func TestTickFighter_StateEnteredFromState1_UsesNewAnimationsFirstFrameThisTick(
 		t.Fatalf("NewFighterRuntime: %v", err)
 	}
 
-	out, err := tickFighter(fighterPrograms{prog, prog}, &runtime, evaluator.Opponent{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	out, err := tickFighterAgainst(fighterPrograms{prog, prog}, &runtime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatalf("tickFighter: %v", err)
 	}
@@ -206,11 +206,17 @@ func TestTickFighter_StateEnteredFromState1_UsesNewAnimationsFirstFrameThisTick(
 		t.Errorf("frame this tick = %d,%d, want 200,0 (the entered animation's first frame)", out.Frame.Group, out.Frame.Image)
 	}
 	stepAnimations(&runtime)
-	next, err := tickFighter(fighterPrograms{prog, prog}, &runtime, evaluator.Opponent{}, input.TickInput{}, 2, [2]float64{}, evaluator.Camera{}, 1, 0)
+	next, err := tickFighterAgainst(fighterPrograms{prog, prog}, &runtime, &evaluator.Context{}, input.TickInput{}, 2, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatalf("tickFighter: %v", err)
 	}
 	if next.Frame.Group != 200 || next.Frame.Image != 1 {
 		t.Errorf("frame next tick = %d,%d, want 200,1", next.Frame.Group, next.Frame.Image)
 	}
+}
+
+// tickFighterAgainst is tickFighter for a fighter whose opponent is the given one.
+func tickFighterAgainst(progs fighterPrograms, runtime *FighterRuntime, opponent *evaluator.Context, in input.TickInput, tick int, screen [2]float64, camera evaluator.Camera, round int, seed int32) (fighterTickOutput, error) {
+	runtime.Context.P2 = opponent
+	return tickFighter(progs, runtime, in, tick, screen, camera, round, seed)
 }

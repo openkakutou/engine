@@ -90,8 +90,7 @@ func helpersMakingHelpers() FighterProgram {
 }
 
 // A helper that makes helpers in its own turn: the list grows under the ones whose turns are still
-// to come, and each of them, those made included, keeps what its own turn did. They fix today's
-// behaviour: the test was written before the turn was run in place.
+// to come, and each of them, those made included, keeps what its own turn did.
 func TestTick_AHelperThatMakesHelpersInItsTurn_EveryHelperKeepsItsOwnTurn(t *testing.T) {
 	state, progs, rts := projMatch(t, helpersMakingHelpers(), 900)
 	_, all := runProj(t, state, progs, rts, 3)
@@ -135,7 +134,7 @@ func helperDestroyer() FighterProgram {
 }
 
 // A helper destroyed between the turns of others: they keep their turns, and the list is closed up
-// behind it with every helper as its turn left it. It fixes today's behaviour.
+// behind it with every helper as its turn left it.
 func TestTick_AHelperDestroyedBetweenTheTurnsOfOthers_TheOthersKeepTheirTurnsAndTheListClosesUp(t *testing.T) {
 	state, progs, rts := projMatch(t, helperDestroyer(), 900)
 	_, all := runProj(t, state, progs, rts, 2)
@@ -156,8 +155,7 @@ func TestTick_AHelperDestroyedBetweenTheTurnsOfOthers_TheOthersKeepTheirTurnsAnd
 }
 
 // A fighter's turn changes the runtime it is given where it stands, not a copy given back: nothing else
-// holds the Context its controllers ran on. It fails to build on the code before item 146 step 1, whose
-// tickFighter takes the runtime by value.
+// holds the Context its controllers ran on.
 func TestTickFighter_ChangesTheRuntimeItIsGiven(t *testing.T) {
 	states := map[int]cns.StateDef{0: standing(0, ctrlWith("VarSet", "1", map[string]string{"var(1)": "5"}))}
 	prog := FighterProgram{States: states}
@@ -165,7 +163,7 @@ func TestTickFighter_ChangesTheRuntimeItIsGiven(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tickFighter(fighterPrograms{prog, prog}, &rt, evaluator.Opponent{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0); err != nil {
+	if _, err := tickFighterAgainst(fighterPrograms{prog, prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	if rt.Context.Vars[1] != 5 || rt.Context.Time != 1 || !rt.animStep {

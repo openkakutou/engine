@@ -4,15 +4,13 @@ import (
 	"flag"
 	"strings"
 	"testing"
-
-	"github.com/openkakutou/engine/v2/evaluator"
 )
 
 var updateCost = flag.Bool(updateCostFlag, false, "write the recorded cost of a tick of the matches this run plays")
 
 const costFile = "testdata/cost.json"
 
-// costRecord is the cost file: per match, what a tick asks of the allocator and how many copies of a fighter it makes.
+// costRecord is the cost file: per match, what a tick asks of the allocator.
 type costRecord struct {
 	Matches map[string]Figures `json:"matches"`
 }
@@ -85,19 +83,6 @@ func TestCostProblems_AllocationsAboveTheMargin_AreReportedAlone(t *testing.T) {
 	}
 }
 
-func TestCostProblems_OneMoreCopy_IsReportedAlone(t *testing.T) {
-	recorded := map[string]Figures{"a": {BytesPerTick: 10_000, AllocsPerTick: 20, CopiesPerTick: 40}}
-	got := map[string]Figures{"a": {BytesPerTick: 10_000, AllocsPerTick: 20, CopiesPerTick: 41}}
-	problems := costProblems(recorded, got)
-	if len(problems) != 1 || !strings.Contains(problems[0], "41 copies") || !strings.Contains(problems[0], "is 40") {
-		t.Errorf("got %v", problems)
-	}
-	got["a"] = Figures{BytesPerTick: 10_000, AllocsPerTick: 20, CopiesPerTick: 40}
-	if problems := costProblems(recorded, got); len(problems) != 0 {
-		t.Errorf("as many copies as recorded, got %v", problems)
-	}
-}
-
 func TestCostProblems_AMatchWithNoRecordedFigure_SaysHowToRecordIt(t *testing.T) {
 	problems := costProblems(map[string]Figures{}, map[string]Figures{"new-match": {BytesPerTick: 1, AllocsPerTick: 1}})
 	if len(problems) != 1 || !strings.Contains(problems[0], "new-match") || !strings.Contains(problems[0], updateCostCommand) {
@@ -135,24 +120,6 @@ func TestMeter_CountsTheBytesOfTheTicksAfterTheWarmUp(t *testing.T) {
 	}
 	if m.mallocs < 3 || m.mallocs > 9 {
 		t.Errorf("mallocs = %d, want 3 to 9", m.mallocs)
-	}
-}
-
-// A copy is counted where the evaluator makes it, in the steps after the warm-up only.
-func TestMeter_CountsTheCopiesOfTheTicksAfterTheWarmUp(t *testing.T) {
-	m := &meter{warmup: 1}
-	for tick := 1; tick <= 3; tick++ {
-		err := m.step(tick, func() error {
-			(&evaluator.Context{}).Snapshot()
-			(&evaluator.Context{}).Snapshot()
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	if m.copies != 4 {
-		t.Errorf("copies = %d, want 4 (two in each of two ticks)", m.copies)
 	}
 }
 

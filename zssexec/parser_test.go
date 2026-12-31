@@ -556,7 +556,7 @@ func TestStep_PlaySndWithSpacedPrefixAndLocals_RecordsTheEvent(t *testing.T) {
 // which takes a redirection's comma with it: kfm_zss AI.zss state -1 has
 // `let nojug = p2,anim = 5120 || ...`.
 func TestStep_LetValueWithARedirectionCommaIsOneExpression(t *testing.T) {
-	ctx := evaluator.Context{P2: evaluator.Opponent{Valid: true, Anim: 5120}}
+	ctx := evaluator.Context{P2: &evaluator.Context{Anim: 5120}}
 	r := stepBody(t, ctx, "let nojug = p2,anim = 5120 || p2,anim = 5121;", "varSet{v: 0; value: $nojug}")
 	if r.Context.Vars[0] != 1 {
 		t.Errorf("var(0) = %d, want 1", r.Context.Vars[0])
@@ -564,7 +564,7 @@ func TestStep_LetValueWithARedirectionCommaIsOneExpression(t *testing.T) {
 }
 
 func TestStep_LetSeveralValuesWithRedirectionsSplitBetweenThem(t *testing.T) {
-	ctx := evaluator.Context{P2: evaluator.Opponent{Valid: true, Anim: 7}}
+	ctx := evaluator.Context{P2: &evaluator.Context{Anim: 7}}
 	r := stepBody(t, ctx, "let a, b = p2,anim, enemy(0),anim;", "varSet{v: 0; value: $a * 1000 + $b}")
 	if r.Context.Vars[0] != 7007 {
 		t.Errorf("var(0) = %d, want 7007", r.Context.Vars[0])

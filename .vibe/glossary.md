@@ -25,6 +25,11 @@ A MUGEN CNS expression — comparisons, boolean/arithmetic operators, and built-
 **Do not confuse with:** Command (one specific trigger, checking recognized input rather than fighter state).
 _Sources: `evaluator/parser.go`, `evaluator/eval.go`_
 
+## Redirection
+A prefix that makes a trigger, or a `:=`, apply to another fighter than the one whose state runs: `p2,`, `root,`, `parent,`, `helper(id),`, `target(id),`, `enemy(n),`, `partner(n),`, `playerID(id),`... The fighter is read where it stands at that moment: one that already acted in the tick is seen after its turn, one still to act as the preparation of the tick left it. A redirection to a fighter that does not exist gives an undefined value.
+**Do not confuse with:** `redirectid` (a parameter that makes a whole state controller act on another fighter).
+_Sources: `evaluator/redirect.go`, `evaluator/reading.go`, `evaluator/team.go`_
+
 ## State controller
 A single conditional action defined within one of a character's states (a `cns.Controller`, e.g. a state change or a variable assignment): while its state is active, its trigger is checked every simulation tick, and its effect is applied only when that trigger holds. `engine/statemachine` evaluates a state's controllers in the order the character file declares them, applying each one that triggers true and updating the fighter's live context as it goes, so a later controller in the same tick can observe an earlier one's effect. Once a controller changes the fighter's current state, no further controller in that state runs for the rest of that tick.
 **Do not confuse with:** Trigger (the condition a state controller is gated on, not the action itself).

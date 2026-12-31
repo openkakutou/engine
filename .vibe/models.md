@@ -40,7 +40,7 @@ Defined in: `match/state.go`
 | Vars | `[60]int` | MUGEN general-purpose variable slots, indexed by `var(n)`; unset index reads as 0 |
 | SysVars | `[5]int` | MUGEN system variable slots, indexed by `sysvar(n)`; unset index reads as 0 |
 | ActiveCommands | `map[string]bool` | Command names currently recognized, checked by the `Command` trigger; populated from `input.Step`'s return value; a nil map reads every command as inactive |
-| Players | `[]Opponent` | Team match: every player as it stands, indexed by slot; read by team triggers and `partner`/`enemy`/`player` redirections (item 089) |
+| Players | `[]*Context` | Team match: a link to the `Context` of every player, indexed by slot (nil for an empty one), set by the engine as a tick begins and cut from what it hands back; read by team triggers and `partner`/`enemy`/`player` redirections (item 089) |
 | Team | `TeamInfo` | The fighter's place in its team: slot, effective mode, size, member number, leader, team options read by `GameOption` |
 | TagOps | `[]TagOp` | TagIn/TagOut that ran this tick, applied by the root package to the `TeamState` |
 Zero value is valid and usable (reads as a fighter that just entered state 0 with no input). See `.vibe/decisions/002` for why this is a separate type from `match.FighterState`.

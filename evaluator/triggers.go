@@ -314,7 +314,7 @@ func fighterTrigger(name string) readFunc {
 		return func(ctx *Context) Value { return boolValue(ctx.IsHelper) }
 	case "parentexist":
 		// A player has none, nor a helper whose maker is gone (parentExist, v1.0.0, char.go:4877-4879).
-		return func(ctx *Context) Value { return boolValue(ctx.IsHelper && ctx.Parent.Valid && !ctx.Parent.Destroyed) }
+		return func(ctx *Context) Value { return boolValue(ctx.IsHelper && ctx.Parent != nil && !ctx.Parent.Destroyed) }
 	case "ailevel":
 		// Ikemen GO reads sys.aiLevel[playerNo] truncated (bytecode.go:2510-2515,
 		// char.go:5529-5537), 0 for a human player or under noailevel.
@@ -342,9 +342,9 @@ func fighterTrigger(name string) readFunc {
 		}
 	case "p2stateno":
 		// bytecode.go:3341-3347
-		return func(ctx *Context) Value { return opponentInt(ctx, float64(ctx.p2().StateNo)) }
+		return func(ctx *Context) Value { return opponentInt(ctx, func(p2 *Context) int { return p2.StateNo }) }
 	case "p2life":
-		return func(ctx *Context) Value { return opponentInt(ctx, float64(ctx.p2().Health)) }
+		return func(ctx *Context) Value { return opponentInt(ctx, func(p2 *Context) int { return p2.Health }) }
 	case "numenemy":
 		// char.go:6002-6012
 		return func(ctx *Context) Value { return intValue(float64(ctx.numEnemy())) }
@@ -434,11 +434,11 @@ func fighterTrigger(name string) readFunc {
 }
 
 // opponentInt is an opponent value as an int Value, undefined without a P2.
-func opponentInt(ctx *Context, v float64) Value {
+func opponentInt(ctx *Context, of func(p2 *Context) int) Value {
 	if !ctx.hasP2() {
 		return undefined
 	}
-	return intValue(v)
+	return intValue(float64(of(ctx.p2())))
 }
 
 // numTarget is Char.numTarget (char.go:6211-6224): how many targets the fighter has, or
@@ -448,8 +448,8 @@ func numTarget(ctx *Context, id int) Value {
 		return intValue(float64(len(ctx.Targets)))
 	}
 	// The enemy an expression is redirected to, in a one-on-one match, has the reader's
-	// player for a target, which has no snapshot of its own here.
-	alone := len(ctx.Players) == 0 && !ctx.p2().Valid
+	// player for a target, which is not linked here.
+	alone := len(ctx.Players) == 0 && ctx.p2() == nil
 	count := 0
 	for _, ref := range ctx.Targets {
 		if alone && ref.Serial == 0 {
@@ -521,9 +521,9 @@ func compileComponent(n componentNode) code {
 	case "p2dist", "p2bodydist":
 		return compileP2Distance(n)
 	case "parentdist":
-		return compileOwnerDistance(n.axis, func(ctx *Context) *Opponent { return &ctx.Parent })
+		return compileOwnerDistance(n.axis, func(ctx *Context) *Context { return ctx.liveParent() })
 	case "rootdist":
-		return compileOwnerDistance(n.axis, func(ctx *Context) *Opponent { return &ctx.Root })
+		return compileOwnerDistance(n.axis, func(ctx *Context) *Context { return ctx.Root })
 	case "localcoord":
 		return compileLocalCoord(n.axis)
 	case "scale":
@@ -593,8 +593,8 @@ func componentPlace(name string) func(ctx *Context) (x, y float64) {
 // compileOwnerDistance is the distance to the fighter's parent or root, x toward the
 // fighter's facing, y down (char.go parentDist/rootDist), cut to a whole number in the
 // reader's space (rdDistX, char.go:9318-9343); undefined without one.
-func compileOwnerDistance(axis byte, ownerOf func(ctx *Context) *Opponent) code {
-	distance := func(ctx *Context, owner *Opponent) float64 {
+func compileOwnerDistance(axis byte, ownerOf func(ctx *Context) *Context) code {
+	distance := func(ctx *Context, owner *Context) float64 {
 		return distXTo(ctx, owner) * facingSign(ctx.Facing)
 	}
 	switch axis {
@@ -607,7 +607,7 @@ func compileOwnerDistance(axis byte, ownerOf func(ctx *Context) *Opponent) code 
 	}
 	return reading(func(ctx *Context) Value {
 		owner := ownerOf(ctx)
-		if !owner.Valid {
+		if owner == nil {
 			return undefined
 		}
 		return floatValue(legacyWholeDistance(ctx, ctx.toReader(distance(ctx, owner))))
@@ -639,7 +639,7 @@ func compileFighterCall(n callNode) (c code, known bool) {
 		})
 		if len(n.args) == 1 {
 			if id := compile(n.args[0]); id.constant {
-				c.onOpponent = func(o *Opponent) Value { return intValue(float64(liveHelpers(o.Helpers, id.value.Int()))) }
+				c.onOpponent = func(o *Context) Value { return intValue(float64(liveHelpers(o.Helpers, id.value.Int()))) }
 			}
 		}
 		return c, true
@@ -1168,12 +1168,12 @@ func compileTypeComparison(trigger string, letter byte, not bool) code {
 	switch trigger {
 	case "movetype":
 		c := reading(func(ctx *Context) Value { return boolValue((ctx.MoveType == letter) != not) })
-		c.onOpponent = func(o *Opponent) Value { return boolValue((o.MoveType == letter) != not) }
+		c.onOpponent = func(o *Context) Value { return boolValue((o.MoveType == letter) != not) }
 		return c
 	case "p2statetype":
-		return ofP2(func(p2 *Opponent) Value { return boolValue((p2.StateType == letter) != not) })
+		return ofP2(func(p2 *Context) Value { return boolValue((p2.StateType == letter) != not) })
 	case "p2movetype":
-		return ofP2(func(p2 *Opponent) Value { return boolValue((p2.MoveType == letter) != not) })
+		return ofP2(func(p2 *Context) Value { return boolValue((p2.MoveType == letter) != not) })
 	case "physics":
 		return reading(func(ctx *Context) Value { return boolValue((ctx.Physics == letter) != not) })
 	case "prevstatetype":
@@ -1182,12 +1182,12 @@ func compileTypeComparison(trigger string, letter byte, not bool) code {
 		return reading(func(ctx *Context) Value { return boolValue((ctx.PrevMoveType == letter) != not) })
 	}
 	c := reading(func(ctx *Context) Value { return boolValue((ctx.StateType == letter) != not) })
-	c.onOpponent = func(o *Opponent) Value { return boolValue((o.StateType == letter) != not) }
+	c.onOpponent = func(o *Context) Value { return boolValue((o.StateType == letter) != not) }
 	return c
 }
 
 // ofP2 is a comparison on the fighter's P2, undefined without one.
-func ofP2(f func(p2 *Opponent) Value) code {
+func ofP2(f func(p2 *Context) Value) code {
 	return reading(func(ctx *Context) Value {
 		if !ctx.hasP2() {
 			return undefined
@@ -1342,7 +1342,7 @@ func legacyGameDistance(ctx *Context) bool {
 // liveHelpers counts the helpers with that id (all for an id of 0 or less) that have
 // not destroyed themselves this tick: Ikemen GO skips them at once (numHelper,
 // char.go:6162-6177).
-func liveHelpers(helpers []Opponent, id int) int {
+func liveHelpers(helpers []*Context, id int) int {
 	count := 0
 	for _, h := range helpers {
 		if !h.Destroyed && (id <= 0 || h.HelperID == id) {

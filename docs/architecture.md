@@ -68,6 +68,31 @@ flowchart TD
 - The match layer holds the only count: `Before` is the rounds before the one being played, `Progress()` has that one too once it is over. A host reads it and keeps none; `cmd/wasm`, which runs `Tick` without a runner, keeps its session's.
 - What a mode wants of the fight is a neutral setting: training, for instance, is flags the host asserts for everyone (`TickConfig.Asserted`), not a mode the engine knows.
 
+## How the fighters read each other
+
+A fighter is read where it stands: `Context.P2`, `Parent`, `Root`, `Helpers` and `Players` are pointers to the real `Context`s in the runtimes of the tick, not copies. One function of the root package sets them all (`link.go`, `linkAll`, idempotent) and is called again after each thing that moves a `Context`; what a tick hands back holds none of them.
+
+```mermaid
+flowchart LR
+    start["start of a tick: linkFighters<br/>(after the helpers are cloned)"]
+    turns["each turn: P2 and P2Slot decided,<br/>the fighter acts, the others read it where it stands"]
+    batch["a Helper controller: the batch (helperBatch) links its helpers<br/>to the maker, the root and the list as they are made;<br/>takeBatch appends them to the player: linkHelpers"]
+    drop["end of the tick: dropDestroyedHelpers<br/>compacts the list: linkHelpers"]
+    back["what Tick and TickTeams hand back:<br/>unlinkFighters cuts every link"]
+    host["a host that reads one fighter through another<br/>between two ticks: TickResult.Link, TeamMatch.Link"]
+    start --> turns
+    turns --> batch
+    batch --> turns
+    turns --> drop
+    drop --> back
+    back -.-> host
+    back -->|"next tick"| start
+```
+
+- A redirection reads the fighter it names itself: `withRedirect` and its two quick variants (`evaluator/redirect.go`) set the reading state beside it (`readState`, `evaluator/reading.go`) and put the one before back. `ResetReading`, as a tick begins, drops what a recovered panic left. A fighter that is read twice (`enemy, enemy, X`, the reader itself) has the reading state of the innermost redirection while that one lasts.
+- Moments kept for a fighter that acts later: where the others stood as the tick began (`Context.TickStart`, set as the tick begins), the P2 and `P2Last` decided at the start of its turn. A fighter that acts sees those that acted before it as they are after their turn, those yet to act as the preparation left them.
+- What a fighter reads of the character whose states and animations it runs (a custom state, `ChangeAnim2`) is kept on the fighter itself: `Context.StateOwnerCharacter` (its constants, its `mugenversion`, whether it is of Ikemen GO), which the engine sets, so that they can be read from a match handed back.
+
 ## `engine` (root)
 
 The module's entry point — still exposes `Version` (a `const string`), and now also the single function tying every sub-package into a usable match loop.
@@ -91,7 +116,7 @@ A team match (decision 037, backlog item 089) puts up to four fighters on each s
 - **Who fights whom** — `teamside.go` decides it: an enemy is a fighter of the other side that is not on standby; a standby fighter neither hits, is hit nor is pushed. A HitDef's `affectteam` (E, B, F) and `teamside` parameters let a move reach friends or both sides.
 - **Round flow** — `TeamRunner` (`team_runner.go`) is `RoundRunner` for teams. It takes one `TeamSetup` per side (team, members on the field, and for Turns the queue of the next members) and the `match.TeamOptions`. Each tick it latches the outcome `TickTeams` decides with `round.CheckTeamOutcome`. In Turns it puts the next member into the side's slot after a knockout.
 - **Tag and Turns scripts** — Ikemen GO writes part of Tag and Turns in script, not in Go. `LoadTagFighterProgram(FS)` adds its `data/tag.zss` switching states, `data/common.cmd` tag commands and `data/common.const`. `LoadTurnsFighterProgram(FS)` adds `data/system.zss` (a winner's life recovery) and `data/common.const`. Both add `data/dizzy.zss` and `data/guardbreak.zss`, whose states alone end a dizziness and a broken guard. Both load these files after the character's own states, so a character's state of the same number wins.
-- **Targets** — a fighter or a helper keeps the list of what it holds, `Context.Targets` (slot and helper serial), and of who holds it, `Context.TargetedBy`, with the juggle points each has left on it. A `Target*` controller (`statemachine/target.go`) acts, when it runs, on every target its `id` and `index` choose, through the hooks the root package sets for the length of a turn (`target.go`): on the targets where they stand, in the runtimes of the match (`turnHooks.lendTargets` lists them when the turn begins, `endTargets` lets them go when it ends); the copies the attacker reads of them (`Context.P2`, `Players`) show the change at once (`showTarget`). What happens to targets, binds and hits in a tick, in order:
+- **Targets** — a fighter or a helper keeps the list of what it holds, `Context.Targets` (slot and helper serial), and of who holds it, `Context.TargetedBy`, with the juggle points each has left on it. A `Target*` controller (`statemachine/target.go`) acts, when it runs, on every target its `id` and `index` choose, through the hooks the root package sets for the length of a turn (`target.go`): on the targets where they stand, in the runtimes of the match (`turnHooks.lendTargets` lists them when the turn begins, `endTargets` lets them go when it ends); the attacker reads them where they are (`Context.P2`, `Players` are links to the real `Context`s), so it sees the change at once. What happens to targets, binds and hits in a tick, in order:
 
   ```
   before anyone acts   dropTargets       targets in no hit state go
@@ -110,7 +135,7 @@ A team match (decision 037, backlog item 089) puts up to four fighters on each s
   ```
 - **Hit detection** — `hits.go`, `hitPhase`: Ikemen GO's `collisionDetection`. Players and helpers hit and are hit alike: each fighter in turn (`hitsOn`), those with a ReversalDef first, then those with a HitDef, then by id, is hit by the others in the order they acted (decision 065, with a diagram). `canHit` is what the attack must pass before its boxes are looked at (its side, the juggle points, the chain ids, the unhittable time, the hit flags, HitBy), `beats` whether the attack of the one hit wins over it, `reverse` a ReversalDef, `refuses` what a change of state on the way does, `land` the hit.
 - **Tag switching** — the `TagIn` and `TagOut` controllers (`statemachine/tag.go`) record a `TagOp` on the fighter's `evaluator.Context`. The root package applies it to the `TeamState` after the fighter's tick (`tag.go`): standby on or off, state and control of the target, team order and leader (`TeamState.ChangeTagOrder`, `ChangeTagLeader`).
-- **Team reads** — `evaluator.Context.Players` holds a snapshot of every player, indexed by slot. Team triggers (`TeamMode`, `TeamSize`, `PlayerNo`, `TeamLeader`, `NumPartner`, `Standby`...) and redirections (`partner(n)`, `enemy(n)`, `enemyNear(n)`, `player(n)`, `playerID(id)`, `playerIndex(i)`) read it (`evaluator/team.go`). P2 is the nearest valid enemy. What belongs to the reading, not to the fighter read (who reads, whether the fighter read is out of its state, its P2 for the expression, the runner whose match-wide values are read: round, clock, score, `MatchInfo`, `SpecialFlags`), is one package variable of `evaluator` (`readState`, `evaluator/reading.go`), set by `enterRedirect` and put back by `leaveRedirect`, also when the expression fails. The arguments of a trigger after a redirection are read on the fighter whose expression it is, except `Cond`'s (`withReadersArgs`, `evaluator/ast.go`). A variable written through one (`root, Var(1) := 2`, as RootVarSet and ParentVarSet) goes at once to the fighter itself, as Ikemen GO writes it (`Context.WriteOther`, `evaluator/varop.go`, `writeVarOfOther`), and to the views the writer has; the copies the others hold of it take it when the turn ends (`shareVarWrites`).
+- **Team reads** — `evaluator.Context.Players` holds a link to the `Context` of every player, indexed by slot (nil for an empty one). Team triggers (`TeamMode`, `TeamSize`, `PlayerNo`, `TeamLeader`, `NumPartner`, `Standby`...) and redirections (`partner(n)`, `enemy(n)`, `enemyNear(n)`, `player(n)`, `playerID(id)`, `playerIndex(i)`) read it (`evaluator/team.go`). P2 is the nearest valid enemy. What belongs to the reading, not to the fighter read (who reads, whether the fighter read is out of its state, its P2 for the expression, the runner whose match-wide values are read: round, clock, score, `MatchInfo`, `SpecialFlags`), is one package variable of `evaluator` (`readState`, `evaluator/reading.go`), set by `enterRedirect` and put back by `leaveRedirect`, also when the expression fails. The arguments of a trigger after a redirection are read on the fighter whose expression it is, except `Cond`'s (`withReadersArgs`, `evaluator/ast.go`). A variable written through one (`root, Var(1) := 2`, as RootVarSet and ParentVarSet) is written in the fighter itself, where it stands, as Ikemen GO writes it (`Context.AssignVar`, `ApplyVarOp`).
 - **Team power** — with `TeamOptions.PowerShare` (on by default, as Ikemen GO), a side has one power, `TeamState.TeamPower`. Every member adds to it and reads it, and `Fighters[i].Power` mirrors it after each tick.
 - **`.zss` loops** — `zssexec` runs `for` blocks with `break` and `continue`, which Ikemen GO's `tag.zss` uses.
 

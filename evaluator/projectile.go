@@ -19,7 +19,7 @@ const HelperMax = 56
 // char.go:7853-7857): a helper's count against its root's.
 func (c *Context) ProjectileRefused() bool {
 	total := c.ProjectileTotal
-	if c.IsHelper {
+	if c.IsHelper && c.Root != nil {
 		total = c.Root.ProjectileTotal
 	}
 	if total < ProjectileMax {
@@ -33,19 +33,15 @@ func (c *Context) ProjectileRefused() bool {
 // the controller runs, as Ikemen GO appends it to the player's list then
 // (spawnProjectile, char.go:7848): NumProj and NumProjID count it from here
 // on, for the player and, through Root and Parent, for its helpers. A helper's
-// projectile belongs to its root (initFromChar, char.go:2766-2771), which the
-// engine counts it in at once (NoteRootProjectile).
+// projectile belongs to its root (initFromChar, char.go:2766-2771), which it
+// counts at once.
 func (c *Context) ThrowProjectile(id int) {
 	if !c.IsHelper {
 		c.NoteProjectile(id)
 		return
 	}
-	if c.NoteRootProjectile != nil {
-		c.NoteRootProjectile(c, id)
-	}
-	c.Root.noteProjectile(id)
-	if !c.Parent.IsHelper {
-		c.Parent.noteProjectile(id)
+	if c.Root != nil {
+		c.Root.NoteProjectile(id)
 	}
 }
 
@@ -53,14 +49,7 @@ func (c *Context) ThrowProjectile(id int) {
 func (c *Context) NoteProjectile(id int) {
 	c.ProjectileTotal++
 	c.NumProjectiles++
-	// Clipped: the list may be shared with the snapshots taken of it.
 	c.ProjectileIDs = append(slices.Clip(c.ProjectileIDs), id)
-}
-
-func (o *Opponent) noteProjectile(id int) {
-	o.ProjectileTotal++
-	o.NumProjectiles++
-	o.ProjectileIDs = append(slices.Clip(o.ProjectileIDs), id)
 }
 
 // AttackMuls is what an AttackMulSet left of a fighter's attack (Ikemen GO's attackMul). A
@@ -107,7 +96,7 @@ type ProjectileSpawn struct {
 	// PosType is postype as written, lower-cased ("p1" by default); P2From, ScreenLeft
 	// and ScreenRight are what it counts from, as the controller ran.
 	PosType                 string
-	P2From                  Opponent
+	P2From                  P2Place
 	ScreenLeft, ScreenRight float64
 	// Scale is projscale (1, 1): the projectile's own size, which a consumer
 	// draws it with on top of its localcoord ratio (char.go:3283-3291).

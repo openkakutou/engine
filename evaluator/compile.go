@@ -11,8 +11,8 @@ import "fmt"
 // the Context.
 type readFunc func(ctx *Context) Value
 
-// opponentFunc is a readFunc for the snapshot of another fighter.
-type opponentFunc func(o *Opponent) Value
+// opponentFunc is a readFunc for another fighter, read where it stands.
+type opponentFunc func(o *Context) Value
 
 // runFunc computes any other part: one that may fail, draw a random number
 // (which advances the seed) or assign a variable.
@@ -32,8 +32,8 @@ type code struct {
 	// isField is set on a read of the int at field, as it is.
 	isField bool
 	field   intField
-	// onOpponent, when set, reads the same on the snapshot of another fighter: a
-	// redirection then needs no Context made from it.
+	// onOpponent, when set, reads the same on another fighter: a redirection then does not
+	// set the reading state (enterRedirect).
 	onOpponent opponentFunc
 }
 
@@ -141,9 +141,7 @@ func (c code) evaluate(ctx *Context) (Value, error) {
 	return c.run(ctx)
 }
 
-func compile(n node) code { return comparedTrigger(n, compileNode(n)) }
-
-func compileNode(n node) code {
+func compile(n node) code {
 	switch tn := n.(type) {
 	case numberNode:
 		if tn.isFloat {
@@ -199,11 +197,7 @@ func compileOwnReader(n ownReaderNode) code {
 		if current.at != ctx { // the redirection names the reader itself
 			return run(ctx)
 		}
-		before := current
-		current.scl, current.isIkemen = ctx.Scl(), ctx.RunsIkemenStates()
-		v, err := run(ctx)
-		current = before
-		return v, err
+		return runAsOwnReader(ctx, run)
 	})
 }
 
@@ -328,7 +322,7 @@ func compileFloatVariable(kind string, idx int) (c code, ok bool) {
 		return code{}, false
 	case kind == "fvar" && idx < maxFVars:
 		c = reading(func(ctx *Context) Value { return floatValue(float64(ctx.FVars[idx])) })
-		c.onOpponent = func(o *Opponent) Value { return floatValue(float64(o.FVars[idx])) }
+		c.onOpponent = func(o *Context) Value { return floatValue(float64(o.FVars[idx])) }
 		return c, true
 	case kind == "sysfvar" && idx < maxSysFVars:
 		return reading(func(ctx *Context) Value { return floatValue(float64(ctx.SysFVars[idx])) }), true
@@ -354,19 +348,8 @@ func compileAssign(n assignNode) code {
 		if err != nil {
 			return Value{}, err
 		}
-		return ctx.assignFromExpression(n.target, idx.Int(), v)
+		return ctx.AssignVar(n.target, idx.Int(), v)
 	})
-}
-
-// assignFromExpression is "var(1) := v" on the fighter, which behind a redirection is another than the reader.
-func (c *Context) assignFromExpression(target string, idx int, v Value) (Value, error) {
-	stored, err := c.AssignVar(target, idx, v)
-	reader := c.runner()
-	if err != nil || reader == c || stored.Kind == KindUndefined {
-		return stored, err
-	}
-	to := TargetRef{Slot: c.selfSlot(), Serial: c.HelperSerial}
-	return stored, reader.WriteVarOf(to, VarOp{Target: target, Index: idx, Value: stored})
 }
 
 // compileMapAssign runs "map(name) := v": the value is stored under the name,

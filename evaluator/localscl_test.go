@@ -18,7 +18,7 @@ func constantsOfWidth(t *testing.T, width int) *Constants {
 // velocity 6 -> 3 and the acceleration 0.4 -> 0.2.
 func TestFollowStateOwner_EnteringAnOwnerOf320_HalvesWhatAFighterOf640Holds(t *testing.T) {
 	ctx := Context{Consts: constantsOfWidth(t, 640), InOpponentStates: true, StateOwner: 1,
-		P2: Opponent{Valid: true, Consts: constantsOfWidth(t, 320)}}
+		P2: &Context{Consts: constantsOfWidth(t, 320)}}
 	ctx.Position = match.Position{X: 100, Y: -20}
 	ctx.Velocity = match.Velocity{X: 4, Y: -8}
 	ctx.GetHit = GetHit{Xvel: 6, Yvel: -2, Yaccel: 0.4}
@@ -77,8 +77,7 @@ func twoSpaces(t *testing.T) Context {
 		FighterState: match.FighterState{Position: match.Position{X: 100}, Facing: match.FacingRight},
 		StateType:    'S',
 		Consts:       constantsOfWidth(t, 640),
-		P2: Opponent{
-			Valid:        true,
+		P2: &Context{
 			FighterState: match.FighterState{Position: match.Position{X: 130}, Facing: match.FacingLeft},
 			StateType:    'S',
 			Consts:       constantsOfWidth(t, 320),
@@ -96,7 +95,7 @@ func TestEval_P2Dist_BetweenTwoSpaces_IsInTheReadersSpace(t *testing.T) {
 		t.Errorf("read by the fighter of 640: P2Dist X = %v, want 160", got)
 	}
 	reader := Context{FighterState: ctx.P2.FighterState, StateType: 'S', Consts: ctx.P2.Consts,
-		P2: Opponent{Valid: true, FighterState: ctx.FighterState, StateType: 'S', Consts: ctx.Consts}}
+		P2: &Context{FighterState: ctx.FighterState, StateType: 'S', Consts: ctx.Consts}}
 	if got := evalFloat(t, "P2Dist X", reader); got != 80 {
 		t.Errorf("read by the fighter of 320: P2Dist X = %v, want 80", got)
 	}
@@ -255,7 +254,7 @@ func TestDrawScl_IsTheAnimationOwnersRatioNotTheStatesOwners(t *testing.T) {
 		t.Errorf("Scl %v DrawScl %v, want 1 and 0.5", ctx.Scl(), ctx.DrawScl())
 	}
 	ctx.AnimFromOpponent = true
-	ctx.P2 = Opponent{Valid: true, Consts: constantsOfWidth(t, 320)}
+	ctx.P2 = &Context{Consts: constantsOfWidth(t, 320)}
 	if got := ctx.DrawScl(); got != 1 {
 		t.Errorf("playing the opponent's animation: DrawScl = %v, want 1", got)
 	}
@@ -265,8 +264,8 @@ func TestDrawScl_IsTheAnimationOwnersRatioNotTheStatesOwners(t *testing.T) {
 // 8078-8080), who in a team match need not be P2.
 func TestClsnScale_AnimOfAnotherOwnerThanP2_ReadsTheStateOwner(t *testing.T) {
 	ctx := Context{Consts: constantsOfWidth(t, 320), InOpponentStates: true, AnimFromOpponent: true, StateOwner: 2}
-	ctx.P2 = Opponent{Valid: true, Consts: constantsOfWidth(t, 320)}
-	ctx.Players = []Opponent{{}, {}, {Valid: true, Consts: constantsOfWidth(t, 640)}}
+	ctx.P2 = &Context{Consts: constantsOfWidth(t, 320)}
+	ctx.StateOwnerCharacter.Consts = constantsOfWidth(t, 640)
 	if got, _, _ := ctx.ClsnScale(); got != 0.5 {
 		t.Errorf("animation ratio = %v, want 0.5 (the state owner's 640, not P2's 320)", got)
 	}
@@ -278,7 +277,7 @@ func TestClsnScale_AnimOfAnotherOwnerThanP2_ReadsTheStateOwner(t *testing.T) {
 // default ground.front 32 read by a 320-wide fighter is 16.
 func TestEval_Const_ThroughARedirection_IsConvertedToTheReadersSpace(t *testing.T) {
 	ctx := Context{Consts: constantsOfWidth(t, 320)}
-	ctx.P2 = Opponent{Valid: true, Consts: localcoordConstants(t, 640, 480, ""), LocalScl: 0.5}
+	ctx.P2 = &Context{Consts: localcoordConstants(t, 640, 480, ""), LocalScl: 0.5}
 	if got := evalFloat(t, "P2,Const(size.ground.front)", ctx); got != 16 {
 		t.Errorf("P2,Const(size.ground.front) = %v, want 16", got)
 	}
@@ -291,7 +290,7 @@ func TestEval_Const_ThroughARedirection_IsConvertedToTheReadersSpace(t *testing.
 // reads. Ash (854 wide) pushes itself back by its opponent's GetHitVar(XVel).
 func TestEval_LengthsThroughARedirection_AreInTheReadersSpace(t *testing.T) {
 	ctx := Context{Consts: constantsOfWidth(t, 320)}
-	ctx.P2 = Opponent{Valid: true, Consts: localcoordConstants(t, 640, 480, ""), LocalScl: 0.5}
+	ctx.P2 = &Context{Consts: localcoordConstants(t, 640, 480, ""), LocalScl: 0.5}
 	ctx.P2.Position = match.Position{X: 40, Y: 20}
 	ctx.P2.Velocity = match.Velocity{X: 6, Y: 4}
 	ctx.P2.GetHit = GetHit{Active: true, Xvel: 8, Yvel: -10, FallYvel: -2, Yaccel: 1}

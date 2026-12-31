@@ -78,7 +78,7 @@ func TestBody_Widths_InTheStatesOfAnotherSpace_ScaleTheConstantsAlone(t *testing
 // stateChange1, char.go:6594-6608: the lengths follow the fighter into the new space.
 func TestFollowStateOwner_RescalesTheBody(t *testing.T) {
 	ctx := Context{Consts: constantsOfWidth(t, 320), InOpponentStates: true, StateOwner: 1,
-		P2: Opponent{Valid: true, Consts: constantsOfWidth(t, 640)}}
+		StateOwnerCharacter: OwnerCharacter{Consts: constantsOfWidth(t, 640)}}
 	ctx.Body = Body{StateType: 'S', Width: [2]float64{10, 0}, Height: [2]float64{0, 3}, Edge: [2]float64{5, 6}}
 	ctx.FollowStateOwner()
 	want := Body{StateType: 'S', Width: [2]float64{20, 0}, Height: [2]float64{0, 6}, Edge: [2]float64{10, 12}}

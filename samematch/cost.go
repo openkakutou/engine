@@ -5,8 +5,6 @@ import (
 	"maps"
 	"runtime"
 	"slices"
-
-	"github.com/openkakutou/engine/v2/evaluator"
 )
 
 const (
@@ -17,28 +15,24 @@ const (
 	// before the check fails. Twelve runs of the four matches (six on all cores,
 	// six with GOMAXPROCS=2) differed by 1 byte in 3,000 to 14,600 and by no
 	// allocation, so the margin is for another Go version or machine, not for noise;
-	// it stays under the 3 KB copy of a fighter (+20 % on the largest match). The
-	// copies have none: they are counted exactly, run after run.
+	// it stays under the 3 KB a copy of a fighter would be (+20 % on the largest match).
 	costMarginPercent = 10
 )
 
-// Figures are what one tick of a match asks of the allocator and how many copies of a fighter
-// it makes for another to read (evaluator.FighterCopies), the mean of the ticks measured.
+// Figures are what one tick of a match asks of the allocator, the mean of the ticks measured.
 // Counts, not times: they do not move with the machine.
 type Figures struct {
 	BytesPerTick  uint64 `json:"bytes_per_tick"`
 	AllocsPerTick uint64 `json:"allocs_per_tick"`
-	CopiesPerTick uint64 `json:"copies_per_tick"`
 }
 
-// meter adds up what the steps it wraps allocate and copy, after a warm-up. A nil meter
+// meter adds up what the steps it wraps allocate, after a warm-up. A nil meter
 // wraps nothing.
 type meter struct {
 	warmup  int
 	ticks   int
 	bytes   uint64
 	mallocs uint64
-	copies  uint64
 }
 
 // step runs f, the step of tick (from 1). Only f is counted: not the script's
@@ -48,14 +42,12 @@ func (m *meter) step(tick int, f func() error) error {
 		return f()
 	}
 	var before, after runtime.MemStats
-	copiesBefore := evaluator.FighterCopies
 	runtime.ReadMemStats(&before)
 	err := f()
 	runtime.ReadMemStats(&after)
 	m.ticks++
 	m.bytes += after.TotalAlloc - before.TotalAlloc
 	m.mallocs += after.Mallocs - before.Mallocs
-	m.copies += uint64(evaluator.FighterCopies - copiesBefore)
 	return err
 }
 
@@ -65,7 +57,7 @@ func (m *meter) figures(name string) (Figures, error) {
 		return Figures{}, fmt.Errorf("%s: the match ends within the %d ticks of warm-up", name, m.warmup)
 	}
 	ticks := uint64(m.ticks)
-	return Figures{BytesPerTick: m.bytes / ticks, AllocsPerTick: m.mallocs / ticks, CopiesPerTick: m.copies / ticks}, nil
+	return Figures{BytesPerTick: m.bytes / ticks, AllocsPerTick: m.mallocs / ticks}, nil
 }
 
 // MeasureCost plays the match and returns what a tick asked for after the
@@ -100,9 +92,6 @@ func costProblems(recorded, measured map[string]Figures) []string {
 		}
 		if tooHigh(got.AllocsPerTick, want.AllocsPerTick) {
 			problems = append(problems, overMessage(name, "allocations", got.AllocsPerTick, want.AllocsPerTick, costMarginPercent))
-		}
-		if got.CopiesPerTick > want.CopiesPerTick {
-			problems = append(problems, overMessage(name, "copies", got.CopiesPerTick, want.CopiesPerTick, 0))
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(recorded)) {

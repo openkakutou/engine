@@ -63,7 +63,7 @@ func applyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 	if raw, ok := ctrl.Parameters["postype"]; ok {
 		s.PosType = posTypeOf(raw)
 	}
-	s.P2From = ctx.CurrentP2()
+	s.P2From = ctx.PlaceOfP2()
 	s.ScreenLeft, s.ScreenRight = ctx.ViewEdges()
 	ctx.ThrowProjectile(s.ID)
 	ctx.NewProjectiles = append(ctx.NewProjectiles, s)
@@ -264,7 +264,7 @@ func applyModifyProjectile(ctrl cns.Controller, ctx *evaluator.Context) error {
 		return err
 	}
 	if own && change.Written["projid"] {
-		// Cloned: the list may be shared with the snapshots taken of it.
+		// Cloned: the list may be shared with a copy of the fighter, a match kept to be played again.
 		ctx.ProjectileIDs = slices.Clone(ctx.ProjectileIDs)
 		for _, i := range matched {
 			ctx.ProjectileIDs[i] = change.Values.ID

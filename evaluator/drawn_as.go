@@ -102,7 +102,7 @@ func compileIkemenVersion(n callNode) code {
 
 // stateOwner is the player whose states the fighter runs: that of its own character, for a helper too, unless another
 // sent it to one of its states (v1.0.0, char.go:4894-4897).
-func (c *Context) stateOwner() (owner *Opponent, self bool) {
+func (c *Context) stateOwner() (owner *Context, self bool) {
 	slot := c.selfSlot()
 	if c.InOpponentStates {
 		slot = c.StateOwner
@@ -112,7 +112,7 @@ func (c *Context) stateOwner() (owner *Opponent, self bool) {
 
 // descendant is HelperIndex(index): the helpers the fighter made, and those they made in turn, in the order they were
 // made; 0 or less is the fighter itself (getHelperChainIndex, v1.0.0, char.go:4932-4988).
-func (c *Context) descendant(index int) (helper *Opponent, self bool) {
+func (c *Context) descendant(index int) (helper *Context, self bool) {
 	if index <= 0 {
 		return nil, true
 	}
@@ -125,18 +125,14 @@ func (c *Context) descendant(index int) (helper *Opponent, self bool) {
 		}
 		helper, last = next, next.MadeOrder
 	}
-	if c.runner() != c {
-		return helper, false
-	}
-	return c.helperWithLiveParent(helper), false
+	return helper, false
 }
 
 // nextDescendant is the first of the helpers made after the one of that order that descends from the fighter, one
 // destroyed in this tick still being there (getHelperChainIndex, v1.0.0, char.go:4932-4988).
-func (c *Context) nextDescendant(helpers []Opponent, after int) *Opponent {
-	var next *Opponent
-	for i := range helpers {
-		h := &helpers[i]
+func (c *Context) nextDescendant(helpers []*Context, after int) *Context {
+	var next *Context
+	for _, h := range helpers {
 		if h.MadeOrder <= after || !c.descends(h, helpers) {
 			continue
 		}
@@ -149,15 +145,15 @@ func (c *Context) nextDescendant(helpers []Opponent, after int) *Opponent {
 
 // descends reports a helper of the same player that the fighter made, or that one it made did; every helper descends
 // from the player.
-func (c *Context) descends(h *Opponent, helpers []Opponent) bool {
+func (c *Context) descends(h *Context, helpers []*Context) bool {
 	if !c.IsHelper {
 		return true
 	}
 	if h.HelperSerial == c.HelperSerial {
 		return false
 	}
-	for h != nil && !h.ParentIsOwner && h.ParentSnap != nil {
-		serial := h.ParentSnap.HelperSerial
+	for h != nil && h.Parent != nil && h.Parent.IsHelper {
+		serial := h.Parent.HelperSerial
 		if serial == c.HelperSerial {
 			return true
 		}
@@ -166,10 +162,10 @@ func (c *Context) descends(h *Opponent, helpers []Opponent) bool {
 	return false
 }
 
-func helperOfSerial(helpers []Opponent, serial int) *Opponent {
-	for i := range helpers {
-		if helpers[i].HelperSerial == serial {
-			return &helpers[i]
+func helperOfSerial(helpers []*Context, serial int) *Context {
+	for _, h := range helpers {
+		if h.HelperSerial == serial {
+			return h
 		}
 	}
 	return nil

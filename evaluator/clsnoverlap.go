@@ -60,10 +60,9 @@ func (c *Context) clsnOverlaps(own boxKind, id int, others boxKind) bool {
 	// The fighter's own boxes are read before the reading of the other begins: c may itself be a fighter read
 	// through a redirection, which the reading of the other puts aside.
 	boxes := c.worldBoxes(own)
-	getter := enterRedirect(other, c, noP2)
-	touch := anyTouch(boxes, getter.worldBoxes(others))
-	leaveRedirect()
-	return touch
+	return withRedirect(other, c, noP2, func(read *Context) bool {
+		return anyTouch(boxes, read.worldBoxes(others))
+	})
 }
 
 func anyTouch(boxes, others []hitdetect.Rect) bool {

@@ -36,6 +36,7 @@ func TestTickTeams_StandbyEnemy_IsNotTheP2(t *testing.T) {
 		t.Errorf("P2 of slot 0 = slot %d, want 3: slot 1 is nearer but on standby", got)
 	}
 	tickTeams(t, m, 1, noInput)
+	m.Link()
 	if got, want := m.Runtimes[0].Context.P2.Position, m.State.Fighters[3].Position; got != want {
 		t.Errorf("P2 position = %v, want slot 3's %v", got, want)
 	}
@@ -51,6 +52,7 @@ func TestTickTeams_AllEnemiesOnStandby_KeepsTheNearestAsTheP2(t *testing.T) {
 func TestTickTeams_StandbyEnemy_IsNotCountedNorListedAsAnEnemy(t *testing.T) {
 	m := standbyMatch(t, bodyProgram(), 1)
 	tickTeams(t, m, 1, noInput)
+	m.Link()
 	ctx := m.Runtimes[0].Context
 	for expr, want := range map[string]float64{"NumEnemy": 1, "enemy(0),PlayerNo": 4, "enemyNear(0),PlayerNo": 4, "NumPartner": 1} {
 		v, err := evaluator.Evaluate(expr, ctx)
@@ -190,9 +192,6 @@ func TestTickTeams_TagOutOnSelf_PutsTheFighterOnStandby(t *testing.T) {
 	}
 	if !m.Runtimes[0].Context.Standby || m.Runtimes[2].Context.Standby {
 		t.Errorf("Context.Standby of slots 0, 2 = %v, %v, want true, false", m.Runtimes[0].Context.Standby, m.Runtimes[2].Context.Standby)
-	}
-	if m.Runtimes[0].Context.Players != nil && !m.Runtimes[0].Context.Players[0].Standby {
-		t.Errorf("the shared snapshot of slot 0 does not say standby")
 	}
 }
 

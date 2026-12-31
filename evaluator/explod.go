@@ -94,8 +94,8 @@ func (c *Context) placementOfP2() Placement {
 	return placementOf(c.p2())
 }
 
-func placementOf(o *Opponent) Placement {
-	if !o.Valid {
+func placementOf(o *Context) Placement {
+	if o == nil {
 		return Placement{}
 	}
 	placement := Placement{Valid: true, FighterState: o.FighterState, Scl: o.Scl(), Slot: o.Team.Slot}

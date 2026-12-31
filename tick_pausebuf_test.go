@@ -91,7 +91,7 @@ func TestTick_ACommandCompletedInTheLastTicksOfAPauseSurvivesIt(t *testing.T) {
 // minus 3, v1.0.0, char.go:3679-3685, 13294, 13311).
 func TestCommandRules_AreOfTheFightersOwnVersion(t *testing.T) {
 	rt := FighterRuntime{Context: evaluator.Context{MugenVersion: [2]int{0, 5}, InOpponentStates: true,
-		P2: evaluator.Opponent{Valid: true, IkemenChar: true, MugenVersion: [2]int{1, 1}}}}
+		P2: &evaluator.Context{IkemenChar: true, MugenVersion: [2]int{1, 1}}}}
 	if rules := commandRules(&match.TeamState{}, &rt, false); !rules.Legacy {
 		t.Error("a MUGEN character in the states of an Ikemen GO one buffers as an Ikemen GO one")
 	}

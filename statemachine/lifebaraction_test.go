@@ -34,7 +34,7 @@ func TestApplyController_LifebarActionIsReportedWithItsSideAndParameters(t *test
 // enemy); an id nobody has reports nothing.
 func TestApplyController_LifebarActionRedirectedTakesTheSideOfThePlayerNamed(t *testing.T) {
 	ctx := evaluator.Context{}
-	ctx.P2 = evaluator.Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideP2}}
+	ctx.P2 = &evaluator.Context{FighterState: match.FighterState{Side: match.SideP2}}
 	if err := applyCtrl(t, &ctx, "LifebarAction", map[string]string{"spr": "403, 0", "redirectid": "57"}); err != nil {
 		t.Fatal(err)
 	}

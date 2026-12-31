@@ -18,7 +18,7 @@ func TestEval_WhatTheFighterWasAndDoes(t *testing.T) {
 	ctx.ChangeMoveType('H')
 	ctx.ChangeAnim(5, true)
 	ctx.ChangeAnim(200, false)
-	foe := Context{P2: ctx.Snapshot()}
+	foe := Context{P2: &ctx}
 	for expr, want := range map[string]float64{
 		"prevstatetype = S": 1, "prevstatetype != S": 0, "prevstatetype = A": 0,
 		"prevmovetype = A": 1, "prevmovetype = H": 0,

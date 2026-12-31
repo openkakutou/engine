@@ -37,7 +37,7 @@ func (c *Context) helpersMadeBefore(order int) int {
 }
 
 // helpersOf are the helpers of the player of that slot, none for an empty one.
-func (c *Context) helpersOf(slot int) []Opponent {
+func (c *Context) helpersOf(slot int) []*Context {
 	other, isSelf, present := c.rootAt(slot)
 	if !present {
 		return nil
@@ -49,12 +49,12 @@ func (c *Context) helpersOf(slot int) []Opponent {
 }
 
 // helperOfRank is the live helper with rank others made before it, nil for none.
-func (c *Context) helperOfRank(rank int) *Opponent {
+func (c *Context) helperOfRank(rank int) *Context {
 	for slot := range match.MaxPlayers {
 		helpers := c.helpersOf(slot)
-		for i := range helpers {
-			if !helpers[i].Destroyed && c.helpersMadeBefore(helpers[i].MadeOrder) == rank {
-				return &helpers[i]
+		for _, h := range helpers {
+			if !h.Destroyed && c.helpersMadeBefore(h.MadeOrder) == rank {
+				return h
 			}
 		}
 	}

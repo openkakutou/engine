@@ -51,7 +51,7 @@ func TestTick_AFighterWithoutControlTurnsOnceTheFightIsOver(t *testing.T) {
 	for state, want := range map[int]match.Facing{2: match.FacingRight, 3: match.FacingLeft, 4: match.FacingLeft} {
 		ctx := evaluator.Context{RoundState: state}
 		ctx.Facing, ctx.Position.X, ctx.StateType = match.FacingRight, 100, 'S'
-		ctx.P2.Valid = true
+		ctx.P2 = &evaluator.Context{}
 		autoTurn(&ctx)
 		if ctx.Facing != want {
 			t.Errorf("in RoundState %d: facing %v, want %v", state, ctx.Facing, want)

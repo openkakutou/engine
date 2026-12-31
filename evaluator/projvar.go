@@ -290,9 +290,7 @@ func (c *Context) projectileOverlaps(index, id int, kind boxKind) bool {
 	if other.Asserted.Has("projtypecollision") {
 		kind, attacks = boxClsn2, nil
 	}
-	getter := enterRedirect(other, c, noP2)
-	boxes := getter.worldBoxes(kind)
-	leaveRedirect()
+	boxes := withRedirect(other, c, noP2, func(read *Context) []hitdetect.Rect { return read.worldBoxes(kind) })
 	return anyTouch(attacks, boxes) || anyTouch(hurts, boxes)
 }
 

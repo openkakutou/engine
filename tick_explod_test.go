@@ -588,7 +588,7 @@ func TestSetPos_PostypeP2OfAnotherSpace_IsConvertedToTheExplodsSpace(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	opponent := evaluator.Opponent{Valid: true, Consts: wide, FighterState: match.FighterState{Position: match.Position{X: 100}, Facing: match.FacingRight}}
+	opponent := &evaluator.Context{Consts: wide, FighterState: match.FighterState{Position: match.Position{X: 100}, Facing: match.FacingRight}}
 	seen := evaluator.Placement{Valid: true, FighterState: opponent.FighterState, Scl: opponent.Scl()}
 	camera := evaluator.Camera{Zoom: 1, GroundLevel: 220}
 	for _, tc := range []struct {

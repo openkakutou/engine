@@ -32,7 +32,7 @@ func TestEvaluate_ClampLerpAndAngles(t *testing.T) {
 }
 
 func TestEvaluate_ParentExist(t *testing.T) {
-	alive, gone := Opponent{Valid: true}, Opponent{Valid: true, Destroyed: true}
+	alive, gone := &Context{}, &Context{Destroyed: true}
 	for name, c := range map[string]struct {
 		ctx  Context
 		want float64

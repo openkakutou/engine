@@ -25,6 +25,7 @@ func prepareActions(state *match.TeamState, programs *[match.MaxPlayers]FighterP
 
 // prepare is the preparation of one char. One a pause holds keeps its flags and is not moved by its keys; the flags of one
 // in the hit pause of a WinMUGEN character are those that do not pass, and it is not drawn plainly again (char.go:11848-11861).
+// The version is that of the char itself, whatever states it runs (stWgi at minus 3, char.go:3679-3685).
 // The basic actions read the flags of the tick before: the walk reads those of two ticks before for standing guard.
 func (rt *FighterRuntime) prepare(state *match.TeamState, prog *FighterProgram) {
 	if pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime) {
@@ -39,7 +40,7 @@ func (rt *FighterRuntime) prepare(state *match.TeamState, prog *FighterProgram) 
 		ctx.AirJumpCount = 0 // char.go:11784-11786
 	}
 	ctx.PrevNoStandGuard = flags.Has("nostandguard")
-	if rt.HitPause > 0 && ctx.RunsWinMugenStates() {
+	if rt.HitPause > 0 && ctx.IsWinMugenCharacter() {
 		ctx.Asserted = flags.KeptInHitPause()
 		return
 	}

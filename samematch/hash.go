@@ -42,8 +42,15 @@ var commandProgressType = func() reflect.Type {
 // counted when it applies, so a dead entry is told by the tests.
 var skips = []skip{
 	{typ: reflect.TypeOf(engine.FighterProgram{}), reason: "a character's loaded program: states, animations and commands, never written during a match"},
-	{typ: reflect.TypeOf(evaluator.Opponent{}), reason: "a copy of another fighter's state (Context.P2, Root, Parent, Players, Helpers), built every tick from the runtimes, which are read; what it carries is checked by TestSnapshotOf_EveryFieldOfOpponentIsSet and TestOpponent_EveryFieldIsCarriedByFillContext"},
-	{typ: reflect.TypeOf(evaluator.Constants{}), reason: "a character's constants, read-only once loaded (Context.Consts, Opponent.Consts)"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "P2", reason: "a link to the opponent, always nil in a match that is handed back"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "Parent", reason: "a link to a helper's parent, always nil in a match that is handed back"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "Root", reason: "a link to a helper's player, always nil in a match that is handed back"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "Helpers", reason: "a link to each helper of the player, always nil in a match that is handed back"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "Players", reason: "a link to each player of a team match, always nil in a match that is handed back"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "StateOwnerCharacter", reason: "the constants and versions of the character whose states the fighter runs, fixed by the program of StateOwner, which is hashed"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "TickStart", reason: "where the fighter stood when the tick began, read by the turn of the fighters toward it in the same tick: the position is hashed"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "HasTickStart", reason: "whether TickStart was given, which every tick does"},
+	{typ: reflect.TypeOf(evaluator.Constants{}), reason: "a character's constants, read-only once loaded (Context.Consts)"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "PrevStateType", reason: "what the fighter was before its last change, read by its own trigger alone, which no match here uses; tested in previous_test.go"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "PrevMoveType", reason: "what the fighter was before its last change, read by its own trigger alone, which no match here uses; tested in previous_test.go"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "PrevAnim", reason: "what the fighter was before its last change, read by its own trigger alone, which no match here uses; tested in previous_test.go"},
@@ -152,8 +159,6 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "DisplayName", reason: "the program's own, which does not change in a match, for the DisplayName trigger (item 135)"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "AngleX", reason: "written by the x of the Angle controllers, which only the XAngle trigger reads (item 135)"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "AngleY", reason: "written by their y, which only the YAngle trigger reads (item 135)"},
-	{typ: reflect.TypeOf(evaluator.Context{}), field: "WriteOther", reason: "the function the engine sets for a fighter's turn to write a variable in another fighter, and clears at the turn's end; the variable, in the fighter, is hashed"},
-	{typ: reflect.TypeOf(evaluator.Context{}), field: "NoteRootProjectile", reason: "the function the engine sets for a fighter's turn to count the projectile its helper throws in the player, and clears at the turn's end; the count, in the player, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SeeRemaps", reason: "the function the engine sets for a fighter's turn to read its palette remaps (item 135), and clears at the turn's end; it changes nothing"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Sheet", reason: "the sprite file the host gives, shared and read-only; a match here has none"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SeeExplod", reason: "the function the engine sets for a fighter's turn to read its explods (item 135), and clears at the turn's end; it changes nothing"},
@@ -500,7 +505,7 @@ func (z *Hasher) slice(v reflect.Value) {
 		z.words(v.UnsafePointer(), v.Len()*int(v.Type().Elem().Size()))
 		return
 	}
-	// A slice shared by many snapshots (Helpers, Players) is hashed once.
+	// A slice shared by many fighters is hashed once.
 	key := sliceKey{v.Pointer(), v.Len(), v.Type()}
 	if sum, ok := z.memo[key]; ok {
 		z.u(sum)

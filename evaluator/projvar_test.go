@@ -90,7 +90,7 @@ func TestProjVar_RefusesWhatIsNoVariable(t *testing.T) {
 
 func TestProjClsnOverlap_LooksAtBothBoxesOfTheProjectile(t *testing.T) {
 	box := []air.ClsnBox{{Left: -5, Top: -5, Right: 5, Bottom: 5}}
-	target := Opponent{Valid: true, FighterState: match.FighterState{Side: match.SideP2, Position: match.Position{X: 50}},
+	target := &Context{FighterState: match.FighterState{Side: match.SideP2, Position: match.Position{X: 50}},
 		Anims: map[int]air.Animation{0: {Frames: []air.Frame{{Time: -1, Clsn2: box}}}}}
 	for name, frame := range map[string]air.Frame{"attack box": {Time: -1, Clsn1: box}, "hurt box": {Time: -1, Clsn2: box}} {
 		for x, want := range map[float64]float64{52: 1, 80: 0} {

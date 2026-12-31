@@ -75,8 +75,8 @@ func (c *Context) selfSlot() int {
 }
 
 // rootAt is the player of slot (never a helper): self when it is the
-// fighter's own, else its snapshot; ok is false for an empty slot.
-func (c *Context) rootAt(slot int) (snapshot *Opponent, self, ok bool) {
+// fighter's own, else that fighter itself; ok is false for an empty slot.
+func (c *Context) rootAt(slot int) (player *Context, self, ok bool) {
 	if slot < 0 || slot >= match.MaxPlayers {
 		return nil, false, false
 	}
@@ -84,10 +84,10 @@ func (c *Context) rootAt(slot int) (snapshot *Opponent, self, ok bool) {
 		return nil, true, true
 	}
 	if len(c.Players) > 0 {
-		return &c.Players[slot], false, c.Players[slot].Valid
+		return c.Players[slot], false, c.Players[slot] != nil
 	}
-	if c.p2().Valid && slot == int(c.p2().Side) {
-		return c.p2(), false, true
+	if p2 := c.p2(); p2 != nil && slot == int(p2.Side) {
+		return p2, false, true
 	}
 	return nil, false, false
 }
@@ -104,7 +104,7 @@ func (c *Context) presentSlots() uint8 {
 		return present
 	}
 	for slot := range c.Players {
-		if c.Players[slot].Valid {
+		if c.Players[slot] != nil {
 			present |= slotBit(slot)
 		}
 	}
@@ -212,7 +212,7 @@ func (c *Context) RefOfID(id int) (ref TargetRef, ok bool) {
 
 // OfID is the player or the helper with that id as the fighter sees it now, the fighter itself included, nil for an id
 // nobody has.
-func (c *Context) OfID(id int) *Opponent {
+func (c *Context) OfID(id int) *Context {
 	ref, ok := c.RefOfID(id)
 	if !ok {
 		return nil
@@ -222,31 +222,30 @@ func (c *Context) OfID(id int) *Opponent {
 
 // OfRef is the player or the helper ref names as the fighter sees it now, the fighter itself included, nil for a helper
 // that is gone.
-func (c *Context) OfRef(ref TargetRef) *Opponent {
+func (c *Context) OfRef(ref TargetRef) *Context {
 	if ref == (TargetRef{Slot: c.selfSlot(), Serial: c.HelperSerial}) {
-		self := c.Snapshot()
-		return &self
+		return c
 	}
 	if ref.Serial == 0 {
-		return c.playerSeen(ref.Slot)
+		return c.playerAt(ref.Slot)
 	}
-	return c.helperSeen(func(h *Opponent) bool { return h.Team.Slot == ref.Slot && h.HelperSerial == ref.Serial })
+	return c.findHelper(func(h *Context) bool { return h.Team.Slot == ref.Slot && h.HelperSerial == ref.Serial })
 }
 
-// playerSeen is the player of slot as another fighter sees it.
-func (c *Context) playerSeen(slot int) *Opponent {
+// playerAt is the player of slot, as the fighter reads it.
+func (c *Context) playerAt(slot int) *Context {
 	if len(c.Players) > slot {
-		return &c.Players[slot]
+		return c.Players[slot]
 	}
 	if c.IsHelper && slot == c.selfSlot() {
-		return &c.Root
+		return c.Root
 	}
 	return c.p2()
 }
 
 // helperOfID is the helper with that id, of any player; self when it is the fighter. One that ran
 // DestroySelf has none any more (playerID, v1.0.0, system.go:1643-1662).
-func (c *Context) helperOfID(id int) (helper *Opponent, self bool) {
+func (c *Context) helperOfID(id int) (helper *Context, self bool) {
 	order := id - lastPlayerID(c.presentSlots(), c.Team.Joined)
 	if order <= 0 {
 		return nil, false
@@ -254,21 +253,38 @@ func (c *Context) helperOfID(id int) (helper *Opponent, self bool) {
 	if c.IsHelper && c.MadeOrder == order {
 		return nil, true
 	}
-	return c.helperSeen(func(h *Opponent) bool { return h.MadeOrder == order }), false
+	return c.findHelper(func(h *Context) bool { return h.MadeOrder == order }), false
 }
 
-// helperSeen is the first helper is accepts among those the fighter sees, its own, those of P2, which are the newest, then
-// those of every player; nil for none left.
-func (c *Context) helperSeen(is func(*Opponent) bool) *Opponent {
-	lists := [][]Opponent{c.Helpers, c.p2().Helpers}
-	for slot := range c.Players {
-		lists = append(lists, c.Players[slot].Helpers)
+// findHelper is the first helper is accepts among those of the fighter, then those of every player of a team match, or
+// of its P2 in a one-on-one match; nil for none left.
+func (c *Context) findHelper(is func(*Context) bool) *Context {
+	if h := firstHelper(c.Helpers, is); h != nil {
+		return h
 	}
-	for _, helpers := range lists {
-		for i := range helpers {
-			if is(&helpers[i]) && !helpers[i].Destroyed {
-				return &helpers[i]
-			}
+	if len(c.Players) == 0 {
+		p2 := c.p2()
+		if p2 == nil {
+			return nil
+		}
+		return firstHelper(p2.Helpers, is)
+	}
+	for _, player := range c.Players {
+		if player == nil {
+			continue
+		}
+		if h := firstHelper(player.Helpers, is); h != nil {
+			return h
+		}
+	}
+	return nil
+}
+
+// firstHelper is the first of helpers that is accepts and that was not destroyed.
+func firstHelper(helpers []*Context, is func(*Context) bool) *Context {
+	for _, h := range helpers {
+		if is(h) && !h.Destroyed {
+			return h
 		}
 	}
 	return nil
@@ -316,7 +332,7 @@ func (c *Context) teamLeader() int {
 
 // isEnemy is char.go:5506-5526 for a player: not a neutral one, not of the
 // fighter's own team and not on standby.
-func (c *Context) isEnemy(other *Opponent) bool {
+func (c *Context) isEnemy(other *Context) bool {
 	return other.Side >= 0 && other.Side != c.Side && !other.Standby
 }
 
@@ -324,14 +340,14 @@ func (c *Context) isEnemy(other *Opponent) bool {
 // not.
 func (c *Context) numEnemy() int {
 	if len(c.Players) == 0 {
-		if c.p2().Valid {
+		if c.p2() != nil {
 			return 1
 		}
 		return 0
 	}
 	n := 0
 	for slot := range c.Players {
-		if c.Players[slot].Valid && c.isEnemy(&c.Players[slot]) {
+		if c.Players[slot] != nil && c.isEnemy(c.Players[slot]) {
 			n++
 		}
 	}
@@ -352,17 +368,17 @@ func (c *Context) numPlayer() int {
 // playerIndex is the index-th character of Ikemen GO's creation order (v1.0.0, sys.go:1674-1690): the players by slot,
 // then the live helpers in the order they were made, whoever made them; ok false past the last. self is true for the
 // fighter's own player.
-func (c *Context) playerIndex(index int) (snapshot *Opponent, self, ok bool) {
+func (c *Context) playerIndex(index int) (player *Context, self, ok bool) {
 	if index < 0 {
 		return nil, false, false
 	}
 	for slot := 0; slot < match.MaxPlayers; slot++ {
-		snapshot, self, ok = c.rootAt(slot)
+		player, self, ok = c.rootAt(slot)
 		if !ok {
 			continue
 		}
 		if index == 0 {
-			return snapshot, self, true
+			return player, self, true
 		}
 		index--
 	}
@@ -378,7 +394,7 @@ const maxPartnerIndex = 4
 // partner is partner(n) (char.go:5384-5411): n counts from 0 over the other
 // roots of the fighter's own player-number side, in member order, whatever
 // their state; none for an empty slot or a neutral player.
-func (c *Context) partner(n int) *Opponent {
+func (c *Context) partner(n int) *Context {
 	n = max(n, 0)
 	if n > maxPartnerIndex {
 		return nil
@@ -460,7 +476,7 @@ func (c *Context) ChooseP2() {
 
 // nthEnemy is enemy(n) (char.go:5428-5449): the n-th enemy in player-number
 // order; none for a negative n.
-func (c *Context) nthEnemy(n int) *Opponent {
+func (c *Context) nthEnemy(n int) *Context {
 	if n < 0 {
 		return nil
 	}
@@ -479,7 +495,7 @@ func (c *Context) nthEnemy(n int) *Opponent {
 
 // nthNearest is the n-th enemy of the nearest-enemy list, enemyNear(n)
 // (char.go:5451-5462) or, with p2list, the one P2, P4, P6 and P8 read.
-func (c *Context) nthNearest(n int, p2list bool) *Opponent {
+func (c *Context) nthNearest(n int, p2list bool) *Context {
 	if n < 0 {
 		return nil
 	}
@@ -521,7 +537,7 @@ var teamModes = map[string]match.TeamMode{
 // nthPlayerName is the player the P3 to P8 name triggers read
 // (bytecode.go:3115-3150): P3, P5 and P7 are the partners 0 to 2, P4, P6 and
 // P8 the 2nd to 4th of the p2 list.
-func nthPlayerName(trigger string, ctx *Context) *Opponent {
+func nthPlayerName(trigger string, ctx *Context) *Context {
 	switch trigger {
 	case "p3name":
 		return ctx.partner(0)
