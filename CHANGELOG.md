@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.146.0] - 2027-01-01
+
 ### Changed
 
 - A tick costs a little more, as every player now steps the commands of every other one, as in Ikemen GO: 0.03 to 0.18 ms on the three characters measured, and about twice the memory asked for in a duel.
@@ -1844,7 +1846,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.145.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.146.0...HEAD
+[2.146.0]: https://github.com/openkakutou/engine/compare/v2.145.0...v2.146.0
 [2.145.0]: https://github.com/openkakutou/engine/compare/v2.144.0...v2.145.0
 [2.144.0]: https://github.com/openkakutou/engine/compare/v2.143.0...v2.144.0
 [2.143.0]: https://github.com/openkakutou/engine/compare/v2.142.0...v2.143.0
