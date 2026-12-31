@@ -724,6 +724,19 @@ func edgeIsRight(posType string, facing match.Facing) bool {
 // defaults, then the parameters are written, then a postype places the explod
 // again.
 func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluator.PalFXOp, owner *evaluator.Context, camera evaluator.Camera) {
+	modifyExplodPalette(e, m, palFXOps)
+	modifyExplodPlace(e, m)
+	modifyExplodLook(e, m)
+	modifyExplodHold(e, m)
+	if m.SetPosType {
+		setPos(e, m.Owner, owner.SelfSlot(), owner.Scl(), m.P2, camera)
+	} else {
+		e.place(camera)
+	}
+}
+
+// modifyExplodPalette gives e the shadow, reflection and palette parameters a ModifyExplod wrote.
+func modifyExplodPalette(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluator.PalFXOp) {
 	// Only an explod with a palette of its own takes a new remap or palfx parameters;
 	// the remap comes before any parameter (bytecode.go:7710-7717, 7733-7735).
 	for i := 0; i < m.ShadowSet; i++ {
@@ -740,6 +753,10 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 			evaluator.ApplyPalFXOp(&e.PalFX, op)
 		}
 	}
+}
+
+// modifyExplodPlace gives e the parameters of where it is, how it moves and what it is bound to.
+func modifyExplodPlace(e *Explod, m *evaluator.ExplodModification) {
 	if m.ResetPlacement {
 		e.Moved, e.Anchor, e.Rel, e.Vel, e.Accel = match.Position{}, match.Position{}, [2]float64{}, [2]float64{}, [2]float64{}
 		// It is bound to nobody until its postype binds it again (bindId = -2).
@@ -796,9 +813,11 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 			e.next = e.Moved // setAllPos: the step it had prepared is forgotten
 		}
 	}
-	if m.SetRemoveTime {
-		e.RemoveTime = relativeTime(e, m.RemoveTime, m.Relative)
-	}
+}
+
+// modifyExplodLook gives e the parameters of how it is drawn. They write fields of their own, so that their
+// order, and that of modifyExplodHold's, changes nothing: relativeTime reads the age of e, which none writes.
+func modifyExplodLook(e *Explod, m *evaluator.ExplodModification) {
 	if m.SetSprPriority {
 		e.SprPriority = m.SprPriority
 	}
@@ -817,9 +836,6 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 	if m.SetLayerNo {
 		e.LayerNo = m.LayerNo
 	}
-	if m.SetRemoveOnGetHit {
-		e.RemoveOnGetHit = m.RemoveOnGetHit
-	}
 	if m.SetScale {
 		e.Scale = m.Scale
 	}
@@ -832,6 +848,16 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 	if m.SetAnim {
 		e.Anim, e.Common, e.GoFx, e.AnimTime = m.Anim, m.Common, m.GoFx, 0
 	}
+}
+
+// modifyExplodHold gives e the parameters of how long it lasts and what removes or holds it in a pause or a hit.
+func modifyExplodHold(e *Explod, m *evaluator.ExplodModification) {
+	if m.SetRemoveTime {
+		e.RemoveTime = relativeTime(e, m.RemoveTime, m.Relative)
+	}
+	if m.SetRemoveOnGetHit {
+		e.RemoveOnGetHit = m.RemoveOnGetHit
+	}
 	if m.SetSuperMoveTime {
 		e.SuperMoveTime = relativeTime(e, m.SuperMoveTime, m.Relative)
 	}
@@ -840,11 +866,6 @@ func modifyExplod(e *Explod, m *evaluator.ExplodModification, palFXOps []evaluat
 	}
 	if m.SetHoldsInHitPause {
 		e.HoldsInHitPause = m.HoldsInHitPause
-	}
-	if m.SetPosType {
-		setPos(e, m.Owner, owner.SelfSlot(), owner.Scl(), m.P2, camera)
-	} else {
-		e.place(camera)
 	}
 }
 

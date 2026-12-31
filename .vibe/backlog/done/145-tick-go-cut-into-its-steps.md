@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 depends_on: [147]
 ---
 # tick.go cut into the steps of a tick
@@ -12,8 +12,8 @@ depends_on: [147]
 Code is moved, not changed: a behaviour to correct gets its own commit.
 
 ## Acceptance Criteria
-- [ ] `tickSlots` reads as the list of the steps, and no function of the package is longer than about 100 lines without its reason written
-- [ ] No match changes, reference or recorded
+- [x] `tickSlots` reads as the list of the steps, and no function of the package is longer than about 100 lines without its reason written
+- [x] No match changes, reference or recorded
 
 ## Notes
 What the review of item 146 found, there before it:
@@ -21,3 +21,5 @@ What the review of item 146 found, there before it:
 - `tickSlots` holds every phase of a tick (about 430 lines), `applyHitReaction` is about 290 lines, and `tickFighter` mixes what readies the `Context` with the turn itself.
 - `FighterRuntime` gathers unrelated concerns, and `evaluator.Context` has about 190 fields.
 - The controllers that write a map are listed by hand in several places (`statemachine/inspect.go`, `statemachine/maps.go`): one list would do.
+
+Done on 2026-12-31 (decisions 083 and 084): `tick.go` went from 4,806 lines to 428, `tickSlots` is the list of the seven steps, and no function of the root package is longer than 92 lines. The 628 fights and every recorded match are the same; a tick allocates what it did, through the runners too (`runner_alloc_test.go`). Left: the long functions of the other packages (item 155), the many concerns of `FighterRuntime` (item 112), the size of `evaluator.Context` and the maps listed by hand (item 156).

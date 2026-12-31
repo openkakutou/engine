@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -365,23 +364,6 @@ func TestTickTeams_PushPairOfP2AndP3_IsOrderedByPlayerIDNotBySlot(t *testing.T) 
 	p2, p3 := res.State.Fighters[1].Position.X, res.State.Fighters[2].Position.X
 	if p3 <= 0 || p2 >= 0 {
 		t.Errorf("P2 at %v, P3 at %v, want P2 pushed left and P3 right (P2 is the first push's c, facing right)", p2, p3)
-	}
-}
-
-func TestSortSlots_EqualPriorities_FollowPlayerIDs(t *testing.T) {
-	slots := []int{0, 1, 2, 3}
-	sortSlots(slots, &[match.MaxPlayers]int{}, evaluator.JoinOrder{})
-	// Ids run P1, P3, P2, P4 (initPlayerID, v1.0.0, system.go:2162-2194).
-	if want := []int{0, 2, 1, 3}; !slices.Equal(slots, want) {
-		t.Errorf("order = %v, want %v", slots, want)
-	}
-}
-
-func TestSortSlots_HigherPriority_GoesFirstWhateverItsID(t *testing.T) {
-	slots := []int{0, 1, 2, 3}
-	sortSlots(slots, &[match.MaxPlayers]int{1: 5, 3: 5, 2: -100}, evaluator.JoinOrder{})
-	if want := []int{1, 3, 0, 2}; !slices.Equal(slots, want) {
-		t.Errorf("order = %v, want %v", slots, want)
 	}
 }
 

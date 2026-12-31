@@ -275,10 +275,13 @@ type tickMemory struct {
 	projectile evaluator.Context
 	// players are the links of a team match to each player, shared by every fighter (Context.Players).
 	players [match.MaxPlayers]*evaluator.Context
+	// liveBuf and actorsBuf hold the slots on the field and the players and helpers of the run order.
+	liveBuf   [match.MaxPlayers]int
+	actorsBuf [24]actor
+	// phase is the hit phase of the tick: what its methods do with it would put a run on the heap.
+	phase hitPhase
 	// helperLists are the lists of helpers (Context.Helpers) a tick begins with, one for each player.
 	helperLists [match.MaxPlayers][evaluator.HelperMax]*evaluator.Context
-	// run is what the steps of the tick in progress share.
-	run tickRun
 }
 
 // empty lets go of all it holds, a match that is over among it: only the two slots of
@@ -297,7 +300,9 @@ func (m *tickMemory) emptyTick() {
 	m.players = [match.MaxPlayers]*evaluator.Context{}
 	m.helperLists = [match.MaxPlayers][evaluator.HelperMax]*evaluator.Context{}
 	clearContext(&m.projectile)
-	m.run = tickRun{}
+	m.liveBuf = [match.MaxPlayers]int{}
+	m.actorsBuf = [24]actor{}
+	m.phase = hitPhase{}
 }
 
 // withoutTimeout is result, or no result when the round is untimed and result
@@ -340,53 +345,46 @@ func nilIfEmpty(names []string) []string {
 }
 
 // tickRun is what the steps of a tick share (decision 083): the match state, the programs, the
-// fighters, the inputs, the ones on the field, the run order and the pause. It is a field of tickMemory,
-// emptied with it, and each step is a method of it, run in the order of tickSlots. live and actors
-// are slices of the fixed arrays beside them, so that a tick allocates nothing for them.
+// fighters, the inputs, the ones on the field, the run order and the pause. It is a local of
+// tickSlots, never kept: a tick that stored it in tickWork would put on the heap what the
+// TickConfig it holds points to (hits.go, comboClock). Each step is a method of it, run in the
+// order of tickSlots. live and actors are slices of the fixed arrays beside them, so that a tick
+// allocates nothing for them.
 type tickRun struct {
 	state    *match.TeamState
 	programs *[match.MaxPlayers]FighterProgram
 	runtimes *[match.MaxPlayers]FighterRuntime
-	// inputs are the keys the players gave, a copy: the keys of a computer are jammed in it.
+	// inputs are the keys the players gave, a copy (a pointer to the caller's would be one more the tick
+	// puts on the heap): the keys of a computer are jammed in it.
 	inputs [match.MaxPlayers]input.TickInput
-	cfg    TickConfig
+	// cfg is the tick's own copy of its configuration: fixScreen gives the match information
+	// the stage edges a caller left empty.
+	cfg TickConfig
 	// frames and hitSounds are tickMemory's.
 	frames    *[match.MaxPlayers]air.Frame
 	hitSounds *[match.MaxPlayers][]evaluator.SoundEvent
 
-	liveBuf [match.MaxPlayers]int
-	live    []int
-	// actorsBuf holds the players and the helpers of the run order; a helper made in the tick is added to actors.
-	actorsBuf [24]actor
-	actors    []actor
+	// live and actors are slices of tickMemory's liveBuf and actorsBuf: a slice of an array of the run itself
+	// would put it on the heap. A helper made in the tick is added to actors.
+	live   []int
+	actors []actor
 
-	screen        [2]float64
-	runPriorities [match.MaxPlayers]int
-	given         [match.MaxPlayers]powerGiven
+	screen [2]float64
+	// followedScreen are the edges of the screen as the camera follows the fighters through the frames
+	// of a slow motion: they start as cfg.Screen, pushAndFollow moves them, and the push and moveCamera read them.
+	followedScreen [2]float64
+	given          [match.MaxPlayers]powerGiven
 	// keys are the inputs the fighters themselves act on.
-	keys   [match.MaxPlayers]input.TickInput
-	pause  pauseKind
-	paused bool
+	keys  [match.MaxPlayers]input.TickInput
+	pause pauseKind
 
-	outs    [match.MaxPlayers]fighterTickOutput
+	outs [match.MaxPlayers]fighterTickOutput
+	// p2 is the P2 of each player as its turn began, which collectFrames reads for a player; a helper has its own, live.
 	p2      [match.MaxPlayers]int
-	acted   [match.MaxPlayers]bool
 	helpers [match.MaxPlayers]helperTick
 
 	departedPausing []departedHelper
-	phase           hitPhase
 	targets         [match.MaxPlayers]CameraTarget
-	result          slotsTick
-}
-
-// begin readies the run of a tick that starts from the match state start.
-func (m *tickMemory) begin(start match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, inputs *[match.MaxPlayers]input.TickInput, cfg TickConfig) *tickRun {
-	m.state = start
-	r := &m.run
-	r.state, r.programs, r.runtimes, r.inputs, r.cfg = &m.state, programs, runtimes, *inputs, cfg
-	r.frames, r.hitSounds = &m.frames, &m.hitSounds
-	r.live = r.liveBuf[:0]
-	return r
 }
 
 // tickSlots is the per-tick core: it advances the fighters of the slots
@@ -406,9 +404,11 @@ func tickSlots(
 	if err := physics.CheckBounds(cfg.Bounds); err != nil {
 		return slotsTick{}, fmt.Errorf("engine: Tick: %w", err)
 	}
-	run := tickWork.begin(start, programs, runtimes, inputs, cfg)
+	state := &tickWork.state
+	*state = start
 	defer tickWork.emptyTick()
 	defer unlinkFighters(runtimes)
+	run := tickRun{state: state, programs: programs, runtimes: runtimes, inputs: *inputs, cfg: cfg, frames: &tickWork.frames, hitSounds: &tickWork.hitSounds}
 	// Ikemen GO runs the fighters one after the other (char.go:14066-14090),
 	// each acting then moving (actionRun, char.go:12583): the first sees the
 	// second as the previous tick left it, the second sees the first after

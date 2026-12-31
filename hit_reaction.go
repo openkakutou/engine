@@ -130,6 +130,34 @@ func (s striker) knockbackFacing() match.Facing {
 	return s.rt.Context.Facing
 }
 
+// hitReaction is what the parts of applyHitReaction share while one landed hit is applied to both fighters.
+// params is the HitDef as the parts leave it (the guard times, the juggle spent): the get-hit variables it gives
+// at the end are those.
+type hitReaction struct {
+	state    *match.TeamState
+	programs *[match.MaxPlayers]FighterProgram
+	runtimes *[match.MaxPlayers]FighterRuntime
+	by       striker
+	getter   hitGetter
+	params   combat.HitDefParams
+	hit      combat.HitResult
+	guarded  bool
+
+	attackerCtx *evaluator.Context
+	ctx         *evaluator.Context
+	defender    FighterProgram
+	// facingAtHit is the attacker's facing as the hit lands, facingWhenHit the defender's.
+	facingAtHit, facingWhenHit match.Facing
+	// override is the HitOverride the hit met, caught telling that one caught it.
+	override evaluator.HitOverride
+	caught   bool
+	// alreadySent is a defender that an earlier hit of the tick sent into a state; sentIntoState one this hit
+	// sends into the attacker's state p2stateno.
+	alreadySent, sentIntoState bool
+	// hitCount is the hits the defender has taken in the combo, this one counted.
+	hitCount int
+}
+
 // applyHitReaction applies a landed hit's HitDef to both fighters on the
 // tick it lands (a no-op for a miss): the striker is frozen for
 // pausetime[0] ticks; the defender records its get-hit variables, shakes for
@@ -146,178 +174,250 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	if !hit.Hit {
 		return nil
 	}
-	attackerCtx := &by.rt.Context
-	if by.projectile == nil {
-		// The contact counter starts at 1 on the tick of the hit (Ikemen GO
-		// char.go:14270-14271, 13125-13126).
-		// A guarded hit of type none (result -2) gives no contact and no guard count
-		// (char.go:14261, 14353).
-		guardedNone := guarded && hit.TypeNone
-		if !guardedNone {
-			attackerCtx.MoveContactTime, attackerCtx.MoveReversedTime = 1, 0
-			attackerCtx.ContactGuarded = guarded
-		}
-		// A hit adds its numhits to the attacker's hit count, a guard to its guard
-		// count, a hit also 1 to the unique count (char.go:13125-13130, 14353).
-		if guardedNone {
-			// nothing more
-		} else if guarded {
-			attackerCtx.GuardCount += params.NumHits
-		} else {
-			attackerCtx.HitCount += params.NumHits
-			attackerCtx.UniqHitCount++
-		}
+	r := hitReaction{state: state, programs: programs, runtimes: runtimes, by: by, getter: getter, params: params, hit: hit, guarded: guarded}
+	r.attackerCtx, r.ctx, r.defender = &by.rt.Context, &getter.rt.Context, programs[getter.ref.Slot]
+	r.noteContact()
+	r.catchHit()
+	r.takeTarget()
+	r.shakeAndPriority()
+	r.countCombo()
+	r.markSent()
+	r.countHits()
+	defer r.giveGetHit()
+	if guarded && hit.TypeNone {
+		return r.guardOfTypeNone()
 	}
-	facingAtHit := attackerCtx.Facing
-	ctx := &getter.rt.Context
+	if guarded {
+		return r.guard()
+	}
+	r.pauseAndTurn()
+	if hit.TypeNone {
+		r.hitOfTypeNone()
+		return nil
+	}
+	// One an earlier hit of the tick sent into a custom state takes the damage of the
+	// next ones and nothing else of them (ghvset, char.go:11617, 13147).
+	if r.alreadySent {
+		return nil
+	}
+	r.setGetHit()
+	return r.enterGetHit()
+}
+
+// noteContact counts the hit on the attacker: the contact, the hit or guard count.
+func (r *hitReaction) noteContact() {
+	attackerCtx, params := r.attackerCtx, &r.params
+	if r.by.projectile != nil {
+		return
+	}
+	// The contact counter starts at 1 on the tick of the hit (Ikemen GO
+	// char.go:14270-14271, 13125-13126).
+	// A guarded hit of type none (result -2) gives no contact and no guard count
+	// (char.go:14261, 14353).
+	guardedNone := r.guarded && r.hit.TypeNone
+	if !guardedNone {
+		attackerCtx.MoveContactTime, attackerCtx.MoveReversedTime = 1, 0
+		attackerCtx.ContactGuarded = r.guarded
+	}
+	// A hit adds its numhits to the attacker's hit count, a guard to its guard
+	// count, a hit also 1 to the unique count (char.go:13125-13130, 14353).
+	if guardedNone {
+		// nothing more
+	} else if r.guarded {
+		attackerCtx.GuardCount += params.NumHits
+	} else {
+		attackerCtx.HitCount += params.NumHits
+		attackerCtx.UniqHitCount++
+	}
+}
+
+// catchHit frees a defender bound by the striker, and meets the HitOverride the hit may be caught by.
+func (r *hitReaction) catchHit() {
+	by, ctx := r.by, r.ctx
+	r.facingAtHit = r.attackerCtx.Facing
 	// A hit of its binder frees a bound fighter, another's leaves it bound (char.go:11670-11672).
-	if !hit.TypeNone && ctx.GetHit.Bind.IsBy(by.slot, by.serial) {
+	if !r.hit.TypeNone && ctx.GetHit.Bind.IsBy(by.slot, by.serial) {
 		ctx.GetHit.Bind = evaluator.TargetBind{}
 	}
 	// The HitOverride a hit meets, caught (a slot, or one an earlier hit of the
 	// tick met) or not, guarded or not.
-	override, caught := catchOverride(getter.rt, params, attackerCtx, by.projectile != nil)
+	r.override, r.caught = catchOverride(r.getter.rt, r.params, r.attackerCtx, by.projectile != nil)
 	if by.projectile == nil {
-		attackerCtx.NoteMoveHit(ctx)
+		r.attackerCtx.NoteMoveHit(ctx)
 	}
+}
+
+// takeTarget makes the defender a target of the striker, unless a HitOverride caught the hit.
+func (r *hitReaction) takeTarget() {
+	by, attackerCtx := r.by, r.attackerCtx
 	// The one hit becomes a target of the char or of the projectile's owner, unless a
 	// HitOverride caught it (char.go:12133-12161).
-	if !caught {
-		if by.projectile == nil && hitOnce(by.rt.HitDef) {
-			keepOnlyTarget(runtimes, attackerCtx, by.ref(), getter.ref)
-		}
-		addTarget(attackerCtx, getter.ref)
-		noteTargetedBy(ctx, by.ref(), airJuggle(attackerCtx))
+	if r.caught {
+		return
 	}
+	if by.projectile == nil && hitOnce(by.rt.HitDef) {
+		keepOnlyTarget(r.runtimes, attackerCtx, by.ref(), r.getter.ref)
+	}
+	addTarget(attackerCtx, r.getter.ref)
+	noteTargetedBy(r.ctx, by.ref(), airJuggle(attackerCtx))
+}
+
+// shakeAndPriority shakes the screen and gives the sprite priorities, unless an earlier hit sent the defender.
+func (r *hitReaction) shakeAndPriority() {
+	by, ctx, params := r.by, r.ctx, &r.params
 	// One an earlier hit of the tick sent into a state takes nothing of this one but its damage
 	// (ghvset, v1.0.0, char.go:10993, 11606-11609). A guarded hit does not shake the screen (char.go:11637-11690).
-	alreadySent := getter.rt.sentByAHit()
-	if !caught && !guarded && !alreadySent {
-		shakeScreen(&runtimes[by.slot].Context, attackerCtx, params.EnvShake)
+	r.alreadySent = r.getter.rt.sentByAHit()
+	if !r.caught && !r.guarded && !r.alreadySent {
+		shakeScreen(&r.runtimes[by.slot].Context, r.attackerCtx, params.EnvShake)
 	}
-	if !alreadySent {
+	if !r.alreadySent {
 		if by.projectile == nil {
-			giveSprPriority(attackerCtx, params)
+			giveSprPriority(r.attackerCtx, *params)
 		}
 		ctx.SprPriority = params.P2SprPriority
 		// Every hit that sets the get-hit variables forgets the turn an earlier one
 		// asked, a guard and a caught hit too (getter.p1facing = 0, char.go:12168).
 		ctx.PendingFacing = 0
 	}
+}
+
+// countCombo adds the hit to the defender's received hits and to the combo count.
+func (r *hitReaction) countCombo() {
 	// The hit adds its numhits to the defender's received hits and to the
 	// combo count of the HitDef's teamside (addComboHits(hd.teamside, hd.numhits), char.go:11454), unless a
 	// HitOverride caught it or its type is none for the defender's stance.
-	if !guarded && !caught && !hit.TypeNone {
-		ctx.ReceivedHits += params.NumHits
-		addComboHits(state, runtimes, by.hitSide(), params.NumHits)
+	if !r.guarded && !r.caught && !r.hit.TypeNone {
+		r.ctx.ReceivedHits += r.params.NumHits
+		addComboHits(r.state, r.runtimes, r.by.hitSide(), r.params.NumHits)
 	}
+}
+
+// markSent tells whether p2stateno sends the defender into the attacker's state, and whether the hit is a counter hit.
+func (r *hitReaction) markSent() {
 	// p2stateno sends the defender into the attacker's state of that number
 	// instead of its get-hit state.
-	sentIntoState := !caught && params.P2StateNo >= 0 && programs[by.slot].hasState(params.P2StateNo) && !alreadySent
-	if sentIntoState && !guarded {
-		getter.rt.hitMoveType = 'H'
+	r.sentIntoState = !r.caught && r.params.P2StateNo >= 0 && r.programs[r.by.slot].hasState(r.params.P2StateNo) && !r.alreadySent
+	if r.sentIntoState && !r.guarded {
+		r.getter.rt.hitMoveType = 'H'
 	}
 	// A hit or projectile that lands on a fighter in the middle of its own attack is a
 	// counter hit, its move type being the one it has once it has acted, H once a hit sent it
 	// into a custom state (v1.0.0, char.go:10979, 11444-11446); a guarded one, or one of type
 	// none, leaves the flag as it was.
-	if !guarded && !hit.TypeNone {
-		attackerCtx.CounterHit = getter.rt.hitMoveType == 'A'
+	if !r.guarded && !r.hit.TypeNone {
+		r.attackerCtx.CounterHit = r.getter.rt.hitMoveType == 'A'
 	}
+}
+
+// countHits counts the hits the defender takes in the combo.
+func (r *hitReaction) countHits() {
+	ctx := r.ctx
 	// The defender's hits taken in the combo, counted while it stays hit and not on a
 	// guard, and the damage of this one (ghv.hitcount, ghv.damage, char.go:11464, 11813-11817).
-	hitCount := ctx.GetHit.HitCount
-	inCombo := (ctx.MoveType == 'H' || getter.rt.gotHitTick) && !ctx.GetHit.Guarded
-	if !guarded && !inCombo {
-		hitCount = 0
+	r.hitCount = ctx.GetHit.HitCount
+	inCombo := (ctx.MoveType == 'H' || r.getter.rt.gotHitTick) && !ctx.GetHit.Guarded
+	if !r.guarded && !inCombo {
+		r.hitCount = 0
 	}
-	if !guarded {
-		hitCount++
+	if !r.guarded {
+		r.hitCount++
 	}
-	defer func() {
-		if alreadySent {
-			// Of a later hit it keeps the damage alone (ghvset, v1.0.0, char.go:10993-11068, 11346).
-			if !hit.TypeNone {
-				ctx.GetHit.Damage = ctx.PendingHitDamage
-			}
-			return
+}
+
+// giveGetHit gives the defender the variables of the hit when the reaction ends, whichever way it ends.
+func (r *hitReaction) giveGetHit() {
+	ctx, by, hit, params := r.ctx, r.by, r.hit, &r.params
+	if r.alreadySent {
+		// Of a later hit it keeps the damage alone (ghvset, v1.0.0, char.go:10993-11068, 11346).
+		if !hit.TypeNone {
+			ctx.GetHit.Damage = ctx.PendingHitDamage
 		}
-		ctx.GetHit.TeamSide = int(by.hitSide()) + 2
-		ctx.GetHit.HasStriker, ctx.GetHit.StrikerSlot, ctx.GetHit.StrikerSerial = true, by.slot, by.serial
-		ctx.GetHit.ByProjectile = by.projectile != nil
-		if hit.TypeNone {
-			// A hit of type none writes only the variables set by default
-			// (char.go:11621-11641): no hit count, attr or damage.
-			ctx.GetHit.HitID = params.HitID
-			ctx.GetHit.GroundType, ctx.GetHit.AirType = params.GroundType, params.AirType
-			ctx.GetHit.Type = hitTypeFor(params, ctx.StateType)
-			return
-		}
-		ctx.GetHit.HitCount = hitCount
-		ctx.GetHit.Damage = ctx.PendingHitDamage
-		ctx.GetHit.Attr = params.Attr
-	}()
-	defender := programs[getter.ref.Slot]
-	if guarded && hit.TypeNone {
-		// Guarded, type none (result -2): the attacker's guard pause and the target
-		// stay (char.go:14359-14361, 12159), the guard itself does not.
-		if by.projectile == nil {
-			by.rt.pauseOnContact(params.GuardPauseTime[0])
-		}
-		if caught {
-			enterNoneOverrideState(getter, defender, override)
-		}
+		return
+	}
+	ctx.GetHit.TeamSide = int(by.hitSide()) + 2
+	ctx.GetHit.HasStriker, ctx.GetHit.StrikerSlot, ctx.GetHit.StrikerSerial = true, by.slot, by.serial
+	ctx.GetHit.ByProjectile = by.projectile != nil
+	if hit.TypeNone {
+		// A hit of type none writes only the variables set by default
+		// (char.go:11621-11641): no hit count, attr or damage.
+		ctx.GetHit.HitID = params.HitID
+		ctx.GetHit.GroundType, ctx.GetHit.AirType = params.GroundType, params.AirType
+		ctx.GetHit.Type = hitTypeFor(*params, ctx.StateType)
+		return
+	}
+	ctx.GetHit.HitCount = r.hitCount
+	ctx.GetHit.Damage = ctx.PendingHitDamage
+	ctx.GetHit.Attr = params.Attr
+}
+
+// guardOfTypeNone applies a guarded hit of type none.
+func (r *hitReaction) guardOfTypeNone() error {
+	// Guarded, type none (result -2): the attacker's guard pause and the target
+	// stay (char.go:14359-14361, 12159), the guard itself does not.
+	if r.by.projectile == nil {
+		r.by.rt.pauseOnContact(r.params.GuardPauseTime[0])
+	}
+	if r.caught {
+		enterNoneOverrideState(r.getter, r.defender, r.override)
+	}
+	return nil
+}
+
+// guard applies a guarded hit.
+func (r *hitReaction) guard() error {
+	by, getter, ctx, attackerCtx := r.by, r.getter, r.ctx, r.attackerCtx
+	if by.projectile == nil {
+		by.rt.pauseOnContact(r.params.GuardPauseTime[0])
+	}
+	hitBefore := getter.rt.gotHitTick
+	if !hitBefore {
+		getter.rt.changing = false
+	}
+	getter.rt.noteHitTick()
+	setGuardTimes(&r.params, &by.rt.Context)
+	target := guardReaction(ctx, r.defender, r.params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
+	snapToAttacker(by, ctx, &r.params, false)
+	holdsPauseMoveTime(r.state, getter.rt)
+	// A HitOverride forcing the guard still catches the hit: keepstate
+	// leaves the fighter as it is (char.go:13134), a stateno replaces the
+	// guard state (char.go:13205-13212).
+	if r.caught && r.override.KeepState {
+		keepState(ctx, hitBefore)
 		return nil
 	}
-	if guarded {
-		if by.projectile == nil {
-			by.rt.pauseOnContact(params.GuardPauseTime[0])
-		}
-		hitBefore := getter.rt.gotHitTick
-		if !hitBefore {
-			getter.rt.changing = false
-		}
-		getter.rt.noteHitTick()
-		setGuardTimes(&params, &by.rt.Context)
-		target := guardReaction(ctx, defender, params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
-		snapToAttacker(by, ctx, &params, false)
-		holdsPauseMoveTime(state, getter.rt)
-		// A HitOverride forcing the guard still catches the hit: keepstate
-		// leaves the fighter as it is (char.go:13134), a stateno replaces the
-		// guard state (char.go:13205-13212).
-		if caught && override.KeepState {
-			keepState(ctx, hitBefore)
-			return nil
-		}
-		if by.projectile == nil && !caught && getter.isPlayerType() {
-			setCornerPush(attackerCtx, ctx, params, true, facingAtHit)
-		}
-		hitMoveType(ctx, hitBefore)
-		if caught && override.StateNo >= 0 {
-			leaveCustomState(ctx)
-			enterOverrideState(ctx, defender, override.StateNo, target)
-			return nil
-		}
-		if target != 0 {
-			leaveCustomState(ctx)
-			pendState(ctx, target)
-		}
+	if by.projectile == nil && !r.caught && getter.isPlayerType() {
+		setCornerPush(attackerCtx, ctx, r.params, true, r.facingAtHit)
+	}
+	hitMoveType(ctx, hitBefore)
+	if r.caught && r.override.StateNo >= 0 {
+		leaveCustomState(ctx)
+		enterOverrideState(ctx, r.defender, r.override.StateNo, target)
 		return nil
 	}
+	if target != 0 {
+		leaveCustomState(ctx)
+		pendState(ctx, target)
+	}
+	return nil
+}
+
+// pauseAndTurn freezes the striker and turns the fighters the hit asks to turn.
+func (r *hitReaction) pauseAndTurn() {
+	by, ctx, attackerCtx, params := r.by, r.ctx, r.attackerCtx, &r.params
 	// A hit of type none stops nobody (the attacker's hit pause needs a type that is
 	// not none, char.go:14346-14347) and makes the defender no hit fighter.
-	none := hit.TypeNone
-	if by.projectile == nil && !none {
+	if by.projectile == nil && !r.hit.TypeNone {
 		by.rt.pauseOnContact(params.PauseTime[0])
 	}
 
-	facingWhenHit := ctx.Facing
+	r.facingWhenHit = ctx.Facing
 	// p1facing and p2facing turn the fighters at the end of their next action
 	// (setFacing(p1facing) after posUpdate, char.go:12591-12592), from the
 	// attacker's facing as its own p1facing -1 flips it (byf, char.go:11644-11656,
 	// 12194-12209); a hit a HitOverride caught turns nobody and gives no p1stateno
 	// (char.go:12187-12190).
-	if !caught && !alreadySent {
+	if !r.caught && !r.alreadySent {
 		byf := attackerCtx.Facing
 		if by.projectile != nil {
 			byf = by.projectile.Facing
@@ -332,35 +432,38 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 			ctx.PendingFacing = pendingFacing(ctx.Facing, byf)
 		}
 		if params.P1StateNo >= 0 {
-			pendStateChange(programs[by.slot], attackerCtx, params.P1StateNo)
+			pendStateChange(r.programs[by.slot], attackerCtx, params.P1StateNo)
 			by.rt.changing = true
 		}
 		givePalFX(by.hitDef(), attackerCtx, ctx)
 	}
+}
 
-	if none && caught {
-		enterNoneOverrideState(getter, defender, override)
-		return nil
+// hitOfTypeNone applies a hit of type none, which makes the defender no hit fighter.
+func (r *hitReaction) hitOfTypeNone() {
+	if r.caught {
+		enterNoneOverrideState(r.getter, r.defender, r.override)
+		return
 	}
-	if none {
-		spendJuggle(by, getter, &params)
-		return enterNoneHit(programs, by, getter, params, caught)
+	spendJuggle(r.by, r.getter, &r.params)
+	if r.sentIntoState {
+		enterNoneHit(r.programs, r.by, r.getter, r.params.P2StateNo)
 	}
-	// One an earlier hit of the tick sent into a custom state takes the damage of the
-	// next ones and nothing else of them (ghvset, char.go:11617, 13147).
-	if getter.rt.sentByAHit() {
-		return nil
-	}
+}
+
+// setGetHit gives the defender the get-hit variables of the hit and knocks it out when it is its last one.
+func (r *hitReaction) setGetHit() {
+	by, ctx, params := r.by, r.ctx, &r.params
 	// The change of space of a p2stateno comes first, so what the hit gives is in
 	// the lengths of the attacker's states (stateChange1, v1.0.0, char.go:10969-10976, before
 	// scaleratio, 11053).
-	if sentIntoState {
-		takeStatesOf(ctx, programs[by.slot], by.slot)
+	if r.sentIntoState {
+		takeStatesOf(ctx, r.programs[by.slot], by.slot)
 		ctx.FollowStateOwner()
 	}
-	ctx.GetHit = getHitFor(params, ctx, !attackerCtx.IkemenChar, by.knockbackFacing(), by.scl(), ctx.Scl())
-	swapHitTypesFromBehind(&ctx.GetHit, facingWhenHit, by.knockbackFacing())
-	snapToAttacker(by, ctx, &params, true)
+	ctx.GetHit = getHitFor(*params, ctx, !r.attackerCtx.IkemenChar, by.knockbackFacing(), by.scl(), ctx.Scl())
+	swapHitTypesFromBehind(&ctx.GetHit, r.facingWhenHit, by.knockbackFacing())
+	snapToAttacker(by, ctx, params, true)
 	// shortcut: the KO is decided by the hit that sets the get-hit variables,
 	// not by an earlier hit of the tick.
 	if ctx.PendingHitDamage >= ctx.Health {
@@ -369,16 +472,21 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	if params.UnhittableTime[1] >= 0 {
 		ctx.UnhittableTime = params.UnhittableTime[1]
 	}
-	if !caught {
-		spendJuggle(by, getter, &params)
+	if !r.caught {
+		spendJuggle(by, r.getter, params)
 	}
-	holdsPauseMoveTime(state, getter.rt)
+	holdsPauseMoveTime(r.state, r.getter.rt)
+}
+
+// enterGetHit sends the defender into its get-hit state, or the state a HitOverride or p2stateno gives.
+func (r *hitReaction) enterGetHit() error {
+	getter, ctx, params := r.getter, r.ctx, r.params
 	// A HitOverride catching the hit keeps the fighter as it is with keepstate
 	// (no get-hit change, hit pause and move type kept: char.go:11562, 13134),
 	// else it goes on to the get-hit change, and its stateno, when not
 	// negative, replaces the state (char.go:13205-13212); p2stateno is ignored
 	// (char.go:11540-11600).
-	if caught && override.KeepState {
+	if r.caught && r.override.KeepState {
 		keepState(ctx, getter.rt.gotHitTick)
 		if !getter.rt.gotHitTick {
 			getter.rt.changing = false
@@ -388,11 +496,11 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 		return nil
 	}
 	overrideState := -1
-	if caught {
-		overrideState = override.StateNo
+	if r.caught {
+		overrideState = r.override.StateNo
 	}
-	if by.projectile == nil && !caught && getter.isPlayerType() {
-		setCornerPush(attackerCtx, ctx, params, false, facingAtHit)
+	if r.by.projectile == nil && !r.caught && getter.isPlayerType() {
+		setCornerPush(r.attackerCtx, ctx, params, false, r.facingAtHit)
 	}
 	hitBefore := getter.rt.gotHitTick
 	if !hitBefore {
@@ -401,16 +509,16 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	getter.rt.noteHitTick()
 	// Ikemen GO makes the defender's move type H before entering the get-hit
 	// state, whose StateDef may then set its own (char.go:13123-13129).
-	if sentIntoState {
+	if r.sentIntoState {
 		ctx.ChangeMoveType('H') // p2stateno changes it first (v1.0.0, char.go:10979)
 	}
 	hitMoveType(ctx, hitBefore)
 	if overrideState >= 0 {
 		leaveCustomState(ctx)
-		enterOverrideState(ctx, defender, overrideState, getHitState(params, ctx))
+		enterOverrideState(ctx, r.defender, overrideState, getHitState(params, ctx))
 		return nil
 	}
-	if sentIntoState {
+	if r.sentIntoState {
 		pendGivenState(ctx, params.P2StateNo)
 		getter.rt.changing = true
 		// The get-hit change of its stance came first (char.go:13147-13162).
@@ -421,7 +529,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	if target != 0 {
 		// A character without the get-hit state enters it empty, warned
 		// (char.go:6639-6647).
-		warnIfMissing(ctx, defender, target)
+		warnIfMissing(ctx, r.defender, target)
 		leaveCustomState(ctx)
 		pendState(ctx, target)
 	}

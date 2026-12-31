@@ -18,8 +18,7 @@ import (
 func leaveState(ctx *evaluator.Context) { ctx.InState = false }
 
 // fighterTickOutput is tickFighter's result -- kept as a plain returned
-// struct (not a shared mutable field) so the calls tickSlots makes (one per
-// slot) stay independent.
+// struct (not a shared mutable field) so that the result of one turn is its own.
 type fighterTickOutput struct {
 	Frame     air.Frame
 	HasHitDef bool
@@ -95,6 +94,33 @@ func lowerThrownUp(ctx *evaluator.Context) {
 	ctx.Position = match.Position{X: ctx.Position.X + x, Y: ctx.Position.Y - y}.Float32()
 }
 
+// fighterTurn is what the parts of tickFighter share while one fighter takes its turn: they read and change it in
+// the order tickFighter runs them.
+type fighterTurn struct {
+	progs   fighterPrograms
+	prog    FighterProgram
+	runtime *FighterRuntime
+	ctx     *evaluator.Context
+	in      input.TickInput
+	// frozen is a fighter in hit pause (the attacker's freeze: hitPause() is only
+	// hitPauseTime, char.go:9510): it runs only the controllers flagged
+	// ignorehitpause, advances no Time/AnimElapsed and moves no physics; input
+	// recognition keeps running. The defender's shake is not a freeze.
+	// See .vibe/decisions/018, 021 and 039.
+	frozen bool
+	// facing is the facing of the start of the turn, which its states may change.
+	facing match.Facing
+	// frame is the frame the fighter shows, which each step that changes its animation replaces.
+	frame                     air.Frame
+	newInputState             input.State
+	animBefore, elapsedBefore int
+	// runs collects what the states of the turn produce, the special states' armed HitDef among them.
+	runs           stateRuns
+	armedBySpecial stepEffects
+	// start is the position the movement started from.
+	start match.Position
+}
+
 // tickFighter advances one fighter's own per-tick simulation -- input
 // recognition, CNS state-machine execution, and current-frame resolution
 // -- of the fighter whose runtime is given. Its match state (position, facing,
@@ -103,7 +129,55 @@ func lowerThrownUp(ctx *evaluator.Context) {
 // place, as a Context is several kilobytes, which a state that changes hundreds
 // of times in a tick cannot copy at each run (statemachine.RunCompiledInPlace).
 func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickInput, tick int, screen [2]float64, camera evaluator.Camera, round int, seed int32) (fighterTickOutput, error) {
-	ctx := &runtime.Context
+	t := fighterTurn{progs: progs, prog: progs.own, runtime: runtime, ctx: &runtime.Context, in: in}
+	ctx := t.ctx
+	t.startTurn(screen, camera)
+	defer leaveState(ctx) // and again when its turn is over (minus 1 after actionRun, char.go:12191)
+	t.readTables(round, tick, seed)
+	t.readInput(tick)
+	t.readFrame()
+	if err := t.runSpecialStates(); err != nil {
+		return fighterTickOutput{}, err
+	}
+	if err := t.enterPendingState(); err != nil {
+		return fighterTickOutput{}, err
+	}
+	if err := t.runCurrentState(); err != nil {
+		return fighterTickOutput{}, err
+	}
+	if err := t.startGuarding(); err != nil {
+		return fighterTickOutput{}, err
+	}
+	if err := t.runRelativeState(); err != nil {
+		return fighterTickOutput{}, err
+	}
+	if !t.frozen {
+		statemachine.GroundDust(ctx)
+	}
+	if err := t.runPendingState(); err != nil {
+		return fighterTickOutput{}, err
+	}
+	if err := t.settleBody(); err != nil {
+		return fighterTickOutput{}, err
+	}
+	// A fighter in a guard state guards, back held or not: the guard end (140)
+	// still blocks (Char.update, char.go:12895-12904).
+	if inGuardState(ctx.StateNo) {
+		ctx.Guarding = true
+	}
+	if t.frozen {
+		return t.endFrozenTurn(), nil
+	}
+	if err := t.move(); err != nil {
+		return fighterTickOutput{}, err
+	}
+	t.endTurn()
+	return t.output(), nil
+}
+
+// startTurn gives the fighter what its turn starts from: the screen, the camera, its hit pause and its PalFX age.
+func (t *fighterTurn) startTurn(screen [2]float64, camera evaluator.Camera) {
+	ctx, runtime := t.ctx, t.runtime
 	ctx.ScreenLeft, ctx.ScreenRight = screen[0], screen[1]
 	ctx.Camera = camera
 	ctx.HitPauseTime = runtime.HitPause
@@ -113,13 +187,16 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 	if ctx.PalFX.Time != 0 {
 		ctx.PalFX.Age++
 	}
-	ctx.InState = false   // until its current state runs
-	defer leaveState(ctx) // and again when its turn is over (minus 1 after actionRun, char.go:12191)
+	ctx.InState = false // until its current state runs
+}
+
+// readTables gives the fighter the round, the clock, the seed and the tables its triggers read.
+func (t *fighterTurn) readTables(round, tick int, seed int32) {
+	ctx, progs := t.ctx, t.progs
 	ctx.Round = round
 	ctx.GameTime = tick
 	ctx.RandSeed = seed
 	ctx.YAccel = ctx.Consts.Lookup("movement.yaccel").Number
-	prog := progs.own
 	// The animation tables the triggers read: the fighter's own (set once
 	// at its start when not precomputed) and the opponent's, which a
 	// ChangeAnim2 shows, even one run later in this tick (built once when
@@ -139,33 +216,40 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 	}
 	ctx.Sheet = progs.own.Sheet
 	setStateOwnerCharacter(ctx, progs.opp)
+}
 
+// readInput turns the fighter toward its opponent and recognizes its commands, unless the tick did.
+func (t *fighterTurn) readInput(tick int) {
+	ctx, runtime := t.ctx, t.runtime
 	// The turn comes before the commands, so back and forward follow it the
 	// same tick (system.go:13953-13958); stepCommands made it with them.
 	if !ctx.IsHelper && !runtime.inputStepped {
 		autoTurn(ctx)
 	}
-	facing := ctx.Facing // the facing of the start of the turn, which its states may change
+	t.facing = ctx.Facing // the facing of the start of the turn, which its states may change
 	newInputState, active := runtime.Input, ctx.ActiveCommands
 	if !runtime.inputStepped {
-		newInputState, active = input.StepWith(runtime.Input, tick, facing, in, prog.Commands, input.Rules{ExtraBuffer: commandExtraTime(runtime.HitPause, ctx), FreezeBuffer: runtime.HitPause > 0, Legacy: !ctx.RunsIkemenStates(), AI: ctx.AILevel > 0})
+		newInputState, active = input.StepWith(runtime.Input, tick, t.facing, t.in, t.prog.Commands, input.Rules{ExtraBuffer: commandExtraTime(runtime.HitPause, ctx), FreezeBuffer: runtime.HitPause > 0, Legacy: !ctx.RunsIkemenStates(), AI: ctx.AILevel > 0})
 	}
 	newInputState.HeldTimes(evaluator.InputTimeKeys, ctx.InputTimes[:])
 	runtime.inputStepped = false
 	ctx.ActiveCommands = active
+	t.newInputState = newInputState
+}
 
+// readFrame takes the frame shown as the turn begins, and whether the fighter is frozen.
+func (t *fighterTurn) readFrame() {
+	ctx := t.ctx
 	// The frame active as this tick begins; a state entered this tick
 	// replaces it below with its first frame (decision 033).
-	frame := currentFrame(findAnimation(progs.anims(ctx), ctx.Anim), ctx.AnimElapsed)
+	t.frame = currentFrame(findAnimation(t.progs.anims(ctx), ctx.Anim), ctx.AnimElapsed)
+	t.frozen = t.runtime.HitPause > 0
+	t.animBefore, t.elapsedBefore = ctx.Anim, ctx.AnimElapsed
+}
 
-	// A fighter in hit pause (the attacker's freeze: hitPause() is only
-	// hitPauseTime, char.go:9510) runs only the controllers flagged
-	// ignorehitpause, advances no Time/AnimElapsed and moves no physics; input
-	// recognition above keeps running. The defender's shake is not a freeze.
-	// See .vibe/decisions/018, 021 and 039.
-	frozen := runtime.HitPause > 0
-	animBefore, elapsedBefore := ctx.Anim, ctx.AnimElapsed
-
+// runSpecialStates runs the special states before the current one.
+func (t *fighterTurn) runSpecialStates() error {
+	ctx, prog := t.ctx, t.prog
 	// Ikemen GO's actionRun (char.go): states -3, -2 then -1 run every
 	// tick, each as its own phase, before the current state. A ChangeState
 	// stops only the state it is in; the next phase still runs and sees the
@@ -173,27 +257,30 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 	// before the current state -- now the new one -- runs, in this tick. The change of the basic action, made before anyone
 	// acted (prepareActions), is there too.
 	ctx.TurnSounds = nil
-	var warnings []string
-	unsupported := runtime.Unsupported[:0]
-	skippedCalls := runtime.SkippedCalls[:0]
-	var armedBySpecial stepEffects
+	t.runs = stateRuns{unsupported: t.runtime.Unsupported[:0], skippedCalls: t.runtime.SkippedCalls[:0]}
 	for _, number := range specialStates {
 		// A helper runs one only with its keyctrl (char.go:12506-12527), and a
 		// fighter in its opponent's states runs only its own -2.
 		if !prog.hasState(number) || (ctx.IsHelper && !helperRunsSpecial(ctx, number)) || (ctx.InOpponentStates && number != -2 && number != -4) {
 			continue
 		}
-		special, err := prog.stepIn(ctx, number, frozen)
+		special, err := prog.stepIn(ctx, number, t.frozen)
 		if err != nil {
-			return fighterTickOutput{}, err
+			return err
 		}
-		warnings = append(warnings, special.Warnings...)
-		unsupported = appendMissing(unsupported, special.Unsupported)
-		skippedCalls = appendMissing(skippedCalls, special.SkippedCalls)
+		t.runs.warnings = append(t.runs.warnings, special.Warnings...)
+		t.runs.unsupported = appendMissing(t.runs.unsupported, special.Unsupported)
+		t.runs.skippedCalls = appendMissing(t.runs.skippedCalls, special.SkippedCalls)
 		if special.HasHitDef {
-			armedBySpecial = special
+			t.armedBySpecial = special
 		}
 	}
+	return nil
+}
+
+// enterPendingState enters the state the special states changed to, or one left pending.
+func (t *fighterTurn) enterPendingState() error {
+	ctx, frozen := t.ctx, t.frozen
 	// A ChangeState made by -3/-2/-1 -- even into the current number -- or
 	// one left pending by a hit pause or by a hit is entered now, before the
 	// current state runs (Ikemen GO stateChange2, char.go:12529). During a hit
@@ -209,117 +296,128 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 	ctx.StateChanged = false
 	if enter && !frozen {
 		ctx.StateEntryPending = false
-		entered, _ := progs.states(ctx).stateHeader(ctx.StateNo)
+		entered, _ := t.progs.states(ctx).stateHeader(ctx.StateNo)
 		if _, err := enterState(ctx, entered); err != nil {
-			return fighterTickOutput{}, err
+			return err
 		}
 		ctx.Time = time
 		// Ikemen GO applies the new animation in stateChange2, before
 		// collision detection: this tick uses its first frame (char.go:6943,
 		// 13049-13062).
-		frame = currentFrame(findAnimation(progs.anims(ctx), ctx.Anim), ctx.AnimElapsed)
+		t.frame = currentFrame(findAnimation(t.progs.anims(ctx), ctx.Anim), ctx.AnimElapsed)
 	}
+	return nil
+}
 
+// runCurrentState runs the current state, and the states a ChangeState of it enters.
+func (t *fighterTurn) runCurrentState() error {
+	ctx := t.ctx
 	ctx.InState = true
-	result, err := progs.states(ctx).stepIn(ctx, ctx.StateNo, frozen)
+	result, err := t.progs.states(ctx).stepIn(ctx, ctx.StateNo, t.frozen)
 	if err != nil {
-		return fighterTickOutput{}, err
+		return err
 	}
-	runs := stateRuns{warnings: warnings, unsupported: unsupported, skippedCalls: skippedCalls}
-	runs.add(&armedBySpecial, ctx)
-	runs.add(&result, ctx)
+	t.runs.add(&t.armedBySpecial, ctx)
+	t.runs.add(&result, ctx)
 	// A ChangeState made by the current state enters the new state and runs
 	// it in this same tick (Ikemen GO changeStateEx, char.go:6966-6994).
-	if err := runs.followChanges(progs, ctx, frozen); err != nil {
-		return fighterTickOutput{}, err
-	}
-	warnings, unsupported, skippedCalls = runs.warnings, runs.unsupported, runs.skippedCalls
+	return t.runs.followChanges(t.progs, ctx, t.frozen)
+}
+
+// startGuarding sets whether the fighter guards, and enters the guard of one that pressed back.
+func (t *fighterTurn) startGuarding() error {
+	ctx := t.ctx
 	// Guarding, then the guard entry again, after the states (char.go:
 	// 12535-12551): a fighter that pressed back this tick starts guarding now.
-	held := in.Directions(facing)
-	ctx.Guarding = canGuardNow(ctx, held.Back || runtime.holdsPlayersBack)
+	held := t.in.Directions(t.facing)
+	ctx.Guarding = canGuardNow(ctx, held.Back || t.runtime.holdsPlayersBack)
 	// Here the change turns a MUGEN character toward an opponent behind it:
 	// minus is 0 (char.go:6966-6974).
 	if startsGuard(ctx, held.Back, ctx.Asserted.Has("nohardcodedkeys")) {
 		statemachine.TurnOnChange(ctx)
-		basicChangeState(ctx, prog, 120)
-		if err := runs.followChanges(progs, ctx, frozen); err != nil {
-			return fighterTickOutput{}, err
-		}
-		warnings, unsupported, skippedCalls = runs.warnings, runs.unsupported, runs.skippedCalls
+		basicChangeState(ctx, t.prog, 120)
+		return t.runs.followChanges(t.progs, ctx, t.frozen)
 	}
+	return nil
+}
+
+// runRelativeState runs the state +1 of the character.
+func (t *fighterTurn) runRelativeState() error {
+	ctx := t.ctx
 	// State +1 (stored as -10) runs after the current state, even in a pause
 	// (char.go:12551-12561); a state change it makes is entered and run too.
-	if prog.hasState(zssexec.RelativeState) {
-		ctx.InState = false
-		after, err := prog.stepIn(ctx, zssexec.RelativeState, frozen)
-		ctx.InState = true
-		if err != nil {
-			return fighterTickOutput{}, err
-		}
-		runs.add(&after, ctx)
-		if err := runs.followChanges(progs, ctx, frozen); err != nil {
-			return fighterTickOutput{}, err
-		}
-		warnings, unsupported, skippedCalls = runs.warnings, runs.unsupported, runs.skippedCalls
+	if !t.prog.hasState(zssexec.RelativeState) {
+		return nil
 	}
-	if !frozen {
-		statemachine.GroundDust(ctx)
+	ctx.InState = false
+	after, err := t.prog.stepIn(ctx, zssexec.RelativeState, t.frozen)
+	ctx.InState = true
+	if err != nil {
+		return err
 	}
+	t.runs.add(&after, ctx)
+	return t.runs.followChanges(t.progs, ctx, t.frozen)
+}
+
+// runPendingState runs the state again, its ignorehitpause controllers, while its change waits.
+func (t *fighterTurn) runPendingState() error {
+	ctx := t.ctx
 	// A change of state waits for the end of a hit pause to be entered, and as long as it waits the
 	// state runs a second time here, its ignorehitpause controllers (v1.0.0, char.go:11990-11994;
 	// stateChange2, 6722-6745).
-	if frozen && ctx.StateEntryPending {
-		again, err := progs.states(ctx).stepIn(ctx, ctx.StateNo, frozen)
-		if err != nil {
-			return fighterTickOutput{}, err
-		}
-		runs.add(&again, ctx)
-		if err := runs.followChanges(progs, ctx, frozen); err != nil {
-			return fighterTickOutput{}, err
-		}
-		warnings, unsupported, skippedCalls = runs.warnings, runs.unsupported, runs.skippedCalls
+	if !t.frozen || !ctx.StateEntryPending {
+		return nil
 	}
-	if !frozen {
-		// The body is settled between the states and what the engine itself changes: getting up, the end of
-		// the guard, the movement (v1.0.0, char.go:11997-12030): a landing changes it at the next action only.
-		ctx.Body.Settle(ctx.StateType)
-		if err := riseFromLyingDown(ctx, prog, &runs); err != nil {
-			return fighterTickOutput{}, err
-		}
-		if err := endGuard(ctx, progs, &runs); err != nil {
-			return fighterTickOutput{}, err
-		}
-		warnings, unsupported, skippedCalls = runs.warnings, runs.unsupported, runs.skippedCalls
+	again, err := t.progs.states(ctx).stepIn(ctx, ctx.StateNo, t.frozen)
+	if err != nil {
+		return err
 	}
-	// A fighter in a guard state guards, back held or not: the guard end (140)
-	// still blocks (Char.update, char.go:12895-12904).
-	if inGuardState(ctx.StateNo) {
-		ctx.Guarding = true
+	t.runs.add(&again, ctx)
+	return t.runs.followChanges(t.progs, ctx, t.frozen)
+}
+
+// settleBody settles the body and does what the engine itself changes: getting up, the end of the guard.
+func (t *fighterTurn) settleBody() error {
+	if t.frozen {
+		return nil
 	}
-	if frozen {
-		warnings = warnProjectilesRefused(ctx, &runs)
+	ctx := t.ctx
+	// The body is settled between the states and what the engine itself changes: getting up, the end of
+	// the guard, the movement (v1.0.0, char.go:11997-12030): a landing changes it at the next action only.
+	ctx.Body.Settle(ctx.StateType)
+	if err := riseFromLyingDown(ctx, t.prog, &t.runs); err != nil {
+		return err
 	}
-	if frozen {
-		handOnSounds(ctx)
-		// The runtime keeps every other field it had.
-		// A ChangeAnim of the hit pause shows its frame at once (char.go:5043).
-		changed := ctx.Anim != animBefore || ctx.AnimElapsed != elapsedBefore
-		if changed || !runtime.hasShown {
-			frame = currentFrame(findAnimation(progs.anims(ctx), ctx.Anim), ctx.AnimElapsed)
-		} else {
-			frame = runtime.shown
-		}
-		runtime.shown, runtime.hasShown = frame, true
-		runtime.Input = newInputState
-		runtime.Unsupported, runtime.SkippedCalls = unsupported, skippedCalls
-		// A HitDef that a controller with ignorehitpause gives in the pause can hit at once (hitDef.Run,
-		// v1.0.0; atktmp is set whatever the pause, char.go:12409-12411).
-		return fighterTickOutput{Frame: frame, Frozen: true, Warnings: warnings, HasHitDef: runs.hasHitDef, HitDef: runs.hitDef, HitSide: runs.hitSide}, nil
+	return endGuard(ctx, t.progs, &t.runs)
+}
+
+// endFrozenTurn ends the turn of a fighter in hit pause.
+func (t *fighterTurn) endFrozenTurn() fighterTickOutput {
+	ctx, runtime := t.ctx, t.runtime
+	warnings := warnProjectilesRefused(ctx, &t.runs)
+	handOnSounds(ctx)
+	// The runtime keeps every other field it had.
+	// A ChangeAnim of the hit pause shows its frame at once (char.go:5043).
+	changed := ctx.Anim != t.animBefore || ctx.AnimElapsed != t.elapsedBefore
+	if changed || !runtime.hasShown {
+		t.frame = currentFrame(findAnimation(t.progs.anims(ctx), ctx.Anim), ctx.AnimElapsed)
+	} else {
+		t.frame = runtime.shown
 	}
+	runtime.shown, runtime.hasShown = t.frame, true
+	runtime.Input = t.newInputState
+	runtime.Unsupported, runtime.SkippedCalls = t.runs.unsupported, t.runs.skippedCalls
+	// A HitDef that a controller with ignorehitpause gives in the pause can hit at once (hitDef.Run,
+	// v1.0.0; atktmp is set whatever the pause, char.go:12409-12411).
+	return fighterTickOutput{Frame: t.frame, Frozen: true, Warnings: warnings, HasHitDef: t.runs.hasHitDef, HitDef: t.runs.hitDef, HitSide: t.runs.hitSide}
+}
+
+// move moves the fighter after its states and lands it.
+func (t *fighterTurn) move() error {
+	ctx, runtime := t.ctx, t.runtime
 	// Ikemen GO actionRun moves the fighter after its states (posUpdate, v1.0.0,
 	// char.go:12029), then lands it (char.go:12030-12036).
-	start := ctx.Position
+	t.start = ctx.Position
 	ctx.PosMoved = [2]bool{} // what moves it from here on moves the start too
 	// NoCornerPush is read as the tick's states left it: it removes the distance,
 	// not the friction (v1.0.0, char.go:9774-9777).
@@ -356,16 +454,21 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 	ctx.FighterState = moved
 	applyFriction(ctx)
 	fadeCornerPush(ctx)
-	if err := land(ctx, prog, &runs); err != nil {
-		return fighterTickOutput{}, err
+	if err := land(ctx, t.prog, &t.runs); err != nil {
+		return err
 	}
-	warnings, unsupported, skippedCalls = runs.warnings, runs.unsupported, runs.skippedCalls
-	warnings = warnProjectilesRefused(ctx, &runs)
+	warnProjectilesRefused(ctx, &t.runs)
+	return nil
+}
+
+// endTurn ends the turn of a fighter that moved: its frame, its time and its counters.
+func (t *fighterTurn) endTurn() {
+	ctx := t.ctx
 	// Collision detection takes the frame the fighter shows once its states have
 	// run: a state entered this tick shows its first frame, a ChangeAnim its
 	// animation's (char.go:5043, 12608-12610); the animation steps after it
 	// (char.go:13055-13061).
-	frame = currentFrame(findAnimation(progs.anims(ctx), ctx.Anim), ctx.AnimElapsed)
+	t.frame = currentFrame(findAnimation(t.progs.anims(ctx), ctx.Anim), ctx.AnimElapsed)
 	// Time grows once, at the end of the tick, after the new state's run
 	// (char.go:12592).
 	ctx.Time++
@@ -394,20 +497,24 @@ func tickFighter(progs fighterPrograms, runtime *FighterRuntime, in input.TickIn
 	if ctx.GetHit.Active && ctx.GetHit.HitShakeTime <= 0 && ctx.GetHit.HitTime >= 0 {
 		ctx.GetHit.HitTime--
 	}
+}
 
-	handOnSounds(ctx) // landing may have run a state
-	runtime.shown, runtime.hasShown = frame, true
-	runtime.Input = newInputState
-	runtime.Unsupported, runtime.SkippedCalls = unsupported, skippedCalls
+// output hands the turn over to the runtime and reports it.
+func (t *fighterTurn) output() fighterTickOutput {
+	runtime := t.runtime
+	handOnSounds(t.ctx) // landing may have run a state
+	runtime.shown, runtime.hasShown = t.frame, true
+	runtime.Input = t.newInputState
+	runtime.Unsupported, runtime.SkippedCalls = t.runs.unsupported, t.runs.skippedCalls
 	runtime.animStep = true
 	return fighterTickOutput{
-		Frame:     frame,
-		HasHitDef: runs.hasHitDef,
-		HitDef:    runs.hitDef,
-		HitSide:   runs.hitSide,
-		Warnings:  warnings,
-		Start:     start,
-	}, nil
+		Frame:     t.frame,
+		HasHitDef: t.runs.hasHitDef,
+		HitDef:    t.runs.hitDef,
+		HitSide:   t.runs.hitSide,
+		Warnings:  t.runs.warnings,
+		Start:     t.start,
+	}
 }
 
 // helperRunsSpecial is whether a helper runs the special state number: -4 always, -3 and -2 with

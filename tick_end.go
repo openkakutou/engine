@@ -13,11 +13,12 @@ func (r *tickRun) end() slotsTick {
 	r.bindAndRecover()
 	r.moveCamera()
 	r.closeObjects()
-	r.collectSounds()
+	var result slotsTick
+	r.collectSounds(&result)
 	r.runPauses()
 	r.countProjectiles()
-	r.settleClock()
-	return r.result
+	r.settleClock(&result)
+	return result
 }
 
 // bindAndRecover moves what is bound, and lets the fighters lying down rise.
@@ -44,7 +45,7 @@ func (r *tickRun) moveCamera() {
 	// The camera moves and holds the fighters on the screen once the hits are resolved
 	// (cam.action and xScreenBound after globalCollision, v1.0.0, system.go:2889-2918): their boxes met
 	// where the edges of the tick before had left them.
-	clamp := cfg.Screen
+	clamp := r.followedScreen
 	if cfg.FollowCamera != nil {
 		clamp = cfg.FollowCamera(r.targets)
 	}
@@ -72,12 +73,12 @@ func (r *tickRun) closeObjects() {
 }
 
 // collectSounds reports the sounds and the warnings of each fighter.
-func (r *tickRun) collectSounds() {
+func (r *tickRun) collectSounds(result *slotsTick) {
 	runtimes := r.runtimes
 	for _, i := range r.live {
 		asked := soundsThatOutliveTheHits(&runtimes[i], runtimes[i].Context.AskedSounds)
-		r.result.Sounds[i] = append(asked, r.hitSounds[i]...)
-		r.result.Warnings[i] = append(r.outs[i].Warnings, r.helpers[i].warnings...)
+		result.Sounds[i] = append(asked, r.hitSounds[i]...)
+		result.Warnings[i] = append(r.outs[i].Warnings, r.helpers[i].warnings...)
 	}
 }
 
@@ -117,23 +118,24 @@ func (r *tickRun) countProjectiles() {
 }
 
 // settleClock tells whether the tick counts for the round, counts the round timer down and hands out the match state.
-func (r *tickRun) settleClock() {
-	state, cfg, result := r.state, &r.cfg, &r.result
+func (r *tickRun) settleClock(result *slotsTick) {
+	state, cfg := r.state, &r.cfg
+	paused := r.pause != noPause
 	// Only the fight (RoundState 2) counts the time and decides the round.
 	held := cfg.Round != nil && cfg.Round.DialogueHeld
 	result.Fighting = (cfg.Round == nil || cfg.Round.State == 2) && !held
 	counts := result.Fighting || (cfg.Round != nil && cfg.Round.CountsTime && !held)
-	timeHeld := r.paused
+	timeHeld := paused
 	if cfg.Round != nil {
 		timeHeld = cfg.Round.TimeHeld
 	}
 	result.FightTime = counts && !timeHeld
-	result.Paused = r.paused
+	result.Paused = paused
 	// A RoundTimer of 0 at the start of a tick is an untimed round
 	// (MUGEN/Ikemen's "unlimited time" convention): it neither counts down
 	// nor ends on time. Otherwise the timer counts down one tick, and
 	// reaching 0 is a timeout, which CheckTeamOutcome resolves.
-	result.Untimed = state.RoundTimer <= 0 || !counts || r.paused
+	result.Untimed = state.RoundTimer <= 0 || !counts || paused
 	// A round runner has counted the tick before it, as Ikemen GO does (stepTimer).
 	if !result.Untimed && cfg.Round == nil {
 		state.RoundTimer--

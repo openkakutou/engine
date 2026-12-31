@@ -74,7 +74,6 @@ func (r *tickRun) playerTurn(i int) error {
 	state.Score = runtimes[i].Context.Score
 	state.BGPalFX, state.SpecialFlags = runtimes[i].Context.BGPalFX, runtimes[i].Context.SpecialFlags
 	r.outs[i] = out
-	r.acted[i] = true
 	if len(helpersEvents) > 0 {
 		runtimes[i].Context.Events = append(helpersEvents, runtimes[i].Context.Events...)
 	}

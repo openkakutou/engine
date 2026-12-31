@@ -10,7 +10,6 @@ import (
 // start is the first step of a tick: who is on the field, and what every fighter reads of this tick.
 func (r *tickRun) start() {
 	r.listFighters()
-	r.fixRunPriorities()
 	r.fixScreen()
 	r.markStartPositions()
 	r.shareTickSettings()
@@ -19,6 +18,7 @@ func (r *tickRun) start() {
 // listFighters lists the slots on the field and links their fighters.
 func (r *tickRun) listFighters() {
 	state, runtimes := r.state, r.runtimes
+	r.live = tickWork.liveBuf[:0]
 	evaluator.ResetReading()
 	for i := 0; i < match.MaxPlayers; i++ {
 		if state.IsPresent(i) {
@@ -31,15 +31,8 @@ func (r *tickRun) listFighters() {
 	linkFighters(runtimes, r.live)
 }
 
-// fixRunPriorities decides the priority of each player in the run order.
-func (r *tickRun) fixRunPriorities() {
-	// The run order is decided before the fighters act (action, char.go:14064-14069).
-	for _, i := range r.live {
-		r.runPriorities[i] = runPriority(&r.runtimes[i].Context)
-	}
-}
-
-// fixScreen sets the edges of the screen of the tick, and the stage edges the match info lacks.
+// fixScreen sets the edges of the screen of the tick, and gives the tick's copy of the configuration the stage
+// edges its match information lacks.
 func (r *tickRun) fixScreen() {
 	r.screen = screenEdges(r.cfg)
 	if edges := &r.cfg.MatchInfo.StageEdges; edges[0] >= edges[1] && r.cfg.Bounds != nil {

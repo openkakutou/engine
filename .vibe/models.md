@@ -130,7 +130,7 @@ Defined in: `hitdetect/hitdetect.go`
 | Commands | `cmd.CommandFile` | |
 | animIndex (unexported) | `map[int]air.Animation` | Precomputed by `NewFighterProgram`; `findAnimation` falls back to scanning `Animations` when nil (a raw struct literal or JSON-decoded value) |
 Built via: `NewFighterProgram(states map[int]cns.StateDef, animations []air.Animation, commands cmd.CommandFile) FighterProgram` — precomputes the animation index once, first-occurrence-wins on a duplicate `Number`. See `.vibe/decisions/013`.
-Defined in: `tick.go` (root package)
+Defined in: `program.go` (root package)
 
 ## FighterRuntime
 | Field | Type | Notes |
@@ -139,7 +139,7 @@ Defined in: `tick.go` (root package)
 | Input | `input.State` | |
 | Combo | `combat.ComboState` | |
 Built via: `NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) (FighterRuntime, error)` — Time/AnimTime start at 0, Anim/Ctrl take the entered state's own declared values.
-Defined in: `tick.go` (root package)
+Defined in: `runtime.go` (root package)
 
 ## TickConfig
 | Field | Type | Notes |

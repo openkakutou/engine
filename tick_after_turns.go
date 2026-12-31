@@ -9,28 +9,44 @@ import (
 // texts, the frames shown, the push and the camera of the slow motion.
 func (r *tickRun) afterTurns() {
 	r.dropDestroyed()
+	r.finishKnockOuts()
+	r.updateFlags()
+	r.raiseDefences()
 	r.stepExplods()
 	r.collectFrames()
 	r.pushAndFollow()
 }
 
-// dropDestroyed settles what the turns left: the helpers destroyed, the binds, the targets, the flags and the defence a pause gives.
+// dropDestroyed takes the helpers that were destroyed in the turns off the field.
 func (r *tickRun) dropDestroyed() {
-	state, runtimes, live := r.state, r.runtimes, r.live
+	runtimes, live := r.runtimes, r.live
 	letFallFromDestroyed(runtimes, live)
 	untieDestroyedHelpers(runtimes, live)
 	makers := pauseMakers(runtimes, live)
 	for _, i := range live {
 		r.departedPausing = dropDestroyedHelpers(&runtimes[i], i, r.departedPausing, makers)
 	}
-	finishActions(state, runtimes, live, r.cfg, r.hitSounds)
+}
+
+// finishKnockOuts knocks out the fighters that have no life left.
+func (r *tickRun) finishKnockOuts() {
+	finishActions(r.state, r.runtimes, r.live, r.cfg, r.hitSounds)
+}
+
+// updateFlags binds the helpers, moves the fighters a hit snapped, frees the targets and updates the flags of the tick.
+func (r *tickRun) updateFlags() {
+	runtimes, live := r.runtimes, r.live
 	bindHelpers(runtimes, r.actors)
 	settleSnaps(runtimes, live)
 	exitTargets(runtimes, live)
 	updateActionFlags(runtimes, live, r.actors)
+}
+
+// raiseDefences gives the defence a pause raises to the fighters it was made by.
+func (r *tickRun) raiseDefences() {
 	for _, a := range r.actors {
-		if rt := pausingRuntime(runtimes, a, r.departedPausing); rt != nil {
-			raiseDefenceOfTheHit(state, runtimes, a.slot, &rt.Context.SuperPause)
+		if rt := pausingRuntime(r.runtimes, a, r.departedPausing); rt != nil {
+			raiseDefenceOfTheHit(r.state, r.runtimes, a.slot, &rt.Context.SuperPause)
 		}
 	}
 }
@@ -72,24 +88,25 @@ func (r *tickRun) collectFrames() {
 // pushAndFollow follows the camera for the frames of a slow motion, then pushes the fighters apart.
 func (r *tickRun) pushAndFollow() {
 	runtimes, live, cfg := r.runtimes, r.live, &r.cfg
+	r.followedScreen = cfg.Screen
 	// Ikemen GO pushes the fighters apart before hit detection, in
 	// collisionDetection (v1.0.0, char.go:14193-14205); every pair twice, the
 	// teammates too unless both push enemies only (hitPhase.push). See
 	// decisions 031 and 063.
-	r.phase = hitPhase{state: r.state, programs: r.programs, runtimes: runtimes, frames: r.frames, clock: comboClock{tick: cfg.Tick, window: cfg.ComboWindow}, sounds: r.hitSounds, hitLists: &phaseLists}
-	r.phase.gather(r.actors)
+	tickWork.phase = hitPhase{state: r.state, programs: r.programs, runtimes: runtimes, frames: r.frames, clock: comboClock{tick: cfg.Tick, window: cfg.ComboWindow}, sounds: r.hitSounds, hitLists: &phaseLists}
+	tickWork.phase.gather(r.actors)
 	// Every frame ends by moving the camera and holding the fighters on the screen, and the hits
 	// are those of the last one (v1.0.0, system.go:2888-2921): in the slow motion of a KO, one that
 	// a throw holds past the edge is back on the screen by then (match goku-moves-ko, tick 481).
 	for frame := 0; frame < cfg.Frames-1; frame++ {
 		if cfg.FollowCamera != nil {
 			showMovement(runtimes, live, cfg.shown(frame))
-			cfg.Screen = cfg.FollowCamera(cameraTargets(runtimes, live))
+			r.followedScreen = cfg.FollowCamera(cameraTargets(runtimes, live))
 			showMovement(runtimes, live, 1)
 		}
-		holdAllInside(runtimes, live, cfg.limits(), cfg.Screen)
+		holdAllInside(runtimes, live, cfg.limits(), r.followedScreen)
 	}
-	r.phase.push(cfg.limits(), cfg.Screen)
+	tickWork.phase.push(cfg.limits(), r.followedScreen)
 	rebindIfPushed(runtimes, r.actors)
 }
 

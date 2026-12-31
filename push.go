@@ -242,20 +242,3 @@ func (p *hitPhase) push(limits [2]float64, screen [2]float64) {
 		}
 	}
 }
-
-// sortSlots orders slots by descending priority, then by player id, as Ikemen
-// GO sorts its characters (v1.0.0, char.go:13355-13368).
-func sortSlots(slots []int, priority *[match.MaxPlayers]int, joined evaluator.JoinOrder) {
-	for i := 1; i < len(slots); i++ {
-		for j := i; j > 0 && slotFirst(slots[j], slots[j-1], priority, joined); j-- {
-			slots[j], slots[j-1] = slots[j-1], slots[j]
-		}
-	}
-}
-
-func slotFirst(a, b int, priority *[match.MaxPlayers]int, joined evaluator.JoinOrder) bool {
-	if priority[a] != priority[b] {
-		return priority[a] > priority[b]
-	}
-	return evaluator.IDBefore(joined, a, b)
-}

@@ -66,6 +66,34 @@ func cutSoundsOfState(ctx *evaluator.Context) {
 // keeps running. Shared by tickFighter's state changes, NewRuntime and the
 // get-hit entry.
 func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, err error) {
+	enterTypes(ctx, def)
+	if err := enterPersistence(ctx, def); err != nil {
+		return false, err
+	}
+	if err := enterSprPriority(ctx, def); err != nil {
+		return false, err
+	}
+	if err := enterFaceP2(ctx, def); err != nil {
+		return false, err
+	}
+	if err := enterJuggle(ctx, def); err != nil {
+		return false, err
+	}
+	if err := enterVelSet(ctx, def); err != nil {
+		return false, err
+	}
+	animRestarted, err = enterAnim(ctx, def)
+	if err != nil {
+		return false, err
+	}
+	if err := enterCtrlAndPower(ctx, def); err != nil {
+		return false, err
+	}
+	return animRestarted, nil
+}
+
+// enterTypes restarts the time of the state and sets its physics, state type and move type.
+func enterTypes(ctx *evaluator.Context, def entryHeader) {
 	ctx.FollowStateOwner()
 	cutSoundsOfState(ctx)
 	ctx.Time = 0
@@ -84,13 +112,16 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 		ctx.EnterMoveType(l)
 	}
 	ctx.KeepPrevMoveType = false
+}
 
+// enterPersistence clears what the state does not keep: the contact counter, the hit count and the HitDef.
+func enterPersistence(ctx *evaluator.Context, def entryHeader) error {
 	// Entering a state clears the contact counter unless movehitpersist,
 	// and its HitDef unless hitdefpersist (bytecode.go:5456-5463): attr 0
 	// never matches HitDefAttr (char.go:5829-5830).
 	persist, err := headerBool(ctx, def, "movehitpersist", def.MoveHitPersist)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if !persist {
 		ctx.MoveContactTime, ctx.MoveReversedTime = 0, 0
@@ -98,24 +129,28 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	}
 	// and the hit count unless hitcountpersist (bytecode.go:5452-5455).
 	if persist, err = headerBool(ctx, def, "hitcountpersist", def.HitCountPersist); err != nil {
-		return false, err
+		return err
 	}
 	if !persist {
 		ctx.HitCount, ctx.UniqHitCount, ctx.GuardCount = 0, 0, 0
 	}
 	if persist, err = headerBool(ctx, def, "hitdefpersist", def.HitDefPersist); err != nil {
-		return false, err
+		return err
 	}
 	if !persist {
 		ctx.HitDefAttr, ctx.HitDefWritten = 0, nil
 		ctx.DisarmReversal()
 		ctx.HitDefGuardDist = statemachine.DefaultGuardDist(ctx)
 	}
+	return nil
+}
 
+// enterSprPriority sets the sprite priority the header writes.
+func enterSprPriority(ctx *evaluator.Context, def entryHeader) error {
 	// sprpriority, on layer 0 (bytecode.go:5469-5471); an omitted one leaves both.
 	priority, hasPriority, err := headerExpr(ctx, def, "sprpriority")
 	if err != nil {
-		return false, err
+		return err
 	}
 	sprPriority := priority.Int()
 	if !hasPriority && cnsWrote(def, "sprpriority", def.SprPriority != 0) {
@@ -124,25 +159,34 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	if hasPriority {
 		ctx.SprPriority, ctx.LayerNo = sprPriority, 0
 	}
+	return nil
+}
 
+// enterFaceP2 turns the fighter toward an opponent behind it when the header says facep2.
+func enterFaceP2(ctx *evaluator.Context, def entryHeader) error {
 	// facep2 turns toward an opponent behind (bytecode.go:5487-5490,
 	// shouldFaceP2 char.go:6775-6800); P2Dist X reads 0 without one.
 	faceP2, err := headerBool(ctx, def, "facep2", def.FaceP2)
 	if err != nil {
-		return false, err
+		return err
 	}
-	if faceP2 {
-		behind, err := evaluator.EvaluateMut("p2dist x < 0", ctx)
-		if err != nil {
-			return false, err
-		}
-		if behind.Bool() && ctx.Facing == match.FacingRight {
-			ctx.Facing = match.FacingLeft
-		} else if behind.Bool() {
-			ctx.Facing = match.FacingRight
-		}
+	if !faceP2 {
+		return nil
 	}
+	behind, err := evaluator.EvaluateMut("p2dist x < 0", ctx)
+	if err != nil {
+		return err
+	}
+	if behind.Bool() && ctx.Facing == match.FacingRight {
+		ctx.Facing = match.FacingLeft
+	} else if behind.Bool() {
+		ctx.Facing = match.FacingRight
+	}
+	return nil
+}
 
+// enterJuggle sets the juggle points the attack of the state costs.
+func enterJuggle(ctx *evaluator.Context, def entryHeader) error {
 	// The juggle points its attack costs: none out of an attack, else what the state asks,
 	// else those of the state before (StateBytecode.init, bytecode.go:17077-17085, 5476-5477).
 	if ctx.MoveType != 'A' {
@@ -150,7 +194,7 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	}
 	juggle, hasJuggle, err := headerExpr(ctx, def, "juggle")
 	if err != nil {
-		return false, err
+		return err
 	}
 	if hasJuggle {
 		ctx.Juggle = juggle.Int()
@@ -158,13 +202,17 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	if !hasJuggle && cnsWrote(def, "juggle", def.Juggle != 0) {
 		ctx.Juggle = def.Juggle
 	}
+	return nil
+}
 
+// enterVelSet sets the velocity the header writes.
+func enterVelSet(ctx *evaluator.Context, def entryHeader) error {
 	// velset: facing-relative X, Y down in Ikemen GO (bytecode.go:5493-5500).
 	// Only a .zss header carries it (zssexec.Header): character's .cns
 	// StateDef drops the field.
 	x, hasX, err := headerVelSet(ctx, def, "velset.x", 0)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if hasX {
 		ctx.Velocity.X = 0 + x.Float()
@@ -174,12 +222,16 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	}
 	y, hasY, err := headerVelSet(ctx, def, "velset.y", 1)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if hasY {
 		ctx.Velocity.Y = 0 - y.Float()
 	}
+	return nil
+}
 
+// enterAnim changes the animation the header writes, and reports whether it did.
+func enterAnim(ctx *evaluator.Context, def entryHeader) (animRestarted bool, err error) {
 	// anim: -1 means no change, an omitted one keeps the current animation
 	// (bytecode.go:5501-5507). cns.StateDef.Anim 0 stands for omitted.
 	anim, hasAnim, err := headerExpr(ctx, def, "anim")
@@ -196,11 +248,15 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 		ctx.ChangeAnim(animNo, false)
 		animRestarted = true
 	}
+	return animRestarted, nil
+}
 
+// enterCtrlAndPower sets the control the header writes, and gives the power it adds.
+func enterCtrlAndPower(ctx *evaluator.Context, def entryHeader) error {
 	// ctrl (bytecode.go:5508-5510): an omitted one leaves Ctrl unchanged.
 	ctrl, hasCtrl, err := headerExpr(ctx, def, "ctrl")
 	if err != nil {
-		return false, err
+		return err
 	}
 	if hasCtrl {
 		ctx.Ctrl = ctrl.Bool()
@@ -212,7 +268,7 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	// poweradd (bytecode.go:5511-5512), clamped as the PowerAdd controller.
 	power, hasPower, err := headerExpr(ctx, def, "poweradd")
 	if err != nil {
-		return false, err
+		return err
 	}
 	add := def.PowerAdd
 	if hasPower {
@@ -220,7 +276,7 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	}
 	owner := ctx.Player()
 	owner.Power = owner.ClampPower(owner.Power + add)
-	return animRestarted, nil
+	return nil
 }
 
 // headerExpr evaluates the header field name when it is written as an

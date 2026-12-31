@@ -79,8 +79,10 @@ func helperRunPriority(ctx *evaluator.Context) int {
 
 // runOrderOf is the run order of the tick, decided before anyone acts: every live
 // player and the helpers they have, by priority, then by creation (the players by
-// slot, the helpers by when they were made, which is Ikemen GO's char id).
-func runOrderOf(dst []actor, runtimes *[match.MaxPlayers]FighterRuntime, live []int, playerPriorities *[match.MaxPlayers]int, joined evaluator.JoinOrder) []actor {
+// slot, the helpers by when they were made, which is Ikemen GO's char id). The players run
+// the ones asserting runfirst, then the attacking ones, the idle ones, the others (updateRunOrder,
+// char.go:14012-14063), a tie going to the lower player id.
+func runOrderOf(dst []actor, runtimes *[match.MaxPlayers]FighterRuntime, live []int, joined evaluator.JoinOrder) []actor {
 	type entry struct {
 		actor
 		priority, born int
@@ -94,7 +96,7 @@ func runOrderOf(dst []actor, runtimes *[match.MaxPlayers]FighterRuntime, live []
 				id++
 			}
 		}
-		entries = append(entries, entry{actor{i, 0}, playerPriorities[i], id})
+		entries = append(entries, entry{actor{i, 0}, runPriority(&runtimes[i].Context), id})
 		for h := range runtimes[i].Helpers {
 			helper := &runtimes[i].Helpers[h]
 			entries = append(entries, entry{actor{i, helper.Serial}, helperRunPriority(&helper.Context), helper.Born})

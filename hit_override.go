@@ -87,19 +87,16 @@ func enterNoneOverrideState(getter hitGetter, defender FighterProgram, override 
 // enterNoneHit is what a hit of type none leaves after the turns and p1stateno: the
 // defender is no hit fighter (no get-hit variables, no shake, no get-hit state),
 // but p2stateno still sends it into the attacker's state, with its move type H and
-// no control (char.go:11597-11607), the way a throw is made.
-func enterNoneHit(programs *[match.MaxPlayers]FighterProgram, by striker, getter hitGetter, params combat.HitDefParams, caught bool) error {
+// no control (char.go:11597-11607), the way a throw is made: p2StateNo is that state, which the caller
+// has found the attacker's character has and the defender is not yet sent into by an earlier hit.
+func enterNoneHit(programs *[match.MaxPlayers]FighterProgram, by striker, getter hitGetter, p2StateNo int) {
 	ctx := &getter.rt.Context
-	if caught || getter.rt.sentByAHit() || params.P2StateNo < 0 || !programs[by.slot].hasState(params.P2StateNo) {
-		return nil
-	}
 	ctx.ChangeMoveType('H')
 	takeStatesOf(ctx, programs[by.slot], by.slot)
 	ctx.FollowStateOwner()
-	pendGivenState(ctx, params.P2StateNo)
+	pendGivenState(ctx, p2StateNo)
 	getter.rt.changing = true
 	ctx.PrevStateNo = customStatePrev(ctx)
-	return nil
 }
 
 // hitTypeNone reports a hit whose type is none for the stance the defender

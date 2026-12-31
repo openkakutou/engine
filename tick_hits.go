@@ -40,11 +40,11 @@ func (r *tickRun) readyHits() {
 
 // landHits resolves the blows of the fighters and of their projectiles.
 func (r *tickRun) landHits() error {
-	r.phase.begin()
-	if err := r.phase.hits(); err != nil {
+	tickWork.phase.begin()
+	if err := tickWork.phase.hits(); err != nil {
 		return err
 	}
-	return r.phase.projectileHits()
+	return tickWork.phase.projectileHits()
 }
 
 // holdHitPauses frees the fighters that were hit, and counts the hit pauses down.

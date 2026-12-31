@@ -73,18 +73,11 @@ func (r *tickRun) prepare() {
 	countDownUnhittable(runtimes, live)
 	dropTargets(runtimes, live)
 	// The run order is decided with the flags of the tick before, which the preparation clears.
-	r.actors = runOrderOf(r.actorsBuf[:0], runtimes, live, &r.runPriorities, state.Joined)
+	r.actors = runOrderOf(tickWork.actorsBuf[:0], runtimes, live, state.Joined)
 	prepareActions(state, programs, runtimes, live)
 	resetForAction(state, runtimes, live)
 	state.SpecialFlags = specialFlagsKept(state)
 	r.pause = pauseOf(state)
-	r.paused = r.pause != noPause
-	// The players act in run order: the ones asserting runfirst, then the
-	// attacking ones, the idle ones, the others (updateRunOrder,
-	// char.go:14012-14063), a tie going to the lower player number.
-	var runOrderBuf [match.MaxPlayers]int
-	runOrder := append(runOrderBuf[:0], live...)
-	sortSlots(runOrder, &r.runPriorities, state.Joined)
 	r.forgetEvents()
 }
 

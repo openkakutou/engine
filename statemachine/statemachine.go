@@ -40,10 +40,10 @@ import (
 
 // Controller type names this package recognizes, declared once here rather
 // than as separate string literals in every file that needs to classify a
-// cns.Controller (ApplyController's own switch below, and the root engine
-// package's tick.go, which needs to recognize a HitDef controller to drive
-// combat) -- a typo in one of two independently hardcoded literals would
-// otherwise fail silently at runtime instead of at compile time.
+// cns.Controller (the registry of ApplyController, the resolution of a
+// HitDef, the inspection of controller types) -- a typo in one of several
+// independently hardcoded literals would otherwise fail silently at runtime
+// instead of at compile time.
 const (
 	ControllerTypeChangeState = "ChangeState"
 	ControllerTypeVarSet      = "VarSet"

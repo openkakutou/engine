@@ -4,7 +4,7 @@ status: todo
 # A Fighter of No Team Does Not Stop the Match
 
 ## Description
-In a one-on-one match, a fighter that `ModifyPlayer` makes neutral (`teamside = 0`) or sends to the other side leaves the other one without an enemy. `Tick` then fails with "no enemy on the field" (`playerTurn`, `tick.go`) and the match stops. In Ikemen GO v1.0.0 the fighter simply finds nobody and the match goes on (read in `isEnemyOf`, not recorded).
+In a one-on-one match, a fighter that `ModifyPlayer` makes neutral (`teamside = 0`) or sends to the other side leaves the other one without an enemy. `Tick` then fails with "no enemy on the field" (`playerTurn`, `tick_turns.go`) and the match stops. In Ikemen GO v1.0.0 the fighter simply finds nobody and the match goes on (read in `isEnemyOf`, not recorded).
 
 ## Acceptance Criteria
 - [ ] A match recorded on v1.0.0 where a fighter becomes neutral, then comes back, is the same here, tick by tick

@@ -89,32 +89,67 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 	if !p.winsReversal(reverser, attacker) || !p.attacksTouch(reverser, attacker) {
 		return
 	}
-	hitDef := resolveHitDef(source, rev)
-	params := combat.ParseHitDefAt(hitDef.Parameters, rev.OriginScl())
-	params.Attr, _ = evaluator.ParseAttr(hitDef.Parameters["attr"], true)
-	unhittable := reversalUnhittableTime(&params)
-	if p.refuses(reverser, attacker, &params, false) {
+	r := reversalHit{p: p, reverser: reverser, attacker: attacker, att: att, rev: rev}
+	r.hitDef = resolveHitDef(source, rev)
+	r.params = combat.ParseHitDefAt(r.hitDef.Parameters, rev.OriginScl())
+	r.params.Attr, _ = evaluator.ParseAttr(r.hitDef.Parameters["attr"], true)
+	r.unhittable = reversalUnhittableTime(&r.params)
+	if p.refuses(reverser, attacker, &r.params, false) {
 		return
 	}
-	override, _, caught := catchingOverride(att, params, rev, false)
-	misses := caught && params.MissesOverride(false)
-	noteOverridden(rev, att, caught && !misses)
-	if misses {
+	if !r.meetOverride() {
 		return
+	}
+	r.markReversed()
+	r.takeTarget()
+	r.pauseAndSound()
+	r.turnAndChangeStates()
+	r.giveGetHit()
+}
+
+// reversalHit is what the parts of reverse share while one ReversalDef lands on one attacker.
+type reversalHit struct {
+	p          *hitPhase
+	reverser   hitGetter
+	attacker   hitGetter
+	att        *FighterRuntime
+	rev        *evaluator.Context
+	hitDef     cns.Controller
+	params     combat.HitDefParams
+	unhittable [2]int
+	override   evaluator.HitOverride
+	caught     bool
+}
+
+// meetOverride meets the HitOverride the attacker may catch the reversal with, and tells whether the reversal
+// goes on: one whose override it misses does not.
+func (r *reversalHit) meetOverride() bool {
+	override, _, caught := catchingOverride(r.att, r.params, r.rev, false)
+	misses := caught && r.params.MissesOverride(false)
+	noteOverridden(r.rev, r.att, caught && !misses)
+	if misses {
+		return false
 	}
 	if caught {
-		override, _ = catchOverride(att, params, rev, false)
+		override, _ = catchOverride(r.att, r.params, r.rev, false)
 	}
-	programs := p.programs
-	if attacker.ref.Serial != 0 {
-		rev.ReversedHelpers = append(slices.Clip(rev.ReversedHelpers), attacker.ref)
+	r.override, r.caught = override, caught
+	return true
+}
+
+// markReversed counts the reversal on both fighters: the attacker is refused from now on, its move is reversed,
+// and the reverser has a hit of its own.
+func (r *reversalHit) markReversed() {
+	rev, att, params, hitDef := r.rev, r.att, &r.params, r.hitDef
+	if r.attacker.ref.Serial != 0 {
+		rev.ReversedHelpers = append(slices.Clip(rev.ReversedHelpers), r.attacker.ref)
 	} else {
-		rev.ReversedSlots |= 1 << attacker.ref.Slot
+		rev.ReversedSlots |= 1 << r.attacker.ref.Slot
 	}
 	// The reverser gets the HitDef's getpower on its hit (char.go:14275); the
 	// reversed attacker gets nothing (no hitgivepower is read there).
 	writtenDamage, _ := combat.Damages(combat.DamageParams{Damage: hitDef.Parameters["damage"]})
-	power := hitGetPower(rev, &params, writtenDamage)[0]
+	power := hitGetPower(rev, params, writtenDamage)[0]
 	rev.PendingHitPower += power
 	rev.MoveHit.Power += power
 	rev.NoteMoveHit(&att.Context)
@@ -122,25 +157,35 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 	att.HitDefHits, att.Context.ReversalSpent = allSlots, att.Context.ReversalAttr != 0
 	// One of hitonce 1, the default of a throw, reverses one attacker (13517, 13641-13643).
 	rev.ReversalSpent = rev.ReversalSpent || hitOnce(hitDef)
-	giveSprPriority(rev, params)
+	giveSprPriority(rev, *params)
 	att.Context.SprPriority = params.P2SprPriority
 	att.Context.MoveReversedTime, att.Context.MoveContactTime = 1, 0
 	// The reversal is a hit of the reverser's: MoveContact and MoveHit read 1.
 	rev.MoveContactTime, rev.MoveReversedTime, rev.ContactGuarded = 1, 0, false
-	if !caught {
-		if hitOnce(hitDef) {
-			keepOnlyTarget(p.runtimes, rev, reverser.ref, attacker.ref)
+}
+
+// takeTarget makes the attacker a target of the reverser, unless a HitOverride caught the reversal.
+func (r *reversalHit) takeTarget() {
+	rev, att := r.rev, r.att
+	if !r.caught {
+		if hitOnce(r.hitDef) {
+			keepOnlyTarget(r.p.runtimes, rev, r.reverser.ref, r.attacker.ref)
 		}
-		addTarget(rev, attacker.ref)
-		noteTargetedBy(&att.Context, reverser.ref, airJuggle(rev))
+		addTarget(rev, r.attacker.ref)
+		noteTargetedBy(&att.Context, r.reverser.ref, airJuggle(rev))
 	}
 	if att.Context.MoveType != 'H' {
 		att.reversed = true
 	}
+}
+
+// pauseAndSound freezes both fighters, and gives the reverser its spark and its hit sound.
+func (r *reversalHit) pauseAndSound() {
+	att, rev, params, hitDef, p := r.att, r.rev, &r.params, r.hitDef, r.p
 	// Both sides take the reverser's version: one tick less for a WinMUGEN
 	// reverser (hpFix, char.go:14343, 14348).
-	if hitTypeFor(params, att.Context.StateType) != 0 {
-		rt.pauseOnContact(params.PauseTime[0])
+	if hitTypeFor(*params, att.Context.StateType) != 0 {
+		r.reverser.rt.pauseOnContact(params.PauseTime[0])
 		// Its hits count for its side, and for the attacker as hits received (hitResultCheck, v1.0.0, char.go:11447-11453).
 		att.Context.ReceivedHits += params.NumHits
 		addComboHits(p.state, p.runtimes, hitDefSide(hitDef, rev), params.NumHits)
@@ -149,9 +194,16 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 		att.HitPause = attackerHitPause(rev, params.PauseTime[1])
 	}
 	rev.Events = append(rev.Events, reversalSpark(rev, att, hitDef.Parameters))
-	if snd, ok := hitSound(hitDef, false, rev, attacker.ref); ok {
-		p.sounds[reverser.ref.Slot] = append(p.sounds[reverser.ref.Slot], snd)
+	if snd, ok := hitSound(hitDef, false, rev, r.attacker.ref); ok {
+		p.sounds[r.reverser.ref.Slot] = append(p.sounds[r.reverser.ref.Slot], snd)
 	}
+}
+
+// turnAndChangeStates turns the fighters the reversal asks to turn, and changes the states it gives.
+func (r *reversalHit) turnAndChangeStates() {
+	att, rev, params := r.att, r.rev, &r.params
+	programs := r.p.programs
+	reverserSlot := r.reverser.ref.Slot
 	// The turns are asked for the end of the next action (setFacing(p1facing),
 	// char.go:12591-12592); a ReversalDef's hit result is -1, so its own p1facing
 	// flips nothing (char.go:11650-11656) and p2facing reads the reverser's facing.
@@ -162,41 +214,46 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 	case -1:
 		att.Context.PendingFacing = pendingFacing(att.Context.Facing, rev.Facing)
 	}
-	givePalFX(hitDef, rev, &att.Context)
+	givePalFX(r.hitDef, rev, &att.Context)
 	shakeScreen(rev, rev, params.EnvShake)
-	if !caught && params.P1StateNo >= 0 {
+	if !r.caught && params.P1StateNo >= 0 {
 		// stateChange1: the number changes now, the state is entered at the
 		// reverser's next tick (char.go:14490).
-		pendStateChange(programs[reverser.ref.Slot], rev, params.P1StateNo)
-		rt.changing = true
+		pendStateChange(programs[reverserSlot], rev, params.P1StateNo)
+		r.reverser.rt.changing = true
 	}
-	if !caught && params.P2StateNo >= 0 && programs[reverser.ref.Slot].hasState(params.P2StateNo) {
+	if !r.caught && params.P2StateNo >= 0 && programs[reverserSlot].hasState(params.P2StateNo) {
 		// stateChange1 as for a HitDef's p2stateno: the number and the rescaling
 		// at the reversal, the state entered at the attacker's next tick, its
 		// movetype H and no control (char.go:11597-11609).
 		c := &att.Context
-		takeStatesOf(c, programs[reverser.ref.Slot], reverser.ref.Slot)
+		takeStatesOf(c, programs[reverserSlot], reverserSlot)
 		c.FollowStateOwner()
 		pendGivenState(c, params.P2StateNo)
 		c.ChangeMoveType('H')
 		att.changing = true
 	}
-	if caught {
-		enterNoneOverrideState(attacker, programs[attacker.ref.Slot], override)
+	if r.caught {
+		enterNoneOverrideState(r.attacker, programs[r.attacker.ref.Slot], r.override)
 	}
+}
+
+// giveGetHit gives the attacker the get-hit variables of the reversal, scores it, and makes the fighters unhittable for a while.
+func (r *reversalHit) giveGetHit() {
+	att, rev := r.att, r.rev
 	// After the change of space (v1.0.0, char.go:10969-10976, then 13556).
-	att.Context.GetHit = reversedGetHit(params, &att.Context, rev.Scl())
+	att.Context.GetHit = reversedGetHit(r.params, &att.Context, rev.Scl())
 	att.Context.GetHit.HasStriker = true
-	att.Context.GetHit.StrikerSlot, att.Context.GetHit.StrikerSerial = reverser.ref.Slot, reverser.ref.Serial
-	att.Context.GetHit.TeamSide = int(hitDefSide(hitDef, rev)) + 2
-	p.score(rev, attacker, params, false)
+	att.Context.GetHit.StrikerSlot, att.Context.GetHit.StrikerSerial = r.reverser.ref.Slot, r.reverser.ref.Serial
+	att.Context.GetHit.TeamSide = int(hitDefSide(r.hitDef, rev)) + 2
+	r.p.score(rev, r.attacker, r.params, false)
 	// The reversed fighter cannot be hit for a while, nor the reverser when unhittabletime says so
 	// (v1.0.0, char.go:13549-13551, 13645-13647).
-	if unhittable[1] >= 0 {
-		att.Context.UnhittableTime = unhittable[1]
+	if r.unhittable[1] >= 0 {
+		att.Context.UnhittableTime = r.unhittable[1]
 	}
-	if unhittable[0] >= 0 {
-		rev.UnhittableTime = unhittable[0]
+	if r.unhittable[0] >= 0 {
+		rev.UnhittableTime = r.unhittable[0]
 	}
 }
 
