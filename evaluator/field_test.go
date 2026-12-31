@@ -13,6 +13,7 @@ func TestIntTriggers_ReadTheFieldOfTheirName(t *testing.T) {
 	var ctx Context
 	counter := 0
 	testfill.NonZero(reflect.ValueOf(&ctx).Elem(), &counter, 0)
+	ctx.IsHelper = false // a helper reads the Power of its player
 	want := map[string]int{
 		"time": ctx.Time, "statetime": ctx.Time, "stateno": ctx.StateNo, "prevstateno": ctx.PrevStateNo, "anim": ctx.Anim,
 		"life": ctx.Health, "power": ctx.Power, "roundno": ctx.Round, "roundstate": ctx.RoundState,

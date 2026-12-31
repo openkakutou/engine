@@ -1,6 +1,6 @@
 ---
 date: 2026-12-30
-status: accepted
+status: superseded by 080
 ---
 # A controller for another fighter runs at the end of the turn
 

@@ -230,39 +230,22 @@ func playerSeenBy(ctx *evaluator.Context, slot int) *evaluator.Context {
 	return nil
 }
 
-// countComboHits is addComboHits (v1.0.0, fightscreen.go:6059); a fighter of no team has no combo. The combo of the side
-// is given at the end of the turn, by the player of the fighter that counted: a player's own is counted already.
+// countComboHits is addComboHits (v1.0.0, fightscreen.go:6059); a fighter of no team has no combo.
 func (m *turnHooks) countComboHits(attacker *evaluator.Context, hits int) {
 	if attacker.Side < 0 {
 		return
 	}
-	attacker.ComboCount += hits
-	if attacker.IsHelper {
-		m.comboHits[attacker.SelfSlot()] += hits
-		return
-	}
-	m.playerComboHits[attacker.SelfSlot()] += hits
+	addComboHits(m.state, m.players, match.SideOfSlot(attacker.SelfSlot()), hits)
 }
 
-// giveAddedHits gives the players what the HitAdds of the turn counted for the combo of their side, and the power given
-// to their helpers.
-func (m *turnHooks) giveAddedHits(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime) {
-	for slot := range runtimes {
-		if !state.IsPresent(slot) {
-			continue
-		}
-		ctx := &runtimes[slot].Context
-		if m.addedPower[slot] != 0 {
-			ctx.Power = ctx.ClampPower(ctx.Power + m.addedPower[slot])
-		}
-		for counted := slot & 1; counted < match.MaxPlayers; counted += 2 {
-			ctx.ComboCount += m.comboHits[counted]
-			if counted != slot {
-				ctx.ComboCount += m.playerComboHits[counted]
-			}
+// addComboHits adds hits to the combo of the side, which each player of the side holds and every fighter of the side
+// reads through its player (the one sys.comboCount[side] of v1.0.0, fightscreen.go:6059-6063).
+func addComboHits(state *match.TeamState, players *[match.MaxPlayers]FighterRuntime, side match.Side, hits int) {
+	for slot := int(side); slot < match.MaxPlayers; slot += 2 {
+		if state.IsPresent(slot) {
+			players[slot].Context.ComboCount += hits
 		}
 	}
-	m.comboHits, m.playerComboHits, m.addedPower = [match.MaxPlayers]int{}, [match.MaxPlayers]int{}, [match.MaxPlayers]int{}
 }
 
 // actOnTarget is Context.ActOnTarget: a Target* controller that runner just ran, or its HitAdd, acts on the targets of
@@ -373,10 +356,8 @@ func (m *turnHooks) act(runner, attacker *evaluator.Context, ref evaluator.Targe
 		if target.IsHelper && !target.PlayerType {
 			return
 		}
-		target.Power = target.ClampPower(target.Power + op.Value)
-		if ref.Serial != 0 {
-			m.addedPower[ref.Slot] += op.Value // its power is its player's (char.go:8461-8469)
-		}
+		owner := target.Player()
+		owner.Power = owner.ClampPower(owner.Power + op.Value)
 	case "targetscoreadd":
 		// v1.0.0, char.go:8503-8512
 		if !target.IsHelper || target.PlayerType {

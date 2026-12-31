@@ -703,9 +703,9 @@ func applyVarRangeSet(c *ResolvedController, ctx *evaluator.Context) error {
 	return nil
 }
 
-// applyPowerAdd applies a PowerAdd controller's effect to ctx: its "value"
+// applyPowerAdd applies a PowerAdd controller's effect to the power of ctx's player (a helper's own): its "value"
 // parameter (an evaluated MUGEN trigger expression, positive or negative)
-// is added to ctx.Power, then the result is clamped to [0, the fighter's
+// is added to it, then the result is clamped to [0, the player's
 // PowerMax], as Ikemen GO's setPower does (char.go:9019-9029).
 func applyPowerAdd(c *ResolvedController, ctx *evaluator.Context) error {
 	p := c.param(valueParamValue)
@@ -717,7 +717,8 @@ func applyPowerAdd(c *ResolvedController, ctx *evaluator.Context) error {
 		return err
 	}
 
-	ctx.Power = ctx.ClampPower(ctx.Power + v.Int())
+	owner := ctx.Player()
+	owner.Power = owner.ClampPower(owner.Power + v.Int())
 	return nil
 }
 

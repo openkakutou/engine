@@ -420,3 +420,72 @@ func TestTick_AssertSpecialForAnother_LeavesTheGiverAlone(t *testing.T) {
 		t.Errorf("flag of the giver %v, of the enemy %v, want the enemy's only", s.runtimes[0].Context.Asserted.Has("nowalk"), s.runtimes[1].Context.Asserted.Has("nowalk"))
 	}
 }
+
+// probe-act, scenario 10 (v1.0.0, powerOwner, char.go:5486-5495): a helper's PowerAdd and PowerSet change the power of
+// its player, which the player reads at once.
+func TestTick_ShadowPowerChanges_TheRootReadsThemAtOnce(t *testing.T) {
+	s := shadowScenario(t,
+		recordVar("1", "root, Power"),
+		ctrlWith("PowerAdd", "1", map[string]string{"value": "50"}),
+		recordVar("2", "root, Power"),
+		ctrlWith("PowerSet", "1", map[string]string{"value": "77"}),
+		recordVar("3", "root, Power"),
+		recordVar("4", "Power"))
+	s.step()
+	shadow := s.runtimes[0].Helpers[0].Context
+	if shadow.Vars[1] != 0 || shadow.Vars[2] != 50 || shadow.Vars[3] != 77 || shadow.Vars[4] != 77 {
+		t.Errorf("root, Power read %d, %d, %d and Power %d, want 0, 50, 77 and 77", shadow.Vars[1], shadow.Vars[2], shadow.Vars[3], shadow.Vars[4])
+	}
+	if got := s.runtimes[0].Context.Power; got != 77 {
+		t.Errorf("power of the player %d, want 77", got)
+	}
+}
+
+// A power the player adds is the power of its helper, made in the same turn or not.
+func TestTick_PowerAddOfThePlayer_IsReadByItsHelperAtOnce(t *testing.T) {
+	s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+		attacker[200] = standing(200,
+			ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "pos": "-200, 0"}),
+			ctrlWith("PowerAdd", "Time = 0", map[string]string{"value": "40"}),
+			recordVar("1", "Helper(5), Power", "Time = 0"))
+		attacker[1000] = standing(1000)
+		defender[0] = standing(0)
+	})
+	s.step()
+	if got := s.runtimes[0].Context.Vars[1]; got != 40 {
+		t.Errorf("Helper(5), Power read %d, want 40", got)
+	}
+}
+
+// probe-act, scenario 11 (v1.0.0, char.go:7521-7553, fightscreen.go:6059-6063): the hits a helper adds are counted for
+// the side at once, so its player reads them.
+func TestTick_ShadowHitAdd_TheRootReadsTheComboAtOnce(t *testing.T) {
+	s := shadowScenario(t,
+		recordVar("1", "root, ComboCount"),
+		ctrlWith("HitAdd", "1", map[string]string{"value": "2"}),
+		recordVar("2", "root, ComboCount"),
+		recordVar("3", "ComboCount"))
+	s.step()
+	shadow := s.runtimes[0].Helpers[0].Context
+	if shadow.Vars[1] != 0 || shadow.Vars[2] != 2 || shadow.Vars[3] != 2 {
+		t.Errorf("root, ComboCount read %d then %d and ComboCount %d, want 0, 2 and 2", shadow.Vars[1], shadow.Vars[2], shadow.Vars[3])
+	}
+	if got := s.runtimes[0].Context.ComboCount; got != 2 {
+		t.Errorf("combo of the player %d, want 2", got)
+	}
+}
+
+// char.go:6162-6177 reads sys.chars, which newHelper appended to: a helper made by a helper counts at once for the
+// player and the helpers beside its maker.
+func TestTick_AHelperMadeByAHelper_IsCountedAtOnceByTheRoot(t *testing.T) {
+	s := shadowScenario(t,
+		ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "1001"}),
+		recordVar("1", "root, NumHelper"),
+		recordVar("2", "root, NumHelper(6)"))
+	s.programs[0].States[1001] = standing(1001)
+	s.step()
+	shadow := s.runtimes[0].Helpers[0].Context
+	if shadow.Vars[1] != 2 || shadow.Vars[2] != 1 {
+		t.Errorf("root, NumHelper read %d and root, NumHelper(6) %d, want 2 and 1", shadow.Vars[1], shadow.Vars[2])
+	}
+}

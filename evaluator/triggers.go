@@ -379,7 +379,7 @@ func fighterTrigger(name string) readFunc {
 	case "hitoverridden":
 		return func(ctx *Context) Value { return boolValue(ctx.HitOverridden) }
 	case "combocount":
-		return func(ctx *Context) Value { return intValue(float64(ctx.ComboCount)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.Player().ComboCount)) }
 	case "receiveddamage":
 		return func(ctx *Context) Value { return intValue(float64(ctx.ReceivedDamage)) }
 	case "score":

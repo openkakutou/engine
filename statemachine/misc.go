@@ -56,14 +56,15 @@ func applyVarRandom(c *ResolvedController, ctx *evaluator.Context) error {
 	return err
 }
 
-// applyPowerSet is powerSet.Run: the power is value, kept within 0 and the
-// fighter's maximum.
+// applyPowerSet is powerSet.Run: the power of the fighter's player, a helper's own, is value, kept within 0 and the
+// player's maximum (powerOwner, v1.0.0, char.go:8819-8821).
 func applyPowerSet(c *ResolvedController, ctx *evaluator.Context) error {
 	v, ok, err := c.evalParam(valueParamValue, ctx)
 	if err != nil || !ok {
 		return err
 	}
-	ctx.Power = ctx.ClampPower(int(v))
+	owner := ctx.Player()
+	owner.Power = owner.ClampPower(int(v))
 	return nil
 }
 

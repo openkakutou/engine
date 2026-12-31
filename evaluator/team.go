@@ -232,6 +232,15 @@ func (c *Context) OfRef(ref TargetRef) *Context {
 	return c.findHelper(func(h *Context) bool { return h.Team.Slot == ref.Slot && h.HelperSerial == ref.Serial })
 }
 
+// Player is the player the fighter belongs to: its own for a helper, which has its player's power and combo
+// (powerOwner, v1.0.0, char.go:5486-5495), the fighter itself for a player.
+func (c *Context) Player() *Context {
+	if c.IsHelper && c.Root != nil {
+		return c.Root
+	}
+	return c
+}
+
 // playerAt is the player of slot, as the fighter reads it.
 func (c *Context) playerAt(slot int) *Context {
 	if len(c.Players) > slot {

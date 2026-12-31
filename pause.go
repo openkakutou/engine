@@ -130,7 +130,8 @@ func takeHitPower(ctx *evaluator.Context) {
 	if ctx.PendingHitPower == 0 {
 		return
 	}
-	ctx.Power = ctx.ClampPower(ctx.Power + ctx.PendingHitPower)
+	owner := ctx.Player()
+	owner.Power = owner.ClampPower(owner.Power + ctx.PendingHitPower)
 	ctx.PendingHitPower = 0
 }
 

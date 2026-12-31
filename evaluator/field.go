@@ -48,7 +48,7 @@ func (f intField) pastVars(ctx *Context) int {
 	case fieldLife:
 		return ctx.Health
 	case fieldPower:
-		return ctx.Power
+		return ctx.Player().Power
 	case fieldRoundNo:
 		return ctx.runner().Round
 	case fieldRoundState:
@@ -111,7 +111,7 @@ func (f intField) onOpponent() opponentFunc {
 	case fieldLife:
 		return func(o *Context) Value { return intValue(float64(o.Health)) }
 	case fieldPower:
-		return func(o *Context) Value { return intValue(float64(o.Power)) }
+		return func(o *Context) Value { return intValue(float64(o.Player().Power)) }
 	case fieldHitPauseTime:
 		return func(o *Context) Value { return intValue(float64(o.HitPauseTime)) }
 	case fieldMoveContact:

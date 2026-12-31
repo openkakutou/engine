@@ -15,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- `root, Power` and `helper(5), Power` read at once what a `PowerAdd`, a `PowerSet`, a hit or the header of a state gave to the player or to its helper, as in v1.0.0.
+- The combo counted by a `HitAdd` is read at once by every fighter of the side.
+- A helper made by a helper counts at once in `NumHelper` for the player and its other helpers.
 - `GetHitVarSet` sets `chainid`, the id of the hit the fighter is in.
 - `TargetAdd` of a fighter that is a target already notes its holder as the last one, as in v1.0.0.
 - A helper written in ZSS that reads or writes itself through another fighter (`root, helper(5), var(1)`) sees what its turn has done so far, and what it writes stays, as in Ikemen GO v1.0.0.

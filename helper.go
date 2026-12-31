@@ -159,7 +159,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 		return nil
 	}
 	h.Context.Team = rt.Context.Team
-	h.Context.RoundStart, h.Context.ComboCount = rt.Context.RoundStart, rt.Context.ComboCount
+	h.Context.RoundStart = rt.Context.RoundStart
 	h.Context.RoundState, h.Context.RoundEnd = rt.Context.RoundState, rt.Context.RoundEnd
 	h.Context.CheatCommand = rt.Context.CheatCommand
 	h.Context.RoundTimer, h.Context.RoundTimerMax = rt.Context.RoundTimer, rt.Context.RoundTimerMax
@@ -183,9 +183,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	}
 	h.Context.P2, h.Context.P2Slot, h.Context.P2Last = &runtimes[p2].Context, p2, isOutOfFight(state, runtimes, p2)
 	prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
-	// Its power is its player's, which a PowerAdd of its own changes.
-	h.Context.Power = rt.Context.Power
-	rt.hooks.forTurn(runtimes, programs, slot, h.Serial, state.HelpersMade, &h.Context)
+	rt.hooks.forTurn(state, runtimes, programs, slot, h.Serial, &h.Context)
 	h.Context.Score, h.Context.ScoreBefore = state.Score, state.ScoreBefore
 	h.Context.BGPalFX, h.Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
 	inHitPause := h.HitPause > 0
@@ -203,10 +201,6 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.Context.DustSpacing++
 	h.Frame = res.Frame
 	rt.hooks.endTurn(&h.Context)
-	rt.hooks.giveAddedHits(state, runtimes)
-	// A helper's power is its player's (powerOwner, char.go:5814-5827): its turn left it the player's; the team's
-	// pool, when power is shared, takes the change when the power is settled, as for the player's own.
-	rt.Context.Power = h.Context.Power
 	if len(h.Context.TagOps) > 0 {
 		applyTagOps(state, programs, runtimes, &h.Context, &out.warnings)
 		syncTeamPlaces(state, runtimes, live)
@@ -345,19 +339,14 @@ type turnHooks struct {
 	b        helperBatch
 	// chosen is a scratch list of the targets a controller acts on.
 	chosen []evaluator.TargetRef
-	// addedPower is the power the turn gave each player through a helper of the player type. comboHits is what the
-	// HitAdds of the turn gave the combo of the side of each player, through its helpers, playerComboHits through the
-	// player itself.
-	addedPower      [match.MaxPlayers]int
-	comboHits       [match.MaxPlayers]int
-	playerComboHits [match.MaxPlayers]int
 	// actors is how many act in the tick, before those the turn makes.
 	actors int
 	// seen are the explods SeeExplod last read in the turn.
 	seen seenExplods
 	// thrown are the projectiles SeeProjectile last read in the turn.
 	thrown seenProjectiles
-	// players are those of the match, while the turn lasts.
+	// state and players are those of the match, while the turn lasts.
+	state   *match.TeamState
 	players *[match.MaxPlayers]FighterRuntime
 }
 
@@ -380,10 +369,10 @@ type helperBatch struct {
 
 // forTurn readies the hooks of the player slot for a turn of its fighter serial (0: the
 // player itself) and gives them to ctx.
-func (m *turnHooks) forTurn(players *[match.MaxPlayers]FighterRuntime, programs *[match.MaxPlayers]FighterProgram, slot int, serial int, made int, ctx *evaluator.Context) {
-	m.born = made
-	ctx.HelpersMade = made
-	m.players = players
+func (m *turnHooks) forTurn(state *match.TeamState, players *[match.MaxPlayers]FighterRuntime, programs *[match.MaxPlayers]FighterProgram, slot int, serial int, ctx *evaluator.Context) {
+	m.born = state.HelpersMade
+	ctx.HelpersMade = state.HelpersMade
+	m.state, m.players = state, players
 	m.seen.isRead, m.thrown.isRead = false, false
 	m.rt, m.slot, m.programs, m.serial, m.started = &players[slot], slot, programs, serial, false
 	ctx.SpawnHelper, ctx.ActOnTarget, ctx.Hooks = spawnFromTurn, actOnTarget, m
@@ -392,7 +381,7 @@ func (m *turnHooks) forTurn(players *[match.MaxPlayers]FighterRuntime, programs 
 
 // endTurn takes the hooks back from ctx, whose turn is over.
 func (m *turnHooks) endTurn(ctx *evaluator.Context) {
-	m.players = nil
+	m.state, m.players = nil, nil
 	m.chosen = m.chosen[:0]
 	ctx.SpawnHelper, ctx.ActOnTarget, ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.Hooks = nil, nil, nil, nil, nil, nil
 }
@@ -488,10 +477,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 	if life <= 0 {
 		life = rt.Context.Health
 	}
-	// A helper's power is its player's (powerOwner, char.go:5814-5827): its header's
-	// poweradd gives it to the player.
-	rootPower := spawner.Power
-	fighter := match.FighterState{Side: rt.Context.Side, Position: pos, Facing: facing, Health: life, StateNo: s.StateNo, Power: rootPower}
+	fighter := match.FighterState{Side: rt.Context.Side, Position: pos, Facing: facing, Health: life, StateNo: s.StateNo}
 	// All it is and all it sees is set before it enters its first state: the
 	// header reads it (changeStateEx at the end of helperInit, char.go:7237).
 	hrt, err := prog.newRuntime(fighter, func(ctx *evaluator.Context) {
@@ -533,7 +519,6 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 	spawner.RandSeed = hrt.Context.RandSeed
 	spawner.Score = hrt.Context.Score
 	spawner.BGPalFX, spawner.SpecialFlags = hrt.Context.BGPalFX, hrt.Context.SpecialFlags
-	spawner.Power = hrt.Context.Power
 	hrt.PauseMoveTime, hrt.SuperMoveTime = s.PauseMoveTime, s.SuperMoveTime
 	b.nextHelper++
 	holder := b.nextHelper
@@ -559,7 +544,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, spawner *evaluator.Context,
 }
 
 // link sets the list of the helpers the spawner reads, the player's and those of the batch, and gives it to the
-// helpers of the batch.
+// player and to all its helpers.
 func (b *helperBatch) link(rt *FighterRuntime) {
 	b.links = make([]*evaluator.Context, 0, len(rt.Helpers)+len(b.helpers))
 	for i := range rt.Helpers {
@@ -567,6 +552,10 @@ func (b *helperBatch) link(rt *FighterRuntime) {
 	}
 	for i := range b.helpers {
 		b.links = append(b.links, &b.helpers[i].Context)
+	}
+	rt.Context.Helpers = b.links
+	for i := range rt.Helpers {
+		rt.Helpers[i].Context.Helpers = b.links
 	}
 	for i := range b.helpers {
 		b.helpers[i].Context.Helpers = b.links

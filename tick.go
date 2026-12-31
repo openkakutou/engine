@@ -1208,7 +1208,7 @@ func tickSlots(
 		prepareCornerPush(&runtimes[i].Context, runtimes, live, i, 0, state.SuperTime > 0, screen)
 		runtimes[i].heldByPause = pausedFor(state, runtimes[i].SuperMoveTime, runtimes[i].PauseMoveTime)
 		runtimes[i].Context.NoRedLife = cfg.NoRedLife
-		runtimes[i].hooks.forTurn(runtimes, programs, i, 0, state.HelpersMade, &runtimes[i].Context)
+		runtimes[i].hooks.forTurn(state, runtimes, programs, i, 0, &runtimes[i].Context)
 		runtimes[i].Context.Score, runtimes[i].Context.ScoreBefore = state.Score, state.ScoreBefore
 		runtimes[i].Context.BGPalFX, runtimes[i].Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
 		out, err := tickOrFreeze(state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, &runtimes[i], keys[i], cfg.Tick, screen, cfg.Camera, state.Round, state.RandSeed)
@@ -1227,7 +1227,6 @@ func tickSlots(
 			runtimes[i].Context.Events = append(helpersEvents, runtimes[i].Context.Events...)
 		}
 		runtimes[i].hooks.endTurn(&runtimes[i].Context)
-		runtimes[i].hooks.giveAddedHits(state, runtimes)
 		settlePower(state, runtimes, &given, live)
 		if len(runtimes[i].Context.TagOps) > 0 {
 			applyTagOps(state, programs, runtimes, &runtimes[i].Context, &outs[i].Warnings)
@@ -3440,7 +3439,8 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 	if hasPower {
 		add = power.Int()
 	}
-	ctx.Power = ctx.ClampPower(ctx.Power + add)
+	owner := ctx.Player()
+	owner.Power = owner.ClampPower(owner.Power + add)
 	return animRestarted, nil
 }
 
@@ -3811,11 +3811,7 @@ func applyHitReaction(state *match.TeamState, programs *[match.MaxPlayers]Fighte
 	// HitOverride caught it or its type is none for the defender's stance.
 	if !guarded && !caught && !hit.TypeNone {
 		ctx.ReceivedHits += params.NumHits
-		for i := 0; i < match.MaxPlayers; i++ {
-			if state.IsPresent(i) && match.SideOfSlot(i) == match.SideOfSlot(by.slot) {
-				runtimes[i].Context.ComboCount += params.NumHits
-			}
-		}
+		addComboHits(state, runtimes, match.SideOfSlot(by.slot), params.NumHits)
 	}
 	// p2stateno sends the defender into the attacker's state of that number
 	// instead of its get-hit state.
@@ -4709,7 +4705,7 @@ func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live []int, a
 	}
 	forEachChar(runtimes, live, func(_ evaluator.TargetRef, rt *FighterRuntime) {
 		ctx := &rt.Context
-		ctx.BeforeHits = evaluator.BeforeHits{ComboCount: ctx.ComboCount, ReceivedHits: ctx.ReceivedHits, InHitState: ctx.MoveType == 'H'}
+		ctx.BeforeHits = evaluator.BeforeHits{ComboCount: ctx.Player().ComboCount, ReceivedHits: ctx.ReceivedHits, InHitState: ctx.MoveType == 'H'}
 	})
 }
 
