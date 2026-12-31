@@ -794,3 +794,28 @@ func TestVersion_IsTheFightersOwnOutOfTheStateItIsIn(t *testing.T) {
 		t.Errorf("EnemyNear, BackEdgeBodyDist of an Ikemen GO character held in the air = %v, want 100", v.Number)
 	}
 }
+
+// FighterCopies counts the copies of a fighter made for another to read, which cost 3 KB each: a
+// read through the snapshot of the fighter, as the general path does, makes one; one that reads
+// the field in the snapshot itself makes none.
+func TestFighterCopies_CountsTheSnapshotsAndTheContextsFilledFromOne(t *testing.T) {
+	ctx := &Context{}
+	ctx.P2 = Opponent{Valid: true, Ctrl: true}
+	cases := []struct {
+		name string
+		do   func()
+		want int
+	}{
+		{"Snapshot", func() { ctx.Snapshot() }, 1},
+		{"a read on the general path", func() { evalInt(t, "p2, Ctrl", ctx) }, 1},
+		{"a read that takes the field in the snapshot", func() { evalInt(t, "p2, StateNo", ctx) }, 0},
+		{"a read of the fighter itself", func() { evalInt(t, "StateNo", ctx) }, 0},
+	}
+	for _, tc := range cases {
+		before := FighterCopies
+		tc.do()
+		if got := FighterCopies - before; got != tc.want {
+			t.Errorf("%s: %d copies, want %d", tc.name, got, tc.want)
+		}
+	}
+}

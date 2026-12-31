@@ -403,6 +403,7 @@ func (m *turnHooks) forTurn(players *[match.MaxPlayers]FighterRuntime, slot int,
 	m.born = made
 	ctx.HelpersMade = made
 	m.players = players
+	noteTurnStart(m, slot, serial)
 	m.seen.isRead, m.thrown.isRead = false, false
 	m.rt, m.slot, m.prog, m.serial, m.started = players[slot], slot, prog, serial, false
 	ctx.SpawnHelper, ctx.ActOnTarget, ctx.Hooks = spawnFromTurn, actOnTarget, m
@@ -412,6 +413,7 @@ func (m *turnHooks) forTurn(players *[match.MaxPlayers]FighterRuntime, slot int,
 // endTurn takes the hooks back from ctx, whose turn is over.
 func (m *turnHooks) endTurn(ctx *evaluator.Context) {
 	m.players = nil
+	noteTurnEnd(m)
 	ctx.SpawnHelper, ctx.ActOnTarget, ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.Hooks = nil, nil, nil, nil, nil, nil
 }
 

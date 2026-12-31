@@ -141,7 +141,9 @@ func (c code) evaluate(ctx *Context) (Value, error) {
 	return c.run(ctx)
 }
 
-func compile(n node) code {
+func compile(n node) code { return comparedTrigger(n, compileNode(n)) }
+
+func compileNode(n node) code {
 	switch tn := n.(type) {
 	case numberNode:
 		if tn.isFloat {

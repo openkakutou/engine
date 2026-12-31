@@ -135,25 +135,25 @@ func startingFighter(prog engine.FighterProgram, side match.Side, x float64) mat
 // Run plays the match and returns the digest of its whole state after each
 // tick, fewer when the round ends first.
 func Run(s Spec, referenceDir string) ([]uint32, error) {
-	return run(s, referenceDir, 0)
+	return run(s, referenceDir, 0, nil)
 }
 
 // RunWithRollbacks is Run where every tick is played from a saved copy of the match, after the
 // copy it was saved from went ahead ticks further on other inputs, as a rollback does.
 func RunWithRollbacks(s Spec, referenceDir string, ahead int) ([]uint32, error) {
-	return run(s, referenceDir, ahead)
+	return run(s, referenceDir, ahead, nil)
 }
 
-func run(s Spec, referenceDir string, ahead int) ([]uint32, error) {
+func run(s Spec, referenceDir string, ahead int, cost *meter) ([]uint32, error) {
 	bounds := stage.StageBoundaries{Left: leftBound, Right: rightBound}
 	script := newScript(s.Seed, s.Mode == Tag)
 	if s.Mode == OneOnOne {
-		return runRound(s, referenceDir, &bounds, script, ahead)
+		return runRound(s, referenceDir, &bounds, script, ahead, cost)
 	}
-	return runTeam(s, referenceDir, &bounds, script, ahead)
+	return runTeam(s, referenceDir, &bounds, script, ahead, cost)
 }
 
-func runRound(s Spec, referenceDir string, bounds *stage.StageBoundaries, script *script, ahead int) ([]uint32, error) {
+func runRound(s Spec, referenceDir string, bounds *stage.StageBoundaries, script *script, ahead int, cost *meter) ([]uint32, error) {
 	var programs [2]engine.FighterProgram
 	var starts [2]match.FighterState
 	for i := range programs {
@@ -180,7 +180,10 @@ func runRound(s Spec, referenceDir string, bounds *stage.StageBoundaries, script
 			}
 		}
 		*runner, *runner.Clock = saved, clock
-		if err := runner.Step([2]input.TickInput{in[0], in[1]}, engine.TickConfig{Bounds: bounds}); err != nil {
+		err := cost.step(tick, func() error {
+			return runner.Step([2]input.TickInput{in[0], in[1]}, engine.TickConfig{Bounds: bounds})
+		})
+		if err != nil {
 			return digests, fmt.Errorf("tick %d: %w", tick, err)
 		}
 		digests = append(digests, Digest(runner))
@@ -188,7 +191,7 @@ func runRound(s Spec, referenceDir string, bounds *stage.StageBoundaries, script
 	return digests, nil
 }
 
-func runTeam(s Spec, referenceDir string, bounds *stage.StageBoundaries, script *script, ahead int) ([]uint32, error) {
+func runTeam(s Spec, referenceDir string, bounds *stage.StageBoundaries, script *script, ahead int, cost *meter) ([]uint32, error) {
 	var sides [2]engine.TeamSetup
 	mode := match.TeamSimul
 	if s.Mode == Tag {
@@ -224,7 +227,8 @@ func runTeam(s Spec, referenceDir string, bounds *stage.StageBoundaries, script 
 			}
 		}
 		*runner, *runner.Clock = saved, clock
-		if err := runner.Step(in, cfg); err != nil {
+		err := cost.step(tick, func() error { return runner.Step(in, cfg) })
+		if err != nil {
 			return digests, fmt.Errorf("tick %d: %w", tick, err)
 		}
 		digests = append(digests, Digest(runner))

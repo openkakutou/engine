@@ -1,0 +1,24 @@
+{
+ "matches": {
+  "kfm-mirror": {
+   "bytes_per_tick": 2730,
+   "allocs_per_tick": 10,
+   "copies_per_tick": 6
+  },
+  "kfm-simul": {
+   "bytes_per_tick": 14590,
+   "allocs_per_tick": 29,
+   "copies_per_tick": 21
+  },
+  "kfm_zss-mirror": {
+   "bytes_per_tick": 3172,
+   "allocs_per_tick": 22,
+   "copies_per_tick": 7
+  },
+  "kfm_zss-tag": {
+   "bytes_per_tick": 7088,
+   "allocs_per_tick": 27,
+   "copies_per_tick": 37
+  }
+ }
+}

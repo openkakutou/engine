@@ -172,9 +172,15 @@ type Opponent struct {
 	TransAlpha            [2]int
 }
 
+// FighterCopies counts the copies of a fighter made for another to read: each Snapshot and each
+// Context filled from an Opponent, 3 KB or more apiece. Unsynchronized, as the simulation is; the
+// matches of samematch read it to check that a change does not make more of them (docs/tick-cost.md).
+var FighterCopies int
+
 // fillContext sets in c every field context carries; the others are left as
 // they are, zero in a Context never written.
 func (o *Opponent) fillContext(c *Context) {
+	FighterCopies++
 	c.FighterState = o.FighterState
 	c.Time = o.Time
 	c.Anim = o.Anim
@@ -395,7 +401,7 @@ func redirectTo(n redirectNode, inner code, p2 redirectedP2) code {
 		index = compile(n.arg)
 	}
 	if index.read != nil && inner.onOpponent != nil {
-		return reading(func(ctx *Context) Value {
+		return reading(compared(n, index, func(ctx *Context) Value {
 			target, self := redirectTarget(n, index.read(ctx).Int(), ctx)
 			if self {
 				return inner.read(ctx)
@@ -404,10 +410,10 @@ func redirectTo(n redirectNode, inner code, p2 redirectedP2) code {
 				return undefined
 			}
 			return inner.onOpponent(target)
-		})
+		}))
 	}
 	if index.read != nil && inner.read != nil {
-		return reading(func(ctx *Context) Value {
+		return reading(compared(n, index, func(ctx *Context) Value {
 			target, self := redirectTarget(n, index.read(ctx).Int(), ctx)
 			if self {
 				return inner.read(ctx)
@@ -418,7 +424,7 @@ func redirectTo(n redirectNode, inner code, p2 redirectedP2) code {
 			v := inner.read(enterRedirect(target, ctx, p2))
 			redirectDepth--
 			return v
-		})
+		}))
 	}
 	indexRun, innerRun := index.asRun(), inner.asRun()
 	return running(func(ctx *Context) (Value, error) {
@@ -927,6 +933,7 @@ var readHelper, liveOwner Opponent
 // Snapshot is the fighter as another reads it through a redirection: every field
 // fillContext carries, as it stands now (the reverse of fillContext).
 func (c *Context) Snapshot() Opponent {
+	FighterCopies++
 	return Opponent{
 		Valid: true, FighterState: c.FighterState, Time: c.Time, Anim: c.Anim, PrevStateNo: c.PrevStateNo,
 		Ctrl: c.Ctrl, Standby: c.Standby, OverKO: c.OverKO, Destroyed: c.Destroyed, StateType: c.StateType, MoveType: c.MoveType,

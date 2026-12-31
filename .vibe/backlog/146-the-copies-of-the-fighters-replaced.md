@@ -15,11 +15,12 @@ After the comparison of item 144, in this order, each step leaving every match a
 
 1. The fighter in its turn runs in place: `tickFighter` takes its runtime by pointer. The match handed to `Tick` still stays as it was: it is copied once, at the start.
 2. What v1.0.0 does to everyone before anyone acts (`actionPrepare`) is done for real, on everyone: `prepared`, `givenFlags`, `flagsKept` and `showBeforeTurn` go.
-3. The redirections read the real fighters.
-4. `Opponent`, `Snapshot` and `fillContext` go, with the tests that keep them aligned.
+3. The variables written in another fighter and the projectiles a helper throws for its root reach the real fighter at once, as in v1.0.0 (bc.go:2402-2405, char.go:7556-7568), and `VarOps` goes: the comparison of item 144 shows that a direct reading is wrong without it (decision 078).
+4. The triggers read the real fighters, those that read a field straight in the copy still reading it straight: with the reader's marks they would cost twice as much (`docs/tick-cost.md`). The comparison built with `-tags comparereadings` must find no difference just before, and goes with the copies.
+5. `Opponent`, `Snapshot` and `fillContext` go, with the tests that keep them aligned.
 
 ## Acceptance Criteria
 - [ ] No reference match of `samematch` and no recorded match of the `game` repository changes, or the change is proven closer to v1.0.0
-- [ ] `evaluator.Opponent` no longer exists
+- [ ] `evaluator.Opponent` and `VarOps` no longer exist, nor the comparison of item 144
 - [ ] A tick costs no more than before, by the check of item 144 and as `docs/tick-cost.md` says
 - [ ] A new `Context` field is read on another fighter without any other line of code

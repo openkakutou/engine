@@ -28,27 +28,38 @@ type reference struct {
 
 func readReference(t *testing.T) reference {
 	t.Helper()
-	data, err := os.ReadFile(referenceFile)
-	if os.IsNotExist(err) {
-		return reference{Matches: map[string]string{}}
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	var ref reference
-	if err := json.Unmarshal(data, &ref); err != nil {
-		t.Fatalf("%s: %v", referenceFile, err)
-	}
-	return ref
+	return readRecord(t, referenceFile, reference{Matches: map[string]string{}})
 }
 
 func writeReference(t *testing.T, ref reference) {
 	t.Helper()
-	data, err := json.MarshalIndent(ref, "", " ")
+	writeRecord(t, referenceFile, ref)
+}
+
+// readRecord is the JSON file at path, empty when there is none.
+func readRecord[T any](t *testing.T, path string, empty T) T {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return empty
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(referenceFile, append(data, '\n'), 0o644); err != nil {
+	var record T
+	if err := json.Unmarshal(data, &record); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	return record
+}
+
+func writeRecord(t *testing.T, path string, record any) {
+	t.Helper()
+	data, err := json.MarshalIndent(record, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(data, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

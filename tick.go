@@ -1098,6 +1098,7 @@ func tickSlots(
 	for _, i := range live {
 		tickStart[i] = state.Fighters[i].Position
 	}
+	noteTick(runtimes, &tickStart)
 	for _, i := range live {
 		// The screen and the camera are the same for every fighter, whichever
 		// acts first: the snapshots the first one reads of the others have them.
@@ -2808,6 +2809,7 @@ var turnCtx evaluator.Context
 func tickFighter(progs fighterPrograms, runtime FighterRuntime, fighter match.FighterState, opponent evaluator.Opponent, in input.TickInput, tick int, screen [2]float64, camera evaluator.Camera, round int, seed int32) (fighterTickOutput, error) {
 	ctx := &turnCtx
 	*ctx = runtime.Context
+	noteTurnInTurnCtx()
 	ctx.ScreenLeft, ctx.ScreenRight = screen[0], screen[1]
 	ctx.Camera = camera
 	ctx.HitPauseTime = runtime.HitPause
