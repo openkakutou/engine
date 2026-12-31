@@ -32,18 +32,18 @@ func runOps(t *testing.T, attacker, defender *evaluator.Context, ctrls ...cns.Co
 	runtimes[0] = FighterRuntime{Context: *attacker}
 	runtimes[1].Context = *defender
 	state.Fighters[1] = defender.FighterState
+	var programs [match.MaxPlayers]FighterProgram
 	hooks := &turnHooks{}
 	ctx := &runtimes[0].Context
 	ctx.P2 = &runtimes[1].Context
-	hooks.forTurn(&runtimes, 0, FighterProgram{}, 0, 0, ctx)
-	hooks.lendTargets(&runtimes[0], &runtimes)
+	hooks.forTurn(&runtimes, &programs, 0, 0, 0, ctx)
 	for _, c := range ctrls {
 		if _, err := statemachine.ApplyController(c, ctx, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
 	hooks.endTurn(ctx)
-	hooks.endTargets(&state, &runtimes)
+	hooks.giveAddedHits(&state, &runtimes)
 	updateBinding(&runtimes, &runtimes[0], 0, 0)
 	*attacker, *defender = runtimes[0].Context, runtimes[1].Context
 }
@@ -560,10 +560,10 @@ func TestTargetVelSet_ChangesTheTargetAtOnceInTheTurn(t *testing.T) {
 	runtimes[0] = FighterRuntime{Context: a}
 	runtimes[1].Context = d
 	runtimes[0].Context.P2 = &runtimes[1].Context
+	var programs [match.MaxPlayers]FighterProgram
 	hooks := &turnHooks{}
 	ctx := &runtimes[0].Context
-	hooks.forTurn(&runtimes, 0, FighterProgram{}, 0, 0, ctx)
-	hooks.lendTargets(&runtimes[0], &runtimes)
+	hooks.forTurn(&runtimes, &programs, 0, 0, 0, ctx)
 	if _, err := statemachine.ApplyController(cns.Controller{Type: "TargetVelSet", Parameters: map[string]string{"x": "4", "y": "-6"}}, ctx, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -582,10 +582,10 @@ func TestTargetVelSet_ChangesAHelperOfAnotherPlayerWhereItStands(t *testing.T) {
 	helper.Context.IsHelper, helper.Context.HelperSerial = true, 7
 	helper.Context.Facing = match.FacingRight
 	runtimes[1].Helpers = []Helper{helper}
+	var programs [match.MaxPlayers]FighterProgram
 	hooks := &turnHooks{}
 	ctx := &runtimes[0].Context
-	hooks.forTurn(&runtimes, 0, FighterProgram{}, 0, 0, ctx)
-	hooks.lendTargets(&runtimes[0], &runtimes)
+	hooks.forTurn(&runtimes, &programs, 0, 0, 0, ctx)
 	if _, err := statemachine.ApplyController(cns.Controller{Type: "TargetVelSet", Parameters: map[string]string{"x": "4"}}, ctx, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -593,8 +593,4 @@ func TestTargetVelSet_ChangesAHelperOfAnotherPlayerWhereItStands(t *testing.T) {
 		t.Errorf("the helper in its player's list has x velocity %v in the turn, want 4", got)
 	}
 	hooks.endTurn(ctx)
-	hooks.endTargets(&match.TeamState{}, &runtimes)
-	if len(hooks.targets) != 0 {
-		t.Errorf("%d targets are still held once the turn is over", len(hooks.targets))
-	}
 }

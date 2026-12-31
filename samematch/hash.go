@@ -125,7 +125,6 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.TeamRunner{}), field: "dialogue", reason: "the character dialogue of round 1's start (item 097): its progress shows in the clock's hold, which is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SpriteRemaps", reason: "the sprites RemapSprite shows in place of others, drawn with by the game, read by no controller or trigger"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "RedirectedOps", reason: "the controllers a fighter ran for another (redirectid), spent at the end of its turn and empty between ticks; what they change is hashed"},
-	{typ: reflect.TypeOf(evaluator.Context{}), field: "AddedTargets", reason: "the targets TargetAdd gave in the turn, spent at the end of it and empty between ticks; the targets, and who holds them, are hashed"},
 	{typ: reflect.TypeOf(round.Clock{}), field: "dialogue", reason: "whether a character dialogue holds the round (item 097), set from the runner at the start of a tick; what it holds, the clock's intro count, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "ExplodOwnPal", reason: "whether each of ExplodIDs has a palette of its own (item 122), read only by a ModifyExplod's palfx parameters; what they do to the explod is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Shadow", reason: "how ModifyShadow changes the fighter's shadow for the tick (item 119), read by the host that draws it only"},

@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - A helper written in ZSS that reads or writes itself through another fighter (`root, helper(5), var(1)`) sees what its turn has done so far, and what it writes stays, as in Ikemen GO v1.0.0.
 - Once the round takes no more damage, a trigger read after a `LifeAdd` or a `LifeSet` sees the life unchanged at once, no longer at the end of the turn.
+- A target added by `TargetAdd` is reached by the controllers that follow in the same turn: its life changes and `TargetBind` places it in that tick, as in v1.0.0.
+- A helper destroyed earlier in the tick is no longer a target: `TargetLifeAdd` with `index = 0` takes the next one.
+- A fighter that is its own target is moved by `BindToTarget`, and is bound to no one.
+- A `TargetDrop` with `redirectid` that keeps one target draws it in the random sequence of the match.
 
 ## [2.142.0] - 2026-12-31
 

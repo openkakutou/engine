@@ -185,11 +185,9 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
 	// Its power is its player's, which a PowerAdd of its own changes.
 	h.Context.Power = rt.Context.Power
-	rt.hooks.forTurn(runtimes, slot, prog, h.Serial, state.HelpersMade, &h.Context)
-	rt.hooks.runnerHit = h.gotHitTick
+	rt.hooks.forTurn(runtimes, programs, slot, h.Serial, state.HelpersMade, &h.Context)
 	h.Context.Score, h.Context.ScoreBefore = state.Score, state.ScoreBefore
 	h.Context.BGPalFX, h.Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
-	rt.hooks.lendTargets(&h.FighterRuntime, runtimes)
 	inHitPause := h.HitPause > 0
 	res, err := tickFighter(fighterPrograms{prog, programs[opponentProgramSlot(&h.Context, p2)]}, &h.FighterRuntime, helperIn, cfg.Tick, screen, cfg.Camera, round, *seed)
 	if err != nil {
@@ -205,7 +203,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.Context.DustSpacing++
 	h.Frame = res.Frame
 	rt.hooks.endTurn(&h.Context)
-	rt.hooks.endTargets(state, runtimes)
+	rt.hooks.giveAddedHits(state, runtimes)
 	// A helper's power is its player's (powerOwner, char.go:5814-5827): its turn left it the player's; the team's
 	// pool, when power is shared, takes the change when the power is settled, as for the player's own.
 	rt.Context.Power = h.Context.Power
@@ -338,21 +336,19 @@ type departedHelper struct {
 type turnHooks struct {
 	slot int
 	// born is the creation counter of the match as the turn began, and as it ends.
-	born    int
-	rt      *FighterRuntime // the player: the helpers it makes are the batch's, not its own
-	prog    FighterProgram
-	serial  int
-	started bool
-	b       helperBatch
-	// targets are the fighter's targets while its turn lasts, chosen a scratch list of them.
-	targets []lentTarget
-	chosen  []*lentTarget
+	born int
+	rt   *FighterRuntime // the player: the helpers it makes are the batch's, not its own
+	// programs are those of the match: a controller acts for the fighter that runs it, whichever player it is of.
+	programs *[match.MaxPlayers]FighterProgram
+	serial   int
+	started  bool
+	b        helperBatch
+	// chosen is a scratch list of the targets a controller acts on.
+	chosen []evaluator.TargetRef
 	// addedPower is the power the turn gave each player through a helper of the player type, comboHits what the
 	// HitAdds of the turn gave the combo of the fighter's side.
 	addedPower [match.MaxPlayers]int
 	comboHits  int
-	// runnerHit is that the fighter of the turn is flagged as hit (CSF_gethit).
-	runnerHit bool
 	// actors is how many act in the tick, before those the turn makes.
 	actors int
 	// seen are the explods SeeExplod last read in the turn.
@@ -382,12 +378,12 @@ type helperBatch struct {
 
 // forTurn readies the hooks of the player slot for a turn of its fighter serial (0: the
 // player itself) and gives them to ctx.
-func (m *turnHooks) forTurn(players *[match.MaxPlayers]FighterRuntime, slot int, prog FighterProgram, serial int, made int, ctx *evaluator.Context) {
+func (m *turnHooks) forTurn(players *[match.MaxPlayers]FighterRuntime, programs *[match.MaxPlayers]FighterProgram, slot int, serial int, made int, ctx *evaluator.Context) {
 	m.born = made
 	ctx.HelpersMade = made
 	m.players = players
 	m.seen.isRead, m.thrown.isRead = false, false
-	m.rt, m.slot, m.prog, m.serial, m.started = &players[slot], slot, prog, serial, false
+	m.rt, m.slot, m.programs, m.serial, m.started = &players[slot], slot, programs, serial, false
 	ctx.SpawnHelper, ctx.ActOnTarget, ctx.Hooks = spawnFromTurn, actOnTarget, m
 	ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps = seeExplod, seeProjectile, seeRemaps
 }
@@ -395,6 +391,7 @@ func (m *turnHooks) forTurn(players *[match.MaxPlayers]FighterRuntime, slot int,
 // endTurn takes the hooks back from ctx, whose turn is over.
 func (m *turnHooks) endTurn(ctx *evaluator.Context) {
 	m.players = nil
+	m.chosen = m.chosen[:0]
 	ctx.SpawnHelper, ctx.ActOnTarget, ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.Hooks = nil, nil, nil, nil, nil, nil
 }
 
@@ -410,7 +407,7 @@ func spawnFromTurn(spawner *evaluator.Context, s evaluator.HelperSpawn) {
 	made := len(m.b.helpers)
 	m.b.made = m.born
 	m.b.runOrder = m.actors + made + 1
-	spawnHelper(m.rt, &m.b, spawner, m.serial, m.prog, s)
+	spawnHelper(m.rt, &m.b, spawner, m.serial, m.programs[m.slot], s)
 	if len(m.b.helpers) > made {
 		m.b.helpers[made].Born = firstHelperBorn + m.born
 		m.born++

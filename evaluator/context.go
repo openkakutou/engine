@@ -530,8 +530,6 @@ type Context struct {
 	// RedirectedOps are the controllers the fighter ran this tick on another's behalf (redirectid), for the engine to
 	// run on that one at the end of the turn.
 	RedirectedOps []RedirectedOp
-	// AddedTargets are the targets TargetAdd gave the fighter this tick, which the engine tells who holds them.
-	AddedTargets []TargetRef
 	AttackMuls
 	PushPriority   int
 	PushAffectTeam int
@@ -1045,6 +1043,8 @@ type TargetOp struct {
 	// them all) and, with KeepOne, one of those at random (char.go:8790-8858).
 	ExcludeID int
 	KeepOne   bool
+	// Ref is the char TargetAdd adds to the targets, which the engine tells who holds it.
+	Ref TargetRef
 }
 
 // HitOverride is a HitOverride slot: a hit of its attr sends the fighter to

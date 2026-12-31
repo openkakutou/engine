@@ -1208,11 +1208,9 @@ func tickSlots(
 		prepareCornerPush(&runtimes[i].Context, runtimes, live, i, 0, state.SuperTime > 0, screen)
 		runtimes[i].heldByPause = pausedFor(state, runtimes[i].SuperMoveTime, runtimes[i].PauseMoveTime)
 		runtimes[i].Context.NoRedLife = cfg.NoRedLife
-		runtimes[i].hooks.forTurn(runtimes, i, programs[i], 0, state.HelpersMade, &runtimes[i].Context)
-		runtimes[i].hooks.runnerHit = runtimes[i].gotHitTick
+		runtimes[i].hooks.forTurn(runtimes, programs, i, 0, state.HelpersMade, &runtimes[i].Context)
 		runtimes[i].Context.Score, runtimes[i].Context.ScoreBefore = state.Score, state.ScoreBefore
 		runtimes[i].Context.BGPalFX, runtimes[i].Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
-		runtimes[i].hooks.lendTargets(&runtimes[i], runtimes)
 		out, err := tickOrFreeze(state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, p2[i])]}, &runtimes[i], keys[i], cfg.Tick, screen, cfg.Camera, state.Round, state.RandSeed)
 		if err != nil {
 			return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
@@ -1229,7 +1227,7 @@ func tickSlots(
 			runtimes[i].Context.Events = append(helpersEvents, runtimes[i].Context.Events...)
 		}
 		runtimes[i].hooks.endTurn(&runtimes[i].Context)
-		runtimes[i].hooks.endTargets(state, runtimes)
+		runtimes[i].hooks.giveAddedHits(state, runtimes)
 		settlePower(state, runtimes, &given, live)
 		if len(runtimes[i].Context.TagOps) > 0 {
 			applyTagOps(state, programs, runtimes, &runtimes[i].Context, &outs[i].Warnings)

@@ -20,7 +20,7 @@ func seeExplod(runner, owner *evaluator.Context, id, index int) (evaluator.Explo
 			continue
 		}
 		if matching == index {
-			state := explodState(&explods[i], owner, m.prog)
+			state := explodState(&explods[i], owner, m.programs[m.slot])
 			state.Remaps = explodRemaps(&explods[i], m.players, runner, owner.SelfSlot())
 			return state, true
 		}

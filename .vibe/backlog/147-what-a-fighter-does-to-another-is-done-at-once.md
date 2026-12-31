@@ -34,8 +34,8 @@ Steps, each with the tests green:
 1. The nine cases recorded on v1.0.0 in one match of the `game` repository (`probe-act`).
 2. A `.zss` turn runs in place, and `ApplyController` without a copy. (done on 2026-12-31)
 3. One function sets the life, which refuses in the time where no damage is taken. (done on 2026-12-31)
-4. What a turn needs to act on others works for any fighter; the seed, the score and the flags of the match stay those of the one that runs.
-5. The targets are looked up at each controller, and the holder is noted at once: `lentTarget` and `AddedTargets` go.
+4. What a turn needs to act on others works for any fighter; the seed, the score and the flags of the match stay those of the one that runs. (done on 2026-12-31)
+5. The targets are looked up at each controller, and the holder is noted at once: `lentTarget` and `AddedTargets` go. (done on 2026-12-31)
 6. The function of a controller receives two fighters, the one that runs it and the one it acts on, as v1.0.0's `c` and `crun`; `redirectid` is resolved in one place. The 18 types that wait today move first: `RedirectedOps` and the values written back as text go. The others move in item 148, the compiler telling when none is left.
 7. `AssertSpecial` acts at once: `AssertOps` goes.
 8. The combo of a `HitAdd` and the power a helper adds are seen at once.
