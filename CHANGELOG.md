@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.143.0] - 2026-12-31
+
 ### Changed
 
 - Every controller written with a `redirectid` acts at once on the fighter it names, and a later trigger of the same turn reads what it did, as in v1.0.0. A length is converted to the space of the fighter named. The seed, the score and the flags of the match stay those of the fighter that runs it. An id nobody has warns and does nothing.
@@ -1810,7 +1812,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.142.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.143.0...HEAD
+[2.143.0]: https://github.com/openkakutou/engine/compare/v2.142.0...v2.143.0
 [2.142.0]: https://github.com/openkakutou/engine/compare/v2.141.0...v2.142.0
 [2.141.0]: https://github.com/openkakutou/engine/compare/v2.140.0...v2.141.0
 [2.140.0]: https://github.com/openkakutou/engine/compare/v2.139.0...v2.140.0
