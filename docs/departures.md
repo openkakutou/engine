@@ -5,7 +5,7 @@ Ikemen GO v1.0.0 (81c6da71) is the reference (`docs/differential.md`). Five of i
 
 | | Rule | v1.0.0 (`src/`) | The engine, as the nightly 4aa65050 (`src/`) | In the engine | Match |
 |---|---|---|---|---|---|
-| B1 | How long a guard holds when the attack gives no `guard.hittime`, its owner in the states of a character without an `ikemenversion` | `ground.slidetime` (`char.go:878-884`) | `ground.hittime` (`char.go:982`) | `setGuardTimes`, `tick.go` | `guard-hittime` |
+| B1 | How long a guard holds when the attack gives no `guard.hittime`, its owner in the states of a character without an `ikemenversion` | `ground.slidetime` (`char.go:878-884`) | `ground.hittime` (`char.go:982`) | `setGuardTimes`, `get_hit.go` | `guard-hittime` |
 | B2 | A hit with a `p1stateno` that is not a throw, against a hit of the same priority | only the first one looked at lands (`char.go:10831`) | both land, and nobody enters the `p1stateno` (`char.go:11778-11817, 11964, 12105, 12731`) | `hitPhase.trades` and `land`, `hits.go` | `traded-p1stateno`, `traded-p1stateno-team` |
 | B3 | An attack that a `ReversalDef` reverses | still hits the partner, or the owner of the helper that reverses it (`char.go:13445-13657`) | hits nobody else: the `ReversalDef`s are looked at first (`char.go:14696-14950, 15519-15569`) | `hitPhase.reversals`, `hits.go` | `reversed-attack`, `reversed-and-touched` |
 | B4 | A `ReversalDef` with `hitonce = 1` that has reversed one attack | the second attacker hits one tick later (same lines) | it hits in the same tick (`char.go:11677-11680`) | `hitPhase.reversals`, `hits.go` | `spent-reversal` |
