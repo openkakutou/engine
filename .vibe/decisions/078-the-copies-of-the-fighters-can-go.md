@@ -1,10 +1,10 @@
 ---
 date: 2026-12-31
-status: proposed
+status: accepted
 ---
 # The copies of the fighters can go, two things first
-**Context:** Item 144 read every trigger that looks at another fighter twice, through the copies and with the values of the fighters where they stand, before deciding whether item 146 replaces the copies. 3,685,480 readings on the 19 reference matches, about 273,000 on the recorded matches of the `game` repository (its own tests, built with the tag), 7,818,290 on 1,800 ticks of the computer against itself with Ash and with Felicia. The plan agreed with the Product Owner says to stop and explain when a difference is not an old defect, or when the direct reading is slower. Both happened, so the decision is theirs.
-**Decision:** Proposed: go on with item 146. Before the triggers read the real fighters, two things are done for real on them: what v1.0.0 does to everyone before anyone acts, and the writes a fighter makes in its turn to another's variables and to its root's projectiles, which move from item 147 to item 146.
+**Context:** Item 144 read every trigger that looks at another fighter twice, through the copies and with the values of the fighters where they stand, before deciding whether item 146 replaces the copies. 3,685,480 readings on the 19 reference matches, about 273,000 on the recorded matches of the `game` repository (its own tests, built with the tag), 7,818,290 on 1,800 ticks of the computer against itself with Ash and with Felicia. The plan agreed with the Product Owner says to stop and explain when a difference is not an old defect, or when the direct reading is slower. Both happened, and the Product Owner decided on 2026-12-31: reliability first, speed improves afterwards as long as the tests are there.
+**Decision:** Go on with item 146. Before the triggers read the real fighters, two things are done for real on them: what v1.0.0 does to everyone before anyone acts, and the writes a fighter makes in its turn to another's variables and to its root's projectiles, which move from item 147 to item 146.
 **Reason:** No difference is an old defect of the copies. Every one has one of two causes, and in both the copy is right and the real fighter late, so the order of the work matters.
 
 | Read on another fighter | Cause | Differences: reference, game, computer |
