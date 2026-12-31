@@ -138,8 +138,8 @@ rather than by a trigger, which no expression compares. They are `statemachine/m
 in), `statemachine/statemachine.go:647-650` (the parent's variables), `statemachine/helper.go:31-58`
 (the helpers listed), `statemachine/target.go:40-43`, `hits.go:298` (targets), `target.go:250-254`
 (a fighter found by slot), `tick.go:3276` (`noautoturn` reads the P2), `evaluator/explod.go:91`
-(an explod's position from the P2), `evaluator/varop.go:43-50` (a variable written in another),
-`evaluator/projectile.go:23-44` (the root's projectiles), and the `Opponent`s `tick.go`
+(an explod's position from the P2), `evaluator/varop.go:41-49` (a variable written in another, in the copies),
+`evaluator/projectile.go:23-49` (the root's projectiles), and the `Opponent`s `tick.go`
 hands to hit detection and to `tickFighter`.
 
 ```

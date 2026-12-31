@@ -5,6 +5,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -159,6 +160,52 @@ func TestReadings_AFighterThatHasNotActed_IsReadAsItIs(t *testing.T) {
 	evaluator.ResetReadings()
 	for tick := 1; tick <= 3; tick++ {
 		tickTeams(t, m, tick, holdsForward)
+	}
+	for _, g := range evaluator.ReadingGroups() {
+		t.Errorf("%d readings of %s through %q differ, %s: copy %v, fighter %v (%v)", g.Count, g.Trigger, g.Redirection, g.Moment, g.Copy, g.Direct, g.Fields)
+	}
+}
+
+// A variable written in another fighter is in the fighter itself, not only in the copy of the writer, as it is read in the
+// same turn: the one a player writes in its enemy, and the one a helper writes in its root.
+func TestReadings_AVariableWrittenInAnotherFighter_IsReadAsItIsInTheSameTurn(t *testing.T) {
+	m := lifeless(t, "")
+	m.State.Fighters[1].Health = 1000
+	spawn := ctrlWith("Helper", "!NumHelper(5)", map[string]string{"id": "5", "stateno": "1000", "pos": "0, 0"})
+	m.Programs[0] = hurtProgramWith(spawn,
+		recordVar("0", "enemynear, var(11) := 7"), recordVar("1", "enemynear, var(11)"), recordVar("2", "P2, Var(11)"))
+	m.Programs[0].States[1000] = standing(1000,
+		ctrlWith("RootVarSet", "1", map[string]string{"var(9)": "3"}),
+		recordVar("0", "root, var(9)"), recordVar("1", "parent, var(9)"))
+	evaluator.ResetReadings()
+	for tick := 1; tick <= 3; tick++ {
+		tickTeams(t, m, tick, noInput)
+	}
+	if len(m.Runtimes[0].Helpers) != 1 {
+		t.Fatalf("helpers = %d, want 1", len(m.Runtimes[0].Helpers))
+	}
+	for _, g := range evaluator.ReadingGroups() {
+		t.Errorf("%d readings of %s through %q differ, %s: copy %v, fighter %v (%v)", g.Count, g.Trigger, g.Redirection, g.Moment, g.Copy, g.Direct, g.Fields)
+	}
+}
+
+// A projectile a helper throws is counted in its root as the controller runs: what the helper reads of the root and of
+// its parent, and what a helper that acts after it reads, is the root as it stands.
+func TestReadings_AProjectileAHelperThrows_IsCountedInItsRootAsItIsRead(t *testing.T) {
+	throwing := ctrlWith("Projectile", "Time = 0", map[string]string{"projid": "7", "projanim": "100", "velocity": "1, 0"})
+	reads := []cns.Controller{recordVar("0", "root, NumProj"), recordVar("1", "root, NumProjID(7)"), recordVar("2", "parent, NumProj")}
+	m := lifeless(t, "")
+	m.Programs[0] = hurtProgramWith(
+		ctrlWith("Helper", "!NumHelper(5)", map[string]string{"id": "5", "stateno": "1000", "pos": "0, 0"}),
+		ctrlWith("Helper", "!NumHelper(6)", map[string]string{"id": "6", "stateno": "1100", "pos": "0, 0"}))
+	m.Programs[0].States[1000] = standing(1000, append([]cns.Controller{throwing}, reads...)...)
+	m.Programs[0].States[1100] = standing(1100, reads...)
+	evaluator.ResetReadings()
+	for tick := 1; tick <= 3; tick++ {
+		tickTeams(t, m, tick, noInput)
+	}
+	if got := varsOf(m, 0, 1); len(m.Runtimes[0].Helpers) != 2 || m.Runtimes[0].Helpers[1].Context.Vars[1] != 1 {
+		t.Fatalf("helpers = %d, the second reads root,NumProjID(7) %d, want 2 and 1 (%v)", len(m.Runtimes[0].Helpers), m.Runtimes[0].Helpers[1].Context.Vars[1], got)
 	}
 	for _, g := range evaluator.ReadingGroups() {
 		t.Errorf("%d readings of %s through %q differ, %s: copy %v, fighter %v (%v)", g.Count, g.Trigger, g.Redirection, g.Moment, g.Copy, g.Direct, g.Fields)

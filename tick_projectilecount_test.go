@@ -1,11 +1,13 @@
 package engine
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -251,6 +253,48 @@ func TestTickTeams_TheHelpersOfTheSideActingAfter_SeeTheProjectilesAHelperThrewT
 	v := m.Runtimes[1].Helpers[0].Context.Vars
 	if v[0] != 1 || v[1] != 1 || v[2] != 1 {
 		t.Errorf("slot 1's helper reads enemy,NumProjID(7) %d, p2,NumProj %d, enemy,NumProj %d, want 1 1 1", v[0], v[1], v[2])
+	}
+}
+
+// A helper that throws and destroys itself in the same turn leaves its projectile to the player: the helper that acts
+// after it counts it at once, and the list keeps the order of the throws, the player's first.
+func TestTick_AProjectileOfAHelperThatDestroysItself_IsCountedForTheNextHelperAndKeepsItsPlace(t *testing.T) {
+	throwing := func(id string) cns.Controller {
+		return cns.Controller{Type: "Projectile", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"projid": id, "projanim": "100", "velocity": "1, 0"}}
+	}
+	prog := countProgram(map[int]cns.StateDef{
+		0: standing(0,
+			ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000"}),
+			ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "1100"}),
+			throwing("3")),
+		1000: standing(1000, throwing("7"), ctrlWith("DestroySelf", "1", nil)),
+		1100: standing(1100,
+			recordVar("1", "root, NumProj"), recordVar("2", "root, NumProjID(7)"), recordVar("3", "NumProj"),
+			throwing("8"), recordVar("4", "root, NumProjID(8)")),
+	})
+	state, progs, rts := countMatch(t, prog, idleProgram())
+	last, _ := runProj(t, state, progs, rts, 1)
+	var second *evaluator.Context
+	for _, h := range last.Helpers[match.SideP1] {
+		if h.Context.HelperID == 6 {
+			second = &h.Context
+		}
+	}
+	if second == nil {
+		t.Fatalf("helpers = %d, want the second one", len(last.Helpers[match.SideP1]))
+	}
+	if v := second.Vars; v[1] != 2 || v[2] != 1 || v[3] != 0 || v[4] != 1 {
+		t.Errorf("the second helper reads root,NumProj %d, root,NumProjID(7) %d, NumProj %d, root,NumProjID(8) %d, want 2 1 0 1", v[1], v[2], v[3], v[4])
+	}
+	var ids []int
+	for _, p := range last.Projectiles[match.SideP1] {
+		ids = append(ids, p.ID)
+	}
+	if !slices.Equal(ids, []int{3, 7, 8}) {
+		t.Errorf("projectiles %v, want the player's 3, then 7 and 8 in the order the helpers threw them", ids)
+	}
+	if root := last.Fighters[match.SideP1].Context; root.NumProjectiles != 3 || root.ProjectileTotal != 3 {
+		t.Errorf("the player counts %d projectiles, %d in all, want 3 and 3", root.NumProjectiles, root.ProjectileTotal)
 	}
 }
 

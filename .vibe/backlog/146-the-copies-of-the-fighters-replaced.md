@@ -11,7 +11,7 @@ In Ikemen GO v1.0.0 a character is a pointer: another reads it and changes it wh
 - moments: what `AngleDraw`, `Offset` and `Trans` left on a fighter whose turn is to come (v2.141.0); `prepared`, `givenFlags`, `flagsKept` and `showBeforeTurn` exist only to correct copies;
 - writes: a controller with a `redirectid` waits for the end of the turn (decision 075), a target is lent then given back (`lentTarget`), a variable written in another goes through `VarOps`.
 
-After the comparison of item 144, in this order, each step leaving every match as it was:
+After the comparison of item 144, in this order, each step leaving every match as it was (steps 1 to 3 done on 2026-12-31: the comparison then finds no difference in 11.8 million readings):
 
 1. The fighter in its turn runs in place: `tickFighter` takes its runtime by pointer. The match handed to `Tick` still stays as it was: it is copied once, at the start.
 2. What v1.0.0 does to everyone before anyone acts (`actionPrepare`) is done for real, on everyone: `prepared`, `givenFlags`, `flagsKept` and `showBeforeTurn` go.

@@ -33,11 +33,15 @@ func (c *Context) ProjectileRefused() bool {
 // the controller runs, as Ikemen GO appends it to the player's list then
 // (spawnProjectile, char.go:7848): NumProj and NumProjID count it from here
 // on, for the player and, through Root and Parent, for its helpers. A helper's
-// projectile belongs to its root (initFromChar, char.go:2766-2771).
+// projectile belongs to its root (initFromChar, char.go:2766-2771), which the
+// engine counts it in at once (NoteRootProjectile).
 func (c *Context) ThrowProjectile(id int) {
 	if !c.IsHelper {
 		c.NoteProjectile(id)
 		return
+	}
+	if c.NoteRootProjectile != nil {
+		c.NoteRootProjectile(c, id)
 	}
 	c.Root.noteProjectile(id)
 	if !c.Parent.IsHelper {

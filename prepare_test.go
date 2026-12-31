@@ -173,3 +173,26 @@ func TestTick_ATargetRedLifeAddReadsTheFlagsOfTheTargetBeforeItsTurn(t *testing.
 		}
 	}
 }
+
+// A helper with keyctrl walks by the keys of its player, and the player, which acts before it, reads it walking; one
+// without keyctrl has no keys of its own.
+func TestTick_AHelperWithKeyCtrlIsReadWalkingByAFighterThatActsBeforeIt(t *testing.T) {
+	for _, tt := range []struct {
+		keyCtrl string
+		want    int
+	}{{"1", 20}, {"0", 30}} {
+		spawn := ctrlWith("Helper", "!NumHelper(5)", map[string]string{"id": "5", "stateno": "30", "pos": "0, 0", "keyctrl": tt.keyCtrl})
+		read := ctrlWith("VarSet", "NumHelper(5)", map[string]string{"v": "0", "value": "helper(5), StateNo"})
+		m := lifeless(t, "")
+		m.Programs[0].States[-2] = standing(-2, spawn, read)
+		m.Programs[0].States[20] = standing(20)
+		m.Programs[0].States[30] = standing(30)
+		forward := &[match.MaxPlayers]input.TickInput{0: {Right: true}}
+		for tick := 1; tick <= 3; tick++ {
+			tickTeams(t, m, tick, forward)
+		}
+		if got := varsOf(m, 0, 1)[0]; got != tt.want {
+			t.Errorf("keyctrl %s: the player read its helper in state %d, want %d", tt.keyCtrl, got, tt.want)
+		}
+	}
+}

@@ -69,8 +69,13 @@ func TestRedirection_CondOnTheReaderItself(t *testing.T) {
 		t.Fatal(err)
 	}
 	redirectRunner = nil
+	writes := 0
+	ctx.WriteOther = func(*Context, TargetRef, VarOp) error {
+		writes++
+		return nil
+	}
 	got, err := expr.EvalMut(&ctx)
-	if err != nil || got.Int() != 7 || ctx.Vars[1] != 7 || len(ctx.VarOps) != 0 {
-		t.Errorf("= %v, %v, with var(1) = %d and %d writes to others, want 7, 7 and none", got, err, ctx.Vars[1], len(ctx.VarOps))
+	if err != nil || got.Int() != 7 || ctx.Vars[1] != 7 || writes != 0 {
+		t.Errorf("= %v, %v, with var(1) = %d and %d writes to others, want 7, 7 and none", got, err, ctx.Vars[1], writes)
 	}
 }

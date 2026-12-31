@@ -98,10 +98,15 @@ func TestEvaluate_RedirectionOfARootThenOfTheEnemy_DoesNotKeepTheRootsOpponent(t
 	}
 }
 
-// varSet on the redirected char, v1.0.0, bytecode.go:2402-2405: the write is seen at once, and kept for the engine.
+// varSet on the redirected char, v1.0.0, bytecode.go:2402-2405: the write is seen at once, and given to the engine.
 func TestEvaluate_AssignmentInARedirection_WritesToTheFighterItNames(t *testing.T) {
 	ctx := redirectCtx()
 	ctx.Root.Vars[1] = 5
+	var written []VarOp
+	ctx.WriteOther = func(_ *Context, to TargetRef, op VarOp) error {
+		written = append(written, op)
+		return nil
+	}
 	expr, err := Parse("Root,Var(1) := 9 + Var(2)")
 	if err != nil {
 		t.Fatal(err)
@@ -114,8 +119,8 @@ func TestEvaluate_AssignmentInARedirection_WritesToTheFighterItNames(t *testing.
 	if ctx.Root.Vars[1] != 10 || ctx.Vars[1] != 7 {
 		t.Errorf("var(1) of the root = %d and of the reader = %d, want 10 and 7", ctx.Root.Vars[1], ctx.Vars[1])
 	}
-	if len(ctx.VarOps) != 1 || ctx.VarOps[0].Index != 1 || ctx.VarOps[0].Value.Int() != 10 {
-		t.Errorf("kept for the engine: %+v, want var(1) := 10", ctx.VarOps)
+	if len(written) != 1 || written[0].Index != 1 || written[0].Value.Int() != 10 {
+		t.Errorf("given to the engine: %+v, want var(1) := 10", written)
 	}
 }
 

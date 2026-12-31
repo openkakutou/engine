@@ -1,11 +1,5 @@
 package evaluator
 
-// RedirectedVarOp is a VarOp on the variables of another fighter.
-type RedirectedVarOp struct {
-	To TargetRef
-	VarOp
-}
-
 // ApplyVarOp writes op to the fighter's variable: set, or added to its current value, an int variable adding the value
 // truncated first.
 func (c *Context) ApplyVarOp(op VarOp) error {
@@ -26,13 +20,17 @@ func (c *Context) ApplyVarOp(op VarOp) error {
 	return err
 }
 
-// WriteVarOf writes a variable of the fighter to names, itself or another. Ikemen GO writes it at once; the engine writes
-// the other at the end of the turn (VarOps), so every view the fighter has of it takes the write now.
+// WriteVarOf writes a variable of the fighter to names, itself or another, at once as Ikemen GO does: the other is written
+// by the engine (WriteOther), and every view the fighter has of it takes the write too.
 func (c *Context) WriteVarOf(to TargetRef, op VarOp) error {
 	if to == (TargetRef{Slot: c.selfSlot(), Serial: c.HelperSerial}) {
 		return c.ApplyVarOp(op)
 	}
-	c.VarOps = append(c.VarOps, RedirectedVarOp{To: to, VarOp: op})
+	if c.WriteOther != nil {
+		if err := c.WriteOther(c, to, op); err != nil {
+			return err
+		}
+	}
 	named := c.OfRef(to)
 	if named == nil || !named.Valid {
 		return nil

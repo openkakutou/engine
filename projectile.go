@@ -156,11 +156,6 @@ func (p *Projectile) LocalScl() float64 {
 func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime) {
 	forEachThrow(thrower, func(s *evaluator.ProjectileSpawn) {
 		rt.Projectiles = append(rt.Projectiles, thrownProjectile(s, thrower))
-		// A helper's throw was counted for its root's snapshot as it ran; the
-		// player's own Context takes it now, for the helpers that run next.
-		if thrower.IsHelper {
-			rt.Context.NoteProjectile(s.ID)
-		}
 	}, func(change *evaluator.ProjectileChange) {
 		changeProjectiles(change, thrower.Scl(), changedPlayer(change, rt, runtimes))
 	})
@@ -789,4 +784,11 @@ func noteRedLife(defender, attacker *evaluator.Context, params *combat.HitDefPar
 	}
 	scaled = min(scaled, float64(lifeBefore))
 	defender.PendingRedLife += int(math.Round(scaled))
+}
+
+// noteRootProjectile is Context.NoteRootProjectile: the projectile id the helper thrower throws is counted in its player
+// as the controller runs, the helpers that act next reading it there.
+func noteRootProjectile(thrower *evaluator.Context, id int) {
+	m := thrower.Hooks.(*turnHooks)
+	m.fighterToWrite(evaluator.TargetRef{Slot: thrower.SelfSlot()}).NoteProjectile(id)
 }

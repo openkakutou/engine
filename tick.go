@@ -1291,9 +1291,7 @@ func tickSlots(
 		}
 		// Once the helpers of the turn are there: a flag may be for one of them.
 		applyAssertOps(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
-		if err := applyVarOps(state, runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial}); err != nil {
-			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(a.slot), err)
-		}
+		shareVarWrites(state, runtimes, rt.hooks)
 		if err := runRedirectedOps(state, programs, runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial}); err != nil {
 			return slotsTick{}, fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(a.slot), err)
 		}

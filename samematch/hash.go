@@ -152,6 +152,8 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "DisplayName", reason: "the program's own, which does not change in a match, for the DisplayName trigger (item 135)"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "AngleX", reason: "written by the x of the Angle controllers, which only the XAngle trigger reads (item 135)"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "AngleY", reason: "written by their y, which only the YAngle trigger reads (item 135)"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "WriteOther", reason: "the function the engine sets for a fighter's turn to write a variable in another fighter, and clears at the turn's end; the variable, in the fighter, is hashed"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "NoteRootProjectile", reason: "the function the engine sets for a fighter's turn to count the projectile its helper throws in the player, and clears at the turn's end; the count, in the player, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SeeRemaps", reason: "the function the engine sets for a fighter's turn to read its palette remaps (item 135), and clears at the turn's end; it changes nothing"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Sheet", reason: "the sprite file the host gives, shared and read-only; a match here has none"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SeeExplod", reason: "the function the engine sets for a fighter's turn to read its explods (item 135), and clears at the turn's end; it changes nothing"},

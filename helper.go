@@ -379,6 +379,8 @@ type turnHooks struct {
 	thrown seenProjectiles
 	// players are those of the match, while the turn lasts.
 	players *[match.MaxPlayers]FighterRuntime
+	// written are the fighters the turn wrote a variable in, for the copies the others hold of them.
+	written []evaluator.TargetRef
 }
 
 // helperBatch holds what a player's turn (and its helpers') made in the tick,
@@ -404,9 +406,11 @@ func (m *turnHooks) forTurn(players *[match.MaxPlayers]FighterRuntime, slot int,
 	m.players = players
 	noteTurnStart(m, slot, serial)
 	m.seen.isRead, m.thrown.isRead = false, false
+	m.written = m.written[:0]
 	m.rt, m.slot, m.prog, m.serial, m.started = &players[slot], slot, prog, serial, false
 	ctx.SpawnHelper, ctx.ActOnTarget, ctx.Hooks = spawnFromTurn, actOnTarget, m
 	ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps = seeExplod, seeProjectile, seeRemaps
+	ctx.WriteOther, ctx.NoteRootProjectile = writeVarOfOther, noteRootProjectile
 }
 
 // endTurn takes the hooks back from ctx, whose turn is over.
@@ -414,6 +418,7 @@ func (m *turnHooks) endTurn(ctx *evaluator.Context) {
 	m.players = nil
 	noteTurnEnd(m)
 	ctx.SpawnHelper, ctx.ActOnTarget, ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.Hooks = nil, nil, nil, nil, nil, nil
+	ctx.WriteOther, ctx.NoteRootProjectile = nil, nil
 }
 
 // spawnFromTurn is Context.SpawnHelper: the helper of the Helper controller

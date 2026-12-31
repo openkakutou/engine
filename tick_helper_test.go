@@ -605,24 +605,72 @@ func TestTick_GetHitVarDamageAddsUpTheHitsOfTheTick(t *testing.T) {
 	}
 }
 
-// A helper whose parent helper is gone has no parent: its ParentVarSet does
-// nothing, it does not write its player's variable (char.go:5188-5199, 8288-8298).
-func TestApplyVarOps_OfAHelperWhoseParentHelperIsGone_WritesNothing(t *testing.T) {
+// A helper whose parent helper is gone has no parent: its ParentVarSet does nothing, it does not write its player's
+// variable (char.go:5188-5199, 8288-8298). Replaces TestApplyVarOps_OfAHelperWhoseParentHelperIsGone_WritesNothing.
+func TestTick_AHelperWhoseParentHelperIsGone_WritesNothingInItsPlayer(t *testing.T) {
 	prog := spawnerProgram(nil)
-	rt, err := prog.NewRuntime(match.FighterState{Health: 1000})
-	if err != nil {
-		t.Fatal(err)
-	}
-	child := Helper{Serial: 2, Parent: 1}
-	op := evaluator.VarOp{Target: "var", Index: 9, Value: evaluator.IntValue(99)}
-	child.Context.VarOps = []evaluator.RedirectedVarOp{{To: evaluator.TargetRef{Serial: 1}, VarOp: op}}
-	rt.Helpers = []Helper{child}
-	runtimes := [match.MaxPlayers]FighterRuntime{rt}
-	if err := applyVarOps(&match.TeamState{}, &runtimes, evaluator.TargetRef{Serial: 2}); err != nil {
-		t.Fatal(err)
-	}
-	if got := runtimes[0].Context.Vars[9]; got != 0 {
+	prog.States[1000] = standing(1000,
+		ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "2000"}),
+		ctrlWith("DestroySelf", "Time = 1", nil))
+	prog.States[2000] = standing(2000, ctrlWith("ParentVarSet", "1", map[string]string{"var(9)": "99"}))
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 6)
+	if got := all[5].Fighters[match.SideP1].Context.Vars[9]; got != 0 {
 		t.Errorf("player var(9) = %d, want 0", got)
+	}
+	children := all[5].Helpers[match.SideP1]
+	if len(children) != 1 || children[0].Context.HelperID != 6 {
+		t.Fatalf("helpers at tick 6 = %d, want the child alone", len(children))
+	}
+}
+
+// A helper writes in each kind of variable of its root, set and added, past the slots too.
+func TestTick_AHelperWritesEveryKindOfVariableOfItsRoot(t *testing.T) {
+	prog := spawnerProgram(nil)
+	prog.States[1000] = standing(1000,
+		ctrlWith("RootVarSet", "1", map[string]string{"var(9)": "99"}),
+		ctrlWith("RootVarSet", "1", map[string]string{"sysvar(2)": "5"}),
+		ctrlWith("RootVarSet", "1", map[string]string{"fvar(3)": "0.5"}),
+		ctrlWith("RootVarSet", "1", map[string]string{"sysfvar(1)": "1.5"}),
+		ctrlWith("RootVarSet", "1", map[string]string{"var(100)": "5"}),
+		ctrlWith("RootVarAdd", "1", map[string]string{"var(100)": "3"}),
+		ctrlWith("RootVarAdd", "1", map[string]string{"var(9)": "1"}))
+	state, progs, rts := projMatch(t, prog, 900)
+	final, _ := runProj(t, state, progs, rts, 1)
+	root := final.Fighters[match.SideP1].Context
+	if root.Vars[9] != 100 || root.SysVars[2] != 5 || root.FVars[3] != 0.5 || root.SysFVars[1] != 1.5 || extraVar(&root, 100) != 8 {
+		t.Errorf("var(9) %d, sysvar(2) %d, fvar(3) %v, sysfvar(1) %v, var(100) %d, want 100, 5, 0.5, 1.5 and 8", root.Vars[9], root.SysVars[2], root.FVars[3], root.SysFVars[1], extraVar(&root, 100))
+	}
+}
+
+// A helper made in the turn is written in the turn it is made, and writes its parent helper, which is not its player.
+func TestTick_AHelperMadeInTheTurn_IsWrittenAndWritesItsParentHelper(t *testing.T) {
+	prog := spawnerProgram(nil)
+	prog.States[1000] = standing(1000,
+		ctrlWith("Helper", "Time = 0", map[string]string{"id": "6", "stateno": "2000"}),
+		recordVar("1", "helper(6), var(2) := 8"))
+	prog.States[2000] = standing(2000,
+		ctrlWith("ParentVarSet", "1", map[string]string{"var(9)": "5"}),
+		recordVar("3", "var(2)"))
+	state, progs, rts := projMatch(t, prog, 900)
+	final, _ := runProj(t, state, progs, rts, 1)
+	var parent, child *evaluator.Context
+	for _, h := range final.Helpers[match.SideP1] {
+		switch h.Context.HelperID {
+		case 5:
+			parent = &h.Context
+		case 6:
+			child = &h.Context
+		}
+	}
+	if parent == nil || child == nil {
+		t.Fatalf("helpers = %d, want 5 and 6", len(final.Helpers[match.SideP1]))
+	}
+	if child.Vars[2] != 8 || child.Vars[3] != 8 {
+		t.Errorf("the new helper has var(2) = %d and read var(2) = %d on its first turn, want 8 and 8", child.Vars[2], child.Vars[3])
+	}
+	if parent.Vars[9] != 5 || final.Fighters[match.SideP1].Context.Vars[9] != 0 {
+		t.Errorf("var(9) of the parent helper %d, of the player %d, want 5 and 0", parent.Vars[9], final.Fighters[match.SideP1].Context.Vars[9])
 	}
 }
 

@@ -18,7 +18,7 @@ var notCarried = []string{"SoundCuts",
 	"ProjectilesSkipped", "Events", "PalFX", "SharesPalFX",
 	"Guarding", "PrevNoStandGuard", "CheatCommand", "TurnSounds", "Sounds",
 	"Unsupported", "Warnings", "PlayerPush", "ScreenBound", "StageBound", "CornerVelMul", "CornerDist",
-	"CornerMul", "MoveCamera", "InterPos", "HeldPos", "PosMoved", "Pushed", "Shadow", "Reflection", "Bind", "VarOps",
+	"CornerMul", "MoveCamera", "InterPos", "HeldPos", "PosMoved", "Pushed", "Shadow", "Reflection", "Bind",
 	"PushPriority", "PushAffectTeam", "PendingFacing", "HoverSlot",
 	// enterRedirect gives them: they are the match's.
 	"Score", "ScoreBefore", "MatchInfo", "SpecialFlags",

@@ -305,7 +305,16 @@ type Context struct {
 	HelpersMade int
 	// SeeRemaps is the palette remaps owner is drawn with, the RemapPal runner has run in the turn done.
 	SeeRemaps func(runner, owner *Context) PalRemaps
-	// Hooks is what SpawnHelper, ActOnTarget, SeeExplod, SeeProjectile and SeeRemaps need, the engine's.
+	// WriteOther, when the engine sets it for a fighter's turn, writes the variable of the fighter to names, another
+	// than the writer, at once, as Ikemen GO does (bytecode.go:2402-2405). Without it only the copies the writer holds
+	// of that fighter take the write.
+	WriteOther func(writer *Context, to TargetRef, op VarOp) error
+	// NoteRootProjectile, when the engine sets it for a fighter's turn, counts a projectile id its helper throws in
+	// the player it is of, as the controller runs (spawnProjectile, char.go:7556-7568). Without it only the copies the
+	// helper holds of its root count it.
+	NoteRootProjectile func(thrower *Context, id int)
+	// Hooks is what SpawnHelper, ActOnTarget, SeeExplod, SeeProjectile, SeeRemaps, WriteOther and NoteRootProjectile
+	// need, the engine's.
 	Hooks     any
 	Destroyed bool
 	// Texts are those the fighter shows on the screen, drawn with by the game alone.
@@ -530,9 +539,6 @@ type Context struct {
 	// DrawOffset is an Offset's drawing offset (x, y down) for the tick
 	// (Ikemen GO c.offset, back to 0 each unfrozen tick).
 	DrawOffset [2]float64
-	// VarOps are the writes the fighter made in its turn to the variables of others (ParentVarSet, RootVarSet,
-	// "root, Var(1) := 2"), for the engine to apply at the end of it.
-	VarOps []RedirectedVarOp
 	// RedirectedOps are the controllers the fighter ran this tick on another's behalf (redirectid), for the engine to
 	// run on that one at the end of the turn.
 	RedirectedOps []RedirectedOp
