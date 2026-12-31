@@ -1,20 +1,20 @@
 {
  "matches": {
   "kfm-mirror": {
-   "bytes_per_tick": 2695,
-   "allocs_per_tick": 10
+   "bytes_per_tick": 5050,
+   "allocs_per_tick": 16
   },
   "kfm-simul": {
-   "bytes_per_tick": 14462,
-   "allocs_per_tick": 29
+   "bytes_per_tick": 28502,
+   "allocs_per_tick": 68
   },
   "kfm_zss-mirror": {
-   "bytes_per_tick": 3125,
-   "allocs_per_tick": 22
+   "bytes_per_tick": 5480,
+   "allocs_per_tick": 28
   },
   "kfm_zss-tag": {
-   "bytes_per_tick": 7083,
-   "allocs_per_tick": 27
+   "bytes_per_tick": 26776,
+   "allocs_per_tick": 66
   }
  }
 }

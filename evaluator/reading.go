@@ -13,6 +13,9 @@ type readState struct {
 	at *Context
 	// runner is the fighter whose expression the redirections in progress are part of.
 	runner *Context
+	// reader is the fighter whose states the expression is, which names a command (oc, v1.0.0, bytecode.go:2206-2207):
+	// the runner, but for a cond, which is read whole on the fighter it is redirected to (OC_run, bytecode.go:2029-2031).
+	reader *Context
 	// scl is the Scl of the fighter whose expression it is (bytecode.go's oc): the constants of at are
 	// converted to that space.
 	scl float64
@@ -33,7 +36,7 @@ var current readState
 func runAsOwnReader(ctx *Context, run func(*Context) (Value, error)) (Value, error) {
 	redirectStack = append(redirectStack, current)
 	defer leaveRedirect()
-	current.scl, current.isIkemen = ctx.Scl(), ctx.RunsIkemenStates()
+	current.scl, current.isIkemen, current.reader = ctx.Scl(), ctx.RunsIkemenStates(), ctx
 	return run(ctx)
 }
 
@@ -56,6 +59,15 @@ func leaveRedirect() {
 func (c *Context) runner() *Context {
 	if current.at == c {
 		return current.runner
+	}
+	return c
+}
+
+// reader is the fighter whose states name the commands the expression reads: the fighter itself, or the one that
+// redirected to this Context (or this Context itself inside a cond, see readState.reader).
+func (c *Context) reader() *Context {
+	if current.at == c {
+		return current.reader
 	}
 	return c
 }

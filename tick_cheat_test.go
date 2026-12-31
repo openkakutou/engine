@@ -208,9 +208,11 @@ func TestStepHelperCommands_GivesTheComputersCommandToAHelperHeldByAPause(t *tes
 	rt.Context.AILevel = 8
 	h := Helper{}
 	h.Context.KeyCtrl[0], h.Context.AILevel, h.Context.IsHelper = true, 8, true
+	h.Context.Cheats = prog.cheatList() // a helper has its player's names from the tick it is made (newRuntime)
 	rt.Helpers = []Helper{h}
 	state := &match.TeamState{PauseTime: 5}
-	stepHelperCommands(state, &prog, &rt, 2, input.TickInput{}, 1) // the index 1 of [other, cheated], plus 1
+	programs := &[match.MaxPlayers]FighterProgram{prog}
+	stepHelperCommands(state, programs, 0, &rt, 2, input.TickInput{}, 1) // the index 1 of [other, cheated], plus 1
 	held := &rt.Helpers[0]
 	if !pausedFor(state, held.SuperMoveTime, held.PauseMoveTime) {
 		t.Fatal("the pause does not hold the helper: the test shows nothing")

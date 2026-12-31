@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- A tick costs a little more, as every player now steps the commands of every other one, as in Ikemen GO: 0.03 to 0.18 ms on the three characters measured, and about twice the memory asked for in a duel.
+
+### Fixed
+
+- A player held or thrown by a MUGEN character can get out with the commands that character defines, as in Ikemen GO: holding a button to recover against the wall in the states of Eko (Arcana Heart), pressing directions to shorten Blanka's hold (Capcom vs. SNK 2).
+- A MUGEN character that reads the command of another one (`enemynear, command = "x"`) reads the one at the place this name has in its own list, as in Ikemen GO.
+
 ## [2.145.0] - 2026-12-31
 
 ### Changed

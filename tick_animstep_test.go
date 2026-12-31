@@ -65,7 +65,8 @@ func TestTick_AFighterActingAfterAnotherReadsItsAnimationBeforeThisTicksStep(t *
 }
 
 // Every command is updated before anyone acts (char.go:13924-14003): P1, acting
-// first, reads the command P2 has made with this tick's input.
+// first, reads the command P2 has made with this tick's input. P1 has the command too: a MUGEN reader
+// looks the name up in its own list, and reads false for one it does not have (bytecode.go:2205-2211).
 func TestTick_AFighterActingFirstReadsTheCommandItsEnemyMakesThisTick(t *testing.T) {
 	commands := cmd.CommandFile{Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1}, Commands: []cmd.Command{{Name: "atk", Input: "a"}}}
 	watcher := FighterProgram{
@@ -73,6 +74,7 @@ func TestTick_AFighterActingFirstReadsTheCommandItsEnemyMakesThisTick(t *testing
 			ctrlWith("VarSet", "1", map[string]string{"var(0)": `p2,command = "atk"`}),
 		}}},
 		Animations: []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}},
+		Commands:   commands,
 	}
 	presser := FighterProgram{
 		States:     map[int]cns.StateDef{0: {Number: 0, Type: cns.StateTypeStanding, Ctrl: true}},

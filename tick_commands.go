@@ -15,7 +15,6 @@ func (r *tickRun) commands() {
 	// before actionPrepare, 13376-13387): a fighter that acts first reads its enemy's commands of this tick.
 	for _, i := range r.live {
 		giveStunSettings(&runtimes[i], &r.cfg)
-		runtimes[i].Context.Cheats = programs[i].cheatList()
 		cheat := drawCheatCommand(state, &programs[runtimes[i].stateOwner(i)], &runtimes[i])
 		if runtimes[i].JamAI && runtimes[i].Context.AILevel > 0 {
 			r.inputs[i] = jamAIInput(state, &runtimes[i])
@@ -26,7 +25,7 @@ func (r *tickRun) commands() {
 			r.keys[i] = input.TickInput{}
 		}
 		stepCommands(state, programs, runtimes, &r.keys, i, cheat, r.cfg.Tick)
-		stepHelperCommands(state, &programs[i], &runtimes[i], cheat, r.inputs[i], r.cfg.Tick)
+		stepHelperCommands(state, programs, i, &runtimes[i], cheat, r.inputs[i], r.cfg.Tick)
 	}
 }
 
@@ -63,6 +62,7 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	} else {
 		rt.Input, rt.Context.ActiveCommands = input.StepWith(rt.Input, tick, ctx.Facing, inputs[i], programs[i].Commands, commandRules(state, rt, held))
 		rt.Context.CheatCommand = cheat
+		stepOtherLists(state, programs, rt, i, tick, held)
 	}
 	rt.Input.HeldTimes(evaluator.InputTimeKeys, ctx.InputTimes[:])
 	rt.inputStepped = true
@@ -79,9 +79,31 @@ func ignoresKeys(ctx, player *evaluator.Context) bool {
 	return ctx.Asserted.Has("noinput")
 }
 
-// forgetKeys empties the keys and the commands of a player or helper whose keys do nothing.
+// forgetKeys empties the keys and the commands of a player or helper whose keys do nothing, in every list it holds
+// (BufReset of each, char.go:13280-13285).
 func (rt *FighterRuntime) forgetKeys() {
 	rt.Input, rt.Context.ActiveCommands = rt.Input.Emptied(), map[string]bool{}
+	for slot := range rt.OtherInputs {
+		rt.OtherInputs[slot] = rt.OtherInputs[slot].Emptied()
+		rt.Context.OtherCommands[slot] = nil
+	}
+}
+
+// stepOtherLists steps the commands of every player present but the one in slot, for the fighter rt of that player (or
+// its keyctrl helper), after its own list: the lists a trigger of a MUGEN character's states reads when the fighter runs
+// them (v1.0.0 steps them all, all the time, char.go:13306-13312). They share the buffer of its own list, as in v1.0.0
+// (compiler.go:8209-8214), and its rules but for the quirks of a MUGEN command, which the version of the character of
+// the list decides when the file is read (compiler.go:8333-8335).
+func stepOtherLists(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, rt *FighterRuntime, slot, tick int, held bool) {
+	rules := commandRules(state, rt, held)
+	for other := range programs {
+		if other == slot || !state.IsPresent(other) {
+			continue
+		}
+		_, ikemen := programs[other].versions()
+		rules.Legacy = !ikemen
+		rt.OtherInputs[other], rt.Context.OtherCommands[other] = input.StepShared(rt.OtherInputs[other], rt.Input, tick, programs[other].Commands, rules)
+	}
 }
 
 // commandCtx is the Context stepCommands reads the commands of a fighter with, one
@@ -94,7 +116,8 @@ var commandCtx evaluator.Context
 // their player (char.go:13315). A helper made this tick has no list yet: it reads every
 // command as false and its keys count from the next tick (the list is made in Char.tick,
 // 12524-12535).
-func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *FighterRuntime, cheat int, in input.TickInput, tick int) {
+func stepHelperCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, slot int, rt *FighterRuntime, cheat int, in input.TickInput, tick int) {
+	prog := &programs[slot]
 	for n := range rt.Helpers {
 		h := &rt.Helpers[n]
 		if !h.Context.KeyCtrl[0] {
@@ -115,7 +138,8 @@ func stepHelperCommands(state *match.TeamState, prog *FighterProgram, rt *Fighte
 		} else {
 			rules := commandRules(state, &h.FighterRuntime, held)
 			h.Input, h.Context.ActiveCommands = input.StepWith(h.Input, tick, h.Context.Facing, keys, prog.Commands, rules)
-			h.Context.Cheats, h.Context.CheatCommand = prog.cheatList(), cheat
+			stepOtherLists(state, programs, &h.FighterRuntime, slot, tick, held)
+			h.Context.CheatCommand = cheat
 		}
 		h.Input.HeldTimes(evaluator.InputTimeKeys, h.Context.InputTimes[:])
 		h.basicKeys = keys.Directions(h.Context.Facing)

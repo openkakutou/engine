@@ -173,10 +173,27 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 			pressed[i] = true
 		}
 	}
+	buf := buffers{prev: state.buf.cur, cur: state.buf.cur.next(in.resolve(facing), pressed)}
+	next, active := stepCommands(state, buf, tick, cmds, rules)
+	if active == nil {
+		active = map[string]bool{}
+	}
+	return next, active
+}
+
+// StepShared steps another list of the same player, which has one input buffer for all its lists (v1.0.0,
+// compiler.go:8209-8214): the buffer of own, the State of the player's own list after this tick's StepWith, is
+// taken as it is. The set of the commands recognized is nil, not an empty map made for the call, when there is none.
+func StepShared(state, own State, tick int, cmds cmd.CommandFile, rules Rules) (State, map[string]bool) {
+	return stepCommands(state, own.buf, tick, cmds, rules)
+}
+
+// stepCommands advances the commands of cmds by one tick, the keys of the tick being already in buf.
+func stepCommands(state State, buf buffers, tick int, cmds cmd.CommandFile, rules Rules) (State, map[string]bool) {
 	var next State
 	next.compiled, next.file = compiledFor(&state, cmds.Commands)
-	next.buf = buffers{prev: state.buf.cur, cur: state.buf.cur.next(in.resolve(facing), pressed)}
-	active := map[string]bool{}
+	next.buf = buf
+	var active map[string]bool
 	// No key touched for two ticks, no command begun nor buffered: nothing changes.
 	if len(state.attempts) == 0 && !state.buffered && len(state.progress) == len(cmds.Commands) && next.buf.cur.quiet() && !beginsAlone(next.compiled) {
 		next.progress, next.attempts = state.progress, state.attempts
@@ -262,6 +279,9 @@ func StepWith(state State, tick int, facing match.Facing, in TickInput, cmds cmd
 		// in the hit pause (input.go:2557-2559, 2707, 3070); buffer.time is at
 		// least 1 (compiler.go:8745-8746).
 		if p.bufferLeft > 0 {
+			if active == nil {
+				active = map[string]bool{}
+			}
 			active[c.Name] = true
 			next.buffered = true
 		}

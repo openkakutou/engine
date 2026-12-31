@@ -20,7 +20,12 @@ import (
 type FighterRuntime struct {
 	Context evaluator.Context
 	Input   input.State
-	Combo   combat.ComboState
+	// OtherInputs are the commands of the other players, by slot, as this fighter's keys step them: v1.0.0 gives each
+	// player (and each keyctrl helper) a copy of every list, which it steps all the time (char.go:12524-12535,
+	// 13306-13312), with one input buffer for all of them (compiler.go:8209-8214), the one of Input. The list of the
+	// owner of the states the fighter runs is what a MUGEN reader reads (evaluator.Context.CommandReads).
+	OtherInputs [match.MaxPlayers]input.State
+	Combo       combat.ComboState
 	// HitPause is the attacker's remaining frozen ticks after a landed
 	// hit (HitDef pausetime[0]), counted down as the tick ends; each tick
 	// copies it to Context.HitPauseTime for the HitPauseTime trigger. The defender's shake,
@@ -158,6 +163,9 @@ type FighterRuntime struct {
 // enters any later one (enterState), then gets control as the round starts
 // (Ikemen GO system.go:3364, setSCF(SCF_ctrl, true) as the intro ends).
 //
+// It knows no program, so nothing that needs the character's command list works with it: the commands the computer
+// is given, and those read on another fighter. FighterProgram.NewRuntime is the one to use for a match.
+//
 // Returns a descriptive error, rather than a runtime built against a
 // nonexistent state, if fighter.StateNo is not present in states.
 func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) (FighterRuntime, error) {
@@ -218,6 +226,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	ctx.Name, ctx.AuthorName, ctx.DisplayName = p.Name, p.Author, p.ShownName()
 	ctx.CommonAnims, ctx.GoFxAnims = p.CommonAnims, p.GoFxAnimLengths
 	ctx.MugenVersion, ctx.IkemenChar = p.versions()
+	ctx.Cheats = p.cheatList()
 	ctx.Ctrl = true
 	ctx.RedLife = fighter.Health
 	ctx.FillStunPoints()

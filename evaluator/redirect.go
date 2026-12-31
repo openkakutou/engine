@@ -173,12 +173,12 @@ func enterRedirect(target *Context, ctx *Context, p2 redirectedP2) *Context {
 		targetP2 = enemyOf(target, ctx, p2 == ownP2)
 	}
 	redirectStack = append(redirectStack, current)
-	runner := current.runner
+	runner, reader := current.runner, current.reader
 	if current.at != ctx {
-		runner = ctx
+		runner, reader = ctx, ctx
 	}
 	current = readState{
-		at: target, runner: runner, scl: ctx.readerScl(), hitID: ctx.playerHitID(),
+		at: target, runner: runner, reader: reader, scl: ctx.readerScl(), hitID: ctx.playerHitID(),
 		isIkemen: ctx.readerIsIkemen(), p2: targetP2,
 	}
 	return target

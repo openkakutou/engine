@@ -277,8 +277,8 @@ func main() {
 
 	p1 := match.FighterState{Side: match.SideP1, Health: 1}
 	p2 := match.FighterState{Side: match.SideP2, Health: 1000}
-	p1Runtime, _ := engine.NewFighterRuntime(p1, states)
-	p2Runtime, _ := engine.NewFighterRuntime(p2, states)
+	p1Runtime, _ := prog.NewRuntime(p1)
+	p2Runtime, _ := prog.NewRuntime(p2)
 
 	state, _ := match.NewMatchState(1, 5940, p1, p2)
 	bounds := &stage.StageBoundaries{Left: -100, Right: 100}

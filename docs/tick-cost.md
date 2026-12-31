@@ -59,6 +59,11 @@ one list is made for each change of a player's helpers (a turn that made some, a
 those destroyed). Running the check alongside other tests would add their
 allocations: the test does not call `t.Parallel`.
 
+Since every player steps the commands of every other one (item 157, decision 086), the four
+matches ask for 5,024, 28,486, 5,483 and 26,778 bytes, in 16, 68, 28 and 66 allocations: each
+list keeps its own progress, copied when it changes, and the computer of these matches presses
+keys all the time.
+
 ## Guard the cost of a read on another fighter
 
 `TestRedirectedRead_GeneralPath_CostsLessThanAHundredTimesTheFightersOwn`

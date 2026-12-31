@@ -6,6 +6,7 @@ import (
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -424,13 +425,17 @@ type Context struct {
 	// held/triggered this tick, checked by the Command trigger. A nil map
 	// reads every command as not active.
 	ActiveCommands map[string]bool
+	// OtherCommands is, for each slot but the fighter's own, the set of command names recognized in the list of that
+	// player, stepped with the fighter's keys: the list of the owner of the states the fighter runs, which a MUGEN
+	// reader reads (CommandReads). The engine sets them as it sets ActiveCommands.
+	OtherCommands [match.MaxPlayers]map[string]bool
 	// CheatCommand is the index, plus 1, of the command the computer gave the fighter when its commands were last
 	// updated, 0 for none (Ikemen GO's cpucmd, v1.0.0, char.go:13250, 13315): in the list of the owner of the states it
 	// ran then. It is kept until the next update, and the Command trigger finds what it is in the list it reads
 	// (CommandReads).
 	CheatCommand int
-	// Cheats is the command list of the fighter's own character, the names the computer's index counts, set by the
-	// engine as the commands are updated.
+	// Cheats is the command list of the fighter's own character, the names the computer's index counts and a Command
+	// trigger looks a name up in: set by the engine when the fighter is made, a helper's too.
 	Cheats []input.Cheat
 	// Sounds is the list of SoundEvents a PlaySnd controller recorded
 	// during the current statemachine.Step call, in trigger order. Unlike
@@ -1386,32 +1391,83 @@ func (c *Context) DropCounters(n int) {
 	}
 }
 
-// CommandReads is what the Command trigger reads for a command name: the command is recognized, or the computer gave it to
-// the fighter and noaicheat is not asserted at this moment (Char.command, v1.0.0, char.go:5343-5376). The computer gave
-// an index: it is the command of that place in the list the trigger reads, a MUGEN reader's states reading the list
-// of the owner of the fighter's states and any other the fighter's own, as `recovery` does (OC_command,
-// bytecode.go:2194-2212).
-// shortcut: through a redirection the name is not looked up in the list of the reader's owner to read its place in the
-// fighter's: the name is read in the fighter's list, as for the commands it recognizes (bytecode.go:2205-2211).
+// CommandReads is what the Command trigger reads for a command name: the command is recognized in the list the
+// trigger reads, or the computer gave it to the fighter and noaicheat is not asserted at this moment (Char.command,
+// v1.0.0, char.go:5343-5376). Every player has a list of the commands of each player, stepped with its own keys
+// (char.go:12524-12535, 13306-13312), and the trigger reads the one of a place of that list (OC_command,
+// bytecode.go:2194-2212): the name is looked up in the list of the owner of the reader's states, and the command of
+// that place is read in the list of the owner of the fighter's states, for a MUGEN reader; the fighter's own list
+// for an Ikemen GO one and for `recovery`. The computer's index is a place of the list read as well.
 func (c *Context) CommandReads(name string) bool {
-	if c.ActiveCommands[name] {
+	nameSlot, readSlot := c.commandSlots(name)
+	if nameSlot != readSlot {
+		return c.commandReadsByPlace(name, nameSlot, readSlot)
+	}
+	if c.commandsOf(readSlot)[name] {
 		return true
 	}
-	if c.CheatCommand == 0 || c.AILevel <= 0 || c.Asserted.Has("noaicheat") {
+	if !c.cheatGiven() {
 		return false
 	}
-	list := c.Cheats
-	if c.InOpponentStates && !c.readerIsIkemen() && name != "recovery" {
-		list = c.StateOwnerCharacter.Cheats
-	}
-	return c.cheatedIn(list, c.CheatCommand-1, name)
+	read := c.commandNames(readSlot)
+	place := c.CheatCommand - 1
+	return place < len(read) && read[place].Name == name && (c.IsHelper || read[place].Player)
 }
 
-// cheatedIn is that the command the computer gave, the index of list, is name, and can read true: a player is not given
-// a command of a single key, a helper any (Char.command, char.go:5360-5370).
-func (c *Context) cheatedIn(list []input.Cheat, index int, name string) bool {
-	if index < 0 || index >= len(list) || list[index].Name != name {
+// commandReadsByPlace is CommandReads for a redirection between two different lists: the place of name in the list of
+// the reader's owner is a place of the list of the fighter's owner, whose command is read (bytecode.go:2205-2211).
+func (c *Context) commandReadsByPlace(name string, nameSlot, readSlot int) bool {
+	place := indexOfCheat(c.reader().commandNames(nameSlot), name)
+	read := c.commandNames(readSlot)
+	if place < 0 || place >= len(read) {
 		return false
 	}
-	return c.IsHelper || list[index].Player
+	if c.commandsOf(readSlot)[read[place].Name] {
+		return true
+	}
+	return c.cheatGiven() && place == c.CheatCommand-1 && (c.IsHelper || read[place].Player)
+}
+
+// cheatGiven is that the computer gave the fighter a command and noaicheat is not asserted at this moment.
+func (c *Context) cheatGiven() bool {
+	return c.CheatCommand > 0 && c.AILevel > 0 && !c.Asserted.Has("noaicheat")
+}
+
+// commandSlots are the players whose lists the Command trigger looks the name up in, and reads the command of, as the
+// fighter is read now.
+func (c *Context) commandSlots(name string) (nameSlot, readSlot int) {
+	if c.readerIsIkemen() || name == "recovery" {
+		return c.selfSlot(), c.selfSlot()
+	}
+	return c.reader().ownerSlot(), c.ownerSlot()
+}
+
+// ownerSlot is the player whose states the fighter runs, and whose command list its states read.
+func (c *Context) ownerSlot() int {
+	if c.InOpponentStates {
+		return c.StateOwner
+	}
+	return c.selfSlot()
+}
+
+// commandNames are the names of the command list of the player in slot, as the fighter has it: its own, or that of
+// the character whose states it runs.
+func (c *Context) commandNames(slot int) []input.Cheat {
+	if c.InOpponentStates && slot == c.StateOwner {
+		return c.StateOwnerCharacter.Cheats
+	}
+	return c.Cheats
+}
+
+// commandsOf are the commands recognized in the list of the player in slot, the fighter's own or another's.
+func (c *Context) commandsOf(slot int) map[string]bool {
+	if slot == c.selfSlot() {
+		return c.ActiveCommands
+	}
+	return c.OtherCommands[slot]
+}
+
+// indexOfCheat is the place of name in list, -1 when it has none.
+func indexOfCheat(list []input.Cheat, name string) int {
+	return slices.IndexFunc(list, func(c input.Cheat) bool { return c.Name == name })
 }
