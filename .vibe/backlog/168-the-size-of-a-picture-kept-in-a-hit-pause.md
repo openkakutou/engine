@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 ---
 # The Size of a Picture Kept in a Hit Pause
 
