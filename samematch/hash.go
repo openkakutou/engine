@@ -43,6 +43,8 @@ var commandProgressType = func() reflect.Type {
 // (the digest panics at start if a field was renamed or removed) and is
 // counted when it applies, so a dead entry is told by the tests.
 var skips = []skip{
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "ModifiedPowerMax", unlessZero: true, reason: "the power max a ModifyPlayer gave, read when it is set; unset it is 0, for every fighter whose power max is its character's or its team's"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "PowerMaxModified", unlessZero: true, reason: "whether a ModifyPlayer gave a power max, read when it is set; unset it is false, for every fighter that never had one"},
 	{typ: reflect.TypeOf(engine.FighterProgram{}), reason: "a character's loaded program: states, animations and commands, never written during a match"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "P2", reason: "a link to the opponent, always nil in a match that is handed back"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "P2Backup", reason: "a link to the last P2 the fighter had, always nil in a match that is handed back"},

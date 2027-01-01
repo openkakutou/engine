@@ -683,10 +683,14 @@ func atof(s string) float64 {
 // read: MUGEN's and Ikemen GO's default (char.go:329-350).
 const DefaultPowerMax = 3000
 
-// PowerMax is the fighter's power cap, its [Data] power, to which Ikemen GO
-// clamps every power change (setPower, char.go:8796-8816; powerMax,
-// char.go:4148), or its team's when it shares its power.
+// PowerMax is the fighter's power cap now, the one place that holds it, to which Ikemen GO clamps every power
+// change (setPower, char.go:8796-8816; powerMax, char.go:4148): what a ModifyPlayer gave (v1.0.0, bytecode.go:14618-14624),
+// else its team's when it shares its power, else its [Data] power. A new round keeps it (resetRound does not
+// compute it again, system.go:2452-2560).
 func (c *Context) PowerMax() int {
+	if c.PowerMaxModified {
+		return c.ModifiedPowerMax
+	}
 	if c.Team.PowerMax > 0 {
 		return c.Team.PowerMax
 	}
@@ -800,4 +804,17 @@ func (c *Constants) Scales() (xscale, yscale float64) {
 		return 1, 1
 	}
 	return c.xscale, c.yscale
+}
+
+// ModifyPowerMax is a ModifyPlayer's powermax: the fighter's power cap from then on, 0 at least, and the power it holds
+// within it (v1.0.0, bytecode.go:14618-14624).
+func (c *Context) ModifyPowerMax(v int) {
+	c.ModifiedPowerMax, c.PowerMaxModified = max(v, 0), true
+	c.Power = min(max(c.Power, 0), c.PowerMax())
+}
+
+// TakePowerMax gives the fighter the power cap a ModifyPlayer gave to from, as a new round or a helper keeps it
+// (v1.0.0, char.go:6901).
+func (c *Context) TakePowerMax(from *Context) {
+	c.ModifiedPowerMax, c.PowerMaxModified = from.ModifiedPowerMax, from.PowerMaxModified
 }

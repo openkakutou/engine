@@ -135,9 +135,10 @@ func (r *RoundRunner) NextRound() error {
 		}
 		keepBetweenRounds(&runtimes[i].Context, &r.Runtimes[i].Context)
 		runtimes[i].Context.MaxPowerMode = r.Runtimes[i].Context.MaxPowerMode
+		// The largest life lasts the match: resetRound does not compute it again (v1.0.0, system.go:2452-2560),
+		// runNextRound fills the life up to it (4357-4361).
 		if lifeMax := r.Runtimes[i].Context.LifeMax; lifeMax > 0 {
-			runtimes[i].Context.LifeMax, runtimes[i].Context.Health = lifeMax, lifeMax
-			state.Fighters[i].Health = lifeMax
+			startWithLifeMax(&runtimes[i].Context, &state.Fighters[i], lifeMax)
 		}
 		state.Fighters[i].StateNo = runtimes[i].Context.StateNo
 	}
@@ -148,6 +149,14 @@ func (r *RoundRunner) NextRound() error {
 	r.pacer.Stop()
 	r.extra, r.Frames, r.FadeFrames = 0, 0, -1
 	return nil
+}
+
+// startWithLifeMax gives a fighter, as a round starts, lifeMax as its largest life and all of it as its life and its red
+// life, in its context and in the match state (runNextRound, v1.0.0, system.go:4357-4361, 4380).
+func startWithLifeMax(ctx *evaluator.Context, fighter *match.FighterState, lifeMax int) {
+	ctx.LifeMax = lifeMax
+	ctx.Health, ctx.RedLife = lifeMax, lifeMax
+	fighter.Health = lifeMax
 }
 
 // PlaceStart moves the place a side's fighter starts from, for the rounds that follow and an intro skipped.
@@ -167,11 +176,12 @@ func progressOf(before round.Progress, decided round.RoundResult, counts bool) r
 }
 
 // keepBetweenRounds gives a fighter what it keeps of the round before: its palette and
-// sprite remaps, its named variables, the most dizzy and guard points it has, and its variables from intpersistindex and floatpersistindex on, which its [Data] gives,
+// sprite remaps, its named variables, the most dizzy and guard points and the most power it has, and its variables from intpersistindex and floatpersistindex on, which its [Data] gives,
 // none without them (resetRoundState, v1.0.0, system.go:2516-2526; prepareNextRound, char.go:3619-3660).
 func keepBetweenRounds(next, last *evaluator.Context) {
 	next.PalRemaps, next.SpriteRemaps, next.Maps = last.PalRemaps, last.SpriteRemaps, last.Maps
 	next.TakeStunMaxes(last)
+	next.TakePowerMax(last)
 	next.PrevAnim = last.Anim // selfState(5900) shows the first animation (v1.0.0, system.go:2552)
 	firstVar := max(last.Consts.Lookup("data.intpersistindex").Int(), 0)
 	for i := firstVar; i < len(last.Vars); i++ {

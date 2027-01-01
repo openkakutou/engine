@@ -49,8 +49,9 @@ func settlePower(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 	for _, i := range live {
 		ctx := &runtimes[i].Context
 		if ctx.RoundState >= roundEndedState && ctx.Side == given[i].side && ctx.Power != given[i].power {
-			// setPower does nothing once the round has ended (char.go:9019-9024).
-			ctx.Power = given[i].power
+			// setPower does nothing once the round has ended (char.go:9019-9024), but a ModifyPlayer powermax clamps the
+			// power itself (bytecode.go:14623-14624).
+			ctx.Power = min(given[i].power, ctx.PowerMax())
 		}
 		if !pooled(state, ctx.Side) {
 			continue

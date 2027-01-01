@@ -68,7 +68,8 @@ func TickTeams(m *TeamMatch, inputs *[match.MaxPlayers]input.TickInput, cfg Tick
 	m.State = out.State
 	result := TeamTickResult{State: out.State, FightTime: out.FightTime, paused: out.Paused, Sounds: out.Sounds, Warnings: out.Warnings}
 	if out.Fighting {
-		result.Round = withoutTimeout(round.CheckTeamOutcome(&out.State), out.Untimed)
+		present := withPresentLifeMax(out.State, &m.Runtimes)
+		result.Round = withoutTimeout(round.CheckTeamOutcome(&present), out.Untimed)
 	}
 	return result, nil
 }
@@ -127,4 +128,15 @@ func matchStateOf(ts match.TeamState) match.MatchState {
 		BGPalFX:            ts.BGPalFX,
 		SpecialFlags:       ts.SpecialFlags,
 	}
+}
+
+// withPresentLifeMax is state with the life max each present fighter has now (Context.LifeMax), which the score at the
+// end of the time divides by (v1.0.0, system.go:3559): state.LifeMax is the one the round started with.
+func withPresentLifeMax(state match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime) match.TeamState {
+	for slot := range match.MaxPlayers {
+		if state.IsPresent(slot) && runtimes[slot].Context.LifeMax > 0 {
+			state.LifeMax[slot] = runtimes[slot].Context.LifeMax
+		}
+	}
+	return state
 }

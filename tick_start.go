@@ -79,7 +79,7 @@ func (r *tickRun) shareTickSettings() {
 }
 
 // setTeamPlace tells the fighter of slot where it stands in its team, what
-// its life max is and which enemy is its target, for the team and LifeMax
+// its life max starts as and which enemy is its target, for the team and LifeMax
 // triggers.
 func setTeamPlace(state *match.TeamState, rt *FighterRuntime, slot int) {
 	team := state.Teams[match.SideOfSlot(slot)]
@@ -94,8 +94,9 @@ func setTeamPlace(state *match.TeamState, rt *FighterRuntime, slot int) {
 	rt.Context.RoundTimer = state.RoundTimer
 	rt.Context.PauseTime, rt.Context.SuperTime = state.PauseTime, state.SuperTime
 	rt.Context.PauseTrigger = pauseTrigger(state, rt)
-	if state.LifeMax[slot] > 0 {
-		// A match without teams tells none: a fighter keeps the one its host gave it.
+	if rt.Context.LifeMax == 0 && state.LifeMax[slot] > 0 {
+		// The life max the round starts with is given once: Context.LifeMax is the fighter's from then on, whatever a
+		// ModifyPlayer makes of it. A match without teams tells none: a fighter keeps the one its host gave it.
 		rt.Context.LifeMax = state.LifeMax[slot]
 	}
 	rt.Context.Standby = state.IsStandby(slot)

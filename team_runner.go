@@ -8,7 +8,6 @@ import (
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/round"
-	"github.com/openkakutou/engine/v2/statemachine"
 )
 
 // TeamMember is one fighter of a side at a round's start: its program, its
@@ -226,6 +225,7 @@ func (r *TeamRunner) NextRound() error {
 		if !entering[match.SideOfSlot(slot)] {
 			keepBetweenRounds(&rt.Context, &before[slot])
 		}
+		r.keepLifeAndPowerMax(slot, &before[slot], changeover)
 		fighter.Power = power[slot]
 		if entering[match.SideOfSlot(slot)] {
 			fighter.Power = min(power[slot], rt.Context.PowerMax())
@@ -233,9 +233,9 @@ func (r *TeamRunner) NextRound() error {
 			// Never starts knocked out: system.go:4490-4492 gives it 1 at least.
 			fighter.Health = max(health[slot], 1)
 			rt.Context.Health = fighter.Health
-			// The red life of the member that stays goes on with it, within its life
-			// and its life max (system.go:4480-4505 does not touch it).
-			rt.Context.RedLife = min(max(redLife[slot], fighter.Health), statemachine.MaxHealth(&rt.Context))
+			// The red life of the member that stays goes on with it, and is not cut to its life max, which is
+			// computed again: system.go:4324-4341 touches neither its life nor its red life.
+			rt.Context.RedLife = max(redLife[slot], fighter.Health)
 		}
 		if r.Match.State.Options.PowerShare {
 			side := fighter.Side
@@ -247,6 +247,24 @@ func (r *TeamRunner) NextRound() error {
 		rt.Context.Power = fighter.Power
 	}
 	return nil
+}
+
+// keepLifeAndPowerMax gives the member of slot, in its new round, the largest life it had: a round of the same match
+// does not compute it again and fills the life up to it (v1.0.0, resetRound and runNextRound, system.go:2452-2560,
+// 4357-4361). A Turns member coming in starts the match again for everyone on the field (runMatch, 4033), which
+// computes the largest life of each again (SetupCharRoundStart, 4249-4300) and, for a team sharing its power, the
+// power max (4231-4244).
+func (r *TeamRunner) keepLifeAndPowerMax(slot int, before *evaluator.Context, changeover bool) {
+	ctx := &r.Match.Runtimes[slot].Context
+	if changeover {
+		if r.Match.State.Options.PowerShare {
+			ctx.PowerMaxModified = false
+		}
+		return
+	}
+	if before.LifeMax > 0 {
+		startWithLifeMax(ctx, &r.Match.State.Fighters[slot], before.LifeMax)
+	}
 }
 
 // Progress counts the rounds of the match, the one that is Over with those before it.
@@ -393,7 +411,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 		// Nothing is decided until a dialogue that has begun is over (see RoundRunner.Step).
 		r.Decided, r.record, r.Last.Round = round.RoundResult{}, kept, round.RoundResult{}
 	case wasPlaying && !playing && r.Decided.Outcome == round.OutcomeNone && r.Clock.State() == 2:
-		state := r.Match.State
+		state := withPresentLifeMax(r.Match.State, &r.Match.Runtimes)
 		if decided := withoutTimeout(round.CheckTeamOutcome(&state), r.roundTimer <= 0); decided.Outcome != round.OutcomeNone {
 			r.latch(decided)
 			r.Last.Round = decided
@@ -487,7 +505,7 @@ func (r *TeamRunner) stepTimer() (timeUp bool) {
 	if !timeIsUp(r.roundTimer, state.RoundTimer, r.Decided) {
 		return false
 	}
-	decided := *state
+	decided := withPresentLifeMax(*state, &r.Match.Runtimes)
 	r.latch(round.CheckTeamOutcome(&decided))
 	return true
 }
@@ -498,7 +516,8 @@ func (r *TeamRunner) decideAgain() (resumed bool) {
 		return false
 	}
 	state := &r.Match.State
-	result, ok := r.Clock.CheckAgain(state, r.roundTimer <= 0, r.Decided)
+	present := withPresentLifeMax(*state, &r.Match.Runtimes)
+	result, ok := r.Clock.CheckAgain(&present, r.roundTimer <= 0, r.Decided)
 	if !ok {
 		return false
 	}

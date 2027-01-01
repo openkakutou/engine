@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.152.0] - 2027-01-01
+
+### Added
+
+- `ModifyPlayer` reads `powermax`, as Ikemen GO v1.0.0 does: the power comes down to it at once, and it lasts in the next rounds. `Context.PowerMax()` is the largest power the fighter has now.
+
+### Fixed
+
+- In a team match, a largest life changed by `ModifyPlayer` lasts: it was undone at the next tick. The score of a team at the end of the time takes it, and the next round keeps it.
+- A round starts with a red life equal to the life, whatever the largest life, and a Turns winner that stays keeps its red life.
+
 ## [2.151.0] - 2027-01-01
 
 ### Added
@@ -1924,7 +1935,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.151.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.152.0...HEAD
+[2.152.0]: https://github.com/openkakutou/engine/compare/v2.151.0...v2.152.0
 [2.151.0]: https://github.com/openkakutou/engine/compare/v2.150.0...v2.151.0
 [2.150.0]: https://github.com/openkakutou/engine/compare/v2.149.0...v2.150.0
 [2.149.0]: https://github.com/openkakutou/engine/compare/v2.148.0...v2.149.0

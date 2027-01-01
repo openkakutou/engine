@@ -31,13 +31,13 @@ func TeamSideParam(raw string, ctx *evaluator.Context) (side match.Side, valid b
 	return match.Side(n - 1), true, nil
 }
 
-// applyModifyPlayer is ModifyPlayer's lifemax, dizzypointsmax and guardpointsmax (v1.0.0, bytecode.go:14603-14640), then
+// applyModifyPlayer is ModifyPlayer's lifemax, powermax, dizzypointsmax and guardpointsmax (v1.0.0, bytecode.go:14603-14640), then
 // its teamside (compiler_functions.go:6377-6378, bytecode.go:14639), on the fighter on: it changes team, which the
 // engine reads as its Side when it works out the enemies again, a number past 2 ignored.
 // shortcut: the other parameters of ModifyPlayer (displayname...) are not read: each is reported in Unsupported as
 // "modifyplayer:<name>".
 func applyModifyPlayer(ctrl cns.Controller, runner, on *evaluator.Context) error {
-	reportUnreadParams(ctrl, runner, "redirectid", "lifemax", "teamside", "dizzypointsmax", "guardpointsmax")
+	reportUnreadParams(ctrl, runner, "redirectid", "lifemax", "powermax", "teamside", "dizzypointsmax", "guardpointsmax")
 	lifeMax, ok, err := evalOptional(ctrl, "lifemax", runner)
 	if err != nil {
 		return err
@@ -45,6 +45,13 @@ func applyModifyPlayer(ctrl cns.Controller, runner, on *evaluator.Context) error
 	if ok {
 		on.LifeMax = max(int(lifeMax), 1)
 		on.Health = min(max(on.Health, 0), on.LifeMax)
+	}
+	powerMax, ok, err := evalOptional(ctrl, "powermax", runner)
+	if err != nil {
+		return err
+	}
+	if ok {
+		on.ModifyPowerMax(int(powerMax))
 	}
 	for _, p := range []struct {
 		key         string

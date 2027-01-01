@@ -180,3 +180,23 @@ func TestApplyModifyPlayer_TheRunnerChoosesItsP2AgainForAPlayerOrItself(t *testi
 		})
 	}
 }
+
+// ModifyPlayer powermax is the fighter's largest power from then on, below 0 it is 0, and the power it holds
+// is clamped to it at once (v1.0.0, bytecode.go:14618-14624); a later PowerAdd stops there (setPower, char.go:8796-8807).
+func TestModifyPlayer_PowerMax_IsTheLargestPowerFromThenOn(t *testing.T) {
+	ctx := evaluator.Context{}
+	ctx.Power = 800
+	run(t, &ctx, "ModifyPlayer", map[string]string{"powermax": "500"})
+	if ctx.PowerMax() != 500 || ctx.Power != 500 {
+		t.Errorf("after powermax 500: PowerMax %d, Power %d, want 500 and 500", ctx.PowerMax(), ctx.Power)
+	}
+	ctx.Power = 100
+	run(t, &ctx, "PowerAdd", map[string]string{"value": "1000"})
+	if ctx.Power != 500 {
+		t.Errorf("PowerAdd 1000 under powermax 500: Power %d, want 500", ctx.Power)
+	}
+	run(t, &ctx, "ModifyPlayer", map[string]string{"powermax": "-20"})
+	if ctx.PowerMax() != 0 || ctx.Power != 0 {
+		t.Errorf("after powermax -20: PowerMax %d, Power %d, want 0 and 0", ctx.PowerMax(), ctx.Power)
+	}
+}

@@ -146,8 +146,9 @@ type TeamState struct {
 	TeamPower [numSides]int `json:"teamPower"`
 	// Options are the team options; NewTeamState sets Ikemen GO's defaults.
 	Options TeamOptions `json:"options"`
-	// LifeMax is each present slot's life max, the life the round-end
-	// comparison measures against; StartLife sets it.
+	// LifeMax is each present slot's life max as the round starts, which StartLife sets. The one it has now is its
+	// fighter's Context.LifeMax, which a ModifyPlayer changes: the engine takes it from here once, and the round-end
+	// comparison is given the present ones.
 	LifeMax [MaxPlayers]int `json:"lifeMax"`
 	// LoseOnKO has bit i set when the knockout of slot i alone ends the round
 	// for its side: Ikemen GO's Simul.LoseOnKO for a human-controlled member

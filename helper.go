@@ -531,6 +531,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, runner, spawner *evaluator.
 		ctx.MadeOrder, ctx.RunOrder = b.made+1, b.runOrder
 		ctx.LifeMax = spawner.LifeMax
 		ctx.TakeStunMaxes(spawner)
+		ctx.TakePowerMax(spawner)
 		ctx.AILevel = rt.Context.AILevel
 		ctx.IkemenChar, ctx.MugenVersion, ctx.IkemenVersion = rt.Context.IkemenChar, rt.Context.MugenVersion, rt.Context.IkemenVersion
 		ctx.SharesPalFX = !s.OwnPal

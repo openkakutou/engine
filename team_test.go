@@ -766,6 +766,24 @@ func TestTickTeams_HelperSpawned_StartsWithTheLifeMaxOfItsSpawner(t *testing.T) 
 	}
 }
 
+// A helper has the power max its spawner has, a ModifyPlayer's included (char.go:6901).
+func TestTickTeams_HelperSpawned_TakesThePowerMaxOfItsSpawner(t *testing.T) {
+	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
+		0: {bodyProgram(), at(-300, match.FacingRight)},
+		1: {bodyProgram(), at(300, match.FacingLeft)},
+		2: {spawnerProgram(nil), at(-200, match.FacingRight)},
+		3: {bodyProgram(), at(200, match.FacingLeft)},
+	})
+	m.Runtimes[2].Context.ModifyPowerMax(1200)
+	tickTeams(t, m, 1, noInput)
+	if len(m.Runtimes[2].Helpers) != 1 {
+		t.Fatalf("helpers = %d, want 1", len(m.Runtimes[2].Helpers))
+	}
+	if got := m.Runtimes[2].Helpers[0].Context.PowerMax(); got != 1200 {
+		t.Errorf("helper PowerMax = %d, want 1200", got)
+	}
+}
+
 // A helper's Win and Lose read its root's slot (char.go:5952-5957, 6597-6602):
 // P1's team won, so the helper of P3 wins and the helper of P4 loses.
 func TestTickTeams_HelperWinAndLose_FollowTheSlotOfItsRoot(t *testing.T) {

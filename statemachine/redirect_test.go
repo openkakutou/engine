@@ -557,14 +557,16 @@ func init() {
 		}
 	}
 	namedCases["modifyplayer"] = namedCase{
-		params: map[string]string{"lifemax": "Cond(TeamSide = 1, 700, 650)", "dizzypointsmax": differs},
+		params: map[string]string{"lifemax": "Cond(TeamSide = 1, 700, 650)", "powermax": "Cond(TeamSide = 1, 2100, 2000)", "dizzypointsmax": differs},
 		prepare: func(runner, enemy *evaluator.Context) {
 			runner.Health, enemy.Health, runner.LifeMax, enemy.LifeMax = 800, 800, 1000, 1000
+			runner.Power, enemy.Power = 2500, 2500
 		},
 		observe: func(runner, enemy *evaluator.Context) []any {
-			return []any{runner.LifeMax, runner.Health, runner.DizzyPointsMax, enemy.LifeMax, enemy.Health, enemy.DizzyPointsMax}
+			return []any{runner.LifeMax, runner.Health, runner.DizzyPointsMax, runner.PowerMax(), runner.Power,
+				enemy.LifeMax, enemy.Health, enemy.DizzyPointsMax, enemy.PowerMax(), enemy.Power}
 		},
-		want: []any{1000, 800, 0, 700, 700, 3},
+		want: []any{1000, 800, 0, 3000, 2500, 700, 700, 3, 2100, 2100},
 	}
 	namedCases["gethitvarset"] = namedCase{
 		params: map[string]string{"xvel": differs, "fall.yvel": differs, "fall.xvel": differs, "fall.damage": differs, "yaccel": differs, "fall": flag,

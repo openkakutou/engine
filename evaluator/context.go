@@ -581,10 +581,14 @@ type Context struct {
 	// MaxPowerMode, which a host sets once, keeps the fighter's power at its cap (Ikemen GO's option
 	// -maxpowermode), see ClampPower.
 	MaxPowerMode bool
-	// LifeMax is the fighter's life max in this match (system.go:4342-4398:
-	// its [Data] life scaled by the team options), set by the engine each
-	// tick; 0 reads its [Data] life constant.
+	// LifeMax is the fighter's life max now, the one place that holds it: the match gives it as the round starts
+	// (system.go:4342-4398: its [Data] life scaled by the team options), a ModifyPlayer changes it, and it lasts the match,
+	// a new round keeping it (resetRound does not compute it again, v1.0.0, system.go:2452-2560). 0 is none given yet:
+	// the fighter reads the life the match starts with (match.TeamState.LifeMax) or its [Data] life constant.
 	LifeMax int
+	// ModifiedPowerMax is the power max a ModifyPlayer gave, read only when PowerMaxModified (PowerMax).
+	ModifiedPowerMax int
+	PowerMaxModified bool
 	// Round is the number of the round being fought, read by RoundNo.
 	Round int
 	// RandSeed is the state of the match's random generator, which both
