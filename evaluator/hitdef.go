@@ -109,13 +109,18 @@ func (c *Context) SetGuardDist(reach [2]float64) {
 	c.HitDef = &next
 }
 
-// SpendHitDef is what the end of a tick does (Char.tick, v1.0.0, char.go:12537-12541) to the HitDef of a fighter that made contact
+// SpendHitDef is what the end of a tick does (Char.tick, v1.0.0, char.go:12537-12546) to the HitDef of a fighter that made contact
 // in it: one of hitonce, or one that was reversed, is spent, its attr and its reversal.attr made negative, with the state
 // type of the fighter as it is then for the attr (updateStateType, char.go:1018-1022). A negative attr is no valid one (an
 // attr <= 0 hits nobody and is not reversed, char.go:10606, 10636; ModifyHitDef and ModifyReversalDef refuse it, bytecode.go:
 // 8373, 8403), but the HitDefAttr trigger still reads it.
+//
+// Without a contact, the mark a projectile of the fighter left as it touched while the fighter lay down (LyingTouch) takes
+// the state type of the attr to the fighter's at that moment, with no rule of updateStateType's: L is none of S, C and A.
+// A contact that spends nothing leaves the mark for a later tick (char.go:12537-12546).
 func (c *Context) SpendHitDef() {
 	if !c.HitDefContact {
+		c.markLyingTouch()
 		return
 	}
 	c.HitDefContact = false
@@ -125,6 +130,28 @@ func (c *Context) SpendHitDef() {
 	next := *c.HitDef
 	next.Attr = WithStateType(next.Attr, c.StateType) | -1<<31
 	next.ReversalAttr |= -1 << 31
+	c.HitDef = &next
+	c.LyingTouch = false
+}
+
+// markLyingTouch applies and clears LyingTouch (char.go:12542-12545).
+// shortcut: a fighter with no HitDef gets no attr here. In v1.0.0 its attr becomes its state type, 8 (ST_L) for a lying
+// fighter, which is above 0: it passes the attr <= 0 test (char.go:10606), so the fighter can hit with the default values of
+// hitdef.reset, and getPr (char.go:14167-14197) sorts it as one with a HitDef, in the hit detection and in the push. Backlog item 166.
+func (c *Context) markLyingTouch() {
+	if !c.LyingTouch {
+		return
+	}
+	c.LyingTouch = false
+	if c.HitDef == nil {
+		return
+	}
+	attr := WithStateType(c.HitDef.Attr, c.StateType)
+	if attr == c.HitDef.Attr {
+		return
+	}
+	next := *c.HitDef
+	next.Attr = attr
 	c.HitDef = &next
 }
 

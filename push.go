@@ -186,7 +186,7 @@ func runPriority(ctx *evaluator.Context) int {
 // (collisionDetection getPr, v1.0.0, char.go:14165-14174): a ReversalDef 2, a HitDef
 // 1, neither 0.
 func pushPriority(ctx *evaluator.Context) int {
-	if ctx.ReversalAttr() > 0 && !ctx.ReversalSpent() {
+	if ctx.ReversalAttr() > 0 {
 		return 2
 	}
 	if ctx.ArmedAttr() > 0 {

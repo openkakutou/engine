@@ -109,3 +109,52 @@ func TestSetGuardDist_OfTheReachTheFighterHas_MakesNoNewHitDef(t *testing.T) {
 		t.Errorf("HitDef %+v, want one of reach [5 6]", ctx.HitDef)
 	}
 }
+
+// The mark a projectile leaves on a lying owner (LyingTouch, ltypehit, v1.0.0, char.go:10813-10817) is applied without a contact,
+// and it is cleared when applied, when the HitDef is spent, when a new HitDef, ReversalDef or state change forgets the contacts, and
+// kept by a contact that spends nothing (char.go:12537-12546).
+func TestSpendHitDef_TheLyingMark(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		run          func(ctx *Context)
+		wantNoState  bool
+		wantMarkLeft bool
+	}{
+		{"applied without a contact", func(ctx *Context) { ctx.HitDefContact = false; ctx.SpendHitDef() }, true, false},
+		{"kept by a contact that spends nothing", func(ctx *Context) { ctx.HitDef.HitOnce = false; ctx.SpendHitDef() }, false, true},
+		{"cleared by the spending", func(ctx *Context) { ctx.HitDef.HitOnce = true; ctx.SpendHitDef() }, false, false},
+		{"cleared by ForgetHitDefContacts", func(ctx *Context) { ctx.ForgetHitDefContacts(); ctx.SpendHitDef() }, false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := spentCtx(t, false, 0)
+			ctx.StateType, ctx.LyingTouch = 'L', true
+			before := ctx.ArmedAttr()
+			tt.run(&ctx)
+			if got := ctx.ArmedAttr()&attrStateTypes == 0; tt.wantNoState && !got {
+				t.Errorf("attr %#x keeps a state type, want none", ctx.ArmedAttr())
+			}
+			if tt.wantNoState && ctx.ArmedAttr() != WithStateType(before, 'L') {
+				t.Errorf("attr %#x, want %#x", ctx.ArmedAttr(), WithStateType(before, 'L'))
+			}
+			if ctx.LyingTouch != tt.wantMarkLeft {
+				t.Errorf("LyingTouch %v, want %v", ctx.LyingTouch, tt.wantMarkLeft)
+			}
+			if !tt.wantNoState && tt.name != "cleared by the spending" && ctx.ArmedAttr() != before {
+				t.Errorf("attr %#x, want %#x unchanged", ctx.ArmedAttr(), before)
+			}
+		})
+	}
+}
+
+// A mark on a HitDef that already has the wanted attr changes nothing and copies nothing.
+func TestSpendHitDef_TheLyingMarkOnTheWantedAttrCopiesNothing(t *testing.T) {
+	ctx := spentCtx(t, false, 0)
+	ctx.HitDefContact, ctx.StateType = false, 'L'
+	ctx.HitDef.Attr = WithStateType(ctx.HitDef.Attr, 'L')
+	hitDef := ctx.HitDef
+	ctx.LyingTouch = true
+	ctx.SpendHitDef()
+	if ctx.HitDef != hitDef || ctx.LyingTouch {
+		t.Errorf("HitDef copied %v or mark kept %v", ctx.HitDef != hitDef, ctx.LyingTouch)
+	}
+}

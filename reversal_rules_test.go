@@ -164,3 +164,20 @@ func TestReverse_CountsAsAHit_UnlessItsTypeIsNone(t *testing.T) {
 		})
 	}
 }
+
+// A ReversalDef that reverses another one takes the sparkxy of the ReversalDef of its attacker, as the HitDef of every
+// fighter is stored in one place in v1.0.0 (char.go:11498-11501).
+func TestReversalSpark_OfAReversalDefReversingAReversalDefReadsItsSparkxy(t *testing.T) {
+	reverser := FighterRuntime{Context: evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 10, Y: 3}, Facing: match.FacingRight}}}
+	attacker := FighterRuntime{Context: evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 60, Y: 40}, Facing: match.FacingLeft}, InterPos: match.Position{X: 60, Y: 40}}}
+	attr, err := evaluator.ParseAttr("SCA, NA", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setReversalDef(&attacker.Context, attr, map[string]string{"attr": "S, NA", "sparkxy": "7, -5"})
+	attacker.reversalStood = true
+	event := reversalSpark(&reverser.Context, &attacker, map[string]string{"sparkxy": "-10, -60"})
+	if y, want := event.Params[2].Values[0], 40.0+60+5; y != want {
+		t.Errorf("spark at y %v, want %v", y, want)
+	}
+}

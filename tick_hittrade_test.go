@@ -101,7 +101,6 @@ func TestBeats_WhatIsNoAttackLosesToAny(t *testing.T) {
 		"lying down":            func(rt *FighterRuntime) { rt.Context.StateType = 'L' },
 		"no longer attacking":   func(rt *FighterRuntime) { rt.hitActive = false },
 		"reversed in the tick":  func(rt *FighterRuntime) { rt.Context.MoveReversedTime, rt.Context.HitDefHits = 1, allSlots },
-		"spent before it":       func(rt *FighterRuntime) { rt.hitBefore = allSlots },
 		"its HitDef has hit it": func(rt *FighterRuntime) { rt.hitBefore = 1 },
 	} {
 		p := attackingPair(t, map[string]string{"priority": "1, Hit"}, map[string]string{"priority": "7, Hit"})

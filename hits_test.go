@@ -447,3 +447,128 @@ func TestTick_AReversedHitDefCancelsNoProjectile(t *testing.T) {
 		t.Errorf("life %d, want 900: the projectile is not cancelled", got)
 	}
 }
+
+// char.go:10813-10817, 12542-12545: a projectile that touches while its owner lies down does not hit, and at the end of the
+// tick the state type of the owner's HitDef attr is the owner's then: L, which is none of S, C and A.
+func TestTick_AProjectileOfAFighterLyingDownDoesNotHitAndTakesTheStateTypeOfItsHitDef(t *testing.T) {
+	caster := projectilesThrownAt("2")
+	lies := ctrlWith("StateTypeSet", "Time = 2", map[string]string{"statetype": "L"})
+	hitDef := cns.Controller{Type: "HitDef", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"attr": "S, NA", "damage": "30"}}
+	state0 := caster.States[0]
+	state0.Controllers = append([]cns.Controller{hitDef}, append(state0.Controllers, lies)...)
+	caster.States[0] = state0
+	state, progs, rts := projMatch(t, caster, 40)
+	_, all := runProj(t, state, progs, rts, 3)
+	if got := all[2].State.Fighters[1].Health; got != 1000 {
+		t.Errorf("life %d, want 1000: the projectile of a fighter lying down does not hit", got)
+	}
+	thrown, touched := all[1].Fighters[0].Context.ArmedAttr(), all[2].Fighters[0].Context.ArmedAttr()
+	if want := evaluator.WithStateType(thrown, 'L'); touched != want || touched == thrown {
+		t.Errorf("HitDef attr %#x on the tick of the touch, want %#x, the %#x thrown with no state type", touched, want, thrown)
+	}
+}
+
+// char.go:12537-12546 run after the hits of the frame (system.go:2879-2890): the HitDef of hitonce that hit is spent on the
+// tick of its contact, the fighter's next actions read a negative attr.
+func TestTick_AHitOnceHitDefIsSpentOnTheTickOfItsContact(t *testing.T) {
+	attacker := withHurtBox(timedHitProgram("Time = 0", map[string]string{"hitonce": "1"}))
+	state, progs, rts := projMatch(t, attacker, 20)
+	_, all := runProj(t, state, progs, rts, 4)
+	for i, res := range all {
+		if res.Fighters[0].Context.HitDefHits == 0 {
+			continue
+		}
+		if attr := res.Fighters[0].Context.ArmedAttr(); attr >= 0 {
+			t.Errorf("HitDef attr %#x on tick %d, that of its contact, want a spent one, negative", attr, i+1)
+		}
+		return
+	}
+	t.Fatal("the HitDef never hit")
+}
+
+// markedHitDef is the HitDef of rt with the state type of its attr as a projectile that touched while its fighter lay down leaves
+// it (char.go:12542-12545), and that attr.
+func markedHitDef(rt *FighterRuntime) int32 {
+	next := *rt.Context.HitDef
+	next.Attr = evaluator.WithStateType(next.Attr, 'L')
+	rt.Context.HitDef = &next
+	return next.Attr
+}
+
+// ghv.attr is the attr of the HitDef as it stands (char.go:11064, 13575): a marked HitDef gives the getter the attr without
+// its state type, for a hit and for a reversal.
+func TestTick_TheAttrAHitGivesIsTheOneOfTheHitDefAsItStands(t *testing.T) {
+	for name, tt := range map[string]struct {
+		attacker, getter FighterProgram
+	}{
+		"hit":      {withHurtBox(timedHitProgram("Time = 0", nil)), hurtProgram()},
+		"reversal": {reverserWith(nil), withHurtBox(timedHitProgram("Time = 2", nil))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			state, progs, rts := projMatch(t, tt.attacker, 900)
+			progs[1] = tt.getter
+			rt, err := progs[1].NewRuntime(state.Fighters[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			rts[1] = rt
+			var marked int32
+			mark := func(tick int, s *match.MatchState, rts *[2]FighterRuntime) {
+				if tick != 3 {
+					return
+				}
+				if name == "reversal" {
+					attr, _ := evaluator.ParseAttr("S, NA", true)
+					rts[0].Context.HitDef.Attr = attr
+				}
+				marked = markedHitDef(&rts[0])
+				rts[1].Context.Position.X = 20
+				s.Fighters[1].Position.X = 20
+			}
+			res := runProjWith(t, state, progs, rts, make([]evaluator.Camera, 3), mark)
+			got := res[2].Fighters[1].Context.GetHit.Attr
+			if marked == 0 || got != marked {
+				t.Errorf("GetHit attr %#x, want the marked %#x", got, marked)
+			}
+		})
+	}
+}
+
+// The mark comes with the touch, not before: a projectile of a fighter lying down that is out of reach of the getter leaves the
+// attr of its HitDef alone (char.go:13812-13817, the boxes come before hitResultCheck).
+func TestTick_AProjectileOfAFighterLyingDownThatTouchesNobodyLeavesItsAttr(t *testing.T) {
+	caster := projectilesThrownAt("2")
+	lies := ctrlWith("StateTypeSet", "Time = 2", map[string]string{"statetype": "L"})
+	hitDef := cns.Controller{Type: "HitDef", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"attr": "S, NA", "damage": "30"}}
+	state0 := caster.States[0]
+	state0.Controllers = append([]cns.Controller{hitDef}, append(state0.Controllers, lies)...)
+	caster.States[0] = state0
+	state, progs, rts := projMatch(t, caster, 900)
+	_, all := runProj(t, state, progs, rts, 6)
+	want := all[1].Fighters[0].Context.ArmedAttr()
+	for i, res := range all[2:] {
+		if res.Fighters[0].Context.StateType != 'L' || len(res.Fighters[0].Projectiles) == 0 {
+			t.Fatalf("tick %d: the owner does not lie down or the projectile is gone", i+3)
+		}
+		if got := res.Fighters[0].Context.ArmedAttr(); got != want {
+			t.Errorf("tick %d: HitDef attr %#x, want %#x: the projectile touched nobody", i+3, got, want)
+		}
+	}
+}
+
+// Char.tick spends a HitDef that made contact whether the fighter is held by a pause or not (char.go:12537-12541 has no pause test).
+func TestBindAndRecover_SpendsAContactInAPause(t *testing.T) {
+	var runtimes [match.MaxPlayers]FighterRuntime
+	rt := &runtimes[0]
+	attr, err := evaluator.ParseAttr("S, NA", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.Context.HitDef = &evaluator.HitDef{Attr: attr, HitOnce: true}
+	rt.Context.HitDefContact, rt.heldByPause = true, true
+	run := tickRun{runtimes: &runtimes, live: []int{0}, actors: []actor{{slot: 0}}}
+	run.bindAndRecover()
+	if got := rt.Context.ArmedAttr(); got >= 0 {
+		t.Errorf("HitDef attr %#x, want a spent one, negative", got)
+	}
+}

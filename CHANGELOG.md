@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.153.1] - 2027-01-01
+
+### Fixed
+
+- A `HitDef` is spent at the end of the tick of its contact, as in Ikemen GO v1.0.0, and no more one tick later: `HitDefAttr` reads it on the next tick.
+- A projectile that touches while its owner lies down takes the stance off the attack the owner still holds, as in v1.0.0. It still does not hit.
+- `GetHitVar(attr)` reads the attack as it stands when it hits, with the changes made since it was armed.
+- The spark of a `ReversalDef` that reverses another `ReversalDef` is placed with the `sparkxy` of both.
+
 ## [2.153.0] - 2027-01-01
 
 ### Added
@@ -1945,7 +1954,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.153.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.153.1...HEAD
+[2.153.1]: https://github.com/openkakutou/engine/compare/v2.153.0...v2.153.1
 [2.153.0]: https://github.com/openkakutou/engine/compare/v2.152.0...v2.153.0
 [2.152.0]: https://github.com/openkakutou/engine/compare/v2.151.0...v2.152.0
 [2.151.0]: https://github.com/openkakutou/engine/compare/v2.150.0...v2.151.0

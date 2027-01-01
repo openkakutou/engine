@@ -6,6 +6,7 @@ package evaluator
 func (c *Context) ForgetHitDefContacts() {
 	c.ReversedSlots, c.ReversedHelpers = 0, nil
 	c.HitDefContact = false
+	c.LyingTouch = false
 	c.HitDefHits, c.HitDefHelpers = 0, nil
 	c.MoveHit.Targets = 0
 }

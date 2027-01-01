@@ -130,7 +130,6 @@ func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live []int, a
 			continue
 		}
 		defender := &rt.Context
-		defender.SpendHitDef()
 		defender.HitOverridden, defender.HoverSlot = false, 0
 		if !rt.heldByPause {
 			defender.HitLastTick, defender.MoveHit.Frame = false, false // v1.0.0, char.go:12199-12206

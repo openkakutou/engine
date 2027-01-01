@@ -15,13 +15,10 @@ import (
 // can be hit, its HitDef is one a ReversalDef may take, and its attr and guardflag are among those asked for.
 func reversible(reverser, attacker *FighterRuntime) bool {
 	rev, att := &reverser.Context, &attacker.Context
-	if att.UnhittableTime > 0 || !attacker.hitActive || !attacker.reversalStood && !attacker.standingAttack() {
+	if att.UnhittableTime > 0 || !attacker.hitActive || !attacker.reversalStood && !attacker.armed() {
 		return false
 	}
-	attack := attacker.armedHitDef()
-	if attacker.reversalStood {
-		attack = attacker.reversalDef()
-	}
+	attack := attacker.attackDef()
 	if att.ArmedAttr() <= 0 || !evaluator.ReversalMatches(rev.ReversalAttr(), att.ArmedAttr()) || ignoresReversal(attack) {
 		return false
 	}
@@ -33,6 +30,15 @@ func reversible(reverser, attacker *FighterRuntime) bool {
 		return false
 	}
 	return true
+}
+
+// attackDef is the HitDef of a fighter as the other one meets it: its ReversalDef when it stands, as v1.0.0 keeps both in
+// hitdef (char.go:10610-10664, 11498-11501).
+func (rt *FighterRuntime) attackDef() cns.Controller {
+	if rt.reversalStood {
+		return rt.reversalDef()
+	}
+	return rt.armedHitDef()
 }
 
 // reversalDef is the fighter's ReversalDef as the controller of a hit.
@@ -91,6 +97,7 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 	r := reversalHit{p: p, reverser: reverser, attacker: attacker, att: att, rev: rev}
 	r.hitDef = source
 	r.params = rev.HitDef.Params
+	r.params.Attr = rev.ArmedAttr() // the attr as it stands (ghv.attr = hd.attr, v1.0.0, char.go:13575)
 	r.unhittable = r.params.UnhittableTime
 	if p.refuses(reverser, attacker, &r.params, false) {
 		return
@@ -297,7 +304,7 @@ func reversedGetHit(params combat.HitDefParams, attacker *evaluator.Context, rev
 func reversalSpark(rev *evaluator.Context, attacker *FighterRuntime, params map[string]string) evaluator.ControllerEvent {
 	att := &attacker.Context
 	spark := hitSpark(rev, att, params, false, false)
-	own, its := sparkXY(params, rev), sparkXY(attacker.armedHitDef().Parameters, att)
+	own, its := sparkXY(params, rev), sparkXY(attacker.attackDef().Parameters, att)
 	front, back := rev.Body.Widths(rev.Consts, rev.Scl())
 	edge := -back
 	if rev.Facing != att.Facing {

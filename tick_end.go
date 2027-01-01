@@ -21,14 +21,20 @@ func (r *tickRun) end() slotsTick {
 	return result
 }
 
-// bindAndRecover moves what is bound, and lets the fighters lying down rise.
+// bindAndRecover moves what is bound, lets the fighters lying down rise, and spends the HitDefs that made contact.
 func (r *tickRun) bindAndRecover() {
 	state, runtimes := r.state, r.runtimes
 	stepBinds(runtimes, r.live)
 	stepHelperBinds(runtimes, r.live)
 	for _, a := range r.actors {
 		rt := runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
-		if rt == nil || rt.heldByPause {
+		if rt == nil {
+			continue
+		}
+		// Char.tick spends the HitDef of a contact, and applies the mark of a projectile that touched a lying owner, after the
+		// hits of the same frame (system.go:2879-2890; char.go:12537-12546), a pause or not.
+		rt.Context.SpendHitDef()
+		if rt.heldByPause {
 			continue
 		}
 		keys := &rt.Input

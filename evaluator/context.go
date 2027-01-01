@@ -207,7 +207,10 @@ type Context struct {
 	// HitDefContact is that the fighter's HitDef hit or was reversed in this tick, or cancelled a projectile (hitdefContact,
 	// v1.0.0, char.go:13562, 13644, 13786); the end of the tick spends the HitDef then, if it is a hitonce one or was reversed
 	// (SpendHitDef).
-	HitDefContact    bool
+	HitDefContact bool
+	// LyingTouch is that a projectile of the fighter touched while the fighter lay down, and did not hit (ltypehit, v1.0.0,
+	// char.go:10813-10817): the end of the tick takes the state type of the fighter's HitDef attr to the fighter's (SpendHitDef).
+	LyingTouch       bool
 	MoveReversedTime int
 	// Pause and SuperPause are the controllers of that name that ran this tick, for the
 	// engine to start: one of each can (sys.pausetimebuffer, supertimebuffer).

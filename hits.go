@@ -90,7 +90,7 @@ func (p *hitPhase) begin() {
 		rt.fellBefore = rt.Context.GetHit.Fall
 		rt.acts = !rt.heldByPause && rt.HitPause == 0
 		rt.changing = rt.Context.StateEntryPending
-		rt.reversalStood = rt.Context.ReversalAttr() > 0 && !rt.Context.ReversalSpent()
+		rt.reversalStood = rt.Context.ReversalAttr() > 0
 		rt.hitActive = rt.Context.MoveType != 'I' || rt.reversalStood
 		rt.hitMoveType = rt.Context.MoveType
 		rt.tradeLost = false
@@ -172,7 +172,7 @@ func attackRank(rt *FighterRuntime) int {
 	switch {
 	case rt.reversalStood:
 		return 2
-	case rt.standingAttack():
+	case rt.armed():
 		return 1
 	}
 	return 0
@@ -231,7 +231,7 @@ func (p *hitPhase) hasTrade() bool {
 		if attacker.rt.Context.Ikemen100Bugs {
 			return false
 		}
-		if attacker.rt.Context.ReversalAttr() > 0 || !attacker.rt.standingAttack() || attacker.rt.hitParams().P1StateNo < 0 {
+		if attacker.rt.Context.ReversalAttr() > 0 || !attacker.rt.armed() || attacker.rt.hitParams().P1StateNo < 0 {
 			continue
 		}
 		for _, other := range p.chars {
@@ -337,7 +337,7 @@ func (p *hitPhase) beats(attacker, getter hitGetter) bool {
 	if own.hadHit(attacker.ref) || (reverses && own.hasReversed(attacker.ref)) {
 		return true
 	}
-	if !reverses && (!own.standingAttack() || !own.hitActive || own.Context.StateType == 'L') {
+	if !reverses && (!own.armed() || !own.hitActive || own.Context.StateType == 'L') {
 		return true
 	}
 	if reverses {
@@ -368,7 +368,7 @@ func (p *hitPhase) trades(attacker, getter hitGetter) bool {
 	if slices.Contains(p.traded, [2]evaluator.TargetRef{getter.ref, attacker.ref}) {
 		return true
 	}
-	if getter.rt.Context.ReversalAttr() > 0 || !getter.rt.standingAttack() || !getter.rt.hitActive {
+	if getter.rt.Context.ReversalAttr() > 0 || !getter.rt.armed() || !getter.rt.hitActive {
 		return false
 	}
 	mine, its := attacker.rt.hitParams(), getter.rt.hitParams()
@@ -473,7 +473,11 @@ func (rt *FighterRuntime) stateOwner(slot int) int {
 // with it (nightly 4aa65050, char.go:12105, 12731).
 func (p *hitPhase) land(attacker, getter hitGetter, traded bool) error {
 	rt := attacker.rt
-	hit, guarded, params := strike(p.runtimes, attacker.ref.Slot, getter, rt.armedHitDef(), *rt.hitParams(), &rt.Context, false, p.clock, p.sounds)
+	// The attr a hit carries is the HitDef's as it stands, its state type changed by a projectile that touched while the fighter
+	// lay down included (ghv.attr = hd.attr, v1.0.0, char.go:11064).
+	hitDef := *rt.hitParams()
+	hitDef.Attr = rt.Context.ArmedAttr()
+	hit, guarded, params := strike(p.runtimes, attacker.ref.Slot, getter, rt.armedHitDef(), hitDef, &rt.Context, false, p.clock, p.sounds)
 	if !hit.Hit {
 		return nil
 	}
@@ -515,13 +519,6 @@ func (rt *FighterRuntime) hitDefHas(ref evaluator.TargetRef) bool {
 		return slices.Contains(rt.Context.HitDefHelpers, ref)
 	}
 	return rt.Context.HitDefHits&(1<<ref.Slot) != 0
-}
-
-// standingAttack reports a HitDef that was not spent, on the only one it hits or by a reversal, before this
-// tick: at the end of the tick of its contact Ikemen GO makes its attr one that is none (updateStateType, v1.0.0,
-// char.go:1018-1022, 12999-13003).
-func (rt *FighterRuntime) standingAttack() bool {
-	return rt.armed() && rt.hitBefore != allSlots
 }
 
 // hadHit reports that the fighter's HitDef had hit ref before this tick: Ikemen GO notes the hits of a tick at
@@ -640,6 +637,12 @@ func (p *hitPhase) projectilesOn(getter hitGetter, slot int) error {
 			continue
 		}
 		touchedByProjectile = touchedByProjectile || ofProjectile
+		// Where hitResultCheck begins, past the boxes and the depth: the projectile of a fighter lying down does not hit, and
+		// marks it (char.go:10813-10817). It counts as touching for the one a tick (char.go:13832) and keeps its hits.
+		if rt.Context.StateType == 'L' {
+			rt.Context.LyingTouch = true
+			continue
+		}
 		if getter.rt.gotHitTick && evaluator.IsThrow(getter.rt.Context.GetHit.Attr) {
 			continue
 		}
@@ -681,10 +684,6 @@ func (p *hitPhase) projectileCanHit(getter hitGetter, slot int, proj *Projectile
 		return false
 	}
 	if (proj.HitPause > 0 && !proj.contact) || proj.missLeft > 0 {
-		return false
-	}
-	// One of a fighter lying down hits nobody (char.go:11431-11434).
-	if owner.StateType == 'L' {
 		return false
 	}
 	return hittable(getter, evaluator.TargetRef{Slot: slot}, params, params.Attr)

@@ -281,6 +281,8 @@ func downRecoverTime(params combat.HitDefParams, defender *evaluator.Context) in
 
 // forceStance is forcestand and forcecrouch: they change the defender's state
 // type on the way to the get-hit state (char.go:13180-13184).
+// shortcut: v1.0.0 changes the stance (char.go:12607-12611) after the HitDef is spent (12537-12541), here it is before: a HitDef
+// spent in a trade with a forcestand one keeps the new stance in its attr.
 func forceStance(params combat.HitDefParams, ctx *evaluator.Context) {
 	if params.ForceStand && ctx.StateType == 'C' {
 		ctx.ChangeStateType('S')
