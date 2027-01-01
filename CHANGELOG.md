@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.149.0] - 2027-01-01
+
+### Changed
+
+- `NewFighterRuntime` is gone: `FighterProgram.NewRuntime` and `NewRoundRuntime` make every runtime, with what the program knows.
+- The controllers that name a map are told by their registration, no longer by lists written by hand.
+- The longest functions of `evaluator`, `statemachine`, `combat` and `input` are cut into named parts. No match changes.
+
 ## [2.148.0] - 2027-01-01
 
 ### Changed
@@ -1880,7 +1888,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.148.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.149.0...HEAD
+[2.149.0]: https://github.com/openkakutou/engine/compare/v2.148.0...v2.149.0
 [2.148.0]: https://github.com/openkakutou/engine/compare/v2.147.0...v2.148.0
 [2.147.0]: https://github.com/openkakutou/engine/compare/v2.146.0...v2.147.0
 [2.146.0]: https://github.com/openkakutou/engine/compare/v2.145.0...v2.146.0

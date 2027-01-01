@@ -493,6 +493,26 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 		P2Facing:          parseIntOr(params["p2facing"], 0),
 		NumHits:           parseIntOr(params["numhits"], 1),
 	}
+	// In this order: readGuard reads what readTimes and readHitAndFall set.
+	p.readTimes(params)
+	p.readAnimTypes(params)
+	p.readHitAndFall(params)
+	p.readGuard(params)
+	p.readScoreAndChains(params)
+	p.readDistances(params)
+	first, second, _ := strings.Cut(params["unhittabletime"], ",")
+	p.UnhittableTime = [2]int{parseIntOr(first, Unwritten), parseIntOr(second, Unwritten)}
+	p.GuardKill = parseIntOr(params["guard.kill"], 1) != 0
+	p.ForceNoFall = parseIntOr(params["forcenofall"], 0) != 0
+	p.AirFall = parseIntOr(params["air.fall"], boolInt(p.GroundFall)) != 0
+	for i, key := range cornerPushKeys {
+		p.CornerPushVelOff[i], p.HasCornerPushVelOff[i] = parseFloatWritten(params[key])
+	}
+	return p
+}
+
+// readTimes reads the pause, hit and slide times.
+func (p *HitDefParams) readTimes(params map[string]string) {
 	if raw, ok := params["pausetime"]; ok {
 		first, second := raw, ""
 		if i := strings.IndexByte(raw, ','); i >= 0 {
@@ -506,6 +526,10 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.GroundHitTime = parseIntOr(params["ground.hittime"], 0)
 	p.GroundSlideTime = parseIntOr(params["ground.slidetime"], 0)
 	p.AirHitTime = parseIntOr(params["air.hittime"], defaultAirHitTime)
+}
+
+// readAnimTypes reads the animation types of the hit, in the air and in a fall.
+func (p *HitDefParams) readAnimTypes(params map[string]string) {
 	p.AnimType = animTypeCode(params["animtype"])
 	p.AirAnimType = p.AnimType
 	if raw, ok := params["air.animtype"]; ok {
@@ -519,6 +543,10 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	default:
 		p.FallAnimType = animTypeBack
 	}
+}
+
+// readHitAndFall reads the hit types, the velocities, the fall and the forced stances.
+func (p *HitDefParams) readHitAndFall(params map[string]string) {
 	p.GroundType = hitTypeCode(params["ground.type"], defaultGroundType)
 	p.AirType = hitTypeCode(params["air.type"], p.GroundType)
 	p.GroundVelocityY = velocityY(params["ground.velocity"])
@@ -537,6 +565,10 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.GroundFall = parseIntOr(params["fall"], 0) != 0
 	p.ForceStand = parseIntOr(params["forcestand"], boolInt(p.GroundVelocityY != 0)) != 0
 	p.ForceCrouch = parseIntOr(params["forcecrouch"], 0) != 0
+}
+
+// readGuard reads what the guard of the HitDef changes: its flags, pause, times and velocities, and the override it misses on.
+func (p *HitDefParams) readGuard(params map[string]string) {
 	p.MissOnOverride = -1
 	if value, written := parseFloatWritten(params["missonoverride"]); written {
 		p.MissOnOverride = boolInt(value != 0) // evalB, v1.0.0, bytecode.go:7669-7670
@@ -562,6 +594,10 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	// Each part not written keeps its own default (v1.0.0, char.go:892-893).
 	p.AirGuardVelocityX = parseFloatOr(velocityXRaw(params["airguard.velocity"]), p.AirVelocityX*1.5)
 	p.AirGuardVelocityY = parseFloatOr(velocityYRaw(params["airguard.velocity"]), p.AirVelocityY*0.5)
+}
+
+// readScoreAndChains reads the score, the life and power taken and given, the chain ids and the juggle points.
+func (p *HitDefParams) readScoreAndChains(params map[string]string) {
 	p.Score = scorePair(params["score"])
 	p.RedLife, p.HasRedLife = redLifePair(params["redlife"])
 	p.DizzyPoints = parseIntOr(params["dizzypoints"], Unwritten)
@@ -577,6 +613,10 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 		p.NoChainID[i] = parseIntOr(part, -1)
 	}
 	p.AirJuggle = parseIntOr(params["air.juggle"], 0)
+}
+
+// readDistances reads the distances the HitDef holds the defender at (mindist, maxdist, snap).
+func (p *HitDefParams) readDistances(params map[string]string) {
 	p.MinDist, p.HasMinDist = distancePair(params["mindist"])
 	p.MaxDist, p.HasMaxDist = distancePair(params["maxdist"])
 	snap, hasSnap := distancePair(params["snap"])
@@ -585,15 +625,6 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 			p.MinDist[i], p.MaxDist[i], p.HasMinDist[i], p.HasMaxDist[i] = snap[i], snap[i], true, true
 		}
 	}
-	first, second, _ := strings.Cut(params["unhittabletime"], ",")
-	p.UnhittableTime = [2]int{parseIntOr(first, Unwritten), parseIntOr(second, Unwritten)}
-	p.GuardKill = parseIntOr(params["guard.kill"], 1) != 0
-	p.ForceNoFall = parseIntOr(params["forcenofall"], 0) != 0
-	p.AirFall = parseIntOr(params["air.fall"], boolInt(p.GroundFall)) != 0
-	for i, key := range cornerPushKeys {
-		p.CornerPushVelOff[i], p.HasCornerPushVelOff[i] = parseFloatWritten(params[key])
-	}
-	return p
 }
 
 // distancePair reads the x and y of a mindist, maxdist or snap and which are written.

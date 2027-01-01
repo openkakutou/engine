@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 ---
 # One Way to Make a Fighter's Runtime
 
@@ -7,8 +7,8 @@ status: in_progress
 `NewFighterRuntime` makes a runtime from the states alone, without the character's program: a second copy of what `FighterProgram.NewRuntime` does, which forgets what is added to the first (the names of the commands, item 157). Only tests call it.
 
 ## Acceptance Criteria
-- [ ] Every runtime is made by `FighterProgram.NewRuntime` or `NewRoundRuntime`, those of the tests too, and `NewFighterRuntime` is gone
-- [ ] No match changes
+- [x] Every runtime is made by `FighterProgram.NewRuntime` or `NewRoundRuntime`, those of the tests too, and `NewFighterRuntime` is gone
+- [x] No match changes
 
 ## Notes
 It is exported: its removal goes in the changelog.

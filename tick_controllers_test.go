@@ -29,9 +29,9 @@ func tickPairFor(t *testing.T, progs [2]FighterProgram, fighters [2]match.Fighte
 	fighters[match.SideP2].Side = match.SideP2
 	var runtimes [2]FighterRuntime
 	for side := range runtimes {
-		rt, err := NewFighterRuntime(fighters[side], progs[side].States)
+		rt, err := progs[side].NewRuntime(fighters[side])
 		if err != nil {
-			t.Fatalf("NewFighterRuntime(side %d): %v", side, err)
+			t.Fatalf("NewRuntime(side %d): %v", side, err)
 		}
 		yaccel(t, &rt, gravity)
 		runtimes[side] = rt
@@ -476,10 +476,10 @@ func allocsPerTick(t *testing.T, states map[int]cns.StateDef) float64 {
 	programs := [2]FighterProgram{match.SideP1: FighterProgram{}.WithStates(states), match.SideP2: {States: idle}}
 	var runtimes [2]FighterRuntime
 	var err error
-	if runtimes[match.SideP1], err = NewFighterRuntime(p1, states); err != nil {
+	if runtimes[match.SideP1], err = newRuntimeFromStates(p1, states); err != nil {
 		t.Fatal(err)
 	}
-	if runtimes[match.SideP2], err = NewFighterRuntime(p2, idle); err != nil {
+	if runtimes[match.SideP2], err = newRuntimeFromStates(p2, idle); err != nil {
 		t.Fatal(err)
 	}
 	state, err := match.NewMatchState(1, 100000, p1, p2)
@@ -574,7 +574,7 @@ func TestTick_DefenderInUnchangedTypeState_ReactsByTheInheritedAirType(t *testin
 	progs := [2]FighterProgram{hitWithAirHitTime(), defender}
 	var runtimes [2]FighterRuntime
 	for side := range runtimes {
-		rt, err := NewFighterRuntime(fighters[side], progs[side].States)
+		rt, err := progs[side].NewRuntime(fighters[side])
 		if err != nil {
 			t.Fatal(err)
 		}

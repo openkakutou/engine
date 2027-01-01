@@ -196,17 +196,11 @@ func (t *fighterTurn) readTables(round, tick int, seed int32) {
 	ctx.GameTime = tick
 	ctx.RandSeed = seed
 	ctx.YAccel = ctx.Consts.Lookup("movement.yaccel").Number
-	// The animation tables the triggers read: the fighter's own (set once
-	// at its start when not precomputed) and the opponent's, which a
-	// ChangeAnim2 shows, even one run later in this tick (built once when
-	// not precomputed).
+	// The animation tables the triggers read: the fighter's own (set at its
+	// start when not precomputed) and the opponent's, which a ChangeAnim2
+	// shows, even one run later in this tick (built once when not precomputed).
 	if progs.own.animIndex != nil {
 		ctx.Anims = progs.own.animIndex
-	} else if ctx.Anims == nil {
-		ctx.Anims = progs.own.animationTable()
-	}
-	if ctx.OwnStates == nil {
-		ctx.OwnStates = programStates{progs.own}
 	}
 	if progs.opp.animIndex != nil {
 		ctx.OpponentAnims = progs.opp.animIndex

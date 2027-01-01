@@ -77,7 +77,7 @@ func TestPoseFighter_EntersThePoseOfAShakingFighterButNotOfOneInHitPause(t *test
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			fs := match.FighterState{Side: match.SideP1, Health: 1000}
-			rt, err := NewFighterRuntime(fs, states)
+			rt, err := newRuntimeFromStates(fs, states)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -103,7 +103,7 @@ func TestPoseFighter_AFighterInItsOpponentsStatesEntersItsOwnPose(t *testing.T) 
 		180: {Number: 180, Type: cns.StateTypeStanding, Anim: 180},
 	}
 	fs := match.FighterState{Side: match.SideP1, Health: 1000}
-	rt, err := NewFighterRuntime(fs, states)
+	rt, err := newRuntimeFromStates(fs, states)
 	if err != nil {
 		t.Fatal(err)
 	}

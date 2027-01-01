@@ -16,6 +16,11 @@ import (
 	"github.com/openkakutou/stage"
 )
 
+// newRuntimeFromStates is the runtime of a fighter of a character that is only its states, at the start of the round.
+func newRuntimeFromStates(fighter match.FighterState, states map[int]cns.StateDef) (FighterRuntime, error) {
+	return FighterProgram{States: states}.NewRuntime(fighter)
+}
+
 func idleStates() map[int]cns.StateDef {
 	return map[int]cns.StateDef{
 		0: {Number: 0, Type: cns.StateTypeStanding, Anim: 0, Ctrl: true},
@@ -50,14 +55,14 @@ func TestTick_AdvancesPhysics_WhenNoStateChangeOccurs(t *testing.T) {
 	p1Fighter := match.FighterState{Side: match.SideP1, Position: match.Position{X: -10, Y: 5}, Health: 1000}
 	p2Fighter := match.FighterState{Side: match.SideP2, Position: match.Position{X: 10}, Health: 1000}
 
-	p1Runtime, err := NewFighterRuntime(p1Fighter, states)
+	p1Runtime, err := p1.NewRuntime(p1Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p1): %v", err)
+		t.Fatalf("NewRuntime(p1): %v", err)
 	}
 	yaccel(t, &p1Runtime, 1.0)
-	p2Runtime, err := NewFighterRuntime(p2Fighter, states)
+	p2Runtime, err := p2.NewRuntime(p2Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p2): %v", err)
+		t.Fatalf("NewRuntime(p2): %v", err)
 	}
 
 	state, err := match.NewMatchState(1, 1000, p1Fighter, p2Fighter)
@@ -111,13 +116,13 @@ func TestTick_StateTransition_ResetsAnimAndAnimTime_ToTheEnteredStatesOwn(t *tes
 	p1Fighter := match.FighterState{Side: match.SideP1, Health: 1000}
 	p2Fighter := match.FighterState{Side: match.SideP2, Health: 1000}
 
-	p1Runtime, err := NewFighterRuntime(p1Fighter, states)
+	p1Runtime, err := prog.NewRuntime(p1Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p1): %v", err)
+		t.Fatalf("NewRuntime(p1): %v", err)
 	}
-	p2Runtime, err := NewFighterRuntime(p2Fighter, idleStates())
+	p2Runtime, err := idleProg.NewRuntime(p2Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p2): %v", err)
+		t.Fatalf("NewRuntime(p2): %v", err)
 	}
 
 	state, err := match.NewMatchState(1, 1000, p1Fighter, p2Fighter)
@@ -187,13 +192,13 @@ func TestTick_AppliesActiveHitDef_ReducesDefenderHealthAndReportsKO(t *testing.T
 	p1Fighter := match.FighterState{Side: match.SideP1, StateNo: 200, Health: 1000}
 	p2Fighter := match.FighterState{Side: match.SideP2, StateNo: 0, Health: 20}
 
-	p1Runtime, err := NewFighterRuntime(p1Fighter, attackerStates)
+	p1Runtime, err := attacker.NewRuntime(p1Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p1): %v", err)
+		t.Fatalf("NewRuntime(p1): %v", err)
 	}
-	p2Runtime, err := NewFighterRuntime(p2Fighter, defenderStates)
+	p2Runtime, err := defender.NewRuntime(p2Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p2): %v", err)
+		t.Fatalf("NewRuntime(p2): %v", err)
 	}
 
 	state, err := match.NewMatchState(1, 1000, p1Fighter, p2Fighter)
@@ -265,13 +270,13 @@ func TestTick_AppliesPowerAdd_UpdatesFighterStatesPowerInResultState(t *testing.
 	p1Fighter := match.FighterState{Side: match.SideP1, StateNo: 200, Health: 1000}
 	p2Fighter := match.FighterState{Side: match.SideP2, StateNo: 0, Health: 1000}
 
-	p1Runtime, err := NewFighterRuntime(p1Fighter, attackerStates)
+	p1Runtime, err := attacker.NewRuntime(p1Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p1): %v", err)
+		t.Fatalf("NewRuntime(p1): %v", err)
 	}
-	p2Runtime, err := NewFighterRuntime(p2Fighter, defenderStates)
+	p2Runtime, err := defender.NewRuntime(p2Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p2): %v", err)
+		t.Fatalf("NewRuntime(p2): %v", err)
 	}
 
 	state, err := match.NewMatchState(1, 1000, p1Fighter, p2Fighter)
@@ -316,13 +321,13 @@ func TestTick_PlaySndController_RecordsEventForTriggeringFighterOnly(t *testing.
 	p1Fighter := match.FighterState{Side: match.SideP1, StateNo: 200, Health: 1000}
 	p2Fighter := match.FighterState{Side: match.SideP2, StateNo: 0, Health: 1000}
 
-	p1Runtime, err := NewFighterRuntime(p1Fighter, attackerStates)
+	p1Runtime, err := attacker.NewRuntime(p1Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p1): %v", err)
+		t.Fatalf("NewRuntime(p1): %v", err)
 	}
-	p2Runtime, err := NewFighterRuntime(p2Fighter, defenderStates)
+	p2Runtime, err := defender.NewRuntime(p2Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p2): %v", err)
+		t.Fatalf("NewRuntime(p2): %v", err)
 	}
 
 	state, err := match.NewMatchState(1, 1000, p1Fighter, p2Fighter)
@@ -358,13 +363,13 @@ func TestTick_NoPlaySndController_ReturnsNoSoundsForEitherFighter(t *testing.T) 
 	p1Fighter := match.FighterState{Side: match.SideP1, Health: 1000}
 	p2Fighter := match.FighterState{Side: match.SideP2, Health: 1000}
 
-	p1Runtime, err := NewFighterRuntime(p1Fighter, states)
+	p1Runtime, err := p1.NewRuntime(p1Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p1): %v", err)
+		t.Fatalf("NewRuntime(p1): %v", err)
 	}
-	p2Runtime, err := NewFighterRuntime(p2Fighter, states)
+	p2Runtime, err := p2.NewRuntime(p2Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p2): %v", err)
+		t.Fatalf("NewRuntime(p2): %v", err)
 	}
 
 	state, err := match.NewMatchState(1, 1000, p1Fighter, p2Fighter)
@@ -412,13 +417,13 @@ func TestTick_BothFightersPlaySnd_EventsDoNotCrossSides(t *testing.T) {
 	p1Fighter := match.FighterState{Side: match.SideP1, Health: 1000}
 	p2Fighter := match.FighterState{Side: match.SideP2, Health: 1000}
 
-	p1Runtime, err := NewFighterRuntime(p1Fighter, p1States)
+	p1Runtime, err := p1.NewRuntime(p1Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p1): %v", err)
+		t.Fatalf("NewRuntime(p1): %v", err)
 	}
-	p2Runtime, err := NewFighterRuntime(p2Fighter, p2States)
+	p2Runtime, err := p2.NewRuntime(p2Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p2): %v", err)
+		t.Fatalf("NewRuntime(p2): %v", err)
 	}
 
 	state, err := match.NewMatchState(1, 1000, p1Fighter, p2Fighter)
@@ -496,13 +501,13 @@ func TestTick_TickConfigAddsNoAllocationBeyondInputRecognition(t *testing.T) {
 	p1Fighter := match.FighterState{Side: match.SideP1, Position: match.Position{X: -10}, Health: 1000}
 	p2Fighter := match.FighterState{Side: match.SideP2, Position: match.Position{X: 10}, Health: 1000}
 
-	p1Runtime, err := NewFighterRuntime(p1Fighter, states)
+	p1Runtime, err := p1.NewRuntime(p1Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p1): %v", err)
+		t.Fatalf("NewRuntime(p1): %v", err)
 	}
-	p2Runtime, err := NewFighterRuntime(p2Fighter, states)
+	p2Runtime, err := p2.NewRuntime(p2Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p2): %v", err)
+		t.Fatalf("NewRuntime(p2): %v", err)
 	}
 
 	state, err := match.NewMatchState(1, 1000, p1Fighter, p2Fighter)
@@ -611,9 +616,9 @@ func TestTick_RunsAsAnEmptyState_WhenAFightersCurrentStateIsNotInItsLoadedStates
 	p1Fighter := match.FighterState{Side: match.SideP1, StateNo: 999, Health: 1000}
 	p2Fighter := match.FighterState{Side: match.SideP2, Health: 1000}
 
-	p2Runtime, err := NewFighterRuntime(p2Fighter, states)
+	p2Runtime, err := p2.NewRuntime(p2Fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p2): %v", err)
+		t.Fatalf("NewRuntime(p2): %v", err)
 	}
 
 	state, err := match.NewMatchState(1, 1000, p1Fighter, p2Fighter)
@@ -621,7 +626,7 @@ func TestTick_RunsAsAnEmptyState_WhenAFightersCurrentStateIsNotInItsLoadedStates
 		t.Fatalf("NewMatchState: %v", err)
 	}
 
-	// p1Runtime is built by hand (not via NewFighterRuntime, which would
+	// p1Runtime is built by hand (not via NewRuntime, which would
 	// itself reject StateNo 999) to exercise Tick's own error path when a
 	// caller-supplied runtime references a state absent from the loaded
 	// character.
@@ -647,13 +652,13 @@ func tickOnce(t *testing.T, roundTimer, p1Health, p2Health int) TickResult {
 	states := idleStates()
 	p1Fighter := match.FighterState{Side: match.SideP1, Position: match.Position{X: -10}, Health: p1Health}
 	p2Fighter := match.FighterState{Side: match.SideP2, Position: match.Position{X: 10}, Health: p2Health}
-	p1Runtime, err := NewFighterRuntime(p1Fighter, states)
+	p1Runtime, err := newRuntimeFromStates(p1Fighter, states)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p1): %v", err)
+		t.Fatalf("NewRuntime(p1): %v", err)
 	}
-	p2Runtime, err := NewFighterRuntime(p2Fighter, states)
+	p2Runtime, err := newRuntimeFromStates(p2Fighter, states)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p2): %v", err)
+		t.Fatalf("NewRuntime(p2): %v", err)
 	}
 	state, err := match.NewMatchState(1, roundTimer, p1Fighter, p2Fighter)
 	if err != nil {

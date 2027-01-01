@@ -133,7 +133,7 @@ func timesAfterEachTick(t *testing.T, prog FighterProgram, p1 match.FighterState
 		t.Fatal(err)
 	}
 	yaccel(t, &r1, gravity)
-	r2, err := NewFighterRuntime(p2, idleStates())
+	r2, err := newRuntimeFromStates(p2, idleStates())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -159,7 +159,7 @@ func TestTick_AHelperDestroyedBetweenTheTurnsOfOthers_TheOthersKeepTheirTurnsAnd
 func TestTickFighter_ChangesTheRuntimeItIsGiven(t *testing.T) {
 	states := map[int]cns.StateDef{0: standing(0, ctrlWith("VarSet", "1", map[string]string{"var(1)": "5"}))}
 	prog := FighterProgram{States: states}
-	rt, err := NewFighterRuntime(match.FighterState{Side: match.SideP1, Health: 1000}, states)
+	rt, err := newRuntimeFromStates(match.FighterState{Side: match.SideP1, Health: 1000}, states)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -24,11 +24,11 @@ func TestTick_Camera_IsReadByTheCameraTriggersOfBothFighters(t *testing.T) {
 		fvarSet("3", "CameraPos Y"), fvarSet("4", "p2,CameraZoom"), fvarSet("5", "TopEdge"), fvarSet("6", "p2,BackEdgeDist"))}
 	p1 := match.FighterState{Side: match.SideP1, Facing: match.FacingRight, Health: 1000}
 	p2 := match.FighterState{Side: match.SideP2, Facing: match.FacingLeft, Position: match.Position{X: 60}, Health: 1000}
-	rt1, err := NewFighterRuntime(p1, read)
+	rt1, err := newRuntimeFromStates(p1, read)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt2, err := NewFighterRuntime(p2, read)
+	rt2, err := newRuntimeFromStates(p2, read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,11 +248,11 @@ func TestTick_IsHomeTeam_FollowsTheConfiguredHomeSide(t *testing.T) {
 	}{{0, 1, 0}, {1, 0, 1}} {
 		p1 := match.FighterState{Side: match.SideP1, Facing: match.FacingRight, Health: 1000}
 		p2 := match.FighterState{Side: match.SideP2, Facing: match.FacingLeft, Position: match.Position{X: 60}, Health: 1000}
-		rt1, err := NewFighterRuntime(p1, read)
+		rt1, err := newRuntimeFromStates(p1, read)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rt2, err := NewFighterRuntime(p2, read)
+		rt2, err := newRuntimeFromStates(p2, read)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -282,11 +282,11 @@ func TestTick_MatchNo_IsTheOneOfTheConfiguration(t *testing.T) {
 	}{{0, 11}, {1, 11}, {3, 33}} {
 		p1 := match.FighterState{Side: match.SideP1, Facing: match.FacingRight, Health: 1000}
 		p2 := match.FighterState{Side: match.SideP2, Facing: match.FacingLeft, Position: match.Position{X: 60}, Health: 1000}
-		rt1, err := NewFighterRuntime(p1, read)
+		rt1, err := newRuntimeFromStates(p1, read)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rt2, err := NewFighterRuntime(p2, read)
+		rt2, err := newRuntimeFromStates(p2, read)
 		if err != nil {
 			t.Fatal(err)
 		}

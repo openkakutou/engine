@@ -44,11 +44,11 @@ func TestTick_OpponentTriggers_SecondFighterSeesTheFirstOnesNewState_FirstSeesTh
 	}
 	p1 := match.FighterState{Side: match.SideP1, Facing: match.FacingRight, Position: match.Position{X: -10}, Health: 1000}
 	p2 := match.FighterState{Side: match.SideP2, Facing: match.FacingLeft, Position: match.Position{X: 30}, Health: 1000}
-	r1, err := NewFighterRuntime(p1, p1States)
+	r1, err := newRuntimeFromStates(p1, p1States)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r2, err := NewFighterRuntime(p2, p2States)
+	r2, err := newRuntimeFromStates(p2, p2States)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,11 +323,11 @@ func tickAllocs(t *testing.T, ctrls []cns.Controller) float64 {
 	states := map[int]cns.StateDef{0: standing(0, ctrls...)}
 	p1 := match.FighterState{Side: match.SideP1, Facing: match.FacingRight, Position: match.Position{X: -10}, Health: 1000}
 	p2 := match.FighterState{Side: match.SideP2, Facing: match.FacingLeft, Position: match.Position{X: 10}, Health: 1000}
-	rt1, err := NewFighterRuntime(p1, states)
+	rt1, err := newRuntimeFromStates(p1, states)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt2, err := NewFighterRuntime(p2, states)
+	rt2, err := newRuntimeFromStates(p2, states)
 	if err != nil {
 		t.Fatal(err)
 	}

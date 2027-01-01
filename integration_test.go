@@ -115,13 +115,13 @@ func TestIntegration_FullScriptedMatch_TwoRealCharactersRunsToACorrectWinConditi
 		t.Fatalf("match.NewMatchState: %v", err)
 	}
 
-	p1Runtime, err := NewFighterRuntime(p1Start, prog.States)
+	p1Runtime, err := prog.NewRuntime(p1Start)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p1): %v", err)
+		t.Fatalf("NewRuntime(p1): %v", err)
 	}
-	p2Runtime, err := NewFighterRuntime(p2Start, prog.States)
+	p2Runtime, err := prog.NewRuntime(p2Start)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p2): %v", err)
+		t.Fatalf("NewRuntime(p2): %v", err)
 	}
 
 	programs := [2]FighterProgram{match.SideP1: prog, match.SideP2: prog}
@@ -162,13 +162,13 @@ func TestIntegration_FullScriptedMatch_TwoRealCharactersRunsToACorrectWinConditi
 		}
 		*state = *nextState
 
-		p1Runtime, err = NewFighterRuntime(p1Start, prog.States)
+		p1Runtime, err = prog.NewRuntime(p1Start)
 		if err != nil {
-			t.Fatalf("NewFighterRuntime(p1) after round reset: %v", err)
+			t.Fatalf("NewRuntime(p1) after round reset: %v", err)
 		}
-		p2Runtime, err = NewFighterRuntime(p2Start, prog.States)
+		p2Runtime, err = prog.NewRuntime(p2Start)
 		if err != nil {
-			t.Fatalf("NewFighterRuntime(p2) after round reset: %v", err)
+			t.Fatalf("NewRuntime(p2) after round reset: %v", err)
 		}
 		runtimes = [2]FighterRuntime{match.SideP1: p1Runtime, match.SideP2: p2Runtime}
 	}

@@ -56,20 +56,70 @@ func applyPause(ctrl cns.Controller, runner, on *evaluator.Context, super bool) 
 	var powerAdd int
 	r := evaluator.PauseRequest{Set: true, Darken: super, Unhittable: super, Anim: -1}
 	if super {
-		r.Time, r.Anim, r.AnimCommon = 30, 100, true
-		r.P2DefMul = on.Consts.Lookup("super.targetdefencemul").Number
-		v, ok, err := evalOptional(ctrl, "p2defmul", runner)
-		if err != nil {
+		if err := readSuperPauseDefence(ctrl, runner, on, &r); err != nil {
 			return err
 		}
-		if ok && v > 0 {
-			r.P2DefMul = v
+	}
+	if err := readPauseTimes(ctrl, runner, &r, &powerAdd); err != nil {
+		return err
+	}
+	if super {
+		checkUnusedLoose(ctrl, "pausebg", runner)
+	}
+	if err := readPauseFlags(ctrl, runner, &r); err != nil {
+		return err
+	}
+	if super {
+		if err := askBrightness(ctrl, runner, &r); err != nil {
+			return err
 		}
 	}
+	if raw, ok := ctrl.Parameters["anim"]; ok && super {
+		if err := readSuperPauseAnim(ctrl, runner, raw, &r); err != nil {
+			return err
+		}
+	}
+	if err := readPausePos(ctrl, runner, &r); err != nil {
+		return err
+	}
+	if raw, ok := ctrl.Parameters["sound"]; ok && super {
+		if err := askPauseSound(raw, runner, on); err != nil {
+			return err
+		}
+	}
+	dropTimesPastPause(&r)
+	if super {
+		// The power is given as the controller runs (bytecode.go:10518-10519).
+		owner := on.Player()
+		owner.Power = owner.ClampPower(owner.Power + powerAdd)
+		r.By = runner.Ref()
+		on.SuperPause = r
+	} else {
+		on.Pause = r
+	}
+	return nil
+}
+
+// readSuperPauseDefence gives r the time, the animation and the defence multiplier a SuperPause starts from.
+func readSuperPauseDefence(ctrl cns.Controller, runner, on *evaluator.Context, r *evaluator.PauseRequest) error {
+	r.Time, r.Anim, r.AnimCommon = 30, 100, true
+	r.P2DefMul = on.Consts.Lookup("super.targetdefencemul").Number
+	v, ok, err := evalOptional(ctrl, "p2defmul", runner)
+	if err != nil {
+		return err
+	}
+	if ok && v > 0 {
+		r.P2DefMul = v
+	}
+	return nil
+}
+
+// readPauseTimes reads the times of the pause and the power a SuperPause adds.
+func readPauseTimes(ctrl cns.Controller, runner *evaluator.Context, r *evaluator.PauseRequest, powerAdd *int) error {
 	ints := []struct {
 		key string
 		dst *int
-	}{{"time", &r.Time}, {"movetime", &r.MoveTime}, {"poweradd", &powerAdd}}
+	}{{"time", &r.Time}, {"movetime", &r.MoveTime}, {"poweradd", powerAdd}}
 	for _, p := range ints {
 		v, ok, err := evalParam(ctrl, p.key, runner)
 		if err != nil {
@@ -84,9 +134,11 @@ func applyPause(ctrl cns.Controller, runner, on *evaluator.Context, super bool) 
 	if v, ok, err := evalParam(ctrl, "endcmdbuftime", runner); err == nil && ok {
 		r.EndCmdBufTime = int(v)
 	}
-	if super {
-		checkUnusedLoose(ctrl, "pausebg", runner)
-	}
+	return nil
+}
+
+// readPauseFlags reads whether the pause darkens the screen and makes the fighter unhittable.
+func readPauseFlags(ctrl cns.Controller, runner *evaluator.Context, r *evaluator.PauseRequest) error {
 	bools := []struct {
 		key string
 		dst *bool
@@ -100,39 +152,44 @@ func applyPause(ctrl cns.Controller, runner, on *evaluator.Context, super bool) 
 			*p.dst = v != 0
 		}
 	}
-	if super {
-		if err := askBrightness(ctrl, runner, &r); err != nil {
-			return err
-		}
+	return nil
+}
+
+// readSuperPauseAnim reads the animation of a SuperPause from raw, the value of its anim parameter.
+func readSuperPauseAnim(ctrl cns.Controller, runner *evaluator.Context, raw string, r *evaluator.PauseRequest) error {
+	// "F 30": the prefix of the common animations may stand apart from the
+	// number (getDataPrefix, v1.0.0, compiler.go:6071-6115).
+	prefix, number := splitAnimPrefix(raw)
+	r.AnimCommon = !strings.EqualFold(prefix, "s")
+	v, err := evalPart(ctrl, "anim", number, runner)
+	if err != nil {
+		return err
 	}
-	if raw, ok := ctrl.Parameters["anim"]; ok && super {
-		// "F 30": the prefix of the common animations may stand apart from the
-		// number (getDataPrefix, v1.0.0, compiler.go:6071-6115).
-		prefix, number := splitAnimPrefix(raw)
-		r.AnimCommon = !strings.EqualFold(prefix, "s")
-		v, err := evalPart(ctrl, "anim", number, runner)
+	r.Anim = v.Int()
+	return nil
+}
+
+// readPausePos reads where the animation of the pause is shown.
+func readPausePos(ctrl cns.Controller, runner *evaluator.Context, r *evaluator.PauseRequest) error {
+	raw, ok := ctrl.Parameters["pos"]
+	if !ok {
+		return nil
+	}
+	for i, part := range evaluator.SplitList(raw) {
+		if i > 1 || part == "" {
+			break
+		}
+		v, err := evalPart(ctrl, "pos", part, runner)
 		if err != nil {
 			return err
 		}
-		r.Anim = v.Int()
+		r.Pos[i] = v.Float()
 	}
-	if raw, ok := ctrl.Parameters["pos"]; ok {
-		for i, part := range evaluator.SplitList(raw) {
-			if i > 1 || part == "" {
-				break
-			}
-			v, err := evalPart(ctrl, "pos", part, runner)
-			if err != nil {
-				return err
-			}
-			r.Pos[i] = v.Float()
-		}
-	}
-	if raw, ok := ctrl.Parameters["sound"]; ok && super {
-		if err := askPauseSound(raw, runner, on); err != nil {
-			return err
-		}
-	}
+	return nil
+}
+
+// dropTimesPastPause sets to 0 the move time and the command buffer time that fall outside the time of the pause.
+func dropTimesPastPause(r *evaluator.PauseRequest) {
 	r.Time = max(r.Time, 0)
 	r.MoveTime = max(r.MoveTime, 0)
 	if r.MoveTime > r.Time {
@@ -142,16 +199,6 @@ func applyPause(ctrl cns.Controller, runner, on *evaluator.Context, super bool) 
 	if r.EndCmdBufTime < 0 || r.EndCmdBufTime > r.Time {
 		r.EndCmdBufTime = 0
 	}
-	if super {
-		// The power is given as the controller runs (bytecode.go:10518-10519).
-		owner := on.Player()
-		owner.Power = owner.ClampPower(owner.Power + powerAdd)
-		r.By = runner.Ref()
-		on.SuperPause = r
-	} else {
-		on.Pause = r
-	}
-	return nil
 }
 
 // askPauseSound records the sound of a SuperPause of the fighter on (superPause_sound, v1.0.0, bytecode.go:10521-10529): one of the

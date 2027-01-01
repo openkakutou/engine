@@ -19,11 +19,26 @@ func init() {
 		{"RootMapSet", rootMaps, false}, {"RootMapAdd", rootMaps, true},
 		{"TeamMapSet", teamMaps, false}, {"TeamMapAdd", teamMaps, true},
 	} {
-		registerActing(c.name, func(ctrl cns.Controller, runner, on *evaluator.Context) error {
+		registerNamingMap(c.name, func(ctrl cns.Controller, runner, on *evaluator.Context) error {
 			return applyMapSet(ctrl, runner, on, c.owners, c.add)
 		})
 	}
 	registerActing("MapReset", applyMapReset)
+}
+
+// registerNamingMap registers a controller that writes the map its parameters name, by a map(name) key or a map
+// parameter (mapSetSub, compiler_functions.go:4785-4872). The registration is the one list of these types: what reads
+// their parameters asks for it through namesMap.
+func registerNamingMap(controllerType string, act ActFunc) {
+	registerActing(controllerType, act)
+	controllers[strings.ToLower(controllerType)].namesMap = true
+	keywordParams[strings.ToLower(controllerType)+":map"] = 0
+}
+
+// namesMap reports whether a controller type (any case) writes the map its parameters name.
+func namesMap(controllerType string) bool {
+	e, ok := controllers[strings.ToLower(controllerType)]
+	return ok && e.namesMap
 }
 
 // mapOwners are the maps a controller of the MapSet family writes, seen from the fighter that runs it or that its

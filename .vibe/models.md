@@ -138,7 +138,7 @@ Defined in: `program.go` (root package)
 | Context | `evaluator.Context` | |
 | Input | `input.State` | |
 | Combo | `combat.ComboState` | |
-Built via: `NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) (FighterRuntime, error)` — Time/AnimTime start at 0, Anim/Ctrl take the entered state's own declared values.
+Built via: `FighterProgram.NewRuntime(fighter match.FighterState) (FighterRuntime, error)` — Time/AnimTime start at 0, Anim/Ctrl take the entered state's own declared values.
 Defined in: `runtime.go` (root package)
 
 ## TickConfig

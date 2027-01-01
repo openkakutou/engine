@@ -212,7 +212,7 @@ func TestTick_AFighterActingAfterAnotherReadsItClampedToTheScreenEdge(t *testing
 	progs := [2]FighterProgram{{States: p1States}, {States: p2States}}
 	var runtimes [2]FighterRuntime
 	for side := range runtimes {
-		rt, err := NewFighterRuntime(fighters[side], progs[side].States)
+		rt, err := progs[side].NewRuntime(fighters[side])
 		if err != nil {
 			t.Fatal(err)
 		}

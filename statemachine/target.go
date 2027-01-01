@@ -74,6 +74,31 @@ func bindPoint(raw string) int {
 // (getTarget, targetDrop, char.go:8561-8586, 8790-8858).
 func applyTargetOp(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	op := evaluator.TargetOp{Kind: strings.ToLower(ctrl.Type), Time: 1, Kill: true, ID: -1, Index: -1, ExcludeID: -1, KeepOne: true}
+	if err := readTargetChoice(ctrl, runner, &op); err != nil {
+		return err
+	}
+	if err := readTargetPos(ctrl, runner, &op); err != nil {
+		return err
+	}
+	if err := readTargetVector(ctrl, runner, &op); err != nil {
+		return err
+	}
+	if err := readTargetAmounts(ctrl, runner, &op); err != nil {
+		return err
+	}
+	if err := readTargetFlags(ctrl, runner, &op); err != nil {
+		return err
+	}
+	scale := spaceScale(runner, on)
+	op.X, op.Y = op.X*scale, op.Y*scale
+	if runner.ActOnTarget != nil {
+		runner.ActOnTarget(runner, on, op)
+	}
+	return nil
+}
+
+// readTargetChoice reads which of the targets the operation is for.
+func readTargetChoice(ctrl cns.Controller, runner *evaluator.Context, op *evaluator.TargetOp) error {
 	for _, p := range []struct {
 		key string
 		dst *int
@@ -91,27 +116,39 @@ func applyTargetOp(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	} else if ok {
 		op.KeepOne = v != 0
 	}
-	if raw, ok := ctrl.Parameters["pos"]; ok {
-		for i, part := range evaluator.SplitList(raw) {
-			if i == 2 {
-				// BindToTarget's third pos value: Foot, Mid or Head.
-				op.Value = bindPoint(part)
-				break
-			}
-			if part == "" {
-				break
-			}
-			v, err := evalPart(ctrl, "pos", part, runner)
-			if err != nil {
-				return err
-			}
-			if i == 0 {
-				op.X, op.HasX = v.Float(), true
-			} else {
-				op.Y, op.HasY = v.Float(), true
-			}
+	return nil
+}
+
+// readTargetPos reads the pos parameter, the place BindToTarget and TargetBind put the target at.
+func readTargetPos(ctrl cns.Controller, runner *evaluator.Context, op *evaluator.TargetOp) error {
+	raw, ok := ctrl.Parameters["pos"]
+	if !ok {
+		return nil
+	}
+	for i, part := range evaluator.SplitList(raw) {
+		if i == 2 {
+			// BindToTarget's third pos value: Foot, Mid or Head.
+			op.Value = bindPoint(part)
+			break
+		}
+		if part == "" {
+			break
+		}
+		v, err := evalPart(ctrl, "pos", part, runner)
+		if err != nil {
+			return err
+		}
+		if i == 0 {
+			op.X, op.HasX = v.Float(), true
+		} else {
+			op.Y, op.HasY = v.Float(), true
 		}
 	}
+	return nil
+}
+
+// readTargetVector reads the x and y parameters, which take the place of what pos gave.
+func readTargetVector(ctrl cns.Controller, runner *evaluator.Context, op *evaluator.TargetOp) error {
 	x, hasX, err := evalOptional(ctrl, "x", runner)
 	if err != nil {
 		return err
@@ -126,6 +163,11 @@ func applyTargetOp(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	if hasY {
 		op.Y, op.HasY = y, true
 	}
+	return nil
+}
+
+// readTargetAmounts reads the score, the value and the time of the operation.
+func readTargetAmounts(ctrl cns.Controller, runner *evaluator.Context, op *evaluator.TargetOp) error {
 	if op.Kind == "targetscoreadd" {
 		points, _, err := evalOptional(ctrl, "value", runner)
 		if err != nil {
@@ -152,6 +194,11 @@ func applyTargetOp(ctrl cns.Controller, runner, on *evaluator.Context) error {
 			*p.dst = int(v)
 		}
 	}
+	return nil
+}
+
+// readTargetFlags reads the kill and absolute flags, and the dizzy and redlife ones of TargetLifeAdd.
+func readTargetFlags(ctrl cns.Controller, runner *evaluator.Context, op *evaluator.TargetOp) error {
 	bools := []struct {
 		key string
 		dst *bool
@@ -174,11 +221,6 @@ func applyTargetOp(ctrl cns.Controller, runner, on *evaluator.Context) error {
 		return err
 	} else if ok && op.Kind == "targetlifeadd" {
 		op.NoRedLife = redLife == 0
-	}
-	scale := spaceScale(runner, on)
-	op.X, op.Y = op.X*scale, op.Y*scale
-	if runner.ActOnTarget != nil {
-		runner.ActOnTarget(runner, on, op)
 	}
 	return nil
 }

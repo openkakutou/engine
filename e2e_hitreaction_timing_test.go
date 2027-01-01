@@ -84,7 +84,7 @@ func tradeScenario(t *testing.T, p1Pause, p2Pause string) *hitScenario {
 		withoutPush(d)
 	})
 	s.state.Fighters[match.SideP2].StateNo = 200
-	r2, err := NewFighterRuntime(s.state.Fighter(match.SideP2), s.programs[match.SideP2].States)
+	r2, err := s.programs[match.SideP2].NewRuntime(s.state.Fighter(match.SideP2))
 	if err != nil {
 		t.Fatal(err)
 	}

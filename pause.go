@@ -25,7 +25,8 @@ func pausedFor(state *match.TeamState, superMoveTime, pauseMoveTime int) bool {
 // tickOrFreeze is tickFighter for a fighter the pause leaves moving, its
 // move time counting down; a frozen one stays as it was, showing its current
 // frame.
-func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime *FighterRuntime, in input.TickInput, tick int, screen [2]float64, camera evaluator.Camera, round int, seed int32) (fighterTickOutput, error) {
+func (r *tickRun) tickOrFreeze(progs fighterPrograms, runtime *FighterRuntime, in input.TickInput) (fighterTickOutput, error) {
+	state, seed := r.state, r.state.RandSeed
 	if pausedFor(state, runtime.SuperMoveTime, runtime.PauseMoveTime) {
 		runtime.Context.Events, runtime.Context.SoundCuts = nil, evaluator.SoundCuts{}
 		settleInPause(runtime)
@@ -46,7 +47,7 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime *Fighte
 		return fighterTickOutput{Frame: frame, Frozen: true}, nil
 	}
 	inHitPause := runtime.HitPause > 0
-	out, err := tickFighter(progs, runtime, in, tick, screen, camera, round, seed)
+	out, err := tickFighter(progs, runtime, in, r.cfg.Tick, r.screen, r.cfg.Camera, state.Round, seed)
 	takeHitDamage(&runtime.Context)
 	takeHitPower(&runtime.Context)
 	spendMoveTime(state, runtime, inHitPause)

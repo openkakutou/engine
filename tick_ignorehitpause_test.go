@@ -23,13 +23,13 @@ func tickFrozenP1(t *testing.T, states map[int]cns.StateDef) TickResult {
 	t.Helper()
 	p1 := match.FighterState{Side: match.SideP1, Health: 1000}
 	p2 := match.FighterState{Side: match.SideP2, Position: match.Position{X: 900}, Health: 1000}
-	rt1, err := NewFighterRuntime(p1, states)
+	rt1, err := newRuntimeFromStates(p1, states)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime: %v", err)
+		t.Fatalf("NewRuntime: %v", err)
 	}
-	rt2, err := NewFighterRuntime(p2, idleStates())
+	rt2, err := newRuntimeFromStates(p2, idleStates())
 	if err != nil {
-		t.Fatalf("NewFighterRuntime: %v", err)
+		t.Fatalf("NewRuntime: %v", err)
 	}
 	rt1.Context.Vars[0] = 1
 	rt1.Context.Time = 5
@@ -136,9 +136,9 @@ func TestTickFighter_IgnoreHitPauseHitDef_CanHitWhileFrozen(t *testing.T) {
 	prog := FighterProgram{States: states}
 	fighter := match.FighterState{Side: match.SideP1, Health: 1000}
 	build := func(hitPause int) FighterRuntime {
-		rt, err := NewFighterRuntime(fighter, states)
+		rt, err := newRuntimeFromStates(fighter, states)
 		if err != nil {
-			t.Fatalf("NewFighterRuntime: %v", err)
+			t.Fatalf("NewRuntime: %v", err)
 		}
 		rt.HitPause = hitPause
 		return rt
@@ -256,8 +256,8 @@ func TestTick_FrozenTickWithIgnoreHitPauseController_AllocatesNoMoreThanAnUnfroz
 		states := state0(c)
 		p1 := match.FighterState{Side: match.SideP1, Health: 1000}
 		p2 := match.FighterState{Side: match.SideP2, Position: match.Position{X: 900}, Health: 1000}
-		rt1, _ := NewFighterRuntime(p1, states)
-		rt2, _ := NewFighterRuntime(p2, idleStates())
+		rt1, _ := newRuntimeFromStates(p1, states)
+		rt2, _ := newRuntimeFromStates(p2, idleStates())
 		if frozen {
 			rt1.HitPause = 1 << 30
 		}

@@ -106,19 +106,19 @@ func newHitScenario(t *testing.T, tweak func(attacker, defender map[int]cns.Stat
 	if err != nil {
 		t.Fatalf("NewMatchState: %v", err)
 	}
-	r1, err := NewFighterRuntime(p1, attacker)
+	programs := [2]FighterProgram{match.SideP1: {States: attacker, Animations: anims}, match.SideP2: {States: defender, Animations: anims}}
+	r1, err := programs[match.SideP1].NewRuntime(p1)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p1): %v", err)
+		t.Fatalf("NewRuntime(p1): %v", err)
 	}
-	r2, err := NewFighterRuntime(p2, defender)
+	r2, err := programs[match.SideP2].NewRuntime(p2)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime(p2): %v", err)
+		t.Fatalf("NewRuntime(p2): %v", err)
 	}
-	r1.Context.MugenVersion, r2.Context.MugenVersion = [2]int{1, 0}, [2]int{1, 0} // kfm's own
 	return &hitScenario{
 		t:        t,
 		state:    *ms,
-		programs: [2]FighterProgram{match.SideP1: {States: attacker, Animations: anims}, match.SideP2: {States: defender, Animations: anims}},
+		programs: programs,
 		runtimes: [2]FighterRuntime{match.SideP1: r1, match.SideP2: r2},
 	}
 }
@@ -446,7 +446,8 @@ func TestTick_LandedHit_ExpressionHitDefValuesAreEvaluatedWhenItRuns(t *testing.
 
 // A defender whose get-hit state is empty or missing shakes without freezing:
 // the state it enters (5000 without one, 5080 for a lying fighter, 5020 for any
-// other stance, char.go:13174-13200) runs nothing.
+// other stance, char.go:13174-13200) runs nothing. A defender whose first state is of type U keeps the type S the
+// character starts with, so the other stance is tested with an airborne one.
 func TestTick_LandedHit_WithoutTheGetHitState_ShakesTheDefenderAndDoesNotFail(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -456,7 +457,7 @@ func TestTick_LandedHit_WithoutTheGetHitState_ShakesTheDefenderAndDoesNotFail(t 
 	}{
 		{"character with no 5000 state", cns.StateTypeStanding, true, 5000},
 		{"liedown defender", cns.StateTypeLiedown, false, 5080},
-		{"undefined-stance defender", cns.StateType("U"), false, 5020},
+		{"airborne defender", cns.StateTypeAir, false, 5020},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

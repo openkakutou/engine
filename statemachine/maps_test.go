@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -166,4 +167,34 @@ func TestApplyController_RemapSpriteOfAnother(t *testing.T) {
 			t.Errorf("the one named shows %v as %d,%d, want %v", source, group, image, want)
 		}
 	}
+}
+
+// Every type that writes the map its parameters name is registered so (registerNamingMap), and no other is: each
+// registered type is run with a map(m) key, a helper that has a parent, a root and an enemy all with their own maps,
+// and the type is said to name a map exactly when one of those maps got a value. A type added to the family without the
+// registration, which would not be inspected for its map(name) keys, fails here.
+func TestControllers_TheTypesThatWriteAMapAreRegisteredAsNamingOne(t *testing.T) {
+	for name, e := range controllers {
+		t.Run(name, func(t *testing.T) {
+			enemy := &evaluator.Context{Maps: map[string]evaluator.Value{}}
+			parent := &evaluator.Context{Maps: map[string]evaluator.Value{}}
+			root := &evaluator.Context{Maps: map[string]evaluator.Value{}}
+			runner := &evaluator.Context{IsHelper: true, Parent: parent, Root: root, Maps: map[string]evaluator.Value{}, P2Slot: 1, P2: enemy}
+			// A controller that cannot run on such a context says so by its error, which is no write.
+			_ = e.runText(cns.Controller{Type: name, Parameters: map[string]string{"map(m)": "3"}}, runner)
+			wrote := false
+			for _, ctx := range []*evaluator.Context{runner, parent, root, enemy} {
+				wrote = wrote || len(ctx.Maps) > 0
+			}
+			if wrote != e.namesMap {
+				t.Errorf("a map(m) key: a map written = %v, registered as naming a map = %v", wrote, e.namesMap)
+			}
+		})
+	}
+	for _, e := range controllers {
+		if e.namesMap {
+			return
+		}
+	}
+	t.Error("no type is registered as naming a map")
 }

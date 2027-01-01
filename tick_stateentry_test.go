@@ -26,13 +26,6 @@ func TestNewRuntime_StartStateWithoutCtrl_GivesControlAsTheRoundStarts(t *testin
 			t.Errorf("%s: Ctrl = false at round start, want true (Ikemen GO system.go:3364)", name)
 		}
 	}
-	rt, err := NewFighterRuntime(match.FighterState{Side: match.SideP1, Health: 1000}, map[int]cns.StateDef{0: {Number: 0}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !rt.Context.Ctrl {
-		t.Error("NewFighterRuntime: Ctrl = false at round start, want true")
-	}
 }
 
 func TestTick_ZssEnteringAStateWithoutCtrlOrAnim_KeepsThemAndTheAnimationRuns(t *testing.T) {
@@ -113,7 +106,7 @@ func TestTick_ZssFaceP2_TurnsTowardAnOpponentBehind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt2, err := NewFighterRuntime(p2, idleStates())
+	rt2, err := newRuntimeFromStates(p2, idleStates())
 	if err != nil {
 		t.Fatal(err)
 	}

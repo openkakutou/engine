@@ -56,25 +56,27 @@ func newGuardRig(t *testing.T, p1 map[int]cns.StateDef, p1Start int, p2X float64
 	for _, def := range p2Extra {
 		p2[def.Number] = def
 	}
-	anims := []air.Animation{{Number: 140, Frames: []air.Frame{{Time: 3}}}}
+	// Animation 5 is the turn animation (autoTurn): a runtime reads the animations of its program as it is built.
+	anims := []air.Animation{{Number: 5, Frames: []air.Frame{{Time: 3}}}, {Number: 140, Frames: []air.Frame{{Time: 3}}}}
 	f1 := match.FighterState{Side: match.SideP1, Facing: match.FacingRight, Health: 1000, StateNo: p1Start}
 	f2 := match.FighterState{Side: match.SideP2, Facing: match.FacingLeft, Health: 1000, StateNo: p2Start, Position: match.Position{X: p2X}}
 	ms, err := match.NewMatchState(1, 1000, f1, f2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r1, err := NewFighterRuntime(f1, p1)
+	programs := [2]FighterProgram{{States: p1}, {States: p2, Animations: anims}}
+	r1, err := programs[match.SideP1].NewRuntime(f1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r2, err := NewFighterRuntime(f2, p2)
+	r2, err := programs[match.SideP2].NewRuntime(f2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return &guardRig{
 		t:        t,
 		state:    *ms,
-		programs: [2]FighterProgram{{States: p1}, {States: p2, Animations: anims}},
+		programs: programs,
 		res:      TickResult{Fighters: [2]FighterRuntime{r1, r2}},
 	}
 }
@@ -381,7 +383,6 @@ func TestGuardStart_BackWalksOnNoStandGuardOfTwoTicksBefore(t *testing.T) {
 // program was not built by NewFighterProgram.
 func TestGuardStart_GuardEntryTurnsTowardAnOpponentBehind(t *testing.T) {
 	g := newGuardRig(t, attackerStates(nil), 300, 100, 1, standing(1))
-	g.programs[match.SideP2].Animations = append(g.programs[match.SideP2].Animations, air.Animation{Number: 5, Frames: []air.Frame{{Time: 3}}})
 	g.res.Fighters[match.SideP2].Context.Facing = match.FacingRight
 	g.state.Fighters[match.SideP2].Facing = match.FacingRight
 	g.step(input.TickInput{})

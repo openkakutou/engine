@@ -131,7 +131,9 @@ func (h *Helper) backHeld(player *FighterRuntime) bool {
 // not act. The helper sees the opponent as it stands now.
 // shortcut: a keyctrl helper
 // matches the player's commands with its own buffer, from its spawn.
-func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, slot, serial int, programs *[match.MaxPlayers]FighterProgram, in input.TickInput, cfg TickConfig, screen [2]float64, round int, seed *int32, out *helperTick) error {
+func (r *tickRun) tickHelper(slot, serial int) error {
+	state, runtimes, programs, live := r.state, r.runtimes, r.programs, r.live
+	cfg, screen, in, out := &r.cfg, r.screen, r.inputs[slot], &r.helpers[slot]
 	rt, prog := &runtimes[slot], programs[slot]
 	h := findHelper(rt.Helpers, serial)
 	if h == nil || h.Context.Destroyed {
@@ -186,11 +188,11 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.Context.Score, h.Context.ScoreBefore = state.Score, state.ScoreBefore
 	h.Context.BGPalFX, h.Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
 	inHitPause := h.HitPause > 0
-	res, err := tickFighter(fighterPrograms{own: prog, opp: programs[opponentProgramSlot(&h.Context, p2, rt.lastP2)], all: programs}, &h.FighterRuntime, helperIn, cfg.Tick, screen, cfg.Camera, round, *seed)
+	res, err := tickFighter(fighterPrograms{own: prog, opp: programs[opponentProgramSlot(&h.Context, p2, rt.lastP2)], all: programs}, &h.FighterRuntime, helperIn, cfg.Tick, screen, cfg.Camera, state.Round, state.RandSeed)
 	if err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
-	*seed = h.Context.RandSeed
+	state.RandSeed = h.Context.RandSeed
 	state.Score = h.Context.Score
 	state.BGPalFX, state.SpecialFlags = h.Context.BGPalFX, h.Context.SpecialFlags
 	takeHitDamage(&h.Context)

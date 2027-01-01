@@ -39,13 +39,13 @@ func tickP1(t *testing.T, states map[int]cns.StateDef, pressA bool) (TickResult,
 	idle := FighterProgram{States: idleStates()}
 	p1 := match.FighterState{Side: match.SideP1, Health: 1000}
 	p2 := match.FighterState{Side: match.SideP2, Health: 1000}
-	r1, err := NewFighterRuntime(p1, states)
+	r1, err := prog.NewRuntime(p1)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime: %v", err)
+		t.Fatalf("NewRuntime: %v", err)
 	}
-	r2, err := NewFighterRuntime(p2, idleStates())
+	r2, err := idle.NewRuntime(p2)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime: %v", err)
+		t.Fatalf("NewRuntime: %v", err)
 	}
 	st, err := match.NewMatchState(1, 1000, p1, p2)
 	if err != nil {
@@ -193,9 +193,9 @@ func TestTickFighter_StateEnteredFromState1_UsesNewAnimationsFirstFrameThisTick(
 	}
 	prog := NewFighterProgram(states, anims, cmd.CommandFile{})
 	fighter := match.FighterState{Side: match.SideP1, Health: 1000}
-	runtime, err := NewFighterRuntime(fighter, states)
+	runtime, err := prog.NewRuntime(fighter)
 	if err != nil {
-		t.Fatalf("NewFighterRuntime: %v", err)
+		t.Fatalf("NewRuntime: %v", err)
 	}
 
 	out, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &runtime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)

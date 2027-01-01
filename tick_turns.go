@@ -61,7 +61,7 @@ func (r *tickRun) playerTurn(i int) error {
 	runtimes[i].hooks.forTurn(state, runtimes, programs, i, &runtimes[i].Context)
 	runtimes[i].Context.Score, runtimes[i].Context.ScoreBefore = state.Score, state.ScoreBefore
 	runtimes[i].Context.BGPalFX, runtimes[i].Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
-	out, err := tickOrFreeze(state, fighterPrograms{own: programs[i], opp: programs[opponentProgramSlot(&runtimes[i].Context, r.p2[i], runtimes[i].lastP2)], all: programs}, &runtimes[i], r.keys[i], r.cfg.Tick, r.screen, r.cfg.Camera, state.Round, state.RandSeed)
+	out, err := r.tickOrFreeze(fighterPrograms{own: programs[i], opp: programs[opponentProgramSlot(&runtimes[i].Context, r.p2[i], runtimes[i].lastP2)], all: programs}, &runtimes[i], r.keys[i])
 	if err != nil {
 		return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 	}
@@ -108,7 +108,7 @@ func (r *tickRun) helperTurn(a actor) error {
 	state, runtimes := r.state, r.runtimes
 	// A helper reads the power of its player's team as it stands.
 	pullPower(state, &runtimes[a.slot], &r.given[a.slot])
-	if err := tickHelper(state, runtimes, r.live, a.slot, a.serial, r.programs, r.inputs[a.slot], r.cfg, r.screen, state.Round, &state.RandSeed, &r.helpers[a.slot]); err != nil {
+	if err := r.tickHelper(a.slot, a.serial); err != nil {
 		return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(a.slot), err)
 	}
 	// What the helper did to its player's power joins the pool before anyone

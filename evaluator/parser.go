@@ -396,11 +396,33 @@ func (p *parser) parsePrimary() (node, error) {
 // lower-cased here, once, so evaluation never has to (MUGEN trigger names
 // are case-insensitive).
 func (p *parser) parseIdentifierOrCall(name string) (node, error) {
-	if axisTriggers[strings.ToLower(name)] && p.peek().kind == tokIdent {
+	special, err := p.parseSpecialForm(name)
+	if special != nil || err != nil {
+		return special, err
+	}
+	lower := strings.ToLower(name)
+	if _, isRedirect := redirectKinds[lower]; isRedirect {
+		return p.parseRedirect(lower)
+	}
+	if p.peek().kind != tokLParen {
+		return identifierNode{name: lower}, nil
+	}
+	special, err = p.parseSpecialCall(lower)
+	if special != nil || err != nil {
+		return special, err
+	}
+	return p.parseCallOrAssign(name, lower)
+}
+
+// parseSpecialForm reads the names that Ikemen GO reads with a syntax of their own, before the redirections and
+// the ordinary calls. It returns nil, nil when name is none of them.
+func (p *parser) parseSpecialForm(name string) (node, error) {
+	lower := strings.ToLower(name)
+	if axisTriggers[lower] && p.peek().kind == tokIdent {
 		axis := strings.ToLower(p.peek().text)
 		if axis == "x" || axis == "y" || axis == "z" {
 			p.next()
-			return componentNode{name: strings.ToLower(name), axis: axis[0]}, nil
+			return componentNode{name: lower, axis: axis[0]}, nil
 		}
 	}
 	// "Alpha source" (v1.0.0, compiler.go:5185-5194).
@@ -418,7 +440,6 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 	if strings.EqualFold(name, "reversaldefattr") && p.peekIsOp("=", "!=") {
 		return p.parseHitDefAttr(attrOfReversalDef)
 	}
-	lower := strings.ToLower(name)
 	if lower == "teammode" && p.peekIsOp("=", "!=") && p.pos+1 < len(p.toks) && p.toks[p.pos+1].kind == tokIdent {
 		not := p.next().text == "!="
 		return teamModeNode{mode: strings.ToLower(p.next().text), not: not}, nil
@@ -455,13 +476,12 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 		}
 		p.pos = start
 	}
-	if _, isRedirect := redirectKinds[strings.ToLower(name)]; isRedirect {
-		return p.parseRedirect(strings.ToLower(name))
-	}
-	if p.peek().kind != tokLParen {
-		return identifierNode{name: strings.ToLower(name)}, nil
-	}
+	return nil, nil
+}
 
+// parseSpecialCall reads the calls of lower, followed by "(", that Ikemen GO reads with a syntax of their own. It
+// returns nil, nil when lower is none of them.
+func (p *parser) parseSpecialCall(lower string) (node, error) {
 	if lower == "gethitvar" && p.namesOneWord() {
 		return p.parseGetHitVar()
 	}
@@ -480,6 +500,11 @@ func (p *parser) parseIdentifierOrCall(name string) (node, error) {
 	if lower == "inputtime" && p.namesOneWord() {
 		return p.parseInputTime()
 	}
+	return nil, nil
+}
+
+// parseCallOrAssign reads the arguments of the call name, and the ":=" that assigns it when it is a variable or a map.
+func (p *parser) parseCallOrAssign(name, lower string) (node, error) {
 	args, err := p.parseCallArgs(name)
 	if err != nil {
 		return nil, err

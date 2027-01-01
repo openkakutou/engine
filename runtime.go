@@ -16,7 +16,7 @@ import (
 // holds no hidden state of its own" convention every other engine package
 // with per-tick carried state already follows (evaluator.Context via
 // statemachine, input.State via input.Step, combat.ComboState via
-// combat.ApplyHits). Build the first one with NewFighterRuntime.
+// combat.ApplyHits). Build the first one with FighterProgram.NewRuntime.
 type FighterRuntime struct {
 	Context evaluator.Context
 	Input   input.State
@@ -159,34 +159,6 @@ type FighterRuntime struct {
 	animStep bool
 }
 
-// NewFighterRuntime builds a fresh FighterRuntime for a fighter entering
-// states[fighter.StateNo] for the first time -- typically match start or a
-// round reset (see round.ResetRound). The fighter enters the state as Tick
-// enters any later one (enterState), then gets control as the round starts
-// (Ikemen GO system.go:3364, setSCF(SCF_ctrl, true) as the intro ends).
-//
-// It knows no program, so nothing that needs the character's command list works with it: the commands the computer
-// is given, and those read on another fighter. FighterProgram.NewRuntime is the one to use for a match.
-//
-// Returns a descriptive error, rather than a runtime built against a
-// nonexistent state, if fighter.StateNo is not present in states.
-func NewFighterRuntime(fighter match.FighterState, states map[int]cns.StateDef) (FighterRuntime, error) {
-	def, ok := states[fighter.StateNo]
-	if !ok {
-		return FighterRuntime{}, fmt.Errorf("engine: NewFighterRuntime: state %d not found in loaded character", fighter.StateNo)
-	}
-
-	ctx := evaluator.Context{FighterState: fighter, StageBound: true}
-	if _, err := enterState(&ctx, entryHeader{StateDef: def}); err != nil {
-		return FighterRuntime{}, fmt.Errorf("engine: NewFighterRuntime: %w", err)
-	}
-	ctx.Ctrl = true
-	ctx.RedLife = fighter.Health
-	ctx.FillStunPoints()
-	resetGetHit(&ctx)
-	return FighterRuntime{Context: ctx, hooks: &turnHooks{}}, nil
-}
-
 // resetGetHit gives a fighter that was never hit the gravity and the bounce of a fresh HitDef (GetHitVar.reset,
 // v1.0.0, char.go:1119-1148, 3548): a get-hit state that a custom state, or a life lost out of a hit, sends it to
 // falls and bounces by them.
@@ -196,17 +168,17 @@ func resetGetHit(ctx *evaluator.Context) {
 	ctx.GetHit.HitID, ctx.GetHit.HitTime = -1, -1
 }
 
-// NewRuntime is NewFighterRuntime for a fighter whose first state may be
-// defined in .zss as well as .cns: the fighter enters fighter.StateNo with
-// the Statedef header of whichever format defines it. It returns a
-// descriptive error if neither does, but for the state a round starts in,
+// NewRuntime builds a fresh FighterRuntime for a fighter entering fighter.StateNo for the first time, typically at
+// match start or after a round reset: it enters the state with the Statedef header of whichever format, .cns or .zss,
+// defines it, then gets control as the round starts (Ikemen GO system.go:3364, setSCF(SCF_ctrl, true) as the intro
+// ends). It returns a descriptive error if neither format defines the state, but for the state a round starts in,
 // which a character may lack (see NewRoundRuntime).
 func (p FighterProgram) NewRuntime(fighter match.FighterState) (FighterRuntime, error) {
 	rt, err := p.newRuntime(fighter, nil)
 	if err != nil {
 		return FighterRuntime{}, err
 	}
-	rt.Context.Ctrl = true // round start, as NewFighterRuntime
+	rt.Context.Ctrl = true // round start
 	rt.hooks = &turnHooks{}
 	return rt, nil
 }

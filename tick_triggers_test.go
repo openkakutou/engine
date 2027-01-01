@@ -20,12 +20,12 @@ func tickBoth(t *testing.T, p1States, p2States map[int]cns.StateDef, seed int32,
 	if p1Runtime != nil {
 		p1.StateNo = p1Runtime.Context.StateNo
 		r1 = *p1Runtime
-	} else if r1, err = NewFighterRuntime(p1, p1States); err != nil {
+	} else if r1, err = newRuntimeFromStates(p1, p1States); err != nil {
 		t.Fatal(err)
 	}
 	if p2Runtime != nil {
 		r2 = *p2Runtime
-	} else if r2, err = NewFighterRuntime(p2, p2States); err != nil {
+	} else if r2, err = newRuntimeFromStates(p2, p2States); err != nil {
 		t.Fatal(err)
 	}
 	st, err := match.NewMatchState(round, 1000, p1, p2)
@@ -120,7 +120,7 @@ func TestTick_PrevStateNo_IsTheStateLeftByTheLastChange(t *testing.T) {
 		210: {Number: 210, Type: cns.StateTypeStanding},
 	}
 	p1 := match.FighterState{Side: match.SideP1, Health: 1000, StateNo: 200}
-	r, err := NewFighterRuntime(p1, states)
+	r, err := newRuntimeFromStates(p1, states)
 	if err != nil {
 		t.Fatal(err)
 	}

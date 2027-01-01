@@ -31,7 +31,7 @@ import (
 // hitOverride attr and guardflags (:3404-3438); playerPush affectteam
 // (:3565); stateTypeSet statetype, value, movetype, physics (:3652-3670);
 // forceFeedback waveform (:4397); bindToTarget pos (its third part H, M or F,
-// :3024); mapSetSub map (:4827).
+// :3024); mapSetSub map (:4827, added by registerNamingMap for every type that names a map).
 var keywordParams = map[string]int{
 	"ignorehitpause": 0, "explod:ignorehitpause": 1, "modifyexplod:ignorehitpause": 1, "afterimage:ignorehitpause": 1,
 	"attr": 0, "guardflag": 0, "guardflag.not": 0, "hitflag": 0, "affectteam": 0,
@@ -49,14 +49,6 @@ var keywordParams = map[string]int{
 	"nothitby:value":     0,
 	"nothitby:value2":    0,
 	"statetypeset:value": 0,
-	"mapset:map":         0,
-	"mapadd:map":         0,
-	"parentmapset:map":   0,
-	"parentmapadd:map":   0,
-	"rootmapset:map":     0,
-	"rootmapadd:map":     0,
-	"teammapset:map":     0,
-	"teammapadd:map":     0,
 	"remapsprite:preset": 0,
 	"bindtotarget:pos":   2,
 	// GetHitVarSet's groundtype and airtype; HitDef and Projectile do not
@@ -85,10 +77,11 @@ func readsParameter(ctrlType, key string) bool {
 	case "varset", "varadd", "parentvarset", "parentvaradd", "rootvarset", "rootvaradd":
 		_, _, ok := parseVarSetKey(key)
 		return ok
-	case "mapset", "mapadd", "parentmapset", "parentmapadd", "rootmapset", "rootmapadd", "teammapset", "teammapadd":
-		return strings.HasPrefix(key, "map(")
 	case "helper":
 		return strings.HasPrefix(key, "map.")
+	}
+	if namesMap(ctrlType) {
+		return strings.HasPrefix(key, "map(")
 	}
 	return false
 }
@@ -167,8 +160,7 @@ func keyAndValueExpressions(ctrl cns.Controller, name, value string) []string {
 	if _, index, ok := parseVarSetKey(name); ok && index != "" {
 		exprs = append(exprs, index)
 	}
-	switch strings.ToLower(ctrl.Type) {
-	case "mapset", "mapadd", "parentmapset", "parentmapadd", "rootmapset", "rootmapadd", "teammapset", "teammapadd":
+	if namesMap(ctrl.Type) {
 		if strings.HasPrefix(name, "map(") {
 			if call, err := parseMapCall(name); err == nil && call.index != "" {
 				exprs = append(exprs, call.index)

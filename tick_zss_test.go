@@ -33,9 +33,9 @@ func tickP1Only(t *testing.T, prog FighterProgram, rt FighterRuntime) (TickResul
 	t.Helper()
 	p1 := match.FighterState{Side: match.SideP1, Health: 1000, StateNo: rt.Context.StateNo}
 	p2 := match.FighterState{Side: match.SideP2, Position: match.Position{X: 900}, Health: 1000}
-	rt2, err := NewFighterRuntime(p2, idleStates())
+	rt2, err := newRuntimeFromStates(p2, idleStates())
 	if err != nil {
-		t.Fatalf("NewFighterRuntime: %v", err)
+		t.Fatalf("NewRuntime: %v", err)
 	}
 	st, err := match.NewMatchState(1, 1000, p1, p2)
 	if err != nil {

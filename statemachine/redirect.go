@@ -29,6 +29,8 @@ type controllerEntry struct {
 	resolvedAct ResolvedActFunc
 	forMatch    matchFunc
 	spec        ControllerSpec
+	// namesMap is set by registerNamingMap: the parameters of the type name a map.
+	namesMap bool
 }
 
 // controllers maps a lower-cased controller type name (ChangeState excepted: see ApplyController) to how it runs, each

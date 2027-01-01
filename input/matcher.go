@@ -237,28 +237,7 @@ func stepCommands(state State, buf buffers, tick int, cmds cmd.CommandFile, rule
 			continue
 		}
 
-		// A [Command] with no time in a file with no [Defaults] time reads 15,
-		// Ikemen GO's default (input.go:2731). The step time is taken equal to the
-		// window, as Ikemen GO defaults it (compiler.go:8739-8742), since
-		// character/cmd does not carry "steptime": backlog item 098.
-		// A "time = 0" written out (ZeroTime) makes a window of 0: the steps done are dropped
-		// on the tick they are, so only a command of one step completes (maxtime 0: curtime
-		// 0 < 0 is false, input.go:2698).
-		recognitionWindow := c.Time
-		if recognitionWindow == 0 && !c.ZeroTime {
-			recognitionWindow = cmds.Defaults.Time
-			if recognitionWindow == 0 && !cmds.Defaults.ZeroTime {
-				recognitionWindow = defaultCommandTime
-			}
-		}
-		recognitionWindow = max(recognitionWindow, 0)
-		bufferWindow := c.BufferTime
-		if bufferWindow == 0 && !c.ZeroBufferTime {
-			bufferWindow = cmds.Defaults.BufferTime
-		}
-		if rules.Legacy && compiled.holdOnly() {
-			bufferWindow = 1
-		}
+		recognitionWindow, bufferWindow := commandWindows(c, cmds.Defaults, compiled, rules)
 
 		// A copy: the previous State's attempts stay untouched.
 		done := append(scratch[:0], running[first:cursor]...)
@@ -288,9 +267,16 @@ func stepCommands(state State, buf buffers, tick int, cmds cmd.CommandFile, rule
 		}
 	}
 
-	for i := range cmds.Commands {
+	keepChanged(&next, state, progress, attempts, cmds.Commands, tick)
+	return next, active
+}
+
+// keepChanged clears the attempts of the commands of the same name as one that completed, then gives next the progress
+// and the attempts of the tick, those of state themselves when they are the same.
+func keepChanged(next *State, state State, progress []commandProgress, attempts []attempt, commands []cmd.Command, tick int) {
+	for i := range commands {
 		if progress[i].matchedTick == tick {
-			attempts = clearSameName(attempts, progress, cmds.Commands, i, tick)
+			attempts = clearSameName(attempts, progress, commands, i, tick)
 		}
 	}
 	next.attempts = state.attempts
@@ -301,7 +287,33 @@ func stepCommands(state State, buf buffers, tick int, cmds cmd.CommandFile, rule
 	if !slices.Equal(progress, state.progress) {
 		next.progress = slices.Clone(progress)
 	}
-	return next, active
+}
+
+// commandWindows are the ticks a command's steps must be done within, and the ticks it stays active once complete.
+func commandWindows(c *cmd.Command, defaults cmd.CommandDefaults, compiled *compiledCommand, rules Rules) (recognition, buffer int) {
+	// A [Command] with no time in a file with no [Defaults] time reads 15,
+	// Ikemen GO's default (input.go:2731). The step time is taken equal to the
+	// window, as Ikemen GO defaults it (compiler.go:8739-8742), since
+	// character/cmd does not carry "steptime": backlog item 098.
+	// A "time = 0" written out (ZeroTime) makes a window of 0: the steps done are dropped
+	// on the tick they are, so only a command of one step completes (maxtime 0: curtime
+	// 0 < 0 is false, input.go:2698).
+	recognition = c.Time
+	if recognition == 0 && !c.ZeroTime {
+		recognition = defaults.Time
+		if recognition == 0 && !defaults.ZeroTime {
+			recognition = defaultCommandTime
+		}
+	}
+	recognition = max(recognition, 0)
+	buffer = c.BufferTime
+	if buffer == 0 && !c.ZeroBufferTime {
+		buffer = defaults.BufferTime
+	}
+	if rules.Legacy && compiled.holdOnly() {
+		buffer = 1
+	}
+	return recognition, buffer
 }
 
 // compiledFor is the commands resolved, kept from the tick before when the State
