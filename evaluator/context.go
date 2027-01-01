@@ -271,6 +271,9 @@ type Context struct {
 	// their boxes with Consts.
 	ClsnOfMaker bool
 	ClsnConsts  *Constants
+	// RootConsts are the constants of a helper's player, whose size.* airOffsetFix reads (char.go:12946-12947),
+	// fixed when the helper is made: Root is gone when a tick has ended. nil on a player.
+	RootConsts *Constants
 	// Parent and Root are a helper's parent and root, the fighters themselves (nil on a player and when the
 	// parent is gone); Helpers are the player's helpers, for helper(id) and NumHelper, on the player and its
 	// helpers. The engine sets these links (Link, in the root package); a match handed back by Tick holds none.

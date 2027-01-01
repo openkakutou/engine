@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.153.0] - 2027-01-01
+
+### Added
+
+- `Context.OffsetScale` and `Context.ShadowOffsetScale` give the size the offsets of a frame are drawn at, for the body and for its shadow. The WASM output has them (`offsetScale`, `shadowOffsetScale`), and the `drawScale` of a fighter.
+
+### Fixed
+
+- `Context.DrawScl` and `Context.DrawScale` follow the character whose sprites are shown, as Ikemen GO v1.0.0 does, and no more the one whose animation is shown: a fighter thrown by a character of another width keeps its size.
+
 ## [2.152.0] - 2027-01-01
 
 ### Added
@@ -1935,7 +1945,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.152.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.153.0...HEAD
+[2.153.0]: https://github.com/openkakutou/engine/compare/v2.152.0...v2.153.0
 [2.152.0]: https://github.com/openkakutou/engine/compare/v2.151.0...v2.152.0
 [2.151.0]: https://github.com/openkakutou/engine/compare/v2.150.0...v2.151.0
 [2.150.0]: https://github.com/openkakutou/engine/compare/v2.149.0...v2.150.0

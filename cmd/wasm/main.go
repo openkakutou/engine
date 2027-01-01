@@ -177,10 +177,17 @@ type FighterAnimState struct {
 	// Scl is the ratio of the space the fighter's position is written in to the
 	// common 320-wide one (its character's 320 / localcoord width, or its state
 	// owner's in a custom state); X and Y of the fighter times Scl is where it
-	// stands in the common space. DrawScl is the ratio to draw its sprites with
-	// (docs/localcoord.md). Additive.
-	Scl     float64 `json:"scl"`
-	DrawScl float64 `json:"drawScl"`
+	// stands in the common space. DrawScl is the ratio to draw its sprites with,
+	// the one of the character whose sprites it shows; DrawScale the same along x
+	// and y with the fighter's own size.xscale and size.yscale; OffsetScale is the
+	// size along x and y the AIR offsets of the frame are drawn at in the body and
+	// its reflection, ShadowOffsetScale in its shadow: they follow the character
+	// whose animation it shows (docs/localcoord.md). Additive.
+	Scl               float64    `json:"scl"`
+	DrawScl           float64    `json:"drawScl"`
+	DrawScale         [2]float64 `json:"drawScale"`
+	OffsetScale       [2]float64 `json:"offsetScale"`
+	ShadowOffsetScale [2]float64 `json:"shadowOffsetScale"`
 }
 
 // animState builds sess's current per-side FighterAnimState, indexed by
@@ -191,7 +198,7 @@ func animState(sess *session) [2]FighterAnimState {
 	var out [2]FighterAnimState
 	for i := range out {
 		c := &sess.runtimes[i].Context
-		out[i] = FighterAnimState{AnimNo: c.Anim, AnimTime: c.AnimElapsed, FromOpponent: !c.AnimIsOwn(), SpritesFromOpponent: !c.SpritesAreOwn(), Scl: c.Scl(), DrawScl: c.DrawScl()}
+		out[i] = FighterAnimState{AnimNo: c.Anim, AnimTime: c.AnimElapsed, FromOpponent: !c.AnimIsOwn(), SpritesFromOpponent: !c.SpritesAreOwn(), Scl: c.Scl(), DrawScl: c.DrawScl(), DrawScale: c.DrawScale(), OffsetScale: c.OffsetScale(), ShadowOffsetScale: c.ShadowOffsetScale()}
 	}
 	return out
 }
@@ -392,18 +399,21 @@ func palFXViewOf(p evaluator.PalFX, remaps evaluator.PalRemaps) palFXView {
 // and which way it faces.
 type helperView struct {
 	// Scl is the ratio of the space X and Y are written in, DrawScl the ratio to
-	// draw it with, DrawScale the same along x and y with the helper's own
-	// size.xscale and size.yscale in it (docs/localcoord.md). Additive.
-	Scl       float64      `json:"scl"`
-	DrawScl   float64      `json:"drawScl"`
-	DrawScale [2]float64   `json:"drawScale"`
-	ID        int          `json:"id"`
-	StateNo   int          `json:"stateNo"`
-	Anim      int          `json:"anim"`
-	AnimTime  int          `json:"animTime"`
-	X         float64      `json:"x"`
-	Y         float64      `json:"y"`
-	Facing    match.Facing `json:"facing"`
+	// draw its sprites with, DrawScale the same along x and y with the helper's
+	// own size.xscale and size.yscale in it, OffsetScale and ShadowOffsetScale the
+	// sizes its AIR offsets are drawn at in its body and in its shadow (docs/localcoord.md). Additive.
+	Scl               float64      `json:"scl"`
+	DrawScl           float64      `json:"drawScl"`
+	DrawScale         [2]float64   `json:"drawScale"`
+	OffsetScale       [2]float64   `json:"offsetScale"`
+	ShadowOffsetScale [2]float64   `json:"shadowOffsetScale"`
+	ID                int          `json:"id"`
+	StateNo           int          `json:"stateNo"`
+	Anim              int          `json:"anim"`
+	AnimTime          int          `json:"animTime"`
+	X                 float64      `json:"x"`
+	Y                 float64      `json:"y"`
+	Facing            match.Facing `json:"facing"`
 	// Serial names the helper for the palFXOwner of the fighters drawn with its
 	// PalFX; OwnPal, RemapPal, PalFXOwner and PalFX are the helper's colours
 	// (docs/wasm.md). Additive.
@@ -458,7 +468,7 @@ func helperViews(helpers []engine.Helper) []helperView {
 	views := make([]helperView, 0, len(helpers))
 	for _, h := range helpers {
 		c := &h.Context
-		views = append(views, helperView{Scl: c.Scl(), DrawScl: c.DrawScl(), DrawScale: c.DrawScale(), ID: c.HelperID, StateNo: c.StateNo, Anim: c.Anim, AnimTime: c.AnimElapsed, X: c.Position.X, Y: c.Position.Y, Facing: c.Facing,
+		views = append(views, helperView{Scl: c.Scl(), DrawScl: c.DrawScl(), DrawScale: c.DrawScale(), OffsetScale: c.OffsetScale(), ShadowOffsetScale: c.ShadowOffsetScale(), ID: c.HelperID, StateNo: c.StateNo, Anim: c.Anim, AnimTime: c.AnimElapsed, X: c.Position.X, Y: c.Position.Y, Facing: c.Facing,
 			Serial: h.Serial, OwnPal: h.OwnPal, RemapPal: h.RemapPal, PalFXOwner: h.PalFXOwner, PalFX: palFXViewOf(c.PalFX, c.PalRemaps)})
 	}
 	return views

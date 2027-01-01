@@ -246,17 +246,118 @@ func TestEval_Const_InACustomStateOfAnotherSpace_IsConvertedToItsSpace(t *testin
 }
 
 // A fighter of 640 in a custom state of a 320-wide owner stands in the owner's space
-// (Scl 1) and is drawn at its own size (DrawScl 0.5); one that plays the opponent's
-// animation (ChangeAnim2) is drawn with the opponent's.
-func TestDrawScl_IsTheAnimationOwnersRatioNotTheStatesOwners(t *testing.T) {
+// (Scl 1) and is drawn at the size of its own sprites (DrawScl 0.5).
+func TestDrawScl_IsTheSpritesOwnersRatioNotTheStatesOwners(t *testing.T) {
 	ctx := Context{Consts: constantsOfWidth(t, 640), LocalScl: 1}
 	if ctx.Scl() != 1 || ctx.DrawScl() != 0.5 {
 		t.Errorf("Scl %v DrawScl %v, want 1 and 0.5", ctx.Scl(), ctx.DrawScl())
 	}
-	ctx.P2 = &Context{Consts: constantsOfWidth(t, 320), FighterState: match.FighterState{Side: match.SideP2}}
+}
+
+// fightersOf is a fighter in slot 0 with the constants own, and two other players
+// (player numbers 2 and 3) with the constants first and second.
+func fightersOf(own, first, second *Constants) (fighter, firstPlayer, secondPlayer *Context) {
+	fighter = &Context{Consts: own}
+	firstPlayer = &Context{Consts: first}
+	secondPlayer = &Context{Consts: second}
+	fighter.Players = []*Context{fighter, firstPlayer, secondPlayer}
+	return fighter, firstPlayer, secondPlayer
+}
+
+// offsetsOf fails unless the offsets of the frame shown are drawn at body in the body and reflection (Draw) and at
+// shadow in a shadow (ShadowDraw).
+func offsetsOf(t *testing.T, ctx *Context, body, shadow float64) {
+	t.Helper()
+	if got := ctx.OffsetScale(); got != [2]float64{body, body} {
+		t.Errorf("OffsetScale = %v, want [%v %v]", got, body, body)
+	}
+	if got := ctx.ShadowOffsetScale(); got != [2]float64{shadow, shadow} {
+		t.Errorf("ShadowOffsetScale = %v, want [%v %v]", got, shadow, shadow)
+	}
+}
+
+// A fighter of 640 thrown by one of 320 with ChangeAnim2 shows the animation of the
+// thrower with its own sprites: drawn at 0.5 (char.go:12888-12898), its offsets at the
+// thrower's ratio, 1 (airOffsetFix, char.go:12941-12953), in the body and the shadow:
+// its sprites are its own, so start_scale is 1.
+func TestDrawScl_OwnSpritesWithAnotherAnimation_IsTheFightersOwnRatio(t *testing.T) {
+	ctx, _, _ := fightersOf(constantsOfWidth(t, 640), constantsOfWidth(t, 320), constantsOfWidth(t, 320))
 	ctx.ChangeAnim(0, AnimSource{Anim: 2})
-	if got := ctx.DrawScl(); got != 1 {
-		t.Errorf("playing the opponent's animation: DrawScl = %v, want 1", got)
+	if got := ctx.DrawScl(); got != 0.5 {
+		t.Errorf("DrawScl = %v, want 0.5", got)
+	}
+	offsetsOf(t, ctx, 1, 1)
+}
+
+// The sprites of a 320-wide fighter with the animation of a 640-wide one: drawn at 0.5
+// (start_scale, char.go:7438-7444), its own animation offset at 1 in a shadow, where
+// start_scale cancels (anim.go:1067), and at 0.5 in the body, where one is left (anim.go:951).
+func TestDrawScl_AnotherSpritesWithOwnAnimation_IsTheSpritesOwnersRatio(t *testing.T) {
+	ctx, _, _ := fightersOf(constantsOfWidth(t, 320), constantsOfWidth(t, 640), constantsOfWidth(t, 640))
+	ctx.ChangeAnim(0, AnimSource{Sprites: 2})
+	if got := ctx.DrawScl(); got != 0.5 {
+		t.Errorf("DrawScl = %v, want 0.5 (the sprites of the 640-wide one)", got)
+	}
+	offsetsOf(t, ctx, 0.5, 1)
+}
+
+// The animation of one player and the sprites of another: the sprites give the size, the
+// animation the offsets of a shadow (0.5, a 640-wide animation), the body's being
+// those times the start_scale, 0.25.
+func TestDrawScl_AnimationAndSpritesOfTwoPlayers_EachFollowsItsOwner(t *testing.T) {
+	ctx, _, _ := fightersOf(constantsOfWidth(t, 320), constantsOfWidth(t, 640), constantsOfWidth(t, 1280))
+	ctx.ChangeAnim(0, AnimSource{Anim: 2, Sprites: 3})
+	if got := ctx.DrawScl(); got != 0.25 {
+		t.Errorf("DrawScl = %v, want 0.25 (1280 wide sprites)", got)
+	}
+	offsetsOf(t, ctx, 0.125, 0.5)
+}
+
+// A helper with its own size.* is drawn at its ratio times its size; with the animation
+// of another player its shadow offsets are at that player's size times the helper's over its
+// root's (airOffsetFix reads the root's, char.go:12946-12947), held in RootConsts.
+func TestOffsetScale_AHelperWithItsOwnSize_FollowsTheRootsSize(t *testing.T) {
+	root, _, _ := fightersOf(constantsOfWidth(t, 320).WithSize(map[string]float64{"size.xscale": 2}),
+		constantsOfWidth(t, 640).WithSize(map[string]float64{"size.xscale": 3, "size.yscale": 0.5}), constantsOfWidth(t, 320))
+	helper := &Context{Consts: root.Consts.WithSize(map[string]float64{"size.xscale": 4, "size.yscale": 1.5}),
+		RootConsts: root.Consts, Players: root.Players}
+	if got := helper.DrawScale(); got != [2]float64{4, 1.5} {
+		t.Errorf("DrawScale = %v, want [4 1.5]", got)
+	}
+	helper.ChangeAnim(0, AnimSource{Anim: 2})
+	if got := helper.ShadowOffsetScale(); got != [2]float64{0.5 * 3 * 4 / 2, 0.5 * 0.5 * 1.5} {
+		t.Errorf("ShadowOffsetScale = %v, want [3 0.375]", got)
+	}
+	if got := helper.OffsetScale(); got != [2]float64{3, 0.375} {
+		t.Errorf("OffsetScale = %v, want [3 0.375] (its own sprites: no start_scale)", got)
+	}
+}
+
+// A root of size 0 draws nothing along that axis: 0, not the Inf or NaN that fails a JSON response.
+func TestShadowOffsetScale_ARootOfSizeZero_IsZeroOnThatAxis(t *testing.T) {
+	root, _, _ := fightersOf(constantsOfWidth(t, 320).WithSize(map[string]float64{"size.xscale": 0}),
+		constantsOfWidth(t, 320), constantsOfWidth(t, 320))
+	helper := &Context{Consts: constantsOfWidth(t, 320), RootConsts: root.Consts, Players: root.Players}
+	helper.ChangeAnim(0, AnimSource{Anim: 2})
+	if got := helper.ShadowOffsetScale(); got != [2]float64{0, 1} {
+		t.Errorf("ShadowOffsetScale = %v, want [0 1]", got)
+	}
+}
+
+// Each side has its own size.xscale: the sprites are drawn at the fighter's, the offsets
+// of the other's animation at the other's.
+func TestOffsetScale_ADifferentSizeOnEachSide_SpritesFollowTheFighterOffsetsTheOwner(t *testing.T) {
+	ctx, _, _ := fightersOf(constantsOfWidth(t, 320).WithSize(map[string]float64{"size.xscale": 2}),
+		constantsOfWidth(t, 320).WithSize(map[string]float64{"size.xscale": 1.5}), constantsOfWidth(t, 320))
+	if got := ctx.DrawScale(); got != [2]float64{2, 1} {
+		t.Errorf("DrawScale = %v, want [2 1]", got)
+	}
+	ctx.ChangeAnim(0, AnimSource{Anim: 2})
+	if got := ctx.DrawScale(); got != [2]float64{2, 1} {
+		t.Errorf("DrawScale with another's animation = %v, want [2 1]", got)
+	}
+	if got := ctx.OffsetScale(); got != [2]float64{1.5, 1} {
+		t.Errorf("OffsetScale = %v, want [1.5 1]", got)
 	}
 }
 

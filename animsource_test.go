@@ -50,6 +50,15 @@ func otherEnemy(t *testing.T) FighterProgram {
 	return prog
 }
 
+// wideConstants are those of a character 640 wide.
+func wideConstants() *evaluator.Constants {
+	wide, err := evaluator.ParseConstantFilesAt(640, 480)
+	if err != nil {
+		panic(err)
+	}
+	return wide
+}
+
 // readsAnimation records in state 50 what the fighter reads of the animation it shows.
 func readsAnimation() cns.StateDef {
 	return standing(50, recordVar("1", "AnimLength"), recordVar("2", "AnimExist(400)"), recordVar("3", "AnimPlayerNo"), recordVar("4", "InCustomAnim"))
@@ -58,6 +67,7 @@ func readsAnimation() cns.StateDef {
 // sentToA is the fighter that goes to the states of A at the second tick, as a throw sends it.
 func sentToA() FighterProgram {
 	prog := hurtProgram()
+	prog.Constants = wideConstants()
 	prog.States = map[int]cns.StateDef{
 		0:  standing(0, ctrlWith("SelfState", "Time = 1", map[string]string{"value": "900", "readplayerid": "Enemy(0), ID"})),
 		50: readsAnimation(),
@@ -94,8 +104,8 @@ func TestTickTeams_AnimationOfAnEnemy_StaysThatOfItsOwnerWhenAnotherIsNearer(t *
 	if got := ctx.Vars[3]; got != 1 {
 		t.Errorf("AnimPlayerNo = %d, want 1 (A)", got)
 	}
-	if got := ctx.DrawScl(); got != 1 {
-		t.Errorf("DrawScl = %v, want 1 (A is 320 wide, B 640)", got)
+	if got := ctx.DrawScl(); got != 0.5 {
+		t.Errorf("DrawScl = %v, want 0.5 (its own sprites, 640 wide, not the 320 of the animation of A)", got)
 	}
 	if got, want := ctx.Drawn, (evaluator.DrawnAnim{No: 300, Time: ctx.Drawn.Time, Source: evaluator.AnimSource{Anim: 1}}); got != want {
 		t.Errorf("drawn %+v, want the animation 300 of player 1 (A)", got)
@@ -119,6 +129,7 @@ func TestTickTeams_AnimationOfAnEnemy_IsHurtAtTheBoxesOfItsOwner(t *testing.T) {
 // A helper that shows the animation of A keeps it as its player does.
 func TestTickTeams_AnimationOfAnEnemyOnAHelper_StaysThatOfItsOwnerWhenAnotherIsNearer(t *testing.T) {
 	fighter := hurtProgram()
+	fighter.Constants = wideConstants()
 	fighter.States = map[int]cns.StateDef{
 		0:    standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000"})),
 		50:   readsAnimation(),
@@ -141,8 +152,8 @@ func TestTickTeams_AnimationOfAnEnemyOnAHelper_StaysThatOfItsOwnerWhenAnotherIsN
 	if got := ctx.Vars[3]; got != 1 {
 		t.Errorf("AnimPlayerNo = %d, want 1 (A)", got)
 	}
-	if got := ctx.DrawScl(); got != 1 {
-		t.Errorf("DrawScl = %v, want 1 (A is 320 wide, B 640)", got)
+	if got := ctx.DrawScl(); got != 0.5 {
+		t.Errorf("DrawScl = %v, want 0.5 (its own sprites, 640 wide, not the 320 of the animation of A)", got)
 	}
 	if boxes := helper.Frame.Clsn2; len(boxes) != 1 || boxes[0] != wideHurt {
 		t.Errorf("Clsn2 of the frame of the helper = %v, want the box of A's animation, %v", boxes, wideHurt)
@@ -269,5 +280,31 @@ func TestTickTeams_AutomaticTurn_ShowsTheFightersOwnTurnAnimation(t *testing.T) 
 	ctx := &m.Runtimes[1].Context
 	if ctx.Anim != 5 || !ctx.AnimIsOwn() || ctx.AnimSource.Sprites != 0 || ctx.AnimCharacter.Anims != nil {
 		t.Errorf("anim %d, source %+v, want the animation 5 of its own", ctx.Anim, ctx.AnimSource)
+	}
+}
+
+// The size an AIR offset of a helper shows another's animation at reads its player's size.* (airOffsetFix,
+// char.go:12946-12947), and a consumer reads it after the tick, when the links to the player are gone: a 640-wide
+// player of size.xscale 2 with a helper of size.xscale 3 showing the animation of A, 320 wide.
+func TestTickTeams_HelperShowingAnotherAnimation_KeepsItsPlayersSizeAfterTheTick(t *testing.T) {
+	fighter := hurtProgram()
+	fighter.Constants = wideConstants().WithSize(map[string]float64{"size.xscale": 2})
+	fighter.States = map[int]cns.StateDef{
+		0:    standing(0, ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "size.xscale": "3"})),
+		50:   readsAnimation(),
+		1000: standing(1000, ctrlWith("SelfState", "Time = 1", map[string]string{"value": "900", "readplayerid": "Enemy(0), ID"})),
+	}
+	m := enemiesOf(t, fighter, otherEnemy(t))
+	teamTicks(t, m, 8)
+	helpers := m.Runtimes[1].Helpers
+	if len(helpers) != 1 {
+		t.Fatalf("%d helpers, want 1", len(helpers))
+	}
+	ctx := &helpers[0].Context
+	if ctx.Root != nil {
+		t.Fatal("the helper still links its root after the tick")
+	}
+	if got := ctx.ShadowOffsetScale(); got != [2]float64{1.5, 1} {
+		t.Errorf("ShadowOffsetScale = %v, want [1.5 1]: A's ratio and size 1 times the helper's 3 over its player's 2", got)
 	}
 }

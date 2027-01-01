@@ -11,11 +11,12 @@ type AnimSource struct {
 }
 
 // AnimCharacter is what a fighter reads of the characters whose animation and sprites it shows: the animations and
-// constants of the first, the sprite file of the second.
+// constants of the first, the sprite file and constants of the second.
 type AnimCharacter struct {
-	Anims  map[int]air.Animation
-	Consts *Constants
-	Sheet  SpriteSheet
+	Anims        map[int]air.Animation
+	Consts       *Constants
+	Sheet        SpriteSheet
+	SpriteConsts *Constants
 }
 
 // AnimSlot is the slot of the player whose animation s gives, for the fighter in slot own.
@@ -75,7 +76,7 @@ func (c *Context) characterOf(source AnimSource) AnimCharacter {
 		character.Anims, character.Consts = player.Anims, player.Consts
 	}
 	if player := c.otherPlayer(source.Sprites); player != nil {
-		character.Sheet = player.Sheet
+		character.Sheet, character.SpriteConsts = player.Sheet, player.Consts
 	}
 	return character
 }

@@ -19,17 +19,30 @@ the one the stage, the camera (`Camera`, `Screen`) and the edges are in.
 
 | thing drawn | its `x`, `y` are in the space of | place it at | draw its sprite with | read it on |
 |---|---|---|---|---|
-| fighter | its state's owner (its own character, or its opponent's in a thrown or custom state) | `x * Scl` | `DrawScl` (its animation's character) | `Runtimes[i].Context.Scl()`, `.DrawScl()`; WASM `animations[i].scl`, `.drawScl` |
-| shadow, reflection | the fighter's | `x * Scl`, the offsets times `Scl` | `DrawScl` | the fighter's |
-| helper | the space it was made in (its spawner's) | `x * Scl` | `DrawScale` (`DrawScl` times its own `size.xscale`, `size.yscale`) | `Helpers[h].Context.Scl()`, `.DrawScale()`; WASM `helpers[i][].scl`, `.drawScale` |
+| fighter | its state's owner (its own character, or its opponent's in a thrown or custom state) | `x * Scl` | `DrawScale` (`DrawScl`, its sprites' character, times its own `size.xscale`, `size.yscale`); the offsets of its frame: `OffsetScale` (its animation's character) | `Runtimes[i].Context.Scl()`, `.DrawScale()`, `.OffsetScale()`; WASM `animations[i].scl`, `.drawScl`, `.drawScale`, `.offsetScale` |
+| shadow, reflection | the fighter's | `x * Scl`, the offsets times `Scl` | `DrawScale`; the offsets: `ShadowOffsetScale` for a shadow, `OffsetScale` for a reflection | the fighter's (`.ShadowOffsetScale()`; WASM `shadowOffsetScale`) |
+| helper | the space it was made in (its spawner's) | `x * Scl` | `DrawScale` (`DrawScl` times its own `size.xscale`, `size.yscale`); the offsets: `OffsetScale` (body), `ShadowOffsetScale` (shadow) | `Helpers[h].Context.Scl()`, `.DrawScale()`, `.OffsetScale()`, `.ShadowOffsetScale()`; WASM `helpers[i][].scl`, `.drawScale`, `.offsetScale`, `.shadowOffsetScale` |
 | projectile | its thrower's, when thrown | `x * Scl` | `DrawScale` (`Scl` times `projscale`, and the thrower's `size.xscale`, `size.yscale` with `size.proj.doscale`) | `Projectile.LocalScl()`, `.DrawScale()`; WASM `projectiles[i][].scl`, `.drawScale` |
 | explod | its owner's, when made | `x * Scl` | `Scl` | `Explod.LocalScl()`; WASM `explods[i][].scl`, `.drawScl` |
-| hit spark (`HitSpark` event) | the attacker's | `x * Scl` of the attacker, nothing to add (the drawing offset is in it); facing the event's `facing` | the attacker's `DrawScl` times the event's `sparkscale` (`guard.sparkscale` when guarded; 1, 1 without) | the `Events` of the attacker's `Context` |
+| hit spark (`HitSpark` event) | the attacker's | `x * Scl` of the attacker, nothing to add (the drawing offset is in it); facing the event's `facing` | the attacker's own character's ratio, 320 / localcoord (`FighterProgram.Scl()`, `Consts.RawLocalScl()`), times the event's `sparkscale` (`guard.sparkscale` when guarded; 1, 1 without): the spark is an explod made with the attacker's own sprites (char.go:11516-11535, 2226-2230), so not `DrawScl`, which follows the sprites the attacker shows at that tick. A `fightfx` spark is drawn at 1 | the `Events` of the attacker's `Context` |
 
 - A fighter in a custom state (thrown, `TargetState`, `p2stateno`) stands in its
-  state owner's space and is drawn at its own character's size: `Scl` is the owner's,
-  `DrawScl` its own character's (or its opponent's while it plays the opponent's
-  animation). They differ only then.
+  state owner's space and is drawn at the size of its sprites' character: `Scl` is the
+  owner's, `DrawScl` that of its sprites' character (its own, or its opponent's when it
+  shows the opponent's sprites; `ChangeAnim2` keeps its own). They are equal in a fighter's
+  own states with its own sprites, whatever the state owner's width.
+- The size follows the sprites' owner (`basescale` times `start_scale`, char.go:12888-12898,
+  7438-7444), times the fighter's own `size.*`: draw a fighter with `DrawScale`, not `DrawScl`.
+  The AIR offsets of a frame follow the animation's owner (`airOffsetFix`,
+  char.go:12941-12953): that character's ratio times its `size.xscale`, `size.yscale`, and for
+  a helper times its own over its player's (`RootConsts`, kept when it is made). Two values,
+  because v1.0.0 draws them two ways: `Draw` (the body, and the reflection, anim.go:2001-2010)
+  leaves one `start_scale` in the offset (anim.go:951-952), the fighter's localcoord over its
+  sprites' owner's, and `ShadowDraw` cancels it (anim.go:1067-1068). `OffsetScale` is for the
+  body and the reflection, `ShadowOffsetScale` for the shadow; they are equal with the
+  fighter's own sprites. A size of 0 gives 0 on that axis. A fighter thrown with `ChangeAnim2`
+  is so drawn at its own ratio and offset at the thrower's. The boxes follow the animation's
+  owner too (`ClsnScale`).
 - A sprite's own pixels are the character's (`kfm.sff` of a 640-wide Kung Fu Man is
   drawn at 640 by 480): the ratio shrinks them into the common space. Draw everything
   in the common space, then apply the camera's zoom and the screen's scale to that.
@@ -53,7 +66,7 @@ for i, rt := range result.Fighters {
 	scl := ctx.Scl()             // 0.3747 for Ash XIII in its own states
 	x := ctx.Position.X * scl    // where it stands in the common space
 	y := ctx.Position.Y * scl
-	sprite := ctx.DrawScl()      // draw the animation's sprite scaled by this
+	sprite := ctx.DrawScale()    // draw the sprite scaled by this; the frame's AIR offsets by ctx.OffsetScale()
 	draw(i, ctx.Anim, x, y, sprite)
 	for _, p := range rt.Projectiles {
 		draw(p.Anim, p.Position.X*p.LocalScl(), p.Position.Y*p.LocalScl(), p.DrawScale()) // x and y sizes

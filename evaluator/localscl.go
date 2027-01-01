@@ -103,20 +103,73 @@ func (c *Context) shownConsts() *Constants {
 	return c.AnimCharacter.Consts
 }
 
-// DrawScl is the ratio a consumer draws the fighter's sprites with: the
-// character whose animation it shows (Ikemen GO's baselocalscl, char.go:13508,
-// 13563), 1 for a 320-wide one. It is not Scl: a fighter in another character's
-// state stands where Scl puts it and is drawn at its own character's size.
+// spritesConsts are the constants of the character whose sprites the fighter shows.
+func (c *Context) spritesConsts() *Constants {
+	if c.SpritesAreOwn() {
+		return c.Consts
+	}
+	return c.AnimCharacter.SpriteConsts
+}
+
+// DrawScl is the ratio a consumer draws the fighter's sprites with: the one of
+// the character whose sprites it shows, 320 / localcoord of its own over the
+// sprites' owner's (basescale, char.go:12888-12898, and animSpriteSetup's
+// start_scale, char.go:7438-7444), 1 for a 320-wide one. It is not Scl: a
+// fighter in another character's state stands where Scl puts it and is drawn at
+// the size of its sprites' owner. The offsets of a frame do not follow it: see
+// OffsetScale.
 func (c *Context) DrawScl() float64 {
-	anim, _, _ := c.ClsnScale()
-	return anim
+	return float64(c.spritesConsts().RawLocalScl())
 }
 
 // DrawScale is DrawScl along x and y times the fighter's own size.xscale and
-// size.yscale: what a helper made with its own size.* is drawn at.
+// size.yscale (drawscale, char.go:12897-12898): what a helper made with its own
+// size.* is drawn at.
 func (c *Context) DrawScale() [2]float64 {
-	consts := c.shownConsts()
-	xscale, yscale := consts.Scales()
-	anim := float64(consts.RawLocalScl())
-	return [2]float64{anim * xscale, anim * yscale}
+	xscale, yscale := c.Consts.Scales()
+	scl := c.DrawScl()
+	return [2]float64{scl * xscale, scl * yscale}
+}
+
+// ShadowOffsetScale is the size the AIR offsets of the frame shown are drawn at
+// in a shadow, along x and y (ShadowDraw, anim.go:1066-1068, where start_scale
+// cancels out of scale_x). The fighter's own animation is offset at its own ratio
+// and size.*. Another character's is offset at the ratio and size.* of that
+// character, whoever's the sprites are (airOffsetFix, char.go:12941-12953): the
+// owner's size times the fighter's over its root's, the root being a helper's
+// player (RootConsts). A size of 0 on the root gives 0 on that axis: nothing is
+// drawn there. Only the boxes use ClsnScale.
+func (c *Context) ShadowOffsetScale() [2]float64 {
+	xscale, yscale := c.Consts.Scales()
+	if c.AnimIsOwn() {
+		scl := float64(c.Consts.RawLocalScl())
+		return [2]float64{scl * xscale, scl * yscale}
+	}
+	rootX, rootY := xscale, yscale
+	if c.RootConsts != nil {
+		rootX, rootY = c.RootConsts.Scales()
+	}
+	owner := c.AnimCharacter.Consts
+	ownerX, ownerY := owner.Scales()
+	scl := float64(owner.RawLocalScl())
+	return [2]float64{dividedOrZero(scl*ownerX*xscale, rootX), dividedOrZero(scl*ownerY*yscale, rootY)}
+}
+
+func dividedOrZero(v, by float64) float64 {
+	if by == 0 {
+		return 0
+	}
+	return v / by
+}
+
+// OffsetScale is the size the AIR offsets of the frame shown are drawn at in the
+// body and in its reflection, both drawn by Draw (anim.go:932-952, the reflection
+// with isReflection, anim.go:2001-2010). Unlike in a shadow, Draw leaves one
+// start_scale in the offset, the fighter's localcoord over its sprites' owner's
+// (char.go:7438-7444): ShadowOffsetScale times DrawScl over the fighter's own
+// ratio. It is the same when the sprites are the fighter's own.
+func (c *Context) OffsetScale() [2]float64 {
+	shadow := c.ShadowOffsetScale()
+	start := c.DrawScl() / float64(c.Consts.RawLocalScl())
+	return [2]float64{shadow[0] * start, shadow[1] * start}
 }

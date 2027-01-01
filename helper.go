@@ -538,6 +538,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, runner, spawner *evaluator.
 		if !s.OwnClsnScale {
 			ctx.ClsnOfMaker, ctx.ClsnConsts = true, rt.Context.Consts
 		}
+		ctx.RootConsts = rt.Context.Consts
 		ctx.Root, ctx.Parent = &rt.Context, spawner
 		ctx.P2, ctx.P2Slot = spawner.P2, spawner.P2Slot
 		ctx.Team, ctx.Players = rt.Context.Team, rt.Context.Players
