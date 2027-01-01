@@ -5,8 +5,18 @@ import (
 	"testing"
 
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/combat"
 	"github.com/openkakutou/engine/v2/evaluator"
 )
+
+// filledParams is the HitDef that written gives, of the attr attr, with the power, red life and points it leaves out
+// filled in by the constants of owner, as they are when a hit lands.
+func filledParams(written map[string]string, attr string, owner *evaluator.Context) combat.HitDefParams {
+	params := combat.ParseHitDef(written)
+	params.Attr, _ = evaluator.ParseAttr(attr, true)
+	fillShares(&params, owner, written["damage"])
+	return params
+}
 
 func TestResolveHitDef_EvaluatesNumbersAndKeepsWords(t *testing.T) {
 	ctx := &evaluator.Context{}
@@ -118,5 +128,70 @@ func TestResolveHitDef_EvaluatesItsPriorityAtEachRun(t *testing.T) {
 		if got, kind := hitPriority(resolveHitDef(hitDef, &ctx)); got != value || kind != "miss" {
 			t.Errorf("priority with var(7) = %d: %d, %s; want %d, miss", value, got, kind, value)
 		}
+	}
+}
+
+func modifiedFrom(t *testing.T, base, written map[string]string) (cns.Controller, *combat.HitDefParams, combat.HitDefParams, cns.Controller) {
+	t.Helper()
+	hitDef := cns.Controller{Type: "HitDef", Parameters: base}
+	params := resolveParams(hitDef, &evaluator.Context{}, true)
+	modifiedDef, modified := modifiedHitDef(hitDef, &params, written)
+	return modifiedDef, modified, params, hitDef
+}
+
+// A ModifyProjectile makes a changed copy of the HitDef and leaves what the projectile (and the copies of it that are kept)
+// holds as it is.
+func TestModifiedHitDef_ChangesACopyAndNeverTheOriginal(t *testing.T) {
+	base := map[string]string{"attr": "S, NA", "damage": "30", "ground.velocity": "-5, -3", "guard.pausetime": "4, 5"}
+	modifiedDef, modified, params, hitDef := modifiedFrom(t, base, map[string]string{"damage": "90", "ground.velocity": "-9", "guard.pausetime": "1"})
+	if modified == &params {
+		t.Fatalf("the modified HitDef is the original, want a copy")
+	}
+	if params.GroundVelocityX != -5 || params.GuardPauseTime != [2]int{4, 5} || hitDef.Parameters["damage"] != "30" || base["damage"] != "30" {
+		t.Errorf("the original is now %+v and %v, want ground velocity -5, guard pause time 4, 5 and damage 30", params, hitDef.Parameters)
+	}
+	if modified.GroundVelocityX != -9 || modified.GuardPauseTime != [2]int{1, 0} || modifiedDef.Parameters["damage"] != "90" {
+		t.Errorf("the copy is %+v and %v, want the values written", modified, modifiedDef.Parameters)
+	}
+}
+
+// An attr written later is the attr of the HitDef that lands (modifyProjectile.Run, v1.0.0, bytecode.go:8768-8773), and a hyper
+// takes the super constants from then on only for what is filled after it: nothing is.
+func TestModifiedHitDef_AnAttrWrittenLater_ReachesTheParams(t *testing.T) {
+	_, modified, params, _ := modifiedFrom(t, map[string]string{"attr": "S, NA", "damage": "30"}, map[string]string{"attr": "C, HA"})
+	want, _ := evaluator.ParseAttr("C, HA", true)
+	if modified.Attr != want || modified.Attr == params.Attr || !evaluator.IsHyper(modified.Attr) {
+		t.Errorf("attr = %d, want %d (C, HA) and not %d", modified.Attr, want, params.Attr)
+	}
+	if modified.GetPower != params.GetPower {
+		t.Errorf("getpower = %v, want %v as thrown", modified.GetPower, params.GetPower)
+	}
+}
+
+// modifyProjectile.Run has no case for these (bytecode.go:8433-9560, its default, 9516, takes only the afterimage ones): they
+// stay as thrown, in the parameters and in the HitDef.
+func TestModifiedHitDef_ParametersItDoesNotWrite_StayAsThrown(t *testing.T) {
+	base := map[string]string{"attr": "S, NA"}
+	written := map[string]string{"damage": "7"}
+	keys := []string{
+		"palfx.time", "palfx.mul", "palfx.color", "ground.cornerpush.veloff", "air.cornerpush.veloff", "down.cornerpush.veloff",
+		"guard.cornerpush.veloff", "airguard.cornerpush.veloff", "crouch.friction", "stand.friction", "sparkscale",
+		"guard.sparkscale", "ignorereversaldef", "keepstate", "missonoverride", "p1facing", "p1getp2facing", "p1sprpriority",
+		"sprpriority", "unhittabletime",
+	}
+	for _, key := range keys {
+		base[key], written[key] = "1", "2"
+	}
+	modifiedDef, modified, params, _ := modifiedFrom(t, base, written)
+	for _, key := range keys {
+		if modifiedDef.Parameters[key] != "1" {
+			t.Errorf("%s = %q after the change, want 1 as thrown", key, modifiedDef.Parameters[key])
+		}
+	}
+	if *modified != params {
+		t.Errorf("params = %+v, want as thrown %+v", *modified, params)
+	}
+	if modifiedDef.Parameters["damage"] != "7" {
+		t.Errorf("damage = %q, want the 7 written", modifiedDef.Parameters["damage"])
 	}
 }

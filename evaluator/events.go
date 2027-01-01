@@ -43,4 +43,19 @@ type EnvShake struct {
 	Time       int
 	Freq, Ampl float64
 	Phase      float64
+	// PhaseWritten is that Phase is written: else it is 0 (as v1.0.0's NaN reads) and ShakePhase picks the default from
+	// the frequency, when the shake runs (char.go:799, 11130; bytecode.go:1099-1112, 11115-11127).
+	PhaseWritten bool
+}
+
+// ShakePhase is the phase the shake starts at: the one written, else 90 from a frequency of 90 on and 0 below
+// (setDefaultPhase, v1.0.0, system.go:6700-6708).
+func (e EnvShake) ShakePhase() float64 {
+	if e.PhaseWritten {
+		return e.Phase
+	}
+	if e.Freq >= 90 {
+		return 90
+	}
+	return 0
 }

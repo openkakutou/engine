@@ -7,6 +7,7 @@ import (
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/combat"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
@@ -146,6 +147,9 @@ func TestTick_ProjectilesThatHitOrWereRemoved_DoNotCount(t *testing.T) {
 		{ID: 7, Anim: 100, RemoveTime: -1, Hits: 1, Status: ProjectileHit},
 		{ID: 8, Anim: 100, RemoveTime: -1, Hits: 1, Status: ProjectileRemoved},
 		{ID: 8, Anim: 100, RemoveTime: -1, Hits: 1, Status: ProjectileCancelled},
+	}
+	for i := range rts[0].Projectiles {
+		rts[0].Projectiles[i].hitParams = &combat.HitDefParams{} // a projectile thrown has its HitDef
 	}
 	_, all := runProj(t, state, progs, rts, 1)
 	v := all[0].Fighters[match.SideP1].Context.Vars

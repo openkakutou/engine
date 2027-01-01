@@ -478,7 +478,7 @@ func targetLifeAdd(attacker, target *evaluator.Context, op evaluator.TargetOp) {
 	}
 	// Then the dizzy points, unless dizzy = 0 (v1.0.0, char.go:8449-8456).
 	if !op.NoDizzy && !target.Dizzy && !target.Asserted.Has("nodizzypointsdamage") {
-		mul := lifeToPoints(attacker, target.GetHit.Attr, "lifetodizzypointsmul")
+		mul := lifeMultiplier(attacker, target.GetHit.Attr, "lifetodizzypointsmul")
 		statemachine.AddDizzyPoints(target, -float64(taken)*mul)
 	}
 }

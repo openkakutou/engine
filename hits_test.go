@@ -327,7 +327,7 @@ func TestHit_AfterOneThatSentIntoAState_MeetsNoHitOverride(t *testing.T) {
 		var sounds [match.MaxPlayers][]evaluator.SoundEvent
 		land := func(missOnOverride string) bool {
 			hitDef := cns.Controller{Type: "HitDef", Parameters: map[string]string{"attr": "S, NA", "damage": "30", "missonoverride": missOnOverride}}
-			hit, guarded, params := strike(&runtimes, 0, getter, hitDef, &runtimes[0].Context, false, comboClock{tick: 1, window: 60}, &sounds)
+			hit, guarded, params := strike(&runtimes, 0, getter, hitDef, parseHitDef(hitDef, &runtimes[0].Context), &runtimes[0].Context, false, comboClock{tick: 1, window: 60}, &sounds)
 			team := teamStateOf(s.state)
 			if err := applyHitReaction(&team, &programs, &runtimes, striker{slot: 0, rt: &runtimes[0]}, getter, params, hit, guarded); err != nil {
 				t.Fatal(err)
@@ -372,7 +372,7 @@ func TestStrike_NotesTheHitOverrideMet(t *testing.T) {
 		rt.gotHitTick, rt.changing = tt.sent, tt.sent
 		rt.Context.HitOverrides[0] = evaluator.HitOverride{Attr: attr, StateNo: 777, Time: 20}
 		hitDef := cns.Controller{Type: "HitDef", Parameters: map[string]string{"attr": "S, NA", "missonoverride": tt.missOnOverride}}
-		strike(&runtimes, 0, hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: rt}, hitDef, attacker, false, comboClock{tick: 1, window: 60}, &sounds)
+		strike(&runtimes, 0, hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: rt}, hitDef, parseHitDef(hitDef, attacker), attacker, false, comboClock{tick: 1, window: 60}, &sounds)
 		if got := attacker.MoveHit.Overridden; got != tt.want {
 			t.Errorf("%s: overridden %v, want %v", tt.name, got, tt.want)
 		}

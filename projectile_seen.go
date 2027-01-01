@@ -1,9 +1,9 @@
 package engine
 
 import (
+	"github.com/openkakutou/engine/v2/combat"
 	"slices"
 
-	"github.com/openkakutou/engine/v2/combat"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -88,8 +88,8 @@ func queuesFor(ops []evaluator.ProjectileOp, slot int) bool {
 }
 
 func projectileState(p *Projectile) evaluator.ProjectileState {
+	// ProjVar tests the whole mask of guardflag, as of hitflag (bytecode.go:3955): HitDefParams.GuardFlag has three letters.
 	guardFlag, _ := combat.ParseFlags(p.HitDef.Parameters["guardflag"])
-	attr, _ := evaluator.ParseAttr(p.HitDef.Parameters["attr"], true)
 	return evaluator.ProjectileState{
 		ID: p.ID, Anim: p.Anim, AnimElapsed: p.AnimTime, Time: p.Written.Time, Facing: p.Facing, Scl: p.LocalScl(),
 		Pos: [2]float64{p.Position.X, 0 - p.Position.Y}, Vel: p.Velocity, Accel: p.Accel, VelMul: p.VelMul, RemVel: p.RemVel,
@@ -99,7 +99,7 @@ func projectileState(p *Projectile) evaluator.ProjectileState {
 		RemoveTime: p.RemoveTime, MissTime: p.missLeft, PauseMoveTime: p.PauseMoveTime, SuperMoveTime: p.SuperMoveTime,
 		EdgeBound: p.EdgeBound, StageBound: p.StageBound, HeightBound: p.HeightBound,
 		SprPriority: p.SprPriority, LayerNo: p.LayerNo, Shadow: p.Shadow, Side: p.Side,
-		Attr: attr, GuardFlag: guardFlag, HitFlag: combat.ParseHitDef(p.HitDef.Parameters).HitFlag,
+		Attr: p.hitParams.Attr, GuardFlag: guardFlag, HitFlag: p.hitParams.HitFlag,
 		Position: p.Position, Space: p.space(),
 	}
 }

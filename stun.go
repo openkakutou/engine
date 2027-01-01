@@ -9,44 +9,22 @@ import (
 )
 
 // noteStunPoints notes what a landed hit takes off the dizzy points, or a guard off the guard points, taken with the
-// damage in the defender's next action (v1.0.0, char.go:11352-11371): the value the HitDef writes, else a share of its
-// written damage by the attacker's constants, even on guard (char.go:940-957); scaled as damage by the attacker's
-// attack and the defender's defence, but not kept within its life.
-func noteStunPoints(defender, attacker *evaluator.Context, params *combat.HitDefParams, written map[string]string, guarded bool) {
+// damage in the defender's next action (v1.0.0, char.go:11352-11371): the value the HitDef was given (see fillShares),
+// even on guard; scaled as damage by the attacker's attack and the defender's defence, but not kept within its life.
+func noteStunPoints(defender, attacker *evaluator.Context, params *combat.HitDefParams, guarded bool) {
 	if guarded {
 		if defender.Asserted.Has("noguardpointsdamage") {
 			return
 		}
 		attack := attackOver100(attacker, attacker.HasAttackMulGuardPoints, attacker.AttackMulGuardPoints)
-		points := writtenOrShare(params.GuardPoints, attacker, params.Attr, written, "lifetoguardpointsmul")
-		defender.PendingGuardPoints += scaledPoints(points, attack, defender)
+		defender.PendingGuardPoints += scaledPoints(params.GuardPoints, attack, defender)
 		return
 	}
 	if defender.Dizzy || defender.Asserted.Has("nodizzypointsdamage") {
 		return
 	}
 	attack := attackOver100(attacker, attacker.HasAttackMulDizzyPoints, attacker.AttackMulDizzyPoints)
-	points := writtenOrShare(params.DizzyPoints, attacker, params.Attr, written, "lifetodizzypointsmul")
-	defender.PendingDizzyPoints += scaledPoints(points, attack, defender)
-}
-
-// writtenOrShare is the points a HitDef writes, else its damage times the attacker's constant default.<mul>, or
-// super.<mul> for a hyper.
-func writtenOrShare(points int, attacker *evaluator.Context, attr int32, written map[string]string, mul string) int {
-	if points != combat.Unwritten {
-		return points
-	}
-	damage, _ := combat.Damages(combat.DamageParams{Damage: written["damage"]})
-	return int(float32(damage) * float32(lifeToPoints(attacker, attr, mul)))
-}
-
-// lifeToPoints is the constant of the attacker that turns life into points: super.<mul> for a hyper, else
-// default.<mul>.
-func lifeToPoints(attacker *evaluator.Context, attr int32, mul string) float64 {
-	if evaluator.IsHyper(attr) {
-		return attacker.Consts.Lookup("super." + mul).Number
-	}
-	return attacker.Consts.Lookup("default." + mul).Number
+	defender.PendingDizzyPoints += scaledPoints(params.DizzyPoints, attack, defender)
 }
 
 // scaledPoints is computeDamage without the bounds of the life (v1.0.0, char.go:8667-8696): times the attack, over the

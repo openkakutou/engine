@@ -95,7 +95,9 @@ var getHitVarSetters = []struct {
 		on.GetHit.FallEnvShake.Ampl = float64(int32(match.ToCommon(v.Float(), scale)))
 	}},
 	{"fall.envshake.freq", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallEnvShake.Freq = v.Float() }},
-	{"fall.envshake.phase", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallEnvShake.Phase = v.Float() }},
+	{"fall.envshake.phase", func(on *evaluator.Context, v evaluator.Value, _ float64) {
+		on.GetHit.FallEnvShake.Phase, on.GetHit.FallEnvShake.PhaseWritten = v.Float(), true
+	}},
 	{"fall.envshake.time", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallEnvShake.Time = v.Int() }},
 	{"fall.recover", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallRecover = v.Bool() }},
 	{"fall.recovertime", func(on *evaluator.Context, v evaluator.Value, _ float64) { on.GetHit.FallRecoverTime = v.Int() }},

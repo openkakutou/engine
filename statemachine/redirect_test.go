@@ -572,7 +572,7 @@ func init() {
 		observe: bothOf(func(c *evaluator.Context) any {
 			return [8]any{c.GetHit.Xvel, c.GetHit.FallYvel, c.GetHit.FallXvel, c.GetHit.HasFallXvel, c.GetHit.FallDamage, c.GetHit.Yaccel, c.GetHit.Fall, c.GetHit.FallEnvShake}
 		}),
-		want: []any{[8]any{0.0, 0.0, 0.0, false, 0, 0.0, false, evaluator.EnvShake{}}, [8]any{6.0, 6.0, 6.0, true, 3, 6.0, true, evaluator.EnvShake{Time: 3, Freq: 3, Phase: 3, Ampl: 6}}},
+		want: []any{[8]any{0.0, 0.0, 0.0, false, 0, 0.0, false, evaluator.EnvShake{}}, [8]any{6.0, 6.0, 6.0, true, 3, 6.0, true, evaluator.EnvShake{Time: 3, Freq: 3, Phase: 3, PhaseWritten: true, Ampl: 6}}},
 	}
 	// Family 8, animation and colours.
 	namedCases["changeanim"] = namedCase{

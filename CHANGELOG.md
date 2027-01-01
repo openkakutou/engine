@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- `combat.HitDefParams.Overlay` writes parameters onto a HitDef already resolved. `Projectile.HitDefIkemen` is gone: the version is in the resolved HitDef.
+
+### Fixed
+
+- A projectile keeps its HitDef as it was thrown: a `ModifyProjectile` writes only what it names, and no longer moves the values that depend on it (guard velocities and times, types of animation, corner push, power, red life, dizzy and guard points). It ignores the parameters Ikemen GO v1.0.0 ignores there.
+- The default phase of `fall.envshake` is chosen as the shake runs, from the frequency it has then, and `GetHitVar(fall.envshake.phase)` reads 0 until one is written.
+
 ## [2.149.0] - 2027-01-01
 
 ### Changed

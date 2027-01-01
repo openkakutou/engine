@@ -474,7 +474,7 @@ func (rt *FighterRuntime) stateOwner(slot int) int {
 // with it (nightly 4aa65050, char.go:12105, 12731).
 func (p *hitPhase) land(attacker, getter hitGetter, traded bool) error {
 	rt := attacker.rt
-	hit, guarded, params := strike(p.runtimes, attacker.ref.Slot, getter, rt.HitDef, &rt.Context, false, p.clock, p.sounds)
+	hit, guarded, params := strike(p.runtimes, attacker.ref.Slot, getter, rt.HitDef, parseHitDef(rt.HitDef, &rt.Context), &rt.Context, false, p.clock, p.sounds)
 	if !hit.Hit {
 		return nil
 	}
@@ -556,29 +556,6 @@ func (rt *FighterRuntime) hitParams() *combat.HitDefParams {
 	return rt.parsedHitDef
 }
 
-// parseHitDef is hitDef's parameters as from, its fighter or its projectile's place, lands
-// it, the unhittable time a throw gives by default included (char.go:1062-1078). What the HitDef leaves out and the
-// version decides is filled with the one it kept when its controller ran (Context.HitDefIkemen), not the one from has now.
-func parseHitDef(hitDef cns.Controller, from *evaluator.Context) combat.HitDefParams {
-	params := combat.ParseHitDefAt(hitDef.Parameters, from.OriginScl())
-	params.Attr, _ = evaluator.ParseAttr(hitDef.Parameters["attr"], true)
-	params.IkemenStates = from.HitDefIkemen
-	setGuardTimes(&params, from.Ikemen100Bugs)
-	times := &params.UnhittableTime
-	if times[0] != combat.Unwritten && times[1] != combat.Unwritten {
-		return params
-	}
-	if evaluator.IsThrow(params.Attr) {
-		*times = [2]int{params.PauseTime[0] + 1, params.PauseTime[0] + 1}
-	}
-	for i := range times {
-		if times[i] == combat.Unwritten {
-			times[i] = -1
-		}
-	}
-	return params
-}
-
 // cancelsProjectile cancels a projectile whose hurt boxes the getter's hit boxes touch when its
 // HitDef has the hitflag P, which its owner's ProjCancelTime reads; the HitDef's p1stateno is
 // entered (char.go:14481-14495).
@@ -646,8 +623,8 @@ func (p *hitPhase) projectilesOn(getter hitGetter, slot int) error {
 		from := &tickWork.projectile
 		*from = rt.Context
 		from.Position, from.Facing, from.LocalScl = proj.Position, proj.Facing, proj.LocalScl()
-		from.AttackMuls, from.HitDefIkemen = proj.AttackMuls, proj.HitDefIkemen
-		params := parseHitDef(proj.HitDef, from)
+		from.AttackMuls = proj.AttackMuls
+		params := *proj.hitParams
 		ofProjectile := evaluator.IsProjectileAttr(params.Attr)
 		if (touchedByProjectile && ofProjectile) || !p.projectileCanHit(getter, slot, proj, &params) {
 			continue
@@ -659,7 +636,7 @@ func (p *hitPhase) projectilesOn(getter hitGetter, slot int) error {
 		if getter.rt.gotHitTick && evaluator.IsThrow(getter.rt.Context.GetHit.Attr) {
 			continue
 		}
-		hit, guarded, params := strike(p.runtimes, slot, getter, proj.HitDef, from, true, p.clock, p.sounds)
+		hit, guarded, params := strike(p.runtimes, slot, getter, proj.HitDef, params, from, true, p.clock, p.sounds)
 		if !hit.Hit {
 			continue
 		}

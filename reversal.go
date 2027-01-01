@@ -93,6 +93,8 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 	r.hitDef = resolveHitDef(source, rev)
 	r.params = combat.ParseHitDefAt(r.hitDef.Parameters, rev.OriginScl())
 	r.params.Attr, _ = evaluator.ParseAttr(r.hitDef.Parameters["attr"], true)
+	chainGuardTimes(&r.params)
+	fillShares(&r.params, rev, r.hitDef.Parameters["damage"])
 	r.unhittable = reversalUnhittableTime(&r.params)
 	if p.refuses(reverser, attacker, &r.params, false) {
 		return
@@ -148,8 +150,7 @@ func (r *reversalHit) markReversed() {
 	}
 	// The reverser gets the HitDef's getpower on its hit (char.go:14275); the
 	// reversed attacker gets nothing (no hitgivepower is read there).
-	writtenDamage, _ := combat.Damages(combat.DamageParams{Damage: hitDef.Parameters["damage"]})
-	power := hitGetPower(rev, params, writtenDamage)[0]
+	power := params.GetPower[0]
 	rev.PendingHitPower += power
 	rev.MoveHit.Power += power
 	rev.NoteMoveHit(&att.Context)

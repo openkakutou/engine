@@ -46,15 +46,7 @@ func setGuardTimes(params *combat.HitDefParams, bugs bool) {
 // It records the guard variables and returns that state, 0 for none; the
 // caller enters it.
 func guardReaction(ctx *evaluator.Context, defender FighterProgram, params combat.HitDefParams, attackerFacing match.Facing, ko bool, attackerScl, defenderScl float64) int {
-	hitTime := params.GuardHitTime
-	slideTime := params.GuardSlideTime
-	if slideTime < 0 {
-		slideTime = hitTime
-	}
-	ctrlTime := params.GuardCtrlTime
-	if ctrlTime < 0 {
-		ctrlTime = slideTime
-	}
+	hitTime, slideTime, ctrlTime := params.GuardHitTime, params.GuardSlideTime, params.GuardCtrlTime
 	byf := 1.0
 	if attackerFacing == match.FacingLeft {
 		byf = -1
@@ -81,9 +73,7 @@ func guardReaction(ctx *evaluator.Context, defender FighterProgram, params comba
 		target = 154
 		g.Xvel = match.Rescale(-params.AirGuardVelocityX*byf, attackerScl, defenderScl)
 		g.Yvel = match.Rescale(params.AirGuardVelocityY, attackerScl, defenderScl)
-		if params.AirGuardCtrlTime >= 0 {
-			g.CtrlTime = params.AirGuardCtrlTime
-		}
+		g.CtrlTime = params.AirGuardCtrlTime
 	}
 	if ko {
 		// The guards of the tick take the whole life: the get-hit state, its
@@ -206,7 +196,7 @@ func giveFall(g *evaluator.GetHit, params combat.HitDefParams, attackerScl, defe
 	g.FallDamage, g.FallKill = params.FallDamage, params.FallKill
 	g.FallEnvShake = evaluator.EnvShake{
 		Time: params.FallEnvShakeTime, Freq: params.FallEnvShakeFreq,
-		Ampl: fallShakeAmpl(params.FallEnvShakeAmpl, attackerScl, defenderScl), Phase: params.FallEnvShakePhase,
+		Ampl: fallShakeAmpl(params.FallEnvShakeAmpl, attackerScl, defenderScl), Phase: params.FallEnvShakePhase, PhaseWritten: params.HasFallEnvShakePhase,
 	}
 }
 

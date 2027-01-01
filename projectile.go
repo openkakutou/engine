@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"maps"
 	"math"
 
 	"github.com/openkakutou/character/air"
@@ -64,10 +63,14 @@ type Projectile struct {
 	// KeepsOnHit is projremove 0.
 	KeepsOnHit                      bool
 	Velocity, Accel, VelMul, RemVel [2]float64
-	HitDef                          cns.Controller
-	// HitDefIkemen is that the states that threw it are an Ikemen GO character's: its HitDef is read with that version
-	// (Context.HitDefIkemen), not with the one its thrower runs as it lands.
-	HitDefIkemen bool
+	// HitDef is its HitDef's parameters as they are written, ModifyProjectile's included: what is read of them by their
+	// name (the damage, the sparks, the guard distance, the side it hits).
+	HitDef cns.Controller
+	// hitParams is its HitDef as it lands: filled in once, as it is thrown, with the version of the states that threw
+	// it, and changed only by the parameters a ModifyProjectile writes. It is replaced by a changed copy, never changed
+	// in place, so the copies of the projectile that are kept share it. Only a throw (thrownProjectile) makes a valid
+	// projectile: a Projectile built by hand has none, and a hit on it fails.
+	hitParams *combat.HitDefParams
 	// AttackMuls are its thrower's attack multipliers as it threw it (parentAttackMul,
 	// v1.0.0, char.go:2513).
 	AttackMuls evaluator.AttackMuls
@@ -184,6 +187,7 @@ func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime, runtimes *
 func thrownProjectile(s *evaluator.ProjectileSpawn, thrower *evaluator.Context) Projectile {
 	pos, facing := spawnPlace(s.PosType, s.Offset, s.From, s.FromFacing, s.P2From, s.ScreenLeft, s.ScreenRight, thrower.Scl(), true)
 	hitDef := cns.Controller{Type: "HitDef", Parameters: s.HitDef}
+	hitParams := resolveParams(hitDef, thrower, s.HitDefIkemen)
 	_, xscale, yscale := thrower.ClsnScale()
 	scale := s.Scale
 	if thrower.Consts.Lookup("size.proj.doscale").Int() != 0 {
@@ -197,7 +201,7 @@ func thrownProjectile(s *evaluator.ProjectileSpawn, thrower *evaluator.Context) 
 		Hits: s.Hits, Priority: s.Priority, MissTime: s.MissTime, KeepsOnHit: s.KeepsOnHit,
 		Written:  WrittenProjectile{Hits: s.Hits, Priority: s.Priority},
 		Velocity: s.Velocity, Accel: s.Accel, VelMul: s.VelMul, RemVel: s.RemVel,
-		HitDef: hitDef, HitDefIkemen: s.HitDefIkemen, AttackMuls: s.AttackMuls, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
+		HitDef: hitDef, hitParams: &hitParams, AttackMuls: s.AttackMuls, Side: s.TeamSide, GuardDist: projGuardDist(hitDef, thrower), AffectTeam: affectTeam(hitDef),
 		Scl: thrower.Scl(), XScale: xscale, YScale: yscale, Scale: scale, Angle: s.Angle, SprPriority: s.SprPriority, LayerNo: s.LayerNo, Shadow: s.Shadow, Reflection: s.Reflection,
 	}
 	thrown.faceItsWay()
@@ -287,9 +291,7 @@ func (p *Projectile) take(change *evaluator.ProjectileOp, ratio float64, thrower
 	if len(v.HitDef) == 0 {
 		return
 	}
-	hitDef := maps.Clone(p.HitDef.Parameters)
-	maps.Copy(hitDef, v.HitDef)
-	p.HitDef = cns.Controller{Type: p.HitDef.Type, Parameters: hitDef}
+	p.HitDef, p.hitParams = modifiedHitDef(p.HitDef, p.hitParams, v.HitDef)
 	p.GuardDist, p.AffectTeam = projGuardDist(p.HitDef, thrower), affectTeam(p.HitDef)
 }
 
@@ -491,7 +493,7 @@ func projectileHitPause(params combat.HitDefParams, guarded bool, mugenVersion [
 // fighter or its projectile) on the defender: guard or hit, damage, combo,
 // spark and sound. It reports the hit, whether it was guarded and the parsed
 // HitDef.
-func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hitGetter, hitDef cns.Controller, from *evaluator.Context, projectile bool, clock comboClock, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) (combat.HitResult, bool, combat.HitDefParams) {
+func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hitGetter, hitDef cns.Controller, params combat.HitDefParams, from *evaluator.Context, projectile bool, clock comboClock, hitSounds *[match.MaxPlayers][]evaluator.SoundEvent) (combat.HitResult, bool, combat.HitDefParams) {
 	rt := &runtimes[attacker]
 	defender := &getter.rt.Context
 	owner := from
@@ -499,7 +501,6 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 		// shortcut: a helper with ownprojectile owns its own (char.go:2539-2543).
 		owner = &rt.Context
 	}
-	params := parseHitDef(hitDef, from)
 	multiplier := damageMultiplier(from, defender)
 	damage := combat.DamageParams{Damage: hitDef.Parameters["damage"], Multiplier: multiplier, ZeroMultiplier: multiplier == 0}
 	_, guardDamage := combat.Damages(damage)
@@ -559,13 +560,10 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 		hit.HealthAfter, hit.Damage = life, lifeBefore-life
 	}
 	defender.PendingHitDamage += lifeBefore - life
-	noteRedLife(defender, from, &params, hitDef.Parameters, redLifeMultiplier(from, defender), damage.Guarded, lifeBefore)
-	noteStunPoints(defender, from, &params, hitDef.Parameters, damage.Guarded)
-	// The default power follows the HitDef's damage as written, not the one
-	// the defence scales (char.go:1013-1044 reads hd.hitdamage).
-	writtenDamage, _ := combat.Damages(combat.DamageParams{Damage: hitDef.Parameters["damage"]})
+	noteRedLife(defender, &params, redLifeMultiplier(from, defender), damage.Guarded, lifeBefore)
+	noteStunPoints(defender, from, &params, damage.Guarded)
 	before := rt.Context.PendingHitPower
-	noteHitPower(&rt.Context, getter, &params, writtenDamage, damage.Guarded)
+	noteHitPower(&rt.Context, getter, &params, damage.Guarded)
 	owner.MoveHit.Power += rt.Context.PendingHitPower - before
 	if !damage.Guarded {
 		rt.Combo = newCombo
@@ -581,49 +579,17 @@ func strike(runtimes *[match.MaxPlayers]FighterRuntime, attacker int, getter hit
 }
 
 // noteHitPower notes the power a landed hit gives its attacker and its
-// defender, to be added in their next action (char.go:12058-12071):
-// getpower and givepower, by default the HitDef's hitDamage times the
-// lifetopowermul constants of the attacker (char.go:1013-1044), the super ones
-// for a hyper.
-func noteHitPower(attacker *evaluator.Context, getter hitGetter, params *combat.HitDefParams, hitDamage int, guarded bool) {
-	getHitMul := "default.gethit.lifetopowermul"
-	if evaluator.IsHyper(params.Attr) {
-		getHitMul = "super.gethit.lifetopowermul"
-	}
-	getPower := hitGetPower(attacker, params, hitDamage)
-	givenPower := params.GivePower
-	if !params.HasGivePower {
-		givenPower = defaultPower(attacker, getHitMul, hitDamage)
-	}
+// defender, to be added in their next action (char.go:12058-12071): the
+// getpower and givepower the HitDef was given (see fillShares).
+func noteHitPower(attacker *evaluator.Context, getter hitGetter, params *combat.HitDefParams, guarded bool) {
 	i := 0
 	if guarded {
 		i = 1
 	}
-	attacker.PendingHitPower += getPower[i]
+	attacker.PendingHitPower += params.GetPower[i]
 	if getter.isPlayerType() { // char.go:12060-12070
-		getter.rt.Context.PendingHitPower += givenPower[i]
+		getter.rt.Context.PendingHitPower += params.GivePower[i]
 	}
-}
-
-// hitGetPower is the power {on hit, on guard} a HitDef or a ReversalDef gives
-// its owner: getpower, by default the damage's share (hitgetpower,
-// char.go:1013-1044), the super constants for a hyper.
-func hitGetPower(owner *evaluator.Context, params *combat.HitDefParams, hitDamage int) [2]int {
-	if params.HasGetPower {
-		return params.GetPower
-	}
-	attackMul := "default.attack.lifetopowermul"
-	if evaluator.IsHyper(params.Attr) {
-		attackMul = "super.attack.lifetopowermul"
-	}
-	return defaultPower(owner, attackMul, hitDamage)
-}
-
-// defaultPower is the power {on hit, on guard} the damage gives by a
-// constant, in float32 as Ikemen GO computes it.
-func defaultPower(attacker *evaluator.Context, constant string, hitDamage int) [2]int {
-	onHit := int(float32(attacker.Consts.Lookup(constant).Number) * float32(hitDamage))
-	return [2]int{onHit, combat.HalfPower(onHit)}
 }
 
 // animationLength is the ticks anim plays before it ends, Ikemen GO's
@@ -743,33 +709,20 @@ func cancelHits(p, opp *Projectile, owner *evaluator.Context) {
 		owner.ProjContact = evaluator.ProjContact{Kind: evaluator.ProjContactCancel, ID: p.ID}
 		return
 	}
-	p.HitPause = max(combat.ParseHitDefAt(p.HitDef.Parameters, 1).PauseTime[0], 0)
+	p.HitPause = max(p.hitParams.PauseTime[0], 0)
 }
 
 // noteRedLife notes the red life a landed hit takes off the defender, to be taken with
-// its damage in its next action (char.go:11978-11998, 12618-12623): redlife, by default
-// the written damage times lifetoredlifemul of the attacker (the super one for a
-// hyper, char.go:1020-1040), scaled by the attacker's attack and the defender's
+// its damage in its next action (char.go:11978-11998, 12618-12623): the redlife the HitDef
+// was given (see fillShares), scaled by the attacker's attack and the defender's
 // defence like damage, a loss under 1 counting 1 and no more than the life left.
-func noteRedLife(defender, attacker *evaluator.Context, params *combat.HitDefParams, written map[string]string, multiplier float64, guarded bool, lifeBefore int) {
+func noteRedLife(defender *evaluator.Context, params *combat.HitDefParams, multiplier float64, guarded bool, lifeBefore int) {
 	if defender.NoRedLife || defender.Asserted.Has("noredlifedamage") {
 		return
 	}
-	hitDamage, guardDamage := combat.Damages(combat.DamageParams{Damage: written["damage"]})
-	mul := "default.lifetoredlifemul"
-	if evaluator.IsHyper(params.Attr) {
-		mul = "super.lifetoredlifemul"
-	}
-	factor := float32(attacker.Consts.Lookup(mul).Number)
-	red := [2]int{int(factor * float32(hitDamage)), int(factor * float32(guardDamage))}
-	for i := range red {
-		if params.HasRedLife[i] {
-			red[i] = params.RedLife[i]
-		}
-	}
-	chosen := red[0]
+	chosen := params.RedLife[0]
 	if guarded {
-		chosen = red[1]
+		chosen = params.RedLife[1]
 	}
 	// computeDamage (char.go:8889-8917): nothing for a multiplier of 0.
 	scaled := float64(chosen) * multiplier

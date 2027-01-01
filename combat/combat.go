@@ -310,8 +310,10 @@ type HitDefParams struct {
 	FallEnvShakeTime                   int
 	FallEnvShakeFreq, FallEnvShakeAmpl float64
 	FallEnvShakePhase                  float64
-	FallRecover                        bool
-	FallRecoverTime                    int
+	// HasFallEnvShakePhase is that the phase is written: else FallShakePhase chooses it from the frequency.
+	HasFallEnvShakePhase bool
+	FallRecover          bool
+	FallRecoverTime      int
 	// EnvShake is envshake.*, the shake the hit itself gives (v1.0.0, char.go:638-645,
 	// 769-773, 11678-11690).
 	EnvShake EnvShake
@@ -379,6 +381,10 @@ type HitDefParams struct {
 	// (char.go:1046-1054).
 	MinDist, MaxDist       [2]float64
 	HasMinDist, HasMaxDist [2]bool
+	// Snap and HasSnap are snap as written: ParseHitDefAt turns each written part into mindist and maxdist (char.go:966-974),
+	// and nothing reads them after that.
+	Snap    [2]float64
+	HasSnap [2]bool
 	// P1StateNo and P2StateNo are the states the attacker and the defender
 	// enter on a hit, the defender in the attacker's states; -1 for none
 	// (char.go:809-810). P1Facing and P2Facing turn them: -1 turns the
@@ -402,7 +408,12 @@ type HitDefParams struct {
 	// times and the corner push distance (stWgi in the HitDef controller, v1.0.0, char.go:880, 923, 3679-3685). The one
 	// that reads the HitDef sets it, from what it kept when the controller ran; ParseHitDef leaves it false.
 	IkemenStates bool
+	// unset is what the HitDef has not written among the values that no sentinel can stand for: ParseHitDefAt derives them.
+	unset unsetFlags
 }
+
+// unsetFlags tells which of the boolean values derived from others the HitDef left out.
+type unsetFlags struct{ forceStand, airFall bool }
 
 // CornerPush is the five corner push distances of the HitDef
 // (ground, air, down, guard, airguard), their absent distances filled as Ikemen GO
@@ -457,207 +468,9 @@ func ParseHitDef(params map[string]string) HitDefParams {
 	return ParseHitDefAt(params, 1)
 }
 
-// ParseHitDefAt is ParseHitDef for a HitDef whose owner is written in a space of
-// ratio originLs to the common one: the defaults yaccel and fall.yvelocity are
-// its own lengths, divided by it (char.go:804, 818; HitDef.reset). 1 is
-// ParseHitDef's.
-func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
-	// A phase not written is 90 from a frequency of 90 on, else 0 (setDefaultPhase, v1.0.0,
-	// system.go:6700-6708).
-	fallShakePhase := 0.0
-	if parseFloatOr(params["fall.envshake.freq"], 60) >= 90 {
-		fallShakePhase = 90
-	}
-	p := HitDefParams{
-		AirHitTime:        defaultAirHitTime,
-		GroundType:        defaultGroundType,
-		YAccel:            parseFloatOr(params["yaccel"], atScale(defaultYAccel, originLs)),
-		FallYVelocity:     parseFloatOr(params["fall.yvelocity"], atScale(defaultFallYVelocity, originLs)),
-		FallDamage:        parseIntOr(params["fall.damage"], 0),
-		FallKill:          parseIntOr(params["fall.kill"], 1) != 0,
-		DownRecoverTime:   parseIntOr(params["down.recovertime"], -1),
-		DownRecover:       parseIntOr(params["down.recover"], 1) != 0,
-		FallEnvShakeTime:  parseIntOr(params["fall.envshake.time"], 0),
-		FallEnvShakeFreq:  parseFloatOr(params["fall.envshake.freq"], 60),
-		FallEnvShakeAmpl:  parseFloatOr(params["fall.envshake.ampl"], -4),
-		FallEnvShakePhase: parseFloatOr(params["fall.envshake.phase"], fallShakePhase),
-		EnvShake:          parseEnvShake(params),
-		FallRecover:       parseIntOr(params["fall.recover"], 1) != 0,
-		FallRecoverTime:   parseIntOr(params["fall.recovertime"], defaultFallRecoverTime),
-		HitID:             parseIntOr(params["id"], 0),
-		P1StateNo:         parseIntOr(params["p1stateno"], -1),
-		P2StateNo:         parseIntOr(params["p2stateno"], -1),
-		P1Facing:          parseIntOr(params["p1facing"], 0),
-		P1SprPriority:     attackerSprPriority(params),
-		P2SprPriority:     parseIntOr(params["p2sprpriority"], 0),
-		P2Facing:          parseIntOr(params["p2facing"], 0),
-		NumHits:           parseIntOr(params["numhits"], 1),
-	}
-	// In this order: readGuard reads what readTimes and readHitAndFall set.
-	p.readTimes(params)
-	p.readAnimTypes(params)
-	p.readHitAndFall(params)
-	p.readGuard(params)
-	p.readScoreAndChains(params)
-	p.readDistances(params)
-	first, second, _ := strings.Cut(params["unhittabletime"], ",")
-	p.UnhittableTime = [2]int{parseIntOr(first, Unwritten), parseIntOr(second, Unwritten)}
-	p.GuardKill = parseIntOr(params["guard.kill"], 1) != 0
-	p.ForceNoFall = parseIntOr(params["forcenofall"], 0) != 0
-	p.AirFall = parseIntOr(params["air.fall"], boolInt(p.GroundFall)) != 0
-	for i, key := range cornerPushKeys {
-		p.CornerPushVelOff[i], p.HasCornerPushVelOff[i] = parseFloatWritten(params[key])
-	}
-	return p
-}
-
-// readTimes reads the pause, hit and slide times.
-func (p *HitDefParams) readTimes(params map[string]string) {
-	if raw, ok := params["pausetime"]; ok {
-		first, second := raw, ""
-		if i := strings.IndexByte(raw, ','); i >= 0 {
-			first, second = raw[:i], raw[i+1:]
-		}
-		// A negative pause time is meaningless (and would leave a
-		// defender shaking forever): clamp to 0.
-		p.PauseTime[0] = max(parseIntOr(first, 0), 0)
-		p.PauseTime[1] = max(parseIntOr(second, 0), 0)
-	}
-	p.GroundHitTime = parseIntOr(params["ground.hittime"], 0)
-	p.GroundSlideTime = parseIntOr(params["ground.slidetime"], 0)
-	p.AirHitTime = parseIntOr(params["air.hittime"], defaultAirHitTime)
-}
-
-// readAnimTypes reads the animation types of the hit, in the air and in a fall.
-func (p *HitDefParams) readAnimTypes(params map[string]string) {
-	p.AnimType = animTypeCode(params["animtype"])
-	p.AirAnimType = p.AnimType
-	if raw, ok := params["air.animtype"]; ok {
-		p.AirAnimType = animTypeCode(raw)
-	}
-	switch raw, ok := params["fall.animtype"]; {
-	case ok:
-		p.FallAnimType = animTypeCode(raw)
-	case p.AirAnimType >= animTypeUp:
-		p.FallAnimType = p.AirAnimType
-	default:
-		p.FallAnimType = animTypeBack
-	}
-}
-
-// readHitAndFall reads the hit types, the velocities, the fall and the forced stances.
-func (p *HitDefParams) readHitAndFall(params map[string]string) {
-	p.GroundType = hitTypeCode(params["ground.type"], defaultGroundType)
-	p.AirType = hitTypeCode(params["air.type"], p.GroundType)
-	p.GroundVelocityY = velocityY(params["ground.velocity"])
-	p.AirVelocityY = velocityY(params["air.velocity"])
-	if raw := strings.TrimSpace(params["fall.xvelocity"]); raw != "" {
-		if v, err := strconv.ParseFloat(raw, 64); err == nil {
-			p.FallXVelocity, p.HasFallXVelocity = v, true
-		}
-	}
-	p.GroundVelocityX = velocityX(params["ground.velocity"])
-	p.AirVelocityX = velocityX(params["air.velocity"])
-	p.DownVelocityX = parseFloatOr(velocityXRaw(params["down.velocity"]), p.AirVelocityX)
-	p.DownVelocityY = parseFloatOr(velocityYRaw(params["down.velocity"]), p.AirVelocityY)
-	p.DownHitTime = parseIntOr(params["down.hittime"], defaultDownHitTime)
-	p.DownBounce = parseIntOr(params["down.bounce"], 0) != 0
-	p.GroundFall = parseIntOr(params["fall"], 0) != 0
-	p.ForceStand = parseIntOr(params["forcestand"], boolInt(p.GroundVelocityY != 0)) != 0
-	p.ForceCrouch = parseIntOr(params["forcecrouch"], 0) != 0
-}
-
-// readGuard reads what the guard of the HitDef changes: its flags, pause, times and velocities, and the override it misses on.
-func (p *HitDefParams) readGuard(params map[string]string) {
-	p.MissOnOverride = -1
-	if value, written := parseFloatWritten(params["missonoverride"]); written {
-		p.MissOnOverride = boolInt(value != 0) // evalB, v1.0.0, bytecode.go:7669-7670
-	}
-	p.GuardFlag = ParseGuardFlag(params["guardflag"])
-	rawHitFlag, hasHitFlag := params["hitflag"]
-	p.HitFlag = hitFlag(rawHitFlag, hasHitFlag)
-	p.GuardPauseTime = p.PauseTime
-	if raw, ok := params["guard.pausetime"]; ok {
-		// A missing second value keeps pausetime's (bytecode.go:8479-8483,
-		// char.go:933-934).
-		first, second, hasSecond := strings.Cut(raw, ",")
-		p.GuardPauseTime[0] = max(parseIntOr(first, 0), 0)
-		if hasSecond {
-			p.GuardPauseTime[1] = max(parseIntOr(second, 0), 0)
-		}
-	}
-	p.GuardHitTime = parseIntOr(params["guard.hittime"], -1)
-	p.GuardSlideTime = parseIntOr(params["guard.slidetime"], -1)
-	p.GuardCtrlTime = parseIntOr(params["guard.ctrltime"], -1)
-	p.AirGuardCtrlTime = parseIntOr(params["airguard.ctrltime"], -1)
-	p.GuardVelocityX = parseFloatOr(velocityXRaw(params["guard.velocity"]), p.GroundVelocityX)
-	// Each part not written keeps its own default (v1.0.0, char.go:892-893).
-	p.AirGuardVelocityX = parseFloatOr(velocityXRaw(params["airguard.velocity"]), p.AirVelocityX*1.5)
-	p.AirGuardVelocityY = parseFloatOr(velocityYRaw(params["airguard.velocity"]), p.AirVelocityY*0.5)
-}
-
-// readScoreAndChains reads the score, the life and power taken and given, the chain ids and the juggle points.
-func (p *HitDefParams) readScoreAndChains(params map[string]string) {
-	p.Score = scorePair(params["score"])
-	p.RedLife, p.HasRedLife = redLifePair(params["redlife"])
-	p.DizzyPoints = parseIntOr(params["dizzypoints"], Unwritten)
-	p.GuardPoints = parseIntOr(params["guardpoints"], Unwritten)
-	p.GetPower, p.HasGetPower = powerPair(params["getpower"])
-	p.GivePower, p.HasGivePower = powerPair(params["givepower"])
-	p.Kill = parseIntOr(params["kill"], 1) != 0
-	p.ChainID = parseIntOr(params["chainid"], -1)
-	raw := params["nochainid"]
-	for i := range p.NoChainID {
-		var part string
-		part, raw, _ = strings.Cut(raw, ",")
-		p.NoChainID[i] = parseIntOr(part, -1)
-	}
-	p.AirJuggle = parseIntOr(params["air.juggle"], 0)
-}
-
-// readDistances reads the distances the HitDef holds the defender at (mindist, maxdist, snap).
-func (p *HitDefParams) readDistances(params map[string]string) {
-	p.MinDist, p.HasMinDist = distancePair(params["mindist"])
-	p.MaxDist, p.HasMaxDist = distancePair(params["maxdist"])
-	snap, hasSnap := distancePair(params["snap"])
-	for i := range snap {
-		if hasSnap[i] {
-			p.MinDist[i], p.MaxDist[i], p.HasMinDist[i], p.HasMaxDist[i] = snap[i], snap[i], true, true
-		}
-	}
-}
-
-// distancePair reads the x and y of a mindist, maxdist or snap and which are written.
-func distancePair(raw string) (pair [2]float64, written [2]bool) {
-	x, rest, _ := strings.Cut(raw, ",")
-	y, _, _ := strings.Cut(rest, ",")
-	pair[0], written[0] = parseFloatWritten(x)
-	pair[1], written[1] = parseFloatWritten(y)
-	return pair, written
-}
-
-// Unwritten stands for a value of UnhittableTime, DizzyPoints or GuardPoints the HitDef does not write.
+// Unwritten stands for an integer value the HitDef does not write. ParseHitDefAt replaces it but in UnhittableTime, DizzyPoints
+// and GuardPoints, which the engine fills from the attr and the damage.
 const Unwritten = math.MinInt
-
-// unwrittenPower stands for a getpower or givepower value that is absent or
-// not a number.
-const unwrittenPower = math.MinInt
-
-// powerPair reads "hit[, guard]" of getpower or givepower; written is false
-// when the first value is absent or not a number, and the default applies.
-func powerPair(raw string) (pair [2]int, written bool) {
-	first, second, hasSecond := strings.Cut(raw, ",")
-	onHit := parseIntOr(first, unwrittenPower)
-	if onHit == unwrittenPower {
-		return pair, false
-	}
-	pair[0] = onHit
-	pair[1] = HalfPower(pair[0])
-	if hasSecond {
-		pair[1] = parseIntOr(second, pair[1])
-	}
-	return pair, true
-}
 
 // HalfPower is the power on guard when only the one on hit is given
 // (char.go:1043-1044).
@@ -767,23 +580,12 @@ func velocityXRaw(raw string) string {
 	return x
 }
 
-// velocityX is the x of an "x, y" velocity parameter, 0 when it is absent or
-// not a literal number.
-func velocityX(raw string) float64 {
-	x, _, _ := strings.Cut(raw, ",")
-	return parseFloatOr(x, 0)
-}
-
 // velocityYRaw is the y part of an "x, y" or "x, y, z" velocity parameter as written.
 func velocityYRaw(raw string) string {
 	_, rest, _ := strings.Cut(raw, ",")
 	y, _, _ := strings.Cut(rest, ",")
 	return y
 }
-
-// velocityY is the y of a velocity parameter, 0 when it has none or it is not
-// a literal number.
-func velocityY(raw string) float64 { return parseFloatOr(velocityYRaw(raw), 0) }
 
 // parseFloatOr parses s as a decimal number, returning def when s is empty or
 // not one. The empty check comes first so that a missing parameter, the common
@@ -959,21 +761,6 @@ func scoreOf(raw string) float32 {
 	return float32(value)
 }
 
-// redLifePair reads redlife's "hit[, guard]": the value on hit, then the one on guard,
-// each written when it is a number.
-func redLifePair(raw string) (pair [2]int, written [2]bool) {
-	first, second, hasSecond := strings.Cut(raw, ",")
-	if v := parseIntOr(first, unwrittenPower); v != unwrittenPower {
-		pair[0], written[0] = v, true
-	}
-	if hasSecond {
-		if v := parseIntOr(second, unwrittenPower); v != unwrittenPower {
-			pair[1], written[1] = v, true
-		}
-	}
-	return pair, written
-}
-
 // EnvShake is the envshake.* parameters of a HitDef: Time 0 when it asks for no shake, Freq 60,
 // Ampl -4 and Mul 1 by default, HasPhase false when the phase is left to the frequency.
 type EnvShake struct {
@@ -981,19 +768,4 @@ type EnvShake struct {
 	Freq, Phase, Mul float64
 	Dir              float64
 	HasPhase         bool
-}
-
-// parseEnvShake reads envshake.* (hitDef.runSub, v1.0.0, bytecode.go:7865-7880). diradd and decay
-// are read there and never used: the shake of a hit turns by 0 and decays by 1 (char.go:11685-11686).
-func parseEnvShake(params map[string]string) EnvShake {
-	_, hasPhase := params["envshake.phase"]
-	return EnvShake{
-		Time:     parseIntOr(params["envshake.time"], 0),
-		Ampl:     parseIntOr(params["envshake.ampl"], -4),
-		Freq:     max(parseFloatOr(params["envshake.freq"], 60), 0),
-		Phase:    parseFloatOr(params["envshake.phase"], 0),
-		Mul:      parseFloatOr(params["envshake.mul"], 1),
-		Dir:      parseFloatOr(params["envshake.dir"], 0),
-		HasPhase: hasPhase,
-	}
 }

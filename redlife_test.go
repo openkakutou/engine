@@ -30,9 +30,8 @@ func TestNoteRedLife_DefaultsAndWrittenValues(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var attacker, defender evaluator.Context
-			params := combat.ParseHitDef(c.params)
-			params.Attr, _ = evaluator.ParseAttr(c.attr, true)
-			noteRedLife(&defender, &attacker, &params, c.params, 1, c.guarded, 1000)
+			params := filledParams(c.params, c.attr, &attacker)
+			noteRedLife(&defender, &params, 1, c.guarded, 1000)
 			if defender.PendingRedLife != c.want {
 				t.Errorf("pending red life %d, want %d", defender.PendingRedLife, c.want)
 			}
@@ -44,19 +43,19 @@ func TestNoteRedLife_DefaultsAndWrittenValues(t *testing.T) {
 // more than the life left, and NoRedLifeDamage or no red life bar takes none.
 func TestNoteRedLife_ScaledBoundedAndRefused(t *testing.T) {
 	written := map[string]string{"damage": "40"}
-	params := combat.ParseHitDef(written)
 	var attacker, defender evaluator.Context
-	noteRedLife(&defender, &attacker, &params, written, 2, false, 1000)
+	params := filledParams(written, "S, NA", &attacker)
+	noteRedLife(&defender, &params, 2, false, 1000)
 	if defender.PendingRedLife != 60 {
 		t.Errorf("scaled by 2: %d, want 60", defender.PendingRedLife)
 	}
 	defender = evaluator.Context{}
-	noteRedLife(&defender, &attacker, &params, written, 1, false, 10)
+	noteRedLife(&defender, &params, 1, false, 10)
 	if defender.PendingRedLife != 10 {
 		t.Errorf("bounded by the life left: %d, want 10", defender.PendingRedLife)
 	}
 	defender = evaluator.Context{NoRedLife: true}
-	noteRedLife(&defender, &attacker, &params, written, 1, false, 1000)
+	noteRedLife(&defender, &params, 1, false, 1000)
 	if defender.PendingRedLife != 0 {
 		t.Errorf("red life off: %d, want 0", defender.PendingRedLife)
 	}
@@ -143,10 +142,10 @@ func TestAttackMulSet_ZeroTakesNothingAndDamageLeavesTheRedLifeAlone(t *testing.
 			t.Fatal(err)
 		}
 		written := map[string]string{"damage": "40"}
-		params := combat.ParseHitDef(written)
+		params := filledParams(written, "S, NA", &attacker)
 		multiplier := damageMultiplier(&attacker, &defender)
 		hit, _ := combat.Damages(combat.DamageParams{Damage: "40", Multiplier: multiplier, ZeroMultiplier: multiplier == 0})
-		noteRedLife(&defender, &attacker, &params, written, redLifeMultiplier(&attacker, &defender), false, 1000)
+		noteRedLife(&defender, &params, redLifeMultiplier(&attacker, &defender), false, 1000)
 		if hit != c.wantDamage || defender.PendingRedLife != c.wantRL {
 			t.Errorf("%s: damage %d red life %d, want %d and %d", c.name, hit, defender.PendingRedLife, c.wantDamage, c.wantRL)
 		}

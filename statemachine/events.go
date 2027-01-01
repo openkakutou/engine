@@ -283,8 +283,9 @@ func applyZoom(ctrl cns.Controller, ctx *evaluator.Context) error {
 }
 
 // applyFallEnvShake is fallEnvShake.Run (bytecode.go:11107-11135): the fall.envshake of the hit on has taken, when it has a
-// time, is reported as an EnvShake event of the match, its amplitude in the space of runner, then spent so it does not
-// shake again.
+// time, is reported as an EnvShake event of the match, its amplitude in the space of runner, its phase by default from
+// the frequency it has now (setDefaultPhase, system.go:6700-6708), then spent so it does not shake again. The variable
+// itself keeps no default: the phase is not written back (bytecode.go:11115-11134).
 // shortcut: the mul, dir, diradd and decay of a fall.envshake are not kept from the HitDef.
 func applyFallEnvShake(_ cns.Controller, runner, on *evaluator.Context) error {
 	s := on.GetHit.FallEnvShake
@@ -295,7 +296,7 @@ func applyFallEnvShake(_ cns.Controller, runner, on *evaluator.Context) error {
 		{Name: "time", Values: []float64{float64(s.Time)}},
 		{Name: "freq", Values: []float64{s.Freq}},
 		{Name: "ampl", Values: []float64{match.ToCommon(s.Ampl, runner.Scl())}},
-		{Name: "phase", Values: []float64{s.Phase}},
+		{Name: "phase", Values: []float64{s.ShakePhase()}},
 	}}
 	if runner.MatchInfo.Shake != nil {
 		runner.MatchInfo.Shake.Begin(&event)

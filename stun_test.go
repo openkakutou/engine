@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/openkakutou/character/cns"
-	"github.com/openkakutou/engine/v2/combat"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
@@ -38,9 +37,8 @@ func TestNoteStunPoints(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			attacker := evaluator.Context{AttackMuls: c.attacker}
 			defender := evaluator.Context{Stun: fullStun()}
-			params := combat.ParseHitDef(c.params)
-			params.Attr, _ = evaluator.ParseAttr(c.attr, true)
-			noteStunPoints(&defender, &attacker, &params, c.params, c.guarded)
+			params := filledParams(c.params, c.attr, &attacker)
+			noteStunPoints(&defender, &attacker, &params, c.guarded)
 			if defender.PendingDizzyPoints != c.wantDizzy || defender.PendingGuardPoints != c.wantGuard {
 				t.Errorf("pending %d dizzy and %d guard points, want %d and %d",
 					defender.PendingDizzyPoints, defender.PendingGuardPoints, c.wantDizzy, c.wantGuard)
@@ -51,17 +49,17 @@ func TestNoteStunPoints(t *testing.T) {
 
 func TestNoteStunPoints_NoneForADizzyFighterOrUnderItsFlags(t *testing.T) {
 	written := map[string]string{"damage": "40"}
-	params := combat.ParseHitDef(written)
+	params := filledParams(written, "S, NA", &evaluator.Context{})
 	dizzy := evaluator.Context{Stun: evaluator.Stun{Dizzy: true}}
-	noteStunPoints(&dizzy, &evaluator.Context{}, &params, written, false)
+	noteStunPoints(&dizzy, &evaluator.Context{}, &params, false)
 	if dizzy.PendingDizzyPoints != 0 {
 		t.Errorf("a dizzy fighter loses %d dizzy points, want none", dizzy.PendingDizzyPoints)
 	}
 	var kept evaluator.Context
 	kept.Asserted.Set("nodizzypointsdamage", true)
 	kept.Asserted.Set("noguardpointsdamage", true)
-	noteStunPoints(&kept, &evaluator.Context{}, &params, written, false)
-	noteStunPoints(&kept, &evaluator.Context{}, &params, written, true)
+	noteStunPoints(&kept, &evaluator.Context{}, &params, false)
+	noteStunPoints(&kept, &evaluator.Context{}, &params, true)
 	if kept.PendingDizzyPoints != 0 || kept.PendingGuardPoints != 0 {
 		t.Errorf("under the flags: %d and %d points, want none", kept.PendingDizzyPoints, kept.PendingGuardPoints)
 	}

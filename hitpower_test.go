@@ -1,10 +1,11 @@
 package engine
 
 import (
-	"github.com/openkakutou/character/cns"
+	"strconv"
 	"testing"
 
-	"github.com/openkakutou/engine/v2/combat"
+	"github.com/openkakutou/character/cns"
+
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -36,9 +37,8 @@ func TestNoteHitPower_DefaultsFromTheConstantsOfTheAttacker(t *testing.T) {
 			var attacker evaluator.Context
 			var hit FighterRuntime
 			defender := &hit.Context
-			params := combat.ParseHitDef(nil)
-			params.Attr, _ = evaluator.ParseAttr(c.attr, true)
-			noteHitPower(&attacker, hitGetter{rt: &hit}, &params, c.damage, c.guarded)
+			params := filledParams(map[string]string{"damage": strconv.Itoa(c.damage)}, c.attr, &attacker)
+			noteHitPower(&attacker, hitGetter{rt: &hit}, &params, c.guarded)
 			if attacker.PendingHitPower != c.wantAttacker || defender.PendingHitPower != c.wantDefender {
 				t.Errorf("attacker %d defender %d, want %d and %d", attacker.PendingHitPower, defender.PendingHitPower, c.wantAttacker, c.wantDefender)
 			}
@@ -49,11 +49,11 @@ func TestNoteHitPower_DefaultsFromTheConstantsOfTheAttacker(t *testing.T) {
 // A written getpower replaces only its own default: the defender's givepower
 // stays the damage's, and the guard value of a written pair is its own.
 func TestNoteHitPower_WrittenValuesReplaceOnlyTheirDefault(t *testing.T) {
-	params := combat.ParseHitDef(map[string]string{"getpower": "30, 4"})
 	var attacker evaluator.Context
+	params := filledParams(map[string]string{"getpower": "30, 4", "damage": "23"}, "S, NA", &attacker)
 	var hit FighterRuntime
 	defender := &hit.Context
-	noteHitPower(&attacker, hitGetter{rt: &hit}, &params, 23, true)
+	noteHitPower(&attacker, hitGetter{rt: &hit}, &params, true)
 	if attacker.PendingHitPower != 4 || defender.PendingHitPower != 6 {
 		t.Errorf("attacker %d defender %d, want 4 (written guard value) and 6 (default half of 13)", attacker.PendingHitPower, defender.PendingHitPower)
 	}
@@ -65,9 +65,9 @@ func TestNoteHitPower_HitsOfOneTickAddUp(t *testing.T) {
 	var attacker evaluator.Context
 	var hit FighterRuntime
 	defender := &hit.Context
-	params := combat.ParseHitDef(map[string]string{"getpower": "10", "givepower": "5"})
-	noteHitPower(&attacker, hitGetter{rt: &hit}, &params, 0, false)
-	noteHitPower(&attacker, hitGetter{rt: &hit}, &params, 0, false)
+	params := filledParams(map[string]string{"getpower": "10", "givepower": "5"}, "S, NA", &attacker)
+	noteHitPower(&attacker, hitGetter{rt: &hit}, &params, false)
+	noteHitPower(&attacker, hitGetter{rt: &hit}, &params, false)
 	if attacker.PendingHitPower != 20 || defender.PendingHitPower != 10 {
 		t.Errorf("attacker %d defender %d, want 20 and 10", attacker.PendingHitPower, defender.PendingHitPower)
 	}
@@ -190,7 +190,7 @@ func TestStrike_TheSparkIsOfWhoHits(t *testing.T) {
 	helper.Context.Position.X = 100
 	hitDef := cns.Controller{Type: "HitDef", Parameters: map[string]string{"attr": "S, NA", "damage": "10", "sparkxy": "-10, -60", "getpower": "5"}}
 	getter := hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: &runtimes[1]}
-	strike(&runtimes, 0, getter, hitDef, &helper.Context, false, comboClock{tick: 1, window: 60}, &sounds)
+	strike(&runtimes, 0, getter, hitDef, parseHitDef(hitDef, &helper.Context), &helper.Context, false, comboClock{tick: 1, window: 60}, &sounds)
 	if got := helper.Context.MoveHit; got.Spark[1] != -60 || got.Power != 5 {
 		t.Errorf("the helper's: %+v, want a spark at -60 and a power of 5", got)
 	}
