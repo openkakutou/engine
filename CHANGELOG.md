@@ -6,8 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.156.0] - 2027-01-01
+
+### Added
+
+- `CameraTargetOf` gives what a fighter or a helper gives the camera for a tick, so that a game that holds a frame on its own gives it the same.
+
 ### Fixed
 
+- The edges of a body that the camera follows are summed in the order of Ikemen GO v1.0.0: those of a character whose space is not 320 wide could differ by the last bit.
 - A `Helper` whose `stateno` the character does not have now makes its helper, as Ikemen GO v1.0.0 does: it is counted by `NumHelper`, stays in that empty state and can be sent to a real one by a `ChangeState` with `redirectid`; it used to be skipped with a warning. A negative `stateno` starts the helper in state 0.
 
 ## [2.155.0] - 2027-01-01
@@ -1986,7 +1993,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.155.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.156.0...HEAD
+[2.156.0]: https://github.com/openkakutou/engine/compare/v2.155.0...v2.156.0
 [2.155.0]: https://github.com/openkakutou/engine/compare/v2.154.0...v2.155.0
 [2.154.0]: https://github.com/openkakutou/engine/compare/v2.153.1...v2.154.0
 [2.153.1]: https://github.com/openkakutou/engine/compare/v2.153.0...v2.153.1

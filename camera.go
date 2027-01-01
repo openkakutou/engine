@@ -100,7 +100,7 @@ func holdInside(rt *FighterRuntime, limits [2]float64, screen [2]float64) {
 func cameraTargets(runtimes *[match.MaxPlayers]FighterRuntime, live []int) [match.MaxPlayers]CameraTarget {
 	var targets [match.MaxPlayers]CameraTarget
 	for _, i := range live {
-		targets[i] = cameraTargetOf(&runtimes[i].Context)
+		targets[i] = CameraTargetOf(&runtimes[i].Context)
 		targets[i].Helpers = helperCameraTargets(runtimes[i].Helpers)
 	}
 	return targets
@@ -161,9 +161,11 @@ type CameraTarget struct {
 	Helpers []CameraTarget
 }
 
-// cameraTargetOf is what a char gives the camera, in the common space (track, v1.0.0,
-// char.go:12256-12310).
-func cameraTargetOf(ctx *evaluator.Context) CameraTarget {
+// CameraTargetOf is what a fighter or a helper gives the camera, in the common space (track, v1.0.0,
+// char.go:12256-12310): its interpolated position, the edges of its body (the Width edges in front of and behind
+// it, as two products and a sum in float32), the axes it moves the camera on, and its velocity, 0 when a pause, a
+// hit pause or a PosFreeze holds it. The game gives the camera the same for a tick the engine does not step.
+func CameraTargetOf(ctx *evaluator.Context) CameraTarget {
 	scl := ctx.Scl()
 	// The camera follows the body, not the point: its width edges in front of
 	// and behind it count.
@@ -174,8 +176,8 @@ func cameraTargetOf(ctx *evaluator.Context) CameraTarget {
 	target := CameraTarget{
 		Present:    true,
 		InterPos:   match.Position{X: match.ToCommon(ctx.InterPos.X, scl), Y: match.ToCommon(ctx.InterPos.Y, scl)},
-		Left:       match.ToCommon(ctx.InterPos.X+edgeLeft, scl),
-		Right:      match.ToCommon(ctx.InterPos.X+edgeRight, scl),
+		Left:       bodyEdge(ctx.InterPos.X, edgeLeft, scl),
+		Right:      bodyEdge(ctx.InterPos.X, edgeRight, scl),
 		MoveCamera: ctx.MoveCamera,
 	}
 	canMove := !ctx.PosFreeze && ctx.HitPauseTime <= 0
@@ -185,6 +187,15 @@ func cameraTargetOf(ctx *evaluator.Context) CameraTarget {
 	return target
 }
 
+// bodyEdge is the edge of a body in the common space: the position and the edge each times the ratio, then added, in
+// float32 (charleft and charright, char.go:12272-12273). A ratio of 1 changes nothing.
+func bodyEdge(pos, edge, scl float64) float64 {
+	if scl == 1 {
+		return pos + edge
+	}
+	return float64(float32(match.ToCommon(pos, scl)) + float32(match.ToCommon(edge, scl)))
+}
+
 // helperCameraTargets are the targets of the helpers the camera follows, nil when it follows
 // none: a helper starts each of its actions off the camera (char.go:11789-11793).
 func helperCameraTargets(helpers []Helper) []CameraTarget {
@@ -192,7 +203,7 @@ func helperCameraTargets(helpers []Helper) []CameraTarget {
 	for h := range helpers {
 		ctx := &helpers[h].Context
 		if ctx.MoveCamera[0] || ctx.MoveCamera[1] {
-			targets = append(targets, cameraTargetOf(ctx))
+			targets = append(targets, CameraTargetOf(ctx))
 		}
 	}
 	return targets
