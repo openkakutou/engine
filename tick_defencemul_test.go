@@ -50,10 +50,17 @@ func TestStepFall_OutOfAHitTheDefenceMultipliersReset(t *testing.T) {
 // against a P2 standing in a state of the given move type.
 func superPauseMatch(t *testing.T, params map[string]string, moveType cns.MoveType) TickResult {
 	t.Helper()
+	return superPauseMatchWithSide(t, params, moveType, match.SideP2)
+}
+
+// superPauseMatchWithSide is superPauseMatch with the teamside of P2.
+func superPauseMatchWithSide(t *testing.T, params map[string]string, moveType cns.MoveType, side match.Side) TickResult {
+	t.Helper()
 	pauser := counterProgram(ctrlWith("SuperPause", "Time = 0", params))
 	state, progs, rts := projMatch(t, pauser, 900)
 	progs[1] = FighterProgram{States: map[int]cns.StateDef{0: {Number: 0, Type: cns.StateTypeStanding, MoveType: moveType}},
 		Animations: []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1}}}}}
+	state.Fighters[1].Side = side
 	rt2, err := progs[1].NewRuntime(state.Fighters[1])
 	if err != nil {
 		t.Fatal(err)
@@ -123,5 +130,18 @@ func TestStepFall_TheSecondBounceHalvesTheLieDownTime(t *testing.T) {
 	stepFall(&ctx)
 	if ctx.GetHit.DownRecoverTime != 10 || ctx.HitBy[0].Time != 180 || evaluator.HittableBy(ctx.HitBy, 1) {
 		t.Errorf("third fall: time %d slot %+v, want 10 and an invulnerable slot", ctx.GetHit.DownRecoverTime, ctx.HitBy[0])
+	}
+}
+
+// p2defmul is given to every char whose teamside is not the pauser's, a neutral one too (setSuperPauseTime, v1.0.0,
+// char.go:9200-9211: e.teamside != c.teamside), where the enemies are those isEnemyOf accepts.
+func TestTick_ASuperPauseRaisesTheDefenceOfANeutralFighterBeingHit(t *testing.T) {
+	res := superPauseMatchWithSide(t, map[string]string{"time": "10"}, cns.MoveTypeHit, -1)
+	if got := res.Fighters[match.SideP2].Context.FinalDefence(); got != 1.5 {
+		t.Errorf("defence of a neutral fighter being hit = %v, want 1.5", got)
+	}
+	res = superPauseMatchWithSide(t, map[string]string{"time": "10"}, cns.MoveTypeHit, match.SideP1)
+	if got := res.Fighters[match.SideP2].Context.FinalDefence(); got != 1 {
+		t.Errorf("defence of a fighter of the pauser's team being hit = %v, want 1", got)
 	}
 }

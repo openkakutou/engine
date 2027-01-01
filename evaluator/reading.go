@@ -112,9 +112,3 @@ func (c *Context) p2() *Context {
 	}
 	return c.P2
 }
-
-// p2Last is that the fighter has no P2 any more, its enemies being all over KO. A fighter a redirection reads
-// has the one the redirection gave it.
-func (c *Context) p2Last() bool {
-	return current.at != c && c.P2Last
-}

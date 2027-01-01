@@ -149,6 +149,7 @@ func TestUpdateActionFlags_TheComboEndsWhenTheKnockedOutFighterReachesOverKO(t *
 		var runtimes [match.MaxPlayers]FighterRuntime
 		attacker := &runtimes[match.SideP1].Context
 		defender := &runtimes[match.SideP2].Context
+		defender.Side = match.SideP2
 		attacker.ComboCount = 3
 		defender.MoveType, defender.ReceivedHits, defender.ReceivedDamage = 'H', 3, 30
 		defender.Health, defender.KnockedOut, defender.OverKO = tc.health, tc.health == 0, tc.overKO
@@ -171,6 +172,7 @@ func TestUpdateActionFlags_AHelperBeingHitKeepsTheCombo(t *testing.T) {
 		defender.Context.MoveType = 'I'
 		helper := Helper{Serial: 1}
 		helper.Context.Side, helper.Context.MoveType, helper.Context.ReceivedHits = match.SideP2, 'H', hits
+		helper.Context.GetHit.HasStriker = true
 		defender.Helpers = []Helper{helper}
 		live := []int{int(match.SideP1), int(match.SideP2)}
 		updateActionFlags(&runtimes, live, []actor{{slot: 0}, {slot: 1}, {slot: 1, serial: 1}})

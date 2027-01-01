@@ -147,3 +147,36 @@ func TestModifyPlayer_OnlyTeamSide_ReportsNothing(t *testing.T) {
 		t.Errorf("Unsupported = %v, want none", ctx.Unsupported)
 	}
 }
+
+// A ModifyPlayer that changes the teamside of a char that is no player type clears that char's lists alone (v1.0.0,
+// bytecode.go:14639-14648): the runner keeps its P2. One that changes a player's, or its own, makes the runner choose again.
+func TestApplyModifyPlayer_TheRunnerChoosesItsP2AgainForAPlayerOrItself(t *testing.T) {
+	ctrl := cns.Controller{Type: "ModifyPlayer", Parameters: map[string]string{"teamside": "2"}}
+	helper := func() *evaluator.Context { return &evaluator.Context{IsHelper: true} }
+	player := func() *evaluator.Context { return &evaluator.Context{} }
+	for name, c := range map[string]struct {
+		on   func() *evaluator.Context
+		self bool
+		want int
+	}{
+		"a helper that is not a player type": {helper, false, 0},
+		"a player":                           {player, false, 1},
+		"the runner itself, a helper":        {helper, true, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			runner := &evaluator.Context{IsHelper: true}
+			runner.SidesChanged = func(*evaluator.Context) { calls++ }
+			on := c.on()
+			if c.self {
+				on = runner
+			}
+			if err := applyModifyPlayer(ctrl, runner, on); err != nil {
+				t.Fatal(err)
+			}
+			if calls != c.want {
+				t.Errorf("SidesChanged called %d times, want %d", calls, c.want)
+			}
+		})
+	}
+}

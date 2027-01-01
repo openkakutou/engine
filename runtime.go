@@ -142,6 +142,8 @@ type FighterRuntime struct {
 	// inputStepped is set when the tick's commands were updated before anyone
 	// acted (stepCommands), for tickFighter to take as they are.
 	inputStepped bool
+	// lastP2 is the last P2 the player had, which it turns to when it has none.
+	lastP2 lastP2
 	// heldByPause is a Pause or SuperPause holding the fighter this tick
 	// (pauseBool, char.go:12287-12299), set as its turn comes.
 	heldByPause bool

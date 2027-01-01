@@ -64,7 +64,7 @@ type TeamRunner struct {
 	timings  round.Timings
 	dialogue dialogueRun
 	perfect  bool
-	win      winKind
+	record   roundRecord
 	// tick is the match's, or in a Turns match the ticks since the last member came in; roundStart is tick as
 	// the round started.
 	tick, roundStart int
@@ -308,7 +308,7 @@ func (r *TeamRunner) start(roundNo int, seed int32) error {
 		}
 	}
 	sharePowerMax(&m.State, &m.Runtimes)
-	r.Match, r.Clock, r.Decided, r.win, r.Over, r.Last, r.tick, r.roundStart = m, round.NewClock(r.timings), round.RoundResult{}, winKind{}, false, TeamTickResult{}, 0, 0
+	r.Match, r.Clock, r.Decided, r.record, r.Over, r.Last, r.tick, r.roundStart = m, round.NewClock(r.timings), round.RoundResult{}, roundRecord{}, false, TeamTickResult{}, 0, 0
 	r.pacer.Stop()
 	r.extra, r.Frames, r.FadeFrames = 0, 0, -1
 	return nil
@@ -334,21 +334,21 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	}
 	r.Clock.SetPoseSkip(pressed, forbidden, notOver)
 	r.Clock.CountFrames(r.extra)
-	timeHeld := r.timeHeld()
+	timeHeld, counted, kept := r.timeHeld(), r.Fight.Round, r.record
 	timeUp := r.stepTimer()
-	if !timeUp {
-		r.decideAgain()
+	if !timeUp && r.decideAgain() && stepsAgainInTick(r.pacer, r.timings.Slow) {
+		timeUp = r.stepTimer()
 	}
 	if err := r.stepClock(); err != nil {
 		return err
 	}
 	r.FadeFrames = r.Clock.FadeFrames()
-	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
+	progress := roundProgressOf(r.Clock, r.Decided, &r.record, r.EndsMatch)
 	progress.MatchOver = progress.MatchOver || (r.Clock.Won() && r.turnsMatchLost())
 	progress.Wins = progressOf(r.Before, r.Decided, r.Clock.Won()).Wins
 	countConsecutiveWins(&r.ConsecutiveWins, &r.winCounted, r.Before.Wins, &progress)
 	progress.TimerMax = r.roundTimer
-	progress.TimeHeld = timeHeld
+	progress.TimeHeld = timeHeld || r.Fight.Round == counted
 	timeOver := r.roundTimer > 0 && r.Match.State.RoundTimer <= 0
 	progress.InputWait = timeOver || r.Clock.InputWait()
 	progress.Start = r.roundStart
@@ -391,7 +391,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 	switch {
 	case playing && !wasPlaying && latched:
 		// Nothing is decided until a dialogue that has begun is over (see RoundRunner.Step).
-		r.Decided, r.win, r.Last.Round = round.RoundResult{}, winKind{}, round.RoundResult{}
+		r.Decided, r.record, r.Last.Round = round.RoundResult{}, kept, round.RoundResult{}
 	case wasPlaying && !playing && r.Decided.Outcome == round.OutcomeNone && r.Clock.State() == 2:
 		state := r.Match.State
 		if decided := withoutTimeout(round.CheckTeamOutcome(&state), r.roundTimer <= 0); decided.Outcome != round.OutcomeNone {
@@ -492,20 +492,26 @@ func (r *TeamRunner) stepTimer() (timeUp bool) {
 }
 
 // decideAgain is RoundRunner.decideAgain over every present slot.
-func (r *TeamRunner) decideAgain() {
+func (r *TeamRunner) decideAgain() (resumed bool) {
 	if r.Decided.Outcome == round.OutcomeNone {
-		return
+		return false
 	}
 	state := &r.Match.State
 	result, ok := r.Clock.CheckAgain(state, r.roundTimer <= 0, r.Decided)
 	if !ok {
-		return
+		return false
 	}
-	r.win = winAgain(r.win, r.Decided, result, state, &r.Match.Runtimes, r.ClutchThreshold)
+	if result.Outcome == round.OutcomeNone {
+		r.pacer.Hold()
+		r.record.seeKnockOuts(state)
+	} else {
+		r.record.decide(result, state, &r.Match.Runtimes, r.ClutchThreshold)
+	}
 	r.Decided = result
 	if r.roundTimer > 0 && state.RoundTimer <= 0 {
 		r.pacer.Cancel()
 	}
+	return result.Outcome == round.OutcomeNone
 }
 
 func (r *TeamRunner) stepClock() error {
@@ -597,7 +603,7 @@ func (r *TeamRunner) eachActive(do func(slot int) error) error {
 // latch records the round's decision and the kind of the win.
 func (r *TeamRunner) latch(result round.RoundResult) {
 	r.Decided = result
-	r.win = winKindOf(result, &r.Match.State, &r.Match.Runtimes, r.ClutchThreshold)
+	r.record.decide(result, &r.Match.State, &r.Match.Runtimes, r.ClutchThreshold)
 }
 
 // anyAsserted reports a fighter, or one of its helpers, asserting the global flag.

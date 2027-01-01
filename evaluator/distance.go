@@ -28,9 +28,20 @@ func distX(ctx *Context) float64 {
 	return distXTo(ctx, p2)
 }
 
-// DistX is the opponent's distance on X in the fighter's space, not turned to
-// its facing: Ikemen GO's distX (char.go:9200-9221).
-func DistX(ctx *Context) float64 { return legacyWholeDistance(ctx, distX(ctx)) }
+// TurnTarget is the fighter that this one turns to: its P2, else the last P2 it had (shouldFaceP2, v1.0.0,
+// char.go:6534-6545); nil for none.
+func (c *Context) TurnTarget() *Context {
+	if c.P2 != nil {
+		return c.P2
+	}
+	return c.P2Backup
+}
+
+// TurnDistX is the distance on X to the fighter ctx turns to (TurnTarget, which must not be nil), in the
+// fighter's space, not turned to its facing: Ikemen GO's rdDistX as shouldFaceP2 reads it (char.go:6538-6541).
+func TurnDistX(ctx *Context) float64 {
+	return legacyWholeDistance(ctx, distXTo(ctx, ctx.TurnTarget()))
+}
 
 // distXTo is distX to another fighter: both positions in the common space,
 // the difference in the reader's (char.go:9200-9221).
@@ -38,14 +49,14 @@ func distXTo(ctx *Context, other *Context) float64 {
 	return distXAt(ctx, other.Position.X, other.Scl())
 }
 
-// DistXAtTickStart is DistX with the opponent where the tick began, as the turn
+// TurnDistXAtTickStart is TurnDistX with the fighter where the tick began, as the turn
 // toward it reads it (Ikemen GO's commandUpdate runs before any fighter acts).
-func DistXAtTickStart(ctx *Context) float64 {
-	p2 := ctx.p2()
-	if p2 != nil && p2.HasTickStart {
-		return legacyWholeDistance(ctx, distXAt(ctx, p2.TickStart.X, p2.Scl()))
+func TurnDistXAtTickStart(ctx *Context) float64 {
+	target := ctx.TurnTarget()
+	if target.HasTickStart {
+		return legacyWholeDistance(ctx, distXAt(ctx, target.TickStart.X, target.Scl()))
 	}
-	return DistX(ctx)
+	return TurnDistX(ctx)
 }
 
 func distXAt(ctx *Context, otherX, otherScl float64) float64 {

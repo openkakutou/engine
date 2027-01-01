@@ -120,3 +120,30 @@ func TestPacer_Next_IsTheFramesOfTheTickAboutToBePlayed(t *testing.T) {
 		t.Errorf("without a slow motion Next is %d, want 1", got)
 	}
 }
+
+// The slow motion is on only while the round is decided (getSlowtime wants sys.intro under 0, v1.0.0, system.go:3193-3198):
+// a round back in the fight holds it, and a new decision goes on with the ticks it had left, as sys.slowtime is set once
+// in a round (system.go:2482).
+func TestPacer_HeldWhileTheRoundIsBackInTheFightThenGoesOnWithWhatIsLeft(t *testing.T) {
+	slow := Slow{Time: 20, Speed: 0.5}
+	var p Pacer
+	p.Start(slow)
+	for range 5 {
+		p.Frames(slow, false, false)
+	}
+	left := p.SlowTime()
+	if left >= 20 {
+		t.Fatalf("slow motion has %d ticks left after 5 ticks, want fewer than 20", left)
+	}
+	p.Hold()
+	for range 5 {
+		p.Frames(slow, false, false)
+	}
+	if got := p.SlowTime(); got != left {
+		t.Errorf("slow motion has %d ticks left after a hold, want the %d it had", got, left)
+	}
+	p.Start(slow)
+	if got := p.SlowTime(); got != left {
+		t.Errorf("slow motion has %d ticks left at a new decision, want the %d it had (not %d again)", got, left, slow.Time)
+	}
+}

@@ -38,13 +38,117 @@ func setRoundProgress(ctx *evaluator.Context, p *RoundProgress) {
 	ctx.RoundEnd.Wins, ctx.RoundEnd.ConsecutiveWins = p.Wins, p.ConsecutiveWins
 }
 
-// everyWinner reports a round one side won whose present members, those a character made neutral
-// excepted, all have a life ok accepts, given their most life.
-func everyWinner(result round.RoundResult, state *match.TeamState, runtimes []FighterRuntime, ok func(life, most int) bool) bool {
+// DefaultClutchThreshold is clutch.threshold, in percent of the life, when no lifebar gives one
+// (v1.0.0, fightscreen.go:3186).
+const DefaultClutchThreshold = 10
+
+// winKind is what WinPerfect, WinClutch, WinSpecial and WinHyper read of a side's win: its winType (perfect or clutch) and its
+// winTrigger (special or hyper).
+type winKind struct{ perfect, clutch, special, hyper bool }
+
+// stepsAgainInTick tells whether a tick that takes the round back to the fight steps the round once more. A round decided steps
+// once in a tick, on its first frame (fightscreen.go:3475-3477), a round in the fight on its last one (tickNextFrame, 3485-3487):
+// a tick of several frames, in the KO slow motion, runs the step again with the fight on, and the time goes down.
+func stepsAgainInTick(pacer round.Pacer, slow round.Slow) bool { return pacer.Next(slow) > 1 }
+
+// roundRecord is what v1.0.0 keeps of the round's decisions (finishType, winTeam, winType, winTrigger): it puts them back
+// at a new round alone, not when a decision no longer holds and the round goes on (system.go:2476-2479, 3488-3491).
+type roundRecord struct {
+	// result is the last decision, Outcome none until one.
+	result round.RoundResult
+	// kinds are the winType (perfect, clutch) and winTrigger (special, hyper) of each side.
+	kinds [2]winKind
+	// knocked has a bit set for each player whose KO was met.
+	knocked uint8
+}
+
+// kindOf is the kind of the win of result, the one its winner's side keeps; none for a round nobody won.
+func (rec *roundRecord) kindOf(result round.RoundResult) winKind {
 	if result.Outcome != round.OutcomeKO && result.Outcome != round.OutcomeTimeout {
-		return false
+		return winKind{}
 	}
-	for slot := int(result.Winner); slot < len(runtimes); slot += 2 {
+	return rec.kinds[result.Winner]
+}
+
+// decide takes a decision in, as roundEndDecision does each step (v1.0.0, system.go:3495-3630): a side knocked out, whatever
+// the intro, lets the other rise to perfect or clutch; a time over starts both over as plain, its winner rising; a new finish
+// type finds the special and hyper attacks of the sides whose enemy is knocked out.
+func (rec *roundRecord) decide(result round.RoundResult, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, threshold int) {
+	rec.seeKnockOuts(state)
+	knocked := rec.knockedOut(result, state)
+	for loser, ko := range knocked {
+		if ko {
+			rec.rise(1-loser, state, runtimes, threshold)
+		}
+	}
+	if result.Outcome == round.OutcomeTimeout || result.Outcome == round.OutcomeTimeoutDraw {
+		for side := range rec.kinds {
+			rec.kinds[side].perfect, rec.kinds[side].clutch = false, false
+		}
+		if result.Outcome == round.OutcomeTimeout {
+			rec.rise(int(result.Winner), state, runtimes, threshold)
+		}
+	}
+	if rec.result.Outcome != result.Outcome {
+		for side, enemyKnocked := range [2]bool{knocked[1], knocked[0]} {
+			if enemyKnocked {
+				rec.noteAttacks(side, state, runtimes)
+			}
+		}
+	}
+	rec.result = result
+}
+
+// knockedOut says which sides are knocked out: the fighters' flags, and the side the result says lost by a KO.
+func (rec *roundRecord) knockedOut(result round.RoundResult, state *match.TeamState) [2]bool {
+	knocked := [2]bool{round.KnockedOut(state, match.SideP1), round.KnockedOut(state, match.SideP2)}
+	switch result.Outcome {
+	case round.OutcomeKO:
+		knocked[1-result.Winner] = true
+	case round.OutcomeDoubleKO:
+		knocked = [2]bool{true, true}
+	}
+	return knocked
+}
+
+// seeKnockOuts puts back to plain the kind of the side of each player that has just been knocked out (lifeSet gives winType the
+// plain kind of the attack at each KO of a player that is not neutral, char.go:8747-8770), and forgets one that stands again,
+// whose next KO counts.
+func (rec *roundRecord) seeKnockOuts(state *match.TeamState) {
+	for slot := range match.MaxPlayers {
+		if !state.IsPresent(slot) || !state.Fighters[slot].KnockedOut {
+			rec.knocked &^= 1 << slot
+			continue
+		}
+		if state.Fighters[slot].Side < 0 || rec.knocked&(1<<slot) != 0 {
+			continue
+		}
+		rec.knocked |= 1 << slot
+		other := &rec.kinds[1-slot&1]
+		other.perfect, other.clutch = false, false
+	}
+}
+
+// rise gives side the perfect kind when checkPerfect holds for it, else the clutch one when checkClutch does, only a plain
+// kind going up (SetPerfect and SetClutch).
+func (rec *roundRecord) rise(side int, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, threshold int) {
+	kind := &rec.kinds[side]
+	if kind.perfect || kind.clutch {
+		return
+	}
+	ratio := float32(threshold) / 100
+	switch {
+	case everyFighter(state, runtimes, side, func(life, most int) bool { return life >= most }):
+		kind.perfect = true
+	case everyFighter(state, runtimes, side, func(life, most int) bool { return float32(life) <= float32(most)*ratio }):
+		kind.clutch = true
+	}
+}
+
+// everyFighter reports that every present fighter of side that is not neutral, one on standby included, has a life ok accepts
+// given its most life (checkPerfect and checkClutch, v1.0.0, system.go:3495-3523); a side with none does.
+func everyFighter(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, side int, ok func(life, most int) bool) bool {
+	for slot := side; slot < match.MaxPlayers; slot += 2 {
 		if !state.IsPresent(slot) || state.Fighters[slot].Side < 0 {
 			continue
 		}
@@ -55,57 +159,26 @@ func everyWinner(result round.RoundResult, state *match.TeamState, runtimes []Fi
 	return true
 }
 
-// DefaultClutchThreshold is clutch.threshold, in percent of the life, when no lifebar gives one
-// (v1.0.0, fightscreen.go:3186).
-const DefaultClutchThreshold = 10
-
-// winKind is what WinPerfect, WinClutch, WinSpecial and WinHyper read of a decided round.
-type winKind struct{ perfect, clutch, special, hyper bool }
-
-// winKindOf is the kind of the win of a round being decided (roundEndDecision, v1.0.0, system.go:3495-3603):
-// perfect when every winner has all its life, else clutch when none has more than threshold percent of it, a
-// member on standby counted and a neutral one not; and, when the losers are knocked out, hyper or special by the
-// attack that last hit one of the winners' targets (3611-3630).
-func winKindOf(result round.RoundResult, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, threshold int) winKind {
-	kind := winByLife(result, state, runtimes, threshold)
-	won := result.Outcome == round.OutcomeKO || result.Outcome == round.OutcomeTimeout
-	if !won || !round.KnockedOut(state, 1-result.Winner) {
-		return kind
-	}
-	for slot := int(result.Winner); slot < match.MaxPlayers; slot += 2 {
+// noteAttacks takes the winTrigger of a side from the attack that last hit each of its targets: a hyper one is enough, a
+// special one counts when no other has been met (system.go:3611-3630).
+func (rec *roundRecord) noteAttacks(side int, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime) {
+	var found winKind
+	for slot := side; slot < match.MaxPlayers; slot += 2 {
 		if !state.IsPresent(slot) || state.Fighters[slot].Side < 0 {
 			continue
 		}
-		kind.noteTargets(&runtimes[slot].Context, runtimes)
+		found.noteTargets(&runtimes[slot].Context, runtimes)
 		for h := range runtimes[slot].Helpers {
-			kind.noteTargets(&runtimes[slot].Helpers[h].Context, runtimes)
+			found.noteTargets(&runtimes[slot].Helpers[h].Context, runtimes)
 		}
 	}
-	// One hyper is enough, whatever the others were.
-	kind.special = kind.special && !kind.hyper
-	return kind
-}
-
-// winByLife is the part of the kind of a win that the winners' lives tell.
-func winByLife(result round.RoundResult, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, threshold int) winKind {
-	ratio := float32(threshold) / 100
-	perfect := everyWinner(result, state, runtimes[:], func(life, most int) bool { return life >= most })
-	clutch := everyWinner(result, state, runtimes[:], func(life, most int) bool { return float32(life) <= float32(most)*ratio })
-	return winKind{perfect: perfect, clutch: clutch && !perfect}
-}
-
-// winAgain is the kind of the win once the decision is taken again (RoundRunner.decideAgain): of a new result, its
-// own; of the same, perfect and clutch are looked at again, one got after a KO being kept.
-func winAgain(before winKind, decided, result round.RoundResult, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, threshold int) winKind {
-	if result != decided {
-		return winKindOf(result, state, runtimes, threshold)
+	kind := &rec.kinds[side]
+	switch {
+	case found.hyper:
+		kind.hyper, kind.special = true, false
+	case found.special && !kind.hyper:
+		kind.special = true
 	}
-	if result.Outcome == round.OutcomeKO && (before.perfect || before.clutch) {
-		return before
-	}
-	now := winByLife(result, state, runtimes, threshold)
-	before.perfect, before.clutch = now.perfect, now.clutch
-	return before
 }
 
 // noteTargets reads the attack that last hit each of the winner's targets.

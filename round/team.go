@@ -19,20 +19,31 @@ func CheckTeamOutcome(state *match.TeamState) RoundResult {
 	return outcomeOf(state, true)
 }
 
-// CheckAgain is the result of a round already decided, now, at the clock's step about to be made: Ikemen GO asks
-// again at every step until over.hittime has passed (roundEnded, v1.0.0, system.go:1796-1798, 3326). A KO counts
-// in the step after the decision too, and then only the time, when it has run out (3586-3595). It is that of the
-// round when nothing says otherwise, and ok is false once it can change no more.
+// CheckAgain is the decision of a round already decided, taken again at the step about to be made, until over.hittime has
+// passed (roundEnded, v1.0.0, system.go:1796-1798, 3326). With neither a KO nor the time holding, the round was not decided:
+// the clock goes back to the fight (3488-3491). A KO counts whatever the intro, though only one at -1 or later gives the
+// finish (3586-3595). An untimed round has no time to run out (its time is -1). ok is false once it can change no more.
 func (c *Clock) CheckAgain(state *match.TeamState, untimed bool, decided RoundResult) (result RoundResult, ok bool) {
 	if c.dialogue || c.intro > 0 || c.Ended() {
 		return decided, false
 	}
-	now := outcomeOf(state, c.intro >= -1)
-	timeout := now.Outcome == OutcomeTimeout || now.Outcome == OutcomeTimeoutDraw
-	if now.Outcome == OutcomeNone || timeout && untimed {
+	if held := c.withTime(outcomeOf(state, true), untimed); held.Outcome == OutcomeNone {
+		c.intro = max(c.intro, 0)
+		return RoundResult{}, true
+	}
+	now := c.withTime(outcomeOf(state, c.intro >= -1), untimed)
+	if now.Outcome == OutcomeNone {
 		return decided, true
 	}
 	return now, true
+}
+
+// withTime is an outcome without the time over when the round has no time to run out.
+func (c *Clock) withTime(o RoundResult, untimed bool) RoundResult {
+	if untimed && (o.Outcome == OutcomeTimeout || o.Outcome == OutcomeTimeoutDraw) {
+		return RoundResult{}
+	}
+	return o
 }
 
 // outcomeOf is CheckTeamOutcome, with the KOs left out unless koCounts.

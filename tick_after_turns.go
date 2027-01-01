@@ -70,14 +70,14 @@ func (r *tickRun) collectFrames() {
 	for _, i := range r.live {
 		r.frames[i] = r.outs[i].Frame
 		if ctx := &runtimes[i].Context; ctx.FrameChanged {
-			r.frames[i] = currentFrame(findAnimation(fighterPrograms{programs[i], programs[opponentProgramSlot(ctx, r.p2[i])]}.anims(ctx), ctx.Anim), ctx.AnimElapsed)
+			r.frames[i] = currentFrame(findAnimation(fighterPrograms{programs[i], programs[opponentProgramSlot(ctx, r.p2[i], runtimes[i].lastP2)]}.anims(ctx), ctx.Anim), ctx.AnimElapsed)
 			ctx.FrameChanged = false
 		}
 		// A helper that has acted and was given another animation by a fighter that acted after it shows the new boxes too.
 		for h := range runtimes[i].Helpers {
 			helper := &runtimes[i].Helpers[h]
 			if helper.Context.FrameChanged {
-				anims := fighterPrograms{programs[i], programs[opponentProgramSlot(&helper.Context, helper.Context.P2Slot)]}.anims(&helper.Context)
+				anims := fighterPrograms{programs[i], programs[opponentProgramSlot(&helper.Context, helper.Context.P2Slot, runtimes[i].lastP2)]}.anims(&helper.Context)
 				helper.Frame = currentFrame(findAnimation(anims, helper.Context.Anim), helper.Context.AnimElapsed)
 				helper.Context.FrameChanged = false
 			}
@@ -119,14 +119,11 @@ func (r *tickRun) pushAndFollow() {
 // combo count of a side is the hits the opposing side has taken in a row (the
 // lifebar's count, fightscreen.go:6188-6190). The helpers of a side count as its players do.
 func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live []int, actors []actor) {
-	var firstAttackTaken bool
-	var sideHasIt [2]bool
-	for _, i := range live {
-		if runtimes[i].Context.FirstAttack {
-			firstAttackTaken = true
-			sideHasIt[match.SideOfSlot(i)] = true
-		}
+	var given [2]uint8
+	if len(live) > 0 {
+		given = runtimes[live[0]].Context.FirstAttackBy
 	}
+	firstAttackTaken := given[0] != 0 || given[1] != 0
 	for _, a := range actors {
 		rt := runtimeOf(runtimes, evaluator.TargetRef{Slot: a.slot, Serial: a.serial})
 		if rt == nil {
@@ -143,29 +140,37 @@ func updateActionFlags(runtimes *[match.MaxPlayers]FighterRuntime, live []int, a
 		if firstAttackTaken || defender.GetHit.Guarded {
 			continue
 		}
+		// Nobody is credited for a fighter no hit has met, and the side stays free (ghv.playerno is -2 until a hit, char.go:1135,
+		// 12369); the side given is the opposite of the teamside of the fighter hit, which is 0 or 1 (12368-12371).
+		if !defender.GetHit.HasStriker || defender.Side < 0 {
+			continue
+		}
 		striker := defender.GetHit.StrikerSlot
 		if striker < 0 || striker >= match.MaxPlayers {
 			continue
 		}
-		strikerSide := match.SideOfSlot(striker)
-		if strikerSide == match.SideOfSlot(a.slot) || sideHasIt[strikerSide] {
-			continue
+		side := 1 - defender.Side
+		if given[side] == 0 {
+			given[side] = uint8(striker + 1)
 		}
-		runtimes[striker].Context.FirstAttack = true
-		sideHasIt[strikerSide] = true
 	}
-	// A side whose opponents have received no hit that counts has no combo (the lifebar resets it, v1.0.0,
-	// fightscreen.go:2505-2508).
+	for _, i := range live {
+		ctx := &runtimes[i].Context
+		ctx.FirstAttackBy = given
+		ctx.FirstAttack = ctx.Side >= 0 && given[ctx.Side] == uint8(i+1)
+	}
+	// A teamside whose opponents have received no hit that counts has no combo (the lifebar resets it, v1.0.0,
+	// fightscreen.go:2505-2508): the opponents are those of the other teamside, a neutral fighter's hits count for none.
 	var hit [2]bool
-	forEachChar(runtimes, live, func(ref evaluator.TargetRef, rt *FighterRuntime) {
+	forEachChar(runtimes, live, func(_ evaluator.TargetRef, rt *FighterRuntime) {
 		// Only the fighters alive, or dead but not yet in state 5150, count (5466-5480).
 		ctx := &rt.Context
-		if ctx.ReceivedHits > 0 && (!ctx.KnockedOut || !ctx.OverKO) {
-			hit[match.SideOfSlot(ref.Slot)] = true
+		if ctx.ReceivedHits > 0 && ctx.Side >= 0 && (!ctx.KnockedOut || !ctx.OverKO) {
+			hit[ctx.Side] = true
 		}
 	})
 	for _, i := range live {
-		if !hit[1-match.SideOfSlot(i)] {
+		if side := runtimes[i].Context.Side; side < 0 || !hit[1-side] {
 			runtimes[i].Context.ComboCount = 0
 		}
 	}

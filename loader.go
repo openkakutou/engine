@@ -78,13 +78,15 @@ func LoadFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, s
 // compiler.go:8808-8817), the commands of data/common.cmd (TagShiftFwd and
 // TagShiftBack, appended to the character's, compiler.go:8621-8634) and the
 // constants of data/common.const (StateTag*, TagInTime..., under the
-// character's own). One-on-one and the other team modes load none of them, so
-// their fighters stay as LoadFighterProgramFS makes them: tag.zss guards its
-// code on the Tag team mode, but a loaded Statedef -2 costs every tick and
-// common.const changes the constants a one-on-one baseline reads.
+// character's own). The other team modes load none of them: tag.zss guards
+// most of its code on the Tag team mode, but a loaded Statedef -2 costs every tick and
+// common.const changes the constants a one-on-one baseline reads. v1.0.0 loads the whole
+// Common.States list for every mode (defaultConfig.ini:18); the Statedef -4 of tag.zss, which
+// decides when a fighter turns, is the one of it that acts outside a Tag match
+// (data/tag.zss:225-236), and LoadActionFighterProgramFS loads it.
 //
 // shortcut: of Ikemen GO's Common.States only dizzy.zss, guardbreak.zss and tag.zss
-// are loaded (functions.zss, action.zss, system.zss... are not).
+// are loaded here (functions.zss, action.zss, system.zss... are not).
 func LoadTagFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := []string{path.Dir(slashed(defName))}
 	for _, dir := range searchDirs {
@@ -114,12 +116,14 @@ var (
 	// Both hold data/dizzy.zss and data/guardbreak.zss too, whose Statedef alone take the flags of DizzySet and
 	// GuardBreakSet off: without them a dizzy fighter would never have control again.
 	tagCommon   = &commonData{states: []string{"dizzy.zss", "guardbreak.zss", "tag.zss"}, commands: true}
-	turnsCommon = &commonData{states: []string{"dizzy.zss", "guardbreak.zss", "system.zss"}}
-	// actionCommon is data/functions.zss, data/action.zss, data/dizzy.zss, data/guardbreak.zss and data/score.zss, in
-	// the order of defaultConfig.ini's Common.States: the functions that find each message's
-	// condition, the Statedef -4 that reports the message, the states of a dizzy fighter and of a broken guard, and the
-	// Statedef that gives the points.
-	actionCommon = &commonData{states: []string{"functions.zss", "action.zss", "dizzy.zss", "guardbreak.zss", "score.zss"}, commands: true}
+	turnsCommon = &commonData{states: []string{"dizzy.zss", "guardbreak.zss", "system.zss", "tag.zss"}}
+	// actionCommon is data/functions.zss, data/action.zss, data/dizzy.zss, data/guardbreak.zss, data/score.zss and
+	// data/tag.zss, in the order of defaultConfig.ini's Common.States (v1.0.0, resources/defaultConfig.ini:18): the
+	// functions that find each message's condition, the Statedef -4 that reports the message, the states of a dizzy fighter
+	// and of a broken guard, the Statedef that gives the points, and the Statedef -4 of tag.zss that keeps a fighter from
+	// turning to a P2 that is not the leader of its team or that has just tagged in, in any mode (v1.0.0 loads it for every
+	// character).
+	actionCommon = &commonData{states: []string{"functions.zss", "action.zss", "dizzy.zss", "guardbreak.zss", "score.zss", "tag.zss"}, commands: true}
 )
 
 const (
@@ -133,9 +137,9 @@ const (
 // 63-89), loaded last as LoadTagFighterProgramFS loads tag.zss, and the
 // constants of data/common.const.
 //
-// shortcut: of Ikemen GO's Common.States only dizzy.zss, guardbreak.zss and system.zss
-// are loaded for a Turns fighter and none for the other modes, whose fighters stay as
-// LoadFighterProgramFS makes them (a Statedef +1 loaded costs every tick, and
+// shortcut: of Ikemen GO's Common.States only dizzy.zss, guardbreak.zss, system.zss and tag.zss
+// (which v1.0.0 loads for every mode) are loaded for a Turns fighter and none for the other modes, whose
+// fighters stay as LoadFighterProgramFS makes them (a Statedef +1 loaded costs every tick, and
 // system.zss only acts, for the engine's purposes, in Turns).
 func LoadTurnsFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := []string{path.Dir(slashed(defName))}
@@ -154,7 +158,7 @@ func LoadTurnsFighterProgram(ch *character.Character, defPath string, searchDirs
 
 // LoadActionFighterProgramFS is LoadFighterProgramFS for a host that shows the
 // lifebar's action messages ("First attack", "Counter hit"...): the program
-// also holds Ikemen GO's data/functions.zss, data/action.zss and data/score.zss, searched in the
+// also holds Ikemen GO's data/functions.zss, data/action.zss, data/score.zss and data/tag.zss, searched in the
 // same folders (searchDirs: data/) and loaded last, and the constants of
 // data/common.const (Msg*, State*, Default.Enable.Score). The Statedef -4 of action.zss reports each
 // message as a "LifebarAction" event (see evaluator.ControllerEvent), that of score.zss gives the points of the

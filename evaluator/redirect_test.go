@@ -493,6 +493,7 @@ func TestEval_RoundEndTriggers(t *testing.T) {
 	lost := ko
 	lost.Side, lost.Team.Slot = 1, 1
 	draw := Context{RoundEnd: RoundEnd{Decided: true, Draw: true}}
+	draw.RoundState = 3
 	fighting := Context{}
 	cases := []struct {
 		ctx  Context

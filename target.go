@@ -255,15 +255,14 @@ func (m *turnHooks) countComboHits(attacker *evaluator.Context, hits int) {
 	addComboHits(m.state, m.players, attacker.Side, hits)
 }
 
-// addComboHits adds hits to the combo of the side, which each player of the side holds and every fighter of the side
-// reads through its player (the one sys.comboCount[side] of v1.0.0, fightscreen.go:6059-6063). A side below 0, of no
-// team, has no combo (fightscreen.go:6059-6061).
+// addComboHits adds hits to the combo of the teamside, which each player of it holds and every fighter of it reads through its
+// player (the one sys.comboCount[side] of v1.0.0, fightscreen.go:6059-6063). A side below 0, of no team, has no combo.
 func addComboHits(state *match.TeamState, players *[match.MaxPlayers]FighterRuntime, side match.Side, hits int) {
 	if side < 0 {
 		return
 	}
-	for slot := int(side); slot < match.MaxPlayers; slot += 2 {
-		if state.IsPresent(slot) {
+	for slot := range match.MaxPlayers {
+		if state.IsPresent(slot) && players[slot].Context.Side == side {
 			players[slot].Context.ComboCount += hits
 		}
 	}

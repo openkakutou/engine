@@ -307,6 +307,9 @@ type Context struct {
 	// the runner ran for it, at once; a controller with no type takes its HitDef away (bytecode.go:7966-8010). Without it
 	// the fighter keeps the HitDef it had.
 	ArmHitDef func(runner, on *Context, hitDef cns.Controller)
+	// SidesChanged, when the engine sets it for a fighter's turn, is called by a ModifyPlayer that changed a teamside: the runner
+	// chooses its P2 again at once, as the lists of enemies are cleared (enemyNearChanged, v1.0.0, bytecode.go:14639-14648).
+	SidesChanged func(runner *Context)
 	// ThrowsFor are the fighters, others than itself, that the Projectile controllers of its turn threw for: their
 	// projectiles join those of their player at the end of its turn (spawnProjectile, v1.0.0, char.go:7555-7571). A ref, not
 	// the Context: a helper the turn made moves in memory as the turn makes others.
@@ -609,6 +612,10 @@ type Context struct {
 	// FirstAttack is true for the fighter whose hit was the round's first
 	// (sys.firstAttack, char.go:12939-12945), set by the tick after the hit.
 	FirstAttack bool
+	// FirstAttackBy is, for each teamside, the slot plus one of the fighter given the first attack for that side, 0 for none
+	// (sys.firstAttack[side]: the side is the opposite of the teamside of the fighter hit, char.go:12368-12371). Every fighter
+	// holds the same two; FirstAttack reads them for the fighter's own teamside (bytecode.go:3321).
+	FirstAttackBy [2]uint8
 	// RunOrder is the fighter's place, from 1, in the order the chars act in this tick
 	// (runOrderTrigger, v1.0.0, char.go:5475-5482).
 	RunOrder int
@@ -727,12 +734,11 @@ type Context struct {
 	PlayerType bool
 	// MadeWith are the parameters of the Helper that made it, which only HelperVar and HelperName read.
 	MadeWith HelperParams
-	// P2Slot is the slot of the enemy P2 reads, set by the engine each tick.
+	// P2Slot is the slot of the enemy P2 reads, set by the engine each tick: -1 when the fighter has no enemy.
 	P2Slot int
-	// P2Last is that the fighter has no P2 any more, its enemies being all over KO (state 5150)
-	// or on standby: P2 is then the last it had, which it still turns to (p2EnemyBackup,
-	// v1.0.0, char.go:6534-6544), and its P2 triggers are undefined.
-	P2Last bool
+	// P2Backup is the last P2 the fighter had, which it turns to when P2 is nil (p2EnemyBackup, v1.0.0, char.go:6534-6544).
+	// It is no enemy: the triggers never read it.
+	P2Backup *Context
 	// Locals is the frame of local variables ($name) the expression runs
 	// in; see LocalFrame. The zero value has none.
 	Locals LocalFrame

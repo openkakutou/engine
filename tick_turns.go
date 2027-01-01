@@ -51,19 +51,17 @@ func (r *tickRun) playerTurn(i int) error {
 	state, programs, runtimes := r.state, r.programs, r.runtimes
 	helpersEvents := runtimes[i].Context.Events
 	r.p2[i] = p2Slot(state, runtimes, i)
-	runtimes[i].Context.P2Slot, runtimes[i].Context.P2Last = r.p2[i], isOutOfFight(state, runtimes, r.p2[i])
-	if r.p2[i] < 0 {
-		return fmt.Errorf("engine: Tick: side %v: no enemy on the field", match.SideOfSlot(i))
-	}
+	runtimes[i].Context.P2Slot = r.p2[i]
+	givesP2(state, runtimes, i, r.p2[i], &runtimes[i].Context)
+	runtimes[i].Context.Players = playersSeenBy(state, r.p2[i])
 	pullPower(state, &runtimes[i], &r.given[i])
-	runtimes[i].Context.P2 = &runtimes[r.p2[i]].Context
 	prepareCornerPush(&runtimes[i].Context, runtimes, r.live, i, 0, state.SuperTime > 0, r.screen)
 	runtimes[i].heldByPause = pausedFor(state, runtimes[i].SuperMoveTime, runtimes[i].PauseMoveTime)
 	runtimes[i].Context.NoRedLife = r.cfg.NoRedLife
 	runtimes[i].hooks.forTurn(state, runtimes, programs, i, &runtimes[i].Context)
 	runtimes[i].Context.Score, runtimes[i].Context.ScoreBefore = state.Score, state.ScoreBefore
 	runtimes[i].Context.BGPalFX, runtimes[i].Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
-	out, err := tickOrFreeze(state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, r.p2[i])]}, &runtimes[i], r.keys[i], r.cfg.Tick, r.screen, r.cfg.Camera, state.Round, state.RandSeed)
+	out, err := tickOrFreeze(state, fighterPrograms{programs[i], programs[opponentProgramSlot(&runtimes[i].Context, r.p2[i], runtimes[i].lastP2)]}, &runtimes[i], r.keys[i], r.cfg.Tick, r.screen, r.cfg.Camera, state.Round, state.RandSeed)
 	if err != nil {
 		return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 	}

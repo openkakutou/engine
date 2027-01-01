@@ -88,9 +88,6 @@ type Placement struct {
 }
 
 func (c *Context) placementOfP2() Placement {
-	if c.p2Last() {
-		return Placement{}
-	}
 	return placementOf(c.p2())
 }
 

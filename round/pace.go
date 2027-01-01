@@ -27,10 +27,23 @@ type Pacer struct {
 	// noKOSlow is a fighter asserting nokoslow: the slow motion's ticks are spent at full
 	// speed (system.go:2986-2996).
 	noKOSlow bool
+	// begun is that the slow motion has started in this round, and held that the round is back in the fight since.
+	begun, held bool
 }
 
-// Start begins the slow motion: slow.time ticks of it are left (the KO of a round).
-func (p *Pacer) Start(slow Slow) { p.slowLeft = slow.Time }
+// Start begins the slow motion: slow.time ticks of it are left (the KO of a round). One that was held goes on with the
+// ticks it had left: sys.slowtime is set at the round's start and only counts down while sys.intro is under 0
+// (getSlowtime, v1.0.0, system.go:2482, 3193-3198).
+func (p *Pacer) Start(slow Slow) {
+	if !p.begun {
+		p.slowLeft = slow.Time
+	}
+	p.begun, p.held = true, false
+}
+
+// Hold stops the slow motion while the round is back in the fight (sys.intro is 0 again, getSlowtime is 0): it keeps
+// the ticks it had left for a new decision.
+func (p *Pacer) Hold() { p.held = true }
 
 // Cancel leaves the slow motion no tick: the round's time ran out as the KO decided it (getSlowtime wants
 // curRoundTime not to be 0, v1.0.0, system.go:3193-3198).
@@ -144,7 +157,7 @@ func (p *Pacer) endFrame(slow Slow) {
 // slowSpeed is the speed of the tick that ends now: 1, or the slow motion's, of which one
 // tick has been spent.
 func (p *Pacer) slowSpeed(slow Slow) float32 {
-	if p.slowLeft <= 0 {
+	if p.slowLeft <= 0 || p.held {
 		return 1
 	}
 	speed := float32(slow.Speed)

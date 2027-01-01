@@ -175,7 +175,10 @@ func fighterTrigger(name string) readFunc {
 		// it was won.
 		return func(ctx *Context) Value { return boolValue(roundEndTrigger(name, ctx)) }
 	case "drawgame":
-		return func(ctx *Context) Value { return boolValue(ctx.RoundEnd.Decided && ctx.RoundEnd.Draw) }
+		// roundState >= 3 && winTeam < 0 (char.go:5428): the last decision of the round stays when the round goes on.
+		return func(ctx *Context) Value {
+			return boolValue(ctx.RoundState >= 3 && ctx.RoundEnd.Decided && ctx.RoundEnd.Draw)
+		}
 	case "matchover":
 		return func(ctx *Context) Value { return boolValue(ctx.RoundEnd.MatchOver) }
 	case "roundtime":
@@ -379,7 +382,12 @@ func fighterTrigger(name string) readFunc {
 	case "hitoverridden":
 		return func(ctx *Context) Value { return boolValue(ctx.HitOverridden) }
 	case "combocount":
-		return func(ctx *Context) Value { return intValue(float64(ctx.Player().ComboCount)) }
+		return func(ctx *Context) Value {
+			if player := ctx.Player(); player.Side >= 0 {
+				return intValue(float64(player.ComboCount))
+			}
+			return intValue(0) // a neutral fighter has none (char.go:5336-5339)
+		}
 	case "receiveddamage":
 		return func(ctx *Context) Value { return intValue(float64(ctx.ReceivedDamage)) }
 	case "score":

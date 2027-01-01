@@ -42,8 +42,8 @@ type RoundRunner struct {
 	// ClutchThreshold is the lifebar's clutch.threshold, in percent: DefaultClutchThreshold
 	// unless the host changes it.
 	ClutchThreshold int
-	// win is what kind of win the decided round is (winKindOf).
-	win winKind
+	// record is what the decisions of the round leave (roundRecord).
+	record roundRecord
 	// tick is the match's, which GameTime reads: it goes on from a round to the next (matchTime, v1.0.0,
 	// system.go:1806, 3989; the match nakoruru-cvs-moves-ko, tick 2221).
 	tick int
@@ -142,7 +142,7 @@ func (r *RoundRunner) NextRound() error {
 		state.Fighters[i].StateNo = runtimes[i].Context.StateNo
 	}
 	r.State, r.Runtimes = *state, runtimes
-	r.Clock, r.Decided, r.Over, r.win, r.Last = round.NewClock(r.timings), round.RoundResult{}, false, winKind{}, TickResult{}
+	r.Clock, r.Decided, r.Over, r.record, r.Last = round.NewClock(r.timings), round.RoundResult{}, false, roundRecord{}, TickResult{}
 	r.start, r.Before, r.winCounted = r.tick, counted, false
 	r.Fight.nextRound()
 	r.pacer.Stop()
@@ -200,20 +200,20 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	r.Clock.CountFrames(r.extra)
 	r.Clock.SetPoseSkip(anyButton(in), IntroSkipForbidden(&r.Runtimes[0]) || IntroSkipForbidden(&r.Runtimes[1]),
 		GlobalAsserted(&r.Runtimes[0], "roundnotover") || GlobalAsserted(&r.Runtimes[1], "roundnotover"))
-	timeHeld := r.timeHeld()
+	timeHeld, counted, kept := r.timeHeld(), r.Fight.Round, r.record
 	timeUp := r.stepTimer()
-	if !timeUp {
-		r.decideAgain()
+	if !timeUp && r.decideAgain() && stepsAgainInTick(r.pacer, r.timings.Slow) {
+		timeUp = r.stepTimer()
 	}
 	if err := r.stepClock(); err != nil {
 		return err
 	}
 	r.FadeFrames = r.Clock.FadeFrames()
-	progress := roundProgressOf(r.Clock, r.Decided, r.win, r.EndsMatch)
+	progress := roundProgressOf(r.Clock, r.Decided, &r.record, r.EndsMatch)
 	progress.Wins = progressOf(r.Before, r.Decided, r.Clock.Won()).Wins
 	countConsecutiveWins(&r.ConsecutiveWins, &r.winCounted, r.Before.Wins, &progress)
 	progress.TimerMax = r.roundTimer
-	progress.TimeHeld = timeHeld
+	progress.TimeHeld = timeHeld || r.Fight.Round == counted
 	timeOver := r.roundTimer > 0 && r.State.RoundTimer <= 0
 	progress.InputWait = timeOver || r.Clock.InputWait()
 	progress.Start = r.start
@@ -252,7 +252,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 		// The round is decided at the start of the next tick, which a dialogue that
 		// has begun holds (system.go:3335, 3385; fightscreen.go:3615): nothing is
 		// decided until it is over, on the state of that moment.
-		r.Decided, r.win, r.Last.Round = round.RoundResult{}, winKind{}, round.RoundResult{}
+		r.Decided, r.record, r.Last.Round = round.RoundResult{}, kept, round.RoundResult{}
 	case wasPlaying && !playing && r.Decided.Outcome == round.OutcomeNone && r.Clock.State() == 2:
 		teams := teamStateWithLives(r.State, r.Runtimes[:])
 		if decided := withoutTimeout(round.CheckTeamOutcome(&teams), r.roundTimer <= 0); decided.Outcome != round.OutcomeNone {
@@ -332,21 +332,27 @@ func (r *RoundRunner) timeHeld() bool {
 // decideAgain is the round's decision taken again before the clock steps, as Ikemen GO does until over.hittime has
 // passed (round.Clock.CheckAgain): a KO of the step after replaces the end of the time, and a life lost since then
 // changes the winner on time.
-func (r *RoundRunner) decideAgain() {
+func (r *RoundRunner) decideAgain() (resumed bool) {
 	if r.Decided.Outcome == round.OutcomeNone {
-		return
+		return false
 	}
 	teams := teamStateWithLives(r.State, r.Runtimes[:])
 	result, ok := r.Clock.CheckAgain(&teams, r.roundTimer <= 0, r.Decided)
 	if !ok {
-		return
+		return false
 	}
-	runtimes := [match.MaxPlayers]FighterRuntime{r.Runtimes[0], r.Runtimes[1]}
-	r.win = winAgain(r.win, r.Decided, result, &teams, &runtimes, r.ClutchThreshold)
+	if result.Outcome == round.OutcomeNone {
+		r.pacer.Hold()
+		r.record.seeKnockOuts(&teams)
+	} else {
+		runtimes := [match.MaxPlayers]FighterRuntime{r.Runtimes[0], r.Runtimes[1]}
+		r.record.decide(result, &teams, &runtimes, r.ClutchThreshold)
+	}
 	r.Decided = result
 	if r.roundTimer > 0 && r.State.RoundTimer <= 0 {
 		r.pacer.Cancel()
 	}
+	return result.Outcome == round.OutcomeNone
 }
 
 // timeCounts reports that the step the clock is about to make is one of the fight: the one that starts it, those
@@ -386,8 +392,10 @@ func (r *RoundRunner) stepClock() error {
 
 // roundProgressOf is the round's progress a tick gives its fighters: the
 // clock's RoundState, the result so far, and whether it ends the match.
-func roundProgressOf(clock *round.Clock, decided round.RoundResult, win winKind, endsMatch func(round.RoundResult) bool) RoundProgress {
-	progress := RoundProgress{State: clock.State(), Result: decided, Perfect: win.perfect, Clutch: win.clutch, Special: win.special, Hyper: win.hyper, NoDamage: clock.NoDamage(), Ended: clock.Ended()}
+func roundProgressOf(clock *round.Clock, decided round.RoundResult, record *roundRecord, endsMatch func(round.RoundResult) bool) RoundProgress {
+	// The fighters read the last decision of the round, which stays when it no longer holds.
+	win := record.kindOf(record.result)
+	progress := RoundProgress{State: clock.State(), Result: record.result, Perfect: win.perfect, Clutch: win.clutch, Special: win.special, Hyper: win.hyper, NoDamage: clock.NoDamage(), Ended: clock.Ended()}
 	// The step that leaves the fight still counts as fight time (v1.0.0, system.go:3316-3323).
 	progress.CountsTime = clock.LeftFight()
 	progress.DialogueHeld = clock.DialogueHeld()
@@ -441,7 +449,7 @@ func (r *RoundRunner) latch(result round.RoundResult) {
 	r.Decided = result
 	teams := teamStateWithLives(r.State, r.Runtimes[:])
 	runtimes := [match.MaxPlayers]FighterRuntime{r.Runtimes[0], r.Runtimes[1]}
-	r.win = winKindOf(result, &teams, &runtimes, r.ClutchThreshold)
+	r.record.decide(result, &teams, &runtimes, r.ClutchThreshold)
 }
 
 // koOutcome is a round decided by a KO, the only one the slow motion follows (system.go:3253).

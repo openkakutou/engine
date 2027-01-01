@@ -10,8 +10,8 @@ import (
 
 // The slot of a fighter is its player's, whatever its teamside (playerNo against teamside, v1.0.0): in a one-on-one match a
 // fighter that a ModifyPlayer made neutral (teamside = 0) or sent to the other team (teamside = 2) still acts for its own
-// slot, for its SuperPause and its effect, its helper, its projectile, its HitDef and what it does to its targets. The
-// teamside is changed back at the end of the turn, as the match goes on only while each fighter has an enemy.
+// slot, for its SuperPause and its effect, its helper, its projectile, its HitDef and what it does to its targets. It
+// stays so: the other fighter, left with no enemy, goes on.
 func TestTick_AFighterOfAnotherTeamside_ActsForItsOwnSlot(t *testing.T) {
 	for name, teamside := range map[string]string{"neutral": "0", "the other team": "2"} {
 		t.Run(name, func(t *testing.T) {
@@ -25,10 +25,7 @@ func TestTick_AFighterOfAnotherTeamside_ActsForItsOwnSlot(t *testing.T) {
 					ctrlWith("Helper", "Time = 0", map[string]string{"id": "5", "stateno": "1000", "pos": "-60, 0"}),
 					ctrlWith("Projectile", "Time = 0", map[string]string{"projid": "7", "projanim": "0", "offset": "-60, 0"}),
 					ctrlWith("HitDef", "Time = 0", map[string]string{"attr": "S, NA", "damage": "9", "teamside": "1"}),
-					change("1", "Time = 0"),
-					change(teamside, "Time = 1"),
-					ctrlWith("TargetLifeAdd", "Time = 1", map[string]string{"value": "-5"}),
-					change("1", "Time = 1"))
+					ctrlWith("TargetLifeAdd", "Time = 1", map[string]string{"value": "-5"}))
 				attacking.MoveType, attacking.Anim = cns.MoveTypeAttack, 200
 				attacker[200] = attacking
 				attacker[1000] = standing(1000)

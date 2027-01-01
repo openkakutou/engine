@@ -326,14 +326,14 @@ func ApplyController(ctrl cns.Controller, ctx *evaluator.Context, exists func(in
 func TurnOnChange(ctx *evaluator.Context) {
 	ikemenStates := ctx.RunsIkemenStates()
 	grounded := ctx.StateType == 'S' || ctx.StateType == 'C'
-	if ikemenStates || ctx.IsHelper || !ctx.Ctrl || !grounded || ctx.RoundState > 2 || ctx.P2 == nil {
+	if ikemenStates || ctx.IsHelper || !ctx.Ctrl || !grounded || ctx.RoundState > 2 || ctx.TurnTarget() == nil {
 		return
 	}
 	if ctx.Asserted.Has("nofacep2") || ctx.Asserted.Has("noautoturn") {
 		return
 	}
 	// The opponent is where it stands at this moment (rdDistX, char.go:9318-9322).
-	turnToward(ctx, evaluator.DistX(ctx))
+	turnToward(ctx, evaluator.TurnDistX(ctx))
 }
 
 // TurnToP2 turns the fighter toward an opponent behind it, showing the turn
@@ -341,7 +341,7 @@ func TurnOnChange(ctx *evaluator.Context) {
 // char.go:6731-6745). It is the turn of the commands, which run before any
 // fighter acts: the opponent is where the tick began.
 func TurnToP2(ctx *evaluator.Context) {
-	turnToward(ctx, evaluator.DistXAtTickStart(ctx))
+	turnToward(ctx, evaluator.TurnDistXAtTickStart(ctx))
 }
 
 // turnToward is autoTurn for an opponent at dist: shouldFaceP2, the distance in

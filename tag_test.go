@@ -42,10 +42,18 @@ func TestTickTeams_StandbyEnemy_IsNotTheP2(t *testing.T) {
 	}
 }
 
-func TestTickTeams_AllEnemiesOnStandby_KeepsTheNearestAsTheP2(t *testing.T) {
-	m := standbyMatch(t, bodyProgram(), 1, 3)
-	if got := p2Slot(&m.State, &m.Runtimes, 0); got != 1 {
-		t.Errorf("P2 of slot 0 = slot %d, want 1: with no enemy off standby the nearest one stays", got)
+// With every enemy on standby a fighter has no P2, and turns to the last one it had (enemyNear with the p2 list, v1.0.0,
+// char.go:14286-14289; shouldFaceP2, 6534-6544).
+func TestTickTeams_AllEnemiesOnStandby_LeaveNoP2AndTheLastOneIsKept(t *testing.T) {
+	m := standbyMatch(t, bodyProgram(), 1)
+	tickTeams(t, m, 1, noInput)
+	m.State.SetStandby(3, true)
+	res := tickTeams(t, m, 2, noInput)
+	if got := p2Slot(&res.State, &m.Runtimes, 0); got != -1 {
+		t.Errorf("P2 of slot 0 = slot %d, want -1: no enemy is off standby", got)
+	}
+	if last := m.Runtimes[0].lastP2; !last.known || last.slot != 3 {
+		t.Errorf("last P2 of slot 0 = %+v, want slot 3, the one it had", last)
 	}
 }
 

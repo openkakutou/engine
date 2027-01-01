@@ -67,8 +67,12 @@ func applyModifyPlayer(ctrl cns.Controller, runner, on *evaluator.Context) error
 	if err != nil {
 		return fmt.Errorf("%s teamside %q: %w", ctrl.Type, raw, err)
 	}
-	if valid {
+	if valid && on.Side != side {
 		on.Side = side
+		// A change of a char that is no player type clears its own lists alone (bytecode.go:14639-14648).
+		if runner.SidesChanged != nil && (on == runner || !on.IsHelper || on.PlayerType) {
+			runner.SidesChanged(runner)
+		}
 	}
 	return nil
 }

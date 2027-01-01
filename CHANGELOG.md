@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.147.0] - 2027-01-01
+
+### Changed
+
+- For a program that uses the Go module: a fighter with no enemy has a nil `Context.P2` and a `P2Slot` of -1, also once its enemies are knocked out; `Context.P2Last` is gone, `evaluator.DistX` and `DistXAtTickStart` are `TurnDistX` and `TurnDistXAtTickStart`; the `Decided` of a runner can go back to none during a round; `LoadActionFighterProgram` and `LoadTurnsFighterProgram` read `tag.zss` too, and name it when it is missing.
+
+### Fixed
+
+- A fighter made neutral, or sent to the other side, no longer stops the match: a fighter with no enemy goes on acting, reads nobody and turns to the last enemy it had, as in Ikemen GO.
+- A round decided by a KO or by a side with only neutral fighters goes back to the fight when the reason is gone in time, as in Ikemen GO.
+- After a knock-out, a winner that has lost life since an earlier decision of the round no longer wins a "perfect".
+- The bonus of the first attack is given to nobody when a fighter enters a hit state by itself or is hit by its partner: player 1 got it.
+- A combo counts for the side a fighter is on, and a helper chooses its enemy from its own side.
+- The raised defence of a `SuperPause` covers neutral fighters too.
+
 ## [2.146.0] - 2027-01-01
 
 ### Changed
@@ -1846,7 +1861,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.146.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.147.0...HEAD
+[2.147.0]: https://github.com/openkakutou/engine/compare/v2.146.0...v2.147.0
 [2.146.0]: https://github.com/openkakutou/engine/compare/v2.145.0...v2.146.0
 [2.145.0]: https://github.com/openkakutou/engine/compare/v2.144.0...v2.145.0
 [2.144.0]: https://github.com/openkakutou/engine/compare/v2.143.0...v2.144.0

@@ -13,14 +13,19 @@ import (
 // allSlots has a bit set for every slot of the match.
 const allSlots = 1<<match.MaxPlayers - 1
 
-// isEnemy reports that other is an enemy of fighter (Ikemen GO isEnemyOf,
-// char.go:5506-5526): it is not neutral and not on the fighter's teamside. A
-// fighter's teamside is its FighterState.Side, which ModifyPlayer changes.
-// A player on standby (Tag) is nobody's enemy.
+// isEnemy reports that other is an enemy of a fighter of teamside side (Ikemen GO isEnemyOf,
+// char.go:5506-5526): it is not neutral and not on that teamside. A fighter's teamside is its
+// FighterState.Side, which ModifyPlayer changes; a helper has its own. A player on standby (Tag) is nobody's enemy.
 // shortcut: disabled players do not exist yet.
-func isEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, fighter, other int) bool {
-	side := runtimes[other].Context.Side
-	return side >= 0 && side != runtimes[fighter].Context.Side && !state.IsStandby(other)
+func isEnemy(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, side match.Side, other int) bool {
+	otherSide := runtimes[other].Context.Side
+	return otherSide >= 0 && otherSide != side && !state.IsStandby(other)
+}
+
+// isOfAnotherTeam reports that other has not the teamside of fighter, a neutral one included: what p2defmul is given
+// to (setSuperPauseTime, v1.0.0, char.go:9200-9211), where an enemy is what isEnemy says.
+func isOfAnotherTeam(runtimes *[match.MaxPlayers]FighterRuntime, fighter, other int) bool {
+	return runtimes[other].Context.Side != runtimes[fighter].Context.Side
 }
 
 // fights reports that neither fighter is on standby: a standby one neither

@@ -482,7 +482,7 @@ func (c *Context) ChooseP2() {
 	if count == 0 || slots[0] == c.P2Slot {
 		return
 	}
-	c.P2Slot, c.P2, c.P2Last = slots[0], c.Players[slots[0]], false
+	c.P2Slot, c.P2 = slots[0], c.Players[slots[0]]
 }
 
 // nthEnemy is enemy(n) (char.go:5428-5449): the n-th enemy in player-number

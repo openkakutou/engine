@@ -25,27 +25,26 @@ func linkFighters(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 // players, the opponent of each fighter as the last tick decided it, and the helpers of each player, each list built in
 // the one of lists of its slot. fighters are the players by slot, nil for an empty one.
 func linkAll(fighters *[match.MaxPlayers]*FighterRuntime, buffer []*evaluator.Context, lists *[match.MaxPlayers][evaluator.HelperMax]*evaluator.Context) {
-	var players []*evaluator.Context
 	present := 0
-	for _, rt := range fighters {
+	for slot, rt := range fighters {
 		if rt != nil {
 			present++
+			buffer[slot] = &rt.Context
 		}
-	}
-	if present > 2 {
-		for slot, rt := range fighters {
-			if rt != nil {
-				buffer[slot] = &rt.Context
-			}
-		}
-		players = buffer
 	}
 	for slot, rt := range fighters {
 		if rt == nil {
 			continue
 		}
-		rt.Context.Players = players
+		rt.Context.Players = nil
+		if present > 2 || rt.Context.P2Slot < 0 {
+			rt.Context.Players = buffer
+		}
 		rt.Context.P2 = opponentLink(fighters, rt.Context.P2Slot, slot)
+		rt.Context.P2Backup = nil
+		if rt.lastP2.known {
+			rt.Context.P2Backup = opponentLink(fighters, rt.lastP2.slot, slot)
+		}
 		linkHelpers(rt, &lists[slot])
 		for h := range rt.Helpers {
 			rt.Helpers[h].Context.P2 = opponentLink(fighters, rt.Helpers[h].Context.P2Slot, slot)
@@ -69,7 +68,7 @@ func (r *TickResult) Link() {
 	for i := range r.Fighters {
 		fighters[i] = &r.Fighters[i]
 	}
-	linkAll(&fighters, nil, new([match.MaxPlayers][evaluator.HelperMax]*evaluator.Context))
+	linkAll(&fighters, make([]*evaluator.Context, match.MaxPlayers), new([match.MaxPlayers][evaluator.HelperMax]*evaluator.Context))
 }
 
 // Link is TickResult.Link for the fighters of the team match, after TickTeams.
@@ -136,5 +135,5 @@ func unlinkFighters(runtimes *[match.MaxPlayers]FighterRuntime) {
 }
 
 func unlink(ctx *evaluator.Context) {
-	ctx.P2, ctx.Parent, ctx.Root, ctx.Helpers, ctx.Players = nil, nil, nil, nil, nil
+	ctx.P2, ctx.P2Backup, ctx.Parent, ctx.Root, ctx.Helpers, ctx.Players = nil, nil, nil, nil, nil, nil
 }

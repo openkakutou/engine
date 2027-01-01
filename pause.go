@@ -299,7 +299,7 @@ func pausingRuntime(runtimes *[match.MaxPlayers]FighterRuntime, a actor, departe
 }
 
 // raiseDefenceOfTheHit multiplies by the p2defmul of a SuperPause the player of slot, or a
-// helper of it, just asked for the defence of its enemies, helpers included, that were being
+// helper of it, just asked for the defence of the players of another teamside, neutral ones and helpers included, that were being
 // hit before the hits of this tick (setSuperPauseTime and update, v1.0.0, char.go:9200-9211,
 // 12414-12422; match ramlethal-ex-moves-2, tick 2777).
 func raiseDefenceOfTheHit(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, slot int, r *evaluator.PauseRequest) {
@@ -307,7 +307,7 @@ func raiseDefenceOfTheHit(state *match.TeamState, runtimes *[match.MaxPlayers]Fi
 		return
 	}
 	for other := range runtimes {
-		if !state.IsPresent(other) || !isEnemy(state, runtimes, slot, other) {
+		if !state.IsPresent(other) || !isOfAnotherTeam(runtimes, slot, other) {
 			continue
 		}
 		raiseDefence(&runtimes[other].Context, r.P2DefMul)

@@ -45,7 +45,7 @@ func canGuardNow(ctx *evaluator.Context, back bool) bool {
 // not done.
 func autoTurn(ctx *evaluator.Context) {
 	canTurn := ctx.Ctrl || ctx.RoundState > 2
-	if !canTurn || ctx.Asserted.Has("noautoturn") || ctx.P2 == nil || !ctx.MatchInfo.Stage.TurnsFighters() {
+	if !canTurn || ctx.Asserted.Has("noautoturn") || ctx.TurnTarget() == nil || !ctx.MatchInfo.Stage.TurnsFighters() {
 		return
 	}
 	switch ctx.StateNo {

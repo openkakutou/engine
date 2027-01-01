@@ -18,7 +18,6 @@ Item 148 made every controller act at once on the fighter its `redirectid` names
 - `PosSet` and `PosAdd` given to a bound fighter: the offset of the bind.
 - `ModifyShadow` and its `anim` through a `redirectid`: read in the source, no picture taken.
 - `AfterImage` events left on a helper.
-- `addComboHits` finds the side by the parity of the slot, not by `Context.Side`.
 - Bounds of a projectile: v1.0.0 goes through 32-bit numbers (99999999 becomes 100000000), the number is kept as written here.
 - The order of a `Projectile` and a `ModifyProjectile` run for the same other fighter in one turn.
 - `PalFXVar`: some arguments may be unknown here (not verified, `compilePalFXVar`).

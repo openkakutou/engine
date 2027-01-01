@@ -189,8 +189,12 @@ func enterRedirect(target *Context, ctx *Context, p2 redirectedP2) *Context {
 // the P2; none without such an enemy.
 func enemyOf(redirected, reader *Context, standing bool) *Context {
 	if len(reader.Players) == 0 {
-		if redirected.Side == reader.Side {
+		if redirected.selfSlot() == reader.selfSlot() {
 			return reader.p2()
+		}
+		// The other player has the reader's player for an enemy when it is one (isEnemyOf, char.go:5178-5200).
+		if !redirected.isEnemy(reader.Player()) {
+			return nil
 		}
 		return playerOf(reader, standing)
 	}
@@ -274,21 +278,13 @@ func redirectTarget(n redirectNode, index int, ctx *Context) (target *Context, s
 		}
 		return nil, false
 	}
-	if n.kind == "p2" && ctx.p2Last() {
-		return nil, false
-	}
 	return ctx.p2(), false
 }
 
 // CurrentP2 is the fighter's P2, nil when it has none (p2, v1.0.0, char.go:5178-5188).
-func (c *Context) CurrentP2() *Context {
-	if c.p2Last() {
-		return nil
-	}
-	return c.p2()
-}
+func (c *Context) CurrentP2() *Context { return c.p2() }
 
-func (c *Context) hasP2() bool { return c.p2() != nil && !c.p2Last() }
+func (c *Context) hasP2() bool { return c.p2() != nil }
 
 // playerRedirectTarget is player(n) (the player of that number, char.go:
 // 5496-5503), playerid(id) (system.go:1732-1749) and playerindex(i)

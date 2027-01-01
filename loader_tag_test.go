@@ -146,7 +146,7 @@ func TestLoadCommonFighterProgramFS_CommonFilesNotFound_AreReportedMissing(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"system.zss", "common.const"} {
+	for _, want := range []string{"system.zss", "tag.zss", "common.const"} {
 		if !slices.Contains(missing, want) {
 			t.Errorf("Turns missing = %v, want it to list %s", missing, want)
 		}

@@ -137,10 +137,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	if h == nil || h.Context.Destroyed {
 		return nil
 	}
-	p2 := p2SlotAt(state, runtimes, slot, distanceX(runtimes, rt, h), h.Context.Facing)
-	if p2 < 0 {
-		return nil
-	}
+	p2 := p2SlotAt(state, runtimes, slot, h.Context.Side, distanceX(runtimes, rt, h), h.Context.Facing)
 	// A helper new this tick is read before it runs, one held by a pause
 	// does not run: both see the tick's screen and camera.
 	h.Context.ScreenLeft, h.Context.ScreenRight, h.Context.Camera = screen[0], screen[1], cfg.Camera
@@ -182,13 +179,14 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	if h.keysIgnored {
 		helperIn = input.TickInput{}
 	}
-	h.Context.P2, h.Context.P2Slot, h.Context.P2Last = &runtimes[p2].Context, p2, isOutOfFight(state, runtimes, p2)
+	h.Context.P2, h.Context.P2Slot = contextAt(state, runtimes, p2), p2
+	h.Context.Players = playersSeenBy(state, p2)
 	prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
 	rt.hooks.forTurn(state, runtimes, programs, slot, &h.Context)
 	h.Context.Score, h.Context.ScoreBefore = state.Score, state.ScoreBefore
 	h.Context.BGPalFX, h.Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
 	inHitPause := h.HitPause > 0
-	res, err := tickFighter(fighterPrograms{prog, programs[opponentProgramSlot(&h.Context, p2)]}, &h.FighterRuntime, helperIn, cfg.Tick, screen, cfg.Camera, round, *seed)
+	res, err := tickFighter(fighterPrograms{prog, programs[opponentProgramSlot(&h.Context, p2, rt.lastP2)]}, &h.FighterRuntime, helperIn, cfg.Tick, screen, cfg.Camera, round, *seed)
 	if err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
@@ -379,14 +377,14 @@ func (m *turnHooks) forTurn(state *match.TeamState, players *[match.MaxPlayers]F
 	m.seen.isRead, m.thrown.isRead = false, false
 	m.rt, m.slot, m.programs, m.started = &players[slot], slot, programs, false
 	ctx.SpawnHelper, ctx.ActOnTarget, ctx.NoteTarget, ctx.ActOnTeam, ctx.ArmHitDef, ctx.Hooks = spawnFromTurn, actOnTarget, noteTarget, actOnTeam, armGivenHitDef, m
-	ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps = seeExplod, seeProjectile, seeRemaps
+	ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.SidesChanged = seeExplod, seeProjectile, seeRemaps, chooseP2Again
 }
 
 // endTurn takes the hooks back from ctx, whose turn is over.
 func (m *turnHooks) endTurn(ctx *evaluator.Context) {
 	m.state, m.players = nil, nil
 	m.chosen = m.chosen[:0]
-	ctx.SpawnHelper, ctx.ActOnTarget, ctx.NoteTarget, ctx.ActOnTeam, ctx.ArmHitDef, ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.Hooks = nil, nil, nil, nil, nil, nil, nil, nil, nil
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.NoteTarget, ctx.ActOnTeam, ctx.ArmHitDef, ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.SidesChanged, ctx.Hooks = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 }
 
 // armGivenHitDef is Context.ArmHitDef: the HitDef of the fighter on is the one given, as armHitDef keeps one its states
@@ -536,7 +534,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, runner, spawner *evaluator.
 	if life <= 0 {
 		life = rt.Context.Health
 	}
-	fighter := match.FighterState{Side: rt.Context.Side, Position: pos, Facing: facing, Health: life, StateNo: s.StateNo}
+	fighter := match.FighterState{Side: spawner.Side, Position: pos, Facing: facing, Health: life, StateNo: s.StateNo}
 	// All it is and all it sees is set before it enters its first state: the
 	// header reads it (changeStateEx at the end of helperInit, char.go:7237).
 	hrt, err := prog.newRuntime(fighter, func(ctx *evaluator.Context) {
@@ -562,7 +560,7 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, runner, spawner *evaluator.
 			ctx.ClsnOfMaker, ctx.ClsnConsts = true, rt.Context.Consts
 		}
 		ctx.Root, ctx.Parent = &rt.Context, spawner
-		ctx.P2, ctx.P2Slot, ctx.P2Last = spawner.P2, spawner.P2Slot, spawner.P2Last
+		ctx.P2, ctx.P2Slot = spawner.P2, spawner.P2Slot
 		ctx.Team, ctx.Players = rt.Context.Team, rt.Context.Players
 		ctx.ScreenLeft, ctx.ScreenRight, ctx.Camera = runner.ScreenLeft, runner.ScreenRight, runner.Camera
 		ctx.Round, ctx.RoundStart, ctx.RoundState, ctx.GameTime = runner.Round, runner.RoundStart, runner.RoundState, runner.GameTime

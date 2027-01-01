@@ -41,14 +41,10 @@ func (r *tickRun) commands() {
 func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, inputs *[match.MaxPlayers]input.TickInput, i int, cheat int, tick int) {
 	rt := &runtimes[i]
 	held := pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime)
-	p2 := p2Slot(state, runtimes, i)
-	if p2 < 0 {
-		return
-	}
 	ctx := &commandCtx
 	defer clearContext(ctx)
 	*ctx = rt.Context
-	ctx.P2, ctx.P2Last = &runtimes[p2].Context, isOutOfFight(state, runtimes, p2)
+	givesP2(state, runtimes, i, p2Slot(state, runtimes, i), ctx)
 	ctx.InState = false
 	if !held {
 		autoTurn(ctx)

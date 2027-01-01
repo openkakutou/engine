@@ -261,3 +261,10 @@ func TestWinKindOf_ClutchSpecialAndHyper(t *testing.T) {
 		})
 	}
 }
+
+// winKindOf is the kind of the win of result taken in a round of its own.
+func winKindOf(result round.RoundResult, state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, threshold int) winKind {
+	var rec roundRecord
+	rec.decide(result, state, runtimes, threshold)
+	return rec.kindOf(result)
+}
