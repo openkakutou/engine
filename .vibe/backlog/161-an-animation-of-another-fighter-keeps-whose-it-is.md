@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 ---
 # An Animation of Another Fighter Keeps Whose It Is
 
