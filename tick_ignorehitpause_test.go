@@ -131,7 +131,7 @@ func TestTick_SkippedControllerWithInvalidTrigger_DoesNotFailFrozenTick(t *testi
 }
 
 func TestTickFighter_IgnoreHitPauseHitDef_CanHitWhileFrozen(t *testing.T) {
-	hitDef := withFlag(ctrl("HitDef", "damage", "10"), "1")
+	hitDef := withFlag(ctrl("HitDef", "damage", "10", "attr", "S, NA"), "1")
 	states := state0(hitDef)
 	prog := FighterProgram{States: states}
 	fighter := match.FighterState{Side: match.SideP1, Health: 1000}
@@ -145,21 +145,21 @@ func TestTickFighter_IgnoreHitPauseHitDef_CanHitWhileFrozen(t *testing.T) {
 	}
 
 	unfrozenRuntime := build(0)
-	unfrozen, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &unfrozenRuntime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	_, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &unfrozenRuntime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatalf("tickFighter (unfrozen): %v", err)
 	}
-	if !unfrozen.HasHitDef {
+	if !unfrozenRuntime.armed() {
 		t.Fatal("control case: the same HitDef must start a hit on an unfrozen tick")
 	}
 
 	frozenRuntime := build(3)
-	frozen, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &frozenRuntime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	_, err = tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &frozenRuntime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatalf("tickFighter (frozen): %v", err)
 	}
-	if !frozen.HasHitDef {
-		t.Error("HasHitDef = false, want true: a HitDef with ignorehitpause can hit in the hit pause (v1.0.0, char.go:12409-12411; the match drill-reversals)")
+	if !frozenRuntime.armed() {
+		t.Error("no HitDef armed, want one: a HitDef with ignorehitpause can hit in the hit pause (v1.0.0, char.go:12409-12411; the match drill-reversals)")
 	}
 }
 

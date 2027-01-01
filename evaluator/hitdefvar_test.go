@@ -3,10 +3,23 @@ package evaluator
 import (
 	"math"
 	"testing"
+
+	"github.com/openkakutou/engine/v2/combat"
 )
 
+// hitDefContext is a fighter whose HitDef writes written, filled as its controller fills it, for the states of an Ikemen GO
+// character.
 func hitDefContext(written map[string]string) Context {
-	return Context{HitDefWritten: written, HitDefGuardDist: [2]float64{120, 10}, IkemenChar: true, HitDefIkemen: true}
+	ctx := Context{IkemenChar: true}
+	ctx.HitDef = hitDefWritten(&ctx, written, true)
+	return ctx
+}
+
+// hitDefWritten is the HitDef value of ctx for written, run by the states of an Ikemen GO character or not.
+func hitDefWritten(ctx *Context, written map[string]string, ikemen bool) *HitDef {
+	attr, _ := ParseAttr(written["attr"], true)
+	input := ctx.FillInput(attr, false, ikemen)
+	return &HitDef{Written: written, Attr: attr, Params: combat.ResolveHitDef(written, written["damage"], input), GuardDist: [2]float64{120, 10}}
 }
 
 func TestHitDefVar_ReadsWhatTheHitDefWrites(t *testing.T) {
@@ -74,7 +87,7 @@ func TestHitDefVar_RefusesWhatItCannotRead(t *testing.T) {
 // (finalizeParams, v1.0.0, char.go:919-925).
 func TestHitDefVar_ReadsTheCornerPushWithTheVersionTheHitDefWasRunWith(t *testing.T) {
 	ctx := hitDefContext(map[string]string{"attr": "S, NA", "ground.velocity": "-5", "guard.velocity": "-6"})
-	ctx.HitDefIkemen = false
+	ctx.HitDef = hitDefWritten(&ctx, ctx.HitDef.Written, false)
 	if got := evaluated(t, "HitDefVar(Ground.CornerPush.VelOff)", ctx); math.Abs(got.Number+7.8) > 1e-5 {
 		t.Errorf("HitDefVar(Ground.CornerPush.VelOff) = %v, want -7.8", got)
 	}

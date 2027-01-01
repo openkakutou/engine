@@ -57,12 +57,6 @@ type Effects struct {
 	// Warnings is the Ikemen GO console warnings of the call ("changed to
 	// invalid state N (from state M)"); nil when there were none.
 	Warnings []string
-	// HasHitDef reports whether a HitDef controller ran during this call;
-	// HitDef is the last one that ran, with every parameter that reads a local
-	// ($name) already replaced by its value (see hitDefParams). The root
-	// package acts on it as on a .cns HitDef.
-	HasHitDef bool
-	HitDef    cns.Controller
 }
 
 // CompiledScript is a character's full parsed .zss Script (zss.Script):
@@ -336,7 +330,6 @@ func runState(working *evaluator.Context, number int, prog CompiledScript, exist
 		localTop = 0
 		skippedCalls = skippedCalls[:0]
 	}
-	working.RanHitDefs = nil
 	for part := block; part != nil; part = part.next {
 		localTop = top // each part has its own locals
 		root := frame{base: pushFrame(len(part.names)), names: part.names}
@@ -368,9 +361,6 @@ func runState(working *evaluator.Context, number int, prog CompiledScript, exist
 	working.Warnings = nil
 	unsupported := statemachine.TakeUnsupported(working)
 	effects := Effects{Sounds: sounds, Warnings: warnings, Unsupported: unsupported, SkippedCalls: skipped, Stopped: r.stopped}
-	if n := len(working.RanHitDefs); n > 0 {
-		effects.HasHitDef, effects.HitDef = true, working.RanHitDefs[n-1]
-	}
 	return effects, nil
 }
 
@@ -444,13 +434,6 @@ type runner struct {
 // package-level variable, not a runner field: what is appended through the runner
 // pointer carries the rest of the runner to the heap on every Step.
 var skippedCalls []string
-
-// hitDef is the first HitDef that ran during a Step (hasHitDef), reported in
-// Result. Package-level for skippedCalls' reason.
-var (
-	hasHitDef bool
-	hitDef    cns.Controller
-)
 
 // stmts runs stmts in order in frame fr (ctx.Locals is fr.locals() on entry
 // and on exit), and reports whether a state change happened -- the caller

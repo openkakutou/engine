@@ -549,7 +549,7 @@ func TestEval_RedirectedTypeComparison(t *testing.T) {
 
 // compiler.go:3043-3052: a malformed HitDefAttr comparison reads false.
 func TestEval_HitDefAttrWithoutStateLettersIsFalse(t *testing.T) {
-	ctx := Context{HitDefAttr: 0x7fffffff}
+	ctx := Context{HitDef: &HitDef{Attr: 0x7fffffff}}
 	for _, expr := range []string{"HitDefAttr = ,AT", "hitdefattr=,AT,AP || 0"} {
 		if got := evalFloat(t, expr, ctx); got != 0 {
 			t.Errorf("%s = %v, want 0", expr, got)

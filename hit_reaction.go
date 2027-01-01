@@ -65,7 +65,7 @@ func (s striker) hitSide() match.Side {
 	if s.projectile != nil {
 		return s.projectile.Side
 	}
-	return s.rt.HitDefSide
+	return s.rt.hitDefSide()
 }
 
 // shakeScreen reports the envshake of a HitDef or ReversalDef that landed as a HitEnvShake event
@@ -103,7 +103,7 @@ func (s striker) hitDef() cns.Controller {
 	if s.projectile != nil {
 		return s.projectile.HitDef
 	}
-	return s.rt.HitDef
+	return s.rt.armedHitDef()
 }
 
 // givePalFX puts the palfx of a HitDef or ReversalDef on the fighter it hit (char.go:12230-12233).
@@ -255,7 +255,7 @@ func (r *hitReaction) takeTarget() {
 	if r.caught {
 		return
 	}
-	if by.projectile == nil && hitOnce(by.rt.HitDef) {
+	if by.projectile == nil && by.rt.hitOnce() {
 		keepOnlyTarget(r.runtimes, attackerCtx, by.ref(), r.getter.ref)
 	}
 	addTarget(attackerCtx, r.getter.ref)

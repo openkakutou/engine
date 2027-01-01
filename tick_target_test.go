@@ -389,3 +389,35 @@ func TestTick_APosAddOnAHelperTheRootBindsAddsToTheOffsetOfTheBind(t *testing.T)
 		}
 	}
 }
+
+// A fighter keeps its targets while it holds a ReversalDef, spent or not; one without a HitDef, with an ordinary one or
+// with a spent ordinary one (reversal_attr of exactly -1<<31) loses them (dropTargets and exitTarget, char.go:10089, 10127).
+func TestTick_AReversalDefSpentOrNotKeepsItsTargets(t *testing.T) {
+	const minInt32 = -1 << 31
+	for _, c := range []struct {
+		name         string
+		reversalAttr int32
+		wantKept     bool
+	}{
+		{"no ReversalDef", 0, false},
+		{"spent ordinary HitDef", minInt32, false},
+		{"armed ReversalDef", 1 << 5, true},
+		{"spent ReversalDef", 1<<5 | minInt32, true},
+	} {
+		// dropTargets: the target is in no hit state when the tick starts.
+		state, progs, rts := targetPair(t, nil, nil)
+		rts[0].Context.HitDef = &evaluator.HitDef{ReversalAttr: c.reversalAttr}
+		rts[1].Context.MoveType = 'I'
+		res, _ := runProj(t, state, progs, rts, 1)
+		if kept := len(res.Fighters[match.SideP1].Context.Targets) > 0; kept != c.wantKept {
+			t.Errorf("%s, target in no hit state: kept %v, want %v", c.name, kept, c.wantKept)
+		}
+		// exitTarget: the target leaves its hit state in this tick.
+		state, progs, rts = targetPair(t, nil, []cns.Controller{ctrlWith("ChangeState", "1", map[string]string{"value": "1"})})
+		rts[0].Context.HitDef = &evaluator.HitDef{ReversalAttr: c.reversalAttr}
+		res, _ = runProj(t, state, progs, rts, 1)
+		if kept := len(res.Fighters[match.SideP1].Context.Targets) > 0; kept != c.wantKept {
+			t.Errorf("%s, target leaving its hit state: kept %v, want %v", c.name, kept, c.wantKept)
+		}
+	}
+}

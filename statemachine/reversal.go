@@ -12,7 +12,7 @@ func init() {
 }
 
 // applyReversalDef arms a ReversalDef (bytecode.go reversalDef): reversal.attr
-// names the attacks it reverses, an empty one disarms it; the rest are the
+// names the attacks it reverses, one of 0 reverses none; the rest are the
 // HitDef parameters it lands with (pausetime, sparkno, hitsound, p1stateno,
 // p2stateno, p1facing, p2facing...). It takes the place of the fighter's HitDef, and an attr of
 // its own makes it one that another ReversalDef can reverse (hitdef.reset, v1.0.0, char.go:10638-10645). It is that of the
@@ -28,21 +28,9 @@ func applyReversalDef(ctrl cns.Controller, runner, on *evaluator.Context) error 
 	if err != nil {
 		return err
 	}
-	on.DisarmReversal()
-	on.HitDefAttr, on.HitDefWritten, on.HitDefIkemen = 0, resolved.Parameters, on.RunsIkemenStates()
-	if on != runner {
-		giveHitDef(runner, on, cns.Controller{})
-	}
+	on.ForgetHitDefContacts()
 	// Its guard.dist is how far the enemy guards while its fighter attacks, as a HitDef's (the match
 	// blaque-vs-athena-98 of the store, tick 366).
-	on.HitDefGuardDist = GuardDist(resolved, runner, on)
-	if attr == 0 {
-		return nil
-	}
-	on.ReversalAttr, on.Reversal, on.ReversalOwner = attr, resolved.Parameters, on.StatesSlot()
-	own, err := evaluator.ParseAttr(resolved.Parameters["attr"], true)
-	if err == nil {
-		on.HitDefAttr = own
-	}
+	on.HitDef = buildHitDef(resolved, on, attr, GuardDist(resolved, runner, on))
 	return nil
 }

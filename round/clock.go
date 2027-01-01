@@ -257,6 +257,7 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 		// found in the source).
 		return EventNone
 	}
+	started := EventNone
 	switch {
 	case c.intro > c.t.CtrlTime:
 		c.intro--
@@ -275,16 +276,12 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 	case c.intro > 0:
 		atCtrlTime := c.intro == c.t.CtrlTime
 		c.intro--
-		if c.intro == 0 && atCtrlTime {
-			return EventIntroEndAndFightStart
+		started = introEvent(c.intro == 0, atCtrlTime)
+		if c.intro != 0 || !decided {
+			return started
 		}
-		if c.intro == 0 {
-			return EventFightStart
-		}
-		if atCtrlTime {
-			return EventIntroEnd
-		}
-		return EventNone
+		// A round decided by the time when the fight starts is over in that same step: intro is taken below 0 after the
+		// fight was started (system.go:3296-3329, 3549).
 	case c.intro == 0 && !decided:
 		return EventNone
 	}
@@ -314,10 +311,24 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 	if posing {
 		return EventPoses
 	}
+
 	// shortcut: a round whose over.time is shorter than over.wintime ends at its
 	// poses, where Ikemen GO ends it before them; none of the lifebars does.
 	if c.posed && c.intro < -(c.t.OverWaitTime+c.overTime()) {
 		return EventRoundOver
+	}
+	return started
+}
+
+// introEvent is what a step of the intro announces: the fight starting, the intro ending, both or nothing.
+func introEvent(fightStarts, atCtrlTime bool) Event {
+	switch {
+	case fightStarts && atCtrlTime:
+		return EventIntroEndAndFightStart
+	case fightStarts:
+		return EventFightStart
+	case atCtrlTime:
+		return EventIntroEnd
 	}
 	return EventNone
 }

@@ -141,12 +141,12 @@ func TestTick_ChangeStateIntoAStateWithAHitDef_ReportsItsHitDefThisTick(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	_, err = tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !out.HasHitDef || !evalBool(t, "HitDefAttr = S, NA", rt.Context) {
-		t.Errorf("HasHitDef = %v, HitDefAttr = S, NA false: want state 200's HitDef active in the change tick", out.HasHitDef)
+	if !rt.armed() || !evalBool(t, "HitDefAttr = S, NA", rt.Context) {
+		t.Errorf("armed %v, HitDefAttr = S, NA false: want state 200's HitDef active in the change tick", rt.armed())
 	}
 }
 

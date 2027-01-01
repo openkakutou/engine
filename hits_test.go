@@ -2,6 +2,7 @@ package engine
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/openkakutou/character/cns"
@@ -327,7 +328,7 @@ func TestHit_AfterOneThatSentIntoAState_MeetsNoHitOverride(t *testing.T) {
 		var sounds [match.MaxPlayers][]evaluator.SoundEvent
 		land := func(missOnOverride string) bool {
 			hitDef := cns.Controller{Type: "HitDef", Parameters: map[string]string{"attr": "S, NA", "damage": "30", "missonoverride": missOnOverride}}
-			hit, guarded, params := strike(&runtimes, 0, getter, hitDef, parseHitDef(hitDef, &runtimes[0].Context), &runtimes[0].Context, false, comboClock{tick: 1, window: 60}, &sounds)
+			hit, guarded, params := strike(&runtimes, 0, getter, hitDef, resolveParams(hitDef, &runtimes[0].Context, runtimes[0].Context.RunsIkemenStates()), &runtimes[0].Context, false, comboClock{tick: 1, window: 60}, &sounds)
 			team := teamStateOf(s.state)
 			if err := applyHitReaction(&team, &programs, &runtimes, striker{slot: 0, rt: &runtimes[0]}, getter, params, hit, guarded); err != nil {
 				t.Fatal(err)
@@ -372,9 +373,77 @@ func TestStrike_NotesTheHitOverrideMet(t *testing.T) {
 		rt.gotHitTick, rt.changing = tt.sent, tt.sent
 		rt.Context.HitOverrides[0] = evaluator.HitOverride{Attr: attr, StateNo: 777, Time: 20}
 		hitDef := cns.Controller{Type: "HitDef", Parameters: map[string]string{"attr": "S, NA", "missonoverride": tt.missOnOverride}}
-		strike(&runtimes, 0, hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: rt}, hitDef, parseHitDef(hitDef, attacker), attacker, false, comboClock{tick: 1, window: 60}, &sounds)
+		strike(&runtimes, 0, hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: rt}, hitDef, resolveParams(hitDef, attacker, attacker.RunsIkemenStates()), attacker, false, comboClock{tick: 1, window: 60}, &sounds)
 		if got := attacker.MoveHit.Overridden; got != tt.want {
 			t.Errorf("%s: overridden %v, want %v", tt.name, got, tt.want)
 		}
+	}
+}
+
+// projectilesThrownAt is a caster that throws a motionless projectile, on the fighter of hitflag P, at each of these ticks of its state.
+func projectilesThrownAt(times ...string) FighterProgram {
+	caster := casterProgram(map[string]string{"offset": "40, 0", "velocity": "0, 0", "damage": "100"})
+	caster.Animations[1].Frames[0].Clsn2 = projBox
+	triggers := make([]string, len(times))
+	for i, time := range times {
+		triggers[i] = "Time = " + time
+	}
+	caster.States[0].Controllers[0].Triggers = []string{strings.Join(triggers, " || ")}
+	return caster
+}
+
+// spentCancelMatch is P1 throwing projectiles at P2, whose one HitDef has hitflag MAFP and hitonce 1.
+func spentCancelMatch(t *testing.T, caster FighterProgram) (*match.MatchState, [2]FighterProgram, [2]FighterRuntime) {
+	t.Helper()
+	state, progs, rts := projMatch(t, caster, 40)
+	progs[1] = withHurtBox(timedHitProgram("Time = 0", map[string]string{"hitflag": "MAFP", "hitonce": "1"}))
+	rt, err := progs[1].NewRuntime(state.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt
+	return state, progs, rts
+}
+
+// char.go:13776-13789: a HitDef cancels the projectiles its boxes touch whether it is spent or not, it asks no attr.
+// The first projectile spends a hitonce HitDef (the contact of a cancel), the second still meets it.
+func TestTick_ASpentHitDefOfHitFlagPStillCancelsProjectiles(t *testing.T) {
+	state, progs, rts := spentCancelMatch(t, projectilesThrownAt("0", "10"))
+	_, all := runProj(t, state, progs, rts, 25)
+	if got := all[len(all)-1].State.Fighters[1].Health; got != 1000 {
+		t.Errorf("life %d, want 1000: both projectiles cancelled", got)
+	}
+}
+
+// A HitDef of hitonce 1 that has hit a fighter is spent too, and cancels the projectile that comes after.
+func TestTick_AHitDefSpentOnAFighterStillCancelsProjectiles(t *testing.T) {
+	state, progs, rts := spentCancelMatch(t, projectilesThrownAt("3"))
+	spend := func(tick int, _ *match.MatchState, rts *[2]FighterRuntime) {
+		if tick == 2 {
+			rts[1].spendHitDef(evaluator.TargetRef{Slot: 0})
+			rts[1].Context.SpendHitDef()
+		}
+		if tick == 3 && rts[1].Context.HitDef.Attr >= 0 {
+			t.Fatalf("HitDef attr %d, want it spent", rts[1].Context.HitDef.Attr)
+		}
+	}
+	res := runProjWith(t, state, progs, rts, make([]evaluator.Camera, 10), spend)
+	if got := res[len(res)-1].State.Fighters[1].Health; got != 1000 {
+		t.Errorf("life %d, want 1000: the projectile is cancelled", got)
+	}
+}
+
+// char.go:13559: the HitDef of a fighter a ReversalDef reversed has its hitflag set to 0, so it cancels nothing.
+func TestTick_AReversedHitDefCancelsNoProjectile(t *testing.T) {
+	state, progs, rts := spentCancelMatch(t, projectilesThrownAt("3"))
+	reverse := func(tick int, _ *match.MatchState, rts *[2]FighterRuntime) {
+		if tick == 2 {
+			r := reversalHit{attacker: hitGetter{ref: evaluator.TargetRef{Slot: 1}}, att: &rts[1], rev: &rts[0].Context, params: rts[1].Context.HitDef.Params}
+			r.markReversed()
+		}
+	}
+	res := runProjWith(t, state, progs, rts, make([]evaluator.Camera, 10), reverse)
+	if got := res[len(res)-1].State.Fighters[1].Health; got != 900 {
+		t.Errorf("life %d, want 900: the projectile is not cancelled", got)
 	}
 }

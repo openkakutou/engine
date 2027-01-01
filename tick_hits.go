@@ -93,12 +93,8 @@ func inGuardDist(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		if rt == getter.self || rt.Context.MoveType != 'A' {
 			return false
 		}
-		// Whom the HitDef can hit follows its own teamside (char.go:14152).
-		hitSide := rt.Context.Side
-		if rt.HitDef.Type != "" {
-			hitSide = rt.HitDefSide
-		}
-		if !affectsSide(rt.HitDef, hitSide, getter.side) {
+		// Whom the HitDef can hit follows its own teamside and affectteam, spent or not (char.go:13450-13452).
+		if !rt.hitDefAffects(getter.side) {
 			return false
 		}
 		d := distance(rt.Context.Position, rt.Context.Scl(), rt.Context.Facing)
@@ -107,7 +103,7 @@ func inGuardDist(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunt
 		if math.Abs(d) < samePlace {
 			d = 0
 		}
-		return within(d, rt.Context.HitDefGuardDist)
+		return within(d, rt.Context.GuardDist())
 	}
 	for _, i := range live {
 		if !state.IsStandby(i) && attacks(&runtimes[i]) {

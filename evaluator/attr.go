@@ -149,12 +149,17 @@ func attrMatches(want, have int32) bool {
 func evalHitDefAttr(n hitDefAttrNode, ctx *Context) Value {
 	switch n.of {
 	case attrOfReversalDef:
-		return boolValue(attrMatches(n.attr, ctx.ReversalAttr) != n.not)
+		return boolValue(attrMatches(n.attr, ctx.ReversalAttr()) != n.not)
 	case attrOfHitTaken:
 		return boolValue(attrMatches(n.attr, ctx.GetHit.Attr) != n.not)
 	}
-	matches := ctx.MoveType == 'A' && attrMatches(n.attr, ctx.HitDefAttr)
+	matches := ctx.MoveType == 'A' && attrMatches(n.attr, ctx.ArmedAttr())
 	return boolValue(matches != n.not)
+}
+
+// HasAttackClass is that attr names an attack class (NA, SA, HT...) besides its state types.
+func HasAttackClass(attr int32) bool {
+	return attr&^attrStateTypes != 0
 }
 
 // WithStateType is a HitDef's attr with its state type replaced by the one of a fighter of

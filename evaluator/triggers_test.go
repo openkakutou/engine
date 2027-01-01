@@ -416,7 +416,7 @@ func TestEval_EdgeDistancesFollowFacing(t *testing.T) {
 // the moment (the distances are tested in the root package, e2e_guarddist_test.go).
 func TestEval_InGuardDistReadsTheFlagOfTheLastHitDetection(t *testing.T) {
 	ctx := fighterCtx()
-	ctx.P2 = &Context{MoveType: 'A', HitDefAttr: 1}
+	ctx.P2 = &Context{MoveType: 'A', HitDef: &HitDef{Attr: 1}}
 	if mustEval(t, "InGuardDist", ctx).Bool() {
 		t.Error("flag off: want out, whatever the opponent is doing")
 	}

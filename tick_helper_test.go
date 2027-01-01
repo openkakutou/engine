@@ -1209,7 +1209,7 @@ func TestTick_AHitDefIsEvaluatedWhereItsControllerRuns(t *testing.T) {
 	}
 	seed, first := draw(12345)
 	_, second := draw(seed)
-	if got := rt.HitDef.Parameters["damage"]; got != "3,"+strconv.Itoa(int(first)) {
+	if got := writtenHitDef(&rt)["damage"]; got != "3,"+strconv.Itoa(int(first)) {
 		t.Errorf("damage = %q, want 3,%d (var(1) before the VarAdd, the first draw)", got, first)
 	}
 	if got := rt.Context.Vars[5]; got != int(second) {
@@ -1229,7 +1229,7 @@ func TestTick_AHitDefsSoundsAndPriorityAreEvaluatedWhereItRuns(t *testing.T) {
 	state, progs, rts := projMatch(t, prog, 900)
 	state.RandSeed = 12345
 	_, all := runProj(t, state, progs, rts, 1)
-	got := all[0].Fighters[match.SideP1].HitDef.Parameters
+	got := writtenHitDef(&all[0].Fighters[match.SideP1])
 	w := int32(12345) / 127773
 	seed := (12345-w*127773)*16807 - w*2836
 	draw := int(seed/(2147483647/1000+1)) % 3
@@ -1253,7 +1253,7 @@ func TestTick_AHitDefThenAChangeStateIntoAHitDefPersistStateIsKept(t *testing.T)
 		state, progs, rts := projMatch(t, prog, 900)
 		_, all := runProj(t, state, progs, rts, 1)
 		rt := all[0].Fighters[match.SideP1]
-		if got := rt.HitDef.Type == "HitDef" && rt.Context.HitDefAttr != 0; got != persist {
+		if got := rt.armed(); got != persist {
 			t.Errorf("hitdefpersist %v: HitDef kept %v, want %v", persist, got, persist)
 		}
 	}
@@ -1425,5 +1425,55 @@ func TestTick_AHelpersMoveHitPowerIsClearedAtItsTurn(t *testing.T) {
 		if got := m.Runtimes[0].Helpers[0]; got.Context.MoveHit.Power != 0 || got.heldByPause != (pause > 0) {
 			t.Errorf("pause %d: power %d, held %v, want 0 and held by the pause alone", pause, got.Context.MoveHit.Power, got.heldByPause)
 		}
+	}
+}
+
+// A helper asserts a command in the lists of its player when it has no keyctrl (it shares them, char.go:12534), and in none at its
+// first action, which has no list yet (12524-12536): the player reads it from the tick after that action. A keyctrl helper's
+// assertion is in its own lists, which its player does not read.
+func TestTick_AHelpersAssertCommand_IsReadByItsPlayerOnlyWithoutKeyCtrl(t *testing.T) {
+	for _, c := range []struct {
+		keyctrl string
+		want    [4]int
+	}{{"0", [4]int{0, 0, 1, 1}}, {"1", [4]int{}}} {
+		prog := spawnerProgram(map[string]string{"keyctrl": c.keyctrl},
+			ctrlWith("VarSet", "1", map[string]string{"var(2)": `command = "x"`}))
+		st := prog.States[1000]
+		st.Controllers = []cns.Controller{ctrlWith("AssertCommand", "1", map[string]string{"name": "x", "buffer.time": "3"})}
+		prog.States[1000] = st
+		prog.Commands = cmd.CommandFile{Defaults: cmd.CommandDefaults{Time: 15, BufferTime: 1}, Commands: []cmd.Command{{Name: "x", Input: "/a"}}}
+		state, progs, rts := projMatch(t, prog, 900)
+		s := *state
+		var got [4]int
+		for i := range got {
+			res, err := Tick(s, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: i + 1, ComboWindow: 60})
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, rts = res.State, res.Fighters
+			got[i] = rts[match.SideP1].Context.Vars[2]
+		}
+		if got != c.want {
+			t.Errorf("keyctrl %s: the player reads x as %v over four ticks, want %v", c.keyctrl, got, c.want)
+		}
+	}
+}
+
+// A helper that sets the round's time sets the match's: the state, its player and the other fighter read it in the same tick
+// (sys.curRoundTime, v1.0.0, bytecode.go:12596-12609).
+func TestTick_AHelperThatSetsTheClock_SetsItForEveryone(t *testing.T) {
+	prog := spawnerProgram(nil)
+	st := prog.States[1000]
+	st.Controllers = []cns.Controller{ctrlWith("RoundTimeSet", "1", map[string]string{"value": "40"})}
+	prog.States[1000] = st
+	state, progs, rts := projMatch(t, prog, 900)
+	state.RoundTimer = 6000
+	res, err := Tick(*state, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, Round: &RoundProgress{State: 2, TimerMax: 6000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	helper := res.Helpers[match.SideP1][0].Context
+	if res.State.RoundTimer != 40 || res.Fighters[match.SideP1].Context.RoundTimer != 40 || res.Fighters[match.SideP2].Context.RoundTimer != 40 || helper.RoundTimer != 40 {
+		t.Errorf("time read: state %d, P1 %d, P2 %d, helper %d, want 40 everywhere", res.State.RoundTimer, res.Fighters[match.SideP1].Context.RoundTimer, res.Fighters[match.SideP2].Context.RoundTimer, helper.RoundTimer)
 	}
 }

@@ -612,10 +612,9 @@ func animationLength(anim air.Animation) int {
 	return total
 }
 
-// hitBoxesTouch reports whether hit boxes at pos, facing touch the
-// defender's hurt boxes.
-func hitBoxesTouch(pos match.Position, facing match.Facing, clsn1 []air.ClsnBox, space hitdetect.Space, defender *evaluator.Context, clsn2 []air.ClsnBox) bool {
-	return hitdetect.BoxesOverlapIn(pos, facing, clsn1, space, defender.DrawnAt(defender.Position), defender.Facing, clsn2, spaceOf(defender))
+// projectileSide is boxes, the Clsn1 or the Clsn2 of the frame of proj, as one side of a box test.
+func projectileSide(proj *Projectile, boxes []air.ClsnBox) evaluator.ClsnSide {
+	return evaluator.ClsnSide{Position: proj.Position, Facing: proj.Facing, Space: proj.space(), Boxes: boxes}
 }
 
 // activeProjectileIDs are the ids of the projectiles still active, the ones

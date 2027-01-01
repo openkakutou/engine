@@ -91,8 +91,9 @@ func DetectPairIn(events []HitEvent, attacker match.FighterState, attackerScl Sp
 // Space is what brings a fighter's place and boxes to the common space: Pos is
 // its localscl (position), Anim the ratio of the character whose animation it
 // shows (boxes, animlocalscl), XScale and YScale that character's size.xscale
-// and size.yscale, which scale Clsn1 and Clsn2 (clsnScaleLocal, char.go:10601).
-type Space struct{ Pos, Anim, XScale, YScale float64 }
+// and size.yscale, which scale Clsn1 and Clsn2 (clsnScaleLocal, char.go:10601), and Angle is the angle in degrees a
+// TransformClsn turns them by around the fighter, 0 for none.
+type Space struct{ Pos, Anim, XScale, YScale, Angle float64 }
 
 // Unscaled is the space of a fighter 320 wide whose scale is 1.
 var Unscaled = Space{Pos: 1, Anim: 1, XScale: 1, YScale: 1}
@@ -122,7 +123,27 @@ func WorldBox(position match.Position, facing match.Facing, box air.ClsnBox) (mi
 // is multiplied by sp.Pos and the box by its character's scale and sp.Anim, in
 // float32 (char.go:10595-10706, 10943-10948). Unscaled leaves them as they are.
 func WorldBoxIn(position match.Position, facing match.Facing, box air.ClsnBox, sp Space) (minX, minY, maxX, maxY float64) {
-	left, right := boxEdge(float64(box.Left), sp.XScale, sp.Anim), boxEdge(float64(box.Right), sp.XScale, sp.Anim)
+	return WorldEdgesIn(position, facing, Edges{float64(box.Left), float64(box.Top), float64(box.Right), float64(box.Bottom)}, sp)
+}
+
+// Edges is a box whose edges are not whole numbers, as an OverrideClsn gives them: left, top, right and bottom as a .air file
+// writes them, y down.
+type Edges struct{ Left, Top, Right, Bottom float64 }
+
+// WorldEdgesIn is WorldBoxIn for a box of Edges.
+func WorldEdgesIn(position match.Position, facing match.Facing, box Edges, sp Space) (minX, minY, maxX, maxY float64) {
+	minX, minY, maxX, maxY = worldEdgesAsTested(position, facing, box, sp)
+	if minY > maxY {
+		minY, maxY = maxY, minY
+	}
+	return minX, minY, maxX, maxY
+}
+
+// worldEdgesAsTested is WorldEdgesIn with its y edges as clsnOverlap finds them: the edges x are put in order, but a box
+// whose scale y is negative stays upside down, its top below its bottom, and is tested so (system.go:2112-2150, where only the
+// x edges follow the facing).
+func worldEdgesAsTested(position match.Position, facing match.Facing, box Edges, sp Space) (minX, minY, maxX, maxY float64) {
+	left, right := boxEdge(box.Left, sp.XScale, sp.Anim), boxEdge(box.Right, sp.XScale, sp.Anim)
 	if facing == match.FacingLeft {
 		left, right = -right, -left
 	}
@@ -131,14 +152,9 @@ func WorldBoxIn(position match.Position, facing match.Facing, box air.ClsnBox, s
 	if minX > maxX {
 		minX, maxX = maxX, minX
 	}
-
 	y := match.ToCommon(position.Y, sp.Pos)
-	minY = match.Float32(y - boxEdge(float64(box.Bottom), sp.YScale, sp.Anim))
-	maxY = match.Float32(y - boxEdge(float64(box.Top), sp.YScale, sp.Anim))
-	if minY > maxY {
-		minY, maxY = maxY, minY
-	}
-
+	minY = match.Float32(y - boxEdge(box.Bottom, sp.YScale, sp.Anim))
+	maxY = match.Float32(y - boxEdge(box.Top, sp.YScale, sp.Anim))
 	return minX, minY, maxX, maxY
 }
 
@@ -168,13 +184,43 @@ func BoxesOverlap(attackerPos match.Position, attackerFacing match.Facing, attac
 // common 320-wide space (see WorldBoxIn).
 func BoxesOverlapIn(attackerPos match.Position, attackerFacing match.Facing, attackBoxes []air.ClsnBox, attackerScl Space, defenderPos match.Position, defenderFacing match.Facing, hurtBoxes []air.ClsnBox, defenderScl Space) bool {
 	for _, a := range attackBoxes {
-		aMinX, aMinY, aMaxX, aMaxY := WorldBoxIn(attackerPos, attackerFacing, a, attackerScl)
+		attack := edgesOf(a)
 		for _, d := range hurtBoxes {
-			dMinX, dMinY, dMaxX, dMaxY := WorldBoxIn(defenderPos, defenderFacing, d, defenderScl)
-			if overlaps(aMinX, aMinY, aMaxX, aMaxY, dMinX, dMinY, dMaxX, dMaxY) {
+			if edgesTouch(attackerPos, attackerFacing, attack, attackerScl, defenderPos, defenderFacing, edgesOf(d), defenderScl) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// EdgesOverlapIn is BoxesOverlapIn for boxes of Edges.
+func EdgesOverlapIn(attackerPos match.Position, attackerFacing match.Facing, attackBoxes []Edges, attackerScl Space, defenderPos match.Position, defenderFacing match.Facing, hurtBoxes []Edges, defenderScl Space) bool {
+	for _, a := range attackBoxes {
+		for _, d := range hurtBoxes {
+			if edgesTouch(attackerPos, attackerFacing, a, attackerScl, defenderPos, defenderFacing, d, defenderScl) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// edgesTouch is clsnOverlap (v1.0.0, system.go:2092-2160) for one pair of boxes: turned when either has an angle, else tested
+// as they stand.
+func edgesTouch(attackerPos match.Position, attackerFacing match.Facing, a Edges, attackerScl Space, defenderPos match.Position, defenderFacing match.Facing, d Edges, defenderScl Space) bool {
+	if attackerScl.Angle != 0 || defenderScl.Angle != 0 {
+		return turnedOverlap(turnedBoxIn(attackerPos, attackerFacing, a, attackerScl), turnedBoxIn(defenderPos, defenderFacing, d, defenderScl))
+	}
+	aMinX, aMinY, aMaxX, aMaxY := worldEdgesAsTested(attackerPos, attackerFacing, a, attackerScl)
+	dMinX, dMinY, dMaxX, dMaxY := worldEdgesAsTested(defenderPos, defenderFacing, d, defenderScl)
+	return overlaps(aMinX, aMinY, aMaxX, aMaxY, dMinX, dMinY, dMaxX, dMaxY)
+}
+
+// edgesOf is a box of a frame as Edges, its corners in order.
+func edgesOf(box air.ClsnBox) Edges {
+	return Edges{
+		Left: float64(min(box.Left, box.Right)), Top: float64(min(box.Top, box.Bottom)),
+		Right: float64(max(box.Left, box.Right)), Bottom: float64(max(box.Top, box.Bottom)),
+	}
 }

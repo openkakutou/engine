@@ -76,7 +76,7 @@ func TestTick_EnteringAStateWithoutHitDefPersist_ClearsHitDefAttr(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt.Context.HitDefAttr = sca // left by an earlier attack state's HitDef
+	rt.Context.HitDef = &evaluator.HitDef{Attr: sca} // left by an earlier attack state's HitDef
 	rt = stepP1(t, prog, rt, 1)
 	if rt.Context.StateNo != 210 {
 		t.Fatalf("StateNo = %d, want 210", rt.Context.StateNo)
@@ -96,7 +96,7 @@ func TestTick_EnteringAStateWithHitDefPersist_KeepsHitDefAttr(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt.Context.HitDefAttr = mustAttr(t, "S, NA")
+	rt.Context.HitDef = &evaluator.HitDef{Attr: mustAttr(t, "S, NA")}
 	rt = stepP1(t, prog, rt, 1)
 	if !evalBool(t, "HitDefAttr = SC, NA", rt.Context) {
 		t.Error("HitDefAttr = SC, NA is false after entering a hitdefpersist state, want true")

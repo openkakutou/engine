@@ -17,25 +17,6 @@ func fallShakeAmpl(ampl, attackerScl, defenderScl float64) float64 {
 	return math.Trunc(match.Rescale(ampl, attackerScl, defenderScl))
 }
 
-// setGuardTimes gives an attack without a guard.hittime its ground.hittime (nightly 4aa65050, char.go:982). v1.0.0
-// gives the ground.slidetime of a HitDef run by the states of a MUGEN character (char.go:878-884), which stays the
-// default of guard.slidetime, and so of guard.ctrltime, for that attack. bugs is Ikemen100Bugs.
-func setGuardTimes(params *combat.HitDefParams, bugs bool) {
-	if params.GuardHitTime >= 0 {
-		return
-	}
-	params.GuardHitTime = params.GroundHitTime
-	if params.IkemenStates {
-		return
-	}
-	if params.GuardSlideTime < 0 {
-		params.GuardSlideTime = params.GroundSlideTime
-	}
-	if bugs {
-		params.GuardHitTime = params.GroundSlideTime
-	}
-}
-
 // guardReaction is a guarded hit's effect on the defender, Ikemen GO
 // char.go:11710-11729 and 13163-13173: the guard pause, hit, slide and
 // control times (chained by character version, char.go:935-946), the guard

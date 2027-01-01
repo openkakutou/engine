@@ -302,24 +302,33 @@ func (r *RoundRunner) InFightAfterStep() bool {
 }
 
 // stepTimer takes a tick off the round's time before the clock steps, and decides the round when none is
-// left: the clock then leaves the fight in this very tick (stepRoundState, v1.0.0, system.go:3316-3330).
+// left: the clock then leaves the fight in this very tick (stepRoundState, v1.0.0, system.go:3316-3330). Counting the tick
+// and deciding at 0 are two questions: a round whose time was set to 0 is decided in every step of the fight, a
+// TimerFreeze or a pause that holds the count included (system.go:3318-3326, 3549).
 func (r *RoundRunner) stepTimer() (timeUp bool) {
 	intro := IntroAsserted(&r.Runtimes[0]) || IntroAsserted(&r.Runtimes[1])
 	settled := Settled(&r.Runtimes[0]) && Settled(&r.Runtimes[1])
-	if r.timeHeld() || !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
+	if !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
 		return false
 	}
-	r.Fight.Round++
-	if r.State.RoundTimer <= 0 {
-		return false
+	if !r.timeHeld() {
+		r.Fight.Round++
+		if r.State.RoundTimer > 0 {
+			r.State.RoundTimer--
+		}
 	}
-	r.State.RoundTimer--
-	if r.State.RoundTimer > 0 || r.Decided.Outcome != round.OutcomeNone {
+	if !timeIsUp(r.roundTimer, r.State.RoundTimer, r.Decided) {
 		return false
 	}
 	teams := teamStateWithLives(r.State, r.Runtimes[:])
 	r.latch(round.CheckTeamOutcome(&teams))
 	return true
+}
+
+// timeIsUp tells that a timed round whose time left is 0 has no decision yet: v1.0.0 decides the time over whenever curRoundTime
+// is 0 in the fight (system.go:3549), which the count of the clock is not the only way to reach (a RoundTimeSet, a RoundTimeAdd).
+func timeIsUp(roundTimer, left int, decided round.RoundResult) bool {
+	return roundTimer > 0 && left <= 0 && decided.Outcome == round.OutcomeNone
 }
 
 // timeHeld is whether the round's time stands still, asked before the tick is played: Ikemen GO counts it before the

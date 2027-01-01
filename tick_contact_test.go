@@ -132,7 +132,7 @@ func TestTick_LandedHit_AttackerReadsMoveHitAndMoveContactAsIkemenGO(t *testing.
 func TestTick_AttackerWithHitDef_ReadsHitDefAttrOnlyWhileInAnAttackMoveType(t *testing.T) {
 	s := contactScenario(t)
 	s.step() // tick 1: HitDef runs (attr = S, NA)
-	if got := s.ctx(match.SideP1).HitDefAttr; got == 0 {
+	if ctx := s.ctx(match.SideP1); ctx.ArmedAttr() == 0 {
 		t.Fatalf("HitDefAttr after the HitDef ran = 0, want the parsed S, NA")
 	}
 	for tick := 2; tick <= 10; tick++ {

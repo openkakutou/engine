@@ -2,7 +2,6 @@ package evaluator
 
 import (
 	"github.com/openkakutou/character/air"
-	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 	"math"
@@ -189,23 +188,26 @@ type Context struct {
 	// Name and AuthorName are the character's .def [Info] name and author,
 	// for the Name, P1Name and AuthorName triggers.
 	Name, AuthorName string
-	// ReversalAttr is the fighter's armed ReversalDef's reversal.attr (0 for
-	// none) and Reversal its parameters, as written; MoveReversedTime counts
-	// the ticks since its own move was reversed (MoveReversed).
-	ReversalAttr int32
-	Reversal     map[string]string
+	// MoveReversedTime counts the ticks since its own move was reversed (MoveReversed); the ReversalDef itself is
+	// Context.HitDef, read by ReversalAttr and Reversal.
+	// HitDefHits has a bit set for each slot the fighter's HitDef has hit, as Ikemen GO's hitdefTargets keeps a HitDef
+	// from hitting the same fighter twice (char.go:869, 11193-11195); every bit is set once a HitOnce HitDef has hit.
+	// HitDefHelpers are the helpers it has hit. A HitDef, a ReversalDef or a state change without hitdefpersist clears them
+	// (hitdef.reset, char.go:814-815; ForgetHitDefContacts).
+	HitDefHits    uint8
+	HitDefHelpers []TargetRef
 	// ReversedSlots has a bit set for each slot the ReversalDef has reversed: it reverses no
 	// attacker twice, not even by its next HitDef (hitdefTargets, char.go:11194, 11615), but
 	// another one yes (hitonce is 0). The attr stays (reversal_attr is not cleared,
 	// char.go:14290-14310), so the fighter keeps its target and its push priority until its
-	// next ReversalDef, HitDef or state change without hitdefpersist (DisarmReversal).
+	// next ReversalDef, HitDef or state change without hitdefpersist (ForgetHitDefContacts).
 	ReversedSlots uint8
 	// ReversedHelpers are the helpers it has reversed.
 	ReversedHelpers []TargetRef
-	// ReversalOwner is the slot whose state gave the ReversalDef (hitdef.statePN); ReversalSpent
-	// is one that reverses nobody any more: of hitonce 1 it has reversed one, or it was reversed itself.
-	ReversalOwner    int
-	ReversalSpent    bool
+	// HitDefContact is that the fighter's HitDef hit or was reversed in this tick, or cancelled a projectile (hitdefContact,
+	// v1.0.0, char.go:13562, 13644, 13786); the end of the tick spends the HitDef then, if it is a hitonce one or was reversed
+	// (SpendHitDef).
+	HitDefContact    bool
 	MoveReversedTime int
 	// Pause and SuperPause are the controllers of that name that ran this tick, for the
 	// engine to start: one of each can (sys.pausetimebuffer, supertimebuffer).
@@ -275,9 +277,6 @@ type Context struct {
 	// NewHelpers are the Helper controllers that ran this tick, which the
 	// engine turns into helpers; Destroyed is set by DestroySelf on a helper.
 	NewHelpers []HelperSpawn
-	// RanHitDefs are the HitDef controllers that ran in the state run now, their numbers
-	// evaluated at the controller (hitDef.Run, bytecode.go:8631-8650), in the order they ran.
-	RanHitDefs []cns.Controller
 	// Dialogue is the lines the player's Dialogue controller set for the fight
 	// screen (Char.dialogue, char.go:9937-9940); the first text of a run starts the
 	// list again. DialogueForce and DialogueHideBars are its force and hidebars.
@@ -303,10 +302,6 @@ type Context struct {
 	// NoteTarget, when the engine sets it for a fighter's turn, tells the char ref that the fighter holder, the runner or the one
 	// its redirectid names, holds it, as a TargetAdd of the runner makes it do (ghv.addId, v1.0.0, char.go:9905-9906).
 	NoteTarget func(runner, holder *Context, ref TargetRef)
-	// ArmHitDef, when the engine sets it for a fighter's turn, gives the fighter on, another than the runner, the HitDef
-	// the runner ran for it, at once; a controller with no type takes its HitDef away (bytecode.go:7966-8010). Without it
-	// the fighter keeps the HitDef it had.
-	ArmHitDef func(runner, on *Context, hitDef cns.Controller)
 	// SidesChanged, when the engine sets it for a fighter's turn, is called by a ModifyPlayer that changed a teamside: the runner
 	// chooses its P2 again at once, as the lists of enemies are cleared (enemyNearChanged, v1.0.0, bytecode.go:14639-14648).
 	SidesChanged func(runner *Context)
@@ -426,6 +421,16 @@ type Context struct {
 	// player, stepped with the fighter's keys: the list of the owner of the states the fighter runs, which a MUGEN
 	// reader reads (CommandReads). The engine sets them as it sets ActiveCommands.
 	OtherCommands [match.MaxPlayers]map[string]bool
+	// CommandAsserts are the commands an AssertCommand asked to keep recognized, for the next command step of the fighter
+	// to set in its lists; the sets above already have them.
+	CommandAsserts []CommandAssertion
+	// NoCommandList is a helper that has not finished its first action: its command list is made at the end of it
+	// (Char.tick, v1.0.0, char.go:12524-12536), so an AssertCommand it runs finds none.
+	NoCommandList bool
+	// InputShift are the ShiftInput pairs the fighter's keys are moved by at the next command step: a source and a
+	// destination, by the index of the key (U, D, L, R, then the buttons a b c x y z s d w m), -1 for none. The pairs are
+	// forgotten at the start of a tick the fighter is not held in by a pause, a hit pause included (c.inputShift, v1.0.0, char.go:11837-11838).
+	InputShift [][2]int
 	// CheatCommand is the index, plus 1, of the command the computer gave the fighter when its commands were last
 	// updated, 0 for none (Ikemen GO's cpucmd, v1.0.0, char.go:13250, 13315): in the list of the owner of the states it
 	// ran then. It is kept until the next update, and the Command trigger finds what it is in the list it reads
@@ -558,6 +563,16 @@ type Context struct {
 	// DrawOffset is an Offset's drawing offset (x, y down) for the tick
 	// (Ikemen GO c.offset, back to 0 each unfrozen tick).
 	DrawOffset [2]float64
+	// GroundLevelOffset is the height, y down and in the fighter's own space, a GroundLevelOffset gave the ground for the
+	// turn: Pos Y, PosSet and the landing count from it (c.groundLevel, v1.0.0, char.go:12033, 12049). It is 0 again once
+	// the fighter has moved and landed, in a hit pause too, not in a pause.
+	GroundLevelOffset float64
+	// ClsnChanges are what the TransformClsn and OverrideClsn of the turn made of the fighter's collision boxes: their scale,
+	// their angle and the boxes they add, change or take away. They start over at the start of each tick out of a pause
+	// (c.clsnScaleMul, clsnAngle, clsnOverrides, v1.0.0, char.go:11864-11867).
+	ClsnChanges ClsnChanges
+	// ClsnScaleKept is the scale of the boxes the last TransformClsn or change of animation left, which outlives the tick.
+	ClsnScaleKept ClsnScaleKept
 	AttackMuls
 	PushPriority   int
 	PushAffectTeam int
@@ -644,22 +659,9 @@ type Context struct {
 	ReceivedHits int
 	// BeforeHits is what the lifebar of a host reads of the fighter: the hits of the tick itself are not in it.
 	BeforeHits BeforeHits
-	// HitDefAttr is the attr of the fighter's current HitDef, parsed by
-	// ParseAttr; HitDefAttr reads it while the move type is A.
-	HitDefAttr int32
-	// HitDefWritten are the parameters of the last HitDef or ReversalDef the fighter ran, their numbers evaluated, for
-	// HitDefVar; nil since it entered a state without hitdefpersist. Never changed in place.
-	HitDefWritten map[string]string
-	// HitDefIkemen is that the states that ran that HitDef or ReversalDef are an Ikemen GO character's: the owner of the
-	// state, or the fighter itself in a negative state (stWgi at the controller, v1.0.0, char.go:3679-3685). Set where the
-	// controller runs, it is the version the HitDef keeps: what it leaves out is read with it, whatever the fighter runs
-	// when the HitDef lands.
-	HitDefIkemen bool
-	// HitDefGuardDist is the current HitDef's guard.dist x reach, front and
-	// back (its constants' size.attack.dist.width when the HitDef gives
-	// none), which the engine reads to set the InGuardDist of the fighters it
-	// reaches.
-	HitDefGuardDist [2]float64
+	// HitDef is the fighter's one HitDef, or ReversalDef, as its controller built it; nil since it entered a state
+	// without hitdefpersist. Replaced, never changed in place.
+	HitDef *HitDef
 	// InGuardDist is whether an attack was within guard distance in the last
 	// tick's hit detection (the InGuardDist trigger).
 	InGuardDist bool

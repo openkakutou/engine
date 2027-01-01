@@ -9,16 +9,7 @@ import (
 // gives itself: its values, else the reach the fighter has already, the one of an AttackDist of the
 // state or the default it was entered with (v1.0.0, char.go:760, bytecode.go:4902-4909).
 func GuardDist(hitDef cns.Controller, runner, on *evaluator.Context) [2]float64 {
-	return OverrideGuardDist(on.HitDefGuardDist, hitDef, runner)
-}
-
-// DefaultGuardDist is the reach of an attack with no guard.dist: the
-// constants size.attack.dist.width front and back.
-func DefaultGuardDist(ctx *evaluator.Context) [2]float64 {
-	return [2]float64{
-		ctx.Consts.Lookup("size.attack.dist.width.front").Number,
-		ctx.Consts.Lookup("size.attack.dist.width.back").Number,
-	}
+	return OverrideGuardDist(on.GuardDist(), hitDef, runner)
 }
 
 // OverrideGuardDist is reach with the parts guard.dist, or its newer name guard.dist.width, gives: a back left out is 0,

@@ -131,7 +131,7 @@ func TestReverse_AnAttackThatHitBeforeInTheTickHasNoContact(t *testing.T) {
 func TestReversalSpark_IsOnTheReverser(t *testing.T) {
 	reverser := FighterRuntime{Context: evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 10, Y: 3}, Facing: match.FacingRight}}}
 	attacker := FighterRuntime{Context: evaluator.Context{FighterState: match.FighterState{Position: match.Position{X: 60, Y: 40}, Facing: match.FacingLeft}, InterPos: match.Position{X: 60, Y: 40}}}
-	attacker.HitDef = cns.Controller{Parameters: map[string]string{"sparkxy": "7, -5"}}
+	setHitDef(&attacker.Context, 1, map[string]string{"sparkxy": "7, -5"})
 	front, _ := reverser.Context.Body.Widths(reverser.Context.Consts, 1)
 	event := reversalSpark(&reverser.Context, &attacker, map[string]string{"sparkxy": "-10, -60"})
 	x, y := event.Params[1].Values[0], event.Params[2].Values[0]

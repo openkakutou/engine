@@ -6,12 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.150.0] - 2027-01-01
+
+### Added
+
+- `ModifyHitDef`, `ModifyReversalDef`, `TransformClsn`, `OverrideClsn`, `GroundLevelOffset`, `RoundTimeAdd`, `RoundTimeSet`, `AssertCommand` and `ShiftInput`, as Ikemen GO v1.0.0 runs them. What reads the boxes, the ground, the clock, the commands and the HitDef follows the change.
+- `Context.ClsnSideOf`, `ClsnEdges` and `evaluator.BoxesTouch`: the boxes of a fighter as they are tested, scaled, turned and overridden.
+
 ### Changed
 
+- A fighter has one HitDef, `Context.HitDef`, set where its controller runs. It replaces `HitDefAttr`, `HitDefWritten`, `HitDefIkemen`, `HitDefGuardDist`, `HitDefSide`, `ReversalParams` and the event that armed it at the end of the turn; `ReversalAttr` is now a method.
+- `Context.SizeBoxAt` also returns whether there is a size box. `hitdetect.Space` has an `Angle`. `combat.HitDefParams.FallShakePhase` is gone.
 - `combat.HitDefParams.Overlay` writes parameters onto a HitDef already resolved. `Projectile.HitDefIkemen` is gone: the version is in the resolved HitDef.
 
 ### Fixed
 
+- A HitDef without a valid `attr` arms nothing and forgets the one before, a ReversalDef with an empty `reversal.attr` reverses nothing and hits with the `attr` it writes, a HitDef run in a negative state is cleared by the state entered in the same tick, and a negative `hitonce` counts as 1, as in Ikemen GO v1.0.0.
+- A HitDef that was reversed is spent, whatever its `hitonce`, and no longer cancels projectiles. An `attr` with a state and no attack arms nothing.
 - A projectile keeps its HitDef as it was thrown: a `ModifyProjectile` writes only what it names, and no longer moves the values that depend on it (guard velocities and times, types of animation, corner push, power, red life, dizzy and guard points). It ignores the parameters Ikemen GO v1.0.0 ignores there.
 - The default phase of `fall.envshake` is chosen as the shake runs, from the frequency it has then, and `GetHitVar(fall.envshake.phase)` reads 0 until one is written.
 
@@ -1897,7 +1908,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.149.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.150.0...HEAD
+[2.150.0]: https://github.com/openkakutou/engine/compare/v2.149.0...v2.150.0
 [2.149.0]: https://github.com/openkakutou/engine/compare/v2.148.0...v2.149.0
 [2.148.0]: https://github.com/openkakutou/engine/compare/v2.147.0...v2.148.0
 [2.147.0]: https://github.com/openkakutou/engine/compare/v2.146.0...v2.147.0

@@ -533,33 +533,33 @@ func TestCompile_ReferenceScriptExpressions_AllParse(t *testing.T) {
 	}
 }
 
-func TestStep_HitDef_ReportsTheAppliedHitDefParameters(t *testing.T) {
+func TestStep_HitDef_WritesTheAppliedHitDefParameters(t *testing.T) {
 	script := mustParseScript(t, "[Statedef 0]\nif time = 0 {\n\thitDef{attr: S, NA; damage: 26; pausetime: 12, 12}\n}")
 	result, err := Step(evaluator.Context{}, script)
 	if err != nil {
 		t.Fatalf("Step returned unexpected error: %v", err)
 	}
-	if !result.HasHitDef {
-		t.Fatal("HasHitDef = false, want true")
+	if result.Context.HitDef == nil {
+		t.Fatal("no HitDef value, want one")
 	}
 	want := map[string]string{"attr": "S, NA", "damage": "26", "pausetime": "12, 12"}
-	if !maps.Equal(result.HitDef.Parameters, want) {
-		t.Errorf("HitDef.Parameters = %v, want %v", result.HitDef.Parameters, want)
+	if !maps.Equal(result.Context.HitDef.Written, want) {
+		t.Errorf("HitDef.Written = %v, want %v", result.Context.HitDef.Written, want)
 	}
 }
 
-func TestStep_HitDefNotReached_ReportsNoHitDef(t *testing.T) {
+func TestStep_HitDefNotReached_WritesNoHitDef(t *testing.T) {
 	script := mustParseScript(t, "[Statedef 0]\nif time = 1 {\n\thitDef{damage: 26}\n}")
 	result, err := Step(evaluator.Context{}, script)
 	if err != nil {
 		t.Fatalf("Step returned unexpected error: %v", err)
 	}
-	if result.HasHitDef {
-		t.Errorf("HasHitDef = true, want false (its block did not run)")
+	if result.Context.HitDef != nil {
+		t.Errorf("a HitDef value, want none (its block did not run)")
 	}
 }
 
-func TestStep_HitDefReadingLocals_ReportsTheirValuesAtTheTimeItRuns(t *testing.T) {
+func TestStep_HitDefReadingLocals_WritesTheirValuesAtTheTimeItRuns(t *testing.T) {
 	// Ikemen GO evaluates every HitDef parameter when the controller runs
 	// (hitDef.Run, bytecode.go:8631-8650), so a local's later value is not seen.
 	script := mustParseScript(t, "[Statedef 0]\nlet d = 30;\nlet p = 4;\n"+
@@ -569,8 +569,8 @@ func TestStep_HitDefReadingLocals_ReportsTheirValuesAtTheTimeItRuns(t *testing.T
 		t.Fatalf("Step returned unexpected error: %v", err)
 	}
 	want := map[string]string{"attr": "S, NA", "damage": "60,4", "pausetime": "4,7"}
-	if !maps.Equal(result.HitDef.Parameters, want) {
-		t.Errorf("HitDef.Parameters = %v, want %v", result.HitDef.Parameters, want)
+	if !maps.Equal(result.Context.HitDef.Written, want) {
+		t.Errorf("HitDef.Written = %v, want %v", result.Context.HitDef.Written, want)
 	}
 }
 
@@ -582,7 +582,7 @@ func TestStep_HitDefLocalWithInvalidExpression_ReturnsDescriptiveError(t *testin
 	}
 }
 
-func TestStep_HitDefInACalledFunction_IsReportedWithTheFunctionsLocals(t *testing.T) {
+func TestStep_HitDefInACalledFunction_IsWrittenWithTheFunctionsLocals(t *testing.T) {
 	script := mustParseScript(t,
 		"[Function Hit(dmg)]\nhitDef{damage: $dmg}",
 		"[Statedef 0]\ncall Hit(17);")
@@ -590,8 +590,8 @@ func TestStep_HitDefInACalledFunction_IsReportedWithTheFunctionsLocals(t *testin
 	if err != nil {
 		t.Fatalf("Step returned unexpected error: %v", err)
 	}
-	if !result.HasHitDef || result.HitDef.Parameters["damage"] != "17" {
-		t.Errorf("HasHitDef, damage = %v, %q, want true, \"17\"", result.HasHitDef, result.HitDef.Parameters["damage"])
+	if result.Context.HitDef == nil || result.Context.HitDef.Written["damage"] != "17" {
+		t.Errorf("HitDef = %v, want damage \"17\"", result.Context.HitDef)
 	}
 }
 

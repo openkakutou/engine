@@ -320,10 +320,10 @@ func TestTick_ChangeAnimElem_UnknownAnimation_RestartsAtZero(t *testing.T) {
 
 func TestTick_UnsupportedController_IsReportedByNameForItsFighterOnly(t *testing.T) {
 	states := stateWith(ctrl("AppendToClipboard"), ctrl("appendtoclipboard"), ctrl("DisplayToClipboard"))
-	states[-2] = cns.StateDef{Number: -2, Controllers: []cns.Controller{{Type: "AppendToClipboard", Triggers: []string{"1"}}, {Type: "ModifyHitDef", Triggers: []string{"1"}}}}
+	states[-2] = cns.StateDef{Number: -2, Controllers: []cns.Controller{{Type: "AppendToClipboard", Triggers: []string{"1"}}, {Type: "ShaderSet", Triggers: []string{"1"}}}}
 	result := tickWithP1Program(t, FighterProgram{States: states}, match.FighterState{Health: 1000}, 0)
 
-	if want := []string{"appendtoclipboard", "modifyhitdef", "displaytoclipboard"}; !reflect.DeepEqual(result.Unsupported[match.SideP1], want) {
+	if want := []string{"appendtoclipboard", "shaderset", "displaytoclipboard"}; !reflect.DeepEqual(result.Unsupported[match.SideP1], want) {
 		t.Errorf("Unsupported[SideP1] = %v, want %v (once per type across states -2 and 0)", result.Unsupported[match.SideP1], want)
 	}
 	if len(result.Unsupported[match.SideP2]) != 0 {

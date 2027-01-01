@@ -143,6 +143,15 @@ func bodyDistX(ctx *Context) float64 {
 	facing, oppFacing := facingSign(ctx.Facing), facingSign(p2.Facing)
 	front, _ := ctx.Body.Widths(ctx.Consts, ctx.Scl())
 	oppFront, oppBack := p2.Body.Widths(p2.Consts, p2.Scl())
+	if ctx.HasClsnOverrides() || p2.HasClsnOverrides() {
+		// A fighter with no size box left, which only an OverrideClsn can do, has no distance (bodyDistX, v1.0.0, char.go:9034-9038).
+		box, ok := ctx.SizeBox()
+		oppBox, oppOk := p2.SizeBox()
+		if !ok || !oppOk {
+			return math.NaN()
+		}
+		front, oppFront, oppBack = box.Right, oppBox.Right, -oppBox.Left
+	}
 	var oppEdge float64
 	if (dist*facing >= 0) == (facing != oppFacing) {
 		oppEdge = oppFront * oppFacing
@@ -160,6 +169,14 @@ func bodyDistY(ctx *Context) float64 {
 	p2 := ctx.p2()
 	above, below := ctx.Body.Heights(ctx.Consts, ctx.Scl())
 	oppAbove, oppBelow := p2.Body.Heights(p2.Consts, p2.Scl())
+	if ctx.HasClsnOverrides() || p2.HasClsnOverrides() {
+		box, ok := ctx.SizeBox()
+		oppBox, oppOk := p2.SizeBox()
+		if !ok || !oppOk {
+			return math.NaN()
+		}
+		above, below, oppAbove, oppBelow = -box.Top, box.Bottom, -oppBox.Top, oppBox.Bottom
+	}
 	top, bottom := match.ToCommon(ctx.Position.Y+above, ctx.Scl()), match.ToCommon(ctx.Position.Y-below, ctx.Scl())
 	oppTop, oppBottom := match.ToCommon(p2.Position.Y+oppAbove, p2.Scl()), match.ToCommon(p2.Position.Y-oppBelow, p2.Scl())
 	switch {

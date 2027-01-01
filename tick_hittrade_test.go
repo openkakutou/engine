@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/openkakutou/character/air"
-	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -30,8 +29,8 @@ func attackingPair(t *testing.T, p1, p2 map[string]string) *hitPhase {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx.HitDefAttr = attr
-		runtimes[i].HitDef, runtimes[i].HitDefSide = cns.Controller{Type: "HitDef", Parameters: params}, match.Side(i)
+		setHitDef(ctx, attr, params)
+		ctx.HitDef.Side = match.Side(i)
 	}
 	phase := &hitPhase{state: &match.TeamState{RandSeed: 1234}, runtimes: runtimes, frames: &[match.MaxPlayers]air.Frame{frame, frame}, hitLists: &hitLists{chars: []evaluator.TargetRef{{}, {Slot: 1}}}}
 	phase.begin()
@@ -101,7 +100,7 @@ func TestBeats_WhatIsNoAttackLosesToAny(t *testing.T) {
 	for name, change := range map[string]func(*FighterRuntime){
 		"lying down":            func(rt *FighterRuntime) { rt.Context.StateType = 'L' },
 		"no longer attacking":   func(rt *FighterRuntime) { rt.hitActive = false },
-		"reversed in the tick":  func(rt *FighterRuntime) { rt.Context.MoveReversedTime, rt.HitDefHits = 1, allSlots },
+		"reversed in the tick":  func(rt *FighterRuntime) { rt.Context.MoveReversedTime, rt.Context.HitDefHits = 1, allSlots },
 		"spent before it":       func(rt *FighterRuntime) { rt.hitBefore = allSlots },
 		"its HitDef has hit it": func(rt *FighterRuntime) { rt.hitBefore = 1 },
 	} {
@@ -158,7 +157,7 @@ func TestTrades_ThePairIsDecidedOnce(t *testing.T) {
 	if !p.trades(p1, p2) {
 		t.Fatal("no trade")
 	}
-	p1.rt.gotHitTick, p1.rt.HitDefHits = true, 1<<1
+	p1.rt.gotHitTick, p1.rt.Context.HitDefHits = true, 1<<1
 	if !p.trades(p2, p1) {
 		t.Error("the second look at the pair does not find the trade")
 	}

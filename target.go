@@ -76,7 +76,7 @@ func forgetTargetedBy(target *evaluator.Context, holder evaluator.TargetRef) {
 // last target takes its place (Char.dropTargets, char.go:10386-10411, 12490).
 func dropTargets(runtimes *[match.MaxPlayers]FighterRuntime, live []int) {
 	drop := func(_ evaluator.TargetRef, holder *FighterRuntime) {
-		if len(holder.Context.Targets) == 0 || holder.Context.ReversalAttr != 0 {
+		if len(holder.Context.Targets) == 0 || holder.Context.HadReversalDef() {
 			return
 		}
 		kept := slices.Clone(holder.Context.Targets)
@@ -123,7 +123,7 @@ func exitTarget(runtimes *[match.MaxPlayers]FighterRuntime, ref evaluator.Target
 	}
 	for _, by := range target.Context.TargetedBy {
 		holder := runtimeOf(runtimes, by.TargetRef)
-		if holder != nil && holder.Context.ReversalAttr == 0 {
+		if holder != nil && !holder.Context.HadReversalDef() {
 			removeTarget(&holder.Context, ref)
 		}
 	}
@@ -478,7 +478,7 @@ func targetLifeAdd(attacker, target *evaluator.Context, op evaluator.TargetOp) {
 	}
 	// Then the dizzy points, unless dizzy = 0 (v1.0.0, char.go:8449-8456).
 	if !op.NoDizzy && !target.Dizzy && !target.Asserted.Has("nodizzypointsdamage") {
-		mul := lifeMultiplier(attacker, target.GetHit.Attr, "lifetodizzypointsmul")
+		mul := attacker.LifeMultiplier(target.GetHit.Attr, "lifetodizzypointsmul")
 		statemachine.AddDizzyPoints(target, -float64(taken)*mul)
 	}
 }

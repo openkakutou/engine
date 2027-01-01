@@ -67,10 +67,10 @@ func TestTick_HitDefForAnother_IsRunInTheStatesTheOneNamedIsIn(t *testing.T) {
 			s.step()
 			s.step()
 			rt := s.runtimes[match.SideP2]
-			if rt.HitDef.Type != "HitDef" || rt.HitDef.Parameters["p2stateno"] != "7000" || rt.hitDefOwner != c.owner {
-				t.Errorf("HitDef %q of owner %d, want one of p2stateno 7000 whose states are those of player %d", rt.HitDef.Type, rt.hitDefOwner, c.owner+1)
+			if armedType(&rt) != "HitDef" || writtenHitDef(&rt)["p2stateno"] != "7000" || rt.Context.HitDef.Owner != c.owner {
+				t.Errorf("HitDef %q of owner %d, want one of p2stateno 7000 whose states are those of player %d", armedType(&rt), rt.Context.HitDef.Owner, c.owner+1)
 			}
-			if got := s.runtimes[match.SideP1].HitDef.Type; got != "" {
+			if got := armedType(&s.runtimes[match.SideP1]); got != "" {
 				t.Errorf("the runner holds a HitDef of type %q after giving it to another, want none", got)
 			}
 		})
@@ -86,8 +86,8 @@ func TestTick_AttacksForAnotherPlayersHelper_AreTheHelpersAndItsPlayers(t *testi
 		s.step()
 	}
 	player, helper := s.runtimes[match.SideP2], s.runtimes[match.SideP2].Helpers[0]
-	if helper.HitDef.Type != "HitDef" || player.HitDef.Type != "" {
-		t.Errorf("HitDef %q for the helper and %q for its player, want the helper's alone", helper.HitDef.Type, player.HitDef.Type)
+	if armedType(&helper.FighterRuntime) != "HitDef" || armedType(&player) != "" {
+		t.Errorf("HitDef %q for the helper and %q for its player, want the helper's alone", armedType(&helper.FighterRuntime), armedType(&player))
 	}
 	// Player 2 is made at 5 facing left, so its helper stands at -25, 30 in front of it, and stays: player 2 is at 20 by then.
 	if got := helper.Context.Position.X; got != -25 {
@@ -108,7 +108,7 @@ func TestTick_HitDefForAnother_ReplacesTheOneTheNamedRanEarlierInTheTick(t *test
 		defender[0] = own
 	})
 	s.step()
-	if got := s.runtimes[match.SideP2].HitDef.Parameters["damage"]; got != "9" {
+	if got := writtenHitDef(&s.runtimes[match.SideP2])["damage"]; got != "9" {
 		t.Errorf("the HitDef of the one named has damage %q, want 9, the one given after its own", got)
 	}
 }
@@ -147,7 +147,7 @@ func TestTick_HitDefForAHelperMadeInTheSameTurn_IsKeptByAStateWithHitDefPersist(
 			if len(helpers) != 1 {
 				t.Fatalf("%d helpers of side %v, want 1", len(helpers), c.maker)
 			}
-			if got := helpers[0].HitDef.Type; got != c.want {
+			if got := armedType(&helpers[0].FighterRuntime); got != c.want {
 				t.Errorf("the helper holds a HitDef of type %q, want %q", got, c.want)
 			}
 		})

@@ -59,6 +59,14 @@ func (p *HitDefParams) Overlay(params map[string]string) {
 	p.read(params, &modifyOmissions)
 }
 
+// Change gives p the values params writes, as a ModifyHitDef does: hitDef.runSub on a HitDef that is already filled
+// (modifyHitDef.Run, bytecode.go:8366-8383), with no fill after it. A part of a value it leaves out stays as it was, and
+// what it does not write stays as it is.
+func (p *HitDefParams) Change(params map[string]string) {
+	current := *p
+	p.read(params, &current)
+}
+
 // fill works out the values the HitDef left out from the ones it wrote (char.go:831-1010). What depends on the
 // version of the states, on the attr or on the damage is left to the engine.
 func (p *HitDefParams) fill() {
@@ -83,22 +91,8 @@ func (p *HitDefParams) fill() {
 	}
 }
 
-// FallShakePhase is the phase of the shake of the fall: the one written, else 90 from a frequency of 90 on and 0 below
-// (setDefaultPhase, v1.0.0, system.go:6700-6708). It is what a HitDef read on its own reports; the get-hit variables keep
-// whether it was written (evaluator.EnvShake.PhaseWritten), as the shake picks its default when it runs.
-func (p HitDefParams) FallShakePhase() float64 {
-	if p.HasFallEnvShakePhase {
-		return p.FallEnvShakePhase
-	}
-	if p.FallEnvShakeFreq >= 90 {
-		return 90
-	}
-	return 0
-}
-
 // fillFall sets what a fall that is not written takes from the others.
 func (p *HitDefParams) fillFall() {
-	p.FallEnvShakePhase = p.FallShakePhase()
 	if p.unset.airFall {
 		p.AirFall, p.unset.airFall = p.GroundFall, false
 	}
@@ -145,14 +139,14 @@ func (p *HitDefParams) fillVelocities() {
 
 // read gives p what params writes. omitted holds what a part left out of a written value takes.
 func (p *HitDefParams) read(params map[string]string, omitted *HitDefParams) {
-	p.readTimes(params)
+	p.readTimes(params, omitted)
 	p.readAnimTypes(params)
 	p.readHitAndFall(params, omitted)
 	p.readGuard(params, omitted)
 	p.readScoreAndChains(params, omitted)
 	p.readDistances(params, omitted)
 	p.readFall(params)
-	p.readIdentity(params)
+	p.readIdentity(params, omitted)
 	p.EnvShake.read(params)
 }
 
@@ -178,12 +172,15 @@ func setFlag(params map[string]string, key string, dst *bool) {
 }
 
 // readTimes reads the pause, hit and slide times.
-func (p *HitDefParams) readTimes(params map[string]string) {
+func (p *HitDefParams) readTimes(params map[string]string, omitted *HitDefParams) {
 	if raw, written := params["pausetime"]; written {
-		first, second, _ := strings.Cut(raw, ",")
+		first, second, hasSecond := strings.Cut(raw, ",")
 		// A negative pause time is meaningless (and would leave a defender shaking forever): clamp to 0.
 		p.PauseTime[0] = max(parseIntOr(first, 0), 0)
-		p.PauseTime[1] = max(parseIntOr(second, 0), 0)
+		p.PauseTime[1] = omitted.PauseTime[1]
+		if hasSecond {
+			p.PauseTime[1] = max(parseIntOr(second, 0), 0)
+		}
 	}
 	setInt(params, "ground.hittime", &p.GroundHitTime)
 	setInt(params, "ground.slidetime", &p.GroundSlideTime)
@@ -273,7 +270,7 @@ func (p *HitDefParams) readGuard(params map[string]string, omitted *HitDefParams
 // readScoreAndChains reads the score, the life and power taken and given, the chain ids and the juggle points.
 func (p *HitDefParams) readScoreAndChains(params map[string]string, omitted *HitDefParams) {
 	if raw, written := params["score"]; written {
-		p.Score = scorePair(raw)
+		p.Score = scorePair(raw, omitted.Score)
 	}
 	if raw, written := params["redlife"]; written {
 		p.readRedLife(raw, omitted)
@@ -368,7 +365,7 @@ func (p *HitDefParams) readFall(params map[string]string) {
 }
 
 // readIdentity reads the parameters that tell the HitDef apart and what it does to the fighters in its states.
-func (p *HitDefParams) readIdentity(params map[string]string) {
+func (p *HitDefParams) readIdentity(params map[string]string, omitted *HitDefParams) {
 	setInt(params, "id", &p.HitID)
 	setInt(params, "p1stateno", &p.P1StateNo)
 	setInt(params, "p2stateno", &p.P2StateNo)
@@ -380,8 +377,11 @@ func (p *HitDefParams) readIdentity(params map[string]string) {
 	setInt(params, "p2sprpriority", &p.P2SprPriority)
 	setInt(params, "numhits", &p.NumHits)
 	if raw, written := params["unhittabletime"]; written {
-		first, second, _ := strings.Cut(raw, ",")
-		p.UnhittableTime = [2]int{parseIntOr(first, Unwritten), parseIntOr(second, Unwritten)}
+		first, second, hasSecond := strings.Cut(raw, ",")
+		p.UnhittableTime = [2]int{parseIntOr(first, Unwritten), omitted.UnhittableTime[1]}
+		if hasSecond {
+			p.UnhittableTime[1] = parseIntOr(second, Unwritten)
+		}
 	}
 	setFlag(params, "guard.kill", &p.GuardKill)
 	setFlag(params, "forcenofall", &p.ForceNoFall)

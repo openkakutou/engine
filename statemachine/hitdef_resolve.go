@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/combat"
 	"github.com/openkakutou/engine/v2/evaluator"
+	"github.com/openkakutou/engine/v2/match"
 )
 
 // hitDefNumbers are the HitDef parameters whose values are numbers, which
@@ -170,36 +172,20 @@ func init() {
 }
 
 // applyHitDef is hitDef.Run (v1.0.0, bytecode.go:7966-8000): the HitDef of the fighter on, its numbers evaluated on runner and
-// written as they are, in no space but the one on has. A fighter that is not the runner is given it at once, as the
-// engine arms it; the runner's own is taken by the engine when its turn ends.
+// written as they are, in no space but the one on has. It is the HitDef of on at once, for the controllers that run after it.
 func applyHitDef(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	resolved, err := resolveHitDef(ctrl, runner)
 	if err != nil {
 		return err
 	}
-	on.DisarmReversal()
-	on.HitDefWritten, on.HitDefIkemen = resolved.Parameters, on.RunsIkemenStates()
+	on.ForgetHitDefContacts()
 	// Its reach is set where it runs: an AttackDist after it in the state has the last word
 	// (v1.0.0, bytecode.go:10986-10991; drill-prepared, tick 676).
-	if attr, err := evaluator.ParseAttr(resolved.Parameters["attr"], true); err == nil && attr > 0 {
-		on.HitDefGuardDist = GuardDist(resolved, runner, on)
-		// The controllers after it read it at once: HitDefAttr (hitDef.Run writes the fighter's own
-		// HitDef, v1.0.0, bytecode.go:7966-8000; homer-vs-computer-riesz, tick 710).
-		on.HitDefAttr = attr
-	}
-	if on != runner {
-		giveHitDef(runner, on, resolved)
-		return nil
-	}
-	runner.RanHitDefs = append(runner.RanHitDefs[:len(runner.RanHitDefs):len(runner.RanHitDefs)], resolved)
+	reach := GuardDist(resolved, runner, on)
+	// The controllers after it read it at once: HitDefAttr (hitDef.Run writes the fighter's own HitDef, v1.0.0,
+	// bytecode.go:7966-8000; homer-vs-computer-riesz, tick 710).
+	on.HitDef = buildHitDef(resolved, on, 0, reach)
 	return nil
-}
-
-// giveHitDef has the engine arm the HitDef on the fighter on, when it is there to.
-func giveHitDef(runner, on *evaluator.Context, hitDef cns.Controller) {
-	if runner.ArmHitDef != nil {
-		runner.ArmHitDef(runner, on, hitDef)
-	}
 }
 
 // resolveSoundNo evaluates a hitsound or guardsound written as expressions after its
@@ -227,4 +213,39 @@ func resolveSoundNo(raw string, ctx *evaluator.Context) (value string, changed b
 		return raw, false
 	}
 	return prefix + strings.Join(out, ","), true
+}
+
+// buildHitDef is the HitDef value of the fighter on, for the controller resolved: the parameters filled as v1.0.0 does
+// once, when the controller runs (finalizeParams(crun), char.go:831-1010), with the constants and settings of on. reversalAttr is
+// the reversal.attr of a ReversalDef, 0 for a HitDef, and reach its guard distance.
+func buildHitDef(resolved cns.Controller, on *evaluator.Context, reversalAttr int32, reach [2]float64) *evaluator.HitDef {
+	attr, err := evaluator.ParseAttr(resolved.Parameters["attr"], true)
+	if err != nil || !evaluator.HasAttackClass(attr) {
+		attr = 0
+	}
+	input := on.FillInput(attr, reversalAttr != 0, on.RunsIkemenStates())
+	return &evaluator.HitDef{
+		Written:      resolved.Parameters,
+		Params:       combat.ResolveHitDef(resolved.Parameters, resolved.Parameters["damage"], input),
+		Attr:         attr,
+		ReversalAttr: reversalAttr,
+		HitOnce:      evaluator.HitOnceOf(resolved.Parameters, input.Throw),
+		Side:         hitDefSideOf(resolved, on),
+		GuardDist:    reach,
+		Owner:        on.StatesSlot(),
+	}
+}
+
+// hitDefSideOf is the teamside a HitDef of the fighter on hits for: its own unless the HitDef gives one
+// (char.go:751-752, bytecode.go:8262-8270).
+func hitDefSideOf(hitDef cns.Controller, on *evaluator.Context) match.Side {
+	raw, ok := hitDef.Parameters["teamside"]
+	if !ok {
+		return on.Side
+	}
+	side, valid, err := TeamSideParam(raw, on)
+	if err != nil || !valid {
+		return on.Side
+	}
+	return side
 }

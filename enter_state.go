@@ -8,7 +8,6 @@ import (
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
-	"github.com/openkakutou/engine/v2/statemachine"
 )
 
 // entryHeader is a Statedef header as enterState applies it.
@@ -138,9 +137,8 @@ func enterPersistence(ctx *evaluator.Context, def entryHeader) error {
 		return err
 	}
 	if !persist {
-		ctx.HitDefAttr, ctx.HitDefWritten = 0, nil
-		ctx.DisarmReversal()
-		ctx.HitDefGuardDist = statemachine.DefaultGuardDist(ctx)
+		ctx.HitDef = nil
+		ctx.ForgetHitDefContacts()
 	}
 	return nil
 }

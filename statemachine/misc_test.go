@@ -61,12 +61,12 @@ func TestAttackMulSet_MoveHitReset_AttackDist(t *testing.T) {
 	if ctx.MoveContactTime != 0 || ctx.ContactGuarded {
 		t.Errorf("contact %d %v, want reset", ctx.MoveContactTime, ctx.ContactGuarded)
 	}
-	if ctx.HitDefGuardDist != [2]float64{120, 0} {
-		t.Errorf("guard dist %v, want 120, 0", ctx.HitDefGuardDist)
+	if ctx.GuardDist() != [2]float64{120, 0} {
+		t.Errorf("guard dist %v, want 120, 0", ctx.GuardDist())
 	}
 	run(t, &ctx, "AttackDist", map[string]string{"width": "30", "x": "7"})
-	if ctx.HitDefGuardDist != [2]float64{30, 0} {
-		t.Errorf("guard dist %v, want 30, 0", ctx.HitDefGuardDist)
+	if ctx.GuardDist() != [2]float64{30, 0} {
+		t.Errorf("guard dist %v, want 30, 0", ctx.GuardDist())
 	}
 }
 

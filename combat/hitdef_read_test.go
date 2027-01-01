@@ -94,8 +94,8 @@ func TestOverlay_SnapWrittenLater_LeavesMinAndMaxDist(t *testing.T) {
 func TestParseHitDef_AnEmptyOrInvalidPhase_IsNotWritten(t *testing.T) {
 	for _, raw := range []string{"", "  ", "abc"} {
 		p := ParseHitDef(map[string]string{"fall.envshake.phase": raw, "fall.envshake.freq": "120", "envshake.phase": raw})
-		if p.HasFallEnvShakePhase || p.FallShakePhase() != 90 || p.EnvShake.HasPhase {
-			t.Errorf("phase %q: fall phase written %v, value %v, envshake phase written %v; want none written and 90", raw, p.HasFallEnvShakePhase, p.FallShakePhase(), p.EnvShake.HasPhase)
+		if p.HasFallEnvShakePhase || p.FallEnvShakePhase != 0 || p.EnvShake.HasPhase {
+			t.Errorf("phase %q: fall phase written %v, value %v, envshake phase written %v; want none written and 0", raw, p.HasFallEnvShakePhase, p.FallEnvShakePhase, p.EnvShake.HasPhase)
 		}
 	}
 }

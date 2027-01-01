@@ -168,6 +168,7 @@ func spriteParam(ctrl cns.Controller, name string, ctx *evaluator.Context) ([2]i
 // shortcut: height and depth are not read.
 func applyAttackDist(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	scale := spaceScale(runner, on)
+	reach := on.GuardDist()
 	for _, key := range [...]string{"value", "width"} {
 		raw, ok := ctrl.Parameters[key]
 		if !ok {
@@ -181,9 +182,10 @@ func applyAttackDist(ctrl cns.Controller, runner, on *evaluator.Context) error {
 			if err != nil {
 				return err
 			}
-			on.HitDefGuardDist[i] = max(match.ToCommon(v.Float(), scale), 0)
+			reach[i] = max(match.ToCommon(v.Float(), scale), 0)
 		}
 	}
+	on.SetGuardDist(reach)
 	return nil
 }
 

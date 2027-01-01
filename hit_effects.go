@@ -199,25 +199,48 @@ func sparkXY(params map[string]string, ctx *evaluator.Context) (offset [2]float6
 	return offset
 }
 
-// armHitDef keeps the fighter's active HitDef: a HitDef its states ran this
-// tick with a valid attr replaces it and may hit again; a cleared
-// HitDefAttr (a state change without hitdefpersist) disarms it.
-func armHitDef(rt *FighterRuntime, out fighterTickOutput, slot int) {
-	if rt.Context.HitDefAttr == 0 || rt.Context.ReversalAttr != 0 {
-		rt.HitDef, rt.HitDefHits, rt.hitDefHelpers, rt.parsedHitDef = cns.Controller{}, 0, nil, nil
-		return
+// armed reports that the fighter has a HitDef that can hit: one with an attr, which is not a ReversalDef.
+func (rt *FighterRuntime) armed() bool {
+	return rt.Context.ArmedAttr() > 0 && rt.Context.ReversalAttr() <= 0
+}
+
+// armedHitDef is the HitDef that can hit as the controller the hit reads, an empty one without it.
+func (rt *FighterRuntime) armedHitDef() cns.Controller {
+	if !rt.armed() {
+		return cns.Controller{}
 	}
-	if out.HasHitDef {
-		rt.HitDef, rt.HitDefSide, rt.HitDefHits = out.HitDef, out.HitSide, 0
-		rt.hitDefHelpers, rt.parsedHitDef, rt.hitDefOwner = nil, nil, rt.stateOwner(slot)
+	return cns.Controller{Type: statemachine.ControllerTypeHitDef, Parameters: rt.Context.HitDef.Written}
+}
+
+// hitDefSide is the teamside of the fighter's HitDef, its own without one.
+func (rt *FighterRuntime) hitDefSide() match.Side {
+	if rt.Context.HitDef == nil {
+		return rt.Context.Side
 	}
+	return rt.Context.HitDef.Side
+}
+
+// hitDefAffects is that the fighter's HitDef, spent or not, can hit a fighter of teamside getter: v1.0.0 tests no attr
+// there (char.go:13451-13452, 13776-13777). A fighter with no HitDef hits the enemy side, that of its own.
+func (rt *FighterRuntime) hitDefAffects(getter match.Side) bool {
+	hitDef := rt.Context.HitDef
+	if hitDef == nil {
+		return affectsTeam(1, rt.Context.Side, getter)
+	}
+	written := cns.Controller{Parameters: hitDef.Written}
+	return affectsTeam(affectTeam(written), hitDef.Side, getter)
+}
+
+// hitOnce is the hitonce of the fighter's HitDef.
+func (rt *FighterRuntime) hitOnce() bool {
+	return rt.Context.HitDef != nil && rt.Context.HitDef.HitOnce
 }
 
 // hitDefReady reports whether the fighter's HitDef can hit this tick: armed,
 // not spent on a HitOnce hit, and the fighter attacking as the hits began (hitActive,
 // char.go:12984, 11168-11171).
 func hitDefReady(rt *FighterRuntime) bool {
-	return rt.HitDef.Type != "" && rt.HitDefHits != allSlots && rt.hitActive
+	return rt.armed() && rt.Context.HitDefHits != allSlots && rt.hitActive
 }
 
 // attackOver100 is [Data] attack over 100, times an AttackMulSet's multiplier when it has one, in

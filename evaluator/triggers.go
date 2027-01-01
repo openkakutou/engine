@@ -75,8 +75,11 @@ func fighterTrigger(name string) readFunc {
 		return func(ctx *Context) Value { return intValue(float64(ctx.index())) }
 	case "angle", "xangle", "yangle":
 		return drawnAngle(name)
-	case "xshear", "groundlevel":
-		// shortcut: what only TransformSprite and GroundLevelOffset change, which the engine does not know.
+	case "groundlevel":
+		// v1.0.0, bytecode.go:3631.
+		return func(ctx *Context) Value { return floatValue(ctx.toReader(ctx.GroundLevelOffset)) }
+	case "xshear":
+		// shortcut: what only TransformSprite changes, which the engine does not know.
 		return func(*Context) Value { return floatValue(0) }
 	case "animplayerno":
 		return func(ctx *Context) Value { return intValue(float64(ctx.animPlayerNo())) }
@@ -567,8 +570,10 @@ func compileComponent(n componentNode) code {
 func componentPlace(name string) func(ctx *Context) (x, y float64) {
 	switch name {
 	case "pos":
-		// x is less the camera's (bytecode.go:2675-2676).
-		return func(ctx *Context) (x, y float64) { return ctx.Position.X - ctx.CameraPosX(), ctx.Position.Y }
+		// x is less the camera's (bytecode.go:2675-2676), y less the ground level (bytecode.go:2310).
+		return func(ctx *Context) (x, y float64) {
+			return ctx.Position.X - ctx.CameraPosX(), ctx.Position.Y + ctx.GroundLevelOffset
+		}
 	case "screenpos":
 		return screenPos
 	case "hitvel":

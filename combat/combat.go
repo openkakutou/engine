@@ -310,7 +310,7 @@ type HitDefParams struct {
 	FallEnvShakeTime                   int
 	FallEnvShakeFreq, FallEnvShakeAmpl float64
 	FallEnvShakePhase                  float64
-	// HasFallEnvShakePhase is that the phase is written: else FallShakePhase chooses it from the frequency.
+	// HasFallEnvShakePhase is that the phase is written: else the phase is left to the frequency when the shake runs (EnvShake.ShakePhase).
 	HasFallEnvShakePhase bool
 	FallRecover          bool
 	FallRecoverTime      int
@@ -743,10 +743,14 @@ func DefaultYAccel(originLs float64) float64 { return atScale(defaultYAccel, ori
 // DefaultFallYVelocity is the same for fall.yvelocity (v1.0.0, char.go:1141).
 func DefaultFallYVelocity(originLs float64) float64 { return atScale(defaultFallYVelocity, originLs) }
 
-// scorePair reads score's "attacker[, defender]", 0 for a value that is not a number.
-func scorePair(raw string) [2]float32 {
-	first, second, _ := strings.Cut(raw, ",")
-	return [2]float32{scoreOf(first), scoreOf(second)}
+// scorePair reads score's "attacker[, defender]", 0 for a value that is not a number and omitted's for a defender's that is left out.
+func scorePair(raw string, omitted [2]float32) [2]float32 {
+	first, second, hasSecond := strings.Cut(raw, ",")
+	pair := [2]float32{scoreOf(first), omitted[1]}
+	if hasSecond {
+		pair[1] = scoreOf(second)
+	}
+	return pair
 }
 
 func scoreOf(raw string) float32 {

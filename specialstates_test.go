@@ -220,3 +220,34 @@ func tickFighterAgainst(progs fighterPrograms, runtime *FighterRuntime, opponent
 	runtime.Context.P2 = opponent
 	return tickFighter(progs, runtime, in, tick, screen, camera, round, seed)
 }
+
+// A HitDef that state -2 runs in the tick a state is pending is cleared by the entry of that state, which comes after states -3
+// to -1 and before the current state (v1.0.0, char.go:11940-11960: stateChange2, and the reset of a state without hitdefpersist,
+// bytecode.go:4902-4909): the fighter has no HitDef in that tick. Without a pending state the HitDef stays.
+func TestTick_AHitDefOfState2_IsClearedByTheEntryOfAPendingState(t *testing.T) {
+	hitDef := cns.Controller{Type: "HitDef", Triggers: []string{"1"}, Parameters: map[string]string{"attr": "S, NA", "damage": "10"}}
+	for _, c := range []struct {
+		name    string
+		pending []cns.Controller
+		armed   bool
+	}{
+		{"no state pending", nil, true},
+		{"a state pending from state -3", []cns.Controller{changeStateTo("1", "200")}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			states := map[int]cns.StateDef{
+				-3:  {Number: -3, Controllers: c.pending},
+				-2:  {Number: -2, Controllers: []cns.Controller{hitDef}},
+				0:   standing(0),
+				200: standing(200),
+			}
+			res, err := tickP1(t, states, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := res.Fighters[match.SideP1].Context.ArmedAttr() != 0; got != c.armed {
+				t.Errorf("a HitDef in the fighter: %v, want %v", got, c.armed)
+			}
+		})
+	}
+}

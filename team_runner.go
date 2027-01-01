@@ -475,15 +475,16 @@ func (r *TeamRunner) timeHeld() bool {
 func (r *TeamRunner) stepTimer() (timeUp bool) {
 	state := &r.Match.State
 	intro, settled := r.clockArguments()
-	if r.timeHeld() || !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
+	if !timeCounts(*r.Clock, intro, r.Decided.Outcome != round.OutcomeNone, settled) {
 		return false
 	}
-	r.Fight.Round++
-	if state.RoundTimer <= 0 {
-		return false
+	if !r.timeHeld() {
+		r.Fight.Round++
+		if state.RoundTimer > 0 {
+			state.RoundTimer--
+		}
 	}
-	state.RoundTimer--
-	if state.RoundTimer > 0 || r.Decided.Outcome != round.OutcomeNone {
+	if !timeIsUp(r.roundTimer, state.RoundTimer, r.Decided) {
 		return false
 	}
 	decided := *state

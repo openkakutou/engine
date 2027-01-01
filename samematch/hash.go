@@ -28,6 +28,8 @@ type skip struct {
 	typ    reflect.Type
 	field  string
 	reason string
+	// unlessZero reads the field when it is not its zero value: a value nothing writes is no state, one that is written is.
+	unlessZero bool
 }
 
 // commandProgressType is the matcher's per-command progress, an unexported
@@ -99,6 +101,12 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "DustSpacing", reason: "the ticks since the last MakeDust, read by MakeDust alone; what it decides, the explods made, is read"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "DustX", reason: "where the ground dust last found the fighter, a copy of its position before the move; what it decides, the explods made, is read"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "BindPosAdd", reason: "what a PosSet or a PosAdd gave the offset of the bind that holds the fighter: zero but from that controller to the fighter's next move, which a pause or a hit pause puts off; it acts only through the place the bind gives the fighter, which is hashed in the tick the bind is made"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "GroundLevelOffset", reason: "the ground level a GroundLevelOffset gave, 0 but from that controller to the end of the turn of the fighter it was given to; what it changes, the place and the landing, is read in the same tick"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "CommandAsserts", reason: "the commands an AssertCommand asked to keep recognized, empty but from an AssertCommand to the next command step, which sets them in the lists; what they set is read at once in Context.ActiveCommands, and their time in the progress of the lists, which is hashed, from that step"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "ClsnScaleKept", unlessZero: true, reason: "the scale of the boxes a TransformClsn left, read when it is set; unset it is 1 times 1, for every fighter that never wrote one"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "NoCommandList", reason: "a helper that has not finished its first action, true from its spawn to the next tick's command step: it is FighterRuntime.unborn's copy, which the helper's states and the commands it reads show"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "InputShift", reason: "the ShiftInput pairs a fighter wrote, spent by the next command step (nil but from a ShiftInput to then); what they move, the keys the commands read, is read in the commands of that step, which are hashed"},
+	{typ: reflect.TypeOf(evaluator.Context{}), field: "ClsnChanges", reason: "what a TransformClsn or an OverrideClsn gave the boxes this tick, the product of its scales, the angle and the overridden boxes, empty again when the next tick starts: what they change, the hits and the pushes, is read in the tick, and the scale that outlives them is ClsnScaleKept, which is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "CornerDist", reason: "the corner push of a tick, found before the fighter acts from the fighters it hit and spent in the same tick; what it moves, the position, is read"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "CornerMul", reason: "what the corner push is multiplied by after the tick, found with CornerDist and spent in the same tick; what it changes, the push of the next ticks, is read in the position"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "CornerVelOff", reason: "the distance a hit left to push the attacker back, which only moves its position when the fighter hit is at the screen's edge; what it moves, the position, is read"},
@@ -156,8 +164,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SpawnHelper", reason: "the function the engine sets for a fighter's turn to make its helpers at their Helper controllers, and clears at the turn's end (item 117); what it makes, the helpers, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "ActOnTarget", reason: "the function the engine sets for a fighter's turn to act on its target at its Target* controllers, and clears at the turn's end (item 117); what it changes, the target, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SeeProjectile", reason: "the function the engine sets for a fighter's turn to read its projectiles (item 135), and clears at the turn's end; it changes nothing"},
-	{typ: reflect.TypeOf(evaluator.Context{}), field: "HitDefWritten", reason: "the parameters of the HitDef the fighter's own states ran, read by HitDefVar alone (item 135), which no match here uses; the HitDef that hits, FighterRuntime.HitDef, is read"},
-	{typ: reflect.TypeOf(evaluator.Context{}), field: "HitDefIkemen", reason: "the version the HitDef was read with, set where its controller runs (item 153); it decides the guard times and the corner push distance of the hit, which the hit's get-hit variables and the position read"},
+	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "noHitDef", reason: "the parameters of a fighter with no HitDef, worked out from its constants and version the first time a hit asks for them; which hits land is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "OtherCommands", reason: "the commands recognized in the lists of the other players, stepped with the fighter's keys and read only in the states of a MUGEN character that holds it; what they decide is hashed with the fighter's variables and states"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "OtherInputs", reason: "the progress of the lists of the other players, which Context.OtherCommands reads; what they decide is hashed with the fighter's variables and states"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Cheats", reason: "the command list of the fighter's own program, which does not change in a match, set when the runtime is made; what it decides with CheatCommand, the commands read, is hashed"},
@@ -168,7 +175,6 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "AngleY", reason: "written by their y, which only the YAngle trigger reads (item 135)"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "NoteTarget", reason: "the function the engine sets for a fighter's turn to tell a target who holds it at a TargetAdd, and clears at the turn's end; what it changes, who the target is held by, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "ActOnTeam", reason: "the function the engine sets for a fighter's turn to act on the team at its TagIn and TagOut controllers, and clears at the turn's end; what it changes, the team's standby, order and leader, is hashed"},
-	{typ: reflect.TypeOf(evaluator.Context{}), field: "ArmHitDef", reason: "the function the engine sets for a fighter's turn to arm the HitDef it gives another, and clears at the turn's end; what it changes, the HitDef, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SidesChanged", reason: "the function the engine sets for a fighter's turn to choose its P2 again after a ModifyPlayer changed a teamside, and clears at the turn's end; what it sets, the P2 the fighter reads and turns to, shows in the fighter, which is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "SeeRemaps", reason: "the function the engine sets for a fighter's turn to read its palette remaps (item 135), and clears at the turn's end; it changes nothing"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "Sheet", reason: "the sprite file the host gives, shared and read-only; a match here has none"},
@@ -177,7 +183,6 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "hooks", reason: "what the callbacks of the fighter's turn need (item 117): its fields are set again for each turn and hold nothing between ticks"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "HoverSlot", reason: "the slot that caught a hit this tick, set and cleared inside one tick (the hit phase to the next update); what it decides, the state the fighter enters, is hashed"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "hitMoveType", reason: "the fighter's move type as the tick's hits read it, set before them and read by them only"},
-	{typ: reflect.TypeOf(evaluator.Context{}), field: "RanHitDefs", reason: "the HitDefs the state run just made, their numbers evaluated where each ran (item 065), taken into the tick's HitDef at the end of the run and nil between ticks"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "gotHitTick", reason: "CSF_gethit: a hit of this tick, reset at the next one before the fighter acts or before its hit detection (char.go:12350, 14966) and read by the explods of the same tick (removeongethit) and by a TargetDrop of the next in a hit pause; what it decides, the explods and the state of the target dropped, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "NoRedLife", reason: "the red life being off, copied from the tick's configuration every tick (item 094); what it decides, the red life, is hashed"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "MatchInfo", reason: "the stage's edges and the match's times, copied from the tick's configuration every tick (item 135); what a character does with them is hashed"},
@@ -205,6 +210,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "RoundNoDamage", reason: "the round's no damage window, copied from the clock every tick; what it holds back, the life, is read"},
 	{typ: reflect.TypeOf(evaluator.Context{}), field: "OverKO", reason: "the fighter has reached state 5150, which only decides when the round clock goes on to RoundState 4; what it moves, the clock, is hashed"},
 	{typ: reflect.TypeOf(engine.Helper{}), field: "keys", reason: "the keys the computer's jamming gave a keyctrl helper's command list this tick, set and spent in the same tick; no match here has a computer, what they decide, the helper's commands, is read"},
+	{typ: reflect.TypeOf(engine.Helper{}), field: "shifted", reason: "the keys a keyctrl helper's commands were updated with this tick, its ShiftInput applied, written again at each tick's command step before anyone acts; what they decide, its commands and its guard, is hashed"},
 	{typ: reflect.TypeOf(engine.Helper{}), field: "jammed", reason: "whether the computer's jamming gave a keyctrl helper keys this tick, set and spent in the same tick: always false between ticks"},
 	{typ: reflect.TypeOf(match.TeamState{}), field: "PauseEndCmdBufTime", reason: "the last ticks of a Pause in which the held fighters' commands are buffered through it, set by the controller and read only while a pause runs; what it decides, the commands, is hashed"},
 	{typ: reflect.TypeOf(match.TeamState{}), field: "SuperEndCmdBufTime", reason: "the last ticks of a SuperPause in which the held fighters' commands are buffered through it, set by the controller and read only while a pause runs; what it decides, the commands, is hashed"},
@@ -223,7 +229,6 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "fellBefore", reason: "the fall flag as the hits of a tick begin, read by them only; the flag itself is hashed"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "acts", reason: "whether the fighter acted in the tick, set as its hits begin and read by them only"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "changing", reason: "whether the fighter is on its way to another state, set as the hits of a tick begin and read by them only; the pending change is hashed"},
-	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "parsedHitDef", reason: "the HitDef's parameters, read once from the HitDef, which is hashed"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "basicKeys", reason: "the directions of the keys the fighter's basic actions read, set again by the commands' update at the start of each tick, whose actions, their state, are hashed"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "keysIgnored", reason: "whether a helper's keys do nothing this tick, set again by the commands' update at the start of each tick, whose keys, their commands, are hashed"},
 	{typ: reflect.TypeOf(engine.FighterRuntime{}), field: "inputStepped", reason: "set when a tick begins and consumed by the fighter's turn: always false between ticks"},
@@ -290,6 +295,7 @@ var skips = []skip{
 	{typ: reflect.TypeOf(round.Pacer{}), field: "held", reason: "that the round is back in the fight after a decision, which no match here takes back (it is false all along); what it stops, the frames of the slow motion, is hashed"},
 	{typ: reflect.TypeOf(round.Pacer{}), field: "tickedAt", reason: "when the last tick began in the frame time, read for how much of it each frame shows; the frame time itself is hashed"},
 	{typ: reflect.TypeOf(input.State{}), field: "compiled", reason: "the character's commands resolved once, never written during a match"},
+	{typ: reflect.TypeOf(input.State{}), field: "blanks", reason: "the commands without keys an AssertCommand keeps recognized, and the ticks left: nil but from such an AssertCommand to the end of its buffer time; the commands the fighter reads (Context.ActiveCommands) say it while it lasts, and its end"},
 	{typ: reflect.TypeOf(input.State{}), field: "buffered", reason: "whether some command is recognized, which the commands the fighter reads (Context.ActiveCommands) say"},
 	{typ: reflect.TypeOf(input.State{}), field: "file", reason: "which commands those are"},
 	{typ: commandProgressType, field: "bufferLeft", reason: "the ticks a command completed stays recognized, counted down each tick but those of the hit pause; what it changes, the commands the fighter reads (Context.ActiveCommands), is read"},
@@ -453,6 +459,8 @@ type plan struct {
 	fields []int
 	whole  *skipUse
 	skips  []*skipUse
+	// whenSet are the fields of a skip that is lifted for a value that is not zero.
+	whenSet []int
 }
 
 var plans = map[reflect.Type]*plan{}
@@ -464,6 +472,9 @@ func planOf(t reflect.Type) *plan {
 	p := &plan{whole: typeSkips[t]}
 	for i := 0; i < t.NumField(); i++ {
 		if use, ok := fieldSkips[fieldKey{t, t.Field(i).Name}]; ok {
+			if use.skip.unlessZero {
+				p.whenSet = append(p.whenSet, i)
+			}
 			p.skips = append(p.skips, use)
 			continue
 		}
@@ -481,6 +492,11 @@ func (z *Hasher) structValue(v reflect.Value) {
 	}
 	for _, use := range p.skips {
 		use.used = true
+	}
+	for _, i := range p.whenSet {
+		if !v.Field(i).IsZero() {
+			z.walk(v.Field(i))
+		}
 	}
 	for _, i := range p.fields {
 		z.walk(v.Field(i))

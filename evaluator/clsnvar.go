@@ -4,10 +4,8 @@ import (
 	"fmt"
 
 	"github.com/openkakutou/character/air"
+	"github.com/openkakutou/engine/v2/hitdetect"
 )
-
-// boxEdges are the edges of a box as the .air file writes them, from the fighter, x the way it faces, y down.
-type boxEdges struct{ back, top, front, bottom float64 }
 
 // compileClsnVar is ClsnVar(box, index, edge): an edge of the index-th box of that kind of the frame the fighter shows,
 // undefined without one (v1.0.0, bytecode.go:3769-3786). The kind and the edge are names.
@@ -33,41 +31,32 @@ func compileClsnVar(n callNode) code {
 	})
 }
 
-func edgeOf(name string) func(b boxEdges) float64 {
+func edgeOf(name string) func(b hitdetect.Edges) float64 {
 	switch name {
 	case "back":
-		return func(b boxEdges) float64 { return b.back }
+		return func(b hitdetect.Edges) float64 { return b.Left }
 	case "top":
-		return func(b boxEdges) float64 { return b.top }
+		return func(b hitdetect.Edges) float64 { return b.Top }
 	case "front":
-		return func(b boxEdges) float64 { return b.front }
+		return func(b hitdetect.Edges) float64 { return b.Right }
 	case "bottom":
-		return func(b boxEdges) float64 { return b.bottom }
+		return func(b hitdetect.Edges) float64 { return b.Bottom }
 	}
 	return nil
 }
 
-// boxesOf are the boxes of that kind of the frame the fighter shows, none without an animation; its size box needs none
-// (getClsn, v1.0.0, char.go:10211-10239).
-func (c *Context) boxesOf(kind boxKind) []boxEdges {
+// boxesOf are the boxes of that kind of the frame the fighter shows, none without an animation, with what an OverrideClsn
+// made of them; its size box needs none (getClsn, v1.0.0, char.go:10211-10290). The edges are as the .air file writes them,
+// from the fighter, x the way it faces, y down.
+func (c *Context) boxesOf(kind boxKind) []hitdetect.Edges {
 	if kind == boxSize {
-		front, back := c.Body.Widths(c.Consts, c.Scl())
-		above, below := c.Body.Heights(c.Consts, c.Scl())
-		return []boxEdges{{back: min(-back, front), top: min(-above, below), front: max(-back, front), bottom: max(-above, below)}}
+		return c.sizeEdges()
 	}
 	anim, ok := currentAnimation(c)
 	if !ok {
-		return nil
+		return c.ClsnEdges(nil, int(kind))
 	}
-	written := c.shownClsn(anim, kind)
-	edges := make([]boxEdges, len(written))
-	for i, box := range written {
-		edges[i] = boxEdges{
-			back: float64(min(box.Left, box.Right)), top: float64(min(box.Top, box.Bottom)),
-			front: float64(max(box.Left, box.Right)), bottom: float64(max(box.Top, box.Bottom)),
-		}
-	}
-	return edges
+	return c.ClsnEdges(c.shownClsn(anim, kind), int(kind))
 }
 
 // shownClsn are the Clsn1 or the Clsn2 of the frame of anim the fighter shows.

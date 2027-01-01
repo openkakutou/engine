@@ -21,7 +21,7 @@ func TestApplyController_AReversalDefDrawsWhereItRuns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, want := ctx.Reversal["p1stateno"], strconv.Itoa(v.Int()); got != want || ctx.RandSeed != drawn.RandSeed {
+		if got, want := ctx.Reversal()["p1stateno"], strconv.Itoa(v.Int()); got != want || ctx.RandSeed != drawn.RandSeed {
 			t.Errorf("p1stateno %q and seed %d, want %q and %d", got, ctx.RandSeed, want, drawn.RandSeed)
 		}
 	}
@@ -30,13 +30,14 @@ func TestApplyController_AReversalDefDrawsWhereItRuns(t *testing.T) {
 // A ReversalDef's guard.dist is how far the enemy guards while its fighter attacks; without one the
 // fighter keeps the reach it has (hitdef.reset, v1.0.0, char.go:760; the match blaque-vs-athena-98 of the store, tick 366).
 func TestReversalDef_SetsTheGuardDistance(t *testing.T) {
-	ctx := evaluator.Context{HitDefGuardDist: [2]float64{50, 0}}
+	var ctx evaluator.Context
+	ctx.SetGuardDist([2]float64{50, 0})
 	run(t, &ctx, "ReversalDef", map[string]string{"reversal.attr": "SCA, NA"})
-	if ctx.HitDefGuardDist != [2]float64{50, 0} {
-		t.Errorf("guard dist %v, want the 50 it had", ctx.HitDefGuardDist)
+	if ctx.GuardDist() != [2]float64{50, 0} {
+		t.Errorf("guard dist %v, want the 50 it had", ctx.GuardDist())
 	}
 	run(t, &ctx, "ReversalDef", map[string]string{"reversal.attr": "SCA, NA", "guard.dist": "0"})
-	if ctx.HitDefGuardDist != [2]float64{0, 0} {
-		t.Errorf("guard dist %v, want none", ctx.HitDefGuardDist)
+	if ctx.GuardDist() != [2]float64{0, 0} {
+		t.Errorf("guard dist %v, want none", ctx.GuardDist())
 	}
 }

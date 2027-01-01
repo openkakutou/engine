@@ -71,6 +71,7 @@ func (r *tickRun) playerTurn(i int) error {
 	state.RandSeed = runtimes[i].Context.RandSeed
 	state.Score = runtimes[i].Context.Score
 	state.BGPalFX, state.SpecialFlags = runtimes[i].Context.BGPalFX, runtimes[i].Context.SpecialFlags
+	r.shareRoundTimer(runtimes[i].Context.RoundTimer)
 	r.outs[i] = out
 	if len(helpersEvents) > 0 {
 		runtimes[i].Context.Events = append(helpersEvents, runtimes[i].Context.Events...)
@@ -92,15 +93,27 @@ func (r *tickRun) playerTurn(i int) error {
 	// clamped again once the camera has moved (system.go:2918).
 	holdInside(&runtimes[i], r.cfg.limits(), r.cfg.Screen)
 	updateBinding(runtimes, &runtimes[i], i, 0)
-	// Its HitDef is armed as its turn ends, as a helper's is: one another fighter gives it later replaces it, one it was
-	// given earlier is replaced by the one it runs (hitDef.Run, v1.0.0, bytecode.go:7966-7999).
-	armHitDef(&runtimes[i], out, i)
 	// The projectiles of the turn join the live ones in the order they are thrown, before
 	// those of the helpers that act later: that order is the one they hit in
 	// (spawnProjectile, v1.0.0, char.go:7555-7571; match ramlethal-ex-moves-4, tick 1283).
 	// They all move before the collisions (charUpdate, system.go:2715-2718).
 	spawnProjectiles(&runtimes[i].Context, &runtimes[i], runtimes)
 	return nil
+}
+
+// shareRoundTimer is the round's time as a turn left it (a RoundTimeAdd or RoundTimeSet), which the fighters and the
+// helpers read from then on: the clock is the match's, not the fighter's (sys.curRoundTime, v1.0.0).
+func (r *tickRun) shareRoundTimer(ticks int) {
+	if ticks == r.state.RoundTimer {
+		return
+	}
+	r.state.RoundTimer = ticks
+	for _, i := range r.live {
+		r.runtimes[i].Context.RoundTimer = ticks
+		for h := range r.runtimes[i].Helpers {
+			r.runtimes[i].Helpers[h].Context.RoundTimer = ticks
+		}
+	}
 }
 
 // helperTurn is the turn of the helper a.

@@ -8,7 +8,6 @@ import (
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/combat"
 	"github.com/openkakutou/engine/v2/evaluator"
-	"github.com/openkakutou/engine/v2/hitdetect"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -19,18 +18,18 @@ func reversible(reverser, attacker *FighterRuntime) bool {
 	if att.UnhittableTime > 0 || !attacker.hitActive || !attacker.reversalStood && !attacker.standingAttack() {
 		return false
 	}
-	attack := attacker.HitDef
+	attack := attacker.armedHitDef()
 	if attacker.reversalStood {
 		attack = attacker.reversalDef()
 	}
-	if !evaluator.ReversalMatches(rev.ReversalAttr, att.HitDefAttr) || ignoresReversal(attack) {
+	if att.ArmedAttr() <= 0 || !evaluator.ReversalMatches(rev.ReversalAttr(), att.ArmedAttr()) || ignoresReversal(attack) {
 		return false
 	}
 	guardFlag, unguardable := combat.ParseGuardFlag(attack.Parameters["guardflag"]), att.Asserted.Has("unguardable")
-	if raw, ok := rev.Reversal["reversal.guardflag"]; ok && (combat.ParseGuardFlag(raw)&guardFlag == 0 || unguardable) {
+	if raw, ok := rev.Reversal()["reversal.guardflag"]; ok && (combat.ParseGuardFlag(raw)&guardFlag == 0 || unguardable) {
 		return false
 	}
-	if raw, ok := rev.Reversal["reversal.guardflag.not"]; ok && combat.ParseGuardFlag(raw)&guardFlag != 0 && !unguardable {
+	if raw, ok := rev.Reversal()["reversal.guardflag.not"]; ok && combat.ParseGuardFlag(raw)&guardFlag != 0 && !unguardable {
 		return false
 	}
 	return true
@@ -38,7 +37,7 @@ func reversible(reverser, attacker *FighterRuntime) bool {
 
 // reversalDef is the fighter's ReversalDef as the controller of a hit.
 func (rt *FighterRuntime) reversalDef() cns.Controller {
-	return cns.Controller{Type: "ReversalDef", Parameters: rt.Context.Reversal}
+	return cns.Controller{Type: "ReversalDef", Parameters: rt.Context.Reversal()}
 }
 
 // winsReversal reports that the ReversalDef of reverser is not beaten by one of attacker, that would reverse it in
@@ -60,7 +59,7 @@ func ignoresReversal(hitDef cns.Controller) bool {
 // attacksTouch reports that the attack boxes of the two chars touch (a ReversalDef's p2clsncheck is 1).
 func (p *hitPhase) attacksTouch(reverser, attacker hitGetter) bool {
 	a, b := &reverser.rt.Context, &attacker.rt.Context
-	return hitdetect.BoxesOverlapIn(a.DrawnAt(a.Position), a.Facing, p.frame(reverser).Clsn1, spaceOf(a), b.DrawnAt(b.Position), b.Facing, p.frame(attacker).Clsn1, spaceOf(b))
+	return evaluator.BoxesTouch(a.ClsnSideOf(p.frame(reverser).Clsn1, 1), b.ClsnSideOf(p.frame(attacker).Clsn1, 1))
 }
 
 // hasReversed reports that the char's ReversalDef has already reversed ref.
@@ -83,19 +82,16 @@ func (p *hitPhase) reverse(reverser, attacker hitGetter) {
 	rt, att := reverser.rt, attacker.rt
 	rev := &rt.Context
 	source := rt.reversalDef()
-	if rev.ReversalSpent || rt.hasReversed(attacker.ref) || att.hadHit(reverser.ref) || !reversible(rt, att) || !affectsSide(source, hitDefSide(source, rev), att.Context.Side) {
+	if rev.ReversalSpent() || rt.hasReversed(attacker.ref) || att.hadHit(reverser.ref) || !reversible(rt, att) || !affectsSide(source, rt.hitDefSide(), att.Context.Side) {
 		return
 	}
 	if !p.winsReversal(reverser, attacker) || !p.attacksTouch(reverser, attacker) {
 		return
 	}
 	r := reversalHit{p: p, reverser: reverser, attacker: attacker, att: att, rev: rev}
-	r.hitDef = resolveHitDef(source, rev)
-	r.params = combat.ParseHitDefAt(r.hitDef.Parameters, rev.OriginScl())
-	r.params.Attr, _ = evaluator.ParseAttr(r.hitDef.Parameters["attr"], true)
-	chainGuardTimes(&r.params)
-	fillShares(&r.params, rev, r.hitDef.Parameters["damage"])
-	r.unhittable = reversalUnhittableTime(&r.params)
+	r.hitDef = source
+	r.params = rev.HitDef.Params
+	r.unhittable = r.params.UnhittableTime
 	if p.refuses(reverser, attacker, &r.params, false) {
 		return
 	}
@@ -142,7 +138,7 @@ func (r *reversalHit) meetOverride() bool {
 // markReversed counts the reversal on both fighters: the attacker is refused from now on, its move is reversed,
 // and the reverser has a hit of its own.
 func (r *reversalHit) markReversed() {
-	rev, att, params, hitDef := r.rev, r.att, &r.params, r.hitDef
+	rev, att, params := r.rev, r.att, &r.params
 	if r.attacker.ref.Serial != 0 {
 		rev.ReversedHelpers = append(slices.Clip(rev.ReversedHelpers), r.attacker.ref)
 	} else {
@@ -155,9 +151,10 @@ func (r *reversalHit) markReversed() {
 	rev.MoveHit.Power += power
 	rev.NoteMoveHit(&att.Context)
 	att.Context.NoteMoveHit(rev)
-	att.HitDefHits, att.Context.ReversalSpent = allSlots, att.Context.ReversalAttr != 0
+	att.Context.HitDefHits, att.Context.HitDefContact = allSlots, true
+	att.Context.LoseHitFlag()
 	// One of hitonce 1, the default of a throw, reverses one attacker (13517, 13641-13643).
-	rev.ReversalSpent = rev.ReversalSpent || hitOnce(hitDef)
+	rev.HitDefContact = true
 	giveSprPriority(rev, *params)
 	att.Context.SprPriority = params.P2SprPriority
 	att.Context.MoveReversedTime, att.Context.MoveContactTime = 1, 0
@@ -169,7 +166,7 @@ func (r *reversalHit) markReversed() {
 func (r *reversalHit) takeTarget() {
 	rev, att := r.rev, r.att
 	if !r.caught {
-		if hitOnce(r.hitDef) {
+		if r.rev.HitDef.HitOnce {
 			keepOnlyTarget(r.p.runtimes, rev, r.reverser.ref, r.attacker.ref)
 		}
 		addTarget(rev, r.attacker.ref)
@@ -189,7 +186,7 @@ func (r *reversalHit) pauseAndSound() {
 		r.reverser.rt.pauseOnContact(params.PauseTime[0])
 		// Its hits count for its side, and for the attacker as hits received (hitResultCheck, v1.0.0, char.go:11447-11453).
 		att.Context.ReceivedHits += params.NumHits
-		addComboHits(p.state, p.runtimes, hitDefSide(hitDef, rev), params.NumHits)
+		addComboHits(p.state, p.runtimes, rev.HitDef.Side, params.NumHits)
 	}
 	if !att.gotHitTick {
 		att.HitPause = attackerHitPause(rev, params.PauseTime[1])
@@ -246,7 +243,7 @@ func (r *reversalHit) giveGetHit() {
 	att.Context.GetHit = reversedGetHit(r.params, &att.Context, rev.Scl())
 	att.Context.GetHit.HasStriker = true
 	att.Context.GetHit.StrikerSlot, att.Context.GetHit.StrikerSerial = r.reverser.ref.Slot, r.reverser.ref.Serial
-	att.Context.GetHit.TeamSide = int(hitDefSide(r.hitDef, rev)) + 2
+	att.Context.GetHit.TeamSide = int(rev.HitDef.Side) + 2
 	r.p.score(rev, r.attacker, r.params, false)
 	// The reversed fighter cannot be hit for a while, nor the reverser when unhittabletime says so
 	// (v1.0.0, char.go:13549-13551, 13645-13647).
@@ -256,23 +253,6 @@ func (r *reversalHit) giveGetHit() {
 	if r.unhittable[0] >= 0 {
 		rev.UnhittableTime = r.unhittable[0]
 	}
-}
-
-// reversalUnhittableTime is the unhittabletime of a ReversalDef: by default the reversed fighter's is pausetime
-// + 1, and the reverser has one only with the attr of a throw (v1.0.0, char.go:966-981).
-func reversalUnhittableTime(params *combat.HitDefParams) [2]int {
-	times := params.UnhittableTime
-	if times[0] != combat.Unwritten && times[1] != combat.Unwritten {
-		return times
-	}
-	times[1] = params.PauseTime[0] + 1
-	if evaluator.IsThrow(params.Attr) {
-		times[0] = params.PauseTime[0] + 1
-	}
-	if times[0] == combat.Unwritten {
-		times[0] = -1
-	}
-	return times
 }
 
 // reversedGetHit is the get-hit variables of the attacker a ReversalDef of params reverses, its reverser's
@@ -317,7 +297,7 @@ func reversedGetHit(params combat.HitDefParams, attacker *evaluator.Context, rev
 func reversalSpark(rev *evaluator.Context, attacker *FighterRuntime, params map[string]string) evaluator.ControllerEvent {
 	att := &attacker.Context
 	spark := hitSpark(rev, att, params, false, false)
-	own, its := sparkXY(params, rev), sparkXY(attacker.HitDef.Parameters, att)
+	own, its := sparkXY(params, rev), sparkXY(attacker.armedHitDef().Parameters, att)
 	front, back := rev.Body.Widths(rev.Consts, rev.Scl())
 	edge := -back
 	if rev.Facing != att.Facing {

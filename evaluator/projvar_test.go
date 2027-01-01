@@ -107,3 +107,38 @@ func TestProjClsnOverlap_LooksAtBothBoxesOfTheProjectile(t *testing.T) {
 		}
 	}
 }
+
+// The boxes of the fighter a projectile is tested against are the changed ones: moved by an OverrideClsn, scaled by a
+// TransformClsn, and a size box that was taken away is no box, not one at the origin (projClsnCheckSingle, v1.0.0,
+// char.go:10300-10382, getClsn 10205-10290).
+func TestProjClsnOverlap_FollowsTheChangesOfTheBoxesOfItsTarget(t *testing.T) {
+	box := []air.ClsnBox{{Left: -5, Top: -5, Right: 5, Bottom: 5}}
+	for _, c := range []struct {
+		name    string
+		changes ClsnChanges
+		kept    ClsnScaleKept
+		kind    string
+		at      float64
+		want    float64
+	}{
+		{"as it is, out of reach", ClsnChanges{}, ClsnScaleKept{}, "Clsn2", 62, 0},
+		{"scaled to reach it", ClsnChanges{}, ClsnScaleKept{Mul: [2]float64{3, 3}, Set: true}, "Clsn2", 62, 1},
+		{"scaled away from it", ClsnChanges{}, ClsnScaleKept{Mul: [2]float64{0.1, 0.1}, Set: true}, "Clsn2", 58, 0},
+		{"as it is, in reach", ClsnChanges{}, ClsnScaleKept{}, "Clsn2", 58, 1},
+		{"its box moved to it", ClsnChanges{Overrides: []ClsnOverride{{Group: 2, Index: 0, Rect: [4]float64{5, -5, 25, 5}}}}, ClsnScaleKept{}, "Clsn2", 70, 1},
+		{"its box taken away", ClsnChanges{Overrides: []ClsnOverride{{Group: 2, Index: -1}}}, ClsnScaleKept{}, "Clsn2", 52, 0},
+		{"its size box taken away, not put at the origin", ClsnChanges{Overrides: []ClsnOverride{{Group: 3, Index: -1}}}, ClsnScaleKept{}, "Size", 0, 0},
+	} {
+		target := &Context{FighterState: match.FighterState{Side: match.SideP2, Position: match.Position{X: 50}},
+			Anims:       map[int]air.Animation{0: {Frames: []air.Frame{{Time: -1, Clsn2: box}}}},
+			ClsnChanges: c.changes, ClsnScaleKept: c.kept}
+		ctx := Context{P2: target, Anims: map[int]air.Animation{200: {Frames: []air.Frame{{Time: -1, Clsn1: box}}}}}
+		ctx.SeeProjectile = func(_, _ *Context, id, index int) (ProjectileState, bool) {
+			place := ProjectileState{Anim: 200, Scl: 1, Position: match.Position{X: c.at}, Space: hitdetect.Space{Pos: 1, Anim: 1, XScale: 1, YScale: 1}}
+			return place, id == -1 && index == 0
+		}
+		if got := evalFloat(t, "ProjClsnOverlap(0, 57, "+c.kind+")", ctx); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}

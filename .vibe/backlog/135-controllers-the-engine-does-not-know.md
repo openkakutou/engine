@@ -5,15 +5,14 @@ depends_on: [145]
 # The controllers of Ikemen GO v1.0.0 the engine does not know
 
 ## Description
-Checked on 2026-12-29: of the 159 controllers in the table of Ikemen GO v1.0.0 (`src/compiler.go`), `IsSupportedController` answers no for these 56 (`Zoom`, `SndPan`, `ScoreAdd`, `TargetScoreAdd`, `Text`, `ModifyText` and `RemoveText` were done since, then `ModifySnd` without its pan and loop and the eight of the dizziness and the guard, item 125, then `TargetAdd`, the seven of the maps and `RemapSprite`, decision 075, then `ModifyStageBG`, `ModifyBGCtrl` and `ModifyStageVar`: 29 are left). A character that uses one plays on without its effect.
+Checked on 2026-12-29: of the 159 controllers in the table of Ikemen GO v1.0.0 (`src/compiler.go`), `IsSupportedController` answers no for these 56 (`Zoom`, `SndPan`, `ScoreAdd`, `TargetScoreAdd`, `Text`, `ModifyText` and `RemoveText` were done since, then `ModifySnd` without its pan and loop and the eight of the dizziness and the guard, item 125, then `TargetAdd`, the seven of the maps and `RemapSprite`, decision 075, then `ModifyStageBG`, `ModifyBGCtrl` and `ModifyStageVar`, then the nine of item 162: 20 are left). A character that uses one plays on without its effect.
 
 - **Texts and output:** AppendToClipboard, ClearClipboard, DisplayToClipboard, PrintToConsole
-- **Camera and stage:** Camera, Depth, GroundLevelOffset, ModifyBGCtrl3D
+- **Camera and stage:** Camera, Depth, ModifyBGCtrl3D
 - **Sound:** ModifyBGM, PlayBGM
-- **Attacks and boxes:** ModifyHitDef, ModifyReversalDef, OverrideClsn, TransformClsn
-- **Inputs:** AssertAnalogVector, AssertCommand, AssertInput, ShiftInput, ChangeMovelist
+- **Inputs:** AssertAnalogVector, AssertInput, ChangeMovelist
 - **Drawing:** ShaderSet, TransformSprite
-- **Match:** MatchRestart, RoundTimeAdd, RoundTimeSet, Storyboard, LoadFile, SaveFile, LoadState, SaveState
+- **Match:** MatchRestart, Storyboard, LoadFile, SaveFile, LoadState, SaveState
 
 Some may be read by the game instead: not checked.
 

@@ -3,7 +3,6 @@ package evaluator
 import (
 	"fmt"
 
-	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2/hitdetect"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -57,45 +56,14 @@ func (c *Context) clsnOverlaps(own boxKind, id int, others boxKind) bool {
 	if c.Asserted.Has("projtypecollision") && other.Asserted.Has("projtypecollision") {
 		own, others = boxClsn2, boxClsn2
 	}
-	// The fighter's own boxes are read before the reading of the other begins: c may itself be a fighter read
-	// through a redirection, which the reading of the other puts aside.
-	boxes := c.worldBoxes(own)
-	return withRedirect(other, c, noP2, func(read *Context) bool {
-		return anyTouch(boxes, read.worldBoxes(others))
-	})
-}
-
-func anyTouch(boxes, others []hitdetect.Rect) bool {
-	for _, a := range boxes {
-		for _, b := range others {
-			if a.Touches(b) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// worldBoxes are the boxes of that kind of the frame the fighter is to show, none without an animation.
-func (c *Context) worldBoxes(kind boxKind) []hitdetect.Rect {
-	anim, ok := currentAnimation(c)
+	mine, ok := c.boxSide(own)
 	if !ok {
-		return nil
+		return false
 	}
-	place := c.DrawnAt(c.Position)
-	if kind == boxSize {
-		return []hitdetect.Rect{c.SizeBoxAt(place)}
-	}
-	return c.rectsOf(c.shownClsn(anim, kind), place)
-}
-
-func (c *Context) rectsOf(boxes []air.ClsnBox, place match.Position) []hitdetect.Rect {
-	rects := make([]hitdetect.Rect, len(boxes))
-	for i, box := range boxes {
-		r := &rects[i]
-		r.MinX, r.MinY, r.MaxX, r.MaxY = hitdetect.WorldBoxIn(place, c.Facing, box, c.ClsnSpace())
-	}
-	return rects
+	return withRedirect(other, c, noP2, func(read *Context) bool {
+		theirs, ok := read.boxSide(others)
+		return ok && BoxesTouch(mine, theirs)
+	})
 }
 
 // boxesTime is the time in its animation of the frame whose boxes are read: the one it is at, but for a fighter that
@@ -111,16 +79,29 @@ func (c *Context) boxesTime() int {
 	return c.Drawn.Time
 }
 
-// ClsnSpace is what brings the fighter's place and boxes to the common space.
+// ClsnSpace is what brings the fighter's place and boxes to the common space: what scales them, times what a TransformClsn
+// multiplied them by, and the angle it turned them by.
 func (c *Context) ClsnSpace() hitdetect.Space {
 	anim, xscale, yscale := c.ClsnScale()
-	return hitdetect.Space{Pos: c.Scl(), Anim: anim, XScale: xscale, YScale: yscale}
+	if c.ClsnScaleKept.Set {
+		mulX, mulY := c.clsnScaleMul()
+		xscale, yscale = float64(float32(xscale)*float32(mulX)), float64(float32(yscale)*float32(mulY))
+	}
+	return hitdetect.Space{Pos: c.Scl(), Anim: anim, XScale: xscale, YScale: yscale, Angle: c.ClsnChanges.Angle}
 }
 
 // SizeBoxAt is the fighter's size box in the common space, y up, were it at place (sizeToBox, v1.0.0,
-// char.go:10185-10198).
-func (c *Context) SizeBoxAt(place match.Position) hitdetect.Rect {
+// char.go:10185-10198); false when an OverrideClsn took it away.
+func (c *Context) SizeBoxAt(place match.Position) (hitdetect.Rect, bool) {
 	scl := c.Scl()
+	if c.HasClsnOverrides() {
+		box, ok := c.SizeBox()
+		if !ok {
+			return hitdetect.Rect{}, false
+		}
+		minX, minY, maxX, maxY := hitdetect.WorldEdgesIn(place, c.Facing, box, hitdetect.Space{Pos: scl, Anim: scl, XScale: 1, YScale: 1})
+		return hitdetect.Rect{MinX: minX, MinY: minY, MaxX: maxX, MaxY: maxY}, true
+	}
 	front, back := c.Body.Widths(c.Consts, scl)
 	above, below := c.Body.Heights(c.Consts, scl)
 	left, right := -back, front
@@ -132,5 +113,5 @@ func (c *Context) SizeBoxAt(place match.Position) hitdetect.Rect {
 	return hitdetect.Rect{
 		MinX: match.Float32(x + match.ToCommon(left, scl)), MaxX: match.Float32(x + match.ToCommon(right, scl)),
 		MinY: match.Float32(y - match.ToCommon(below, scl)), MaxY: match.Float32(y + match.ToCommon(above, scl)),
-	}
+	}, true
 }

@@ -81,3 +81,41 @@ func TestClsnOverlap_OfAFighterReadThroughARedirection_KnowsWhoReads(t *testing.
 		t.Errorf("= %v, want 1: the enemy has acted, its second frame reaches 20", got)
 	}
 }
+
+// The boxes ClsnOverlap compares are the changed ones: scaled by a TransformClsn, turned by its angle, or overridden
+// (clsnCheck, v1.0.0, char.go:10417-10520).
+func TestClsnOverlap_FollowsTheChangesOfTheBoxes(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		elapsed   int
+		changes   ClsnChanges
+		kept      ClsnScaleKept
+		wantTouch float64
+	}{
+		{"as it is", 2, ClsnChanges{}, ClsnScaleKept{}, 1},
+		{"scaled by a half", 2, ClsnChanges{}, ClsnScaleKept{Mul: [2]float64{0.5, 1}, Set: true}, 0},
+		{"scaled to reach it", 0, ClsnChanges{}, ClsnScaleKept{Mul: [2]float64{2, 1}, Set: true}, 1},
+		{"turned by 90 degrees", 2, ClsnChanges{Angle: 90}, ClsnScaleKept{}, 0},
+		{"a box that reaches it", 0, ClsnChanges{Overrides: []ClsnOverride{{Group: 1, Index: 0, Rect: [4]float64{0, -40, 40, -30}}}}, ClsnScaleKept{}, 1},
+		{"its box taken away", 2, ClsnChanges{Overrides: []ClsnOverride{{Group: 1, Index: -1}}}, ClsnScaleKept{}, 0},
+	} {
+		ctx := facingFighters()
+		ctx.AnimElapsed = c.elapsed
+		ctx.ClsnChanges, ctx.ClsnScaleKept = c.changes, c.kept
+		if got := evalFloat(t, "ClsnOverlap(Clsn1, 57, Clsn2)", ctx); got != c.wantTouch {
+			t.Errorf("%s: %v, want %v", c.name, got, c.wantTouch)
+		}
+	}
+}
+
+// A fighter with no size box reads no P2BodyDist: a NaN in v1.0.0 (bodyDistX, char.go:9034-9038), an undefined value here.
+func TestP2BodyDist_OfAFighterWithoutASizeBox_IsUndefined(t *testing.T) {
+	ctx := facingFighters()
+	ctx.ClsnChanges.Overrides = []ClsnOverride{{Group: 3, Index: -1}}
+	ctx.IkemenChar = true // P2BodyDist Y is the gap between the size boxes only for one of them
+	for _, expr := range []string{"P2BodyDist X", "P2BodyDist Y"} {
+		if v, err := Evaluate(expr, ctx); err != nil || v.Kind != KindUndefined {
+			t.Errorf("%s = %v, %v, want undefined", expr, v, err)
+		}
+	}
+}

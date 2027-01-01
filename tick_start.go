@@ -89,6 +89,8 @@ func setTeamPlace(state *match.TeamState, rt *FighterRuntime, slot int) {
 		LifeShare:         state.Options.LifeShare,
 		TurnsRecoveryBase: state.Options.TurnsRecoveryBase, TurnsRecoveryBonus: state.Options.TurnsRecoveryBonus,
 	}
+	// The round's time is the match's: a turn that sets it shares it with the others (shareRoundTimer), and a helper takes it
+	// as its own turn begins.
 	rt.Context.RoundTimer = state.RoundTimer
 	rt.Context.PauseTime, rt.Context.SuperTime = state.PauseTime, state.SuperTime
 	rt.Context.PauseTrigger = pauseTrigger(state, rt)

@@ -2,6 +2,7 @@ package input
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/openkakutou/character/cmd"
@@ -28,8 +29,22 @@ func TestCheatable_IsAMultiStepOrMultiKeyCommand(t *testing.T) {
 func TestCheatList_IsInTheOrderOfFirstAppearanceOwnThenCommonWithoutRepeats(t *testing.T) {
 	own := cmd.CommandFile{Commands: []cmd.Command{{Name: "b", Input: "a"}, {Name: "a", Input: "a+b"}, {Name: "b", Input: "F, a"}}}
 	common := []cmd.Command{{Name: "a", Input: "x"}, {Name: "recovery", Input: "x+y"}}
-	want := []Cheat{{"b", false}, {"a", true}, {"recovery", true}}
+	want := []Cheat{{"b", false, 1}, {"a", true, 1}, {"recovery", true, 1}}
 	if got := CheatList(own, common); !reflect.DeepEqual(got, want) {
 		t.Errorf("CheatList = %v, want %v", got, want)
+	}
+}
+
+// The buffer time of a command of the list is its own, else the defaults', 1 at least (compiler.go:8299, 8315).
+func TestCheatList_GivesTheBufferTimeOfTheFirstCommandOfAName(t *testing.T) {
+	own := cmd.CommandFile{Defaults: cmd.CommandDefaults{BufferTime: 3}, Commands: []cmd.Command{
+		{Name: "default", Input: "a"}, {Name: "own", Input: "b", BufferTime: 7}, {Name: "none", Input: "c", ZeroBufferTime: true}, {Name: "default", Input: "d", BufferTime: 9},
+	}}
+	var got []int
+	for _, c := range CheatList(own, []cmd.Command{{Name: "common", Input: "e"}}) {
+		got = append(got, c.BufferTime)
+	}
+	if want := []int{3, 7, 1, 3}; !slices.Equal(got, want) {
+		t.Errorf("buffer times %v, want %v", got, want)
 	}
 }

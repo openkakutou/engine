@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/openkakutou/character/air"
-	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/combat"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
@@ -45,21 +44,8 @@ type FighterRuntime struct {
 	// function, wrong argument or return count), in a buffer reused like
 	// Unsupported.
 	SkippedCalls []string
-	// HitDef is the fighter's active HitDef, armed when its controller runs
-	// and kept while Context.HitDefAttr is (a state change without
-	// hitdefpersist clears both). HitDefHits has a bit set for each slot it
-	// has hit, as Ikemen GO's hitdefTargets keeps a HitDef from hitting the
-	// same fighter twice (char.go:869, 11193-11195); every bit is set once a
-	// HitOnce HitDef has hit. HitDefSide is the HitDef's teamside, its
-	// fighter's own unless the HitDef gives one.
-	HitDef     cns.Controller
-	HitDefHits uint8
-	HitDefSide match.Side
-	// hitDefHelpers are the helpers it has hit, hitDefOwner the slot whose state it was run
-	// from (statePN), and parsedHitDef its parameters (hitParams).
-	hitDefHelpers []evaluator.TargetRef
-	hitDefOwner   int
-	parsedHitDef  *combat.HitDefParams
+	// The fighter's HitDef is Context.HitDef; noHitDef is the parameters of a fighter with no HitDef (hitParams).
+	noHitDef *combat.HitDefParams
 	// Projectiles are the fighter's live projectiles, its helpers' included.
 	Projectiles []Projectile
 	// Helpers are the player's helpers; NextHelper numbers them.
@@ -125,7 +111,7 @@ type FighterRuntime struct {
 	acts       bool
 	hitActive  bool
 	// tradeLost is a throw that lost its draw against another in the tick (atktmp = -1); hitBefore and
-	// helpersHitBefore are HitDefHits and the length of hitDefHelpers as the tick's hits begin.
+	// helpersHitBefore are HitDefHits and the length of HitDefHelpers as the tick's hits begin.
 	tradeLost bool
 	// reversalStood is that the fighter's ReversalDef was not spent before the tick's hits, nor by a
 	// reversal once those have landed.
@@ -212,6 +198,7 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	if ctx.IsHelper {
 		ctx.FollowStateOwner()
 		ctx.StateEntryPending = true
+		ctx.NoCommandList = true
 		return FighterRuntime{Context: ctx, unborn: true}, nil
 	}
 	if _, err := enterState(&ctx, def); err != nil {

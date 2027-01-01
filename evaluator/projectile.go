@@ -122,7 +122,7 @@ type ProjectileSpawn struct {
 	// HitDef is the projectile's HitDef parameters, as written; the root package
 	// evaluates their numbers as the controller's run ends (stateRuns.add).
 	HitDef map[string]string
-	// HitDefIkemen is that the states that threw it are an Ikemen GO character's (Context.HitDefIkemen): its HitDef keeps it.
+	// HitDefIkemen is that the states that threw it are an Ikemen GO character's (Context.RunsIkemenStates when it was thrown): its HitDef keeps it.
 	HitDefIkemen bool
 	// TeamSide is the projectile's teamside: its thrower's side unless the
 	// controller gives one (bytecode.go:9559-9565).

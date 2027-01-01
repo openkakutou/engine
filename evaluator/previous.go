@@ -28,4 +28,5 @@ func (c *Context) ChangeAnim(number int, fromOpponent bool) {
 	c.Anim = number
 	c.AnimFromOpponent = fromOpponent
 	c.AnimElapsed = 0
+	c.RefreshClsnScale()
 }

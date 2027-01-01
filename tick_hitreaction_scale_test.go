@@ -99,30 +99,3 @@ func TestTick_AHitThatSendsIntoAState_GivesItsLengthsInThatSpace(t *testing.T) {
 		t.Errorf("snap moves it by %v, want %v", c.GetHit.XOff, want)
 	}
 }
-
-// Without a guard.hittime a guard holds for the ground.hittime; in v1.0.0 for the ground.slidetime when the HitDef is run
-// by a MUGEN character's states (char.go:878-884), whose guard slides for the ground.slidetime either way.
-func TestSetGuardTimes_TheDefaults(t *testing.T) {
-	const unwritten = -1
-	for _, tc := range []struct {
-		name                   string
-		ikemen, bugs           bool
-		hitTime, slideTime     int
-		wantHitTime, wantSlide int
-	}{
-		{"MUGEN states", false, false, unwritten, unwritten, 12, 7},
-		{"MUGEN states, v1.0.0's bugs", false, true, unwritten, unwritten, 7, 7},
-		{"MUGEN states, slidetime written", false, false, unwritten, 3, 12, 3},
-		{"MUGEN states, hittime written", false, false, 20, unwritten, 20, unwritten},
-		{"Ikemen GO states", true, false, unwritten, unwritten, 12, unwritten},
-		{"Ikemen GO states, v1.0.0's bugs", true, true, unwritten, unwritten, 12, unwritten},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			params := combat.HitDefParams{GuardHitTime: tc.hitTime, GuardSlideTime: tc.slideTime, GroundSlideTime: 7, GroundHitTime: 12, IkemenStates: tc.ikemen}
-			setGuardTimes(&params, tc.bugs)
-			if params.GuardHitTime != tc.wantHitTime || params.GuardSlideTime != tc.wantSlide {
-				t.Errorf("guard.hittime %d, guard.slidetime %d; want %d, %d (-1: the guard.hittime)", params.GuardHitTime, params.GuardSlideTime, tc.wantHitTime, tc.wantSlide)
-			}
-		})
-	}
-}

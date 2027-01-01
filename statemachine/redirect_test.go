@@ -139,9 +139,9 @@ func TestApplyController_ChangeStateAndSelfState_ActOnTheOneNamed(t *testing.T) 
 }
 
 // The controllers of v1.0.0 that never call getRedirectedChar: a redirectid written on them is not read
-// (bytecode.go:6054, 6072, 10302, 10809, 11687, 14234, 15023, 12980).
+// (bytecode.go:6054, 6072, 10302, 10809, 11687, 14234, 15023, 12980, 12576-12614).
 func TestControllers_TheOnesWithoutRedirectIDRunWhateverItNames(t *testing.T) {
-	for _, name := range []string{"AllPalFX", "BGPalFX", "EnvShake", "EnvColor", "Zoom", "ModifyStageVar", "ModifyStageBG", "ModifyBGCtrl", "Null"} {
+	for _, name := range []string{"AllPalFX", "BGPalFX", "EnvShake", "EnvColor", "Zoom", "ModifyStageVar", "ModifyStageBG", "ModifyBGCtrl", "Null", "RoundTimeAdd", "RoundTimeSet"} {
 		e := controllers[strings.ToLower(name)]
 		if e == nil || e.forMatch == nil {
 			t.Errorf("%s is not registered for the match: a redirectid written on it would refuse it", name)
@@ -169,6 +169,7 @@ var provedElsewhere = map[string]string{
 	"targetdizzypointsadd": "target_atonce_test.go", "targetguardpointsadd": "target_atonce_test.go",
 	"targetpoweradd": "target_atonce_test.go", "targetscoreadd": "redirect_atonce_test.go", "targetvelset": "redirect_atonce_test.go",
 	"targetveladd": "target_atonce_test.go", "targetdrop": "target_atonce_test.go", "targetadd": "redirect_atonce_test.go",
+	"shiftinput": "shift_input_test.go", // acts on the runner, whoever the redirectid names (bytecode.go:15395-15413)
 }
 
 // namedCases has a case for every type of the families moved by backlog item 148, each by the lower-cased name.
@@ -521,8 +522,8 @@ func init() {
 	namedCases["attackdist"] = namedCase{
 		params:  map[string]string{"value": differs + ", " + differs},
 		prepare: inSpaces,
-		observe: bothOf(func(c *evaluator.Context) any { return c.HitDefGuardDist }),
-		want:    []any{[2]float64{}, [2]float64{6, 6}},
+		observe: bothOf(func(c *evaluator.Context) any { return c.GuardDist() }),
+		want:    []any{[2]float64{160, 0}, [2]float64{6, 6}}, // the runner keeps the default reach of its constants
 	}
 	namedCases["offset"] = namedCase{
 		params:  map[string]string{"x": differs, "y": differs},
@@ -813,31 +814,21 @@ func init() {
 		},
 		want: []any{"", false, "hello", true},
 	}
-	// Family 11, attacks: the HitDef is the one named's, its numbers read on the runner and written as they are, and the
-	// engine is told to arm it (bytecode.go:7966-8070, 8098-8258, 8433).
-	var armed []*evaluator.Context
-	var armedTypes []string
-	armSpy := func(runner, enemy *evaluator.Context) {
-		armed, armedTypes = nil, nil
-		runner.ArmHitDef = func(_, on *evaluator.Context, hitDef cns.Controller) {
-			armed, armedTypes = append(armed, on), append(armedTypes, hitDef.Type)
-		}
-	}
+	// Family 11, attacks: the HitDef is the one named's, its numbers read on the runner and written as they are
+	// (bytecode.go:7966-8070, 8098-8258, 8433).
 	namedCases["hitdef"] = namedCase{
-		params:  map[string]string{"attr": "S, NA", "damage": differs},
-		prepare: armSpy,
+		params: map[string]string{"attr": "S, NA", "damage": differs},
 		observe: func(runner, enemy *evaluator.Context) []any {
-			return []any{len(runner.RanHitDefs), runner.HitDefAttr != 0, enemy.HitDefAttr != 0, enemy.HitDefWritten["damage"], len(armed) == 1 && armed[0] == enemy}
+			return []any{runner.ArmedAttr() != 0, enemy.ArmedAttr() != 0, writtenDamage(enemy)}
 		},
-		want: []any{0, false, true, "3", true},
+		want: []any{false, true, "3"},
 	}
 	namedCases["reversaldef"] = namedCase{
-		params:  map[string]string{"reversal.attr": "SCA, NA", "attr": "S, NA", "damage": differs},
-		prepare: armSpy,
+		params: map[string]string{"reversal.attr": "SCA, NA", "attr": "S, NA", "damage": differs},
 		observe: func(runner, enemy *evaluator.Context) []any {
-			return []any{runner.ReversalAttr != 0, enemy.ReversalAttr != 0, enemy.Reversal["damage"], len(armed) == 1 && armed[0] == enemy && armedTypes[0] == ""}
+			return []any{runner.ReversalAttr() != 0, enemy.ReversalAttr() != 0, enemy.Reversal()["damage"]}
 		},
-		want: []any{false, true, "3", true},
+		want: []any{false, true, "3"},
 	}
 	// The speeds, the offset and the bounds are in the space of the one that throws it, a whole number for a bound.
 	namedCases["projectile"] = namedCase{
@@ -1044,4 +1035,12 @@ func TestControllers_PalFXForAHelperWithoutOwnPal_ChangesNothing(t *testing.T) {
 	if enemy.PalFX.Time != 0 {
 		t.Errorf("the effect of the one named lasts %d, want nothing written", enemy.PalFX.Time)
 	}
+}
+
+// writtenDamage is the damage the HitDef of ctx writes, "" without a HitDef.
+func writtenDamage(ctx *evaluator.Context) string {
+	if ctx.HitDef == nil {
+		return ""
+	}
+	return ctx.HitDef.Written["damage"]
 }

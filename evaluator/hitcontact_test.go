@@ -117,7 +117,7 @@ func TestEval_HitDefAttr_MatchesWhenTheFighterAttacksWithAnOverlappingAttribute(
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := Context{MoveType: 'A', HitDefAttr: standingNormal}
+	ctx := Context{MoveType: 'A', HitDef: &HitDef{Attr: standingNormal}}
 	cases := []struct {
 		expr string
 		want float64
@@ -151,7 +151,7 @@ func TestEval_HitDefAttr_OfTheOpponent_ReadsItsAttribute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := Context{P2: &Context{MoveType: 'A', HitDefAttr: scAT}}
+	ctx := Context{P2: &Context{MoveType: 'A', HitDef: &HitDef{Attr: scAT}}}
 	if got := evalFloat(t, "p2,hitDefAttr = SC,AT", ctx); got != 1 {
 		t.Errorf("p2,hitDefAttr = SC,AT = %v, want 1", got)
 	}

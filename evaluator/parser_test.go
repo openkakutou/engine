@@ -173,8 +173,8 @@ func TestEvaluate_ReversalDefAttr(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := Context{ReversalAttr: attr}
-	ctx.P2 = &Context{ReversalAttr: attr}
+	ctx := Context{HitDef: &HitDef{ReversalAttr: attr}}
+	ctx.P2 = &Context{HitDef: &HitDef{ReversalAttr: attr}}
 	for expr, want := range map[string]bool{"ReversalDefAttr = SCA, AA": true, "ReversalDefAttr = SCA, AT": false, "p2,reversaldefattr = SCA,AA,AT,AP": true} {
 		v, err := Evaluate(expr, ctx)
 		if err != nil || v.Bool() != want {

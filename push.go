@@ -6,7 +6,6 @@ import (
 
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/engine/v2/evaluator"
-	"github.com/openkakutou/engine/v2/hitdetect"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -38,8 +37,12 @@ func pushFighters(p1, p2 *evaluator.Context, frames [2]air.Frame, limits [2]floa
 	if p1.Side != p2.Side && (p1.PushAffectTeam < 0 || p2.PushAffectTeam < 0) {
 		return
 	}
-	l1, r1, b1, t1 := sizeBox(p1)
-	l2, r2, b2, t2 := sizeBox(p2)
+	// A fighter whose size box an OverrideClsn took away pushes nobody (getAnySizeBox, v1.0.0, char.go:13875-13880).
+	l1, r1, b1, t1, ok1 := sizeBox(p1)
+	l2, r2, b2, t2, ok2 := sizeBox(p2)
+	if !ok1 || !ok2 {
+		return
+	}
 	overlapX := match.Float32(axisOverlap(l1, r1, l2, r2))
 	if overlapX <= 0 || axisOverlap(b1, t1, b2, t2) < 0 {
 		return
@@ -127,31 +130,16 @@ func facingSign(f match.Facing) float64 {
 }
 
 // sizeBox is ctx's size box in the common space, Y up: left, right, bottom, top, from the body its
-// last action left (sizeToBox, v1.0.0, char.go:10184-10200).
-func sizeBox(ctx *evaluator.Context) (left, right, bottom, top float64) {
-	box := ctx.SizeBoxAt(ctx.Position)
-	return box.MinX, box.MaxX, box.MinY, box.MaxY
+// last action left (sizeToBox, v1.0.0, char.go:10184-10200); not ok when an OverrideClsn took it away.
+func sizeBox(ctx *evaluator.Context) (left, right, bottom, top float64, ok bool) {
+	box, ok := ctx.SizeBoxAt(ctx.Position)
+	return box.MinX, box.MaxX, box.MinY, box.MaxY, ok
 }
 
 // clsn2Touch reports whether any Clsn2 box of p1 overlaps one of p2's, by
 // Ikemen GO's rule where touching counts (clsnCheck, v1.0.0, char.go:10417-10520).
 func clsn2Touch(p1, p2 *evaluator.Context, frames [2]air.Frame) bool {
-	for _, a := range frames[match.SideP1].Clsn2 {
-		al, ar, ab, at := clsnWorld(p1, a)
-		for _, b := range frames[match.SideP2].Clsn2 {
-			bl, br, bb, bt := clsnWorld(p2, b)
-			if axisOverlap(al, ar, bl, br) >= 0 && axisOverlap(ab, at, bb, bt) >= 0 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// clsnWorld is box in world space, Y up (decision 009).
-func clsnWorld(ctx *evaluator.Context, box air.ClsnBox) (left, right, bottom, top float64) {
-	left, bottom, right, top = hitdetect.WorldBoxIn(ctx.DrawnAt(ctx.Position), ctx.Facing, box, spaceOf(ctx))
-	return left, right, bottom, top
+	return evaluator.BoxesTouch(p1.ClsnSideOf(frames[match.SideP1].Clsn2, 2), p2.ClsnSideOf(frames[match.SideP2].Clsn2, 2))
 }
 
 // axisOverlap is Ikemen GO's RectIntersectAABB overlap on one axis
@@ -198,10 +186,10 @@ func runPriority(ctx *evaluator.Context) int {
 // (collisionDetection getPr, v1.0.0, char.go:14165-14174): a ReversalDef 2, a HitDef
 // 1, neither 0.
 func pushPriority(ctx *evaluator.Context) int {
-	if ctx.ReversalAttr != 0 && !ctx.ReversalSpent {
+	if ctx.ReversalAttr() > 0 && !ctx.ReversalSpent() {
 		return 2
 	}
-	if ctx.HitDefAttr != 0 {
+	if ctx.ArmedAttr() > 0 {
 		return 1
 	}
 	return 0

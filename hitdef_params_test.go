@@ -12,10 +12,8 @@ import (
 // filledParams is the HitDef that written gives, of the attr attr, with the power, red life and points it leaves out
 // filled in by the constants of owner, as they are when a hit lands.
 func filledParams(written map[string]string, attr string, owner *evaluator.Context) combat.HitDefParams {
-	params := combat.ParseHitDef(written)
-	params.Attr, _ = evaluator.ParseAttr(attr, true)
-	fillShares(&params, owner, written["damage"])
-	return params
+	parsed, _ := evaluator.ParseAttr(attr, true)
+	return combat.ResolveHitDef(written, written["damage"], owner.FillInput(parsed, false, false))
 }
 
 func TestResolveHitDef_EvaluatesNumbersAndKeepsWords(t *testing.T) {

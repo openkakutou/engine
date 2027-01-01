@@ -257,3 +257,17 @@ func TestProjectile_ProjVarGuardFlag_ReadsEveryLetter(t *testing.T) {
 		t.Errorf("guardflag MAF reads %b, want F, A and H set", got)
 	}
 }
+
+// A fall.envshake.phase not written gives the fighter hit a phase of 0, as v1.0.0's NaN reads in GetHitVar, whatever the
+// frequency: the default 90 is chosen when the shake runs (ShakePhase), not when the HitDef is read (char.go:799).
+func TestGiveFall_PhaseNotWrittenAtFrequency120_ReadsZero(t *testing.T) {
+	params := combat.ParseHitDef(map[string]string{"fall.envshake.time": "10", "fall.envshake.freq": "120"})
+	var g evaluator.GetHit
+	giveFall(&g, params, 1, 1)
+	if g.FallEnvShake.Phase != 0 || g.FallEnvShake.PhaseWritten {
+		t.Errorf("phase %v written %v, want 0 and not written", g.FallEnvShake.Phase, g.FallEnvShake.PhaseWritten)
+	}
+	if g.FallEnvShake.ShakePhase() != 90 {
+		t.Errorf("ShakePhase %v, want 90 from the frequency", g.FallEnvShake.ShakePhase())
+	}
+}

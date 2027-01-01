@@ -35,10 +35,10 @@ func compileHitDefVar(n callNode) code {
 		return failing(fmt.Errorf("evaluator: HitDefVar: unknown variable %q", name.name))
 	}
 	return reading(func(ctx *Context) Value {
-		params := combat.ParseHitDefAt(ctx.HitDefWritten, ctx.OriginScl())
-		params.Attr, _ = ParseAttr(ctx.HitDefWritten["attr"], true)
-		params.IkemenStates = ctx.HitDefIkemen
-		return read(&hitDefRead{ctx: ctx, params: params, written: ctx.HitDefWritten})
+		if ctx.HitDef == nil {
+			return read(&hitDefRead{ctx: ctx, params: combat.ParseHitDefAt(nil, ctx.OriginScl())})
+		}
+		return read(&hitDefRead{ctx: ctx, params: ctx.HitDef.Params, written: ctx.HitDef.Written})
 	})
 }
 
@@ -138,9 +138,9 @@ func hitDefNumber(name string) func(h *hitDefRead) int {
 func hitDefLength(name string) func(h *hitDefRead) float64 {
 	switch name {
 	case "guard.dist.width.front":
-		return func(h *hitDefRead) float64 { return h.ctx.HitDefGuardDist[0] }
+		return func(h *hitDefRead) float64 { return h.ctx.GuardDist()[0] }
 	case "guard.dist.width.back":
-		return func(h *hitDefRead) float64 { return h.ctx.HitDefGuardDist[1] }
+		return func(h *hitDefRead) float64 { return h.ctx.GuardDist()[1] }
 	case "guard.dist.height.top":
 		return func(h *hitDefRead) float64 { return h.reach("height", 0, "top") }
 	case "guard.dist.height.bottom":

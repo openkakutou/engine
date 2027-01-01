@@ -286,19 +286,23 @@ func (c *Context) projectileOverlaps(index, id int, kind boxKind) bool {
 		return false
 	}
 	elem, _ := ElementAt(anim, p.AnimElapsed)
-	hurts, attacks := p.rectsOf(anim.Frames[elem].Clsn2), p.rectsOf(anim.Frames[elem].Clsn1)
+	frame := anim.Frames[elem]
 	if other.Asserted.Has("projtypecollision") {
-		kind, attacks = boxClsn2, nil
+		kind = boxClsn2
+		return withRedirect(other, c, noP2, func(read *Context) bool { return p.touches(frame.Clsn2, read, kind) })
 	}
-	boxes := withRedirect(other, c, noP2, func(read *Context) []hitdetect.Rect { return read.worldBoxes(kind) })
-	return anyTouch(attacks, boxes) || anyTouch(hurts, boxes)
+	return withRedirect(other, c, noP2, func(read *Context) bool {
+		return p.touches(frame.Clsn1, read, kind) || p.touches(frame.Clsn2, read, kind)
+	})
 }
 
-func (p *ProjectileState) rectsOf(boxes []air.ClsnBox) []hitdetect.Rect {
-	rects := make([]hitdetect.Rect, len(boxes))
-	for i, box := range boxes {
-		r := &rects[i]
-		r.MinX, r.MinY, r.MaxX, r.MaxY = hitdetect.WorldBoxIn(p.Position, p.Facing, box, p.Space)
+// touches is whether a box of the projectile, of the boxes given, touches one of that kind of the fighter read, its scale,
+// its angle and its overridden boxes included, a size box taken away touching nothing (projClsnCheckSingle, v1.0.0,
+// char.go:10300-10382).
+func (p *ProjectileState) touches(boxes []air.ClsnBox, read *Context, kind boxKind) bool {
+	theirs, ok := read.boxSide(kind)
+	if !ok {
+		return false
 	}
-	return rects
+	return BoxesTouch(ClsnSide{Position: p.Position, Facing: p.Facing, Space: p.Space, Boxes: boxes}, theirs)
 }

@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"github.com/openkakutou/character/cns"
+	"github.com/openkakutou/engine/v2/match"
 	"testing"
 
 	"github.com/openkakutou/engine/v2/input"
@@ -77,5 +79,42 @@ func TestTick_JamAI_AKeyctrlHelperDrawsItsOwnKeys(t *testing.T) {
 	// still running.
 	if extra := with - without; extra < 9 {
 		t.Errorf("a keyctrl helper drew %d more numbers than one without keyctrl, want at least 9", extra)
+	}
+}
+
+// A keyctrl helper played by the computer guards with the keys its commands were updated with, the ShiftInput pairs applied
+// (helper.go reads the keys once, char.go:11738-11839): with left, its back, moved to up, it does not guard on a tick the
+// computer held left. Over several ticks, for the first ticks that hold left.
+func TestTick_JamAI_AKeyctrlHelperGuardsWithTheShiftedKeys(t *testing.T) {
+	prog := spawnerProgram(map[string]string{"keyctrl": "1"})
+	st := prog.States[1000]
+	st.Ctrl = true
+	st.Controllers = []cns.Controller{ctrlWith("ShiftInput", "1", map[string]string{"input": "L", "output": "U"})}
+	prog.States[1000] = st
+	state, progs, rts := projMatch(t, prog, 900)
+	rts[0].Context.AILevel = 8
+	rts[0].JamAI = true
+	s := *state
+	heldLeft := 0
+	for tick := 1; tick <= 400; tick++ {
+		res, err := Tick(s, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60, Round: &RoundProgress{State: 2}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, rts = res.State, res.Fighters
+		if len(res.Helpers[match.SideP1]) == 0 || tick < 3 {
+			continue
+		}
+		h := &res.Helpers[match.SideP1][0]
+		if !h.keys.Left || h.Context.Facing != match.FacingRight {
+			continue
+		}
+		heldLeft++
+		if h.Context.Guarding {
+			t.Fatalf("tick %d: the helper guards, its back shifted to up, on a tick the computer held left", tick)
+		}
+	}
+	if heldLeft == 0 {
+		t.Fatal("the computer never held left in 400 ticks: the test proves nothing")
 	}
 }

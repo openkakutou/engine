@@ -190,7 +190,7 @@ func TestStrike_TheSparkIsOfWhoHits(t *testing.T) {
 	helper.Context.Position.X = 100
 	hitDef := cns.Controller{Type: "HitDef", Parameters: map[string]string{"attr": "S, NA", "damage": "10", "sparkxy": "-10, -60", "getpower": "5"}}
 	getter := hitGetter{ref: evaluator.TargetRef{Slot: 1}, rt: &runtimes[1]}
-	strike(&runtimes, 0, getter, hitDef, parseHitDef(hitDef, &helper.Context), &helper.Context, false, comboClock{tick: 1, window: 60}, &sounds)
+	strike(&runtimes, 0, getter, hitDef, resolveParams(hitDef, &helper.Context, helper.Context.RunsIkemenStates()), &helper.Context, false, comboClock{tick: 1, window: 60}, &sounds)
 	if got := helper.Context.MoveHit; got.Spark[1] != -60 || got.Power != 5 {
 		t.Errorf("the helper's: %+v, want a spark at -60 and a power of 5", got)
 	}

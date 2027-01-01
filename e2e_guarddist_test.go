@@ -642,7 +642,8 @@ func TestGuardDist_TheLastOfAHitDefAndAnAttackDistDecides(t *testing.T) {
 func TestGuardDist_AHairApartIsAtOnePlace(t *testing.T) {
 	g := newGuardRig(t, attackerStates(nil), 300, 100, 0)
 	attacker := &g.res.Fighters[match.SideP1]
-	attacker.Context.MoveType, attacker.Context.HitDefGuardDist = 'A', [2]float64{160, 0}
+	attacker.Context.MoveType = 'A'
+	attacker.Context.SetGuardDist([2]float64{160, 0})
 	team := match.TeamState{}
 	team.Fighters[0], team.Fighters[1] = g.state.Fighters[0], g.state.Fighters[1]
 	var runtimes [match.MaxPlayers]FighterRuntime
@@ -739,5 +740,40 @@ func TestGuarding_AHelperGuardsWithTheKeysOfItsPlayer(t *testing.T) {
 		if !guards(holdBack) {
 			t.Errorf("keyctrl %s: it does not guard in a pause", keyCtrl)
 		}
+	}
+}
+
+// A HitDef that is spent measures its reach to the fighters it could hit by its own teamside and affectteam, as an armed one
+// does: v1.0.0 tests no attr there (char.go:13450-13452).
+func TestGuardDist_ASpentHitDefStillFollowsItsTeamsideAndAffectteam(t *testing.T) {
+	cases := []struct {
+		name  string
+		extra map[string]string
+		want  bool
+	}{
+		{"enemy by default", nil, true},
+		{"affectteam F does not reach the enemy", map[string]string{"affectteam": "F"}, false},
+		{"teamside 2 does not reach P2", map[string]string{"teamside": "2"}, false},
+		{"teamside 2 with affectteam F reaches P2", map[string]string{"teamside": "2", "affectteam": "F"}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			extra := map[string]string{"hitonce": "1"}
+			for k, v := range c.extra {
+				extra[k] = v
+			}
+			g := newGuardRig(t, attackerStates(extra), 300, 100, 0)
+			g.step(input.TickInput{})
+			attacker := &g.res.Fighters[match.SideP1]
+			attacker.spendHitDef(evaluator.TargetRef{Slot: 1})
+			attacker.Context.SpendHitDef()
+			if attacker.Context.HitDef.Attr >= 0 {
+				t.Fatalf("HitDef attr %d, want it spent", attacker.Context.HitDef.Attr)
+			}
+			g.step(input.TickInput{})
+			if got := g.inGuardDist(); got != c.want {
+				t.Errorf("InGuardDist = %v, want %v", got, c.want)
+			}
+		})
 	}
 }

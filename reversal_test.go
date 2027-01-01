@@ -44,10 +44,10 @@ func TestReverse_P2StateNo_IsPendedWithMoveTypeHAndNoControl(t *testing.T) {
 	}
 	frames[0], frames[1] = frame, frame
 	rev := &runtimes[0].Context
-	rev.ReversalAttr, rev.Reversal = attr, map[string]string{"p2stateno": "7000"}
+	setReversalDef(rev, attr, map[string]string{"p2stateno": "7000"})
 	att := &runtimes[1]
-	att.HitDef = cns.Controller{Type: "HitDef"}
-	att.Context.HitDefAttr, att.Context.MoveType, att.Context.Ctrl = hitAttr, 'A', true
+	att.Context.MoveType, att.Context.Ctrl = 'A', true
+	setHitDef(&att.Context, hitAttr, nil)
 	att.hitActive = true
 	state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
 	if err != nil {
@@ -104,10 +104,10 @@ func TestReverse_HitPause_FollowsTheReversersVersionForBothSides(t *testing.T) {
 		frames[0], frames[1] = frame, frame
 		rev := &runtimes[0].Context
 		rev.MugenVersion = c.version
-		rev.ReversalAttr, rev.Reversal = attr, map[string]string{"pausetime": "4, 6"}
+		setReversalDef(rev, attr, map[string]string{"pausetime": "4, 6"})
 		att := &runtimes[1]
-		att.HitDef = cns.Controller{Type: "HitDef"}
-		att.Context.HitDefAttr, att.Context.MoveType, att.Context.Ctrl = hitAttr, 'A', true
+		att.Context.MoveType, att.Context.Ctrl = 'A', true
+		setHitDef(&att.Context, hitAttr, nil)
 		att.hitActive = true
 		state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
 		if err != nil {
@@ -155,10 +155,10 @@ func TestReverse_GivesTheReverserItsGetPower(t *testing.T) {
 		}
 		frames[0], frames[1] = frame, frame
 		rev := &runtimes[0].Context
-		rev.ReversalAttr, rev.Reversal = attr, c.params
+		setReversalDef(rev, attr, c.params)
 		att := &runtimes[1]
-		att.HitDef = cns.Controller{Type: "HitDef"}
-		att.Context.HitDefAttr, att.Context.MoveType, att.Context.Ctrl = hitAttr, 'A', true
+		att.Context.MoveType, att.Context.Ctrl = 'A', true
+		setHitDef(&att.Context, hitAttr, nil)
 		att.hitActive = true
 		state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
 		if err != nil {
@@ -203,10 +203,10 @@ func TestReverse_FacingsAreAskedForTheNextActionAndP1FacingTurnsNobody(t *testin
 	}
 	frames[0], frames[1] = frame, frame
 	rev := &runtimes[0].Context
-	rev.ReversalAttr, rev.Reversal = attr, map[string]string{"p1facing": "-1", "p2facing": "-1"}
+	setReversalDef(rev, attr, map[string]string{"p1facing": "-1", "p2facing": "-1"})
 	att := &runtimes[1]
-	att.HitDef = cns.Controller{Type: "HitDef"}
-	att.Context.HitDefAttr, att.Context.MoveType, att.Context.Ctrl = hitAttr, 'A', true
+	att.Context.MoveType, att.Context.Ctrl = 'A', true
+	setHitDef(&att.Context, hitAttr, nil)
 	att.hitActive = true
 	state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
 	if err != nil {
@@ -230,7 +230,8 @@ func TestTick_AReversalDefKeepsItsTargetOutOfAHitStateWhileItStands(t *testing.T
 	for _, armed := range []bool{true, false} {
 		state, progs, rts := projMatch(t, FighterProgram{States: idleStates()}, 20)
 		if armed {
-			rts[0].Context.ReversalAttr, rts[0].Context.ReversedSlots = 1, 1<<1
+			setReversalDef(&rts[0].Context, 1, nil)
+			rts[0].Context.ReversedSlots = 1 << 1
 		}
 		rts[0].Context.Targets = []evaluator.TargetRef{{Slot: 1}}
 		_, all := runProj(t, state, progs, rts, 1)
@@ -283,10 +284,10 @@ func TestReverse_ASecondAttackerIsReversedByTheSameReversalDef(t *testing.T) {
 		}
 		runtimes[slot] = rt
 	}
-	runtimes[0].Context.ReversalAttr, runtimes[0].Context.Reversal = attr, map[string]string{"p2stateno": "7000"}
+	setReversalDef(&runtimes[0].Context, attr, map[string]string{"p2stateno": "7000"})
 	for slot := 1; slot <= 2; slot++ {
-		runtimes[slot].HitDef = cns.Controller{Type: "HitDef"}
-		runtimes[slot].Context.HitDefAttr, runtimes[slot].Context.MoveType, runtimes[slot].Context.Ctrl = hitAttr, 'A', true
+		runtimes[slot].Context.MoveType, runtimes[slot].Context.Ctrl = 'A', true
+		setHitDef(&runtimes[slot].Context, hitAttr, nil)
 		runtimes[slot].hitActive = true
 	}
 	state, err := match.NewTeamState(1, 0, [2]match.Team{{Mode: match.TeamSingle, Size: 1}, {Mode: match.TeamSingle, Size: 1}}, runtimes[0].Context.FighterState, runtimes[1].Context.FighterState)
@@ -305,15 +306,21 @@ func TestReverse_ASecondAttackerIsReversedByTheSameReversalDef(t *testing.T) {
 // 21 and 41 of its state.
 func playStance(t *testing.T, stance ...cns.Controller) []TickResult {
 	t.Helper()
+	return playStanceAgainst(t, nil, stance...)
+}
+
+// playStanceAgainst is playStance with the controllers attacking P2 runs too, after its HitDef.
+func playStanceAgainst(t *testing.T, attacking []cns.Controller, stance ...cns.Controller) []TickResult {
+	t.Helper()
 	box := []air.ClsnBox{{Left: -10, Top: -60, Right: 40, Bottom: 0}}
 	animations := []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1, Clsn1: box, Clsn2: box}}}}
 	reverser := FighterProgram{Animations: animations, States: map[int]cns.StateDef{
 		0: {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Controllers: stance},
 	}}
 	attacker := FighterProgram{Animations: animations, States: map[int]cns.StateDef{
-		0: {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Controllers: []cns.Controller{
+		0: {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Controllers: append([]cns.Controller{
 			{Type: "HitDef", Triggers: []string{"Time % 20 = 1"}, Parameters: map[string]string{"attr": "S, NA", "damage": "30"}},
-		}},
+		}, attacking...)},
 	}}
 	state, progs, _ := projMatch(t, reverser, 30)
 	progs[1] = attacker
@@ -332,7 +339,13 @@ func playStance(t *testing.T, stance ...cns.Controller) []TickResult {
 // reversedAt gives the ticks of playStance P2's move was reversed on and P1's life at the end.
 func reversedAt(t *testing.T, stance ...cns.Controller) (reversals []int, life int) {
 	t.Helper()
-	all := playStance(t, stance...)
+	return reversedAgainst(t, nil, stance...)
+}
+
+// reversedAgainst is reversedAt with the controllers P2 runs after its HitDef.
+func reversedAgainst(t *testing.T, attacking []cns.Controller, stance ...cns.Controller) (reversals []int, life int) {
+	t.Helper()
+	all := playStanceAgainst(t, attacking, stance...)
 	previous := 0
 	for i, res := range all {
 		reversed := res.Fighters[1].Context.MoveReversedTime
@@ -423,16 +436,16 @@ func TestReversible_FollowsTheAttackersHitDefAndGuardFlags(t *testing.T) {
 		{name: "a guard flag not refused", reversal: map[string]string{"reversal.guardflag.not": "L"}, hitDef: map[string]string{"guardflag": "H"}, want: true},
 	} {
 		reverser, attacker := &FighterRuntime{}, &FighterRuntime{hitActive: true}
-		reverser.Context.ReversalAttr, reverser.Context.Reversal = attr, c.reversal
+		setReversalDef(&reverser.Context, attr, c.reversal)
 		params := map[string]string{"attr": "S, NA"}
 		for key, value := range c.hitDef {
 			params[key] = value
 		}
-		attacker.HitDef = cns.Controller{Type: "HitDef", Parameters: params}
-		attacker.Context.HitDefAttr, err = evaluator.ParseAttr("S, NA", true)
+		hitAttr, err := evaluator.ParseAttr("S, NA", true)
 		if err != nil {
 			t.Fatal(err)
 		}
+		setHitDef(&attacker.Context, hitAttr, params)
 		if c.change != nil {
 			c.change(attacker)
 		}
@@ -467,6 +480,32 @@ func TestTick_AReversalDefOfTeamSideZero_ReversesAndCountsNoCombo(t *testing.T) 
 			if f.Context.ComboCount != 0 {
 				t.Fatalf("fighter %d combo count = %d, want 0", slot, f.Context.ComboCount)
 			}
+		}
+	}
+}
+
+// The boxes a ReversalDef looks at are the changed ones, of the reverser and of the attacker: an OverrideClsn that takes the
+// Clsn1 of either away leaves the attack unreversed, and one that only moves it where it still touches the other changes
+// nothing (clsnCheck of the two attack boxes, v1.0.0, char.go:13519-13616, 10417-10520).
+func TestTick_AReversalDefLooksAtTheOverriddenClsn1OfBoth(t *testing.T) {
+	away := map[string]string{"group": "Clsn1", "index": "-1", "rect": "0, 0, 0, 0"}
+	moved := map[string]string{"group": "Clsn1", "index": "0", "rect": "-10, -60, 40, 0"}
+	for _, c := range []struct {
+		name        string
+		stance      []cns.Controller
+		attacking   []cns.Controller
+		wantReverse bool
+	}{
+		{"none", nil, nil, true},
+		{"its own taken away", []cns.Controller{ctrlWith("OverrideClsn", "1", away)}, nil, false},
+		{"the attacker's taken away", nil, []cns.Controller{ctrlWith("OverrideClsn", "1", away)}, false},
+		{"its own moved far off", []cns.Controller{ctrlWith("OverrideClsn", "1", map[string]string{"group": "Clsn1", "index": "0", "rect": "200, -60, 240, 0"})}, nil, false},
+		{"the attacker's moved where it still touches", nil, []cns.Controller{ctrlWith("OverrideClsn", "1", moved)}, true},
+	} {
+		stance := append([]cns.Controller{reversalDef("Time = 0")}, c.stance...)
+		reversals, _ := reversedAgainst(t, c.attacking, stance...)
+		if reversed := len(reversals) > 0; reversed != c.wantReverse {
+			t.Errorf("%s: reversed on ticks %v, want reversed %v", c.name, reversals, c.wantReverse)
 		}
 	}
 }

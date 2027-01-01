@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/openkakutou/character/air"
-	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
@@ -40,6 +39,9 @@ type Helper struct {
 	// list this tick (jamHelpers), when jammed says it was asked.
 	keys   input.TickInput
 	jammed bool
+	// shifted are the keys its commands were updated with this tick, its ShiftInput pairs applied, none without keyctrl or
+	// when its keys do nothing: the keys it guards with.
+	shifted input.TickInput
 	// Born tells when it was made, which orders it among the chars of its priority.
 	Born int
 }
@@ -133,7 +135,7 @@ func (h *Helper) backHeld(player *FighterRuntime) bool {
 // matches the player's commands with its own buffer, from its spawn.
 func (r *tickRun) tickHelper(slot, serial int) error {
 	state, runtimes, programs, live := r.state, r.runtimes, r.programs, r.live
-	cfg, screen, in, out := &r.cfg, r.screen, r.inputs[slot], &r.helpers[slot]
+	cfg, screen, out := &r.cfg, r.screen, &r.helpers[slot]
 	rt, prog := &runtimes[slot], programs[slot]
 	h := findHelper(rt.Helpers, serial)
 	if h == nil || h.Context.Destroyed {
@@ -162,25 +164,15 @@ func (r *tickRun) tickHelper(slot, serial int) error {
 	h.Context.Team = rt.Context.Team
 	h.Context.RoundStart = rt.Context.RoundStart
 	h.Context.RoundState, h.Context.RoundEnd = rt.Context.RoundState, rt.Context.RoundEnd
-	h.Context.RoundTimer, h.Context.RoundTimerMax = rt.Context.RoundTimer, rt.Context.RoundTimerMax
+	h.Context.RoundTimer, h.Context.RoundTimerMax = state.RoundTimer, rt.Context.RoundTimerMax
 	h.Context.PauseTime, h.Context.SuperTime = rt.Context.PauseTime, rt.Context.SuperTime
-	// A helper with keyctrl reads the player's input, so its commands are
-	// the player's (char.go:5672); the others read none.
-	var helperIn input.TickInput
-	if h.Context.ActiveCommands != nil {
-		helperIn = in
-	}
+	// It guards with the keys its commands were updated with, once shifted (stepHelperCommands); a helper without keyctrl
+	// reads none (char.go:5672).
+	helperIn := h.shifted
+	// Its keys were moved by the pairs as its commands were updated.
+	forgetInputShift(state, &h.FighterRuntime)
 	h.inputStepped = true // its commands were updated before anyone acted (stepHelperCommands)
-	if rt.JamAI && rt.Context.AILevel > 0 {
-		helperIn = h.keys
-		if !h.jammed {
-			helperIn = input.TickInput{}
-		}
-		h.jammed = false
-	}
-	if h.keysIgnored {
-		helperIn = input.TickInput{}
-	}
+	h.jammed = false
 	h.Context.P2, h.Context.P2Slot = contextAt(state, runtimes, p2), p2
 	h.Context.Players = playersSeenBy(state, p2)
 	prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
@@ -195,6 +187,7 @@ func (r *tickRun) tickHelper(slot, serial int) error {
 	state.RandSeed = h.Context.RandSeed
 	state.Score = h.Context.Score
 	state.BGPalFX, state.SpecialFlags = h.Context.BGPalFX, h.Context.SpecialFlags
+	r.shareRoundTimer(h.Context.RoundTimer)
 	takeHitDamage(&h.Context)
 	// Given at the end of the turn, a pause or not (actionRun, v1.0.0, char.go:12166-12169).
 	h.Context.MoveHit.Power = 0
@@ -206,7 +199,6 @@ func (r *tickRun) tickHelper(slot, serial int) error {
 	settleInterPos(&h.FighterRuntime, res)
 	holdInside(&h.FighterRuntime, cfg.limits(), cfg.Screen)
 	updateBinding(runtimes, &h.FighterRuntime, slot, h.Serial)
-	armHitDef(&h.FighterRuntime, res, slot)
 	out.warnings = append(out.warnings, res.Warnings...)
 	handOnEvents(rt, h.Context.Events)
 	if len(h.Context.ProjectileOps) > 0 {
@@ -378,7 +370,7 @@ func (m *turnHooks) forTurn(state *match.TeamState, players *[match.MaxPlayers]F
 	m.state, m.players = state, players
 	m.seen.isRead, m.thrown.isRead = false, false
 	m.rt, m.slot, m.programs, m.started = &players[slot], slot, programs, false
-	ctx.SpawnHelper, ctx.ActOnTarget, ctx.NoteTarget, ctx.ActOnTeam, ctx.ArmHitDef, ctx.Hooks = spawnFromTurn, actOnTarget, noteTarget, actOnTeam, armGivenHitDef, m
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.NoteTarget, ctx.ActOnTeam, ctx.Hooks = spawnFromTurn, actOnTarget, noteTarget, actOnTeam, m
 	ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.SidesChanged = seeExplod, seeProjectile, seeRemaps, chooseP2Again
 }
 
@@ -386,23 +378,7 @@ func (m *turnHooks) forTurn(state *match.TeamState, players *[match.MaxPlayers]F
 func (m *turnHooks) endTurn(ctx *evaluator.Context) {
 	m.state, m.players = nil, nil
 	m.chosen = m.chosen[:0]
-	ctx.SpawnHelper, ctx.ActOnTarget, ctx.NoteTarget, ctx.ActOnTeam, ctx.ArmHitDef, ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.SidesChanged, ctx.Hooks = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
-}
-
-// armGivenHitDef is Context.ArmHitDef: the HitDef of the fighter on is the one given, as armHitDef keeps one its states
-// ran, the fighter on being a player or a helper, whether it has acted or not.
-func armGivenHitDef(runner, on *evaluator.Context, hitDef cns.Controller) {
-	m := runner.Hooks.(*turnHooks)
-	rt := m.targetOf(on.Ref())
-	if rt == nil {
-		return
-	}
-	rt.hitDefHelpers, rt.parsedHitDef = nil, nil
-	rt.HitDef, rt.HitDefHits = hitDef, 0
-	if hitDef.Type == "" {
-		return
-	}
-	rt.HitDefSide, rt.hitDefOwner = hitDefSide(hitDef, on), rt.stateOwner(on.SelfSlot())
+	ctx.SpawnHelper, ctx.ActOnTarget, ctx.NoteTarget, ctx.ActOnTeam, ctx.SeeExplod, ctx.SeeProjectile, ctx.SeeRemaps, ctx.SidesChanged, ctx.Hooks = nil, nil, nil, nil, nil, nil, nil, nil, nil
 }
 
 // spawnFromTurn is Context.SpawnHelper: the helper of the Helper controller

@@ -404,8 +404,8 @@ func TestPushPriority_ReversalBeforeHitDefBeforeNeither(t *testing.T) {
 		ctx  evaluator.Context
 		want int
 	}{
-		{"reversaldef", evaluator.Context{ReversalAttr: 1, HitDefAttr: 1}, 2},
-		{"hitdef", evaluator.Context{HitDefAttr: 1}, 1},
+		{"reversaldef", evaluator.Context{HitDef: &evaluator.HitDef{Attr: 1, ReversalAttr: 1}}, 2},
+		{"hitdef", evaluator.Context{HitDef: &evaluator.HitDef{Attr: 1}}, 1},
 		{"neither", evaluator.Context{}, 0},
 	}
 	for _, tt := range tests {

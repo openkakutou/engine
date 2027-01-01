@@ -26,6 +26,9 @@ type Cheat struct {
 	Name string
 	// Player is that a player can be given it: its first command is Cheatable. A helper is given any.
 	Player bool
+	// BufferTime is the buffer time of its first command, 1 at least: the time an AssertCommand without a name gives a
+	// command it drew (char.go:5398-5404; compiler.go:8299, 8315).
+	BufferTime int
 }
 
 // CheatList are the names of the command list of a character in the order of their first appearance, those of own then
@@ -41,7 +44,11 @@ func CheatList(own cmd.CommandFile, common []cmd.Command) []Cheat {
 				continue
 			}
 			seen[c.Name] = true
-			list = append(list, Cheat{Name: c.Name, Player: Cheatable(c)})
+			buffer := c.BufferTime
+			if buffer == 0 && !c.ZeroBufferTime {
+				buffer = own.Defaults.BufferTime
+			}
+			list = append(list, Cheat{Name: c.Name, Player: Cheatable(c), BufferTime: max(buffer, 1)})
 		}
 	}
 	return list

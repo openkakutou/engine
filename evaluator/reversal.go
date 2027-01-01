@@ -1,11 +1,12 @@
 package evaluator
 
-// DisarmReversal takes the fighter's ReversalDef, the list of the attackers it has
-// reversed and the count of those its HitDef has hit away, as every new ReversalDef, HitDef and state change without hitdefpersist
-// does (hitdef.reset, char.go:867-871; bytecode.go:5460-5463, 8682).
-func (c *Context) DisarmReversal() {
-	c.ReversalAttr, c.Reversal, c.ReversedSlots, c.ReversedHelpers = 0, nil, 0, nil
-	c.ReversalOwner, c.ReversalSpent = 0, false
+// ForgetHitDefContacts forgets whom the fighter's HitDef has hit, whom its ReversalDef has reversed and the contact of the tick,
+// as every new ReversalDef, HitDef and state change without hitdefpersist does (hitdef.reset, char.go:867-871; bytecode.go:
+// 5460-5463, 8682). It leaves the HitDef itself.
+func (c *Context) ForgetHitDefContacts() {
+	c.ReversedSlots, c.ReversedHelpers = 0, nil
+	c.HitDefContact = false
+	c.HitDefHits, c.HitDefHelpers = 0, nil
 	c.MoveHit.Targets = 0
 }
 

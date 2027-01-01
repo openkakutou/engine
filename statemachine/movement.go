@@ -195,10 +195,12 @@ func applyPosSet(c *ResolvedController, runner, on *evaluator.Context) error {
 		}
 	}
 	if a.hasY {
-		on.Position.Y = match.Float32(worldY(match.ToCommon(a.y, scale)))
+		// The place is counted from the ground level a GroundLevelOffset gave (bytecode.go:5803).
+		y := match.ToCommon(a.y, scale) + on.GroundLevelOffset
+		on.Position.Y = match.Float32(worldY(y))
 		movedY(on)
 		if on.IsBound() {
-			on.BindPosAdd[1] = match.ToCommon(a.y, scale)
+			on.BindPosAdd[1] = y
 		}
 	}
 	return nil

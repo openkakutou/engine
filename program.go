@@ -202,10 +202,6 @@ func (s programStates) HasState(number int) bool { return s.program.hasState(num
 
 // stepEffects is what running a state reports besides the Context it updated.
 type stepEffects struct {
-	// HasHitDef reports whether a HitDef controller applied; HitDef is the
-	// last one that ran, the same shape for both formats.
-	HasHitDef    bool
-	HitDef       cns.Controller
 	Sounds       []evaluator.SoundEvent
 	Unsupported  []string
 	SkippedCalls []string // .zss only
@@ -250,16 +246,9 @@ func (p FighterProgram) stepInFollowing(ctx *evaluator.Context, number int, froz
 // stepStates runs state number of the .cns table.
 func (p FighterProgram) stepStates(ctx *evaluator.Context, number int, frozen bool, follow func() error) (stepEffects, error) {
 	def := p.States[number]
-	ctx.RanHitDefs = nil
 	r, err := statemachine.RunCompiledFollowing(ctx, p.compiledState(number, def), p.hasState, frozen, follow)
 	ctx.TurnSounds = append(ctx.TurnSounds, r.Sounds...)
 	out := stepEffects{Unsupported: r.Unsupported, Warnings: r.Warnings, Stopped: r.Stopped}
-	// The HitDefs ran at their place, their numbers evaluated there; the last wins
-	// (bytecode.go:8631-8650).
-	if n := len(ctx.RanHitDefs); n > 0 {
-		out.HitDef, out.HasHitDef = ctx.RanHitDefs[n-1], true
-	}
-	ctx.RanHitDefs = nil
 	return out, err
 }
 
@@ -294,7 +283,6 @@ func (p FighterProgram) withStates(states map[int]cns.StateDef, memo *evaluator.
 func (p FighterProgram) stepScript(ctx *evaluator.Context, number int, frozen bool, follow func() error) (stepEffects, error) {
 	var r zssexec.Effects
 	var err error
-	ctx.RanHitDefs = nil
 	if frozen {
 		r, err = zssexec.RunStateDuringHitPauseFollowing(ctx, number, p.script, p.hasState, follow)
 	} else {
@@ -303,9 +291,8 @@ func (p FighterProgram) stepScript(ctx *evaluator.Context, number int, frozen bo
 	if err != nil {
 		return stepEffects{}, err
 	}
-	ctx.RanHitDefs = nil
 	ctx.TurnSounds = append(ctx.TurnSounds, r.Sounds...)
-	return stepEffects{HasHitDef: r.HasHitDef, HitDef: r.HitDef, Unsupported: r.Unsupported, SkippedCalls: r.SkippedCalls, Warnings: r.Warnings, Stopped: r.Stopped}, nil
+	return stepEffects{Unsupported: r.Unsupported, SkippedCalls: r.SkippedCalls, Warnings: r.Warnings, Stopped: r.Stopped}, nil
 }
 
 // stepAppended runs the negative state number defined by both formats: its
@@ -328,9 +315,6 @@ func (p FighterProgram) stepAppended(ctx *evaluator.Context, number int, frozen 
 		}
 		out.Warnings = append(first.Warnings, out.Warnings...)
 		out.Unsupported = appendMissing(first.Unsupported, out.Unsupported)
-		if !out.HasHitDef {
-			out.HasHitDef, out.HitDef = first.HasHitDef, first.HitDef
-		}
 	}
 	ctx.StateChanged = ctx.StateChanged || changedBefore
 	return out, nil

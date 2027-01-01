@@ -3,9 +3,7 @@ package engine
 import (
 	"fmt"
 
-	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
-	"github.com/openkakutou/engine/v2/match"
 )
 
 // maxStateLoop is Ikemen GO's MaxLoop (bytecode.go:15): the most states one
@@ -19,35 +17,13 @@ type stateRuns struct {
 	warnings     []string
 	unsupported  []string
 	skippedCalls []string
-	hasHitDef    bool
-	hitDef       cns.Controller
-	hitSide      match.Side
 }
 
-// add records the output of one state run. The HitDef that just applied
-// becomes the one HitDefAttr reads; a state change in the same run, entered
-// next, clears it unless the new state has hitdefpersist (enterState).
-func (r *stateRuns) add(step *stepEffects, ctx *evaluator.Context) {
+// add records the output of one state run.
+func (r *stateRuns) add(step *stepEffects) {
 	r.warnings = append(r.warnings, step.Warnings...)
 	r.unsupported = appendMissing(r.unsupported, step.Unsupported)
 	r.skippedCalls = appendMissing(r.skippedCalls, step.SkippedCalls)
-	// A Projectile's HitDef numbers are evaluated as the controller runs, with
-	// the draws of Random in the fighter's sequence, like the HitDef's below
-	// (bytecode.go:8631-8650). A spawn resolved by an earlier run is all
-	// literals, which resolving again leaves as they are.
-	if !step.HasHitDef {
-		return
-	}
-	// Its numbers were evaluated where its controller ran (item 065, hitDef.Run);
-	// the last HitDef run in the tick wins.
-	r.hasHitDef, r.hitDef = true, step.HitDef
-	r.hitSide = hitDefSide(r.hitDef, ctx)
-	// A state change in the same run enters the new state next: without hitdefpersist
-	// that clears it (enterState), with it the HitDef goes on (bytecode.go:5460-5468).
-	// A ReversalDef that ran after it has taken its place.
-	if attr, err := evaluator.ParseAttr(step.HitDef.Parameters["attr"], true); err == nil && ctx.ReversalAttr == 0 {
-		ctx.HitDefAttr = attr
-	}
 }
 
 // The change of state, as v1.0.0 makes it (changeStateEx, char.go:6727-6756, with stateChange1 6561-6702 and
@@ -76,17 +52,6 @@ func enterChanged(progs fighterPrograms, ctx *evaluator.Context, frozen bool) er
 	return err
 }
 
-// handOverHitDefs reports the HitDefs a run has run so far as its own, before a run made at once starts: each run reports
-// its own, and the new state clears them as it is entered.
-func (r *stateRuns) handOverHitDefs(ctx *evaluator.Context) {
-	n := len(ctx.RanHitDefs)
-	if n == 0 {
-		return
-	}
-	r.add(&stepEffects{HasHitDef: true, HitDef: ctx.RanHitDefs[n-1]}, ctx)
-	ctx.RanHitDefs = nil
-}
-
 // followChanges enters the state a ChangeState just named and runs it, again for every ChangeState that run makes without
 // continue, up to maxStateLoop runs (changeStateEx, char.go:6746-6755). A run that ends without stopping leaves its
 // change waiting, in a hit pause as out of it (the loop breaks, 6749-6751).
@@ -101,7 +66,7 @@ func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context,
 		if err != nil {
 			return err
 		}
-		r.add(&effects, ctx)
+		r.add(&effects)
 		if ctx.StateChanged && !effects.Stopped {
 			if frozen {
 				ctx.StateChanged, ctx.StateEntryPending = false, true
@@ -134,9 +99,9 @@ func warnProjectilesRefused(ctx *evaluator.Context, runs *stateRuns) []string {
 // 105, changes to state 52, entered and run at once like any ChangeState
 // (changeStateEx, char.go:6746-6755): common1's state 52 puts it on the
 // ground itself (common1.cns:273-281).
-// A character without state 52 enters it empty, warned, as Ikemen GO does.
+// A character without state 52 enters it empty, warned, as Ikemen GO does. The ground is the one a GroundLevelOffset gave.
 func land(ctx *evaluator.Context, prog FighterProgram, runs *stateRuns) error {
-	if ctx.Physics != 'A' || ctx.Velocity.Y >= 0 || ctx.Position.Y > 0 || ctx.StateNo == 105 {
+	if ctx.Physics != 'A' || ctx.Velocity.Y >= 0 || ctx.Position.Y+ctx.GroundLevelOffset > 0 || ctx.StateNo == 105 {
 		return nil
 	}
 	warnIfMissing(ctx, prog, 52)

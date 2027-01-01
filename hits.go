@@ -11,7 +11,6 @@ import (
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/combat"
 	"github.com/openkakutou/engine/v2/evaluator"
-	"github.com/openkakutou/engine/v2/hitdetect"
 	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/statemachine"
 )
@@ -91,11 +90,11 @@ func (p *hitPhase) begin() {
 		rt.fellBefore = rt.Context.GetHit.Fall
 		rt.acts = !rt.heldByPause && rt.HitPause == 0
 		rt.changing = rt.Context.StateEntryPending
-		rt.reversalStood = rt.Context.ReversalAttr != 0 && !rt.Context.ReversalSpent
+		rt.reversalStood = rt.Context.ReversalAttr() > 0 && !rt.Context.ReversalSpent()
 		rt.hitActive = rt.Context.MoveType != 'I' || rt.reversalStood
 		rt.hitMoveType = rt.Context.MoveType
 		rt.tradeLost = false
-		rt.hitBefore, rt.helpersHitBefore = rt.HitDefHits, len(rt.hitDefHelpers)
+		rt.hitBefore, rt.helpersHitBefore = rt.Context.HitDefHits, len(rt.Context.HitDefHelpers)
 	}
 }
 
@@ -154,14 +153,14 @@ func (p *hitPhase) reversals() {
 		}
 		for _, other := range p.chars {
 			reverser := p.char(other)
-			if other != ref && reverser.rt.Context.ReversalAttr != 0 {
+			if other != ref && reverser.rt.Context.ReversalAttr() > 0 {
 				p.reverse(reverser, getter)
 			}
 		}
 	}
 	for _, ref := range p.chars {
 		rt := p.char(ref).rt
-		if rt.Context.ReversalSpent {
+		if rt.Context.ReversalSpent() {
 			rt.reversalStood = false
 		}
 	}
@@ -200,7 +199,7 @@ func (p *hitPhase) hitsOn(getter hitGetter) error {
 			continue
 		}
 		attacker := p.char(ref)
-		if attacker.rt.Context.ReversalAttr != 0 {
+		if attacker.rt.Context.ReversalAttr() > 0 {
 			if attacker.rt.Context.Ikemen100Bugs {
 				p.reverse(attacker, getter)
 			}
@@ -232,7 +231,7 @@ func (p *hitPhase) hasTrade() bool {
 		if attacker.rt.Context.Ikemen100Bugs {
 			return false
 		}
-		if attacker.rt.Context.ReversalAttr != 0 || !attacker.rt.standingAttack() || attacker.rt.hitParams().P1StateNo < 0 {
+		if attacker.rt.Context.ReversalAttr() > 0 || !attacker.rt.standingAttack() || attacker.rt.hitParams().P1StateNo < 0 {
 			continue
 		}
 		for _, other := range p.chars {
@@ -255,7 +254,7 @@ func (p *hitPhase) hasTrade() bool {
 func (p *hitPhase) hitsByAttacker() error {
 	for _, ref := range p.getters {
 		attacker := p.char(ref)
-		if attacker.rt.Context.ReversalAttr != 0 {
+		if attacker.rt.Context.ReversalAttr() > 0 {
 			continue
 		}
 		for _, other := range p.getters {
@@ -278,7 +277,7 @@ func (p *hitPhase) canHit(attacker, getter hitGetter) bool {
 	if !hitDefReady(rt) || rt.hitDefHas(getter.ref) {
 		return false
 	}
-	if !affectsSide(rt.HitDef, rt.HitDefSide, getter.rt.Context.Side) || !p.hasJuggle(attacker, getter) {
+	if !affectsSide(rt.armedHitDef(), rt.hitDefSide(), getter.rt.Context.Side) || !p.hasJuggle(attacker, getter) {
 		return false
 	}
 	return hittable(getter, attacker.ref, rt.hitParams(), rt.attackAttr())
@@ -344,14 +343,14 @@ func (p *hitPhase) beats(attacker, getter hitGetter) bool {
 	if reverses {
 		return !p.answers(getter, attacker)
 	}
-	mine, myType := hitPriority(attacker.rt.HitDef)
-	theirs, theirType := hitPriority(own.HitDef)
+	mine, myType := hitPriority(attacker.rt.armedHitDef())
+	theirs, theirType := hitPriority(own.armedHitDef())
 	switch {
 	case theirs != mine:
 		return theirs < mine || !p.answers(getter, attacker)
 	case theirType == "dodge" || myType == "dodge" || myType == "miss":
 		return !p.answers(getter, attacker)
-	case theirType == "hit" && own.hitParams().UnhittableTime[0] > 0 && hitOnce(attacker.rt.HitDef) && p.answers(getter, attacker):
+	case theirType == "hit" && own.hitParams().UnhittableTime[0] > 0 && attacker.rt.hitOnce() && p.answers(getter, attacker):
 		own.tradeLost = true
 		return attacker.rt.tradeLost || p.draw(0, 1) == 1
 	}
@@ -369,7 +368,7 @@ func (p *hitPhase) trades(attacker, getter hitGetter) bool {
 	if slices.Contains(p.traded, [2]evaluator.TargetRef{getter.ref, attacker.ref}) {
 		return true
 	}
-	if getter.rt.Context.ReversalAttr != 0 || !getter.rt.standingAttack() || !getter.rt.hitActive {
+	if getter.rt.Context.ReversalAttr() > 0 || !getter.rt.standingAttack() || !getter.rt.hitActive {
 		return false
 	}
 	mine, its := attacker.rt.hitParams(), getter.rt.hitParams()
@@ -380,8 +379,8 @@ func (p *hitPhase) trades(attacker, getter hitGetter) bool {
 	if mine.UnhittableTime[0] > 0 || its.UnhittableTime[0] > 0 {
 		return false
 	}
-	myPriority, myType := hitPriority(attacker.rt.HitDef)
-	itsPriority, itsType := hitPriority(getter.rt.HitDef)
+	myPriority, myType := hitPriority(attacker.rt.armedHitDef())
+	itsPriority, itsType := hitPriority(getter.rt.armedHitDef())
 	if myPriority != itsPriority || myType != "hit" || itsType != "hit" {
 		return false
 	}
@@ -401,7 +400,7 @@ func (p *hitPhase) answers(getter, attacker hitGetter) bool {
 	if getter.rt.reversalStood {
 		return !attacker.rt.hadHit(getter.ref) && reversible(getter.rt, attacker.rt) && p.attacksTouch(getter, attacker)
 	}
-	if getter.rt.HitDefHits == allSlots && getter.rt.Context.MoveReversedTime == 1 {
+	if getter.rt.Context.HitDefHits == allSlots && getter.rt.Context.MoveReversedTime == 1 {
 		return false // reversed in this tick, it has no hitflag left (char.go:13542)
 	}
 	return hittable(attacker, getter.ref, getter.rt.hitParams(), getter.rt.attackAttr()) && p.boxesTouch(getter, attacker)
@@ -411,16 +410,16 @@ func (p *hitPhase) answers(getter, attacker hitGetter) bool {
 // character (attrCheck, v1.0.0, char.go:10680-10697).
 func (rt *FighterRuntime) attackAttr() int32 {
 	if rt.Context.IkemenChar {
-		return rt.Context.HitDefAttr
+		return rt.Context.ArmedAttr()
 	}
-	return evaluator.WithStateType(rt.Context.HitDefAttr, rt.Context.StateType)
+	return evaluator.WithStateType(rt.Context.ArmedAttr(), rt.Context.StateType)
 }
 
 // boxesTouch reports that the attacker's hit boxes touch the getter's hurt boxes.
 // shortcut: p2clsncheck and p2clsnrequire are not read.
 func (p *hitPhase) boxesTouch(attacker, getter hitGetter) bool {
 	a, g := &attacker.rt.Context, &getter.rt.Context
-	return hitdetect.BoxesOverlapIn(a.DrawnAt(a.Position), a.Facing, p.frame(attacker).Clsn1, spaceOf(a), g.DrawnAt(g.Position), g.Facing, p.frame(getter).Clsn2, spaceOf(g))
+	return evaluator.BoxesTouch(a.ClsnSideOf(p.frame(attacker).Clsn1, 1), g.ClsnSideOf(p.frame(getter).Clsn2, 2))
 }
 
 // draw is a Random between lo and hi from the match's seed.
@@ -456,10 +455,10 @@ func (p *hitPhase) refuses(attacker, getter hitGetter, params *combat.HitDefPara
 
 // attackOwner is the slot whose state gave the fighter's HitDef or ReversalDef (hitdef.statePN, v1.0.0, char.go:841).
 func (rt *FighterRuntime) attackOwner() int {
-	if rt.Context.ReversalAttr != 0 {
-		return rt.Context.ReversalOwner
+	if rt.Context.HitDef == nil {
+		return 0
 	}
-	return rt.hitDefOwner
+	return rt.Context.HitDef.Owner
 }
 
 // stateOwner is the slot whose states the fighter of slot runs.
@@ -474,7 +473,7 @@ func (rt *FighterRuntime) stateOwner(slot int) int {
 // with it (nightly 4aa65050, char.go:12105, 12731).
 func (p *hitPhase) land(attacker, getter hitGetter, traded bool) error {
 	rt := attacker.rt
-	hit, guarded, params := strike(p.runtimes, attacker.ref.Slot, getter, rt.HitDef, parseHitDef(rt.HitDef, &rt.Context), &rt.Context, false, p.clock, p.sounds)
+	hit, guarded, params := strike(p.runtimes, attacker.ref.Slot, getter, rt.armedHitDef(), *rt.hitParams(), &rt.Context, false, p.clock, p.sounds)
 	if !hit.Hit {
 		return nil
 	}
@@ -513,69 +512,77 @@ func (p *hitPhase) score(attacker *evaluator.Context, getter hitGetter, params c
 // char.go:10167-10174).
 func (rt *FighterRuntime) hitDefHas(ref evaluator.TargetRef) bool {
 	if ref.Serial != 0 {
-		return slices.Contains(rt.hitDefHelpers, ref)
+		return slices.Contains(rt.Context.HitDefHelpers, ref)
 	}
-	return rt.HitDefHits&(1<<ref.Slot) != 0
+	return rt.Context.HitDefHits&(1<<ref.Slot) != 0
 }
 
 // standingAttack reports a HitDef that was not spent, on the only one it hits or by a reversal, before this
 // tick: at the end of the tick of its contact Ikemen GO makes its attr one that is none (updateStateType, v1.0.0,
 // char.go:1018-1022, 12999-13003).
 func (rt *FighterRuntime) standingAttack() bool {
-	return rt.HitDef.Type != "" && rt.hitBefore != allSlots
+	return rt.armed() && rt.hitBefore != allSlots
 }
 
 // hadHit reports that the fighter's HitDef had hit ref before this tick: Ikemen GO notes the hits of a tick at
 // its end (hitdefTargetsBuffer, v1.0.0, char.go:13005-13009).
 func (rt *FighterRuntime) hadHit(ref evaluator.TargetRef) bool {
 	if ref.Serial != 0 {
-		return slices.Contains(rt.hitDefHelpers[:min(rt.helpersHitBefore, len(rt.hitDefHelpers))], ref)
+		return slices.Contains(rt.Context.HitDefHelpers[:min(rt.helpersHitBefore, len(rt.Context.HitDefHelpers))], ref)
 	}
 	return rt.hitBefore&(1<<ref.Slot) != 0
 }
 
 // spendHitDef notes that the fighter's HitDef has hit ref: a HitOnce one is spent for every
-// char (char.go:11193-11195, 14363-14365).
+// char (char.go:11193-11195, 14363-14365), and the end of the tick spends it (Context.SpendHitDef).
 func (rt *FighterRuntime) spendHitDef(ref evaluator.TargetRef) {
+	rt.Context.HitDefContact = true
 	switch {
-	case hitOnce(rt.HitDef):
-		rt.HitDefHits = allSlots
+	case rt.hitOnce():
+		rt.Context.HitDefHits = allSlots
 	case ref.Serial != 0:
-		rt.hitDefHelpers = append(slices.Clip(rt.hitDefHelpers), ref)
+		rt.Context.HitDefHelpers = append(slices.Clip(rt.Context.HitDefHelpers), ref)
 	default:
-		rt.HitDefHits |= 1 << ref.Slot
+		rt.Context.HitDefHits |= 1 << ref.Slot
 	}
 }
 
-// hitParams is the fighter's HitDef parsed, once for as long as it is armed.
+// hitParams is the parameters of the fighter's HitDef, as filled when its controller ran; those of an empty HitDef
+// for a fighter with none.
 func (rt *FighterRuntime) hitParams() *combat.HitDefParams {
-	if rt.parsedHitDef == nil {
-		params := parseHitDef(rt.HitDef, &rt.Context)
-		rt.parsedHitDef = &params
+	if rt.armed() {
+		return &rt.Context.HitDef.Params
 	}
-	return rt.parsedHitDef
+	if rt.noHitDef == nil {
+		params := resolveParams(cns.Controller{}, &rt.Context, rt.Context.RunsIkemenStates())
+		rt.noHitDef = &params
+	}
+	return rt.noHitDef
 }
 
 // cancelsProjectile cancels a projectile whose hurt boxes the getter's hit boxes touch when its
 // HitDef has the hitflag P, which its owner's ProjCancelTime reads; the HitDef's p1stateno is
-// entered (char.go:14481-14495).
+// entered (char.go:14481-14495). The HitDef may be spent or a ReversalDef: v1.0.0 asks for no attr
+// (char.go:13776-13789); a HitDef that was reversed has lost its hitflag (markReversed).
 func (p *hitPhase) cancelsProjectile(getter hitGetter, owner *FighterRuntime, proj *Projectile, frame air.Frame) bool {
 	rt := getter.rt
-	if rt.HitDef.Type == "" || !rt.hitActive || !affectsSide(rt.HitDef, rt.HitDefSide, proj.Side) {
+	hitDef := rt.Context.HitDef
+	if hitDef == nil || !rt.hitActive || !rt.hitDefAffects(proj.Side) {
 		return false
 	}
-	params := rt.hitParams()
+	params := &hitDef.Params
 	if params.HitFlag&combat.HitP == 0 {
 		return false
 	}
 	ctx := &rt.Context
-	if !hitdetect.BoxesOverlapIn(ctx.DrawnAt(ctx.Position), ctx.Facing, p.frame(getter).Clsn1, spaceOf(ctx), proj.Position, proj.Facing, frame.Clsn2, proj.space()) {
+	if !evaluator.BoxesTouch(ctx.ClsnSideOf(p.frame(getter).Clsn1, 1), projectileSide(proj, frame.Clsn2)) {
 		return false
 	}
 	if params.P1StateNo >= 0 {
 		pendStateChange(p.programs[getter.ref.Slot], ctx, params.P1StateNo)
 		rt.changing = true
 	}
+	ctx.HitDefContact = true
 	proj.Status = ProjectileCancelled
 	owner.Context.ProjContact = evaluator.ProjContact{Kind: evaluator.ProjContactCancel, ID: proj.ID}
 	return true
@@ -629,7 +636,7 @@ func (p *hitPhase) projectilesOn(getter hitGetter, slot int) error {
 		if (touchedByProjectile && ofProjectile) || !p.projectileCanHit(getter, slot, proj, &params) {
 			continue
 		}
-		if !hitBoxesTouch(proj.Position, proj.Facing, frame.Clsn1, proj.space(), &getter.rt.Context, p.frame(getter).Clsn2) {
+		if !evaluator.BoxesTouch(projectileSide(proj, frame.Clsn1), getter.rt.Context.ClsnSideOf(p.frame(getter).Clsn2, 2)) {
 			continue
 		}
 		touchedByProjectile = touchedByProjectile || ofProjectile

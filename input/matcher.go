@@ -91,6 +91,8 @@ type State struct {
 	// its first tick and never written again; file tells it from another one.
 	compiled []*compiledCommand
 	file     *cmd.Command
+	// blanks are the commands without keys an AssertCommand keeps recognized: see AssertedBlank.
+	blanks []blankBuffer
 	// buffered is set while some command is recognized or is still so by its buffer
 	// time.
 	buffered bool
@@ -195,6 +197,8 @@ func stepCommands(state State, buf buffers, tick int, cmds cmd.CommandFile, rule
 	next.compiled, next.file = compiledFor(&state, cmds.Commands)
 	next.buf = buf
 	var active map[string]bool
+	next.blanks, active = stepBlanks(state.blanks, rules, active)
+	next.buffered = len(next.blanks) > 0
 	// No key touched for two ticks, no command begun nor buffered: nothing changes.
 	if len(state.attempts) == 0 && !state.buffered && len(state.progress) == len(cmds.Commands) && next.buf.cur.quiet() && !beginsAlone(next.compiled) {
 		next.progress, next.attempts = state.progress, state.attempts
@@ -221,13 +225,20 @@ func stepCommands(state State, buf buffers, tick int, cmds cmd.CommandFile, rule
 		}
 		progress[i] = commandProgress{matchedTick: -1}
 		compiled := next.compiled[i]
-		if len(compiled.steps) == 0 {
-			continue
-		}
-
 		p := commandProgress{matchedTick: -1}
 		if known {
 			p = state.progress[i]
+		}
+		if len(compiled.steps) == 0 {
+			// A command without keys counts its buffer time down before its steps are skipped (Command.Step, v1.0.0,
+			// input.go:2449-2456): only an AssertCommand gives it one.
+			p = countDownBlank(p, rules)
+			progress[i] = p
+			if p.bufferLeft > 0 {
+				active = withActive(active, c.Name)
+				next.buffered = true
+			}
+			continue
 		}
 		// Most commands on most ticks: nothing begun, nothing buffered, and this
 		// tick's inputs do not begin it.
@@ -259,16 +270,31 @@ func stepCommands(state State, buf buffers, tick int, cmds cmd.CommandFile, rule
 		// in the hit pause (input.go:2557-2559, 2707, 3070); buffer.time is at
 		// least 1 (compiler.go:8745-8746).
 		if p.bufferLeft > 0 {
-			if active == nil {
-				active = map[string]bool{}
-			}
-			active[c.Name] = true
+			active = withActive(active, c.Name)
 			next.buffered = true
 		}
 	}
 
 	keepChanged(&next, state, progress, attempts, cmds.Commands, tick)
 	return next, active
+}
+
+// countDownBlank is the progress of a command without keys a tick later: its buffer time left is one less, unless the buffer
+// is frozen.
+func countDownBlank(p commandProgress, rules Rules) commandProgress {
+	if p.bufferLeft > 0 && !rules.FreezeBuffer {
+		p.bufferLeft--
+	}
+	return p
+}
+
+// withActive is the set of the commands recognized with name in it, made when there was none.
+func withActive(active map[string]bool, name string) map[string]bool {
+	if active == nil {
+		active = map[string]bool{}
+	}
+	active[name] = true
+	return active
 }
 
 // keepChanged clears the attempts of the commands of the same name as one that completed, then gives next the progress

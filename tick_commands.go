@@ -23,11 +23,12 @@ func (r *tickRun) commands() {
 			r.inputs[i] = jamAIInput(state, &runtimes[i])
 			jamHelpers(state, &runtimes[i])
 		}
-		r.keys[i] = r.inputs[i]
+		r.keys[i] = r.inputs[i].Shifted(runtimes[i].Context.InputShift)
 		if ignoresKeys(&runtimes[i].Context, &runtimes[i].Context) {
 			r.keys[i] = input.TickInput{}
 		}
 		stepCommands(state, programs, runtimes, &r.keys, i, cheat, r.cfg.Tick)
+		forgetInputShift(state, &runtimes[i])
 		stepHelperCommands(state, programs, i, &runtimes[i], cheat, r.inputs[i], r.cfg.Tick)
 	}
 }
@@ -43,6 +44,7 @@ func (r *tickRun) commands() {
 // buffer.pauseend (default 1), as every one does in the hit pause.
 func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, runtimes *[match.MaxPlayers]FighterRuntime, inputs *[match.MaxPlayers]input.TickInput, i int, cheat int, tick int) {
 	rt := &runtimes[i]
+	setAsserted(state, programs, rt, i)
 	held := pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime)
 	ctx := &commandCtx
 	defer clearContext(ctx)
@@ -66,6 +68,44 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	rt.Input.HeldTimes(evaluator.InputTimeKeys, ctx.InputTimes[:])
 	rt.inputStepped = true
 	rt.basicKeys = inputs[i].Directions(ctx.Facing)
+}
+
+// setAsserted sets in the lists of rt, the player of slot's own or a helper's, the commands an AssertCommand asked to keep
+// recognized since its last step, before it counts them down (CommandList.Assert, v1.0.0, input.go:2854-2869). A list
+// whose keys do nothing this tick is emptied after, as in v1.0.0.
+func setAsserted(state *match.TeamState, programs *[match.MaxPlayers]FighterProgram, rt *FighterRuntime, slot int) {
+	asked := rt.Context.CommandAsserts
+	if len(asked) == 0 {
+		return
+	}
+	rt.Context.CommandAsserts = nil
+	for _, a := range asked {
+		rt.Input = assertedIn(rt.Input, a, &programs[slot])
+		for other := range programs {
+			if other != slot && state.IsPresent(other) {
+				rt.OtherInputs[other] = assertedIn(rt.OtherInputs[other], a, &programs[other])
+			}
+		}
+	}
+}
+
+// assertedIn is the list in with the command asked asserted, in the file of prog. A command without keys of data/common.cmd
+// is not stepped (see steppedCommands): its buffer time is kept beside the others, and counted down as theirs are.
+func assertedIn(list input.State, a evaluator.CommandAssertion, prog *FighterProgram) input.State {
+	stepped := prog.steppedCommands()
+	if slices.ContainsFunc(stepped.Commands, func(c cmd.Command) bool { return c.Name == a.Name }) {
+		return list.Asserted(a.Name, a.Time, stepped)
+	}
+	return list.AssertedBlank(a.Name, a.Time)
+}
+
+// forgetInputShift forgets the pairs of the ShiftInput the keys were just moved by, in a tick the fighter is not held in by
+// a pause, a hit pause included: one that is held keeps them for the next tick (actionPrepare, v1.0.0, char.go:11738-11839).
+func forgetInputShift(state *match.TeamState, rt *FighterRuntime) {
+	if rt.Context.InputShift == nil || pausedFor(state, rt.SuperMoveTime, rt.PauseMoveTime) {
+		return
+	}
+	rt.Context.InputShift = nil
 }
 
 // ignoresKeys reports a player or helper whose keys do nothing this tick: the round has them wait (InputWait, of
@@ -119,9 +159,13 @@ func stepHelperCommands(state *match.TeamState, programs *[match.MaxPlayers]Figh
 	prog := &programs[slot]
 	for n := range rt.Helpers {
 		h := &rt.Helpers[n]
+		h.Context.NoCommandList = h.unborn // its first action has made the list (char.go:12524-12536)
+		h.shifted = input.TickInput{}
 		if !h.Context.KeyCtrl[0] {
+			h.Context.CommandAsserts = nil // it has no list to set them in
 			continue
 		}
+		setAsserted(state, programs, &h.FighterRuntime, slot)
 		if rt.JamAI && rt.Context.AILevel > 0 {
 			in = input.TickInput{}
 			if h.jammed {
@@ -129,7 +173,7 @@ func stepHelperCommands(state *match.TeamState, programs *[match.MaxPlayers]Figh
 			}
 		}
 		held := pausedFor(state, h.SuperMoveTime, h.PauseMoveTime)
-		keys := in
+		keys := in.Shifted(h.Context.InputShift)
 		h.keysIgnored = ignoresKeys(&h.Context, &rt.Context)
 		if h.keysIgnored {
 			keys = input.TickInput{}
@@ -141,6 +185,7 @@ func stepHelperCommands(state *match.TeamState, programs *[match.MaxPlayers]Figh
 			h.Context.CheatCommand = cheat
 		}
 		h.Input.HeldTimes(evaluator.InputTimeKeys, h.Context.InputTimes[:])
+		h.shifted = keys
 		h.basicKeys = keys.Directions(h.Context.Facing)
 	}
 }
@@ -218,8 +263,9 @@ func advanceJam(state *match.TeamState, rt *FighterRuntime) input.TickInput {
 
 // steppedCommands is the command file the fighter reads its keys with: its own commands, and those of data/common.cmd
 // that have a step (TagShiftBack, TagShiftFwd), which every character has (compiler.go:8189-8203). The others are blank
-// (input.go:2031-2036) and never read true: they are left out of the lists that are stepped every tick, as they are
-// left out of no name the computer draws.
+// (input.go:2031-2036) and never begin: they are left out of the lists that are stepped every tick, where each would
+// cost a progress copied on every tick that changes one, and are left out of no name the computer draws. Only an
+// AssertCommand gives one a buffer time (assertedIn).
 func (p FighterProgram) steppedCommands() cmd.CommandFile {
 	own := p.Commands.Commands
 	if len(p.stepped.Commands) == 0 || len(own) != p.steppedOwn || p.stepped.Defaults != p.Commands.Defaults {

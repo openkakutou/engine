@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/openkakutou/character/cmd"
@@ -55,5 +56,28 @@ func TestTick_ACharactersRemapAppliesToTheCommonCommands(t *testing.T) {
 		if got := int(res.Fighters[match.SideP1].Context.Vars[0]); got != want {
 			t.Errorf("pressing %s reads TagShiftFwd = %d, want %d", button, got, want)
 		}
+	}
+}
+
+// A blank command of data/common.cmd can be asserted by its name: its buffer time counts down before its steps are skipped
+// (input.go:2449-2456), so 3 is read on the tick it is asserted and the two after, as a command with keys is.
+func TestTick_ABlankCommonCommandAsserted_IsReadForItsBufferTime(t *testing.T) {
+	prog := NewFighterProgram(map[int]cns.StateDef{0: standing(0,
+		recordVar("0", `command = "blank"`),
+		cns.Controller{Type: "AssertCommand", Triggers: []string{"Time = 0"}, Parameters: map[string]string{"name": "blank", "buffer.time": "3"}}),
+	}, nil, cmd.CommandFile{}).WithCommonCommands([]cmd.Command{{Name: "blank"}})
+	state, progs, rts := projMatch(t, prog, 900)
+	s := *state
+	var got []int
+	for tick := 1; tick <= 5; tick++ {
+		res, err := Tick(s, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, rts = res.State, res.Fighters
+		got = append(got, int(rts[match.SideP1].Context.Vars[0]))
+	}
+	if want := []int{0, 1, 1, 0, 0}; !slices.Equal(got, want) {
+		t.Errorf("blank reads %v over five ticks, want %v", got, want)
 	}
 }

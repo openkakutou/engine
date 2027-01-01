@@ -4,7 +4,6 @@ import (
 	"math"
 
 	"github.com/openkakutou/character/air"
-	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
@@ -20,11 +19,7 @@ func leaveState(ctx *evaluator.Context) { ctx.InState = false }
 // fighterTickOutput is tickFighter's result -- kept as a plain returned
 // struct (not a shared mutable field) so that the result of one turn is its own.
 type fighterTickOutput struct {
-	Frame     air.Frame
-	HasHitDef bool
-	HitDef    cns.Controller
-	// HitSide is the teamside of that HitDef.
-	HitSide  match.Side
+	Frame    air.Frame
 	Warnings []string
 	// Frozen reports the fighter was frozen this tick (its hit pause after a
 	// hit it landed, or a pause that left it no move time): only controllers
@@ -114,9 +109,8 @@ type fighterTurn struct {
 	frame                     air.Frame
 	newInputState             input.State
 	animBefore, elapsedBefore int
-	// runs collects what the states of the turn produce, the special states' armed HitDef among them.
-	runs           stateRuns
-	armedBySpecial stepEffects
+	// runs collects the warnings, the unsupported controllers and the skipped calls the states of the turn produce.
+	runs stateRuns
 	// start is the position the movement started from.
 	start match.Position
 }
@@ -264,9 +258,6 @@ func (t *fighterTurn) runSpecialStates() error {
 		t.runs.warnings = append(t.runs.warnings, special.Warnings...)
 		t.runs.unsupported = appendMissing(t.runs.unsupported, special.Unsupported)
 		t.runs.skippedCalls = appendMissing(t.runs.skippedCalls, special.SkippedCalls)
-		if special.HasHitDef {
-			t.armedBySpecial = special
-		}
 	}
 	return nil
 }
@@ -299,8 +290,6 @@ func (t *fighterTurn) enterPendingState() error {
 func (t *fighterTurn) runCurrentState() error {
 	ctx := t.ctx
 	ctx.InState = true
-	// The HitDef of a negative state comes first: a state that runs at once inside this one runs after it.
-	t.runs.add(&t.armedBySpecial, ctx)
 	return t.runOutermost()
 }
 
@@ -313,7 +302,7 @@ func (t *fighterTurn) runOutermost() error {
 	if err != nil {
 		return err
 	}
-	t.runs.add(&result, ctx)
+	t.runs.add(&result)
 	if !result.Stopped {
 		return nil
 	}
@@ -324,11 +313,10 @@ func (t *fighterTurn) runOutermost() error {
 // captured variable, so that no tick allocates one (the simulation is single-threaded, like tickWork).
 var turnNow fighterTurn
 
-// followTurn is what an outermost run does at a change with continue (statemachine.AtOnce): what it has run so far is
-// reported first, then the states the change leads to are entered and run.
+// followTurn is what an outermost run does at a change with continue (statemachine.AtOnce): the state the change names
+// is entered and run, and the changes that run makes after it (followChanges).
 func followTurn() error {
 	t := &turnNow
-	t.runs.handOverHitDefs(t.ctx)
 	return t.runs.followChanges(t.progs, t.ctx, t.frozen)
 }
 
@@ -361,7 +349,7 @@ func (t *fighterTurn) runRelativeState() error {
 		if err != nil {
 			return err
 		}
-		t.runs.add(&after, ctx)
+		t.runs.add(&after)
 	}
 	return t.enterLeftPending()
 }
@@ -400,6 +388,7 @@ func (t *fighterTurn) settleBody() error {
 // endFrozenTurn ends the turn of a fighter in hit pause.
 func (t *fighterTurn) endFrozenTurn() fighterTickOutput {
 	ctx, runtime := t.ctx, t.runtime
+	ctx.GroundLevelOffset = 0 // a hit pause forgets it too (char.go:12045-12049)
 	warnings := warnProjectilesRefused(ctx, &t.runs)
 	handOnSounds(ctx)
 	// The runtime keeps every other field it had.
@@ -413,9 +402,7 @@ func (t *fighterTurn) endFrozenTurn() fighterTickOutput {
 	runtime.shown, runtime.hasShown = t.frame, true
 	runtime.Input = t.newInputState
 	runtime.Unsupported, runtime.SkippedCalls = t.runs.unsupported, t.runs.skippedCalls
-	// A HitDef that a controller with ignorehitpause gives in the pause can hit at once (hitDef.Run,
-	// v1.0.0; atktmp is set whatever the pause, char.go:12409-12411).
-	return fighterTickOutput{Frame: t.frame, Frozen: true, Warnings: warnings, HasHitDef: t.runs.hasHitDef, HitDef: t.runs.hitDef, HitSide: t.runs.hitSide}
+	return fighterTickOutput{Frame: t.frame, Frozen: true, Warnings: warnings}
 }
 
 // move moves the fighter after its states and lands it.
@@ -464,6 +451,7 @@ func (t *fighterTurn) move() error {
 	if err := land(ctx, t.prog, &t.runs); err != nil {
 		return err
 	}
+	ctx.GroundLevelOffset = 0 // after the position is updated (char.go:12045-12049)
 	warnProjectilesRefused(ctx, &t.runs)
 	return nil
 }
@@ -520,12 +508,9 @@ func (t *fighterTurn) output() fighterTickOutput {
 	runtime.Unsupported, runtime.SkippedCalls = t.runs.unsupported, t.runs.skippedCalls
 	runtime.animStep = true
 	return fighterTickOutput{
-		Frame:     t.frame,
-		HasHitDef: t.runs.hasHitDef,
-		HitDef:    t.runs.hitDef,
-		HitSide:   t.runs.hitSide,
-		Warnings:  t.runs.warnings,
-		Start:     t.start,
+		Frame:    t.frame,
+		Warnings: t.runs.warnings,
+		Start:    t.start,
 	}
 }
 

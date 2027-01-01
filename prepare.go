@@ -56,6 +56,10 @@ func (rt *FighterRuntime) startOver() {
 	ctx := &rt.Context
 	ctx.PosMoved = [2]bool{}
 	ctx.Shadow, ctx.Reflection = evaluator.ShadowModifiers{}, evaluator.ShadowModifiers{}
+	// What a TransformClsn or an OverrideClsn gave, the product of the scales, the angle and the boxes, lasts a tick, a hit pause
+	// included (c.clsnScaleMul, clsnAngle, clsnOverrides, v1.0.0, char.go:11864-11867); the scale of the boxes they refreshed
+	// lasts longer (ClsnScaleKept).
+	ctx.ClsnChanges = evaluator.ClsnChanges{}
 	if rt.HitPause > 0 {
 		return
 	}

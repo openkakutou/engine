@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/openkakutou/character/air"
-	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -39,10 +38,11 @@ func reversedAttacker(t *testing.T, params map[string]string, wide bool, prepare
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtimes[0].Context.ReversalAttr, runtimes[0].Context.Reversal = attr, params
+	setReversalDef(&runtimes[0].Context, attr, params)
 	att := &runtimes[1]
-	att.HitDef, att.hitActive = cns.Controller{Type: "HitDef"}, true
-	att.Context.HitDefAttr, att.Context.MoveType = hitAttr, 'A'
+	att.hitActive = true
+	att.Context.MoveType = 'A'
+	setHitDef(&att.Context, hitAttr, nil)
 	if prepare != nil {
 		prepare(&att.Context)
 	}

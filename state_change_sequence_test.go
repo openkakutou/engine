@@ -59,8 +59,8 @@ func TestTick_AHitDefBeforeAContinueIsKeptByHitDefPersistOfAScriptState(t *testi
 				t.Fatal(err)
 			}
 			rt := result.Fighters[match.SideP1]
-			if armed := rt.HitDef.Type != ""; armed != c.armed || (rt.Context.HitDefAttr != 0) != c.armed {
-				t.Errorf("armed %v, HitDefAttr %d, want armed %v", armed, rt.Context.HitDefAttr, c.armed)
+			if armed := rt.armed(); armed != c.armed || (rt.Context.ArmedAttr() != 0) != c.armed {
+				t.Errorf("armed %v, HitDefAttr %d, want armed %v", armed, rt.Context.ArmedAttr(), c.armed)
 			}
 		})
 	}
