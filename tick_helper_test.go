@@ -141,15 +141,83 @@ func TestTick_HelpersAreCappedAtHelperMax(t *testing.T) {
 	}
 }
 
-// A helper's spawn into a state its character lacks warns and is skipped.
-func TestTick_AHelperIntoAMissingStateIsSkippedWithAWarning(t *testing.T) {
-	state, progs, rts := projMatch(t, spawnerProgram(map[string]string{"stateno": "4242"}), 900)
+// helperInit enters the state of the Helper controller with changeStateEx, which enters an empty state when the character lacks
+// it, with a warning (char.go:6936-6939, 6636-6647): the helper exists and is counted from the tick it is made.
+func TestTick_AHelperIntoAMissingStateIsMadeAndCounted(t *testing.T) {
+	prog := spawnerProgram(map[string]string{"stateno": "4242"},
+		ctrlWith("VarSet", "NumHelper = 1 && NumHelper(5) = 1", map[string]string{"var(4)": "1"}))
+	state, progs, rts := projMatch(t, prog, 900)
 	_, all := runProj(t, state, progs, rts, 1)
-	if n := len(all[0].Helpers[match.SideP1]); n != 0 {
-		t.Errorf("helpers = %d, want 0", n)
+	if n := len(all[0].Helpers[match.SideP1]); n != 1 {
+		t.Fatalf("helpers = %d, want 1", n)
 	}
-	if len(all[0].Warnings[match.SideP1]) == 0 {
-		t.Error("want a warning naming the missing state")
+	if got := all[0].Fighters[match.SideP1].Context.Vars[4]; got != 1 {
+		t.Errorf("var(4) = %d, want 1: NumHelper and NumHelper(5) count it in the tick it is made", got)
+	}
+	if got := all[0].Helpers[match.SideP1][0].Context.StateNo; got != 4242 {
+		t.Errorf("StateNo = %d, want 4242", got)
+	}
+}
+
+// The empty state has no controllers: the helper stays in it tick after tick.
+func TestTick_AHelperInAMissingStateStaysThere(t *testing.T) {
+	state, progs, rts := projMatch(t, spawnerProgram(map[string]string{"stateno": "4242"}), 900)
+	_, all := runProj(t, state, progs, rts, 11)
+	helpers := all[10].Helpers[match.SideP1]
+	if len(helpers) != 1 {
+		t.Fatalf("helpers = %d, want 1 ten ticks later", len(helpers))
+	}
+	if h := helpers[0].Context; h.StateNo != 4242 || h.Time != 11 {
+		t.Errorf("state %d at time %d, want 4242 at 11 (it counts its first turn, the tick it is made)", h.StateNo, h.Time)
+	}
+}
+
+// A ChangeState sent to it through redirectid takes it to a state that exists.
+func TestTick_AHelperInAMissingStateLeavesByAChangeStateThroughRedirectID(t *testing.T) {
+	prog := spawnerProgram(map[string]string{"stateno": "4242"},
+		ctrlWith("ChangeState", "Time = 5", map[string]string{"value": "1002", "redirectid": "helper(5), ID"}))
+	prog.States[1002] = cns.StateDef{Number: 1002, Type: cns.StateTypeStanding, Anim: 100}
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 9)
+	if got := all[4].Helpers[match.SideP1][0].Context.StateNo; got != 4242 {
+		t.Errorf("StateNo before the change = %d, want 4242", got)
+	}
+	if got := all[8].Helpers[match.SideP1][0].Context.StateNo; got != 1002 {
+		t.Errorf("StateNo after the change = %d, want 1002", got)
+	}
+}
+
+// The character of .zss states lacks the state as well, and the animation 0.
+func TestTick_AZssHelperIntoAMissingStateIsMadeAndStaysThere(t *testing.T) {
+	prog := zssProgram(t, "[Statedef 0; type: S; physics: S; ctrl: 1;]\n"+
+		"if time = 0 {\n  helper{id: 5; stateno: 4242; pos: 30, 0}\n}\n")
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 11)
+	helpers := all[10].Helpers[match.SideP1]
+	if len(helpers) != 1 {
+		t.Fatalf("helpers = %d, want 1", len(helpers))
+	}
+	if h := helpers[0].Context; h.StateNo != 4242 || h.Time != 11 {
+		t.Errorf("state %d at time %d, want 4242 at 11 (it counts its first turn, the tick it is made)", h.StateNo, h.Time)
+	}
+}
+
+// The warning is the one of any change to a state the character lacks, given once.
+func TestTick_AHelperIntoAMissingStateWarnsOnce(t *testing.T) {
+	state, progs, rts := projMatch(t, spawnerProgram(map[string]string{"stateno": "4242"}), 900)
+	_, all := runProj(t, state, progs, rts, 5)
+	n := 0
+	for _, res := range all {
+		for _, side := range res.Warnings {
+			for _, w := range side {
+				if w == "changed to invalid state 4242 (from state 0)" {
+					n++
+				}
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d warnings of state 4242 from state 0, want 1", n)
 	}
 }
 
@@ -1475,5 +1543,36 @@ func TestTick_AHelperThatSetsTheClock_SetsItForEveryone(t *testing.T) {
 	helper := res.Helpers[match.SideP1][0].Context
 	if res.State.RoundTimer != 40 || res.Fighters[match.SideP1].Context.RoundTimer != 40 || res.Fighters[match.SideP2].Context.RoundTimer != 40 || helper.RoundTimer != 40 {
 		t.Errorf("time read: state %d, P1 %d, P2 %d, helper %d, want 40 everywhere", res.State.RoundTimer, res.Fighters[match.SideP1].Context.RoundTimer, res.Fighters[match.SideP2].Context.RoundTimer, helper.RoundTimer)
+	}
+}
+
+// A negative stateno is state 0, with a warning, whatever the character has (stateChange1, char.go:6569, 6617-6622).
+func TestTick_AHelperIntoANegativeStateGoesToStateZeroWithAWarning(t *testing.T) {
+	for _, stateno := range []string{"-5", "-2"} {
+		prog := spawnerProgram(map[string]string{"stateno": stateno})
+		zero := prog.States[0]
+		zero.Controllers[0].Triggers = []string{"Time = 0 && !IsHelper"}
+		prog.States[0] = zero
+		prog.States[-2] = cns.StateDef{Number: -2, Type: cns.StateTypeStanding}
+		state, progs, rts := projMatch(t, prog, 900)
+		_, all := runProj(t, state, progs, rts, 3)
+		helpers := all[2].Helpers[match.SideP1]
+		if len(helpers) != 1 || helpers[0].Context.StateNo != 0 {
+			t.Fatalf("stateno %s: helpers %d, want 1 in state 0", stateno, len(helpers))
+		}
+		if helpers[0].Context.Vars[1] != 7 {
+			t.Errorf("stateno %s: var(1) = %d, want 7: the helper runs state 0", stateno, helpers[0].Context.Vars[1])
+		}
+		n := 0
+		for _, res := range all {
+			for _, w := range res.Warnings[match.SideP1] {
+				if w == "attempted to change to negative state" {
+					n++
+				}
+			}
+		}
+		if n != 1 {
+			t.Errorf("stateno %s: %d warnings, want 1", stateno, n)
+		}
 	}
 }

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A `Helper` whose `stateno` the character does not have now makes its helper, as Ikemen GO v1.0.0 does: it is counted by `NumHelper`, stays in that empty state and can be sent to a real one by a `ChangeState` with `redirectid`; it used to be skipped with a warning. A negative `stateno` starts the helper in state 0.
+
 ## [2.155.0] - 2027-01-01
 
 ### Added

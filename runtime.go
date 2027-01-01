@@ -176,11 +176,6 @@ func (p FighterProgram) NewRuntime(fighter match.FighterState) (FighterRuntime, 
 // waiting, v1.0.0, char.go:3497, 6746, 6939).
 func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*evaluator.Context)) (FighterRuntime, error) {
 	def, ok := p.stateHeader(fighter.StateNo)
-	// One without a state 0 either was given no states at all: the caller's mistake.
-	startsEmpty := fighter.StateNo == roundStartState && p.hasState(0)
-	if !ok && !startsEmpty {
-		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: state %d not found in loaded character", fighter.StateNo)
-	}
 	ctx := evaluator.Context{FighterState: fighter, InterPos: fighter.Position, HeldPos: fighter.Position, Consts: p.Constants, Anims: p.animationTable(), OwnStates: programStates{p}, Sheet: p.Sheet, ScreenBound: true, StageBound: true, MoveCamera: [2]bool{true, true}, AngleDrawScale: [2]float64{1, 1}, Maps: make(map[string]evaluator.Value)}
 	ctx.IkemenVersion = p.IkemenVersion
 	ctx.Name, ctx.AuthorName, ctx.DisplayName = p.Name, p.Author, p.ShownName()
@@ -192,6 +187,12 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 	ctx.FillStunPoints()
 	if prepare != nil {
 		prepare(&ctx)
+	}
+	// A helper may start in a state its character lacks (it enters it empty); a fighter may only for the round start's, and
+	// one without a state 0 either was given no states at all: the caller's mistake.
+	startsEmpty := ctx.IsHelper || (fighter.StateNo == roundStartState && p.hasState(0))
+	if !ok && !startsEmpty {
+		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: state %d not found in loaded character", fighter.StateNo)
 	}
 	resetGetHit(&ctx)
 	ctx.StateType, ctx.MoveType, ctx.Physics = 'S', 'I', 'N'

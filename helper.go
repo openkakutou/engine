@@ -485,17 +485,13 @@ func spawnHelpers(rt *FighterRuntime, spawner *evaluator.Context, serial int, pr
 // helperInit, char.go:7156-7247): in its state stateno at pos from postype (p1,
 // or p2 the opponent; others are read as p1), facing its way or, with a negative
 // facing, away; life and life max those of the match (the player's life max,
-// char.go:7200). Past helperMax, or into a state the character lacks, it warns and
-// makes none. Its header draws Random from spawner's seed, which the draws leave
-// advanced.
-// shortcut: a missing state is not entered empty as Ikemen GO does.
+// char.go:7200). Past helperMax it warns and makes none. Into a state the character
+// lacks it makes one, which enters that state empty, and warns (v1.0.0,
+// char.go:6636-6647, 6936-6939). Its header draws Random from spawner's seed, which
+// the draws leave advanced.
 func spawnHelper(rt *FighterRuntime, b *helperBatch, runner, spawner *evaluator.Context, serial int, prog FighterProgram, s evaluator.HelperSpawn) {
 	if len(rt.Helpers)+len(b.helpers) >= helperMax {
 		b.warnings = append(b.warnings, fmt.Sprintf("Reached limit of %d helpers. Helper creation skipped", helperMax))
-		return
-	}
-	if !prog.hasState(s.StateNo) {
-		b.warnings = append(b.warnings, fmt.Sprintf("helper %d: state %d not found, helper creation skipped", s.ID, s.StateNo))
 		return
 	}
 	// The helper is written in the spawner's current space (char.go:7197-7198); a
@@ -512,7 +508,13 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, runner, spawner *evaluator.
 	if life <= 0 {
 		life = rt.Context.Health
 	}
-	fighter := match.FighterState{Side: spawner.Side, Position: pos, Facing: facing, Health: life, StateNo: s.StateNo}
+	// A state below 0 warns and is state 0 (stateChange1, Max(0, no), char.go:6569, 6617-6622), as for a ChangeState.
+	stateNo := s.StateNo
+	if stateNo < 0 {
+		b.warnings = append(b.warnings, "attempted to change to negative state")
+		stateNo = 0
+	}
+	fighter := match.FighterState{Side: spawner.Side, Position: pos, Facing: facing, Health: life, StateNo: stateNo}
 	// All it is and all it sees is set before it enters its first state: the
 	// header reads it (changeStateEx at the end of helperInit, char.go:7237).
 	hrt, err := prog.newRuntime(fighter, func(ctx *evaluator.Context) {
@@ -552,6 +554,10 @@ func spawnHelper(rt *FighterRuntime, b *helperBatch, runner, spawner *evaluator.
 	if err != nil {
 		b.warnings = append(b.warnings, fmt.Sprintf("helper %d: %v", s.ID, err))
 		return
+	}
+	if !prog.hasState(stateNo) {
+		// The state it leaves is 0, a new helper's (stateChange1, char.go:6568, 6641).
+		b.warnings = append(b.warnings, fmt.Sprintf("changed to invalid state %d (from state 0)", stateNo))
 	}
 	runner.RandSeed = hrt.Context.RandSeed
 	runner.Score = hrt.Context.Score

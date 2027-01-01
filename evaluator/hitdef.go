@@ -135,9 +135,10 @@ func (c *Context) SpendHitDef() {
 }
 
 // markLyingTouch applies and clears LyingTouch (char.go:12542-12545).
-// shortcut: a fighter with no HitDef gets no attr here. In v1.0.0 its attr becomes its state type, 8 (ST_L) for a lying
-// fighter, which is above 0: it passes the attr <= 0 test (char.go:10606), so the fighter can hit with the default values of
-// hitdef.reset, and getPr (char.go:14167-14197) sorts it as one with a HitDef, in the hit detection and in the push. Backlog item 166.
+// shortcut: a fighter with no HitDef gets no attr here. In v1.0.0 its attr becomes its state type alone, which touches
+// nobody: an attack no HitDef set asks for no kind of box (p2clsncheck -1, char.go:789). It only sorts the fighter before
+// those without an attack (getPr, char.go:14167-14197), and two fighters are pushed the same (the game's probe-unarmed);
+// upgrade if a match of more fighters shows a difference.
 func (c *Context) markLyingTouch() {
 	if !c.LyingTouch {
 		return
