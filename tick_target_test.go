@@ -354,3 +354,38 @@ func TestTick_AFighterOfPostypeP2IsMadeWhereP2StoodWhenTheControllerRan(t *testi
 		}
 	}
 }
+
+// A PosAdd on a fighter a bind holds adds to the bind's offset for the tick (posAdd.Run: bindPosAdd, v1.0.0,
+// bytecode.go:5822-5856, char.go:9989-10006): the binder's turn puts the target at its place plus that offset, and
+// the target's own move ends it (posUpdate, char.go:9866).
+func TestTick_APosAddOnAFighterAnotherBindsAddsToTheOffsetOfTheBind(t *testing.T) {
+	state, progs, rts := targetPair(t, []cns.Controller{
+		ctrlWith("TargetBind", "Time = 0", map[string]string{"pos": "30, 0", "time": "5"}),
+		ctrlWith("PosAdd", "Time = 1", map[string]string{"x": "10", "redirectid": "enemynear, ID"}),
+	}, nil)
+	_, all := runProj(t, state, progs, rts, 3)
+	for i, want := range []float64{30, 40, 30} {
+		if got := all[i].State.Fighters[match.SideP2].Position.X; got != want {
+			t.Errorf("tick %d: target at x %v, want %v", i+1, got, want)
+		}
+	}
+}
+
+// The same for a helper a BindToRoot holds: a PosAdd that its root gives it, after the helper has moved (an attacking helper acts
+// before the players), adds to the offset of the bind for that tick only.
+func TestTick_APosAddOnAHelperTheRootBindsAddsToTheOffsetOfTheBind(t *testing.T) {
+	prog := spawnerProgram(nil, ctrlWith("PosAdd", "Time = 3", map[string]string{"x": "10", "redirectid": "helper(5), ID"}))
+	helper := prog.States[1000]
+	helper.MoveType = cns.MoveTypeAttack
+	helper.Controllers = []cns.Controller{ctrlWith("BindToRoot", "1", map[string]string{"time": "9", "pos": "30, 0"})}
+	prog.States[1000] = helper
+	state, progs, rts := projMatch(t, prog, 900)
+	_, all := runProj(t, state, progs, rts, 6)
+	for i, want := range []float64{30, 40, 30, 30} {
+		tick := i + 3
+		h, root := all[tick-1].Helpers[match.SideP1][0].Context, all[tick-1].State.Fighters[match.SideP1]
+		if got := h.Position.X - root.Position.X; got != want {
+			t.Errorf("tick %d: helper %v from its root, want %v", tick, got, want)
+		}
+	}
+}

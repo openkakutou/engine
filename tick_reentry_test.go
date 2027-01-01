@@ -14,7 +14,7 @@ import (
 // Item 042, review round: a ChangeState re-enters the state even when it
 // targets the current number, and entering a state clears the HitDef unless
 // hitdefpersist. Ikemen GO commit 54d4148a: changeStateEx always runs
-// stateChange1/stateChange2 and sb.init (char.go:6966-6994); stateDef.Run
+// stateChange1/stateChange2 and sb.init (char.go:6727-6756, 15527-15556); stateDef.Run
 // clears mctime unless movehitpersist and the HitDef unless hitdefpersist
 // (bytecode.go:5456-5463).
 
@@ -32,7 +32,7 @@ func reentryProgram(states map[int]cns.StateDef) FighterProgram {
 func stepP1(t *testing.T, prog FighterProgram, rt FighterRuntime, n int) FighterRuntime {
 	t.Helper()
 	for i := 0; i < n; i++ {
-		_, err := tickFighterAgainst(fighterPrograms{prog, prog}, &rt, &evaluator.Context{}, input.TickInput{}, i+1, [2]float64{}, evaluator.Camera{}, 1, 0)
+		_, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &rt, &evaluator.Context{}, input.TickInput{}, i+1, [2]float64{}, evaluator.Camera{}, 1, 0)
 		if err != nil {
 			t.Fatalf("tickFighter: %v", err)
 		}
@@ -106,7 +106,7 @@ func TestTick_EnteringAStateWithHitDefPersist_KeepsHitDefAttr(t *testing.T) {
 func TestTick_ChangeStateDuringHitPause_DefersTheEntryUntilThePauseEnds(t *testing.T) {
 	// An ignorehitpause ChangeState fires while the attacker is frozen:
 	// the number changes at once, the entry (anim, contact reset) waits
-	// for the first unfrozen tick (char.go:6943-6944, 12529).
+	// for the first unfrozen tick (char.go:6704-6706, 11954).
 	states := map[int]cns.StateDef{
 		0:   {Number: 0, Type: cns.StateTypeStanding, Ctrl: true, Controllers: []cns.Controller{withFlag(changeTo("200", "1"), "1")}},
 		200: {Number: 200, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Anim: 200},

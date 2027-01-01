@@ -110,7 +110,6 @@ func eventOf(typ string, ctrl cns.Controller, ctx *evaluator.Context, names []st
 // applyStopSnd is stopSnd.Run (v1.0.0, bytecode.go:11302-11325): the sounds of the channel stop, those of every player for
 // -1, all those of on under -1. One the fighter asked for earlier in the tick is stopped before anyone hears it: it is
 // taken out, so a host stops first, then plays the sounds of the tick.
-// shortcut: a channel of -1 leaves the sounds the other players asked for in the same tick.
 func applyStopSnd(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	event := controllerEvent("StopSnd", ctrl, runner)
 	event.From = on.HelperSerial
@@ -119,11 +118,30 @@ func applyStopSnd(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	if v := event.Param("channel").Values; len(v) > 0 {
 		channel = int(v[0])
 	}
+	if channel == -1 {
+		stopEverySound(runner)
+		return nil
+	}
 	stopped := func(s evaluator.SoundEvent) bool { return isSoundOf(&s, on, channel) }
 	for _, list := range soundListsOf(on) {
 		*list = slices.DeleteFunc(*list, stopped)
 	}
 	return nil
+}
+
+// stopEverySound is a StopSnd of channel -1: the sounds of every player stop, whoever asked for them and whenever
+// (stopAllCharSounds, v1.0.0, bytecode.go:11309-11312, system.go:2274-2279). What is asked for after it is heard.
+func stopEverySound(runner *evaluator.Context) {
+	everyone := []*evaluator.Context{runner, runner.Player(), runner.P2}
+	everyone = append(everyone, runner.Players...)
+	for _, c := range everyone {
+		if c == nil {
+			continue
+		}
+		for _, list := range soundListsOf(c) {
+			*list = nil
+		}
+	}
 }
 
 // applySprPriority is sprPriority.Run: value (0) is the draw priority, layerno

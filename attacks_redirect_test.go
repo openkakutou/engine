@@ -201,3 +201,30 @@ func TestTick_ChangeAnimForAHelperThatHasActed_ShowsItsNewBoxesInTheTick(t *test
 		t.Errorf("the helper still has its frame changed flag set after the tick")
 	}
 }
+
+// Projectile and ModifyProjectile run for the same other fighter in one turn act in the order they ran (bytecode.go:8433
+// onwards, against the list of projectiles as it is then): a ModifyProjectile after the Projectile changes it, one before
+// finds none.
+func TestTick_ProjectileAndModifyProjectileForTheSameOther_ActInTheOrderTheyRan(t *testing.T) {
+	throw := namingTheEnemy("Projectile", map[string]string{"projid": "7", "projanim": "0", "projhits": "1"})
+	modify := namingTheEnemy("ModifyProjectile", map[string]string{"id": "7", "projhits": "5"})
+	for name, c := range map[string]struct {
+		ctrls []cns.Controller
+		want  int
+	}{
+		"modify after the throw":  {[]cns.Controller{throw, modify}, 5},
+		"modify before the throw": {[]cns.Controller{modify, throw}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+				attacker[200] = standing(200, c.ctrls...)
+				defender[0] = standing(0)
+			})
+			s.step()
+			got := s.runtimes[match.SideP2].Projectiles
+			if len(got) != 1 || got[0].Hits != c.want {
+				t.Errorf("projectiles of the one named %+v, want one with %d hits", got, c.want)
+			}
+		})
+	}
+}

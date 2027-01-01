@@ -577,8 +577,9 @@ func compileSpecialComparison(n binaryNode) (c code, ok bool) {
 	if name, text, redirect, isName := nameComparison(n); isName {
 		return compileNameComparison(name, text, redirect, not), true
 	}
-	if command, isCommand := commandComparisonTarget(n); isCommand {
-		return reading(func(ctx *Context) Value { return boolValue(ctx.CommandReads(command) != not) }), true
+	if trigger, command, isCommand := commandComparisonTarget(n); isCommand {
+		reads := commandReader(trigger)
+		return reading(func(ctx *Context) Value { return boolValue(reads(ctx, command) != not) }), true
 	}
 	return code{}, false
 }

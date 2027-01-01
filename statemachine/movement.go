@@ -180,7 +180,7 @@ func applyVelMul(c *ResolvedController, runner, on *evaluator.Context) error {
 // applyPosSet moves on to the given coordinates (posSet.Run, bytecode.go:5786-5820): x is the camera in the space of on
 // plus the value of the runner in it, y the value plus the ground level; the engine's ground is Y = 0 (see
 // .vibe/decisions/020), and the camera is the one the caller gave.
-// shortcut: a bound fighter does not keep its bind offset (bindPosAdd).
+// A fighter a bind holds keeps what it is given as the offset of the bind (bindPosAdd).
 func applyPosSet(c *ResolvedController, runner, on *evaluator.Context) error {
 	a, err := evalAxes(c, runner)
 	if err != nil {
@@ -190,10 +190,16 @@ func applyPosSet(c *ResolvedController, runner, on *evaluator.Context) error {
 	if a.hasX {
 		on.Position.X = match.Float32(noNegativeZero(match.ToCommon(a.x, scale) + on.CameraPosX()))
 		movedX(on)
+		if on.IsBound() {
+			on.BindPosAdd[0] = match.ToCommon(a.x, scale) + on.CameraPosX()
+		}
 	}
 	if a.hasY {
 		on.Position.Y = match.Float32(worldY(match.ToCommon(a.y, scale)))
 		movedY(on)
+		if on.IsBound() {
+			on.BindPosAdd[1] = match.ToCommon(a.y, scale)
+		}
 	}
 	return nil
 }
@@ -208,10 +214,16 @@ func applyPosAdd(c *ResolvedController, runner, on *evaluator.Context) error {
 	if a.hasX {
 		on.Position.X = match.Float32(on.Position.X + worldX(match.ToCommon(a.x, scale), on.Facing))
 		movedX(on)
+		if on.IsBound() {
+			on.BindPosAdd[0] = match.ToCommon(a.x, scale)
+		}
 	}
 	if a.hasY {
 		on.Position.Y = match.Float32(on.Position.Y - match.ToCommon(a.y, scale))
 		movedY(on)
+		if on.IsBound() {
+			on.BindPosAdd[1] = match.ToCommon(a.y, scale)
+		}
 	}
 	return nil
 }

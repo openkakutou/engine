@@ -12,7 +12,7 @@ func inGuardState(no int) bool {
 	return no == 120 || no >= 130 && no <= 132 || no == 140 || no >= 150 && no <= 155
 }
 
-// canGuardNow is Ikemen GO's SCF_guard (char.go:12535-12543), set after the
+// canGuardNow is Ikemen GO's SCF_guard (char.go:11960-11968), set after the
 // states run: idle with control (or landing, 52), or already guarding,
 // holding back (or under autoguard), in a stance whose guard the states have
 // not turned off.
@@ -91,7 +91,7 @@ func basicActions(ctx *evaluator.Context, prog FighterProgram, d input.Direction
 	}
 	// The guard entry comes first (char.go:12306). It does not turn the
 	// fighter: changeStateEx turns only from minus 0 and below, and this runs
-	// before state -1 (char.go:6966, 12300-12345).
+	// before state -1 (char.go:6732, 12300-12345).
 	if startsGuard(ctx, d.Back, false) {
 		basicChangeState(ctx, prog, 120)
 		return

@@ -36,3 +36,18 @@ func TestEval_TheOldNamesOfTheStagesEdges(t *testing.T) {
 	ctx.MatchInfo.StageEdges = [2]float64{-100, 300}
 	checkTriggers(t, ctx, map[string]float64{"StageBackEdge": 100, "StageFrontEdge": 300})
 }
+
+// SelfCommand reads the list of the state being run: the owner's for the current state of a fighter in the states of
+// another, its own for a negative state it runs beside it (sys.workingState, v1.0.0, char.go:15560).
+func TestEval_SelfCommand_InTheNegativeStatesOfAFighterInAnothersStatesReadsItsOwnList(t *testing.T) {
+	ctx := duel(t, 0, match.FacingRight, 10, match.FacingLeft)
+	ctx.Team = TeamInfo{Slot: 1, Size: 2}
+	ctx.Players = make([]*Context, 2)
+	ctx.InOpponentStates, ctx.StateOwner = true, 0
+	ctx.ActiveCommands = map[string]bool{"own": true}
+	ctx.OtherCommands[0] = map[string]bool{"owner": true}
+	ctx.InState = true
+	checkTriggers(t, ctx, map[string]float64{`SelfCommand = "owner"`: 1, `SelfCommand = "own"`: 0})
+	ctx.InState = false
+	checkTriggers(t, ctx, map[string]float64{`SelfCommand = "owner"`: 0, `SelfCommand = "own"`: 1})
+}

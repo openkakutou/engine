@@ -145,7 +145,7 @@ func TestTickFighter_IgnoreHitPauseHitDef_CanHitWhileFrozen(t *testing.T) {
 	}
 
 	unfrozenRuntime := build(0)
-	unfrozen, err := tickFighterAgainst(fighterPrograms{prog, prog}, &unfrozenRuntime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	unfrozen, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &unfrozenRuntime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatalf("tickFighter (unfrozen): %v", err)
 	}
@@ -154,7 +154,7 @@ func TestTickFighter_IgnoreHitPauseHitDef_CanHitWhileFrozen(t *testing.T) {
 	}
 
 	frozenRuntime := build(3)
-	frozen, err := tickFighterAgainst(fighterPrograms{prog, prog}, &frozenRuntime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	frozen, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &frozenRuntime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatalf("tickFighter (frozen): %v", err)
 	}
@@ -175,7 +175,7 @@ func TestTick_FlaggedChangeStateInStateMinusOneWhileFrozen_EntersNewStateAndRuns
 	ctx := tickFrozenP1(t, states).Fighters[match.SideP1].Context
 	// Ikemen GO changes the state number during the pause (stateChange1) but
 	// defers the entry -- the StateDef's anim among it -- until the pause
-	// ends (stateChange2, char.go:6943-6944).
+	// ends (stateChange2, char.go:6704-6706).
 	if ctx.StateNo != 300 || ctx.Anim != 0 || ctx.Time != 0 || !ctx.StateEntryPending {
 		t.Errorf("StateNo, Anim, Time, pending = %d, %d, %d, %v, want 300, 0, 0, true", ctx.StateNo, ctx.Anim, ctx.Time, ctx.StateEntryPending)
 	}
@@ -202,7 +202,7 @@ func TestTick_ChangeStateWithIgnoreHitPause_ChangesStateWhileFrozen(t *testing.T
 	result := tickFrozenP1(t, states)
 	ctx := result.Fighters[match.SideP1].Context
 	if ctx.StateNo != 300 || ctx.Anim != 0 || ctx.Time != 0 || !ctx.StateEntryPending {
-		t.Errorf("StateNo, Anim, Time, pending = %d, %d, %d, %v, want 300, 0 (entry deferred, char.go:6943-6944), 0, true", ctx.StateNo, ctx.Anim, ctx.Time, ctx.StateEntryPending)
+		t.Errorf("StateNo, Anim, Time, pending = %d, %d, %d, %v, want 300, 0 (entry deferred, char.go:6704-6706), 0, true", ctx.StateNo, ctx.Anim, ctx.Time, ctx.StateEntryPending)
 	}
 	if got := result.State.Fighters[match.SideP1].StateNo; got != 300 {
 		t.Errorf("match StateNo = %d, want 300", got)

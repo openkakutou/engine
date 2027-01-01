@@ -513,7 +513,7 @@ func globalAsserted(rt *FighterRuntime, flag string) bool {
 
 // selfState sends the fighter to its own state number, its control as it is: the number
 // changes now, between two ticks, and the state is entered when the fighter next acts
-// (selfState's stateChange1, char.go:6987-7069). Until then it has the state type of the one
+// (selfState's stateChange1, char.go:6762-6772, 6561-6702). Until then it has the state type of the one
 // it leaves: a fighter whose jump the start of the fight cuts does not crouch in its first
 // tick. A state the character lacks is entered empty.
 func (p FighterProgram) selfState(rt *FighterRuntime, number int) {

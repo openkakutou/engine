@@ -1293,7 +1293,7 @@ func TestTurnToP2_OpponentCrossingThisTick_IsSeenWhereTheTickStarted(t *testing.
 	}
 }
 
-// changeStateEx's turn (char.go:6971-6974) reads the opponent where it is when
+// changeStateEx's turn (char.go:6731-6735) reads the opponent where it is when
 // the state changes (rdDistX, char.go:9318-9322), unlike the turn of the
 // commands before any fighter acts: an opponent that crossed this tick, having
 // acted first, is already behind the fighter.

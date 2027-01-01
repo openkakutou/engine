@@ -228,7 +228,7 @@ func hitDefCornerPush(name string) func(h *hitDefRead) float64 {
 			if len(h.written) == 0 {
 				return math.NaN() // no HitDef has given its defaults
 			}
-			off, _ := h.params.CornerPush(IsAirAttack(h.params.Attr))
+			off := h.params.CornerPush(IsAirAttack(h.params.Attr))
 			return off[i]
 		}
 	}

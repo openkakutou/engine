@@ -1,6 +1,9 @@
 package engine
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
@@ -56,7 +59,7 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 	if ignoresKeys(ctx, ctx) {
 		rt.forgetKeys()
 	} else {
-		rt.Input, rt.Context.ActiveCommands = input.StepWith(rt.Input, tick, ctx.Facing, inputs[i], programs[i].Commands, commandRules(state, rt, held))
+		rt.Input, rt.Context.ActiveCommands = input.StepWith(rt.Input, tick, ctx.Facing, inputs[i], programs[i].steppedCommands(), commandRules(state, rt, held))
 		rt.Context.CheatCommand = cheat
 		stepOtherLists(state, programs, rt, i, tick, held)
 	}
@@ -98,7 +101,7 @@ func stepOtherLists(state *match.TeamState, programs *[match.MaxPlayers]FighterP
 		}
 		_, ikemen := programs[other].versions()
 		rules.Legacy = !ikemen
-		rt.OtherInputs[other], rt.Context.OtherCommands[other] = input.StepShared(rt.OtherInputs[other], rt.Input, tick, programs[other].Commands, rules)
+		rt.OtherInputs[other], rt.Context.OtherCommands[other] = input.StepShared(rt.OtherInputs[other], rt.Input, tick, programs[other].steppedCommands(), rules)
 	}
 }
 
@@ -133,7 +136,7 @@ func stepHelperCommands(state *match.TeamState, programs *[match.MaxPlayers]Figh
 			h.forgetKeys()
 		} else {
 			rules := commandRules(state, &h.FighterRuntime, held)
-			h.Input, h.Context.ActiveCommands = input.StepWith(h.Input, tick, h.Context.Facing, keys, prog.Commands, rules)
+			h.Input, h.Context.ActiveCommands = input.StepWith(h.Input, tick, h.Context.Facing, keys, prog.steppedCommands(), rules)
 			stepOtherLists(state, programs, &h.FighterRuntime, slot, tick, held)
 			h.Context.CheatCommand = cheat
 		}
@@ -142,11 +145,16 @@ func stepHelperCommands(state *match.TeamState, programs *[match.MaxPlayers]Figh
 	}
 }
 
+// ownCommandRules is how the commands of the fighter's own list buffer, without a pause.
+func ownCommandRules(rt *FighterRuntime) input.Rules {
+	ctx := &rt.Context
+	return input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.IkemenChar, AI: ctx.AILevel > 0}
+}
+
 // commandRules is how the commands of a player or helper buffer this tick, held telling
 // that a pause holds it.
 func commandRules(state *match.TeamState, rt *FighterRuntime, held bool) input.Rules {
-	ctx := &rt.Context
-	rules := input.Rules{ExtraBuffer: commandExtraTime(rt.HitPause, ctx), FreezeBuffer: rt.HitPause > 0, Legacy: !ctx.IkemenChar, AI: ctx.AILevel > 0}
+	rules := ownCommandRules(rt)
 	if held && endsPauseBuffered(state) {
 		rules.FreezeBuffer = true
 		rules.ExtraBuffer = max(rules.ExtraBuffer, 1)
@@ -208,6 +216,44 @@ func advanceJam(state *match.TeamState, rt *FighterRuntime) input.TickInput {
 	return rt.AIJam.Input()
 }
 
+// steppedCommands is the command file the fighter reads its keys with: its own commands, and those of data/common.cmd
+// that have a step (TagShiftBack, TagShiftFwd), which every character has (compiler.go:8189-8203). The others are blank
+// (input.go:2031-2036) and never read true: they are left out of the lists that are stepped every tick, as they are
+// left out of no name the computer draws.
+func (p FighterProgram) steppedCommands() cmd.CommandFile {
+	own := p.Commands.Commands
+	if len(p.stepped.Commands) == 0 || len(own) != p.steppedOwn || p.stepped.Defaults != p.Commands.Defaults {
+		return p.Commands
+	}
+	if len(own) > 0 && &own[0] != p.steppedFrom {
+		return p.Commands
+	}
+	return p.stepped
+}
+
+// withSteppedCommands builds the command file steppedCommands gives, once, when the common commands are set.
+func (p FighterProgram) withSteppedCommands() FighterProgram {
+	p.stepped, p.steppedOwn, p.steppedFrom = cmd.CommandFile{}, 0, nil
+	var keyed []cmd.Command
+	for _, c := range p.CommonCommands {
+		if strings.TrimSpace(c.Input) != "" {
+			keyed = append(keyed, c)
+		}
+	}
+	if len(keyed) == 0 {
+		return p
+	}
+	keyed = input.Remapped(cmd.CommandFile{Remap: p.remap, Commands: keyed}).Commands
+	own := p.Commands.Commands
+	p.stepped = p.Commands
+	p.stepped.Commands = append(slices.Clone(own), keyed...)
+	p.steppedOwn = len(own)
+	if len(own) > 0 {
+		p.steppedFrom = &own[0]
+	}
+	return p
+}
+
 // withCheatList is p with the list of the commands the computer can be given, built from its Commands and
 // CommonCommands: once, with the program.
 func (p FighterProgram) withCheatList() FighterProgram {
@@ -219,7 +265,7 @@ func (p FighterProgram) withCheatList() FighterProgram {
 // computer's cheated command is drawn among (see FighterProgram.CommonCommands); the list is built again.
 func (p FighterProgram) WithCommonCommands(common []cmd.Command) FighterProgram {
 	p.CommonCommands = common
-	return p.withCheatList()
+	return p.withSteppedCommands().withCheatList()
 }
 
 // cheatList is the list of the commands the computer can be given with the program p: the one built with it, else, for

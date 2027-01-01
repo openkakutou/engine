@@ -122,3 +122,31 @@ func TestTick_SndPanAndModifySndForAnother_ChangeTheSoundsTheOneNamedHasAsked(t 
 		}
 	})
 }
+
+// A StopSnd with channel = -1 stops the sounds of every player (stopAllCharSounds, v1.0.0, bytecode.go:11309-11312,
+// system.go:2274-2279): those the runner asked for this turn, those an earlier player asked for, and those it asked of
+// another. A sound asked for after it is heard.
+func TestTick_StopSndOfAllChannels_StopsTheSoundsOfEveryPlayer(t *testing.T) {
+	stopAll := ctrlWith("StopSnd", "Time = 0", map[string]string{"channel": "-1"})
+	t.Run("the runner acted after the others", func(t *testing.T) {
+		s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+			attacker[200] = standing(200, ownSound("3"))
+			defender[0] = standing(0, ownSound("4"), stopAll)
+		})
+		got := s.step().Sounds
+		if len(got[match.SideP1]) != 0 || len(got[match.SideP2]) != 0 {
+			t.Errorf("sounds %v, want none: player 2 stopped every player's", got)
+		}
+	})
+	t.Run("the runner acted first", func(t *testing.T) {
+		s := newHitScenario(t, func(attacker, defender map[int]cns.StateDef) {
+			asked := namingTheEnemy("PlaySnd", map[string]string{"value": "5, 7", "channel": "3"})
+			attacker[200] = standing(200, ownSound("4"), asked, stopAll)
+			defender[0] = standing(0, ownSound("5"))
+		})
+		got := s.step().Sounds
+		if len(got[match.SideP1]) != 0 || len(got[match.SideP2]) != 1 || got[match.SideP2][0].Channel != 5 {
+			t.Errorf("sounds %v, want only the one player 2 asked for after the stop", got)
+		}
+	})
+}

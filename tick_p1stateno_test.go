@@ -25,7 +25,7 @@ func p1StateNoHitter() FighterProgram {
 	}
 }
 
-// char.go:12207-12209, 6943-6944, 13125-13129: p1stateno changes the
+// char.go:12207-12209, 6704-6706, 13125-13129: p1stateno changes the
 // attacker's state number and takes its control at the hit, but the state
 // is entered (its header run: anim, hitcountpersist) once the hit pause is
 // over; meanwhile the hit count, added at the end of the tick, reads 1.

@@ -33,42 +33,58 @@ func seeProjectile(runner, owner *evaluator.Context, id, index int) (evaluator.P
 }
 
 // seenProjectiles are the projectiles of the player of slot as the fighter of the turn has left them after so many
-// throws and changes.
+// controllers of its queue.
 type seenProjectiles struct {
-	isRead                bool
-	slot, throws, changes int
-	projectiles           []Projectile
+	isRead      bool
+	slot, ops   int
+	projectiles []Projectile
 }
 
-// projectilesSeen is projectilesAsLeft, made again only for another player or once runner has thrown or changed more.
+// projectilesSeen is projectilesAsLeft, made again only for another player or once runner has queued more.
 func (m *turnHooks) projectilesSeen(runner *evaluator.Context, slot int) []Projectile {
-	throws, changes := len(runner.NewProjectiles), len(runner.ProjectileChanges)
 	seen := &m.thrown
-	if !seen.isRead || seen.slot != slot || seen.throws != throws || seen.changes != changes {
-		*seen = seenProjectiles{isRead: true, slot: slot, throws: throws, changes: changes, projectiles: projectilesAsLeft(m.players[slot].Projectiles, runner, slot, m.players)}
+	if !seen.isRead || seen.slot != slot || seen.ops != len(runner.ProjectileOps) {
+		*seen = seenProjectiles{isRead: true, slot: slot, ops: len(runner.ProjectileOps), projectiles: projectilesAsLeft(m.players[slot].Projectiles, runner, slot, m.players)}
 	}
 	return seen.projectiles
 }
 
 // projectilesAsLeft is a copy of the projectiles of the player of slot with the throws and the changes runner has
-// queued done on it, or the projectiles themselves when it has queued none.
+// queued for it done on it, in their order, or the projectiles themselves when it has queued none.
 func projectilesAsLeft(projectiles []Projectile, runner *evaluator.Context, slot int, players *[match.MaxPlayers]FighterRuntime) []Projectile {
-	if len(runner.NewProjectiles) == 0 && len(runner.ProjectileChanges) == 0 {
+	if !queuesFor(runner.ProjectileOps, slot) {
 		return projectiles
 	}
-	isOwn := slot == runner.SelfSlot()
 	seen := FighterRuntime{Context: evaluator.Context{Consts: players[slot].Context.Consts, LocalScl: players[slot].Context.LocalScl}}
 	seen.Projectiles = slices.Clone(projectiles)
-	forEachThrow(runner, func(s *evaluator.ProjectileSpawn) {
-		if isOwn {
-			seen.Projectiles = append(seen.Projectiles, thrownProjectile(s, runner))
+	for i := range runner.ProjectileOps {
+		op := &runner.ProjectileOps[i]
+		if op.Owner != slot {
+			continue
 		}
-	}, func(change *evaluator.ProjectileChange) {
-		if change.Slot == slot || (change.Slot < 0 && isOwn) {
-			changeProjectiles(change, runner.Scl(), &seen)
+		if op.Changes {
+			changeProjectiles(op, runner.Scl(), &seen)
+			continue
 		}
-	})
+		// A throw is seen when it ran on the fighter itself or on the player it is for: the one a helper of another threw
+		// for is left to its turn.
+		if op.By == runner.Ref() {
+			seen.Projectiles = append(seen.Projectiles, thrownProjectile(&op.Spawn, runner))
+		} else if op.By.Serial == 0 {
+			seen.Projectiles = append(seen.Projectiles, thrownProjectile(&op.Spawn, &players[op.By.Slot].Context))
+		}
+	}
 	return seen.Projectiles
+}
+
+// queuesFor reports an op for the player of slot, looked at where it is: an op is large.
+func queuesFor(ops []evaluator.ProjectileOp, slot int) bool {
+	for i := range ops {
+		if ops[i].Owner == slot {
+			return true
+		}
+	}
+	return false
 }
 
 func projectileState(p *Projectile) evaluator.ProjectileState {

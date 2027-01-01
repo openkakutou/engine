@@ -288,7 +288,7 @@ func TestTick_LandedHit_FreezesAWinMugenAttackerOneTickLess(t *testing.T) {
 
 // The get-hit state is chosen on the landing tick (the number and the control
 // change then, char.go:13131-13197) and entered, its animation set, on the next
-// (stateChange2, char.go:6943-6944). The attacker is a MUGEN character, so the
+// (stateChange2, char.go:6704-6706). The attacker is a MUGEN character, so the
 // hit time is one more than ground.hittime or air.hittime (char.go:11811-11813).
 func TestTick_LandedHit_ChoosesTheGetHitStateMatchingTheDefendersStanceOnTheLandingTick(t *testing.T) {
 	cases := []struct {

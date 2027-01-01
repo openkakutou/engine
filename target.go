@@ -410,7 +410,7 @@ func (m *turnHooks) bind(binder *evaluator.Context, chosen chosenTarget, time in
 
 // sendTarget is TargetState (char.go:8739-8752): the target's state number changes
 // and its control goes (stateChange1); the state is entered, header and all, when
-// the target next acts out of a hit pause (stateChange2, char.go:6943-6945). One
+// the target next acts out of a hit pause (stateChange2, char.go:6704-6706). One
 // the attacker lacks is entered empty (char.go:6639-6647). A target whose keys have moved it this tick
 // is in that state already, made before anyone acted: it is its PrevStateNo (v1.0.0, char.go:13385-13387;
 // drill-prepared, tick 574).
@@ -628,8 +628,8 @@ func updateBinding(runtimes *[match.MaxPlayers]FighterRuntime, binder *FighterRu
 func bindTo(binder, bound *evaluator.Context) {
 	bind := &bound.GetHit.Bind
 	binderScl, scl := binder.Scl(), bound.Scl()
-	x := match.ToCommon(binder.Position.X, binderScl) + bind.X*facingSign(binder.Facing)
-	y := match.ToCommon(binder.Position.Y, binderScl) + bind.Y
+	x := match.ToCommon(binder.Position.X, binderScl) + (bind.X+match.ToCommon(bound.BindPosAdd[0], scl))*facingSign(binder.Facing)
+	y := match.ToCommon(binder.Position.Y, binderScl) + bind.Y - match.ToCommon(bound.BindPosAdd[1], scl)
 	bound.Position = match.Position{X: match.FromCommon(x, scl), Y: match.FromCommon(y, scl)}.Float32()
 	bound.PosMoved = [2]bool{true, true}
 	bound.InterPos.X = match.Float32(bound.Position.X + match.Rescale(binder.InterPos.X-binder.Position.X, binderScl, scl))

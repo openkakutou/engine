@@ -42,7 +42,7 @@ func setGuardTimes(params *combat.HitDefParams, bugs bool) {
 // velocity, no fall, and the guard hit state for its stance (150 standing,
 // 152 crouching, 154 in the air), entered without control at the next tick:
 // selfState there only changes the number, the state machine not running
-// (changeStateEx enters at once with c.minus 0 only, char.go:6985, 13045).
+// (changeStateEx enters at once with c.minus 0 only, char.go:6746, 13045).
 // It records the guard variables and returns that state, 0 for none; the
 // caller enters it.
 func guardReaction(ctx *evaluator.Context, defender FighterProgram, params combat.HitDefParams, attackerFacing match.Facing, ko bool, attackerScl, defenderScl float64) int {

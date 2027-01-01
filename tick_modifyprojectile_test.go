@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/match"
 )
 
@@ -118,5 +119,37 @@ func TestTick_ModifyProjectile_ANewProjIDIsCountedAtOnce(t *testing.T) {
 	final, _ := runProj(t, state, progs, rts, 6)
 	if v := final.Fighters[match.SideP1].Context.Vars[3]; v != 10 {
 		t.Errorf("NumProjID(2), NumProjID(1000) = %v, want 1 then 0", v)
+	}
+}
+
+// A helper's ModifyProjectile for its root and its own Projectile act in the order they ran, as one queue (bytecode.go:8433
+// onwards against the list of projectiles as it is then): a change before the throw finds none, one after changes it, and the
+// helper reads the projectile of its player as its controllers have left it so far.
+func TestTick_AHelpersModifyProjectileForItsRootAndItsOwnThrowActInTheOrderTheyRan(t *testing.T) {
+	throw := ctrlWith("Projectile", "Time = 1", map[string]string{"projid": "7", "projanim": "0", "projhits": "1"})
+	modify := ctrlWith("ModifyProjectile", "Time = 1", map[string]string{"id": "7", "projhits": "5", "redirectid": "root, ID"})
+	read := ctrlWith("VarSet", "Time = 1", map[string]string{"var(2)": "root, ProjVar(7, 0, ProjHits)"})
+	for name, c := range map[string]struct {
+		ctrls       []cns.Controller
+		hits, reads int
+	}{
+		"modify after the throw":  {[]cns.Controller{throw, modify, read}, 5, 5},
+		"modify before the throw": {[]cns.Controller{modify, throw, read}, 1, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			prog := spawnerProgram(nil)
+			helper := prog.States[1000]
+			helper.Controllers = c.ctrls
+			prog.States[1000] = helper
+			state, progs, rts := projMatch(t, prog, 900)
+			final, _ := runProj(t, state, progs, rts, 3)
+			got := final.Fighters[match.SideP1].Projectiles
+			if len(got) != 1 || got[0].Hits != c.hits {
+				t.Fatalf("projectiles of the root %+v, want one with %d hits", got, c.hits)
+			}
+			if v := final.Helpers[match.SideP1][0].Context.Vars[2]; int(v) != c.reads {
+				t.Errorf("the helper read projhits %d, want %d", v, c.reads)
+			}
+		})
 	}
 }

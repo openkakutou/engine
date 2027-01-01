@@ -150,7 +150,8 @@ type Rules struct {
 	// FreezeBuffer is set on a tick in the hit pause: the buffer of a command
 	// completed earlier is not reduced (hpbuf, input.go:2557-2559).
 	FreezeBuffer bool
-	// Legacy is a character without an ikemenversion: a command made only of
+	// Legacy is a character without an ikemenversion: the version is that of the character whose command file it is, whoever
+	// steps the list and whichever states it runs (v1.0.0 decides it when the file is read, compiler.go:8333-8335). A command made only of
 	// held keys ("/$B") is buffered for one tick whatever its buffer time says
 	// (Command.ApplyBackwardCompatibility, input.go:2469-2525, called at
 	// compiler.go:8764).

@@ -10,7 +10,7 @@ import (
 
 // maxStateLoop is Ikemen GO's MaxLoop (bytecode.go:15): the most states one
 // tick enters and runs after a ChangeState; the ChangeState of the last one
-// is refused (stateChange1, char.go:6803-6807).
+// is refused (stateChange1, char.go:6561-6567).
 const maxStateLoop = 2500
 
 // stateRuns collects what the states run in one tick produce, across the
@@ -50,22 +50,50 @@ func (r *stateRuns) add(step *stepEffects, ctx *evaluator.Context) {
 	}
 }
 
-// followChanges enters the state a ChangeState just named and runs it, again
-// for every ChangeState that run makes, up to maxStateLoop runs (Ikemen GO
-// changeStateEx, char.go:6966-6994). During a hit pause the entry waits
-// (char.go:6943): the state is only left pending, but its ignorehitpause
-// controllers still run.
+// The change of state, as v1.0.0 makes it (changeStateEx, char.go:6727-6756, with stateChange1 6561-6702 and
+// stateChange2 6704-6725; the run of the states, actionRun, 11927-11996; StateBytecode.init and run, bytecode.go:15527-15571).
+//
+//   - stateChange1 only changes the number and makes the new counters; the entry (stateChange2: the header, the
+//     explods and sounds of the old state) waits for a fighter that is not in a hit pause.
+//   - Only the outermost run (minus 0, the state of the turn, and nest 0) enters the new state and runs it at once, in a
+//     loop that goes on while the run it makes stops with a change (the run returns what its controllers returned, bytecode.go:5215-5217, 15558-15571: no continue). A run
+//     that the loop makes (nest > 0) and a run of a negative state (minus < 0) only change the number: the change waits.
+//   - A change left waiting is entered at the start of the next action (11954), or, after the state +1, in the same
+//     turn, where the state is run as an outermost run again (11991-11996).
+//
+// runOutermost is that run, followChanges the loop, enterLeftPending the entry after the state +1.
+
+// enterChanged enters the state the fighter changed to, or leaves its entry waiting in a hit pause (stateChange2).
+func enterChanged(progs fighterPrograms, ctx *evaluator.Context, frozen bool) error {
+	ctx.StateChanged = false
+	if frozen {
+		ctx.StateEntryPending = true
+		return nil
+	}
+	ctx.StateEntryPending = false
+	entered, _ := progs.states(ctx).stateHeader(ctx.StateNo)
+	_, err := enterState(ctx, entered)
+	return err
+}
+
+// handOverHitDefs reports the HitDefs a run has run so far as its own, before a run made at once starts: each run reports
+// its own, and the new state clears them as it is entered.
+func (r *stateRuns) handOverHitDefs(ctx *evaluator.Context) {
+	n := len(ctx.RanHitDefs)
+	if n == 0 {
+		return
+	}
+	r.add(&stepEffects{HasHitDef: true, HitDef: ctx.RanHitDefs[n-1]}, ctx)
+	ctx.RanHitDefs = nil
+}
+
+// followChanges enters the state a ChangeState just named and runs it, again for every ChangeState that run makes without
+// continue, up to maxStateLoop runs (changeStateEx, char.go:6746-6755). A run that ends without stopping leaves its
+// change waiting, in a hit pause as out of it (the loop breaks, 6749-6751).
 func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context, frozen bool) error {
 	for loops := 1; ctx.StateChanged; loops++ {
-		ctx.StateChanged = false
-		if frozen {
-			ctx.StateEntryPending = true
-		} else {
-			ctx.StateEntryPending = false
-			entered, _ := progs.states(ctx).stateHeader(ctx.StateNo)
-			if _, err := enterState(ctx, entered); err != nil {
-				return err
-			}
+		if err := enterChanged(progs, ctx, frozen); err != nil {
+			return err
 		}
 		stateNo, prevStateNo, time := ctx.StateNo, ctx.PrevStateNo, ctx.Time
 		persistent, places, spent, carried := ctx.Persistent, ctx.PersistentPlaces, ctx.Spent, ctx.CountersCarried
@@ -74,6 +102,12 @@ func (r *stateRuns) followChanges(progs fighterPrograms, ctx *evaluator.Context,
 			return err
 		}
 		r.add(&effects, ctx)
+		if ctx.StateChanged && !effects.Stopped {
+			if frozen {
+				ctx.StateChanged, ctx.StateEntryPending = false, true
+			}
+			return nil
+		}
 		if loops == maxStateLoop && ctx.StateChanged {
 			ctx.StateNo, ctx.PrevStateNo, ctx.Time = stateNo, prevStateNo, time
 			ctx.Persistent, ctx.PersistentPlaces, ctx.Spent, ctx.CountersCarried = persistent, places, spent, carried
@@ -95,10 +129,10 @@ func warnProjectilesRefused(ctx *evaluator.Context, runs *stateRuns) []string {
 	return runs.warnings
 }
 
-// land is Ikemen GO's hard-coded landing (char.go:12584-12590): a fighter in
+// land is Ikemen GO's hard-coded landing (char.go:12030-12036): a fighter in
 // physics A falling (velocity down) at or below the ground, outside state
 // 105, changes to state 52, entered and run at once like any ChangeState
-// (changeStateEx, char.go:6987-6994): common1's state 52 puts it on the
+// (changeStateEx, char.go:6746-6755): common1's state 52 puts it on the
 // ground itself (common1.cns:273-281).
 // A character without state 52 enters it empty, warned, as Ikemen GO does.
 func land(ctx *evaluator.Context, prog FighterProgram, runs *stateRuns) error {
@@ -110,11 +144,11 @@ func land(ctx *evaluator.Context, prog FighterProgram, runs *stateRuns) error {
 	ctx.StateNo = 52
 	ctx.ResetCounters()
 	ctx.StateChanged = true
-	return runs.followChanges(fighterPrograms{prog, prog}, ctx, false)
+	return runs.followChanges(fighterPrograms{own: prog, opp: prog}, ctx, false)
 }
 
-// warnIfMissing warns, as Ikemen GO's changeStateEx does (char.go:6880-
-// 6887), when the fighter changes to a state its character lacks: it then
+// warnIfMissing warns, as Ikemen GO's changeStateEx does (char.go:6639-
+// 6647), when the fighter changes to a state its character lacks: it then
 // runs that state empty.
 func warnIfMissing(ctx *evaluator.Context, prog FighterProgram, number int) {
 	if !prog.hasState(number) {

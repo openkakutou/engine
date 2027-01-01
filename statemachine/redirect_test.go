@@ -845,24 +845,29 @@ func init() {
 		prepare: inSpaces,
 		observe: func(runner, enemy *evaluator.Context) []any {
 			var s evaluator.ProjectileSpawn
-			if len(enemy.NewProjectiles) > 0 {
-				s = enemy.NewProjectiles[0]
+			if spawns := spawnsOf(runner); len(spawns) > 0 {
+				s = spawns[0]
 			}
-			return []any{len(runner.NewProjectiles), len(enemy.NewProjectiles), len(runner.ThrowsFor), s.ID, s.Velocity, s.Offset, s.StageBound, s.Hits, s.Scale, s.TeamSide}
+			owner := -1
+			if len(runner.ProjectileOps) > 0 {
+				owner = runner.ProjectileOps[0].Owner
+			}
+			return []any{len(spawnsOf(enemy)), len(spawnsOf(runner)), owner, s.ID, s.Velocity, s.Offset, s.StageBound, s.Hits, s.Scale, s.TeamSide}
 		},
-		want: []any{0, 1, 1, 3, [2]float64{6, 0}, [2]float64{6, 6}, 6, 3, [2]float64{3, 1}, match.SideP2},
+		want: []any{0, 1, int(match.SideP2), 3, [2]float64{6, 0}, [2]float64{6, 6}, 6, 3, [2]float64{3, 1}, match.SideP2},
 	}
 	namedCases["modifyprojectile"] = namedCase{
 		params:  map[string]string{"id": sevenOrNine, "projhits": differs},
 		prepare: func(runner, enemy *evaluator.Context) { enemy.ProjectileIDs = []int{7} },
 		observe: func(runner, enemy *evaluator.Context) []any {
-			var change evaluator.ProjectileChange
-			if len(runner.ProjectileChanges) > 0 {
-				change = runner.ProjectileChanges[0]
+			// The change is in the queue of the runner, for the player of the one named.
+			var op evaluator.ProjectileOp
+			if len(runner.ProjectileOps) > 0 {
+				op = runner.ProjectileOps[0]
 			}
-			return []any{len(runner.ProjectileChanges), change.Slot, change.ID, change.Values.Hits}
+			return []any{len(runner.ProjectileOps), op.Changes, op.Owner, op.ID, op.Spawn.Hits}
 		},
-		want: []any{1, 1, 7, 3},
+		want: []any{1, true, int(match.SideP2), 7, 3},
 	}
 	// Family 12, helpers, pauses and tags: a helper is made by the one named, its places in its space; a pause is
 	// its own, its effect the runner's (bytecode.go:5443-5470, 5612-5800, 10420-10560).

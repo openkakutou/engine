@@ -13,14 +13,14 @@ type powerGiven struct {
 
 // pooled reports whether a fighter of teamside side reads and feeds a team
 // power: with PowerShare, any fighter but a neutral one, which owns its own
-// (powerOwner, char.go:5814-5827).
+// (powerOwner, char.go:5486-5495).
 func pooled(state *match.TeamState, side match.Side) bool {
 	return state.Options.PowerShare && side >= 0
 }
 
 // pullPower gives the fighter the power of its current teamside at the start
 // of its turn, Ikemen GO's single value on sys.chars[teamside][0]
-// (powerOwner, char.go:5814-5827).
+// (powerOwner, char.go:5486-5495).
 func pullPower(state *match.TeamState, rt *FighterRuntime, given *powerGiven) {
 	side := rt.Context.Side
 	if pooled(state, side) {
@@ -100,7 +100,7 @@ func sharePowerMax(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRu
 }
 
 // powerOwner is the slot that owns the power of the team of teamside side: its
-// first fighter on the field (sys.chars[teamside][0], char.go:5814-5823).
+// first fighter on the field (sys.chars[teamside][0], char.go:5486-5495).
 func powerOwner(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, side match.Side) int {
 	for _, i := range live {
 		if runtimes[i].Context.Side == side {

@@ -39,6 +39,8 @@ type Result struct {
 
 // Effects is what a run of a Statedef reports besides the Context.
 type Effects struct {
+	// Stopped is that a controller changed the state of the fighter and ended the run (a ChangeState without continue).
+	Stopped bool
 	// Sounds lists the sound events the script's PlaySnd controllers
 	// recorded during this call, in order -- fresh per call, nil when there
 	// were none, never left in Context (see statemachine.Result.Sounds).
@@ -249,13 +251,26 @@ func StepStateDuringHitPause(ctx evaluator.Context, number int, prog CompiledScr
 // turn has done so far, and what is written there stays. *ctx may be partly updated
 // when it fails.
 func RunState(ctx *evaluator.Context, number int, prog CompiledScript, exists func(int) bool) (Effects, error) {
-	return runState(ctx, number, prog, exists, false)
+	return runState(ctx, number, prog, exists, false, nil)
+}
+
+// RunStateDuringHitPauseFollowing is RunStateFollowing for a fighter frozen by a hit pause.
+func RunStateDuringHitPauseFollowing(ctx *evaluator.Context, number int, prog CompiledScript, exists func(int) bool, follow func() error) (Effects, error) {
+	return runState(ctx, number, prog, exists, true, follow)
+}
+
+// RunStateFollowing is RunState for the run of the current state of a fighter, the outermost one: a ChangeState with
+// continue = 1 in a state that is not negative calls follow at once, which enters the new state and runs it, before the
+// statements that come after (changeStateEx, v1.0.0, char.go:6746-6755; statemachine.AtOnce). A run that follow makes is
+// nested: it keeps the locals, the Context and the lists of the run that called it.
+func RunStateFollowing(ctx *evaluator.Context, number int, prog CompiledScript, exists func(int) bool, follow func() error) (Effects, error) {
+	return runState(ctx, number, prog, exists, false, follow)
 }
 
 // RunStateDuringHitPause is RunState for a fighter frozen by a hit pause, as
 // StepStateDuringHitPause is for StepState.
 func RunStateDuringHitPause(ctx *evaluator.Context, number int, prog CompiledScript, exists func(int) bool) (Effects, error) {
-	return runState(ctx, number, prog, exists, true)
+	return runState(ctx, number, prog, exists, true, nil)
 }
 
 // stepCopy is the Context StepState runs on, empty between two calls: it keeps the
@@ -265,7 +280,7 @@ var stepCopy evaluator.Context
 func stepCopied(ctx evaluator.Context, number int, prog CompiledScript, exists func(int) bool, hitPause bool) (Result, error) {
 	stepCopy = ctx
 	defer func() { stepCopy = evaluator.Context{} }()
-	effects, err := runState(&stepCopy, number, prog, exists, hitPause)
+	effects, err := runState(&stepCopy, number, prog, exists, hitPause, nil)
 	if err != nil {
 		return Result{}, err
 	}
@@ -278,7 +293,7 @@ func stepCopied(ctx evaluator.Context, number int, prog CompiledScript, exists f
 // give one they keep, or stepCopy. Unsynchronized like localStack.
 var stepCtx *evaluator.Context
 
-func runState(working *evaluator.Context, number int, prog CompiledScript, exists func(int) bool, hitPause bool) (Effects, error) {
+func runState(working *evaluator.Context, number int, prog CompiledScript, exists func(int) bool, hitPause bool, follow func() error) (Effects, error) {
 	block, ok := prog.statedefs[number]
 	if !ok {
 		return Effects{}, fmt.Errorf("zssexec: state %d not found in loaded .zss script", number)
@@ -289,32 +304,59 @@ func runState(working *evaluator.Context, number int, prog CompiledScript, exist
 		}
 	}
 
+	// A run that another one makes at once (follow) leaves what the first holds as it is: its Context, its place on the
+	// stack of locals, its skipped calls. v1.0.0 clears the locals of the whole run when the nested one ends
+	// (sys.bcVarStack.Clear, bytecode.go:15558-15571); the outer run keeps them here, its next statements read its own.
+	nested := stepCtx != nil
+	top, zss := 0, working.ZSS
+	if nested {
+		top = localTop
+	}
 	stepCtx = working
-	defer func() { stepCtx = nil }()
+	defer func() {
+		if follow != nil {
+			statemachine.EndOutermost()
+		}
+		if nested {
+			stepCtx = working
+			localTop, working.ZSS = top, zss
+			return
+		}
+		stepCtx = nil
+	}()
 	working.Sounds = nil
 	working.Warnings = nil
 	working.Unsupported = working.Unsupported[:0]
-	r := runner{prog: prog, exists: exists, hitPause: hitPause}
+	r := runner{prog: prog, exists: exists, hitPause: hitPause, number: number, outermost: follow != nil}
+	if follow != nil {
+		statemachine.BeginOutermost(follow)
+	}
 	working.ZSS = true
-	localTop = 0
-	skippedCalls = skippedCalls[:0]
+	if !nested {
+		localTop = 0
+		skippedCalls = skippedCalls[:0]
+	}
 	working.RanHitDefs = nil
 	for part := block; part != nil; part = part.next {
-		localTop = 0 // each part has its own locals
+		localTop = top // each part has its own locals
 		root := frame{base: pushFrame(len(part.names)), names: part.names}
 		working.Locals = root.locals()
 		changed, err := r.stmts(part.stmts, root, 0, !hitPause)
 		if err != nil {
 			working.Locals = evaluator.LocalFrame{}
-			working.ZSS = false
+			working.ZSS = zss
 			return Effects{}, fmt.Errorf("zssexec: state %d: %w", number, err)
 		}
 		if changed {
+			r.stopped = true
 			break
 		}
 	}
 	working.Locals = evaluator.LocalFrame{}
-	working.ZSS = false
+	working.ZSS = zss
+	if follow != nil {
+		statemachine.FinishOutermost(working, r.stopped)
+	}
 
 	var skipped []string
 	if len(skippedCalls) > 0 {
@@ -325,7 +367,7 @@ func runState(working *evaluator.Context, number int, prog CompiledScript, exist
 	warnings := working.Warnings
 	working.Warnings = nil
 	unsupported := statemachine.TakeUnsupported(working)
-	effects := Effects{Sounds: sounds, Warnings: warnings, Unsupported: unsupported, SkippedCalls: skipped}
+	effects := Effects{Sounds: sounds, Warnings: warnings, Unsupported: unsupported, SkippedCalls: skipped, Stopped: r.stopped}
 	if n := len(working.RanHitDefs); n > 0 {
 		effects.HasHitDef, effects.HitDef = true, working.RanHitDefs[n-1]
 	}
@@ -388,6 +430,11 @@ type runner struct {
 	prog     CompiledScript
 	exists   func(int) bool
 	hitPause bool
+	// number is the state that runs, outermost that it is the outermost run (it has a follow), stopped that a
+	// controller ended the run by a change of state.
+	number    int
+	outermost bool
+	stopped   bool
 	// brk and cont are set by break and continue until the enclosing for
 	// block takes them (sys.loopBreak, sys.loopContinue).
 	brk, cont bool
@@ -464,16 +511,39 @@ func (r *runner) stmt(s stmt, fr frame, depth int) (bool, error) {
 	case ctrlStmt:
 		// A HitDef's numbers are evaluated at its place by its handler, the last
 		// one that runs wins (bytecode.go:8631-8650).
-		changed, err := statemachine.ApplyController(st.ctrl, stepCtx, r.exists)
-		if err != nil {
-			return false, fmt.Errorf("applying %s: %w", st.ctrl.Type, err)
-		}
-		return changed, nil
+		return r.controller(st, fr)
 
 	default:
 		// Unreachable: the parser never produces any other stmt type.
 		return false, fmt.Errorf("internal error: unknown statement type %T", s)
 	}
+}
+
+// controller applies a controller statement. A ChangeState with continue = 1 in the current state, in a hit pause as out of
+// it, enters the new state and runs it at once (statemachine.AtOnce); the statements after it go on with the counters of
+// their own state.
+func (r *runner) controller(st ctrlStmt, fr frame) (bool, error) {
+	outermost := r.outermost && r.number >= 0
+	if outermost {
+		statemachine.BeginController(stepCtx, st.ctrl.Type, 0)
+	}
+	before := stepCtx.StateChanged
+	stepCtx.StateChanged = false
+	changed, err := statemachine.ApplyController(st.ctrl, stepCtx, r.exists)
+	stepCtx.StateChanged = before || stepCtx.StateChanged
+	if err != nil {
+		return false, fmt.Errorf("applying %s: %w", st.ctrl.Type, err)
+	}
+	if changed || !outermost {
+		return changed, nil
+	}
+	entered, err := statemachine.EnterChange(stepCtx)
+	if err != nil || !entered {
+		return false, err
+	}
+	// The run made at once had its locals; the stack may have grown under ours.
+	stepCtx.Locals = fr.locals()
+	return false, nil
 }
 
 // block runs a block as Ikemen GO's StateBlock.Run does (bytecode.go:5136):

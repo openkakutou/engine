@@ -198,7 +198,7 @@ func TestTickFighter_StateEnteredFromState1_UsesNewAnimationsFirstFrameThisTick(
 		t.Fatalf("NewFighterRuntime: %v", err)
 	}
 
-	out, err := tickFighterAgainst(fighterPrograms{prog, prog}, &runtime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	out, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &runtime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatalf("tickFighter: %v", err)
 	}
@@ -206,7 +206,7 @@ func TestTickFighter_StateEnteredFromState1_UsesNewAnimationsFirstFrameThisTick(
 		t.Errorf("frame this tick = %d,%d, want 200,0 (the entered animation's first frame)", out.Frame.Group, out.Frame.Image)
 	}
 	stepAnimations(&runtime)
-	next, err := tickFighterAgainst(fighterPrograms{prog, prog}, &runtime, &evaluator.Context{}, input.TickInput{}, 2, [2]float64{}, evaluator.Camera{}, 1, 0)
+	next, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &runtime, &evaluator.Context{}, input.TickInput{}, 2, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatalf("tickFighter: %v", err)
 	}

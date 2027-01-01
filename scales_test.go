@@ -21,7 +21,7 @@ func TestSpawnProjectiles_DrawScaleIsProjscaleTimesDoscale(t *testing.T) {
 		"doscale is checked": {consts.WithSize(map[string]float64{"size.proj.doscale": 0}), [2]float64{0.5, 3}},
 	} {
 		thrower := &evaluator.Context{FighterState: match.FighterState{Facing: match.FacingRight}, Consts: tc.consts}
-		thrower.NewProjectiles = []evaluator.ProjectileSpawn{{ID: 1, Scale: [2]float64{0.5, 3}}}
+		thrower.ProjectileOps = []evaluator.ProjectileOp{{Owner: thrower.SelfSlot(), By: thrower.Ref(), Spawn: evaluator.ProjectileSpawn{ID: 1, Scale: [2]float64{0.5, 3}}}}
 		var rt FighterRuntime
 		spawnProjectiles(thrower, &rt, nil)
 		if got := rt.Projectiles[0].DrawScale(); got != tc.want {

@@ -125,7 +125,7 @@ func TestPoseFighter_AFighterInItsOpponentsStatesEntersItsOwnPose(t *testing.T) 
 }
 
 // The start of the fight changes the number of a fighter's state, which it enters when it acts (stateChange1,
-// char.go:6987): Andy, in the air at that tick and holding down, stands for a tick before it crouches.
+// char.go:6561-6702): Andy, in the air at that tick and holding down, stands for a tick before it crouches.
 func TestStartFight_AFighterInTheAirDoesNotCrouchInItsFirstTick(t *testing.T) {
 	states := map[int]cns.StateDef{
 		0:   {Number: 0, Type: cns.StateTypeStanding, Ctrl: true},

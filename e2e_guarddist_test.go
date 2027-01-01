@@ -218,10 +218,10 @@ func TestGuardDist_AttackingHelperPutsTheOpponentInGuardDistance(t *testing.T) {
 // through the spawn the Projectile controller goes through, at the owner's
 // position facing its way, its teamside side.
 func throwProjectile(owner *FighterRuntime, side match.Side, params map[string]string) {
-	owner.Context.NewProjectiles = []evaluator.ProjectileSpawn{{
+	owner.Context.ProjectileOps = []evaluator.ProjectileOp{{Owner: owner.Context.SelfSlot(), By: owner.Context.Ref(), Spawn: evaluator.ProjectileSpawn{
 		ID: 1, Hits: 1, Priority: 1, RemoveTime: -1, VelMul: [2]float64{1, 1},
 		HitDef: params, TeamSide: side,
-	}}
+	}}}
 	spawnProjectiles(&owner.Context, owner, nil)
 }
 
@@ -374,7 +374,7 @@ func TestGuardStart_BackWalksOnNoStandGuardOfTwoTicksBefore(t *testing.T) {
 
 // The guard entry after the states turns a MUGEN character toward the
 // opponent behind it as any change of state with control does
-// (changeStateEx, char.go:6966-6974): P2, in a state of its own so that the
+// (changeStateEx, char.go:6731-6735): P2, in a state of its own so that the
 // main loop's turn (states 0, 11, 20, 52) does not take it, faces away from
 // P1 and holds back, which is toward P1's side, so it guards turned around,
 // its turn animation 5 showing (autoTurn, char.go:6731-6745) though its

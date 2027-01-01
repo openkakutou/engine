@@ -85,6 +85,9 @@ func DistancePlace(ctx *Context, binder Placement) match.Position {
 	default:
 		return place
 	}
+	// What a PosSet or a PosAdd gave the bind for the tick counts too (bindPosAdd, char.go:8989, 9007).
+	offset.X += match.ToCommon(ctx.BindPosAdd[0], ctx.Scl())
+	offset.Y -= match.ToCommon(ctx.BindPosAdd[1], ctx.Scl())
 	return match.Position{
 		X: match.ToCommon(binder.Position.X, binder.Scl) + facingSign(binder.Facing)*offset.X,
 		Y: match.ToCommon(binder.Position.Y, binder.Scl) + offset.Y,

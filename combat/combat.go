@@ -394,29 +394,26 @@ type HitDefParams struct {
 	// Attr is the HitDef's attr as the evaluator encodes it, set by the
 	// engine (ParseHitDef leaves it 0), for HitOverride.
 	Attr int32
-	// CornerPushVelOff and CornerPushVelMul are the ground, air, down, guard
-	// and airguard .cornerpush.veloff and .velmul as written, with
-	// HasCornerPushVelOff and HasCornerPushVelMul telling which are written:
-	// CornerPush gives the defaults of the others.
-	CornerPushVelOff, CornerPushVelMul       [5]float64
-	HasCornerPushVelOff, HasCornerPushVelMul [5]bool
+	// CornerPushVelOff is the ground, air, down, guard and airguard .cornerpush.veloff as written, with
+	// HasCornerPushVelOff telling which are written: CornerPush gives the defaults of the others.
+	CornerPushVelOff    [5]float64
+	HasCornerPushVelOff [5]bool
 	// IkemenStates is that the states that ran the HitDef are an Ikemen GO character's, whose defaults it takes: the guard
 	// times and the corner push distance (stWgi in the HitDef controller, v1.0.0, char.go:880, 923, 3679-3685). The one
 	// that reads the HitDef sets it, from what it kept when the controller ran; ParseHitDef leaves it false.
 	IkemenStates bool
 }
 
-// CornerPush is the five corner push distances and multipliers of the HitDef
+// CornerPush is the five corner push distances of the HitDef
 // (ground, air, down, guard, airguard), their absent distances filled as Ikemen GO
 // does when it finishes the HitDef (v1.0.0, char.go:919-933), by the version of the
 // states that ran it (IkemenStates): an attack in the air (airAttr) has none. On the
 // ground a MUGEN character takes 1.3 times guard.velocity, an Ikemen GO one the
 // ground velocity. The other groups take the ground's. The numbers are float32.
-// An absent multiplier, or a negative one, is -1: v1.0.0 has no such parameter, the
-// multiplier is the default of the version of the one that pushes, as it pushes
-// (posUpdate, char.go:9746-9761); a written one is the engine's.
-func (p HitDefParams) CornerPush(airAttr bool) (off, mul [5]float64) {
-	off, mul = p.CornerPushVelOff, p.CornerPushVelMul
+// v1.0.0 has no multiplier parameter: the multiplier is the default of the version of the one that pushes, as it
+// pushes (posUpdate, char.go:9746-9761).
+func (p HitDefParams) CornerPush(airAttr bool) (off [5]float64) {
+	off = p.CornerPushVelOff
 	if !p.HasCornerPushVelOff[0] {
 		switch {
 		case airAttr:
@@ -427,18 +424,12 @@ func (p HitDefParams) CornerPush(airAttr bool) (off, mul [5]float64) {
 			off[0] = float64(float32(p.GuardVelocityX) * float32(1.3))
 		}
 	}
-	if !p.HasCornerPushVelMul[0] {
-		mul[0] = -1
-	}
 	for i := 1; i < len(off); i++ {
 		if !p.HasCornerPushVelOff[i] {
 			off[i] = off[0]
 		}
-		if !p.HasCornerPushVelMul[i] {
-			mul[i] = mul[0]
-		}
 	}
-	return off, mul
+	return off
 }
 
 // MissesOverride reports whether the hit misses a fighter whose HitOverride catches it: with
@@ -452,14 +443,8 @@ func (p HitDefParams) MissesOverride(projectile bool) bool {
 }
 
 // cornerPushKeys are the parameters of the corner push groups, in the order of
-// HitDefParams.CornerPushVelOff: the distance, then the multiplier.
-var cornerPushKeys = [5][2]string{
-	{"ground.cornerpush.veloff", "ground.cornerpush.velmul"},
-	{"air.cornerpush.veloff", "air.cornerpush.velmul"},
-	{"down.cornerpush.veloff", "down.cornerpush.velmul"},
-	{"guard.cornerpush.veloff", "guard.cornerpush.velmul"},
-	{"airguard.cornerpush.veloff", "airguard.cornerpush.velmul"},
-}
+// HitDefParams.CornerPushVelOff.
+var cornerPushKeys = [5]string{"ground.cornerpush.veloff", "air.cornerpush.veloff", "down.cornerpush.veloff", "guard.cornerpush.veloff", "airguard.cornerpush.veloff"}
 
 // ParseHitDef reads a HitDef controller's raw, lower-cased parameter map
 // (as character/cns stores it). Every value must be a plain integer or a
@@ -605,9 +590,8 @@ func ParseHitDefAt(params map[string]string, originLs float64) HitDefParams {
 	p.GuardKill = parseIntOr(params["guard.kill"], 1) != 0
 	p.ForceNoFall = parseIntOr(params["forcenofall"], 0) != 0
 	p.AirFall = parseIntOr(params["air.fall"], boolInt(p.GroundFall)) != 0
-	for i, keys := range cornerPushKeys {
-		p.CornerPushVelOff[i], p.HasCornerPushVelOff[i] = parseFloatWritten(params[keys[0]])
-		p.CornerPushVelMul[i], p.HasCornerPushVelMul[i] = parseFloatWritten(params[keys[1]])
+	for i, key := range cornerPushKeys {
+		p.CornerPushVelOff[i], p.HasCornerPushVelOff[i] = parseFloatWritten(params[key])
 	}
 	return p
 }

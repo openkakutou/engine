@@ -68,10 +68,7 @@ func applyProjectile(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	s.P2From = on.PlaceOfP2()
 	s.ScreenLeft, s.ScreenRight = on.ViewEdges()
 	on.ThrowProjectile(s.ID)
-	on.NewProjectiles = append(on.NewProjectiles, s)
-	if on != runner {
-		runner.ThrowsFor = append(runner.ThrowsFor, on.Ref())
-	}
+	runner.ProjectileOps = append(runner.ProjectileOps, evaluator.ProjectileOp{Owner: on.SelfSlot(), By: on.Ref(), Spawn: s})
 	return nil
 }
 
@@ -251,11 +248,7 @@ func applyModifyProjectile(ctrl cns.Controller, runner, on *evaluator.Context) e
 	if on.IsHelper {
 		return nil
 	}
-	player := -1
-	if on != runner {
-		player = on.SelfSlot()
-	}
-	change := evaluator.ProjectileChange{ID: -1, Index: -1, Slot: player, Thrown: len(runner.NewProjectiles), Written: map[string]bool{}}
+	change := evaluator.ProjectileOp{Owner: on.SelfSlot(), Changes: true, ID: -1, Index: -1, Written: map[string]bool{}}
 	for _, selector := range []struct {
 		name string
 		dst  *int
@@ -268,7 +261,7 @@ func applyModifyProjectile(ctrl cns.Controller, runner, on *evaluator.Context) e
 			*selector.dst = int(v)
 		}
 	}
-	own := player < 0
+	own := on == runner
 	matched := matchingProjectiles(on.ProjectileIDs, change.ID, change.Index)
 	if own && len(matched) == 0 {
 		return nil
@@ -281,18 +274,18 @@ func applyModifyProjectile(ctrl cns.Controller, runner, on *evaluator.Context) e
 	for name := range params {
 		change.Written[name] = true
 	}
-	change.Values.HitDef = map[string]string{}
-	if err := readProjectile(cns.Controller{Type: ctrl.Type, Parameters: params}, runner, 1, &change.Values); err != nil {
+	change.Spawn.HitDef = map[string]string{}
+	if err := readProjectile(cns.Controller{Type: ctrl.Type, Parameters: params}, runner, 1, &change.Spawn); err != nil {
 		return err
 	}
 	if own && change.Written["projid"] {
 		// Cloned: the list may be shared with a copy of the fighter, a match kept to be played again.
 		on.ProjectileIDs = slices.Clone(on.ProjectileIDs)
 		for _, i := range matched {
-			on.ProjectileIDs[i] = change.Values.ID
+			on.ProjectileIDs[i] = change.Spawn.ID
 		}
 	}
-	runner.ProjectileChanges = append(runner.ProjectileChanges, change)
+	runner.ProjectileOps = append(runner.ProjectileOps, change)
 	return nil
 }
 

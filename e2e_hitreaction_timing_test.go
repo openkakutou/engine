@@ -20,7 +20,7 @@ import (
 //     fighter's next action (12612-12617, 12720-12727), not at the hit;
 //   - the get-hit state is only chosen at the hit (13131-13197) and entered,
 //     its header and controllers run, at the start of the next tick
-//     (stateChange2, 6943-6944);
+//     (stateChange2, 6704-6706);
 //   - the defender's hit shake does not freeze it: its state runs and Time
 //     advances (hitPause() is hitPauseTime only, 9510, set to 0 at the hit,
 //     13141), the shake counting down in the same action (12644-12650);

@@ -347,7 +347,7 @@ func powerMatch(t *testing.T, adds [4]string) *TeamMatch {
 
 // With PowerShare (the default) the team's power lives on its first slot: a
 // PowerAdd by P3 lands on P1's power (powerAdd, char.go:9032-9039,
-// powerOwner, char.go:5814-5827), and the other side's stays alone.
+// powerOwner, char.go:5486-5495), and the other side's stays alone.
 func TestTickTeams_PowerShare_PowerAddByAPartnerLandsOnTheTeamPower(t *testing.T) {
 	m := powerMatch(t, [4]string{"0", "0", "30", "0"})
 	res := tickTeams(t, m, 1, &[match.MaxPlayers]input.TickInput{})
@@ -414,7 +414,7 @@ func noHitPower(params map[string]string) map[string]string {
 
 // powerAdd of an entered state's StateDef (bytecode.go:5511-5512) lands when a
 // HitDef's p2stateno sends the defender there, on the tick after the hit, when
-// the state is entered (stateChange2, char.go:6943-6944): the team's power then
+// the state is entered (stateChange2, char.go:6704-6706): the team's power then
 // changes as any other power change (powerAdd, char.go:9032-9044). The tests
 // below with a hit-phase gain read it after that second tick.
 func TestTickTeams_PowerShare_PowerAddOfAHitStateHeaderReachesThePartner(t *testing.T) {
@@ -441,7 +441,7 @@ func TestTickTeams_PowerShare_PowerAddOfAHitStateHeaderReachesThePartner(t *test
 	}
 }
 
-// Under PowerShare the team holds one power (powerOwner, char.go:5814-5827),
+// Under PowerShare the team holds one power (powerOwner, char.go:5486-5495),
 // so two members gaining power in the same hit phase add both gains.
 func TestTickTeams_PowerShare_TwoHitStateHeadersInOneTickAddUp(t *testing.T) {
 	attacker := timedHitProgram("Time = 0", noHitPower(map[string]string{"p2stateno": "700"}))
@@ -523,7 +523,7 @@ func powers(m *TeamMatch, res TeamTickResult) [4]int {
 	return out
 }
 
-// powerOwner (char.go:5814-5823) is the team of the fighter's teamside, and
+// powerOwner (char.go:5486-5495) is the team of the fighter's teamside, and
 // the fighter's own root when it is neutral: a neutral fighter keeps its own
 // power.
 func TestTickTeams_PowerShare_NeutralFighterKeepsItsOwnPower(t *testing.T) {
@@ -674,7 +674,7 @@ func TestTickTeams_PowerShare_FighterMovedToAnotherTeamAddsItsHitPhaseGainToThat
 }
 
 // After ModifyPlayer teamside the fighter reads and feeds the power of its new
-// team (powerOwner, char.go:5814-5827): P3 joins a team holding 500 and adds 30.
+// team (powerOwner, char.go:5486-5495): P3 joins a team holding 500 and adds 30.
 func TestTickTeams_PowerShare_FighterMovedToAnotherTeamReadsAndAddsToThatPool(t *testing.T) {
 	m := newTeamMatch(t, simul2v2, map[int]teamSlot{
 		0: {bodyProgram(), at(-300, match.FacingRight)},

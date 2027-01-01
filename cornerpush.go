@@ -10,7 +10,7 @@ import (
 
 // A char that hits a fighter standing at the screen's edge is pushed back, by
 // the HitDef's cornerpush.veloff of the fighter's stance (guard. and airguard.
-// when the hit is guarded), each tick it moves, times velmul each time
+// when the hit is guarded), each tick it moves, times the multiplier of the version of the pusher each time
 // (Ikemen GO v1.0.0's mhv.cornerpush_veloff, set at char.go:11690-11712, checked
 // and moved by checkCornerPush and posUpdate, 9718-9866).
 
@@ -46,13 +46,12 @@ func setCornerPush(striker, defender *evaluator.Context, params combat.HitDefPar
 		return
 	}
 	airAttr := evaluator.IsAirAttack(params.Attr)
-	off, mul := params.CornerPush(airAttr)
+	off := params.CornerPush(airAttr)
 	facing := 1.0
 	if facingAtHit == match.FacingLeft {
 		facing = -1
 	}
 	striker.CornerVelOff = match.Float32(off[group] * facing)
-	striker.CornerVelMul = mul[group]
 }
 
 // checkCornerPush is how far the char c is pushed this tick and what its
@@ -92,14 +91,10 @@ func checkCornerPush(c *evaluator.Context, getters []*evaluator.Context, screen 
 	return 0, mul
 }
 
-// cornerPushMul is the multiplier the distance takes after this tick: the
-// HitDef's when it writes one (v1.0.0 has not the parameter), else the default of
-// the version of the states the char runs as it pushes: 0.7 for a MUGEN character,
+// cornerPushMul is the multiplier the distance takes after this tick: the default of
+// the version of the states the char runs as it pushes (the HitDef has no parameter for it): 0.7 for a MUGEN character,
 // the friction of the fighter hit for an Ikemen GO one (posUpdate, char.go:9746-9761).
 func cornerPushMul(c, getter *evaluator.Context) float64 {
-	if c.CornerVelMul >= 0 {
-		return c.CornerVelMul
-	}
 	if !c.StatesOwnerIsIkemen() {
 		return mugenCornerPushMul
 	}

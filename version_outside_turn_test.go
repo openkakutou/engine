@@ -81,11 +81,11 @@ func TestCheckCornerPush_AFighterInIkemenGOStatesWaitsForTheShakeWhateverItsOwnV
 		dist, _ := checkCornerPush(c, []*evaluator.Context{getter}, [2]float64{-100, 100}, false)
 		return dist
 	}
-	own := &evaluator.Context{CornerVelOff: 5, CornerVelMul: 0.7}
+	own := &evaluator.Context{CornerVelOff: 5}
 	if got := push(own); got != 5 {
 		t.Fatalf("a MUGEN fighter is pushed by %v while the one it hit shakes, want 5: the test shows nothing", got)
 	}
-	thrown := &evaluator.Context{CornerVelOff: 5, CornerVelMul: 0.7, InOpponentStates: true,
+	thrown := &evaluator.Context{CornerVelOff: 5, InOpponentStates: true,
 		StateOwnerCharacter: evaluator.OwnerCharacter{IkemenChar: true}}
 	if got := push(thrown); got != 0 {
 		t.Errorf("a MUGEN fighter in the states of an Ikemen GO character is pushed by %v while the one it hit shakes, want 0", got)

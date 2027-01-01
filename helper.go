@@ -186,7 +186,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	h.Context.Score, h.Context.ScoreBefore = state.Score, state.ScoreBefore
 	h.Context.BGPalFX, h.Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
 	inHitPause := h.HitPause > 0
-	res, err := tickFighter(fighterPrograms{prog, programs[opponentProgramSlot(&h.Context, p2, rt.lastP2)]}, &h.FighterRuntime, helperIn, cfg.Tick, screen, cfg.Camera, round, *seed)
+	res, err := tickFighter(fighterPrograms{own: prog, opp: programs[opponentProgramSlot(&h.Context, p2, rt.lastP2)], all: programs}, &h.FighterRuntime, helperIn, cfg.Tick, screen, cfg.Camera, round, *seed)
 	if err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
@@ -207,7 +207,7 @@ func tickHelper(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRunti
 	armHitDef(&h.FighterRuntime, res, slot)
 	out.warnings = append(out.warnings, res.Warnings...)
 	handOnEvents(rt, h.Context.Events)
-	if len(h.Context.NewProjectiles) > 0 || len(h.Context.ProjectileChanges) > 0 || len(h.Context.ThrowsFor) > 0 {
+	if len(h.Context.ProjectileOps) > 0 {
 		spawnProjectiles(&h.Context, rt, runtimes)
 	}
 	return nil
@@ -726,7 +726,8 @@ func bindHelper(rt *FighterRuntime, h *Helper) {
 	}
 	// The parent's place is read in the helper's space (char.go:10272-10282).
 	scl := h.Context.Scl()
-	h.Context.Position = match.Position{X: match.Rescale(to.Position.X, to.Scl(), scl) + b.Pos[0]*facingSign(to.Facing), Y: match.Rescale(to.Position.Y, to.Scl(), scl) - b.Pos[1]}.Float32()
+	add := h.Context.BindPosAdd
+	h.Context.Position = match.Position{X: match.Rescale(to.Position.X, to.Scl(), scl) + (b.Pos[0]+add[0])*facingSign(to.Facing), Y: match.Rescale(to.Position.Y, to.Scl(), scl) - (b.Pos[1] + add[1])}.Float32()
 	h.Context.InterPos = h.Context.Position
 	h.Context.InterPos.X += to.InterPos.X - to.Position.X
 	h.Context.InterPos.Y += to.InterPos.Y - to.Position.Y
@@ -791,7 +792,7 @@ func spawnPlace(postype string, offset [2]float64, from match.Position, fromFaci
 }
 
 // handOnEvents reports a helper's events of the tick with its player's.
-// shortcut: its AfterImage and AfterImageTime are left out: an event does not say whose it is, and the game would put the
+// shortcut: its AfterImage and AfterImageTime, made by it or given it by another fighter, are left out: an event does not say whose it is, and the game would put the
 // trail on the player (game item 196).
 func handOnEvents(rt *FighterRuntime, events []evaluator.ControllerEvent) {
 	for _, event := range events {

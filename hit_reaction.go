@@ -412,8 +412,8 @@ func (r *hitReaction) pauseAndTurn() {
 
 	r.facingWhenHit = ctx.Facing
 	// p1facing and p2facing turn the fighters at the end of their next action
-	// (setFacing(p1facing) after posUpdate, char.go:12591-12592), from the
-	// attacker's facing as its own p1facing -1 flips it (byf, char.go:11644-11656,
+	// (setFacing(p1facing) after posUpdate, char.go:12037-12038), from the
+	// attacker's facing as its own p1facing -1 flips it (byf, char.go:11639-11651,
 	// 12194-12209); a hit a HitOverride caught turns nobody and gives no p1stateno
 	// (char.go:12187-12190).
 	if !r.caught && !r.alreadySent {
@@ -546,8 +546,8 @@ func keepState(ctx *evaluator.Context, hitBefore bool) {
 
 // leaveCustomState sends a fighter in its opponent's custom state back to its
 // own states and animations, as any hit's get-hit change does (changeStateEx
-// with the getter's own player number, selfState for a guard, char.go:13143-
-// 13197, 6880); p2stateno, which sends it to a custom state, does not.
+// with the getter's own player number, selfState for a guard, char.go:12596-
+// 12625, 6639-6647); p2stateno, which sends it to a custom state, does not.
 func leaveCustomState(ctx *evaluator.Context) {
 	// The animation stays the opponent's until the new state's anim changes it, or the
 	// fighter's own is not there: only a valid ChangeAnim moves animPN (char.go:5013-5031).

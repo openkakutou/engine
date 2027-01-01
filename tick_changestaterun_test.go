@@ -12,7 +12,7 @@ import (
 // Item 064: a ChangeState made by the current state enters the new state and
 // runs it in the same tick, again for every ChangeState that state makes, up
 // to MaxLoop = 2500 runs (Ikemen GO commit 54d4148a, changeStateEx
-// char.go:6966-6994, MaxLoop bytecode.go:15). Time counts from 0 in that run
+// char.go:6727-6756, MaxLoop bytecode.go:15). Time counts from 0 in that run
 // and grows once at the end of the tick (char.go:12592). See decision 033.
 
 // countRuns is a VarSet adding 1 to var(0) on every run.
@@ -56,7 +56,7 @@ func TestTick_ChangeStateByTheCurrentState_UsesTheNewAnimationsFirstFrameThisTic
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := tickFighterAgainst(fighterPrograms{prog, prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	out, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestTick_EndlessChangeStateLoop_StopsAfterMaxLoopRuns(t *testing.T) {
 }
 
 func TestTick_ChangeStateDuringHitPause_RunsTheNewStatesIgnoreHitPauseControllers(t *testing.T) {
-	// In hit pause stateChange2 waits (char.go:6943) but the loop still runs
+	// In hit pause stateChange2 waits (char.go:6705) but the loop still runs
 	// the new state's bytecode, where only ignorehitpause controllers pass
 	// (bytecode.go:5117-5121), but the one at the place of the ChangeState (5107-5115).
 	states := map[int]cns.StateDef{
@@ -141,7 +141,7 @@ func TestTick_ChangeStateIntoAStateWithAHitDef_ReportsItsHitDefThisTick(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := tickFighterAgainst(fighterPrograms{prog, prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	out, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestTick_ChangeAnimByTheCurrentState_UsesTheNewAnimationsFirstFrameThisTick
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := tickFighterAgainst(fighterPrograms{prog, prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	out, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

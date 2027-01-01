@@ -129,21 +129,22 @@ type ProjectileSpawn struct {
 	TeamSide match.Side
 }
 
-// ProjectileChange is a ModifyProjectile controller that ran (modifyProjectile.Run, v1.0.0,
-// bytecode.go): the values of the parameters it writes, for the active projectiles of the
-// player in Slot, -1 for the fighter's own.
-type ProjectileChange struct {
-	// ID is the projid they must have, any for one below 0, and Index the one of them to
-	// change, every one for one below 0.
+// ProjectileOp is a Projectile or a ModifyProjectile controller a fighter ran in its turn, for the projectiles of the
+// player Owner, in the order the controllers ran: the engine does them in that order at the end of the turn, a change
+// acting on the projectiles as the throws before it have left them (bytecode.go:8433 onwards). The two kinds share Spawn: the
+// projectile a Projectile throws, or the values a ModifyProjectile writes.
+type ProjectileOp struct {
+	// Owner is the slot of the player whose projectiles it is for.
+	Owner int
+	// Changes says that it is a ModifyProjectile.
+	Changes bool
+	// By is the fighter the Projectile controller ran on, whose place and scale the projectile takes.
+	By    TargetRef
+	Spawn ProjectileSpawn
+	// ID is the projid a change applies to, any for one below 0, and Index the one of them to change, every one for one
+	// below 0; Written are the parameters it writes, lower-cased, the parameters of its HitDef in Spawn.HitDef.
 	ID, Index int
-	Slot      int
-	// Thrown is how many of NewProjectiles were thrown before it ran: it does not change
-	// the later ones.
-	Thrown int
-	// Written are the parameters written, lower-cased; Values holds theirs, the parameters
-	// of its HitDef in Values.HitDef.
-	Written map[string]bool
-	Values  ProjectileSpawn
+	Written   map[string]bool
 }
 
 // ProjContact is the last contact of a player's projectiles, one for all of them (pctype, pcid

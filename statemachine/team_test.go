@@ -102,8 +102,8 @@ func TestProjectile_TeamSide_IsTheThrowersUnlessGiven(t *testing.T) {
 		ctx := evaluator.Context{FighterState: match.FighterState{Side: match.SideP2}}
 		tc.params["projanim"] = "100"
 		run(t, &ctx, "Projectile", tc.params)
-		if len(ctx.NewProjectiles) != 1 || ctx.NewProjectiles[0].TeamSide != tc.want {
-			t.Errorf("Projectile %v: spawns %+v, want one with TeamSide %v", tc.params, ctx.NewProjectiles, tc.want)
+		if spawns := spawnsOf(&ctx); len(spawns) != 1 || spawns[0].TeamSide != tc.want {
+			t.Errorf("Projectile %v: spawns %+v, want one with TeamSide %v", tc.params, spawns, tc.want)
 		}
 	}
 }

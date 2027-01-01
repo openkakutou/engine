@@ -59,6 +59,11 @@ read:
 				break read
 			}
 			changeTagState(runner, on, n)
+			// The state is entered and run at once, before the parameters after stateno are read: ctrl wins over the
+			// header of the new state, the order of the team and the leader come after it ran (bytecode.go:5289-5316).
+			if err := EnterNow(runner, on); err != nil {
+				return err
+			}
 			if self == -1 {
 				self = 1
 			}
@@ -96,6 +101,11 @@ read:
 	teamStep(runner, mate, evaluator.TeamStandby, boolInt(!in))
 	if partnerState >= 0 {
 		changeTagState(runner, mate, partnerState)
+		// The partner may be the runner itself, when the controller names another fighter: its state runs at once, and
+		// partnerctrl comes after it (bytecode.go:5340-5356).
+		if err := EnterNow(runner, mate); err != nil {
+			return err
+		}
 	}
 	if partnerCtrl != -1 {
 		mate.Ctrl = partnerCtrl == 1

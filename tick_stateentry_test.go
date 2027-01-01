@@ -85,7 +85,7 @@ func TestTick_CnsHeaderExpressionsAndPowerAdd_ApplyOnEntry(t *testing.T) {
 }
 
 func TestTick_ChangeStateCtrlAndAnim_ApplyBeforeAHeaderThatOmitsThem(t *testing.T) {
-	// Ikemen GO changeStateEx (char.go:6976-6983): anim then ctrl, before
+	// Ikemen GO changeStateEx (char.go:6738-6744): anim then ctrl, before
 	// the new state's header runs.
 	toWalk := cns.Controller{Type: "ChangeState", Parameters: map[string]string{"value": "20", "ctrl": "0", "anim": "7"}}
 	states := map[int]cns.StateDef{
@@ -156,7 +156,7 @@ func TestTick_StatedefPowerAdd_IsCappedAtTheCharactersPower(t *testing.T) {
 // A ChangeState in state -1 only buffers the new state: its stateno reads at once
 // (stateChange1, char.go:6802-6812) but the state's type, move type and physics
 // come with its header, which runs once state -1 is over (stateChange2 in actionRun,
-// char.go:12537-12540, 6943-6945). A later controller of state -1 in the same tick
+// char.go:12537-12540, 6704-6706). A later controller of state -1 in the same tick
 // still sees the old StateType. Recorded in Andy (XIII) against the real program: a
 // fighter landing from state 690 into state 0 stood a tick before crouching (p03
 // of the scan of round 13).

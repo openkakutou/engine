@@ -21,7 +21,7 @@ func TestApplyController_Projectile_ReadsProjscale(t *testing.T) {
 		if err := applyCtrl(t, &ctx, "Projectile", tc.params); err != nil {
 			t.Fatal(err)
 		}
-		if got := ctx.NewProjectiles[0].Scale; got != tc.want {
+		if got := spawnsOf(&ctx)[0].Scale; got != tc.want {
 			t.Errorf("%s: scale = %v, want %v", name, got, tc.want)
 		}
 	}

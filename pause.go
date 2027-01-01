@@ -34,8 +34,8 @@ func tickOrFreeze(state *match.TeamState, progs fighterPrograms, runtime *Fighte
 		// A frozen fighter draws nothing, and hands on the match's seed as it is.
 		runtime.Context.RandSeed = seed
 		// The guard flag is computed again from the keys, a guard state
-		// forcing it only while the fighter acts (char.go:12535-12543,
-		// 12895-12897).
+		// forcing it only while the fighter acts (char.go:11960-11968,
+		// 12332-12334).
 		runtime.Context.Guarding = canGuardNow(&runtime.Context, in.Directions(runtime.Context.Facing).Back)
 		takeHitPower(&runtime.Context)
 		runtime.Unsupported, runtime.SkippedCalls = runtime.Unsupported[:0], runtime.SkippedCalls[:0]

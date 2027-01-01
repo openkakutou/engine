@@ -11,7 +11,7 @@ import (
 
 // A MUGEN character (no ikemenversion) with control, standing or crouching,
 // turns toward an opponent behind it as it changes state, before the round is
-// decided (changeStateEx, char.go:6966-6974): the turn animation (5 standing,
+// decided (changeStateEx, char.go:6731-6735): the turn animation (5 standing,
 // 6 crouching) shows when it has it (autoTurn, char.go:6731-6745). Not an
 // Ikemen GO character, a helper, a fighter without control or in the air, nor
 // once the round is decided, nor with nofacep2 or noautoturn asserted.

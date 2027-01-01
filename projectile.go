@@ -1,14 +1,15 @@
 package engine
 
 import (
+	"maps"
+	"math"
+
 	"github.com/openkakutou/character/air"
 	"github.com/openkakutou/character/cns"
 	"github.com/openkakutou/engine/v2/combat"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/hitdetect"
 	"github.com/openkakutou/engine/v2/match"
-	"maps"
-	"math"
 )
 
 // ProjectileStatus is a projectile's life stage, Ikemen GO's ProjActive,
@@ -49,7 +50,8 @@ type Projectile struct {
 	Written WrittenProjectile
 	// EdgeBound, StageBound and HeightBound are how far it flies (see
 	// evaluator.ProjectileSpawn), PauseMoveTime and SuperMoveTime what is left of its
-	// moves through a pause.
+	// moves through a pause. v1.0.0 reads them through 32-bit floats, so a bound above 16777216 is rounded there (99999999
+	// is 100000000): a difference needs a projectile to stop within one unit of such a bound, which no fight reaches.
 	EdgeBound, StageBound        int
 	HeightBound                  [2]int
 	PauseMoveTime, SuperMoveTime int
@@ -153,44 +155,28 @@ func (p *Projectile) LocalScl() float64 {
 	return p.Scl
 }
 
-// spawnProjectiles turns the Projectile controllers the thrower (the player
-// or one of its helpers, rt being its player) ran this tick into the player's projectiles, those it ran for another fighter
-// too, which it finds through rt's hooks as the turn left them: a helper the turn made is not in its player's list yet.
-// The ModifyProjectile controllers it ran change the live projectiles between the throws, in the order they ran.
+// spawnProjectiles does the Projectile and ModifyProjectile controllers the thrower (the player or one of its helpers,
+// rt being its player) ran this tick, in the order they ran, each for the player whose projectiles it is: those it ran for
+// another fighter too. The fighter a Projectile ran on is found through rt's hooks as the turn left it: a helper the turn
+// made is not in its player's list yet.
 func spawnProjectiles(thrower *evaluator.Context, rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime) {
-	throwProjectiles(thrower, rt, runtimes)
-	for _, ref := range thrower.ThrowsFor {
-		other := rt.hooks.fighterOf(runtimes, ref)
-		if other != nil {
-			throwProjectiles(&other.Context, &runtimes[ref.Slot], runtimes)
+	for i := range thrower.ProjectileOps {
+		op := &thrower.ProjectileOps[i]
+		owner := rt
+		if op.Owner != thrower.SelfSlot() {
+			owner = &runtimes[op.Owner]
 		}
-	}
-	thrower.ThrowsFor = nil
-}
-
-// throwProjectiles makes the projectiles of the controllers the thrower ran, for the player rt, and clears them.
-func throwProjectiles(thrower *evaluator.Context, rt *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime) {
-	forEachThrow(thrower, func(s *evaluator.ProjectileSpawn) {
-		rt.Projectiles = append(rt.Projectiles, thrownProjectile(s, thrower))
-	}, func(change *evaluator.ProjectileChange) {
-		changeProjectiles(change, thrower.Scl(), changedPlayer(change, rt, runtimes))
-	})
-	thrower.NewProjectiles, thrower.ProjectileChanges = nil, nil
-}
-
-// forEachThrow goes through the Projectile and the ModifyProjectile controllers the thrower ran, in the order they ran.
-func forEachThrow(thrower *evaluator.Context, throw func(*evaluator.ProjectileSpawn), modify func(*evaluator.ProjectileChange)) {
-	changes := thrower.ProjectileChanges
-	for i := range thrower.NewProjectiles {
-		for len(changes) > 0 && changes[0].Thrown == i {
-			modify(&changes[0])
-			changes = changes[1:]
+		if op.Changes {
+			changeProjectiles(op, thrower.Scl(), owner)
+			continue
 		}
-		throw(&thrower.NewProjectiles[i])
+		by := thrower
+		if op.By != thrower.Ref() {
+			by = &rt.hooks.fighterOf(runtimes, op.By).Context
+		}
+		owner.Projectiles = append(owner.Projectiles, thrownProjectile(&op.Spawn, by))
 	}
-	for i := range changes {
-		modify(&changes[i])
-	}
+	thrower.ProjectileOps = nil
 }
 
 // thrownProjectile is the projectile of a Projectile controller, at the thrower's position as the controller ran plus
@@ -218,18 +204,10 @@ func thrownProjectile(s *evaluator.ProjectileSpawn, thrower *evaluator.Context) 
 	return thrown
 }
 
-// changedPlayer is the player whose projectiles change is for, own being the one of who ran it.
-func changedPlayer(change *evaluator.ProjectileChange, own *FighterRuntime, runtimes *[match.MaxPlayers]FighterRuntime) *FighterRuntime {
-	if change.Slot < 0 {
-		return own
-	}
-	return &runtimes[change.Slot]
-}
-
 // changeProjectiles gives the active projectiles of the player that change names the values it
 // writes, brought from the localscl scl of who wrote them to the player's (getMultipleProjs,
 // v1.0.0, char.go:7664; modifyProjectile.Run, bytecode.go).
-func changeProjectiles(change *evaluator.ProjectileChange, scl float64, rt *FighterRuntime) {
+func changeProjectiles(change *evaluator.ProjectileOp, scl float64, rt *FighterRuntime) {
 	matches := 0
 	for i := range rt.Projectiles {
 		p := &rt.Projectiles[i]
@@ -244,8 +222,8 @@ func changeProjectiles(change *evaluator.ProjectileChange, scl float64, rt *Figh
 }
 
 // take gives p the values change writes, those that are lengths times ratio.
-func (p *Projectile) take(change *evaluator.ProjectileChange, ratio float64, thrower *evaluator.Context) {
-	v := &change.Values
+func (p *Projectile) take(change *evaluator.ProjectileOp, ratio float64, thrower *evaluator.Context) {
+	v := &change.Spawn
 	scaled := func(pair [2]float64) [2]float64 { return [2]float64{pair[0] * ratio, pair[1] * ratio} }
 	length := func(n int) int { return int(float64(n) * ratio) }
 	for name := range change.Written {

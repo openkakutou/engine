@@ -87,6 +87,10 @@ type Result struct {
 // Effects is what one run of a state reports besides the Context it
 // updated.
 type Effects struct {
+	// Stopped is that a controller changed the state of the fighter and ended the run (a ChangeState without
+	// continue): the state it went to is entered at once; with continue = 1 it is only left pending when the run is itself
+	// made at once (changeStateEx, v1.0.0, char.go:6746).
+	Stopped bool
 	// Applied lists the indices, into the current state's Controllers
 	// slice, of every controller whose trigger conditions evaluated true
 	// this call, in declared order. An index appears here even if the

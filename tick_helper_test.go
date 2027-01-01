@@ -882,7 +882,7 @@ func TestTick_AnAttackingHelperActsBeforeTheIdlePlayers(t *testing.T) {
 	}
 }
 
-// A helper's power is its root's (powerOwner, char.go:5814-5827): a helper's
+// A helper's power is its root's (powerOwner, char.go:5486-5495): a helper's
 // state header with poweradd gives the player the power, and the helper's own
 // PowerAdd too. Ranko's state 1040 makes helper 1112, whose header has poweradd = 50
 // (+50 from state 1040's own: 100 at the real program, 50 in the engine).
@@ -904,7 +904,7 @@ func TestTick_AHelpersPoweraddGoesToItsRoot(t *testing.T) {
 
 // A helper made by a helper starts from the power its maker has now, its own
 // PowerAdd included (the maker's power is the player's, powerOwner,
-// char.go:5814-5827): PowerAdd 500, then a helper whose header has poweradd -300,
+// char.go:5486-5495): PowerAdd 500, then a helper whose header has poweradd -300,
 // leave the player 200.
 func TestTick_AHelperMadeByAHelperStartsFromItsMakersPower(t *testing.T) {
 	prog := spawnerProgram(nil)
@@ -1000,7 +1000,7 @@ func TestTick_AHelperMadeInTheTickActsAfterTheOlderHelpersOfEveryPlayer(t *testi
 
 // A helper that acts before its own player (an attacking helper, the player idle)
 // still changes the team's power: the pool settles after the helper's turn, or the
-// player's own pull of the pool wipes the change (powerOwner, char.go:5814-5827).
+// player's own pull of the pool wipes the change (powerOwner, char.go:5486-5495).
 func TestTickTeams_PowerShare_AHelperActingBeforeItsPlayerStillChangesTheTeamPower(t *testing.T) {
 	spawner := spawnerProgram(nil)
 	s := spawner.States[1000]

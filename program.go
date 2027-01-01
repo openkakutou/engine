@@ -9,6 +9,7 @@ import (
 	"github.com/openkakutou/character/zss"
 	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
+	"github.com/openkakutou/engine/v2/match"
 	"github.com/openkakutou/engine/v2/statemachine"
 	"github.com/openkakutou/engine/v2/zssexec"
 )
@@ -30,9 +31,17 @@ type FighterProgram struct {
 	Animations []air.Animation      `json:"animations"`
 	Commands   cmd.CommandFile      `json:"commands"`
 	// CommonCommands are the commands of data/common.cmd, which Ikemen GO appends to every character's command list: the
-	// computer's cheated command is drawn among their names too. A one-on-one fighter does not step them; a Tag
-	// fighter has them in Commands already.
+	// computer's cheated command is drawn among their names too, and the fighter steps those that have keys
+	// (steppedCommands). A Tag fighter has them in Commands already.
 	CommonCommands []cmd.Command `json:"commonCommands,omitempty"`
+	// stepped is Commands with the commands of CommonCommands that have keys, built by WithCommonCommands from the
+	// Commands that steppedFrom (its first) and steppedOwn (their number) tell.
+	// remap is the [Remap] of the character's command file, which Ikemen GO applies to the commands of data/common.cmd as to its own
+	// (compiler.go:8217-8268, ReadCommandSymbols with the same remap).
+	remap       map[string]string
+	stepped     cmd.CommandFile
+	steppedFrom *cmd.Command
+	steppedOwn  int
 
 	// animIndex is Animations precomputed into a map keyed by Number, built
 	// once by NewFighterProgram -- see .vibe/decisions/013. It stays nil on a FighterProgram built via a raw struct literal
@@ -174,7 +183,7 @@ func newFighterProgramFromFiles(files []StateFile, animations []air.Animation, c
 			states[def.Number] = def
 		}
 	}
-	prog := FighterProgram{States: states, Animations: animations, Commands: input.Remapped(commands), animIndex: indexAnimations(animations)}
+	prog := FighterProgram{States: states, Animations: animations, Commands: input.Remapped(commands), remap: commands.Remap, animIndex: indexAnimations(animations)}
 	prog.Constants = consts
 	return prog.withCheatList().WithScripts(scripts)
 }
@@ -201,6 +210,8 @@ type stepEffects struct {
 	Unsupported  []string
 	SkippedCalls []string // .zss only
 	Warnings     []string
+	// Stopped is that a change of state ended the run (statemachine.Effects.Stopped).
+	Stopped bool
 }
 
 // stepIn runs the controllers of state number against *ctx -- the .cns
@@ -213,6 +224,12 @@ type stepEffects struct {
 // times in one tick (followChanges) is run on the Context itself, never on
 // copies. When it fails *ctx may be partly updated.
 func (p FighterProgram) stepIn(ctx *evaluator.Context, number int, frozen bool) (stepEffects, error) {
+	return p.stepInFollowing(ctx, number, frozen, nil)
+}
+
+// stepInFollowing is stepIn for the run of the current state, where a ChangeState with continue = 1 enters the new
+// state at once: follow does it (statemachine.RunCompiledFollowing, zssexec.RunStateFollowing).
+func (p FighterProgram) stepInFollowing(ctx *evaluator.Context, number int, frozen bool, follow func() error) (stepEffects, error) {
 	// The four calls are written out, not picked through a function
 	// variable: an indirect call makes p.hasState escape, one allocation per
 	// call (decision 009's discipline).
@@ -220,23 +237,23 @@ func (p FighterProgram) stepIn(ctx *evaluator.Context, number int, frozen bool) 
 		if number < 0 && p.script.Defines(number) {
 			return p.stepAppended(ctx, number, frozen)
 		}
-		return p.stepStates(ctx, number, frozen)
+		return p.stepStates(ctx, number, frozen, follow)
 	}
 	// An empty state has no controllers: it runs as nothing, as in Ikemen GO
 	// (the state is a StateBytecode with no controllers, char.go:6884-6887).
 	if !p.hasState(number) {
 		return stepEffects{}, nil
 	}
-	return p.stepScript(ctx, number, frozen)
+	return p.stepScript(ctx, number, frozen, follow)
 }
 
 // stepStates runs state number of the .cns table.
-func (p FighterProgram) stepStates(ctx *evaluator.Context, number int, frozen bool) (stepEffects, error) {
+func (p FighterProgram) stepStates(ctx *evaluator.Context, number int, frozen bool, follow func() error) (stepEffects, error) {
 	def := p.States[number]
 	ctx.RanHitDefs = nil
-	r, err := statemachine.RunCompiledInPlace(ctx, p.compiledState(number, def), p.hasState, frozen)
+	r, err := statemachine.RunCompiledFollowing(ctx, p.compiledState(number, def), p.hasState, frozen, follow)
 	ctx.TurnSounds = append(ctx.TurnSounds, r.Sounds...)
-	out := stepEffects{Unsupported: r.Unsupported, Warnings: r.Warnings}
+	out := stepEffects{Unsupported: r.Unsupported, Warnings: r.Warnings, Stopped: r.Stopped}
 	// The HitDefs ran at their place, their numbers evaluated there; the last wins
 	// (bytecode.go:8631-8650).
 	if n := len(ctx.RanHitDefs); n > 0 {
@@ -274,21 +291,21 @@ func (p FighterProgram) withStates(states map[int]cns.StateDef, memo *evaluator.
 }
 
 // stepScript runs state number of the .zss script on *ctx, where it stands.
-func (p FighterProgram) stepScript(ctx *evaluator.Context, number int, frozen bool) (stepEffects, error) {
+func (p FighterProgram) stepScript(ctx *evaluator.Context, number int, frozen bool, follow func() error) (stepEffects, error) {
 	var r zssexec.Effects
 	var err error
 	ctx.RanHitDefs = nil
 	if frozen {
-		r, err = zssexec.RunStateDuringHitPause(ctx, number, p.script, p.hasState)
+		r, err = zssexec.RunStateDuringHitPauseFollowing(ctx, number, p.script, p.hasState, follow)
 	} else {
-		r, err = zssexec.RunState(ctx, number, p.script, p.hasState)
+		r, err = zssexec.RunStateFollowing(ctx, number, p.script, p.hasState, follow)
 	}
 	if err != nil {
 		return stepEffects{}, err
 	}
 	ctx.RanHitDefs = nil
 	ctx.TurnSounds = append(ctx.TurnSounds, r.Sounds...)
-	return stepEffects{HasHitDef: r.HasHitDef, HitDef: r.HitDef, Unsupported: r.Unsupported, SkippedCalls: r.SkippedCalls, Warnings: r.Warnings}, nil
+	return stepEffects{HasHitDef: r.HasHitDef, HitDef: r.HitDef, Unsupported: r.Unsupported, SkippedCalls: r.SkippedCalls, Warnings: r.Warnings, Stopped: r.Stopped}, nil
 }
 
 // stepAppended runs the negative state number defined by both formats: its
@@ -297,7 +314,7 @@ func (p FighterProgram) stepScript(ctx *evaluator.Context, number int, frozen bo
 func (p FighterProgram) stepAppended(ctx *evaluator.Context, number int, frozen bool) (stepEffects, error) {
 	changedBefore := ctx.StateChanged
 	ctx.StateChanged = false
-	out, err := p.stepStates(ctx, number, frozen)
+	out, err := p.stepStates(ctx, number, frozen, nil)
 	if err != nil {
 		return stepEffects{}, err
 	}
@@ -305,7 +322,7 @@ func (p FighterProgram) stepAppended(ctx *evaluator.Context, number int, frozen 
 		// Cloned: the script step reuses the buffer the .cns step reported in.
 		first := out
 		first.Unsupported = slices.Clone(out.Unsupported)
-		out, err = p.stepScript(ctx, number, frozen)
+		out, err = p.stepScript(ctx, number, frozen, nil)
 		if err != nil {
 			return stepEffects{}, err
 		}
@@ -339,6 +356,7 @@ func NewFighterProgram(states map[int]cns.StateDef, animations []air.Animation, 
 		States:     states,
 		Animations: animations,
 		Commands:   input.Remapped(commands),
+		remap:      commands.Remap,
 		animIndex:  indexAnimations(animations),
 		compiled:   statemachine.CompileStates(states),
 	}.withCheatList()
@@ -369,15 +387,22 @@ func (p FighterProgram) animationTable() map[int]air.Animation {
 // fighterPrograms are the programs a fighter's tick reads: its own, and its
 // opponent's, whose states it runs in a custom state (p2stateno,
 // TargetState) and whose animation it shows after ChangeAnim2 (Ikemen GO's
-// ss.sb.playerNo and animPN).
-type fighterPrograms struct{ own, opp FighterProgram }
+// ss.sb.playerNo and animPN). all is the program of every slot of the match, nil for a caller that has two: the
+// states of a player that a SelfState names are read there, not in the opponent's (selfState, v1.0.0, char.go:6762-6772).
+type fighterPrograms struct {
+	own, opp FighterProgram
+	all      *[match.MaxPlayers]FighterProgram
+}
 
 // states is the program whose states the fighter is running.
 func (p fighterPrograms) states(ctx *evaluator.Context) FighterProgram {
-	if ctx.InOpponentStates {
-		return p.opp
+	if !ctx.InOpponentStates {
+		return p.own
 	}
-	return p.own
+	if p.all != nil && ctx.StateOwner >= 0 && ctx.StateOwner < len(p.all) {
+		return p.all[ctx.StateOwner]
+	}
+	return p.opp
 }
 
 // anims is the program whose animation the fighter shows.

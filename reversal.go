@@ -205,8 +205,8 @@ func (r *reversalHit) turnAndChangeStates() {
 	programs := r.p.programs
 	reverserSlot := r.reverser.ref.Slot
 	// The turns are asked for the end of the next action (setFacing(p1facing),
-	// char.go:12591-12592); a ReversalDef's hit result is -1, so its own p1facing
-	// flips nothing (char.go:11650-11656) and p2facing reads the reverser's facing.
+	// char.go:12037-12038); a ReversalDef's hit result is -1, so its own p1facing
+	// flips nothing (char.go:11639-11651) and p2facing reads the reverser's facing.
 	att.Context.PendingFacing = 0
 	switch params.P2Facing {
 	case 1:

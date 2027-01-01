@@ -850,28 +850,34 @@ func compareName(name, text string, not bool, ctx *Context) bool {
 }
 
 // isCommandTrigger reports Command, or SelfCommand.
-// shortcut: in another's states SelfCommand reads the same commands as Command, where Ikemen GO v1.0.0 looks for the
-// name among those of the state's owner (bytecode.go:3564-3572).
 func isCommandTrigger(name string) bool {
 	return strings.EqualFold(name, "command") || strings.EqualFold(name, "selfcommand")
+}
+
+// commandReader is the method of Context that reads the command trigger named: SelfCommandReads or CommandReads.
+func commandReader(trigger string) func(*Context, string) bool {
+	if strings.EqualFold(trigger, "selfcommand") {
+		return (*Context).SelfCommandReads
+	}
+	return (*Context).CommandReads
 }
 
 // commandComparisonTarget recognizes MUGEN's special-form Command trigger:
 // "Command = \"name\"" (or "!="), where Command is not a generically
 // evaluable identifier but a redirect checked against the currently
 // recognized input commands (see Context.ActiveCommands). It returns the
-// compared-to command name and true only when the binary node is exactly
+// trigger and the compared-to command name, true only when the binary node is exactly
 // that form, in either operand order.
-func commandComparisonTarget(n binaryNode) (string, bool) {
-	if id, ok := n.left.(identifierNode); ok && isCommandTrigger(id.name) {
-		if s, ok := n.right.(stringNode); ok {
-			return s.value, true
+func commandComparisonTarget(n binaryNode) (trigger, name string, ok bool) {
+	if id, isID := n.left.(identifierNode); isID && isCommandTrigger(id.name) {
+		if s, isText := n.right.(stringNode); isText {
+			return id.name, s.value, true
 		}
 	}
-	if id, ok := n.right.(identifierNode); ok && isCommandTrigger(id.name) {
-		if s, ok := n.left.(stringNode); ok {
-			return s.value, true
+	if id, isID := n.right.(identifierNode); isID && isCommandTrigger(id.name) {
+		if s, isText := n.left.(stringNode); isText {
+			return id.name, s.value, true
 		}
 	}
-	return "", false
+	return "", "", false
 }

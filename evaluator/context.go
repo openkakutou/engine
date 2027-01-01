@@ -310,10 +310,6 @@ type Context struct {
 	// SidesChanged, when the engine sets it for a fighter's turn, is called by a ModifyPlayer that changed a teamside: the runner
 	// chooses its P2 again at once, as the lists of enemies are cleared (enemyNearChanged, v1.0.0, bytecode.go:14639-14648).
 	SidesChanged func(runner *Context)
-	// ThrowsFor are the fighters, others than itself, that the Projectile controllers of its turn threw for: their
-	// projectiles join those of their player at the end of its turn (spawnProjectile, v1.0.0, char.go:7555-7571). A ref, not
-	// the Context: a helper the turn made moves in memory as the turn makes others.
-	ThrowsFor []TargetRef
 	// SeeExplod, when the engine sets it for a fighter's turn, is the explod of owner, the runner or a fighter it
 	// redirects to, that ExplodVar names, as the controllers of the tick have left it. Without it there is none.
 	SeeExplod func(runner, owner *Context, id, index int) (e ExplodState, found bool)
@@ -343,11 +339,9 @@ type Context struct {
 	// ExplodOwnPal tells of each of ExplodIDs whether the explod has a palette of its
 	// own: what a ModifyExplod's palfx parameters are evaluated for (bytecode.go:7710-7717).
 	ExplodOwnPal []bool
-	// NewProjectiles are the Projectile controllers the fighter's states ran
-	// this tick, which the engine turns into projectiles.
-	NewProjectiles []ProjectileSpawn
-	// ProjectileChanges are the ModifyProjectile controllers of this tick.
-	ProjectileChanges []ProjectileChange
+	// ProjectileOps are the Projectile and ModifyProjectile controllers the fighter's states ran this tick, whoever's
+	// projectiles they are for, which the engine turns into projectiles and changes at the end of its turn.
+	ProjectileOps []ProjectileOp
 	// NumProjectiles is how many active projectiles the fighter threw, for
 	// NumProj, set by the engine at the start of each tick and by every throw
 	// after it (ThrowProjectile). ProjectileTotal is how many the player has
@@ -509,16 +503,14 @@ type Context struct {
 	// unfrozen tick, a ScreenBound controller's stagebound changes it for that tick
 	// (CSF_stagebound, v1.0.0, char.go:11789).
 	StageBound bool
-	// CornerVelOff and CornerVelMul are the corner push the fighter's last hit
-	// or guarded hit left it, Ikemen GO's mhv.cornerpush_veloff (signed, along
-	// the world x axis) and mhv.cornerpush_velmul (negative: the friction of
-	// the fighter hit); each tick it moves the fighter by CornerDist, then
-	// CornerVelOff is multiplied by CornerMul. Tick sets CornerDist and
+	// CornerVelOff is the corner push the fighter's last hit or guarded hit left it, Ikemen GO's
+	// mhv.cornerpush_veloff (signed, along the world x axis); each tick it moves the fighter by CornerDist,
+	// then CornerVelOff is multiplied by CornerMul. Tick sets CornerDist and
 	// CornerMul before the fighter acts (char.go:9982-10147).
-	CornerVelOff, CornerVelMul float64
-	CornerDist, CornerMul      float64
-	MoveHit                    MoveHit
-	MoveCamera                 [2]bool
+	CornerVelOff          float64
+	CornerDist, CornerMul float64
+	MoveHit               MoveHit
+	MoveCamera            [2]bool
 	// InterPos is the position the camera follows (Ikemen GO interPos,
 	// char.go:13004-13016, 12832-12865), set by Tick after the fighter has
 	// moved and before the pushes of the tick: where the fighter ended its
@@ -549,6 +541,11 @@ type Context struct {
 	Shadow, Reflection ShadowModifiers
 	// Bind is the helper's BindToParent or BindToRoot.
 	Bind HelperBind
+	// BindPosAdd is what a PosSet or a PosAdd gave the offset of the bind that holds the fighter, in its own space, x
+	// as written (not along a facing) and y as written (down is positive): the bind places it at its binder's place
+	// plus its own offset plus this, until the fighter's own move ends the tick (bindPosAdd, v1.0.0, char.go:9866,
+	// 9989-10006, bytecode.go:5799-5850).
+	BindPosAdd [2]float64
 	// Angle is the fighter's drawing angle in degrees (AngleSet, AngleAdd,
 	// AngleMul); AngleDraw draws it rotated this tick, by AngleDrawScale
 	// (Ikemen GO rot.angle, CSF_angledraw, angleDrawScale).
@@ -698,14 +695,14 @@ type Context struct {
 	PendingHitPower int
 	// StateChanged reports that a ChangeState ran since the caller last
 	// cleared it, even into the same state number: Ikemen GO re-enters the
-	// state either way (char.go changeStateEx, 6966-6994). Tick clears it
+	// state either way (char.go changeStateEx, 6727-6756). Tick clears it
 	// before each phase and enters the state when it is set.
 	StateChanged bool
 	// StateEntryPending is a state change whose entry (Ikemen GO stateChange2:
 	// the StateDef's anim, ctrl, types and persist resets) waits for the
 	// fighter's next action: one made during a hit pause, or by a hit (the
 	// get-hit state, p2stateno, p1stateno), which Ikemen GO enters at the start
-	// of the next tick (char.go:6943-6944, applied at 12529 before the current
+	// of the next tick (char.go:6704-6706, applied at 11954 before the current
 	// state runs).
 	StateEntryPending bool
 	// Targets are the chars the fighter has hit that have not left their hit states since
@@ -1106,6 +1103,12 @@ type HitOverride struct {
 	GuardFlagNot    int32
 }
 
+// IsBound reports a fighter a bind holds now: a helper on its parent or root, or a fighter of a TargetBind or
+// BindToTarget (bindToId and bindTime, v1.0.0, char.go:9942-9954).
+func (c *Context) IsBound() bool {
+	return c.Bind.Time != 0 || (c.GetHit.Bind.Held && c.GetHit.Bind.Time != 0)
+}
+
 // HelperBind is a BindToParent or BindToRoot holding a helper on its parent
 // (or root, Root) at Pos (x toward the parent's facing, y down) for Time
 // more ticks (-1 for ever, 0 unbound), facing the parent's way for a Facing
@@ -1343,6 +1346,23 @@ func (c *Context) ResetCounters() {
 	c.Spent, c.CountersCarried, c.HitStateChange = [4]uint64{}, false, 0
 }
 
+// Counters are the persistent counters of a state, as a fighter holds them.
+type Counters struct {
+	persistent [MaxPersistent]int32
+	places     [MaxPersistent]uint16
+	spent      [4]uint64
+}
+
+// TakeCounters returns the persistent counters as they stand.
+func (c *Context) TakeCounters() Counters {
+	return Counters{persistent: c.Persistent, places: c.PersistentPlaces, spent: c.Spent}
+}
+
+// PutCounters sets the persistent counters to those taken.
+func (c *Context) PutCounters(counters Counters) {
+	c.Persistent, c.PersistentPlaces, c.Spent = counters.persistent, counters.places, counters.spent
+}
+
 // ChangeCounters is what a change of state does to the persistent counters: it zeroes them, but
 // in a hit pause when the states are a MUGEN character's, where they are carried into the new state
 // (v1.0.0, char.go:6643-6663).
@@ -1406,6 +1426,29 @@ func (c *Context) DropCounters(n int) {
 // for an Ikemen GO one and for `recovery`. The computer's index is a place of the list read as well.
 func (c *Context) CommandReads(name string) bool {
 	nameSlot, readSlot := c.commandSlots(name)
+	return c.commandReadsIn(name, nameSlot, readSlot)
+}
+
+// SelfCommandReads is what the SelfCommand trigger reads: the name is looked up in the list of the owner of the code
+// that reads it and the command is read in that same list, for an Ikemen GO reader and a MUGEN one, `recovery` too
+// (OC_ex_selfcommand, v1.0.0, bytecode.go:3564-3572).
+func (c *Context) SelfCommandReads(name string) bool {
+	slot := c.reader().codeOwnerSlot()
+	return c.commandReadsIn(name, slot, slot)
+}
+
+// codeOwnerSlot is the player whose state the fighter is running now (sys.workingState.playerNo, v1.0.0, char.go:15560):
+// the owner of the states it runs while its current state runs, its own for a negative state or state +1 that it runs
+// beside it.
+func (c *Context) codeOwnerSlot() int {
+	if c.InState {
+		return c.ownerSlot()
+	}
+	return c.selfSlot()
+}
+
+// commandReadsIn reads a command name looked up in the list of the player in nameSlot, in the list of the player in readSlot.
+func (c *Context) commandReadsIn(name string, nameSlot, readSlot int) bool {
 	if nameSlot != readSlot {
 		return c.commandReadsByPlace(name, nameSlot, readSlot)
 	}
@@ -1456,11 +1499,17 @@ func (c *Context) ownerSlot() int {
 	return c.selfSlot()
 }
 
-// commandNames are the names of the command list of the player in slot, as the fighter has it: its own, or that of
-// the character whose states it runs.
+// commandNames are the names of the command list of the player in slot, as the fighter has it: its own, that of
+// the character whose states it runs, or that of the player itself, reached through the players it sees.
 func (c *Context) commandNames(slot int) []input.Cheat {
 	if c.InOpponentStates && slot == c.StateOwner {
 		return c.StateOwnerCharacter.Cheats
+	}
+	if slot == c.selfSlot() {
+		return c.Cheats
+	}
+	if other := c.playerAt(slot); other != nil && other.selfSlot() == slot {
+		return other.Cheats
 	}
 	return c.Cheats
 }

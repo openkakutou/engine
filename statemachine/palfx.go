@@ -13,7 +13,7 @@ func init() {
 // PalFX of the fighter on afresh from its parameters, read on the runner, with the invertblend of a MUGEN 1.1 character
 // when the runner is one and writes none. A helper that shares its maker's PalFX (no ownpal) changes nothing.
 func applyPalFX(ctrl cns.Controller, runner, on *evaluator.Context) error {
-	on.Events = append(on.Events, controllerEvent("PalFX", ctrl, runner))
+	giveEvent(runner, on, controllerEvent("PalFX", ctrl, runner))
 	if on.SharesPalFX {
 		return nil
 	}

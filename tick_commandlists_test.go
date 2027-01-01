@@ -35,6 +35,7 @@ func heldState() cns.StateDef {
 	return cns.StateDef{Number: 900, Type: cns.StateTypeStanding, Controllers: []cns.Controller{
 		ctrlWith("VarSet", "1", map[string]string{"var(1)": `command = "mash"`}),
 		ctrlWith("VarSet", "1", map[string]string{"var(2)": `command = "recovery"`}),
+		ctrlWith("VarSet", "1", map[string]string{"var(3)": `selfcommand = "recovery"`}),
 	}}
 }
 
@@ -110,6 +111,26 @@ func TestTick_APlayerInTheStatesOfAnotherReadsTheOwnersKeysForANameBothDefineAnd
 		res := heldTick(t, *state, progs, rts, 1, tc.pressed)
 		if got := readsOfHeld(res); got != tc.want {
 			t.Errorf("P2 pressing %s reads [mash recovery] = %v, want %v: mash is a for P1 and b for P2, recovery b for P1 and a for P2", tc.pressed, got, tc.want)
+		}
+	}
+}
+
+// SelfCommand reads the list of the owner of the code, by name, `recovery` too (OC_ex_selfcommand, bytecode.go:3564-3572):
+// P2 in the states of P1 reads the recovery of P1 (b) and not its own (a).
+func TestTick_SelfCommandInTheStatesOfAnotherReadsTheOwnersListEvenForRecovery(t *testing.T) {
+	owner := commandsOf(cmd.Command{Name: "recovery", Input: "b"})
+	held := commandsOf(cmd.Command{Name: "recovery", Input: "a"})
+	for _, tc := range []struct {
+		pressed string
+		want    int
+	}{
+		{"b", 1},
+		{"a", 0},
+	} {
+		state, progs, rts := heldMatch(t, owner, held)
+		res := heldTick(t, *state, progs, rts, 1, tc.pressed)
+		if got := int(res.Fighters[match.SideP2].Context.Vars[3]); got != tc.want {
+			t.Errorf("P2 pressing %s reads selfcommand = recovery as %d, want %d: recovery is b for P1 and a for P2", tc.pressed, got, tc.want)
 		}
 	}
 }

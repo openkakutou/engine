@@ -15,8 +15,8 @@ import (
 // these tests.
 var cornerScreen = [2]float64{-100, 100}
 
-func cornerAttacker(off, mul float64) *evaluator.Context {
-	return &evaluator.Context{CornerVelOff: off, CornerVelMul: mul}
+func cornerAttacker(off float64) *evaluator.Context {
+	return &evaluator.Context{CornerVelOff: off}
 }
 
 func cornerGetter(x, vx float64) *evaluator.Context {
@@ -35,16 +35,16 @@ func wantCornerPush(t *testing.T, gotDist, gotMul, wantDist, wantMul float64) {
 }
 
 // The fighter hit stands on the edge: the attacker is pushed by the whole
-// distance, and keeps the HitDef's multiplier (char.go:9764-9780).
+// distance, and the multiplier is the default of the version of the attacker (char.go:9764-9780).
 func TestCheckCornerPush_GetterAtTheScreenEdge_PushesTheAttackerTheWholeDistance(t *testing.T) {
-	dist, mul := checkCornerPush(cornerAttacker(-6, 0.7), []*evaluator.Context{cornerGetter(100, 0)}, cornerScreen, false)
+	dist, mul := checkCornerPush(cornerAttacker(-6), []*evaluator.Context{cornerGetter(100, 0)}, cornerScreen, false)
 	wantCornerPush(t, dist, mul, -6, 0.7)
 }
 
 // A getter that is not cornered gives no push, the multiplier still being the
-// HitDef's so that the distance fades.
+// attacker's default so that the distance fades.
 func TestCheckCornerPush_GetterAwayFromTheEdge_PushesNothing(t *testing.T) {
-	dist, mul := checkCornerPush(cornerAttacker(-6, 0.7), []*evaluator.Context{cornerGetter(60, 0)}, cornerScreen, false)
+	dist, mul := checkCornerPush(cornerAttacker(-6), []*evaluator.Context{cornerGetter(60, 0)}, cornerScreen, false)
 	wantCornerPush(t, dist, mul, 0, 0.7)
 }
 
@@ -52,17 +52,17 @@ func TestCheckCornerPush_GetterAwayFromTheEdge_PushesNothing(t *testing.T) {
 // whole distance, whatever the getter still moves (v1.0.0, char.go:9764-9777).
 func TestCheckCornerPush_GetterReachingTheEdge_PushesTheAttackerTheWholeDistance(t *testing.T) {
 	for _, step := range []float64{2, 5, 20} {
-		dist, mul := checkCornerPush(cornerAttacker(-6, 0.7), []*evaluator.Context{cornerGetter(98, step)}, cornerScreen, false)
+		dist, mul := checkCornerPush(cornerAttacker(-6), []*evaluator.Context{cornerGetter(98, step)}, cornerScreen, false)
 		wantCornerPush(t, dist, mul, -6, 0.7)
 	}
 }
 
-// A negative multiplier is the default of the version of the states the attacker runs as it pushes: the friction of the
+// The multiplier is the default of the version of the states the attacker runs as it pushes: the friction of the
 // fighter hit for an Ikemen GO character's, stand.friction standing, crouch.friction crouching (defaults 0.85 and
 // 0.82), 0.7 for a MUGEN one's (char.go:9750-9761).
-func TestCheckCornerPush_NegativeMultiplier_IsTheDefaultOfTheVersionOfThePusher(t *testing.T) {
+func TestCheckCornerPush_Multiplier_IsTheDefaultOfTheVersionOfThePusher(t *testing.T) {
 	ikemen := func() *evaluator.Context {
-		attacker := cornerAttacker(-6, -1)
+		attacker := cornerAttacker(-6)
 		attacker.IkemenChar = true
 		return attacker
 	}
@@ -75,7 +75,7 @@ func TestCheckCornerPush_NegativeMultiplier_IsTheDefaultOfTheVersionOfThePusher(
 	_, mul = checkCornerPush(ikemen(), []*evaluator.Context{crouching}, cornerScreen, false)
 	wantCornerPush(t, 0, mul, 0, 0.82)
 
-	_, mul = checkCornerPush(cornerAttacker(-6, -1), []*evaluator.Context{standing}, cornerScreen, false)
+	_, mul = checkCornerPush(cornerAttacker(-6), []*evaluator.Context{standing}, cornerScreen, false)
 	wantCornerPush(t, 0, mul, 0, 0.7)
 }
 
@@ -84,25 +84,25 @@ func TestCheckCornerPush_NegativeMultiplier_IsTheDefaultOfTheVersionOfThePusher(
 func TestCheckCornerPush_IkemenAttackerWaitsForTheGettersShake(t *testing.T) {
 	getter := cornerGetter(100, 0)
 	getter.GetHit.HitShakeTime = 3
-	ikemen := cornerAttacker(-6, 0.7)
+	ikemen := cornerAttacker(-6)
 	ikemen.IkemenChar = true
 	dist, mul := checkCornerPush(ikemen, []*evaluator.Context{getter}, cornerScreen, false)
 	wantCornerPush(t, dist, mul, 0, 1)
 
-	dist, mul = checkCornerPush(cornerAttacker(-6, 0.7), []*evaluator.Context{getter}, cornerScreen, false)
+	dist, mul = checkCornerPush(cornerAttacker(-6), []*evaluator.Context{getter}, cornerScreen, false)
 	wantCornerPush(t, dist, mul, -6, 0.7)
 }
 
 // Nobody hit by the attacker ends the push: a multiplier of 0 clears it
 // (char.go:9783-9787).
 func TestCheckCornerPush_NoGetter_ResetsTheMultiplier(t *testing.T) {
-	dist, mul := checkCornerPush(cornerAttacker(-6, 0.7), nil, cornerScreen, false)
+	dist, mul := checkCornerPush(cornerAttacker(-6), nil, cornerScreen, false)
 	wantCornerPush(t, dist, mul, 0, 0)
 }
 
 // A SuperPause stops the corner push, a Pause does not (char.go:9723-9726).
 func TestCheckCornerPush_DuringASuperPause_DoesNothing(t *testing.T) {
-	dist, mul := checkCornerPush(cornerAttacker(-6, 0.7), []*evaluator.Context{cornerGetter(100, 0)}, cornerScreen, true)
+	dist, mul := checkCornerPush(cornerAttacker(-6), []*evaluator.Context{cornerGetter(100, 0)}, cornerScreen, true)
 	wantCornerPush(t, dist, mul, 0, 1)
 }
 
@@ -110,13 +110,13 @@ func TestCheckCornerPush_DuringASuperPause_DoesNothing(t *testing.T) {
 func TestCheckCornerPush_GetterNotBoundToTheScreen_PushesNothing(t *testing.T) {
 	getter := cornerGetter(100, 0)
 	getter.ScreenBound = false
-	dist, mul := checkCornerPush(cornerAttacker(-6, 0.7), []*evaluator.Context{getter}, cornerScreen, false)
+	dist, mul := checkCornerPush(cornerAttacker(-6), []*evaluator.Context{getter}, cornerScreen, false)
 	wantCornerPush(t, dist, mul, 0, 0.7)
 }
 
 // No distance, no work: the multiplier stays 1.
 func TestCheckCornerPush_WithoutDistance_ChangesNothing(t *testing.T) {
-	dist, mul := checkCornerPush(cornerAttacker(0, 0.7), []*evaluator.Context{cornerGetter(100, 0)}, cornerScreen, false)
+	dist, mul := checkCornerPush(cornerAttacker(0), []*evaluator.Context{cornerGetter(100, 0)}, cornerScreen, false)
 	wantCornerPush(t, dist, mul, 0, 1)
 }
 

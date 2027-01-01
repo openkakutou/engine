@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.148.0] - 2027-01-01
+
+### Changed
+
+- `Context.ProjectileOps` replaces `NewProjectiles`, `ProjectileChanges` and `ThrowsFor`, and `ProjectileOp` the `ProjectileChange`: one list of throws and changes, in the order they ran.
+- The `*.cornerpush.velmul` HitDef parameters are no longer read, as no source file of Ikemen GO v1.0.0 names them; `HitDefParams.CornerPush` returns only the distances.
+
+### Fixed
+
+- A `ChangeState` with `continue = 1` runs the new state before the rest of the old one, in `.cns` and `.zss` states, and in a hit pause.
+- A `TagIn` or `TagOut` with a `stateno` runs the new state before it reads the parameters that follow: its `ctrl` wins over the one of the new state.
+- A `SelfState` whose `readplayerid` names a third player runs the states of that player at once.
+- `SelfCommand` reads the commands of the character whose state runs.
+- The keys of `TagShiftFwd` and `TagShiftBack` (`data/common.cmd`) are read in every mode, with the character's `[Remap]`.
+- `StopSnd` with `channel = -1` stops the sounds of every player.
+- A `PosSet` or `PosAdd` on a fighter another one binds moves it from the place of the bind for the tick, and the distances count it.
+- A `Projectile` and a `ModifyProjectile` act in the order they ran, those of a helper for its player too.
+- A `PalFX` given to a helper is reported whether it has acted, is to act, or is held by a pause.
+
 ## [2.147.0] - 2027-01-01
 
 ### Changed
@@ -1861,7 +1880,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.147.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.148.0...HEAD
+[2.148.0]: https://github.com/openkakutou/engine/compare/v2.147.0...v2.148.0
 [2.147.0]: https://github.com/openkakutou/engine/compare/v2.146.0...v2.147.0
 [2.146.0]: https://github.com/openkakutou/engine/compare/v2.145.0...v2.146.0
 [2.145.0]: https://github.com/openkakutou/engine/compare/v2.144.0...v2.145.0
