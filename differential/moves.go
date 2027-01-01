@@ -88,9 +88,9 @@ type Moves struct {
 func movesOf(ch *character.Character, prog engine.FighterProgram) Moves {
 	calls := map[int][]controllerCall{}
 	attacks := map[int]bool{}
-	for number, def := range prog.States {
+	for number, def := range prog.CnsStates() {
 		calls[number] = append(calls[number], callsOfState(def)...)
-		attacks[number] = isAttack(string(def.MoveType))
+		attacks[number] = attacks[number] || isAttack(string(def.MoveType))
 	}
 	for _, script := range ch.Scripts {
 		for _, block := range script.Script.Blocks {

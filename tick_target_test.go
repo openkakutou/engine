@@ -421,3 +421,119 @@ func TestTick_AReversalDefSpentOrNotKeepsItsTargets(t *testing.T) {
 		}
 	}
 }
+
+// targetStateRun is a match where P1, which has P2 for its target, runs state 9410 of P2's character; that state and
+// P1's -2 both send the target to state 9411, which both characters have. P2 is in its own state 0 unless
+// the caller changes it.
+func targetStateRun(t *testing.T, own []cns.Controller, opponents []cns.Controller) (*match.MatchState, [2]FighterProgram, [2]FighterRuntime) {
+	t.Helper()
+	state, progs, rts := targetPair(t, nil, nil)
+	progs[0].States[9411] = standing(9411)
+	progs[1].States[9411] = standing(9411)
+	progs[0].States[-2] = cns.StateDef{Number: -2, Controllers: own}
+	progs[1].States[9410] = standing(9410, opponents...)
+	state.Fighters[match.SideP1].StateNo, rts[0].Context.StateNo = 9410, 9410
+	rts[0].Context.InOpponentStates, rts[0].Context.StateOwner = true, 1
+	return state, progs, rts
+}
+
+func sendTargetTo9411() cns.Controller {
+	return ctrlWith("TargetState", "1", map[string]string{"value": "9411"})
+}
+
+// TargetState run from a state of the other character sends the target into the states of that character
+// (ss.sb.playerNo, v1.0.0, char.go:8516-8526): here P2's own. The match probe-target, tick 184.
+func TestTick_ATargetStateRunInAStateOfTheTargetsCharacterSendsItIntoItsOwn(t *testing.T) {
+	state, progs, rts := targetStateRun(t, nil, []cns.Controller{sendTargetTo9411()})
+	res, _ := runProj(t, state, progs, rts, 1)
+	target := res.Fighters[match.SideP2].Context
+	if target.StateNo != 9411 || target.InOpponentStates {
+		t.Errorf("target in state %d, in another's states %v, want 9411 in its own", target.StateNo, target.InOpponentStates)
+	}
+}
+
+// The -2 of the fighter runs in its own states even while it is in another's, and a TargetState there sends the target
+// into the fighter's (char.go:8518-8520). The match probe-target, tick 276.
+func TestTick_ATargetStateRunFromMinus2InAnothersStateSendsTheTargetIntoTheFightersOwn(t *testing.T) {
+	state, progs, rts := targetStateRun(t, []cns.Controller{sendTargetTo9411()}, nil)
+	res, _ := runProj(t, state, progs, rts, 1)
+	target := res.Fighters[match.SideP2].Context
+	if target.StateNo != 9411 || !target.InOpponentStates || target.StateOwner != 0 {
+		t.Errorf("target in state %d, in another's states %v of slot %d, want 9411 in those of slot 0", target.StateNo, target.InOpponentStates, target.StateOwner)
+	}
+}
+
+// A TargetState with a redirectid takes the states of the fighter it names, not those of the fighter that runs it
+// (c is the redirected character, bytecode.go TargetState, crun): P1 sends P2's target, P1 itself, into the states of P2,
+// which is in P1's: P1's own.
+func TestTick_ATargetStateWithARedirectidSendsTheTargetIntoTheStatesTheFighterNamedIsIn(t *testing.T) {
+	state, progs, rts := targetStateRun(t, nil, nil)
+	state.Fighters[match.SideP1].StateNo, rts[0].Context.StateNo, rts[0].Context.InOpponentStates = 0, 0, false
+	rts[0].Context.MoveType, rts[0].Context.TargetedBy = 'H', []evaluator.TargetedBy{{Juggle: 15}}
+	rts[1].Context.Targets = []evaluator.TargetRef{{Slot: 0}}
+	rts[1].Context.InOpponentStates, rts[1].Context.StateOwner = true, 0
+	progs[0].States[0] = standing(0, ctrlWith("TargetState", "1", map[string]string{"value": "9411", "redirectid": "enemynear, ID"}))
+	res, _ := runProj(t, state, progs, rts, 1)
+	target := res.Fighters[match.SideP1].Context
+	if target.StateNo != 9411 || target.InOpponentStates {
+		t.Errorf("target in state %d, in another's states %v, want 9411 in its own", target.StateNo, target.InOpponentStates)
+	}
+}
+
+// inAnothersStates is a match where P1 runs state 9413 of P2's character, a standing one, with control, and where only
+// P2's character has the states 10 and 52, which set var(0) to 9.
+func inAnothersStates(t *testing.T) (*match.MatchState, [2]FighterProgram, [2]FighterRuntime) {
+	t.Helper()
+	state, progs, rts := projMatch(t, hurtProgram(), 100)
+	progs[1].States[9413] = cns.StateDef{Number: 9413, Type: cns.StateTypeStanding, Physics: cns.PhysicsNone, Ctrl: true}
+	progs[1].States[10] = varSetState(10, 0, "9")
+	progs[1].States[52] = varSetState(52, 0, "9")
+	state.Fighters[match.SideP1].StateNo = 9413
+	rts[0].Context.StateNo, rts[0].Context.Ctrl = 9413, true
+	rts[0].Context.InOpponentStates, rts[0].Context.StateOwner = true, 1
+	return state, progs, rts
+}
+
+// A fighter that the basic actions move from its keys while it runs another character's states changes to the state of
+// that character, whose states it is in (changeState, char.go:6758-6760, 11745-11779). The match probe-target.
+func TestTick_ABasicActionOfAFighterInAnothersStatesEntersTheStateOfThatCharacter(t *testing.T) {
+	state, progs, rts := inAnothersStates(t)
+	res, err := Tick(*state, progs, rts, [2]input.TickInput{{Down: true}, {}}, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := res.Fighters[match.SideP1].Context
+	if got.StateNo != 10 || got.Vars[0] != 9 || len(got.Warnings) != 0 {
+		t.Errorf("state %d, var(0) %d, warnings %v; want 10, 9 and none", got.StateNo, got.Vars[0], got.Warnings)
+	}
+}
+
+// The landing enters 52 of the character whose states the fighter is in (changeState, char.go:12030-12036). The match
+// probe-target, tick 858.
+func TestTick_ALandingOfAFighterInAnothersStatesEntersTheState52OfThatCharacter(t *testing.T) {
+	state, progs, rts := inAnothersStates(t)
+	progs[1].States[9413] = cns.StateDef{Number: 9413, Type: cns.StateTypeAir, Physics: cns.PhysicsAir, Ctrl: false}
+	state.Fighters[match.SideP1].Velocity.Y = -3
+	rts[0].Context.Physics, rts[0].Context.Velocity.Y, rts[0].Context.StateType = 'A', -3, 'A'
+	res, _ := runProj(t, state, progs, rts, 1)
+	got := res.Fighters[match.SideP1].Context
+	if got.StateNo != 52 || got.Vars[0] != 9 || len(got.Warnings) != 0 {
+		t.Errorf("state %d, var(0) %d, warnings %v; want 52, 9 and none", got.StateNo, got.Vars[0], got.Warnings)
+	}
+}
+
+// The guard entry of a fighter in another's states, made after its states ran, enters the 120 of that character too
+// (changeState, char.go:11976).
+func TestTick_TheGuardEntryOfAFighterInAnothersStatesEntersTheState120OfThatCharacter(t *testing.T) {
+	state, progs, rts := inAnothersStates(t)
+	progs[1].States[120] = varSetState(120, 0, "9")
+	rts[0].Context.InGuardDist = true
+	res, err := Tick(*state, progs, rts, [2]input.TickInput{{Left: true}, {}}, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := res.Fighters[match.SideP1].Context
+	if got.StateNo != 120 || got.Vars[0] != 9 || len(got.Warnings) != 0 {
+		t.Errorf("state %d, var(0) %d, warnings %v; want 120, 9 and none", got.StateNo, got.Vars[0], got.Warnings)
+	}
+}

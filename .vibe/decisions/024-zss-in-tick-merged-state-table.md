@@ -19,3 +19,15 @@ status: accepted
 - *Converting `.zss` blocks to `cns.StateDef`*: a block is a tree of statements with locals and calls, not a flat controller list.
 - *A mode argument on `Step`/`StepState`*: decision 021 rejected it.
 - *Resolving a number found in both formats by format* (`.cns` always first): contradicts file order.
+
+**Amendment (2027-01-01, the parts of a negative state, item 169).** A negative state is now the list of what each file gives it, run in the order of the files, as v1.0.0 makes one block of them (compiler.go:6843-6845, 7111, 8034-8049). It was the first `.cns` state, then the `.zss` ones. A part that ends the run, a ChangeState without continue, stops the next ones.
+
+```mermaid
+flowchart LR
+  F1["a.cns: -2"] --> P["-2: three parts,<br/>run in this order"]
+  F2["b.zss: -2"] -->|always| P
+  F3["c.cns: -2"] -->|"only with ikemenversion,<br/>or a common file"| P
+  F4["a second -2 in the same .cns"] -.->|dropped| X[ ]
+```
+
+The `.def`'s `cns` file only gives the numbers that no other file defines: Ikemen GO does not read it as a state file. Known limit: two `.zss` files around a `.cns` one run together, at the place of the first (`shortcut:` in `program.go`).

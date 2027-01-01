@@ -18,9 +18,9 @@ func TestNeutralize_ControllersWithUnknownOrUnparsableTriggers_GetNeverTrueTrigg
 		{Type: "VarSet"}, // no triggers: untouched
 	}}}
 
-	got, unparsable := neutralize(original)
+	got, unparsable := neutralizeState(original[0])
 
-	ctrls := got[0].Controllers
+	ctrls := got.Controllers
 	never := []string{"0"}
 	for _, i := range []int{0, 1, 2} {
 		if !reflect.DeepEqual(ctrls[i].Triggers, never) {
@@ -36,7 +36,7 @@ func TestNeutralize_ControllersWithUnknownOrUnparsableTriggers_GetNeverTrueTrigg
 		t.Errorf("unparsable = %d, want 1", unparsable)
 	}
 	if !reflect.DeepEqual(original[0].Controllers[0].Triggers, []string{"1", "nosuchtrigger = 1"}) {
-		t.Error("neutralize modified the original table")
+		t.Error("neutralizeState modified the original state")
 	}
 }
 
@@ -80,11 +80,11 @@ func TestNeutralize_UnknownTriggerInMovementParameter_NeutralizesTheController(t
 		{Type: "VelSet", Triggers: []string{"1"}, Parameters: map[string]string{"x": "3"}},
 	}}}
 
-	got, _ := neutralize(original)
+	got, _ := neutralizeState(original[0])
 
 	for i, want := range [][]string{{"0"}, {"0"}, {"0"}, {"1"}} {
-		if !reflect.DeepEqual(got[0].Controllers[i].Triggers, want) {
-			t.Errorf("controller %d Triggers = %v, want %v", i, got[0].Controllers[i].Triggers, want)
+		if !reflect.DeepEqual(got.Controllers[i].Triggers, want) {
+			t.Errorf("controller %d Triggers = %v, want %v", i, got.Controllers[i].Triggers, want)
 		}
 	}
 }
@@ -96,9 +96,9 @@ func TestNeutralize_ControllerWithTriggerGroups_LosesItsGroups(t *testing.T) {
 		{Type: "Null", TriggerAll: []string{"1"}, TriggerGroups: [][]string{{"1"}, {"nosuchtrigger"}}, Triggers: []string{"1", "1", "nosuchtrigger"}},
 	}}}
 
-	got, _ := neutralize(original)
+	got, _ := neutralizeState(original[0])
 
-	ctrl := got[0].Controllers[0]
+	ctrl := got.Controllers[0]
 	if ctrl.TriggerAll != nil || !reflect.DeepEqual(ctrl.TriggerGroups, [][]string{{"0"}}) {
 		t.Errorf("TriggerAll = %v, TriggerGroups = %v, want nil and [[0]]", ctrl.TriggerAll, ctrl.TriggerGroups)
 	}
@@ -118,9 +118,9 @@ func TestNeutralize_HitByAttributeValues_AreNotTriggers(t *testing.T) {
 		if unknown, _ := statemachine.UnknownTriggers(ctrl); len(unknown) != 0 {
 			t.Errorf("%s unknown triggers = %v, want none", ctrl.Type, unknown)
 		}
-		got, _ := neutralize(map[int]cns.StateDef{170: {Number: 170, Controllers: []cns.Controller{ctrl}}})
-		if !reflect.DeepEqual(got[170].Controllers[0].Triggers, ctrl.Triggers) {
-			t.Errorf("%s neutralized: triggers %v", ctrl.Type, got[170].Controllers[0].Triggers)
+		got, _ := neutralizeState(cns.StateDef{Number: 170, Controllers: []cns.Controller{ctrl}})
+		if !reflect.DeepEqual(got.Controllers[0].Triggers, ctrl.Triggers) {
+			t.Errorf("%s neutralized: triggers %v", ctrl.Type, got.Controllers[0].Triggers)
 		}
 	}
 }
@@ -133,16 +133,16 @@ func TestNeutralize_UnknownOrUnparsableParameterOutsideValueAndXY_NeverFires(t *
 		{Type: "HitDef", Triggers: []string{"1"}, Parameters: map[string]string{"damage": "20, 0", "priority": "3, Hit"}},
 	}}}
 
-	got, unparsable := neutralize(original)
+	got, unparsable := neutralizeState(original[0])
 
 	never := []string{"0"}
 	for _, i := range []int{0, 1, 2} {
-		if !reflect.DeepEqual(got[0].Controllers[i].Triggers, never) {
-			t.Errorf("controller %d Triggers = %v, want %v", i, got[0].Controllers[i].Triggers, never)
+		if !reflect.DeepEqual(got.Controllers[i].Triggers, never) {
+			t.Errorf("controller %d Triggers = %v, want %v", i, got.Controllers[i].Triggers, never)
 		}
 	}
-	if !reflect.DeepEqual(got[0].Controllers[3].Triggers, []string{"1"}) {
-		t.Errorf("clean HitDef Triggers = %v, want unchanged", got[0].Controllers[3].Triggers)
+	if !reflect.DeepEqual(got.Controllers[3].Triggers, []string{"1"}) {
+		t.Errorf("clean HitDef Triggers = %v, want unchanged", got.Controllers[3].Triggers)
 	}
 	if unparsable != 1 {
 		t.Errorf("unparsable = %d, want 1", unparsable)

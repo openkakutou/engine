@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -11,34 +12,27 @@ import (
 // neverTrue is the trigger a neutralized controller gets: it never passes.
 const neverTrue = "0"
 
-// neutralize returns a copy of states in which every controller that
-// mentions an unknown trigger, or whose trigger fails to parse, can never
-// fire (its triggers are replaced by a never-true expression), so the run
-// goes on instead of failing on the first unsupported trigger. It also
-// returns the number of controllers neutralized for an unparsable trigger or
-// parameter.
-// The given table is not modified.
-func neutralize(states map[int]cns.StateDef) (map[int]cns.StateDef, int) {
-	out := make(map[int]cns.StateDef, len(states))
+// neutralizeState returns a copy of def in which every controller that mentions an unknown trigger, or whose trigger
+// fails to parse, can never fire (its triggers are replaced by a never-true expression), so the run goes on instead of
+// failing on the first unsupported trigger. It also returns the number of controllers neutralized for an unparsable
+// trigger or parameter. The given state is not modified.
+func neutralizeState(def cns.StateDef) (cns.StateDef, int) {
 	unparsableCount := 0
-	for number, def := range states {
-		controllers := make([]cns.Controller, len(def.Controllers))
-		copy(controllers, def.Controllers)
-		for i, ctrl := range controllers {
-			unknown, unparsable := statemachine.UnknownTriggers(ctrl)
-			if unparsable {
-				unparsableCount++
-			}
-			if unparsable || len(unknown) > 0 {
-				controllers[i].Triggers = []string{neverTrue}
-				controllers[i].TriggerAll = nil
-				controllers[i].TriggerGroups = [][]string{{neverTrue}}
-			}
+	controllers := make([]cns.Controller, len(def.Controllers))
+	copy(controllers, def.Controllers)
+	for i, ctrl := range controllers {
+		unknown, unparsable := statemachine.UnknownTriggers(ctrl)
+		if unparsable {
+			unparsableCount++
 		}
-		def.Controllers = controllers
-		out[number] = def
+		if unparsable || len(unknown) > 0 {
+			controllers[i].Triggers = []string{neverTrue}
+			controllers[i].TriggerAll = nil
+			controllers[i].TriggerGroups = [][]string{{neverTrue}}
+		}
 	}
-	return out, unparsableCount
+	def.Controllers = controllers
+	return def, unparsableCount
 }
 
 // stateExposure is what a fighter standing in a state is exposed to each
@@ -49,6 +43,22 @@ type stateExposure struct {
 	unknownTriggers  []string
 	controllers      int
 	supported        int
+}
+
+// merged is the exposure of a state run as two parts, e and other: the controllers are added, the names united.
+func (e stateExposure) merged(other stateExposure) stateExposure {
+	e.controllers += other.controllers
+	e.supported += other.supported
+	e.unsupportedTypes = mergedNames(e.unsupportedTypes, other.unsupportedTypes)
+	e.unknownTriggers = mergedNames(e.unknownTriggers, other.unknownTriggers)
+	return e
+}
+
+// mergedNames is the sorted union of two sorted lists of names.
+func mergedNames(a, b []string) []string {
+	united := append(slices.Clone(a), b...)
+	slices.Sort(united)
+	return slices.Compact(united)
 }
 
 // exposureOf computes the exposure of one state.

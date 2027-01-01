@@ -134,6 +134,9 @@ type programRequest struct {
 // decoding only ever populates its exported States/Animations/Commands
 // fields (and CommonCommands, which the computer's draw counts), never the unexported index and compiled script (see
 // .vibe/decisions/013 and 024).
+// shortcut: a program built from the request has one .cns part and one .zss part for a negative state, whatever the
+// files of the character held: the request carries one state table and no list of parts, as Ikemen GO's compiler makes
+// of the files of a character flagged ikemenversion (compiler.go:8034-8049).
 func (r programRequest) build() engine.FighterProgram {
 	prog := engine.NewFighterProgram(r.States, r.Animations, r.Commands).WithCommonCommands(r.CommonCommands).WithScripts(r.Scripts)
 	return prog.WithLocalcoord(r.Localcoord[0], r.Localcoord[1])

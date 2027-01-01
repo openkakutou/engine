@@ -384,7 +384,7 @@ func (r *hitReaction) guard() error {
 		getter.rt.changing = false
 	}
 	getter.rt.noteHitTick()
-	target := guardReaction(ctx, r.defender, r.params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
+	target := guardReaction(ctx, r.params, by.knockbackFacing(), guardKills(ctx), by.scl(), ctx.Scl())
 	snapToAttacker(by, ctx, &r.params, false)
 	holdsPauseMoveTime(r.state, getter.rt)
 	// A HitOverride forcing the guard still catches the hit: keepstate
@@ -403,10 +403,9 @@ func (r *hitReaction) guard() error {
 		enterOverrideState(ctx, r.defender, r.override.StateNo, target)
 		return nil
 	}
-	if target != 0 {
-		leaveCustomState(ctx)
-		pendState(ctx, target)
-	}
+	leaveCustomState(ctx)
+	warnIfMissing(ctx, r.defender, target)
+	pendState(ctx, target)
 	return nil
 }
 

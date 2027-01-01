@@ -57,11 +57,12 @@ import (
 // when it loads it (see refusedByIkemen); every loader below does the same.
 //
 // A negative state (-4 to -1) defined in several files keeps the controllers
-// of all of them, in file order, when a .zss file defines it (:8466-8467);
+// of all of them, in file order, when a .zss file defines it (:8034-8049);
 // a .cns file's is dropped when an earlier file declared the number (:7538).
-// shortcut: Ikemen GO also appends a .cns negative state for a character
-// flagged ikemenversion (:7269, :7538); here it is dropped. Upgrade if a real
-// character's -1 split across .cns files shows up in the results.
+// A character flagged ikemenversion, and the common states, also keep those
+// of every .cns file, in the order of the files with the .zss ones (:7111,
+// :8034-8049); a state a file writes twice keeps its first (:6798-6834). The
+// .def's cns file is only a fallback: Ikemen GO does not read it as a state file.
 func LoadFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := []string{path.Dir(slashed(defName))}
 	for _, dir := range searchDirs {
@@ -298,6 +299,12 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 		}
 		stateFiles = append(stateFiles, file)
 	}
+	// A negative state of a later file adds to that of an earlier one for a character flagged ikemenversion (negoverride,
+	// compiler.go:8347-8363). The .def's cns file, which Ikemen GO does not read as a state file, is only a fallback.
+	ikemenVersion := parseIkemenVersion(ch.IkemenVersion)
+	for i := range stateFiles {
+		stateFiles[i].appendNegatives = ikemenVersion[0] != 0 || ikemenVersion[1] != 0
+	}
 	stateFiles = append(stateFiles, StateFile{States: ch.StateDefs})
 	commands := ch.Commands
 	commonConst := ""
@@ -308,6 +315,7 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 				return FighterProgram{}, nil, err
 			}
 			if found {
+				commonStates.appendNegatives = true
 				stateFiles = append(stateFiles, commonStates)
 			} else {
 				missing = append(missing, name)
@@ -347,7 +355,7 @@ func assembleFighterProgram(files fileAccess, ch *character.Character, dirs []st
 		return FighterProgram{}, nil, fmt.Errorf("Ikemen GO refuses this character: %w", err)
 	}
 	prog = newFighterProgramFromFiles(stateFiles, ch.Animations, commands, constants)
-	prog.IkemenVersion = parseIkemenVersion(ch.IkemenVersion)
+	prog.IkemenVersion = ikemenVersion
 	prog.MugenVersion = parseMugenVersion(ch.MugenVersion)
 	prog.Name, prog.Author, prog.DisplayName = ch.Name, ch.Author, ch.DisplayName
 	prog = prog.WithCommonCommands(commonCommands)
@@ -407,28 +415,22 @@ func LoadFighterProgramUnrefused(ch *character.Character, defPath string, search
 // state hidden by an earlier file's state of the same number are not checked.
 func refusedByIkemen(prog FighterProgram) (FighterProgram, error) {
 	memo := evaluator.NewParseMemo()
-	numbers := make([]int, 0, len(prog.States))
-	for number := range prog.States {
-		numbers = append(numbers, number)
+	// A controller is named by its place in the whole state, the controllers of the earlier parts of a negative state counted.
+	before := map[int]int{}
+	prog, err := prog.mapCnsStates(func(number int, def cns.StateDef) (cns.StateDef, error) {
+		first := before[number]
+		before[number] += len(def.Controllers)
+		return withCompiledTriggers(number, first, def, memo)
+	}, memo)
+	if err != nil {
+		return FighterProgram{}, err
 	}
-	slices.Sort(numbers)
-	states := make(map[int]cns.StateDef, len(prog.States))
-	for _, number := range numbers {
-		state := prog.States[number]
-		state.Controllers = slices.Clone(state.Controllers)
-		for i, ctrl := range state.Controllers {
-			kept, err := compiledTriggers(ctrl, memo)
-			if err != nil {
-				return FighterProgram{}, fmt.Errorf("Ikemen GO refuses this character: state %d controller %d (%s): %w", number, i, ctrl.Type, err)
-			}
-			state.Controllers[i] = kept
-		}
-		states[number] = state
-	}
-	prog = prog.withStates(states, memo)
-	for _, number := range numbers {
-		if i, err := prog.compiled[number].Refusal(memo); err != nil {
-			return FighterProgram{}, fmt.Errorf("Ikemen GO refuses this character: state %d controller %d (%s): %w", number, i, states[number].Controllers[i].Type, err)
+	before = map[int]int{}
+	for part := range prog.cnsParts() {
+		first := before[part.number]
+		before[part.number] += len(part.def.Controllers)
+		if i, err := part.compiled.Refusal(memo); err != nil {
+			return FighterProgram{}, fmt.Errorf("Ikemen GO refuses this character: state %d controller %d (%s): %w", part.number, first+i, part.def.Controllers[i].Type, err)
 		}
 	}
 	for _, c := range prog.script.Controllers() {
@@ -442,6 +444,20 @@ func refusedByIkemen(prog FighterProgram) (FighterProgram, error) {
 		}
 	}
 	return prog, nil
+}
+
+// withCompiledTriggers is state with each controller as Ikemen GO keeps it (compiledTriggers), or the error that refuses
+// the character, which names the controller by its place in the state: first is the number of those before this part.
+func withCompiledTriggers(number, first int, state cns.StateDef, memo *evaluator.ParseMemo) (cns.StateDef, error) {
+	state.Controllers = slices.Clone(state.Controllers)
+	for i, ctrl := range state.Controllers {
+		kept, err := compiledTriggers(ctrl, memo)
+		if err != nil {
+			return cns.StateDef{}, fmt.Errorf("Ikemen GO refuses this character: state %d controller %d (%s): %w", number, first+i, ctrl.Type, err)
+		}
+		state.Controllers[i] = kept
+	}
+	return state, nil
 }
 
 // compiledTriggers returns ctrl as Ikemen GO keeps it (see refusedByIkemen), or

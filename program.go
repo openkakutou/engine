@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"iter"
+	"maps"
 	"slices"
 
 	"github.com/openkakutou/character/air"
@@ -61,6 +63,10 @@ type FighterProgram struct {
 	// on a program built by a struct literal, and stale when States was
 	// replaced by hand; compiledState compiles on the spot in both cases.
 	compiled map[int]statemachine.CompiledState
+
+	// negative holds, for a negative state of several parts (files), those parts in the order of the files: Ikemen GO
+	// makes one block of them. The states that have one part only are not in it.
+	negative map[int][]negativePart
 
 	// Constants is the character's constants table (Const(name), and the
 	// physics of backlog item 043), read from the .def's "cns" file by
@@ -133,7 +139,35 @@ func (p FighterProgram) WithScripts(scripts []zss.Script) FighterProgram {
 type StateFile struct {
 	States []cns.StateDef
 	Script *zss.Script
+	// appendNegatives is that a negative state this file defines, after another file has, adds to it: the files of a
+	// character flagged ikemenversion and the common states (negoverride false, compiler.go:7111, 8034-8049). Without
+	// it the later .cns state is dropped, as for a MUGEN character and for the .def's cns key, which Ikemen GO does not
+	// read as a state file.
+	appendNegatives bool
 }
+
+// partKind is what a part of a negative state is made of.
+type partKind uint8
+
+const (
+	// partStates is the .cns state of States, the first of the state's .cns files.
+	partStates partKind = iota
+	// partScript is the .zss Statedef of the state, of all the .zss files together.
+	partScript
+	// partExtra is a .cns state of a later file, held in the part.
+	partExtra
+)
+
+// negativePart is a part of a negative state: what a file defines of it (compiler.go:6843-6845, 8034-8049).
+type negativePart struct {
+	kind partKind
+	// extra and compiled are the state of a partExtra part, and the same resolved.
+	extra    cns.StateDef
+	compiled statemachine.CompiledState
+}
+
+// defaultNegativeParts are the parts of a negative state that a program built by hand has in both formats.
+var defaultNegativeParts = []negativePart{{kind: partStates}, {kind: partScript}}
 
 // NewFighterProgramFromFiles builds a FighterProgram from the character's
 // state files in Ikemen GO's load order -- every "st" and "stN", the .cmd,
@@ -143,10 +177,12 @@ type StateFile struct {
 // non-negative state: `if _, ok := states[c.stateNo]; !ok || c.stateNo < 0`).
 //
 // A negative state a .zss file defines keeps the controllers of every file
-// that defines it, in file order, and runs them one after the other (:8466-
-// 8467); a negative .cns state follows the rule above.
-// shortcut: Ikemen GO also appends a negative .cns state for a character
-// flagged ikemenversion; here a later one is dropped.
+// that defines it, in file order, and runs them one after the other (:8034-
+// 8049); a negative .cns state that a later file defines is dropped, unless
+// the file has appendNegatives (a character flagged ikemenversion, the common
+// states), and then runs at its place among the parts of the files.
+// shortcut: a negative state of a .zss file that another .zss file defines around a .cns one runs with the first .zss
+// file's, at its place.
 func NewFighterProgramFromFiles(files []StateFile, animations []air.Animation, commands cmd.CommandFile) FighterProgram {
 	prog := newFighterProgramFromFiles(files, animations, commands, nil)
 	return prog.WithStates(prog.States)
@@ -156,36 +192,75 @@ func NewFighterProgramFromFiles(files []StateFile, animations []air.Animation, c
 // with constants, which a .zss Statedef numbered by an expression needs
 // (zssexec.CompileWith). The .cns states are not resolved yet (WithStates
 // does it): a loader resolves them once, after the checks that may change them.
+// A state number a .cns file writes twice keeps its first (existInThisFile, compiler.go:6798-6834).
 func newFighterProgramFromFiles(files []StateFile, animations []air.Animation, commands cmd.CommandFile, consts *evaluator.Constants) FighterProgram {
 	states := map[int]cns.StateDef{}
 	zssNumbers := map[int]bool{}
+	parts := map[int][]negativePart{}
 	var scripts []zss.Script
 	for _, f := range files {
 		if f.Script != nil {
 			scripts = append(scripts, *f.Script)
 			for _, b := range f.Script.Blocks {
-				if _, inCns := states[b.Number]; b.Kind == zss.BlockKindStatedef && b.NumberRaw == "" && !inCns {
+				if b.Kind != zss.BlockKindStatedef || b.NumberRaw != "" {
+					continue
+				}
+				_, inCns := states[b.Number]
+				if !inCns {
 					zssNumbers[b.Number] = true
+				}
+				if b.Number < 0 && !hasPart(parts[b.Number], partScript) {
+					parts[b.Number] = append(parts[b.Number], negativePart{kind: partScript})
 				}
 			}
 			continue
 		}
+		inThisFile := map[int]bool{}
 		for _, def := range f.States {
-			if _, exists := states[def.Number]; exists || zssNumbers[def.Number] {
+			if inThisFile[def.Number] {
 				continue
 			}
+			inThisFile[def.Number] = true
 			// A parsed header that writes no optional field has a nil Written
 			// (cns.StateDef): it omitted ctrl and anim, which then keep their
 			// value; only a hand-built StateDef falls back to its typed fields.
 			if def.Written == nil {
 				def.Written = map[string]string{}
 			}
+			_, exists := states[def.Number]
+			appends := def.Number < 0 && f.appendNegatives && (exists || zssNumbers[def.Number])
+			if !appends && (exists || zssNumbers[def.Number]) {
+				continue
+			}
+			if exists {
+				parts[def.Number] = append(parts[def.Number], negativePart{kind: partExtra, extra: def})
+				continue
+			}
 			states[def.Number] = def
+			if def.Number < 0 {
+				parts[def.Number] = append(parts[def.Number], negativePart{kind: partStates})
+			}
 		}
 	}
 	prog := FighterProgram{States: states, Animations: animations, Commands: input.Remapped(commands), remap: commands.Remap, animIndex: indexAnimations(animations)}
+	prog.negative = map[int][]negativePart{}
+	for number, list := range parts {
+		if len(list) > 1 {
+			prog.negative[number] = list
+		}
+	}
 	prog.Constants = consts
 	return prog.withCheatList().WithScripts(scripts)
+}
+
+// hasPart reports whether the parts include one of kind.
+func hasPart(parts []negativePart, kind partKind) bool {
+	for _, part := range parts {
+		if part.kind == kind {
+			return true
+		}
+	}
+	return false
 }
 
 // hasState reports whether number is defined in either format: the check of
@@ -213,9 +288,8 @@ type stepEffects struct {
 // stepIn runs the controllers of state number against *ctx -- the .cns
 // StateDef or the .zss Statedef block, whichever the program defines --
 // outside a hit pause, or, when frozen, only what ignorehitpause lets run.
-// A negative state a .cns file and a later .zss file both define runs the
-// .cns controllers, then the .zss ones unless they changed the state
-// (Ikemen GO appends the .zss file's, compiler.go:8466-8467).
+// A negative state that several files define runs their parts in the order of the files, the next ones unless a part
+// ended the run, a ChangeState without continue (Ikemen GO makes one block of them, compiler.go:8034-8049).
 // A Context is several kilobytes: a state that changes to itself hundreds of
 // times in one tick (followChanges) is run on the Context itself, never on
 // copies. When it fails *ctx may be partly updated.
@@ -230,8 +304,10 @@ func (p FighterProgram) stepInFollowing(ctx *evaluator.Context, number int, froz
 	// variable: an indirect call makes p.hasState escape, one allocation per
 	// call (decision 009's discipline).
 	if _, ok := p.States[number]; ok {
-		if number < 0 && p.script.Defines(number) {
-			return p.stepAppended(ctx, number, frozen)
+		if number < 0 {
+			if parts, several := p.negativeParts(number); several {
+				return p.stepParts(ctx, number, parts, frozen)
+			}
 		}
 		return p.stepStates(ctx, number, frozen, follow)
 	}
@@ -276,7 +352,98 @@ func (p FighterProgram) WithStates(states map[int]cns.StateDef) FighterProgram {
 func (p FighterProgram) withStates(states map[int]cns.StateDef, memo *evaluator.ParseMemo) FighterProgram {
 	p.States = states
 	p.compiled = statemachine.CompileStatesWith(states, memo)
+	p.negative = compiledParts(p.negative, memo)
 	return p
+}
+
+// cnsPart is a .cns state the program runs: the state of a number, or one of the later parts of a negative state.
+type cnsPart struct {
+	number   int
+	def      cns.StateDef
+	compiled statemachine.CompiledState
+}
+
+// cnsParts are the .cns states the program runs, in number order, a negative state several files define once for each
+// of its parts, in the order of the files.
+func (p FighterProgram) cnsParts() iter.Seq[cnsPart] {
+	return func(yield func(cnsPart) bool) {
+		for _, number := range slices.Sorted(maps.Keys(p.States)) {
+			if !yield(cnsPart{number, p.States[number], p.compiled[number]}) {
+				return
+			}
+			for _, part := range p.negative[number] {
+				if part.kind == partExtra && !yield(cnsPart{number, part.extra, part.compiled}) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// CnsStates are the .cns states the program runs, in number order: a negative state that several files define comes
+// once for each of them, in the order of the files.
+func (p FighterProgram) CnsStates() iter.Seq2[int, cns.StateDef] {
+	return func(yield func(int, cns.StateDef) bool) {
+		for part := range p.cnsParts() {
+			if !yield(part.number, part.def) {
+				return
+			}
+		}
+	}
+}
+
+// MapCnsStates returns p with each of the states CnsStates gives replaced by the result of change, resolved again.
+func (p FighterProgram) MapCnsStates(change func(number int, def cns.StateDef) cns.StateDef) FighterProgram {
+	mapped, _ := p.mapCnsStates(func(number int, def cns.StateDef) (cns.StateDef, error) {
+		return change(number, def), nil
+	}, evaluator.NewParseMemo())
+	return mapped
+}
+
+// mapCnsStates is MapCnsStates for a change that may fail, in number order, reading the parses from memo.
+func (p FighterProgram) mapCnsStates(change func(number int, def cns.StateDef) (cns.StateDef, error), memo *evaluator.ParseMemo) (FighterProgram, error) {
+	states := make(map[int]cns.StateDef, len(p.States))
+	negative := make(map[int][]negativePart, len(p.negative))
+	for _, number := range slices.Sorted(maps.Keys(p.States)) {
+		def, err := change(number, p.States[number])
+		if err != nil {
+			return FighterProgram{}, err
+		}
+		states[number] = def
+		parts, several := p.negative[number]
+		if !several {
+			continue
+		}
+		parts = slices.Clone(parts)
+		for i := range parts {
+			if parts[i].kind != partExtra {
+				continue
+			}
+			parts[i].extra, err = change(number, parts[i].extra)
+			if err != nil {
+				return FighterProgram{}, err
+			}
+		}
+		negative[number] = parts
+	}
+	p.negative = negative
+	return p.withStates(states, memo), nil
+}
+
+// compiledParts is the parts with those held in them resolved, in a map of their own, which the program it is for
+// does not share with the one it comes from.
+func compiledParts(negative map[int][]negativePart, memo *evaluator.ParseMemo) map[int][]negativePart {
+	compiled := make(map[int][]negativePart, len(negative))
+	for number, parts := range negative {
+		resolved := slices.Clone(parts)
+		for i := range resolved {
+			if resolved[i].kind == partExtra {
+				resolved[i].compiled = statemachine.CompileStatesWith(map[int]cns.StateDef{number: resolved[i].extra}, memo)[number]
+			}
+		}
+		compiled[number] = resolved
+	}
+	return compiled
 }
 
 // stepScript runs state number of the .zss script on *ctx, where it stands.
@@ -295,29 +462,51 @@ func (p FighterProgram) stepScript(ctx *evaluator.Context, number int, frozen bo
 	return stepEffects{Unsupported: r.Unsupported, SkippedCalls: r.SkippedCalls, Warnings: r.Warnings, Stopped: r.Stopped}, nil
 }
 
-// stepAppended runs the negative state number defined by both formats: its
-// .cns controllers, then its .zss ones unless the .cns ones changed the state.
-// ctx.StateChanged, which an earlier negative state may have set, is kept.
-func (p FighterProgram) stepAppended(ctx *evaluator.Context, number int, frozen bool) (stepEffects, error) {
-	changedBefore := ctx.StateChanged
-	ctx.StateChanged = false
-	out, err := p.stepStates(ctx, number, frozen, nil)
-	if err != nil {
-		return stepEffects{}, err
+// negativeParts are the parts of the negative state number when the files give it several: those the program
+// records, or its .cns state then its .zss one for a program built by hand.
+func (p FighterProgram) negativeParts(number int) ([]negativePart, bool) {
+	if parts, ok := p.negative[number]; ok {
+		return parts, true
 	}
-	if !ctx.StateChanged {
-		// Cloned: the script step reuses the buffer the .cns step reported in.
-		first := out
-		first.Unsupported = slices.Clone(out.Unsupported)
-		out, err = p.stepScript(ctx, number, frozen, nil)
+	if p.script.Defines(number) {
+		return defaultNegativeParts, true
+	}
+	return nil, false
+}
+
+// stepParts runs the parts of the negative state number one after the other, the next ones unless a part stopped the run:
+// a ChangeState without continue (they are one block in Ikemen GO, where changeState.Run returns stop = !continue,
+// bytecode.go:5202-5221; compiler.go:8034-8049).
+func (p FighterProgram) stepParts(ctx *evaluator.Context, number int, parts []negativePart, frozen bool) (stepEffects, error) {
+	var out stepEffects
+	for _, part := range parts {
+		done, err := p.stepPart(ctx, number, part, frozen)
 		if err != nil {
 			return stepEffects{}, err
 		}
-		out.Warnings = append(first.Warnings, out.Warnings...)
-		out.Unsupported = appendMissing(first.Unsupported, out.Unsupported)
+		// Copied: a step reports in a buffer the next one reuses.
+		out.Warnings = append(out.Warnings, done.Warnings...)
+		out.Unsupported = appendMissing(out.Unsupported, done.Unsupported)
+		out.SkippedCalls = appendMissing(out.SkippedCalls, done.SkippedCalls)
+		out.Stopped = done.Stopped
+		if done.Stopped {
+			break
+		}
 	}
-	ctx.StateChanged = ctx.StateChanged || changedBefore
 	return out, nil
+}
+
+// stepPart runs one part of the negative state number.
+func (p FighterProgram) stepPart(ctx *evaluator.Context, number int, part negativePart, frozen bool) (stepEffects, error) {
+	switch part.kind {
+	case partScript:
+		return p.stepScript(ctx, number, frozen, nil)
+	case partExtra:
+		r, err := statemachine.RunCompiledFollowing(ctx, part.compiled, p.hasState, frozen, nil)
+		ctx.TurnSounds = append(ctx.TurnSounds, r.Sounds...)
+		return stepEffects{Unsupported: r.Unsupported, Warnings: r.Warnings, Stopped: r.Stopped}, err
+	}
+	return p.stepStates(ctx, number, frozen, nil)
 }
 
 // NewFighterProgram builds a FighterProgram with its animation lookup

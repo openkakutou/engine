@@ -103,17 +103,18 @@ func warnProjectilesRefused(ctx *evaluator.Context, runs *stateRuns) []string {
 // 105, changes to state 52, entered and run at once like any ChangeState
 // (changeStateEx, char.go:6746-6755): common1's state 52 puts it on the
 // ground itself (common1.cns:273-281).
-// A character without state 52 enters it empty, warned, as Ikemen GO does. The ground is the one a GroundLevelOffset gave.
-func land(ctx *evaluator.Context, prog FighterProgram, runs *stateRuns) error {
+// It is the 52 of the character whose states the fighter is in (changeState, char.go:6758-6760); one that character
+// lacks is entered empty, warned, as Ikemen GO does. The ground is the one a GroundLevelOffset gave.
+func land(ctx *evaluator.Context, progs fighterPrograms, runs *stateRuns) error {
 	if ctx.Physics != 'A' || ctx.Velocity.Y >= 0 || ctx.Position.Y+ctx.GroundLevelOffset > 0 || ctx.StateNo == 105 {
 		return nil
 	}
-	warnIfMissing(ctx, prog, 52)
+	warnIfMissing(ctx, progs.states(ctx), 52)
 	ctx.PrevStateNo = ctx.StateNo
 	ctx.StateNo = 52
 	ctx.ResetCounters()
 	ctx.StateChanged = true
-	return runs.followChanges(fighterPrograms{own: prog}, ctx, false)
+	return runs.followChanges(progs, ctx, false)
 }
 
 // warnIfMissing warns, as Ikemen GO's changeStateEx does (char.go:6639-

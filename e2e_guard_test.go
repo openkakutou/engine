@@ -19,8 +19,14 @@ func guardScenario(t *testing.T, attackerDef string, script []input.TickInput, c
 
 func guardScenarioAgainst(t *testing.T, attackerDef, defenderDef string, script []input.TickInput, crouch bool) ([]int, int) {
 	t.Helper()
+	m, states := guardMatch(t, attackerDef, loadReferenceProgram(t, defenderDef), script, crouch)
+	return states, m.state.Fighters[match.SideP2].Health
+}
+
+// guardMatch plays guardScenario against the given defender and returns the match at its end and P2's states.
+func guardMatch(t *testing.T, attackerDef string, defender FighterProgram, script []input.TickInput, crouch bool) (*e2eMatch, []int) {
+	t.Helper()
 	m := newE2EMatch(t, loadReferenceProgram(t, attackerDef))
-	defender := loadReferenceProgram(t, defenderDef)
 	p2 := match.FighterState{Side: match.SideP2, Position: match.Position{X: e2eP1X + 40}, Facing: match.FacingLeft, Health: 1000}
 	rt2, err := defender.NewRuntime(p2)
 	if err != nil {
@@ -46,7 +52,7 @@ func guardScenarioAgainst(t *testing.T, attackerDef, defenderDef string, script 
 			states = append(states, no)
 		}
 	}
-	return states, m.state.Fighters[match.SideP2].Health
+	return m, states
 }
 
 func hitStates(states []int) bool {
@@ -112,5 +118,33 @@ func TestGuards_ChipDamageAndGuardKill(t *testing.T) {
 	}
 	if got := guardChip(9, 4, params); got != 3 {
 		t.Errorf("chip 9 on 4 life with guard.kill 0 = %d, want 3", got)
+	}
+}
+
+// A guard whose character has no state 150, 152 or 154 enters it all the same, empty, without control and with move type
+// H (v1.0.0, char.go:12585-12593): the defender does not stay where it was, nor take the hit.
+func TestE2E_AGuardWithoutItsGuardStateEntersItEmpty(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		attack string
+		script []input.TickInput
+		crouch bool
+		want   int
+	}{
+		{"standing", kfmZssDef, lightKick, false, 150},
+		{"crouching", kfmCnsDef, sweep, true, 152},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			defender := loadReferenceProgram(t, kfmCnsDef)
+			delete(defender.States, c.want)
+			m, states := guardMatch(t, c.attack, defender, c.script, c.crouch)
+			got := m.runtimes[match.SideP2].Context
+			if !slices.Contains(states, c.want) || hitStates(states) {
+				t.Fatalf("defender states = %v, want the empty %d and no get-hit state", states, c.want)
+			}
+			if got.Ctrl || got.MoveType != 'H' {
+				t.Errorf("defender control %v, move type %c, want none and H", got.Ctrl, got.MoveType)
+			}
+		})
 	}
 }

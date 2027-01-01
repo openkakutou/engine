@@ -197,7 +197,7 @@ func TestE2E_Tag2v2_ShiftCommandBringsThePartnerInAndTheLeaderOut(t *testing.T) 
 
 // kfm is a .cns character: its own Statedef -1 (in kfm.cmd) and -3 stand in
 // the state table beside tag.zss's -4 and -2, which Ikemen GO appends to the
-// character's negative states (compiler.go:8466-8467), so kfm tags like
+// character's negative states (compiler.go:8034-8049), so kfm tags like
 // kfm_zss does: the partner leaves the screen at the start, comes in with the
 // TagShiftFwd command and the leader goes out.
 func TestE2E_Tag2v2WithACnsCharacter_TagsThroughTagZss(t *testing.T) {

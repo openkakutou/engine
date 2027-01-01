@@ -241,3 +241,93 @@ func TestLoadFighterProgram_AStatedefNumberedByAConstant(t *testing.T) {
 		}
 	}
 }
+
+const negativeA = "[Statedef -2]\n\n[State -2, a]\ntype = VarSet\ntrigger1 = 1\nv = 1\nvalue = 1\n"
+const negativeB = "[Statedef -2]\n\n[State -2, b]\ntype = VarSet\ntrigger1 = 1\nv = 2\nvalue = 2\n"
+
+func negativeStateControllers(t *testing.T, ikemen bool, cnsSource, filesLines string) int {
+	t.Helper()
+	dir := t.TempDir()
+	defPath := writeCharacter(t, dir, "neg", cnsSource, filesLines, map[string]string{"neg_a.cns": negativeA, "neg_b.cns": negativeB, "neg_twice.cns": negativeA + "\n" + negativeB})
+	if ikemen {
+		def, err := os.ReadFile(defPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		def = []byte(strings.Replace(string(def), "[Info]\n", "[Info]\nikemenversion = 1.0\n", 1))
+		if err := os.WriteFile(defPath, def, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ch, err := character.Load(defPath)
+	if err != nil {
+		t.Fatalf("character.Load: %v", err)
+	}
+	prog, _, err := LoadFighterProgram(ch, defPath)
+	if err != nil {
+		t.Fatalf("LoadFighterProgram: %v", err)
+	}
+	return negativeControllers(prog, -2)
+}
+
+// negativeControllers is the number of .cns controllers the program runs in the negative state number.
+func negativeControllers(prog FighterProgram, number int) int {
+	total := len(prog.States[number].Controllers)
+	for _, part := range prog.negative[number] {
+		total += len(part.extra.Controllers)
+	}
+	return total
+}
+
+// A negative .cns state defined in several files of a character flagged ikemenversion keeps the controllers of all of
+// them in file order, as Ikemen GO does (compiler.go:7111, 8034-8049, v1.0.0); a MUGEN character keeps the first
+// file's (:7538). The match probe-target, whose -2 of the fighter is in a second file.
+func TestLoadFighterProgram_ANegativeStateInTwoFilesKeepsBothOnlyForAnIkemenCharacter(t *testing.T) {
+	for _, c := range []struct {
+		ikemen bool
+		want   int
+	}{{true, 2}, {false, 1}} {
+		if got := negativeStateControllers(t, c.ikemen, "", "st = neg_a.cns\nst1 = neg_b.cns"); got != c.want {
+			t.Errorf("ikemen character %v: %d controllers in -2, want %d", c.ikemen, got, c.want)
+		}
+	}
+}
+
+// The file of the .def's cns key is a state file of its own only when no other holds the states: it is not added a
+// second time to the one the st key names.
+func TestLoadFighterProgram_TheCnsFileAlsoNamedInStIsNotAppendedToItself(t *testing.T) {
+	if got := negativeStateControllers(t, true, negativeA, "cns = neg.cns\nst = neg.cns"); got != 1 {
+		t.Errorf("%d controllers in -2, want 1", got)
+	}
+}
+
+// A negative state written twice in one file keeps the first and skips the second (existInThisFile, compiler.go:6798-6834),
+// the character flagged ikemenversion too: it appends across files only. The match probe-target, tick 190.
+func TestLoadFighterProgram_ANegativeStateTwiceInOneFileKeepsTheFirst(t *testing.T) {
+	if got := negativeStateControllers(t, true, "", "st = neg_twice.cns\nst1 = neg_b.cns"); got != 2 {
+		t.Errorf("%d controllers in -2, want 2: the first of neg_twice.cns and the one of neg_b.cns", got)
+	}
+}
+
+// The refusal of a controller in a later file's part of a negative state names its place in the state, the controllers of
+// the earlier parts counted: here the second, of -2's two.
+func TestLoadFighterProgram_ARefusalInALaterPartOfANegativeStateNamesTheControllerInTheWholeState(t *testing.T) {
+	dir := t.TempDir()
+	bad := "[Statedef -2]\n\n[State -2, bad]\ntype = Null\ntrigger1 = Rand(1,100) < 5\n"
+	defPath := writeCharacter(t, dir, "neg", "", "st = neg_a.cns\nst1 = neg_bad.cns", map[string]string{"neg_a.cns": negativeA, "neg_bad.cns": bad})
+	def, err := os.ReadFile(defPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(defPath, []byte(strings.Replace(string(def), "[Info]\n", "[Info]\nikemenversion = 1.0\n", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ch, err := character.Load(defPath)
+	if err != nil {
+		t.Fatalf("character.Load: %v", err)
+	}
+	_, _, err = LoadFighterProgram(ch, defPath)
+	if err == nil || !strings.Contains(err.Error(), "state -2 controller 1 ") {
+		t.Errorf("error %v, want one naming state -2 controller 1", err)
+	}
+}

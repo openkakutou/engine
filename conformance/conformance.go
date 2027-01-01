@@ -171,19 +171,23 @@ func withoutPanic(tick func() (engine.TickResult, error)) (result engine.TickRes
 // simulate runs the mirror match and fills the report's run figures.
 func simulate(report *CharacterReport, ch *character.Character, prog engine.FighterProgram, ticks int) {
 	table := prog.States
-	neutral, unparsable := neutralize(table)
-	report.ControllersUnparsable = unparsable
 	exposures := make(map[int]stateExposure, len(table))
-	for number, def := range table {
-		exposures[number] = exposureOf(def)
+	for number, def := range prog.CnsStates() {
+		exposures[number] = exposures[number].merged(exposureOf(def))
 	}
+	unparsable := 0
+	prog = prog.MapCnsStates(func(_ int, def cns.StateDef) cns.StateDef {
+		neutral, count := neutralizeState(def)
+		unparsable += count
+		return neutral
+	})
+	report.ControllersUnparsable = unparsable
 	// The .zss states count as states and as reached, but are neither
 	// neutralized nor measured for exposure: an element the engine rejects
 	// stops the run as a tick error naming the block (decision 024).
 	zssStates := zssStateNumbers(ch, table)
 	report.StatesTotal = len(table) + len(zssStates)
 
-	prog = prog.WithStates(neutral)
 	programs := [2]engine.FighterProgram{match.SideP1: prog, match.SideP2: prog}
 	bounds := &stage.StageBoundaries{Left: -stageBound, Right: stageBound}
 	p1Start := match.FighterState{Side: match.SideP1, Position: match.Position{X: -startX}, Facing: match.FacingRight, Health: startHealth}

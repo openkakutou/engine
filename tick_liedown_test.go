@@ -115,3 +115,37 @@ func TestTick_AHitOnAFighterLyingDownReadsTheDownParameters(t *testing.T) {
 		}
 	}
 }
+
+// A fighter lying in 5110 whose character has no state 5120 enters it empty all the same (v1.0.0, char.go:12021): it
+// keeps the state type L and the move type H of the state it lay in.
+func TestTick_LyingFighterWithoutState5120EntersItEmpty(t *testing.T) {
+	prog := NewFighterProgram(nil, nil, cmd.CommandFile{}).WithScripts([]zss.Script{mustScript(t, "[StateDef 5110; type: L; movetype: H; physics: N; ctrl: 0;]\nnull{}")})
+	m := newE2EMatchAt(t, prog, 5110)
+	for range 2 {
+		if err := m.step(input.TickInput{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := m.runtimes[0].Context
+	if got.StateNo != 5120 || got.StateType != 'L' || got.MoveType != 'H' {
+		t.Errorf("state %d, type %c, move type %c, want 5120, L, H", got.StateNo, got.StateType, got.MoveType)
+	}
+}
+
+// A fighter that lies in 5110 of another character's states gets up in that character's 5120, changeState taking the
+// states of the current owner (char.go:6758-6760, 12021-12022): here P2's, whose 5120 sets var(0) to 9. The match
+// probe-target, tick 697.
+func TestTick_AFighterLyingInAnothersStatesGetsUpInThoseStates(t *testing.T) {
+	state, progs, rts := projMatch(t, hurtProgram(), 100)
+	progs[0].States[5120] = varSetState(5120, 0, "5")
+	progs[1].States[5110] = standing(5110)
+	progs[1].States[5120] = varSetState(5120, 0, "9")
+	state.Fighters[match.SideP1].StateNo = 5110
+	rts[0].Context.StateNo, rts[0].Context.Time = 5110, 3
+	rts[0].Context.InOpponentStates, rts[0].Context.StateOwner = true, 1
+	res, _ := runProj(t, state, progs, rts, 1)
+	got := res.Fighters[match.SideP1].Context
+	if got.StateNo != 5120 || got.Vars[0] != 9 || len(got.Warnings) != 0 {
+		t.Errorf("state %d, var(0) %d, warnings %v; want 5120, 9 and none", got.StateNo, got.Vars[0], got.Warnings)
+	}
+}

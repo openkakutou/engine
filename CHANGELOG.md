@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.155.0] - 2027-01-01
+
+### Added
+
+- `FighterProgram.CnsStates` and `MapCnsStates` give every `.cns` state a character runs, a negative state once per file that adds to it.
+
+### Fixed
+
+- A character of Ikemen GO (`ikemenversion`) keeps the states -4 to -1 of every `.cns`, `.cmd` and `.zss` file, run in the order of the files as in Ikemen GO v1.0.0: those of a later `.cns` or `.cmd` file were ignored.
+- `TargetState` gives the states of the character whose state runs it, and the fighter's own only from -2 and -4.
+- A guard without its state 150, 152 or 154, and a fighter lying in 5110 without 5120, enter the missing state empty.
+- A fighter in another character's states gets up in that character's 5120 and lands in its 52.
+- A `ChangeState` with `continue = 1` in a negative state leaves what the next files add to that state running.
+- A guard that kills follows the get-hit states: 5070 for a trip, 5080 when lying.
+
 ## [2.154.0] - 2027-01-01
 
 ### Added
@@ -1967,7 +1982,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.154.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.155.0...HEAD
+[2.155.0]: https://github.com/openkakutou/engine/compare/v2.154.0...v2.155.0
 [2.154.0]: https://github.com/openkakutou/engine/compare/v2.153.1...v2.154.0
 [2.153.1]: https://github.com/openkakutou/engine/compare/v2.153.0...v2.153.1
 [2.153.0]: https://github.com/openkakutou/engine/compare/v2.152.0...v2.153.0

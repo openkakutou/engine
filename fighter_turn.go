@@ -41,16 +41,19 @@ var specialStates = [...]int{-4, -3, -2, -1}
 // tick whose down recover time ran out, alive and without
 // nogetupfromliedown, enters 5120 and runs it; otherwise the time counts
 // down while it lies there. Each hit sets the time (downRecoverTime).
-func riseFromLyingDown(ctx *evaluator.Context, prog FighterProgram, runs *stateRuns) error {
+// It enters the 5120 of the character whose states the fighter is in (changeState, char.go:6758-6760); one that
+// character lacks is entered empty, warned.
+func riseFromLyingDown(ctx *evaluator.Context, progs fighterPrograms, runs *stateRuns) error {
 	if ctx.StateNo != 5110 {
 		return nil
 	}
-	if ctx.Time >= 1 && ctx.GetHit.DownRecoverTime <= 0 && !ctx.KnockedOut && !ctx.Asserted.Has("nogetupfromliedown") && prog.hasState(5120) {
+	if ctx.Time >= 1 && ctx.GetHit.DownRecoverTime <= 0 && !ctx.KnockedOut && !ctx.Asserted.Has("nogetupfromliedown") {
+		warnIfMissing(ctx, progs.states(ctx), 5120)
 		ctx.PrevStateNo = ctx.StateNo
 		ctx.StateNo = 5120
 		ctx.ResetCounters()
 		ctx.StateChanged = true
-		return runs.followChanges(fighterPrograms{own: prog}, ctx, false)
+		return runs.followChanges(progs, ctx, false)
 	}
 	if ctx.GetHit.DownRecoverTime > 0 {
 		ctx.GetHit.DownRecoverTime--
@@ -326,7 +329,7 @@ func (t *fighterTurn) startGuarding() error {
 	// minus is 0 (changeStateEx, char.go:6731-6735).
 	if startsGuard(ctx, held.Back, ctx.Asserted.Has("nohardcodedkeys")) {
 		statemachine.TurnOnChange(ctx)
-		basicChangeState(ctx, t.prog, 120)
+		basicChangeState(ctx, t.progs.states(ctx), 120)
 		return t.runs.followChanges(t.progs, ctx, t.frozen)
 	}
 	return nil
@@ -374,7 +377,7 @@ func (t *fighterTurn) settleBody() error {
 	// The body is settled between the states and what the engine itself changes: getting up, the end of
 	// the guard, the movement (v1.0.0, char.go:11997-12030): a landing changes it at the next action only.
 	ctx.Body.Settle(ctx.StateType)
-	if err := riseFromLyingDown(ctx, t.prog, &t.runs); err != nil {
+	if err := riseFromLyingDown(ctx, t.progs, &t.runs); err != nil {
 		return err
 	}
 	return endGuard(ctx, t.progs, &t.runs)
@@ -443,7 +446,7 @@ func (t *fighterTurn) move() error {
 	applyFriction(ctx)
 	fadeCornerPush(ctx)
 	ctx.BindPosAdd = [2]float64{}
-	if err := land(ctx, t.prog, &t.runs); err != nil {
+	if err := land(ctx, t.progs, &t.runs); err != nil {
 		return err
 	}
 	ctx.GroundLevelOffset = 0 // after the position is updated (char.go:12045-12049)

@@ -348,3 +348,30 @@ func TestRun_SearchDirs_FindTheCommonStateFile(t *testing.T) {
 		t.Errorf("with the common dir: status %s, %d states; without: %d states, want ran and more states", b.Status, b.StatesTotal, a.StatesTotal)
 	}
 }
+
+// A later file's part of a negative state is neutralized and counted as the first one's: an unknown trigger in it does not
+// stop the run, and its controllers are in the totals of the states the fighters reach through it.
+func TestRun_ALaterPartOfANegativeState_IsNeutralized(t *testing.T) {
+	dir := t.TempDir()
+	defPath := writeCharacter(t, dir, "parts", "[Statedef 0]\ntype = S\nphysics = S\nctrl = 1\n\n[Statedef -2]\n\n[State -2, a]\ntype = VarSet\ntrigger1 = 1\nv = 0\nvalue = 1\n",
+		"cns = parts.cns\nst = parts.cns\nst1 = parts_b.cns",
+		map[string]string{"parts_b.cns": "[Statedef -2]\n\n[State -2, b]\ntype = VarSet\ntrigger1 = foobartrigger > 0\nv = 1\nvalue = 1\n"})
+	def, err := os.ReadFile(defPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(defPath, []byte(strings.Replace(string(def), "[Info]\n", "[Info]\nikemenversion = 1.0\n", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	report, err := Run([]string{defPath}, Options{Ticks: 5})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	c := findCharacter(t, report, "parts.def")
+	if c.Status != StatusRan || c.Error != "" {
+		t.Errorf("status = %q error = %q, want ran without error", c.Status, c.Error)
+	}
+	if c.ControllersUnparsable != 0 {
+		t.Errorf("ControllersUnparsable = %d, want 0", c.ControllersUnparsable)
+	}
+}

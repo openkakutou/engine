@@ -362,7 +362,7 @@ func (m *turnHooks) act(runner, attacker *evaluator.Context, chosen chosenTarget
 			target.Facing = attacker.Facing.Opposite()
 		}
 	case "targetstate":
-		m.sendTarget(attacker.Ref(), target, op.Value)
+		m.sendTarget(targetStatesOwner(runner, attacker), chosen.ref.Slot, target, op.Value)
 	case "targetlifeadd":
 		targetLifeAdd(attacker, target, op)
 	case "targetredlifeadd":
@@ -408,20 +408,31 @@ func (m *turnHooks) bind(binder *evaluator.Context, chosen chosenTarget, time in
 	target.GetHit.Bind = evaluator.TargetBind{Held: true, Slot: by.Slot, Serial: by.Serial, Time: time, X: x, Y: y}
 }
 
-// sendTarget is TargetState (char.go:8739-8752): the target's state number changes
-// and its control goes (stateChange1); the state is entered, header and all, when
+// targetStatesOwner is the player whose states TargetState gives (targetState, v1.0.0, char.go:8516-8526): the one
+// whose state the attacker is in, its own in the -2 and -4 of the runner. The attacker is not the runner with a
+// redirectid, and is then out of its turn.
+func targetStatesOwner(runner, attacker *evaluator.Context) int {
+	if attacker == runner {
+		return runner.CodeOwnerSlot()
+	}
+	if attacker.InOpponentStates {
+		return attacker.StateOwner
+	}
+	return attacker.SelfSlot()
+}
+
+// sendTarget is TargetState (char.go:8739-8752): the target, in slot self, goes to the state number of the character
+// in slot owner: its number changes and its control goes (stateChange1); the state is entered, header and all, when
 // the target next acts out of a hit pause (stateChange2, char.go:6704-6706). One
-// the attacker lacks is entered empty (char.go:6639-6647). A target whose keys have moved it this tick
+// that character lacks is entered empty (char.go:6639-6647). A target whose keys have moved it this tick
 // is in that state already, made before anyone acted: it is its PrevStateNo (v1.0.0, char.go:13385-13387;
 // drill-prepared, tick 574).
-func (m *turnHooks) sendTarget(by evaluator.TargetRef, target *evaluator.Context, number int) {
+func (m *turnHooks) sendTarget(owner, self int, target *evaluator.Context, number int) {
 	if number < 0 {
 		return
 	}
-	prog := m.programs[by.Slot]
-	warnIfMissing(target, prog, number)
-	takeStatesOf(target, prog, by.Slot)
-	target.FollowStateOwner()
+	enterStatesOf(target, m.programs, owner, self)
+	warnIfMissing(target, m.programs[owner], number)
 	pendGivenState(target, number)
 }
 

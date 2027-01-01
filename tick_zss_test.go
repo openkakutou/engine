@@ -453,7 +453,7 @@ func TestTick_ZssStateMinus4AndPlus1_RunAroundTheCurrentState(t *testing.T) {
 }
 
 // Ikemen GO compiles a .zss file's negative Statedef onto the one an earlier
-// file defined, a .cns one included (compiler.go:8466-8467 appends whenever
+// file defined, a .cns one included (compiler.go:8034-8049 appends whenever
 // the number is negative), while a .cns file's negative Statedef is appended
 // only for a character flagged ikemenversion and else dropped when the
 // number is already declared (compiler.go:7538-7539, negoverride): so the

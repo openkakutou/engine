@@ -24,9 +24,9 @@ func fallShakeAmpl(ampl, attackerScl, defenderScl float64) float64 {
 // 152 crouching, 154 in the air), entered without control at the next tick:
 // selfState there only changes the number, the state machine not running
 // (changeStateEx enters at once with c.minus 0 only, char.go:6746, 13045).
-// It records the guard variables and returns that state, 0 for none; the
-// caller enters it.
-func guardReaction(ctx *evaluator.Context, defender FighterProgram, params combat.HitDefParams, attackerFacing match.Facing, ko bool, attackerScl, defenderScl float64) int {
+// It records the guard variables and returns that state, which the
+// caller enters, empty when the character lacks it.
+func guardReaction(ctx *evaluator.Context, params combat.HitDefParams, attackerFacing match.Facing, ko bool, attackerScl, defenderScl float64) int {
 	hitTime, slideTime, ctrlTime := params.GuardHitTime, params.GuardSlideTime, params.GuardCtrlTime
 	byf := 1.0
 	if attackerFacing == match.FacingLeft {
@@ -56,21 +56,15 @@ func guardReaction(ctx *evaluator.Context, defender FighterProgram, params comba
 		g.Yvel = match.Rescale(params.AirGuardVelocityY, attackerScl, defenderScl)
 		g.CtrlTime = params.AirGuardCtrlTime
 	}
-	if ko {
-		// The guards of the tick take the whole life: the get-hit state, its
-		// fall (char.go:13163-13164, 12013-12019).
-		target = 5000
-		if ctx.StateType == 'A' {
-			target = 5020
-		}
-		knockOut(ctx, &g, params.FallAnimType)
-		warnIfMissing(ctx, defender, target)
-	}
 	ctx.GetHit = g
-	if ko || defender.hasState(target) {
-		return target
+	if ko {
+		// The guards of the tick take the whole life: the get-hit state of the hit, its
+		// fall (char.go:13163-13164, 12013-12019, 12602-12625).
+		knockOut(ctx, &g, params.FallAnimType)
+		ctx.GetHit = g
+		target = getHitState(params, ctx)
 	}
-	return 0
+	return target
 }
 
 // guardKills reports that the guarded hits of the tick take the defender's

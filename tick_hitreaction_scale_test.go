@@ -37,7 +37,7 @@ func TestGetHitFor_AttackerOf640AgainstDefenderOf320_HalvesTheSpeeds(t *testing.
 // A guarded hit: guard.velocity -6 from a 640 attacker onto a 320 defender, 3.
 func TestGuardReaction_AttackerOf640AgainstDefenderOf320_HalvesTheGuardVelocity(t *testing.T) {
 	ctx := &evaluator.Context{StateType: 'S'}
-	guardReaction(ctx, FighterProgram{}, combat.HitDefParams{GuardVelocityX: -6, GuardHitTime: 10, GuardSlideTime: 10, GuardCtrlTime: 10}, match.FacingRight, false, 0.5, 1)
+	guardReaction(ctx, combat.HitDefParams{GuardVelocityX: -6, GuardHitTime: 10, GuardSlideTime: 10, GuardCtrlTime: 10}, match.FacingRight, false, 0.5, 1)
 	if ctx.GetHit.Xvel != 3 {
 		t.Errorf("guard xvel = %v, want 3", ctx.GetHit.Xvel)
 	}

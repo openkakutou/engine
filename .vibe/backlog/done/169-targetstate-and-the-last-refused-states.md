@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: done
 ---
 # TargetState and the Last Refused States
 
@@ -10,7 +10,8 @@ Three places still choose or refuse a state otherwise than Ikemen GO v1.0.0 (rea
 - A fighter in 5110 without a state 5120 stays there; v1.0.0 changes all the same (char.go:12021). `fighter_turn.go:48`.
 
 ## Acceptance Criteria
-- [ ] A match recorded on Ikemen GO v1.0.0 shows each of the three, and the engine plays the same
+- [x] A match recorded on Ikemen GO v1.0.0 shows each of the three, and the engine plays the same
 
 ## Notes
 - Found by the reviews of item 167, which enters the missing states of `p1stateno` and `p2stateno`.
+- Done on 2027-01-01: the game's `probe-target`, 1,234 ticks, the same on each. The reviews added six cases to it: a negative state over several files, one whose first part changes the state and continues, a number written twice in one file, a get-up and a landing in another's states, a guard that kills.

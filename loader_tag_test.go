@@ -166,7 +166,7 @@ func TestLoadTagFighterProgramFS_UnreadableCommonCmd_ReturnsAnErrorNamingTheFile
 	}
 }
 
-// compiler.go:8466-8467, 8808-8817: a positive state is the first one compiled,
+// compiler.go:8034-8049, 8808-8817: a positive state is the first one compiled,
 // the character's own before the common states file's, so the character's
 // state wins over tag.zss's (only the negative states are merged).
 func TestLoadTagFighterProgramFS_CharactersOwnStateWinsOverTagZss(t *testing.T) {

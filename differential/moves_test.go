@@ -1,6 +1,8 @@
 package differential
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -70,5 +72,42 @@ func TestMovesOf_ReadsTheStatesOfAScript(t *testing.T) {
 	}
 	if moves.Access[200] != AccessPlayer || moves.Access[1000] != AccessHelper || !moves.commands["x"] {
 		t.Errorf("access = %v, commands = %v", moves.Access, moves.commands)
+	}
+}
+
+// The controllers of a later file's part of a negative state count as much as the first's: a character flagged ikemenversion
+// that writes a -1 in its .cmd and another in a state file (compiler.go:8034-8049).
+func TestMovesOf_ReadsTheLaterPartsOfANegativeState(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"c.def": "[Info]\nname = \"c\"\nikemenversion = 1.0\n\n[Files]\nsprite = kfm.sff\nanim = kfm.air\ncns = a.cns\nst = a.cns\nst1 = b.cns\n",
+		"a.cns": "[Statedef -1]\n\n[State -1, a]\ntype = ChangeState\ntrigger1 = command = \"a\"\nvalue = 200\n\n[Statedef 200]\nmovetype = A\n[Statedef 300]\nmovetype = A\n",
+		"b.cns": "[Statedef -1]\n\n[State -1, b]\ntype = ChangeState\ntrigger1 = command = \"b\"\nvalue = 300\n",
+	}
+	for _, name := range []string{"kfm.sff", "kfm.air"} {
+		data, err := os.ReadFile(filepath.Join(referenceDir, "chars", "kfm", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ch, err := character.Load(filepath.Join(dir, "c.def"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog, _, err := engine.LoadFighterProgram(ch, filepath.Join(dir, "c.def"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	moves := movesOf(ch, prog)
+	if moves.Access[300] != AccessPlayer || moves.Access[200] != AccessPlayer {
+		t.Errorf("access of 200 and 300 = %v and %v, want the player's for both", moves.Access[200], moves.Access[300])
 	}
 }

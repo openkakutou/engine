@@ -84,7 +84,7 @@ func TestKnockOut_ObeysNoKOFallAndNoKOVelocity(t *testing.T) {
 // Standing, guard velocity 6 with no y speed: x 6 * 0.66 + 2.5, y 0 - 2 raised to ymin -6.
 func TestGuardReaction_ThatKillsGivesTheKnockBackTheKOVelocities(t *testing.T) {
 	ctx := &evaluator.Context{StateType: 'S'}
-	guardReaction(ctx, FighterProgram{}, combat.HitDefParams{GuardVelocityX: -6, GuardHitTime: 10, GuardSlideTime: 10, GuardCtrlTime: 10, FallAnimType: 3}, match.FacingRight, true, 1, 1)
+	guardReaction(ctx, combat.HitDefParams{GuardVelocityX: -6, GuardHitTime: 10, GuardSlideTime: 10, GuardCtrlTime: 10, FallAnimType: 3}, match.FacingRight, true, 1, 1)
 	g := ctx.GetHit
 	if !g.Fall || g.AnimType != 3 || math.Abs(g.Xvel-6.46) > 1e-5 || g.Yvel != -6 {
 		t.Errorf("guard KO get hit = fall %v, animtype %d, xvel %v, yvel %v; want true, 3, 6.46, -6", g.Fall, g.AnimType, g.Xvel, g.Yvel)
@@ -102,6 +102,27 @@ func TestTick_AHitWithKillZeroLeavesOneLifeAndNoKOFall(t *testing.T) {
 		}
 		if fall := all[0].Fighters[match.SideP2].Context.GetHit.Fall; fall != (kill == "1") {
 			t.Errorf("kill = %s: fall = %v, want %v", kill, fall, kill == "1")
+		}
+	}
+}
+
+// A guard that takes the whole life follows the get-hit chain of the hit (char.go:12602-12625): 5080 for a fighter
+// lying on the ground, 5070 for a trip, else 5000 or 5020 by stance after forcestand. The match probe-target, tick 884.
+func TestGuardReaction_ThatKillsFollowsTheGetHitChain(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		ctx    evaluator.Context
+		params combat.HitDefParams
+		want   int
+	}{
+		{"a trip", evaluator.Context{StateType: 'S'}, combat.HitDefParams{GroundType: 3}, 5070},
+		{"lying on the ground", evaluator.Context{StateType: 'L'}, combat.HitDefParams{}, 5080},
+		{"crouching with forcestand", evaluator.Context{StateType: 'C'}, combat.HitDefParams{ForceStand: true}, 5000},
+		{"standing", evaluator.Context{StateType: 'S'}, combat.HitDefParams{}, 5000},
+		{"in the air", evaluator.Context{StateType: 'A'}, combat.HitDefParams{}, 5020},
+	} {
+		if got := guardReaction(&c.ctx, c.params, match.FacingRight, true, 1, 1); got != c.want {
+			t.Errorf("%s: the guard that kills enters %d, want %d", c.name, got, c.want)
 		}
 	}
 }
