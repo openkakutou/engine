@@ -1,5 +1,5 @@
 ---
-status: todo
+status: in_progress
 ---
 # A Projectile Keeps Its HitDef as It Was Thrown
 
