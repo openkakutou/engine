@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: [145]
 ---
 # Positions added up in float32
@@ -11,3 +11,6 @@ Not known: how many matches of the reference would change, and whether every add
 
 ## Acceptance Criteria
 - [ ] `probe-match-throws` is identical on its 1088 frames, and no other recorded match has fewer identical frames than before
+
+## Notes
+- Closed on 2027-01-01, the cause was another. The engine's positions are in float32 since decision 061. The fighter of `probe-match-throws` is stopped by the edge of the screen, and that edge is 0.00005 farther in v1.0.0: its camera works in float32, and its zoom slides from 1 to 0.9999995 as it moves, even on a stage that does not zoom. The camera is the game's: its backlog item 218.
