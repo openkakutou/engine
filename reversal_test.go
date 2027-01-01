@@ -315,7 +315,8 @@ func playStanceAgainst(t *testing.T, attacking []cns.Controller, stance ...cns.C
 	box := []air.ClsnBox{{Left: -10, Top: -60, Right: 40, Bottom: 0}}
 	animations := []air.Animation{{Number: 0, Frames: []air.Frame{{Time: -1, Clsn1: box, Clsn2: box}}}}
 	reverser := FighterProgram{Animations: animations, States: map[int]cns.StateDef{
-		0: {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Controllers: stance},
+		0:    {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Controllers: stance},
+		5000: {Number: 5000, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeHit},
 	}}
 	attacker := FighterProgram{Animations: animations, States: map[int]cns.StateDef{
 		0: {Number: 0, Type: cns.StateTypeStanding, MoveType: cns.MoveTypeAttack, Controllers: append([]cns.Controller{

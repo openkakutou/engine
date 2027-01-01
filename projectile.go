@@ -37,6 +37,10 @@ type Projectile struct {
 	// ThrownFacing is its thrower's facing as it threw it, the way its remove velocity goes
 	// (removefacing, v1.0.0, char.go:2655).
 	ThrownFacing match.Facing
+	// StatesOf is the player number of the character whose code ran the Projectile controller when it is not its thrower's
+	// own, 0 when it is (hd.statePN = sys.workingState.playerNo, v1.0.0, char.go:835), as AnimSource counts. It stays 0 for every projectile thrown from
+	// its own thrower's states, which is why the digest reads it only when set.
+	StatesOf int
 	// RemoveDone is set once a hit or removed projectile has switched to its
 	// hit or remove animation and velocity.
 	RemoveDone                   bool
@@ -194,7 +198,7 @@ func thrownProjectile(s *evaluator.ProjectileSpawn, thrower *evaluator.Context) 
 		scale = [2]float64{scale[0] * xscale, scale[1] * yscale}
 	}
 	thrown := Projectile{
-		ID: s.ID, Anim: s.Anim, Position: pos, Facing: facing, ThrownFacing: s.FromFacing,
+		ID: s.ID, Anim: s.Anim, Position: pos, Facing: facing, ThrownFacing: s.FromFacing, StatesOf: s.StatesOf,
 		RemoveTime: s.RemoveTime, HitAnim: s.HitAnim, RemAnim: s.RemAnim, CancelAnim: s.CancelAnim,
 		EdgeBound: s.EdgeBound, StageBound: s.StageBound, HeightBound: s.HeightBound,
 		PauseMoveTime: s.PauseMoveTime, SuperMoveTime: s.SuperMoveTime,
@@ -730,4 +734,12 @@ func noteRedLife(defender *evaluator.Context, params *combat.HitDefParams, multi
 	}
 	scaled = min(scaled, float64(lifeBefore))
 	defender.PendingRedLife += int(math.Round(scaled))
+}
+
+// statesSlot is the slot whose code threw the projectile: its thrower's own, in slot thrower, unless another character's ran the controller.
+func (p *Projectile) statesSlot(thrower int) int {
+	if p.StatesOf == 0 {
+		return thrower
+	}
+	return p.StatesOf - 1
 }

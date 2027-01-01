@@ -12,6 +12,14 @@ import (
 // changed it before; the attacker's space is of ratio 0.5 when wide.
 func reversedAttacker(t *testing.T, params map[string]string, wide bool, prepare func(*evaluator.Context)) evaluator.Context {
 	t.Helper()
+	_, att := reversedWithPrepare(t, params, wide, prepare, nil)
+	return att
+}
+
+// reversedWithPrepare is the reverser and the attacker after the reversal, with the reverser's HitDef as setReversalDef and
+// reverserPrepare left it, its states given to it.
+func reversedWithPrepare(t *testing.T, params map[string]string, wide bool, prepare func(*evaluator.Context), reverserPrepare func(*evaluator.Context)) (reverser, attacker evaluator.Context) {
+	t.Helper()
 	attr, err := evaluator.ParseAttr("SA, NA", false)
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +47,9 @@ func reversedAttacker(t *testing.T, params map[string]string, wide bool, prepare
 		t.Fatal(err)
 	}
 	setReversalDef(&runtimes[0].Context, attr, params)
+	if reverserPrepare != nil {
+		reverserPrepare(&runtimes[0].Context)
+	}
 	att := &runtimes[1]
 	att.hitActive = true
 	att.Context.MoveType = 'A'
@@ -59,7 +70,7 @@ func reversedAttacker(t *testing.T, params map[string]string, wide bool, prepare
 	if att.Context.MoveReversedTime != 1 {
 		t.Fatal("the attacker was not reversed")
 	}
-	return att.Context
+	return runtimes[0].Context, att.Context
 }
 
 // v1.0.0, char.go:13571-13616: the reversed attacker reads, of the hits it took before, their damage, hits and

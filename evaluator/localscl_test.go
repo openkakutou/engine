@@ -283,6 +283,7 @@ func offsetsOf(t *testing.T, ctx *Context, body, shadow float64) {
 func TestDrawScl_OwnSpritesWithAnotherAnimation_IsTheFightersOwnRatio(t *testing.T) {
 	ctx, _, _ := fightersOf(constantsOfWidth(t, 640), constantsOfWidth(t, 320), constantsOfWidth(t, 320))
 	ctx.ChangeAnim(0, AnimSource{Anim: 2})
+	ctx.DrawAnim()
 	if got := ctx.DrawScl(); got != 0.5 {
 		t.Errorf("DrawScl = %v, want 0.5", got)
 	}
@@ -295,6 +296,7 @@ func TestDrawScl_OwnSpritesWithAnotherAnimation_IsTheFightersOwnRatio(t *testing
 func TestDrawScl_AnotherSpritesWithOwnAnimation_IsTheSpritesOwnersRatio(t *testing.T) {
 	ctx, _, _ := fightersOf(constantsOfWidth(t, 320), constantsOfWidth(t, 640), constantsOfWidth(t, 640))
 	ctx.ChangeAnim(0, AnimSource{Sprites: 2})
+	ctx.DrawAnim()
 	if got := ctx.DrawScl(); got != 0.5 {
 		t.Errorf("DrawScl = %v, want 0.5 (the sprites of the 640-wide one)", got)
 	}
@@ -307,10 +309,70 @@ func TestDrawScl_AnotherSpritesWithOwnAnimation_IsTheSpritesOwnersRatio(t *testi
 func TestDrawScl_AnimationAndSpritesOfTwoPlayers_EachFollowsItsOwner(t *testing.T) {
 	ctx, _, _ := fightersOf(constantsOfWidth(t, 320), constantsOfWidth(t, 640), constantsOfWidth(t, 1280))
 	ctx.ChangeAnim(0, AnimSource{Anim: 2, Sprites: 3})
+	ctx.DrawAnim()
 	if got := ctx.DrawScl(); got != 0.25 {
 		t.Errorf("DrawScl = %v, want 0.25 (1280 wide sprites)", got)
 	}
 	offsetsOf(t, ctx, 0.125, 0.5)
+}
+
+// A fighter in a hit pause keeps the picture it last drew when a ChangeAnim gives it another animation, until it steps
+// (animBackup, v1.0.0, char.go:12494, 12962-12966): the size is the one of that picture's sprites (start_scale,
+// char.go:7438-7444), its frame's place the one of the animation it plays now (char.go:12941-12953). Here a fighter of
+// 1280 draws its own sprites, then borrows the animation and sprites of a 640-wide one.
+func TestDrawScl_ABorrowInAHitPause_KeepsTheSizeOfThePictureDrawn(t *testing.T) {
+	ctx, _, _ := fightersOf(constantsOfWidth(t, 1280), constantsOfWidth(t, 640), constantsOfWidth(t, 640))
+	ctx.DrawAnim()
+	ctx.ChangeAnim(0, AnimSource{Anim: 2, Sprites: 2})
+	if got := ctx.DrawScl(); got != 0.25 {
+		t.Errorf("DrawScl = %v, want 0.25 (its own sprites, still drawn)", got)
+	}
+	if got := ctx.DrawScale(); got != [2]float64{0.25, 0.25} {
+		t.Errorf("DrawScale = %v, want [0.25 0.25]", got)
+	}
+	// The animation played is the 640-wide one's: 0.5 in a shadow; the body's has no start_scale left, the sprites drawn being its own.
+	offsetsOf(t, ctx, 0.5, 0.5)
+}
+
+// The picture of borrowed sprites stays as it is when a ChangeAnim in a hit pause gives the fighter's own back.
+func TestDrawScl_ABorrowedPictureInAHitPause_KeepsTheSizeOfTheBorrowedSprites(t *testing.T) {
+	ctx, _, _ := fightersOf(constantsOfWidth(t, 1280), constantsOfWidth(t, 640), constantsOfWidth(t, 640))
+	ctx.ChangeAnim(0, AnimSource{Sprites: 2})
+	ctx.DrawAnim()
+	ctx.ChangeAnim(0, AnimSource{})
+	if got := ctx.DrawScl(); got != 0.5 {
+		t.Errorf("DrawScl = %v, want 0.5 (the 640-wide sprites, still drawn)", got)
+	}
+	// Its own animation is offset at its own ratio, 0.25 in a shadow; the body's keeps the start_scale of the picture: 0.5 over 0.25.
+	offsetsOf(t, ctx, 0.5, 0.25)
+}
+
+// At the end of the pause the fighter draws the new animation, and its size follows.
+func TestDrawScl_AfterTheHitPause_FollowsTheNewSprites(t *testing.T) {
+	ctx, _, _ := fightersOf(constantsOfWidth(t, 1280), constantsOfWidth(t, 640), constantsOfWidth(t, 640))
+	ctx.DrawAnim()
+	ctx.ChangeAnim(0, AnimSource{Anim: 2, Sprites: 2})
+	ctx.DrawAnim()
+	if got := ctx.DrawScl(); got != 0.5 {
+		t.Errorf("DrawScl = %v, want 0.5 (the sprites of the 640-wide one)", got)
+	}
+	// The shadow's offsets are at the 640-wide animation's ratio, the body's times the start_scale, 2.
+	offsetsOf(t, ctx, 1, 0.5)
+}
+
+// ChangeAnim2 gives the fighter's own sprites: in a hit pause the picture of borrowed sprites stays, at their size,
+// while the frame's place follows the animation it gives.
+func TestDrawScl_AChangeAnim2InAHitPause_KeepsTheSizeOfThePictureDrawn(t *testing.T) {
+	ctx, _, _ := fightersOf(constantsOfWidth(t, 1280), constantsOfWidth(t, 640), constantsOfWidth(t, 320))
+	ctx.ChangeAnim(0, AnimSource{Sprites: 2})
+	ctx.DrawAnim()
+	ctx.ChangeAnim(0, AnimSource{Anim: 3})
+	if got := ctx.DrawScl(); got != 0.5 {
+		t.Errorf("DrawScl = %v, want 0.5 (the 640-wide sprites, still drawn)", got)
+	}
+	if got := ctx.ShadowOffsetScale(); got != [2]float64{1, 1} {
+		t.Errorf("ShadowOffsetScale = %v, want [1 1] (the 320-wide animation played)", got)
+	}
 }
 
 // A helper with its own size.* is drawn at its ratio times its size; with the animation

@@ -435,7 +435,7 @@ func (p *hitPhase) draw(lo, hi int32) int32 {
 // getter is on its way to another player's state, the attacker of a p1stateno was hit first
 // or is on its way to one, unless the two attacks trade, or the getter was thrown this tick.
 func (p *hitPhase) refuses(attacker, getter hitGetter, params *combat.HitDefParams, traded bool) bool {
-	owner := attacker.rt.attackOwner()
+	owner := attacker.rt.attackOwner(attacker.ref.Slot)
 	if getter.rt.changing && getter.rt.stateOwner(getter.ref.Slot) != owner {
 		if !getter.rt.gotHitTick && getter.rt.acts {
 			return true
@@ -444,21 +444,34 @@ func (p *hitPhase) refuses(attacker, getter hitGetter, params *combat.HitDefPara
 			return true
 		}
 	}
-	att := attacker.rt
-	if params.P1StateNo >= 0 && !traded {
-		if att.gotHitTick || (att.changing && att.stateOwner(attacker.ref.Slot) != owner) {
-			return true
-		}
+	if params.P1StateNo >= 0 && !traded && attacker.rt.refusedForP1State(attacker.ref.Slot, owner) {
+		return true
 	}
 	return getter.rt.gotHitTick && evaluator.IsThrow(getter.rt.Context.GetHit.Attr)
 }
 
-// attackOwner is the slot whose state gave the fighter's HitDef or ReversalDef (hitdef.statePN, v1.0.0, char.go:841).
-func (rt *FighterRuntime) attackOwner() int {
+// refusedForP1State is that a HitDef or projectile with a p1stateno, whose state came from the player in slot owner, does
+// not hit: its fighter in slot slot was hit, or is on its way to a state of another player (char.go:10831).
+func (rt *FighterRuntime) refusedForP1State(slot, owner int) bool {
+	return rt.gotHitTick || (rt.changing && rt.stateOwner(slot) != owner)
+}
+
+// attackOwner is the slot whose state gave the fighter's HitDef or ReversalDef (hitdef.statePN, v1.0.0, char.go:841), the
+// fighter's own, in slot, when it has none.
+func (rt *FighterRuntime) attackOwner(slot int) int {
 	if rt.Context.HitDef == nil {
-		return 0
+		return slot
 	}
 	return rt.Context.HitDef.Owner
+}
+
+// statesSlot is the slot whose state gave what hit: the attacker's HitDef (char.go:841), or the code that threw the
+// projectile (char.go:835), hd.statePN.
+func (s striker) statesSlot() int {
+	if s.projectile != nil {
+		return s.projectile.statesSlot(s.slot)
+	}
+	return s.rt.attackOwner(s.slot)
 }
 
 // stateOwner is the slot whose states the fighter of slot runs.
@@ -470,7 +483,7 @@ func (rt *FighterRuntime) stateOwner(slot int) int {
 }
 
 // land lands the attacker's HitDef on the getter. In a trade a p1stateno is not entered, nor the p2stateno that goes
-// with it (nightly 4aa65050, char.go:12105, 12731).
+// with it, nor the common get-hit states of the attacker with p2getp1state (nightly 4aa65050, char.go:12105, 12731).
 func (p *hitPhase) land(attacker, getter hitGetter, traded bool) error {
 	rt := attacker.rt
 	// The attr a hit carries is the HitDef's as it stands, its state type changed by a projectile that touched while the fighter
@@ -482,7 +495,8 @@ func (p *hitPhase) land(attacker, getter hitGetter, traded bool) error {
 		return nil
 	}
 	if traded && params.P1StateNo >= 0 {
-		params.P1StateNo, params.P2StateNo = -1, -1
+		noStates := false
+		params.P1StateNo, params.P2StateNo, params.P2GetP1State = -1, -1, &noStates
 	}
 	rt.spendHitDef(getter.ref)
 	by := striker{slot: attacker.ref.Slot, rt: rt, serial: attacker.ref.Serial}
@@ -576,7 +590,7 @@ func (p *hitPhase) cancelsProjectile(getter hitGetter, owner *FighterRuntime, pr
 		return false
 	}
 	if params.P1StateNo >= 0 {
-		pendStateChange(p.programs[getter.ref.Slot], ctx, params.P1StateNo)
+		pendP1State(p.programs, ctx, getter.rt.attackOwner(getter.ref.Slot), getter.ref.Slot, params.P1StateNo)
 		rt.changing = true
 	}
 	ctx.HitDefContact = true
@@ -644,6 +658,9 @@ func (p *hitPhase) projectilesOn(getter hitGetter, slot int) error {
 			continue
 		}
 		if getter.rt.gotHitTick && evaluator.IsThrow(getter.rt.Context.GetHit.Attr) {
+			continue
+		}
+		if params.P1StateNo >= 0 && rt.refusedForP1State(slot, proj.statesSlot(slot)) {
 			continue
 		}
 		hit, guarded, params := strike(p.runtimes, slot, getter, proj.HitDef, params, from, true, p.clock, p.sounds)

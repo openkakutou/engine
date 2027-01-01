@@ -201,7 +201,9 @@ func (p FighterProgram) newRuntime(fighter match.FighterState, prepare func(*eva
 		ctx.NoCommandList = true
 		return FighterRuntime{Context: ctx, unborn: true}, nil
 	}
-	if _, err := enterState(&ctx, def); err != nil {
+	if !ok {
+		enterMissingState(&ctx)
+	} else if _, err := enterState(&ctx, def); err != nil {
 		return FighterRuntime{}, fmt.Errorf("engine: NewRuntime: %w", err)
 	}
 	ctx.DrawAnim()
@@ -224,6 +226,17 @@ func (p FighterProgram) versions() (mugen [2]int, ikemen bool) {
 func setStateOwnerCharacter(ctx *evaluator.Context, owner FighterProgram) {
 	mugen, ikemen := owner.versions()
 	ctx.StateOwnerCharacter = evaluator.OwnerCharacter{Consts: owner.Constants, MugenVersion: mugen, IkemenChar: ikemen, Cheats: owner.cheatList()}
+}
+
+// enterStatesOf sends ctx, of the fighter in slot self, into the states of the character in slot owner, its opponent's
+// or its own, and into the space of that character (stateChange1, v1.0.0, char.go:6560-6640).
+func enterStatesOf(ctx *evaluator.Context, programs *[match.MaxPlayers]FighterProgram, owner, self int) {
+	if owner == self {
+		leaveCustomState(ctx)
+		return
+	}
+	takeStatesOf(ctx, programs[owner], owner)
+	ctx.FollowStateOwner()
 }
 
 // takeStatesOf sends ctx into the states of the character of the player in slot: its opponent's, in

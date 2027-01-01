@@ -278,15 +278,19 @@ func compileAnimElem(n animElemNode) code {
 // an element, drawn at once; one that gives none has nothing to draw before its
 // first step, and the animation of the last step stays (animBackup,
 // char.go:12962-12966).
+//
+// SpriteConsts are the constants of the character whose sprites it is: the size of the picture is theirs until the next
+// one is chosen. They are nil while nothing has been drawn.
 type DrawnAnim struct {
-	No, Time int
-	Source   AnimSource
+	No, Time     int
+	Source       AnimSource
+	SpriteConsts *Constants
 }
 
 // DrawAnim makes the animation the fighter plays, at the time it is at, the one
 // it is drawn with.
 func (c *Context) DrawAnim() {
-	c.Drawn = DrawnAnim{No: c.Anim, Time: c.AnimElapsed, Source: c.AnimSource}
+	c.Drawn = DrawnAnim{No: c.Anim, Time: c.AnimElapsed, Source: c.AnimSource, SpriteConsts: c.spritesConsts()}
 }
 
 // SetAnimElem moves the animation the fighter shows, just restarted, to

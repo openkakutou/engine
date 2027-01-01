@@ -111,15 +111,26 @@ func (c *Context) spritesConsts() *Constants {
 	return c.AnimCharacter.SpriteConsts
 }
 
+// drawnSpritesConsts are the constants of the character whose sprites the fighter is drawn with: those of the picture it
+// last drew, which is not the animation it plays while a hit pause keeps the old one. Before anything was drawn, those
+// of the sprites it shows.
+func (c *Context) drawnSpritesConsts() *Constants {
+	if c.Drawn.SpriteConsts == nil {
+		return c.spritesConsts()
+	}
+	return c.Drawn.SpriteConsts
+}
+
 // DrawScl is the ratio a consumer draws the fighter's sprites with: the one of
-// the character whose sprites it shows, 320 / localcoord of its own over the
+// the character whose sprites it is drawn with (Drawn.Source, not the animation
+// played: a ChangeAnim in a hit pause keeps the old picture, char.go:12962-12966), 320 / localcoord of its own over the
 // sprites' owner's (basescale, char.go:12888-12898, and animSpriteSetup's
 // start_scale, char.go:7438-7444), 1 for a 320-wide one. It is not Scl: a
 // fighter in another character's state stands where Scl puts it and is drawn at
 // the size of its sprites' owner. The offsets of a frame do not follow it: see
 // OffsetScale.
 func (c *Context) DrawScl() float64 {
-	return float64(c.spritesConsts().RawLocalScl())
+	return float64(c.drawnSpritesConsts().RawLocalScl())
 }
 
 // DrawScale is DrawScl along x and y times the fighter's own size.xscale and

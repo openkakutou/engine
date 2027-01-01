@@ -364,11 +364,30 @@ func (p *HitDefParams) readFall(params map[string]string) {
 	setInt(params, "fall.recovertime", &p.FallRecoverTime)
 }
 
+// readP2StateNo reads p2stateno and p2getp1state, in the order v1.0.0 does: writing p2stateno makes p2getp1state true
+// and writing p2getp1state sets it (bytecode.go:7664-7668, 8996-9003).
+func (p *HitDefParams) readP2StateNo(params map[string]string) {
+	if _, written := params["p2stateno"]; written {
+		setInt(params, "p2stateno", &p.P2StateNo)
+		p.P2GetP1State = nil
+		if p.P2StateNo < 0 {
+			// Written, though it names no state: p2getp1state is true all the same.
+			follows := true
+			p.P2GetP1State = &follows
+		}
+	}
+	if _, written := params["p2getp1state"]; written {
+		value := false
+		setFlag(params, "p2getp1state", &value)
+		p.P2GetP1State = &value
+	}
+}
+
 // readIdentity reads the parameters that tell the HitDef apart and what it does to the fighters in its states.
 func (p *HitDefParams) readIdentity(params map[string]string, omitted *HitDefParams) {
 	setInt(params, "id", &p.HitID)
 	setInt(params, "p1stateno", &p.P1StateNo)
-	setInt(params, "p2stateno", &p.P2StateNo)
+	p.readP2StateNo(params)
 	setInt(params, "p1facing", &p.P1Facing)
 	setInt(params, "p2facing", &p.P2Facing)
 	if priority := attackerSprPriority(params); priority != nil {

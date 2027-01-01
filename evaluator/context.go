@@ -1447,14 +1447,14 @@ func (c *Context) CommandReads(name string) bool {
 // that reads it and the command is read in that same list, for an Ikemen GO reader and a MUGEN one, `recovery` too
 // (OC_ex_selfcommand, v1.0.0, bytecode.go:3564-3572).
 func (c *Context) SelfCommandReads(name string) bool {
-	slot := c.reader().codeOwnerSlot()
+	slot := c.reader().CodeOwnerSlot()
 	return c.commandReadsIn(name, slot, slot)
 }
 
-// codeOwnerSlot is the player whose state the fighter is running now (sys.workingState.playerNo, v1.0.0, char.go:15560):
+// CodeOwnerSlot is the player whose state the fighter is running now (sys.workingState.playerNo, v1.0.0, char.go:15560):
 // the owner of the states it runs while its current state runs, its own for a negative state or state +1 that it runs
 // beside it.
-func (c *Context) codeOwnerSlot() int {
+func (c *Context) CodeOwnerSlot() int {
 	if c.InState {
 		return c.ownerSlot()
 	}

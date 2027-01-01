@@ -61,6 +61,9 @@ func applyProjectile(ctrl cns.Controller, runner, on *evaluator.Context) error {
 	}
 	s.From, s.FromFacing = on.Position, on.Facing
 	s.HitDefIkemen = on.RunsIkemenStates()
+	if runner.CodeOwnerSlot() != on.SelfSlot() {
+		s.StatesOf = runner.CodeOwnerSlot() + 1
+	}
 	s.PosType = "p1"
 	if raw, ok := ctrl.Parameters["postype"]; ok {
 		s.PosType = posTypeOf(raw)

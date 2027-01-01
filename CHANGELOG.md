@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.154.0] - 2027-01-01
+
+### Added
+
+- `p2getp1state` is applied, for a `HitDef`, a `ReversalDef`, a `Projectile` and their `Modify` controllers: with 0 the fighter hit enters its own state `p2stateno`, in its own space; with 1 and no `p2stateno` it takes the attacker's common get-hit states.
+
+### Fixed
+
+- A state the character does not have is entered empty, as in Ikemen GO v1.0.0, where the engine refused it after a `p1stateno` or a `p2stateno`, and cleared the armed attack and the contact counters after a `ChangeState`.
+- `p1stateno` and `p2stateno` give the states of the character whose state ran the attack, when the attacker was in another character's state.
+- A projectile with `p1stateno` does not hit when its thrower was hit in the same tick.
+- A fighter that changes what it borrows in a hit pause keeps the size of the picture it still shows (`DrawScl`, `DrawScale`, `OffsetScale`).
+
 ## [2.153.1] - 2027-01-01
 
 ### Fixed
@@ -1954,7 +1967,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.153.1...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.154.0...HEAD
+[2.154.0]: https://github.com/openkakutou/engine/compare/v2.153.1...v2.154.0
 [2.153.1]: https://github.com/openkakutou/engine/compare/v2.153.0...v2.153.1
 [2.153.0]: https://github.com/openkakutou/engine/compare/v2.152.0...v2.153.0
 [2.152.0]: https://github.com/openkakutou/engine/compare/v2.151.0...v2.152.0

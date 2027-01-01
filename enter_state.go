@@ -21,31 +21,16 @@ type entryHeader struct {
 
 // stateHeader returns the header of state number -- a .zss Statedef's
 // header converted (zssexec.Header) -- and whether the program defines it in
-// either format. A state the program does not define gets the header of
-// Ikemen GO's empty state: state type, move type and physics "unchanged"
-// (ST_U, MT_U, char.go:6884-6887) and nothing else written.
+// either format. A state the program does not define has no header: it is entered as enterMissingState does.
 func (p FighterProgram) stateHeader(number int) (entryHeader, bool) {
 	if def, ok := p.States[number]; ok {
 		return entryHeader{StateDef: def}, true
 	}
 	def, ok := p.script.Header(number)
 	if !ok {
-		return entryHeader{StateDef: emptyStateDef(number)}, false
+		return entryHeader{}, false
 	}
 	return entryHeader{StateDef: def, script: true}, true
-}
-
-// emptyStateDef is the header of the empty state a change to state number
-// enters when the character lacks it. Written is non-nil and empty so no
-// field (ctrl, anim) reads as written.
-func emptyStateDef(number int) cns.StateDef {
-	return cns.StateDef{
-		Number:   number,
-		Type:     "U",
-		MoveType: "U",
-		Physics:  "U",
-		Written:  map[string]string{},
-	}
 }
 
 // cutSoundsOfState ends the sounds the char asked to stop with its state (stoponchangestate; stateChange2, v1.0.0,
@@ -89,6 +74,19 @@ func enterState(ctx *evaluator.Context, def entryHeader) (animRestarted bool, er
 		return false, err
 	}
 	return animRestarted, nil
+}
+
+// enterMissingState is the entry of a state the character whose states are used lacks: an empty one, of type U, which takes nothing of a StateDef, so the
+// types, the contact of the hit and the HitDef stay (stateChange1, v1.0.0, char.go:6639-6647; StateBytecode.init,
+// bytecode.go:15527-15551).
+func enterMissingState(ctx *evaluator.Context) {
+	ctx.FollowStateOwner()
+	cutSoundsOfState(ctx)
+	ctx.Time = 0
+	if ctx.MoveType != 'A' {
+		ctx.Juggle = 0
+	}
+	ctx.KeepPrevMoveType = false
 }
 
 // enterTypes restarts the time of the state and sets its physics, state type and move type.

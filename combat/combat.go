@@ -392,6 +392,10 @@ type HitDefParams struct {
 	// them.
 	P1StateNo, P2StateNo int
 	P1Facing, P2Facing   int
+	// P2GetP1State is p2getp1state as it is written, nil when it is not: the defender then gets the
+	// attacker's states if p2stateno is written (v1.0.0, bytecode.go:7664-7668). See GetsStatesOfAttacker.
+	// It is a pointer so that nil, the zero value, leaves the recorded digests as they are.
+	P2GetP1State *bool
 	// P1SprPriority is the draw priority the hit gives the attacker, p1sprpriority or DOS
 	// Mugen's sprpriority, nil when neither is written; P2SprPriority the one it gives the
 	// defender, 0 by default (char.go:807-808, compiler_functions.go:1918-1931).
@@ -441,6 +445,16 @@ func (p HitDefParams) CornerPush(airAttr bool) (off [5]float64) {
 		}
 	}
 	return off
+}
+
+// GetsStatesOfAttacker reports whether the defender is put in the states of the attacker, for p2stateno and for the
+// common get-hit states of a hit that is not guarded, and not in its own (p2getp1state, v1.0.0, char.go:10973-10976,
+// 12571-12573). Writing p2stateno makes it true, and a p2getp1state written after it is its own.
+func (p HitDefParams) GetsStatesOfAttacker() bool {
+	if p.P2GetP1State != nil {
+		return *p.P2GetP1State
+	}
+	return p.P2StateNo >= 0
 }
 
 // MissesOverride reports whether the hit misses a fighter whose HitOverride catches it: with

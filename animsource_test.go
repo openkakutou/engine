@@ -107,7 +107,7 @@ func TestTickTeams_AnimationOfAnEnemy_StaysThatOfItsOwnerWhenAnotherIsNearer(t *
 	if got := ctx.DrawScl(); got != 0.5 {
 		t.Errorf("DrawScl = %v, want 0.5 (its own sprites, 640 wide, not the 320 of the animation of A)", got)
 	}
-	if got, want := ctx.Drawn, (evaluator.DrawnAnim{No: 300, Time: ctx.Drawn.Time, Source: evaluator.AnimSource{Anim: 1}}); got != want {
+	if got := ctx.Drawn; got.No != 300 || got.Source != (evaluator.AnimSource{Anim: 1}) {
 		t.Errorf("drawn %+v, want the animation 300 of player 1 (A)", got)
 	}
 	if got := ctx.Drawn.Source.AnimSlot(ctx.SelfSlot()); got != 0 {

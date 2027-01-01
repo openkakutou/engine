@@ -79,8 +79,7 @@ func (rt *FighterRuntime) hasReversed(ref evaluator.TargetRef) bool {
 // reverse lands the reverser's ReversalDef on the attacker's HitDef when it
 // reverses it and their attack boxes touch (v1.0.0, char.go:13519-13616): the attacker's HitDef is spent and its move counts
 // as reversed (MoveReversed); the reverser gets its pausetime, spark and
-// hitsound, enters p1stateno, and sends the attacker to p2stateno in its own
-// states. The ReversalDef refuses this attacker from then on, whatever HitDef
+// hitsound, enters p1stateno, and sends the attacker to p2stateno in the states of the reverser or in its own (p2getp1state). The ReversalDef refuses this attacker from then on, whatever HitDef
 // it runs next, and an attacker whose HitDef has already hit the reverser
 // (hitdefTargets of both, char.go:13519-13520).
 // shortcut: reversal against projectiles is not modelled.
@@ -224,16 +223,20 @@ func (r *reversalHit) turnAndChangeStates() {
 	if !r.caught && params.P1StateNo >= 0 {
 		// stateChange1: the number changes now, the state is entered at the
 		// reverser's next tick (char.go:14490).
-		pendStateChange(programs[reverserSlot], rev, params.P1StateNo)
+		pendP1State(programs, rev, rev.HitDef.Owner, reverserSlot, params.P1StateNo)
 		r.reverser.rt.changing = true
 	}
-	if !r.caught && params.P2StateNo >= 0 && programs[reverserSlot].hasState(params.P2StateNo) {
+	statesSlot := r.attacker.ref.Slot
+	if params.GetsStatesOfAttacker() {
+		statesSlot = rev.HitDef.Owner
+	}
+	if !r.caught && params.P2StateNo >= 0 {
 		// stateChange1 as for a HitDef's p2stateno: the number and the rescaling
 		// at the reversal, the state entered at the attacker's next tick, its
 		// movetype H and no control (char.go:11597-11609).
 		c := &att.Context
-		takeStatesOf(c, programs[reverserSlot], reverserSlot)
-		c.FollowStateOwner()
+		enterStatesOf(c, programs, statesSlot, r.attacker.ref.Slot)
+		warnIfMissing(c, programs[statesSlot], params.P2StateNo)
 		pendGivenState(c, params.P2StateNo)
 		c.ChangeMoveType('H')
 		att.changing = true

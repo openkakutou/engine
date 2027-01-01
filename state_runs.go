@@ -47,7 +47,11 @@ func enterChanged(progs fighterPrograms, ctx *evaluator.Context, frozen bool) er
 		return nil
 	}
 	ctx.StateEntryPending = false
-	entered, _ := progs.states(ctx).stateHeader(ctx.StateNo)
+	entered, found := progs.states(ctx).stateHeader(ctx.StateNo)
+	if !found {
+		enterMissingState(ctx)
+		return nil
+	}
 	_, err := enterState(ctx, entered)
 	return err
 }

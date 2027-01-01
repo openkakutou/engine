@@ -24,13 +24,15 @@ the one the stage, the camera (`Camera`, `Screen`) and the edges are in.
 | helper | the space it was made in (its spawner's) | `x * Scl` | `DrawScale` (`DrawScl` times its own `size.xscale`, `size.yscale`); the offsets: `OffsetScale` (body), `ShadowOffsetScale` (shadow) | `Helpers[h].Context.Scl()`, `.DrawScale()`, `.OffsetScale()`, `.ShadowOffsetScale()`; WASM `helpers[i][].scl`, `.drawScale`, `.offsetScale`, `.shadowOffsetScale` |
 | projectile | its thrower's, when thrown | `x * Scl` | `DrawScale` (`Scl` times `projscale`, and the thrower's `size.xscale`, `size.yscale` with `size.proj.doscale`) | `Projectile.LocalScl()`, `.DrawScale()`; WASM `projectiles[i][].scl`, `.drawScale` |
 | explod | its owner's, when made | `x * Scl` | `Scl` | `Explod.LocalScl()`; WASM `explods[i][].scl`, `.drawScl` |
-| hit spark (`HitSpark` event) | the attacker's | `x * Scl` of the attacker, nothing to add (the drawing offset is in it); facing the event's `facing` | the attacker's own character's ratio, 320 / localcoord (`FighterProgram.Scl()`, `Consts.RawLocalScl()`), times the event's `sparkscale` (`guard.sparkscale` when guarded; 1, 1 without): the spark is an explod made with the attacker's own sprites (char.go:11516-11535, 2226-2230), so not `DrawScl`, which follows the sprites the attacker shows at that tick. A `fightfx` spark is drawn at 1 | the `Events` of the attacker's `Context` |
+| hit spark (`HitSpark` event) | the attacker's | `x * Scl` of the attacker, nothing to add (the drawing offset is in it); facing the event's `facing` | the attacker's own character's ratio, 320 / localcoord (`FighterProgram.Scl()`, `Consts.RawLocalScl()`), times the event's `sparkscale` (`guard.sparkscale` when guarded; 1, 1 without): the spark is an explod made with the attacker's own sprites (char.go:11516-11535, 2226-2230), so not `DrawScl`, which follows the sprites of the picture the attacker is drawn with at that tick (in a hit pause the old one). A `fightfx` spark is drawn at 1 | the `Events` of the attacker's `Context` |
 
 - A fighter in a custom state (thrown, `TargetState`, `p2stateno`) stands in its
   state owner's space and is drawn at the size of its sprites' character: `Scl` is the
-  owner's, `DrawScl` that of its sprites' character (its own, or its opponent's when it
+  owner's, `DrawScl` that of the character whose sprites the picture drawn has (its own, or its opponent's when it
   shows the opponent's sprites; `ChangeAnim2` keeps its own). They are equal in a fighter's
-  own states with its own sprites, whatever the state owner's width.
+  own states with its own sprites, whatever the state owner's width. A `ChangeAnim` in a hit pause keeps the old picture until the pause
+  ends, so `DrawScl`, `DrawScale` and the `start_scale` in `OffsetScale` stay those of the old picture, while the animation part
+  of `OffsetScale` and `ShadowOffsetScale` follow the new animation (`animBackup`, char.go:12962-12966).
 - The size follows the sprites' owner (`basescale` times `start_scale`, char.go:12888-12898,
   7438-7444), times the fighter's own `size.*`: draw a fighter with `DrawScale`, not `DrawScl`.
   The AIR offsets of a frame follow the animation's owner (`airOffsetFix`,

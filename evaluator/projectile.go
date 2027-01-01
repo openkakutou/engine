@@ -124,6 +124,9 @@ type ProjectileSpawn struct {
 	HitDef map[string]string
 	// HitDefIkemen is that the states that threw it are an Ikemen GO character's (Context.RunsIkemenStates when it was thrown): its HitDef keeps it.
 	HitDefIkemen bool
+	// StatesOf is the player number of the character whose code ran the controller (the runner's CodeOwnerSlot, not the
+	// states its thrower runs: hd.statePN = sys.workingState.playerNo, v1.0.0, char.go:835), 0 when it is its thrower's own.
+	StatesOf int
 	// TeamSide is the projectile's teamside: its thrower's side unless the
 	// controller gives one (bytecode.go:9559-9565).
 	TeamSide match.Side

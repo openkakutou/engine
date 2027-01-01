@@ -152,7 +152,7 @@ type hitReaction struct {
 	override evaluator.HitOverride
 	caught   bool
 	// alreadySent is a defender that an earlier hit of the tick sent into a state; sentIntoState one this hit
-	// sends into the attacker's state p2stateno.
+	// sends into the state p2stateno, of the attacker's states or its own (p2StateSlot).
 	alreadySent, sentIntoState bool
 	// hitCount is the hits the defender has taken in the combo, this one counted.
 	hitCount int
@@ -293,11 +293,20 @@ func (r *hitReaction) countCombo() {
 	}
 }
 
-// markSent tells whether p2stateno sends the defender into the attacker's state, and whether the hit is a counter hit.
+// p2StateSlot is the slot whose states p2stateno puts the defender in: the attacker's, or its own with p2getp1state 0
+// (char.go:10973-10976).
+func (r *hitReaction) p2StateSlot() int {
+	if r.params.GetsStatesOfAttacker() {
+		return r.by.statesSlot()
+	}
+	return r.getter.ref.Slot
+}
+
+// markSent tells whether p2stateno sends the defender into a state, and whether the hit is a counter hit.
 func (r *hitReaction) markSent() {
-	// p2stateno sends the defender into the attacker's state of that number
+	// p2stateno sends the defender into the state of that number, the attacker's or its own,
 	// instead of its get-hit state.
-	r.sentIntoState = !r.caught && r.params.P2StateNo >= 0 && r.programs[r.by.slot].hasState(r.params.P2StateNo) && !r.alreadySent
+	r.sentIntoState = !r.caught && r.params.P2StateNo >= 0 && !r.alreadySent
 	if r.sentIntoState && !r.guarded {
 		r.getter.rt.hitMoveType = 'H'
 	}
@@ -431,7 +440,7 @@ func (r *hitReaction) pauseAndTurn() {
 			ctx.PendingFacing = pendingFacing(ctx.Facing, byf)
 		}
 		if params.P1StateNo >= 0 {
-			pendStateChange(r.programs[by.slot], attackerCtx, params.P1StateNo)
+			pendP1State(r.programs, attackerCtx, by.statesSlot(), by.slot, params.P1StateNo)
 			by.rt.changing = true
 		}
 		givePalFX(by.hitDef(), attackerCtx, ctx)
@@ -446,7 +455,7 @@ func (r *hitReaction) hitOfTypeNone() {
 	}
 	spendJuggle(r.by, r.getter, &r.params)
 	if r.sentIntoState {
-		enterNoneHit(r.programs, r.by, r.getter, r.params.P2StateNo)
+		enterNoneHit(r.programs, r.p2StateSlot(), r.getter, r.params.P2StateNo)
 	}
 }
 
@@ -454,11 +463,10 @@ func (r *hitReaction) hitOfTypeNone() {
 func (r *hitReaction) setGetHit() {
 	by, ctx, params := r.by, r.ctx, &r.params
 	// The change of space of a p2stateno comes first, so what the hit gives is in
-	// the lengths of the attacker's states (stateChange1, v1.0.0, char.go:10969-10976, before
+	// the lengths of the states it enters, the attacker's or the defender's own (stateChange1, v1.0.0, char.go:10969-10976, before
 	// scaleratio, 11053).
 	if r.sentIntoState {
-		takeStatesOf(ctx, r.programs[by.slot], by.slot)
-		ctx.FollowStateOwner()
+		enterStatesOf(ctx, r.programs, r.p2StateSlot(), r.getter.ref.Slot)
 	}
 	ctx.GetHit = getHitFor(*params, ctx, !r.attackerCtx.IkemenChar, by.knockbackFacing(), by.scl(), ctx.Scl())
 	swapHitTypesFromBehind(&ctx.GetHit, r.facingWhenHit, by.knockbackFacing())
@@ -518,6 +526,7 @@ func (r *hitReaction) enterGetHit() error {
 		return nil
 	}
 	if r.sentIntoState {
+		warnIfMissing(ctx, r.programs[r.p2StateSlot()], params.P2StateNo)
 		pendGivenState(ctx, params.P2StateNo)
 		getter.rt.changing = true
 		// The get-hit change of its stance came first (char.go:13147-13162).
@@ -526,10 +535,14 @@ func (r *hitReaction) enterGetHit() error {
 	}
 	target := getHitState(params, ctx)
 	if target != 0 {
-		// A character without the get-hit state enters it empty, warned
-		// (char.go:6639-6647).
-		warnIfMissing(ctx, r.defender, target)
-		leaveCustomState(ctx)
+		// The common get-hit states are the attacker's with p2getp1state (char.go:12571-12573); a character
+		// without the get-hit state enters it empty, warned (char.go:6639-6647).
+		statesSlot := getter.ref.Slot
+		if params.GetsStatesOfAttacker() {
+			statesSlot = r.by.slot
+		}
+		warnIfMissing(ctx, r.programs[statesSlot], target)
+		enterStatesOf(ctx, r.programs, statesSlot, getter.ref.Slot)
 		pendState(ctx, target)
 	}
 	return nil
@@ -561,12 +574,17 @@ func (rt *FighterRuntime) sentByAHit() bool {
 	return rt.changing && rt.gotHitTick
 }
 
-// pendStateChange is p1stateno's change of the striker's state (Ikemen GO
-// stateChange1, then setCtrl(false), char.go:6560-6702, 11652-11654, 13782-13784): the number changes and control goes at
-// the hit, but the state is entered -- its header run -- at the start of the striker's next
-// tick out of its hit pause (stateChange2, char.go:6704-6725), so the hit
-// count added this tick stays until then. A state the character lacks
-// leaves it where it is.
+// pendP1State is p1stateno's change of the state of the fighter in slot self, in the states of the character in slot
+// owner that ran its HitDef (stateChange1(hd.p1stateno, hd.statePN), v1.0.0, char.go:11652, 13782): a state that character
+// lacks is entered empty, warned.
+func pendP1State(programs *[match.MaxPlayers]FighterProgram, ctx *evaluator.Context, owner, self, number int) {
+	enterStatesOf(ctx, programs, owner, self)
+	warnIfMissing(ctx, programs[owner], number)
+	pendState(ctx, number)
+}
+
+// pendStateChange is the change of a fighter to a state as pendState makes it, left out when the character lacks the
+// state (the intro skip's, to state 0).
 func pendStateChange(prog FighterProgram, ctx *evaluator.Context, number int) {
 	if !prog.hasState(number) {
 		return

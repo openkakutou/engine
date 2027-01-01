@@ -99,3 +99,29 @@ func TestParseHitDef_AnEmptyOrInvalidPhase_IsNotWritten(t *testing.T) {
 		}
 	}
 }
+
+// What a HitDef writes, in the order v1.0.0 reads it: p2stateno makes p2getp1state true, a p2getp1state written after it
+// is its own, and a ModifyHitDef or ModifyProjectile that writes p2stateno makes it true again (bytecode.go:7664-7668, 8996-9003).
+func TestHitDefParams_GetsStatesOfAttacker_FollowsWhatIsWrittenInOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		first  map[string]string
+		modify map[string]string
+		want   bool
+	}{
+		{"nothing written", map[string]string{}, nil, false},
+		{"p2stateno", map[string]string{"p2stateno": "9400"}, nil, true},
+		{"p2getp1state alone", map[string]string{"p2getp1state": "1"}, nil, true},
+		{"p2stateno and p2getp1state 0", map[string]string{"p2stateno": "9400", "p2getp1state": "0"}, nil, false},
+		{"p2stateno rewritten by a Modify", map[string]string{"p2stateno": "9400", "p2getp1state": "0"}, map[string]string{"p2stateno": "9401"}, true},
+		{"p2getp1state rewritten by a Modify", map[string]string{"p2stateno": "9400"}, map[string]string{"p2getp1state": "0"}, false},
+	} {
+		params := ParseHitDef(tc.first)
+		if tc.modify != nil {
+			params.Overlay(tc.modify)
+		}
+		if got := params.GetsStatesOfAttacker(); got != tc.want {
+			t.Errorf("%s: gets the attacker's states %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
