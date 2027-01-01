@@ -244,26 +244,88 @@ func movedY(on *evaluator.Context) {
 	on.InterPos.Y, on.HeldPos.Y = on.Position.Y, on.Position.Y
 }
 
-// applyChangeAnim switches the fighter on to animation "value" of its own and restarts it (changeAnim.Run,
-// bytecode.go:5480-5527; see changeAnim).
+// applyChangeAnim switches the fighter on to animation "value" and restarts it, of the player animplayerno names and
+// with the sprites of the one spriteplayerno names, or readplayerid for both when neither is given; a player that is
+// not there is the fighter itself (changeAnim.Run, bytecode.go:5480-5527, char.go:4690-4716). The parameters are read in
+// the order the compiler writes them, the value last (compiler_functions.go:580-611).
 func applyChangeAnim(ctrl cns.Controller, runner, on *evaluator.Context) error {
-	return changeAnim(ctrl, runner, on, false)
-}
-
-// changeAnim switches the fighter on to animation "value", that of the owner of its states with fromOwner, and restarts
-// it. Ikemen GO bytecode.go changeAnim.Run calls char.go changeAnim (a negative number other than -2 becomes 0) and
-// then, when "elem" or "elemtime" was given, setAnimElem: the triggers read after it in the tick see the element it
-// moved to.
-func changeAnim(ctrl cns.Controller, runner, on *evaluator.Context, fromOwner bool) error {
-	value, err := evalRequired(ctrl, "value", runner)
+	animNo, _, err := evalOptional(ctrl, "animplayerno", runner)
 	if err != nil {
 		return err
 	}
+	spriteNo, _, err := evalOptional(ctrl, "spriteplayerno", runner)
+	if err != nil {
+		return err
+	}
+	readSlot, hasRead, found, err := readPlayerSlot(ctrl, runner)
+	if err != nil || !found {
+		return err
+	}
+	animSlot, spriteSlot := int(animNo)-1, int(spriteNo)-1
+	if hasRead && animSlot < 0 && spriteSlot < 0 {
+		animSlot, spriteSlot = readSlot, readSlot
+	}
+	source := on.AnimSourceOf(presentOrOwn(runner, on, animSlot, "animPlayerNo"), presentOrOwn(runner, on, spriteSlot, "spritePlayerNo"))
+	return changeAnim(ctrl, runner, on, source)
+}
+
+// applyChangeAnim2 is ChangeAnim with the animation of the owner of the states of the fighter on, or of readplayerid,
+// and the fighter's own sprites; it reads no animplayerno or spriteplayerno (changeAnim2.Run, bytecode.go:5529-5570).
+func applyChangeAnim2(ctrl cns.Controller, runner, on *evaluator.Context) error {
+	owner := on.SelfSlot()
+	if on.InOpponentStates {
+		owner = on.StateOwner
+	}
+	readSlot, hasRead, found, err := readPlayerSlot(ctrl, runner)
+	if err != nil || !found {
+		return err
+	}
+	if hasRead {
+		owner = readSlot
+	}
+	source := on.AnimSourceOf(owner, on.SelfSlot())
+	return changeAnim(ctrl, runner, on, source)
+}
+
+// readPlayerSlot is the slot of the player readplayerid names, the player that has that id or the player of the helper
+// that has it. found is false when nobody has it: the controller stops there and does nothing (bytecode.go:5519-5523).
+func readPlayerSlot(ctrl cns.Controller, runner *evaluator.Context) (slot int, has, found bool, err error) {
+	id, has, err := evalOptional(ctrl, "readplayerid", runner)
+	if err != nil || !has {
+		return 0, false, true, err
+	}
+	ref, ok := runner.RefOfID(int(id))
+	return ref.Slot, true, ok, nil
+}
+
+// presentOrOwn is slot when a player is in it, else the fighter's own: a negative slot says none, another warns (changeAnim,
+// v1.0.0, char.go:4698-4712).
+func presentOrOwn(runner, on *evaluator.Context, slot int, name string) int {
+	if slot < 0 {
+		return on.SelfSlot()
+	}
+	if !on.HasPlayer(slot) {
+		runner.Warnings = append(runner.Warnings, fmt.Sprintf("Invalid %s: %d", name, slot+1))
+		return on.SelfSlot()
+	}
+	return slot
+}
+
+// changeAnim switches the fighter on to animation "value" of the characters source names, and restarts it. elem and
+// elemtime are read before the value, as the compiler writes them (compiler_functions.go:580-611). Ikemen GO
+// bytecode.go changeAnim.Run calls char.go changeAnim (a negative number other than -2 becomes 0) and
+// then, when "elem" or "elemtime" was given, setAnimElem: the triggers read after it in the tick see the element it
+// moved to.
+func changeAnim(ctrl cns.Controller, runner, on *evaluator.Context, source evaluator.AnimSource) error {
 	elem, hasElem, err := evalOptional(ctrl, "elem", runner)
 	if err != nil {
 		return err
 	}
 	elemTime, hasElemTime, err := evalOptional(ctrl, "elemtime", runner)
+	if err != nil {
+		return err
+	}
+	value, err := evalRequired(ctrl, "value", runner)
 	if err != nil {
 		return err
 	}
@@ -274,8 +336,8 @@ func changeAnim(ctrl cns.Controller, runner, on *evaluator.Context, fromOwner bo
 	}
 	// A missing animation changes nothing (changeAnimEx, char.go:4648-4661).
 	// The element still moves in the animation that plays (bytecode.go:5503-5507).
-	if on.AnimDefined(anim, fromOwner) {
-		on.ChangeAnim(anim, fromOwner)
+	if on.AnimDefined(anim, source) {
+		on.ChangeAnim(anim, source)
 	}
 	if hasElem || hasElemTime {
 		on.SetAnimElem(int(elem), int(elemTime))

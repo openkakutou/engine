@@ -61,7 +61,7 @@ func (r *tickRun) playerTurn(i int) error {
 	runtimes[i].hooks.forTurn(state, runtimes, programs, i, &runtimes[i].Context)
 	runtimes[i].Context.Score, runtimes[i].Context.ScoreBefore = state.Score, state.ScoreBefore
 	runtimes[i].Context.BGPalFX, runtimes[i].Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
-	out, err := r.tickOrFreeze(fighterPrograms{own: programs[i], opp: programs[opponentProgramSlot(&runtimes[i].Context, r.p2[i], runtimes[i].lastP2)], all: programs}, &runtimes[i], r.keys[i])
+	out, err := r.tickOrFreeze(fighterPrograms{own: programs[i], all: programs}, &runtimes[i], r.keys[i])
 	if err != nil {
 		return fmt.Errorf("engine: Tick: side %v: %w", match.SideOfSlot(i), err)
 	}

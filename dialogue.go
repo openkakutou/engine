@@ -249,10 +249,10 @@ func applyDialogueTag(tag round.DialogueTag, p *dialoguePlayer) {
 		return
 	case "anim":
 		number, ok := tag.NumberAt(0)
-		if !ok || number < 0 || !ctx.AnimDefined(int(number), false) {
+		if !ok || number < 0 || !ctx.AnimDefined(int(number), evaluator.AnimSource{}) {
 			return
 		}
-		ctx.ChangeAnim(int(number), false)
+		ctx.ChangeAnim(int(number), evaluator.AnimSource{})
 	case "state":
 		number, ok := tag.NumberAt(0)
 		if !ok || !p.program.hasState(int(number)) {

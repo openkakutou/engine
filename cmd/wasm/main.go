@@ -167,10 +167,13 @@ type newMatchRequest struct {
 type FighterAnimState struct {
 	AnimNo   int `json:"animNo"`
 	AnimTime int `json:"animTime"`
-	// FromOpponent reports the animation is the opponent's (ChangeAnim2 in
-	// a custom state, a thrown fighter): draw it with the opponent's
-	// animations and sprites. Additive.
+	// FromOpponent reports the animation is another player's (ChangeAnim2 in
+	// a custom state, a thrown fighter, ChangeAnim with animplayerno or
+	// readplayerid): draw it with the animations of that player. Additive.
 	FromOpponent bool `json:"fromOpponent"`
+	// SpritesFromOpponent reports the sprites are another player's (ChangeAnim
+	// with spriteplayerno or readplayerid), whatever FromOpponent says. Additive.
+	SpritesFromOpponent bool `json:"spritesFromOpponent"`
 	// Scl is the ratio of the space the fighter's position is written in to the
 	// common 320-wide one (its character's 320 / localcoord width, or its state
 	// owner's in a custom state); X and Y of the fighter times Scl is where it
@@ -188,7 +191,7 @@ func animState(sess *session) [2]FighterAnimState {
 	var out [2]FighterAnimState
 	for i := range out {
 		c := &sess.runtimes[i].Context
-		out[i] = FighterAnimState{AnimNo: c.Anim, AnimTime: c.AnimElapsed, FromOpponent: c.AnimFromOpponent, Scl: c.Scl(), DrawScl: c.DrawScl()}
+		out[i] = FighterAnimState{AnimNo: c.Anim, AnimTime: c.AnimElapsed, FromOpponent: !c.AnimIsOwn(), SpritesFromOpponent: !c.SpritesAreOwn(), Scl: c.Scl(), DrawScl: c.DrawScl()}
 	}
 	return out
 }

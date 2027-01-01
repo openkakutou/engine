@@ -83,13 +83,13 @@ func scaled(v float64, ratio float32) float64 {
 // ClsnScale is what scales the fighter's Clsn1 and Clsn2 boxes: the ratio of the
 // character whose animation it shows (Ikemen GO's animlocalscl) and that
 // character's size.xscale and size.yscale (clsnScaleLocal, char.go:10595-10706).
-// A fighter shows its own animations unless it plays its opponent's (ChangeAnim2).
+// A fighter shows its own animations unless ChangeAnim or ChangeAnim2 gave it another's.
 // A helper's boxes follow its player's size (ClsnConsts), not its own, unless
 // it writes ownclsnscale.
 func (c *Context) ClsnScale() (anim, xscale, yscale float64) {
 	consts := c.shownConsts()
 	xscale, yscale = consts.Scales()
-	if c.ClsnOfMaker && !c.AnimFromOpponent {
+	if c.ClsnOfMaker && c.AnimIsOwn() {
 		xscale, yscale = c.ClsnConsts.Scales()
 	}
 	return float64(consts.RawLocalScl()), xscale, yscale
@@ -97,10 +97,10 @@ func (c *Context) ClsnScale() (anim, xscale, yscale float64) {
 
 // shownConsts are the constants of the character whose animation the fighter shows.
 func (c *Context) shownConsts() *Constants {
-	if c.AnimFromOpponent {
-		return c.StateOwnerCharacter.Consts
+	if c.AnimIsOwn() {
+		return c.Consts
 	}
-	return c.Consts
+	return c.AnimCharacter.Consts
 }
 
 // DrawScl is the ratio a consumer draws the fighter's sprites with: the

@@ -71,13 +71,9 @@ func compileAlpha(n callNode) code {
 	})
 }
 
-// animPlayerNo is the number of the player whose animation the fighter shows, its own unless ChangeAnim2 gave it one of
-// the owner of its state (v1.0.0, bytecode.go:3293-3294).
+// animPlayerNo is the number of the player whose animation the fighter shows (v1.0.0, bytecode.go:3293-3294).
 func (c *Context) animPlayerNo() int {
-	if c.AnimFromOpponent {
-		return c.StateOwner + 1
-	}
-	return c.selfSlot() + 1
+	return c.AnimSlot() + 1
 }
 
 // lastID is the last player id given: that of the last helper made, else of the last player (v1.0.0, system.go:2216-2254).

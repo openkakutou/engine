@@ -222,18 +222,18 @@ func TestApplyController_ChangeStateFromText_AllocatesNothingOnceWarm(t *testing
 func TestApplyController_ChangeStateAnimIsTheFightersOwn(t *testing.T) {
 	ctx := compiledTestContext()
 	ctx.Anims = map[int]air.Animation{40: {}}
-	ctx.Anim, ctx.AnimFromOpponent, ctx.PrevAnim = 820, true, 5
+	ctx.Anim, ctx.AnimSource, ctx.PrevAnim = 820, evaluator.AnimSource{Anim: 2}, 5
 
 	if _, err := ApplyController(ctrlOf("ChangeState", map[string]string{"value": "200", "anim": "41"}), ctx, anyState); err != nil {
 		t.Fatal(err)
 	}
-	if ctx.Anim != 820 || ctx.PrevAnim != 5 || !ctx.AnimFromOpponent {
+	if ctx.Anim != 820 || ctx.PrevAnim != 5 || ctx.AnimSource.Anim != 2 {
 		t.Errorf("a missing anim gives %d after %d, want 820 after 5", ctx.Anim, ctx.PrevAnim)
 	}
 	if _, err := ApplyController(ctrlOf("ChangeState", map[string]string{"value": "200", "anim": "40"}), ctx, anyState); err != nil {
 		t.Fatal(err)
 	}
-	if ctx.Anim != 40 || ctx.PrevAnim != 820 || ctx.AnimFromOpponent {
-		t.Errorf("anim %d after %d, the opponent's %v, want 40 after 820, its own", ctx.Anim, ctx.PrevAnim, ctx.AnimFromOpponent)
+	if ctx.Anim != 40 || ctx.PrevAnim != 820 || ctx.AnimSource.Anim != 0 {
+		t.Errorf("anim %d after %d, the source %v, want 40 after 820, its own", ctx.Anim, ctx.PrevAnim, ctx.AnimSource)
 	}
 }

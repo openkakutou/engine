@@ -119,3 +119,12 @@ func TestP2BodyDist_OfAFighterWithoutASizeBox_IsUndefined(t *testing.T) {
 		}
 	}
 }
+
+// The frame last drawn is that of the animation the fighter shows: one that came from another player since is another.
+func TestClsnOverlap_ReadsTheCurrentFrameOfAnAnimationOfAnotherPlayerThanTheOneDrawn(t *testing.T) {
+	ctx := facingFighters()
+	ctx.P2.AnimElapsed, ctx.P2.Drawn = 2, DrawnAnim{Time: 1, Source: AnimSource{Anim: 1}}
+	if got := evalFloat(t, "ClsnOverlap(Clsn2, 57, Clsn1)", ctx); got != 1 {
+		t.Errorf("before it acts = %v, want 1: the frame it is at, the one drawn was of another player's animation", got)
+	}
+}

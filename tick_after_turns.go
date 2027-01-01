@@ -70,14 +70,14 @@ func (r *tickRun) collectFrames() {
 	for _, i := range r.live {
 		r.frames[i] = r.outs[i].Frame
 		if ctx := &runtimes[i].Context; ctx.FrameChanged {
-			r.frames[i] = currentFrame(findAnimation(fighterPrograms{own: programs[i], opp: programs[opponentProgramSlot(ctx, r.p2[i], runtimes[i].lastP2)]}.anims(ctx), ctx.Anim), ctx.AnimElapsed)
+			r.frames[i] = currentFrame(findAnimation(fighterPrograms{own: programs[i], all: programs}.anims(ctx), ctx.Anim), ctx.AnimElapsed)
 			ctx.FrameChanged = false
 		}
 		// A helper that has acted and was given another animation by a fighter that acted after it shows the new boxes too.
 		for h := range runtimes[i].Helpers {
 			helper := &runtimes[i].Helpers[h]
 			if helper.Context.FrameChanged {
-				anims := fighterPrograms{own: programs[i], opp: programs[opponentProgramSlot(&helper.Context, helper.Context.P2Slot, runtimes[i].lastP2)]}.anims(&helper.Context)
+				anims := fighterPrograms{own: programs[i], all: programs}.anims(&helper.Context)
 				helper.Frame = currentFrame(findAnimation(anims, helper.Context.Anim), helper.Context.AnimElapsed)
 				helper.Context.FrameChanged = false
 			}

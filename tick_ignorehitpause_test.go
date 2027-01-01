@@ -145,7 +145,7 @@ func TestTickFighter_IgnoreHitPauseHitDef_CanHitWhileFrozen(t *testing.T) {
 	}
 
 	unfrozenRuntime := build(0)
-	_, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &unfrozenRuntime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	_, err := tickFighterAgainst(fighterPrograms{own: prog}, &unfrozenRuntime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatalf("tickFighter (unfrozen): %v", err)
 	}
@@ -154,7 +154,7 @@ func TestTickFighter_IgnoreHitPauseHitDef_CanHitWhileFrozen(t *testing.T) {
 	}
 
 	frozenRuntime := build(3)
-	_, err = tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &frozenRuntime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	_, err = tickFighterAgainst(fighterPrograms{own: prog}, &frozenRuntime, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatalf("tickFighter (frozen): %v", err)
 	}

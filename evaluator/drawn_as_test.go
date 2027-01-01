@@ -35,8 +35,10 @@ func TestEval_DrawnAs_OfAnother(t *testing.T) {
 
 func TestEval_AnimPlayerNo_AfterChangeAnim2(t *testing.T) {
 	ctx := duel(t, 0, match.FacingRight, 10, match.FacingLeft)
-	ctx.AnimFromOpponent, ctx.StateOwner = true, 1
+	ctx.AnimSource = AnimSource{Anim: 2}
 	checkTriggers(t, ctx, map[string]float64{"AnimPlayerNo": 2, "SpritePlayerNo": 1})
+	ctx.AnimSource = AnimSource{Anim: 2, Sprites: 2}
+	checkTriggers(t, ctx, map[string]float64{"AnimPlayerNo": 2, "SpritePlayerNo": 2})
 }
 
 // v1.0.0, char.go:4894-4897.

@@ -163,7 +163,7 @@ func TestTickFighter_ChangesTheRuntimeItIsGiven(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0); err != nil {
+	if _, err := tickFighterAgainst(fighterPrograms{own: prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	if rt.Context.Vars[1] != 5 || rt.Context.Time != 1 || !rt.animStep {

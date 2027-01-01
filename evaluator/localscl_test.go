@@ -253,8 +253,8 @@ func TestDrawScl_IsTheAnimationOwnersRatioNotTheStatesOwners(t *testing.T) {
 	if ctx.Scl() != 1 || ctx.DrawScl() != 0.5 {
 		t.Errorf("Scl %v DrawScl %v, want 1 and 0.5", ctx.Scl(), ctx.DrawScl())
 	}
-	ctx.AnimFromOpponent = true
-	ctx.P2 = &Context{Consts: constantsOfWidth(t, 320)}
+	ctx.P2 = &Context{Consts: constantsOfWidth(t, 320), FighterState: match.FighterState{Side: match.SideP2}}
+	ctx.ChangeAnim(0, AnimSource{Anim: 2})
 	if got := ctx.DrawScl(); got != 1 {
 		t.Errorf("playing the opponent's animation: DrawScl = %v, want 1", got)
 	}
@@ -263,9 +263,11 @@ func TestDrawScl_IsTheAnimationOwnersRatioNotTheStatesOwners(t *testing.T) {
 // The animation shown after ChangeAnim2 is the state owner's (animPN, char.go:
 // 8078-8080), who in a team match need not be P2.
 func TestClsnScale_AnimOfAnotherOwnerThanP2_ReadsTheStateOwner(t *testing.T) {
-	ctx := Context{Consts: constantsOfWidth(t, 320), InOpponentStates: true, AnimFromOpponent: true, StateOwner: 2}
+	ctx := Context{Consts: constantsOfWidth(t, 320), InOpponentStates: true, StateOwner: 2}
 	ctx.P2 = &Context{Consts: constantsOfWidth(t, 320)}
 	ctx.StateOwnerCharacter.Consts = constantsOfWidth(t, 640)
+	ctx.AnimSource = AnimSource{Anim: 3}
+	ctx.AnimCharacter = AnimCharacter{Consts: constantsOfWidth(t, 640)}
 	if got, _, _ := ctx.ClsnScale(); got != 0.5 {
 		t.Errorf("animation ratio = %v, want 0.5 (the state owner's 640, not P2's 320)", got)
 	}
@@ -301,5 +303,19 @@ func TestEval_LengthsThroughARedirection_AreInTheReadersSpace(t *testing.T) {
 		if got := evalFloat(t, expr, ctx); got != want {
 			t.Errorf("%s = %v, want %v", expr, got, want)
 		}
+	}
+}
+
+// A helper that shows the animation of another player has the boxes sized by that character, not by its player's size
+// (clsnScaleLocal, char.go:10595-10706).
+func TestClsnScale_OfAHelperShowingAnotherPlayersAnimation_IsThatCharacters(t *testing.T) {
+	ctx := Context{Consts: constantsOfWidth(t, 320), ClsnOfMaker: true, ClsnConsts: constantsOfWidth(t, 320).WithSize(map[string]float64{"size.xscale": 3})}
+	if _, xscale, _ := ctx.ClsnScale(); xscale != 3 {
+		t.Fatalf("its own animation: xscale = %v, want 3, its player's", xscale)
+	}
+	ctx.P2 = &Context{Consts: constantsOfWidth(t, 320).WithSize(map[string]float64{"size.xscale": 2}), FighterState: match.FighterState{Side: match.SideP2}}
+	ctx.ChangeAnim(0, AnimSource{Anim: 2})
+	if _, xscale, _ := ctx.ClsnScale(); xscale != 2 {
+		t.Errorf("the animation of another player: xscale = %v, want 2, that character's", xscale)
 	}
 }

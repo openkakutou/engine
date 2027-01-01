@@ -11,13 +11,12 @@ import (
 func TestEval_WhatTheFighterWasAndDoes(t *testing.T) {
 	ctx := Context{Physics: 'C', AirJumpCount: 2, Texts: []Text{{ID: 4}, {ID: 4}, {ID: 7}}}
 	ctx.Anims = map[int]air.Animation{200: {Frames: []air.Frame{{Time: 3}, {Time: 5}}}, 5: {Frames: []air.Frame{{Time: 3}, {Time: -1}}}}
-	ctx.OpponentAnims = ctx.Anims
 	ctx.ChangeStateType('S')
 	ctx.ChangeStateType('A')
 	ctx.ChangeMoveType('A')
 	ctx.ChangeMoveType('H')
-	ctx.ChangeAnim(5, true)
-	ctx.ChangeAnim(200, false)
+	ctx.ChangeAnim(5, AnimSource{Anim: 2})
+	ctx.ChangeAnim(200, AnimSource{})
 	foe := Context{P2: &ctx}
 	for expr, want := range map[string]float64{
 		"prevstatetype = S": 1, "prevstatetype != S": 0, "prevstatetype = A": 0,
@@ -29,7 +28,8 @@ func TestEval_WhatTheFighterWasAndDoes(t *testing.T) {
 		wantValue(t, expr, ctx, want)
 		wantValue(t, "p2, "+expr, foe, want)
 	}
-	ctx.ChangeAnim(5, true)
+	ctx.ChangeAnim(5, AnimSource{Anim: 2})
+	ctx.AnimCharacter = AnimCharacter{Anims: ctx.Anims}
 	ctx.AttackMul, ctx.HasAttackMul = 1.5, true
 	for expr, want := range map[string]float64{"animlength": -1, "incustomanim": 1, "prevanim": 200, "attackmul": 1.5} {
 		wantValue(t, expr, ctx, want)
@@ -80,4 +80,20 @@ func TestEval_RightEdgeInTheStatesOfAnotherIsInItsLengths(t *testing.T) {
 	wantValue(t, "screenwidth", ctx, 1280)
 	wantValue(t, "leftedge", ctx, -640)
 	wantValue(t, "rightedge", ctx, 640)
+}
+
+// The animation and its sprites come from two players when ChangeAnim names two.
+func TestContext_AnimIsOwnAndSpritesAreOwn_AreToldApart(t *testing.T) {
+	ctx := Context{}
+	if !ctx.AnimIsOwn() || !ctx.SpritesAreOwn() {
+		t.Errorf("before any ChangeAnim: own animation %v, own sprites %v, want both", ctx.AnimIsOwn(), ctx.SpritesAreOwn())
+	}
+	ctx.ChangeAnim(0, AnimSource{Anim: 2})
+	if ctx.AnimIsOwn() || !ctx.SpritesAreOwn() {
+		t.Errorf("animation of player 2: own animation %v, own sprites %v, want false, true", ctx.AnimIsOwn(), ctx.SpritesAreOwn())
+	}
+	ctx.ChangeAnim(0, AnimSource{Sprites: 2})
+	if !ctx.AnimIsOwn() || ctx.SpritesAreOwn() {
+		t.Errorf("sprites of player 2: own animation %v, own sprites %v, want true, false", ctx.AnimIsOwn(), ctx.SpritesAreOwn())
+	}
 }

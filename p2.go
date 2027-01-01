@@ -70,22 +70,6 @@ func p2SlotAt(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime
 	return best
 }
 
-// opponentProgramSlot is the slot of the program a fighter's opponent-side
-// states and animations come from: the owner of the custom state it runs
-// (Ikemen GO's ss.sb.playerNo), else its P2, else the last one it had, else its own.
-// shortcut: the slot an animation of the opponent came from is not kept: it is taken for the P2's.
-func opponentProgramSlot(ctx *evaluator.Context, p2 int, last lastP2) int {
-	switch {
-	case ctx.InOpponentStates:
-		return ctx.StateOwner
-	case p2 >= 0:
-		return p2
-	case last.known:
-		return last.slot
-	}
-	return ctx.SelfSlot()
-}
-
 // lastP2 is the slot of the last P2 a player had, which it still turns to once it has none (p2EnemyBackup,
 // v1.0.0, char.go:3374, 5140-5143, 6534-6544); known is false until it has had one.
 type lastP2 struct {

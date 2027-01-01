@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.151.0] - 2027-01-01
+
+### Added
+
+- `ChangeAnim` and `ChangeAnim2` read `animplayerno`, `spriteplayerno` and `readplayerid`, in the order of Ikemen GO v1.0.0: `elem` and `elemtime` are read before `value`.
+- The WASM output says whose sprites a fighter shows, `spritesFromOpponent`.
+
+### Changed
+
+- `Context.AnimSource` keeps the player an animation came from and the one whose sprites it is drawn with. It replaces `Context.AnimFromOpponent`, and `DrawnAnim.Source` replaces `DrawnAnim.FromOpponent`. `Context.AnimCharacter` replaces `OpponentAnims`. `Context.ChangeAnim` takes the source.
+
+### Fixed
+
+- In a team match, a fighter that shows the animation of an opponent keeps it when another opponent comes nearer.
+- `SpriteVar` reads the sprite file of the player whose sprites the fighter shows.
+
 ## [2.150.0] - 2027-01-01
 
 ### Added
@@ -1908,7 +1924,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.150.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.151.0...HEAD
+[2.151.0]: https://github.com/openkakutou/engine/compare/v2.150.0...v2.151.0
 [2.150.0]: https://github.com/openkakutou/engine/compare/v2.149.0...v2.150.0
 [2.149.0]: https://github.com/openkakutou/engine/compare/v2.148.0...v2.149.0
 [2.148.0]: https://github.com/openkakutou/engine/compare/v2.147.0...v2.148.0

@@ -47,7 +47,7 @@ var spriteVars = map[string]func(ctx *Context, group, image int, s Sprite) Value
 func spriteLength(ctx *Context, pixels int) Value { return floatValue(ctx.toReader(float64(pixels))) }
 
 // compileSpriteVar is SpriteVar(name): the sprite the animation is at in this tick, undefined without one. The animation
-// of another character shows the fighter's own sprites (changeAnim2, v1.0.0, char.go:4718-4724, 7418-7421).
+// is read in the sprite file of the player whose sprites it is drawn with (v1.0.0, char.go:7420, bytecode.go:4390-4417).
 func compileSpriteVar(n callNode) code {
 	name, err := onlyName(n)
 	if err != nil {
@@ -58,7 +58,7 @@ func compileSpriteVar(n callNode) code {
 		return failing(fmt.Errorf("evaluator: SpriteVar: unknown variable %q", name))
 	}
 	return reading(func(ctx *Context) Value {
-		sheet := ctx.Sheet
+		sheet := ctx.shownSheet()
 		group, image, found := ctx.shownSprite(ctx.AnimElapsed)
 		if sheet == nil || !found {
 			return undefined
@@ -73,6 +73,9 @@ func compileSpriteVar(n callNode) code {
 
 // compileDrawPal is DrawPal(group) and DrawPal(index): the palette of the sprite the fighter was last drawn with, under
 // the remaps in force; 0 without a sprite (Char.drawPal, v1.0.0, char.go:9506-9525).
+//
+// shortcut: the fighter's own sheet is read even when it is drawn with the sprites of another player; v1.0.0 takes
+// the place of the palette in the file of that player, then looks for it in the fighter's own list (char.go:9506-9525).
 func compileDrawPal(n callNode) code {
 	name, err := onlyName(n)
 	if err != nil {
@@ -108,7 +111,7 @@ func paletteNumber(name string) (int, error) {
 // has begun since at another element than its first (SetAnimElem finds the sprite, v1.0.0, anim.go:612-614); drawn is
 // false for one begun since.
 func (c *Context) drawnTime() (time int, drawn bool) {
-	isDrawnAnim := c.Drawn.No == c.Anim && c.Drawn.FromOpponent == c.AnimFromOpponent
+	isDrawnAnim := c.Drawn.No == c.Anim && c.Drawn.Source == c.AnimSource
 	if isDrawnAnim && c.Drawn.Time < c.AnimElapsed {
 		return c.Drawn.Time, true
 	}

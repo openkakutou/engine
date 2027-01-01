@@ -368,14 +368,13 @@ func (p FighterProgram) animationTable() map[int]air.Animation {
 	return indexAnimations(p.Animations)
 }
 
-// fighterPrograms are the programs a fighter's tick reads: its own, and its
-// opponent's, whose states it runs in a custom state (p2stateno,
-// TargetState) and whose animation it shows after ChangeAnim2 (Ikemen GO's
-// ss.sb.playerNo and animPN). all is the program of every slot of the match, nil for a caller that has two: the
-// states of a player that a SelfState names are read there, not in the opponent's (selfState, v1.0.0, char.go:6762-6772).
+// fighterPrograms are the programs a fighter's tick reads: its own, and all the program of every slot of the match, where
+// it finds those of the player whose states it runs in a custom state (p2stateno, TargetState; Ikemen GO's ss.sb.playerNo),
+// of a player that a SelfState names (selfState, v1.0.0, char.go:6762-6772), and of one whose animation a ChangeAnim
+// names (animPN). all is nil for a caller that runs one fighter alone: it finds its own everywhere.
 type fighterPrograms struct {
-	own, opp FighterProgram
-	all      *[match.MaxPlayers]FighterProgram
+	own FighterProgram
+	all *[match.MaxPlayers]FighterProgram
 }
 
 // states is the program whose states the fighter is running.
@@ -383,18 +382,23 @@ func (p fighterPrograms) states(ctx *evaluator.Context) FighterProgram {
 	if !ctx.InOpponentStates {
 		return p.own
 	}
-	if p.all != nil && ctx.StateOwner >= 0 && ctx.StateOwner < len(p.all) {
-		return p.all[ctx.StateOwner]
-	}
-	return p.opp
+	return p.of(ctx.StateOwner)
 }
 
-// anims is the program whose animation the fighter shows.
-func (p fighterPrograms) anims(ctx *evaluator.Context) FighterProgram {
-	if ctx.AnimFromOpponent {
-		return p.opp
+// of is the program of the player in slot: the fighter's own for a caller that has no other.
+func (p fighterPrograms) of(slot int) FighterProgram {
+	if p.all != nil && slot >= 0 && slot < len(p.all) {
+		return p.all[slot]
 	}
 	return p.own
+}
+
+// anims is the program whose animation the fighter shows (animPN).
+func (p fighterPrograms) anims(ctx *evaluator.Context) FighterProgram {
+	if ctx.AnimIsOwn() {
+		return p.own
+	}
+	return p.of(ctx.AnimSlot())
 }
 
 // appendMissing appends to dst each of src's names it does not hold yet.

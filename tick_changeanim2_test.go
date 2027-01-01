@@ -58,8 +58,8 @@ func changeAnim2Match(t *testing.T) []TickResult {
 func TestTick_ChangeAnim2IsReadAtOnceAndSelfAnimExistStaysOwn(t *testing.T) {
 	for tick, res := range changeAnim2Match(t) {
 		ctx := res.Fighters[match.SideP2].Context
-		if ctx.StateNo != 900 || !ctx.AnimFromOpponent || ctx.Anim != 300 {
-			t.Fatalf("tick %d: P2 state %d anim %d from opponent %v, want 900, 300, true", tick+1, ctx.StateNo, ctx.Anim, ctx.AnimFromOpponent)
+		if ctx.StateNo != 900 || ctx.AnimIsOwn() || ctx.Anim != 300 {
+			t.Fatalf("tick %d: P2 state %d anim %d from opponent %v, want 900, 300, true", tick+1, ctx.StateNo, ctx.Anim, !ctx.AnimIsOwn())
 		}
 		want := [5]int{1: -10, 2: 1, 3: 1, 4: 0}
 		for i := 1; i <= 4; i++ {

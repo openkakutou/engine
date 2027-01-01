@@ -65,17 +65,17 @@ type Context struct {
 	// Drawn is the animation the fighter is drawn with, which is not always the
 	// one it plays (see DrawnAnim).
 	Drawn DrawnAnim
+	// AnimCharacter is what the fighter reads of the players AnimSource names, without a link to them, which a match handed
+	// back does not hold. Set with AnimSource by ChangeAnim.
+	AnimCharacter AnimCharacter `json:"-"`
 	// Anims is the character's own animations by number, read by
 	// SelfAnimExist, and by AnimElem, AnimElemTime, AnimElemNo and AnimExist
-	// unless AnimFromOpponent (ShownAnims). Like Consts it is set once per
+	// unless the animation is another's (ShownAnims). Like Consts it is set once per
 	// fighter by FighterProgram.NewRuntime, so copying a Context copies one
 	// map header, not the table. Nil means the character has no animation.
 	Anims map[int]air.Animation
 	// OwnStates are the states of the character, for SelfStateNoExist; set and copied as Anims.
 	OwnStates StateLookup `json:"-"`
-	// OpponentAnims is the opponent's animations, the table a ChangeAnim2
-	// animation comes from; set by the root package each tick.
-	OpponentAnims map[int]air.Animation
 	// Sheet is the fighter's sprites, nil when the host gave none; set and copied as it is.
 	Sheet SpriteSheet `json:"-"`
 	// YAccel is the vertical acceleration the Gravity controller adds to
@@ -216,10 +216,13 @@ type Context struct {
 	// 11100).
 	HitOverrides [8]HitOverride
 	// InOpponentStates reports the fighter running its opponent's states (a
-	// custom state: p2stateno, TargetState; Ikemen GO's ss.sb.playerNo), and
-	// AnimFromOpponent its opponent's animation (ChangeAnim2), until
-	// SelfState and ChangeAnim.
-	InOpponentStates, AnimFromOpponent bool
+	// custom state: p2stateno, TargetState; Ikemen GO's ss.sb.playerNo), until
+	// SelfState.
+	InOpponentStates bool
+	// AnimSource is whose animation and sprites the fighter shows (animPN and spritePN, v1.0.0, char.go:3333-3334), set when the
+	// animation changes. Its zero value is the fighter's own, which a Context made by hand and a fighter that never took
+	// another's hold.
+	AnimSource AnimSource
 	// FrameChanged says that another fighter changed the animation after the turn of this one took its frame: the hits
 	// read the frame it has now.
 	FrameChanged bool
@@ -232,12 +235,11 @@ type Context struct {
 	// update, char.go:3497, 12191, 12254, 12472). Another fighter's expression through a redirection is the same, see
 	// Context.outOfState.
 	InState bool
-	// StateOwnerCharacter is the character whose states and animations the fighter runs besides its own: the owner of
-	// its custom state, set with StateOwner (the engine's takeStatesOf), else its opponent's, whose animation ChangeAnim2
-	// shows. The engine sets it at each turn: the fighter reads it without a link to that fighter, which a match handed
-	// back does not hold.
+	// StateOwnerCharacter is the character whose states the fighter runs besides its own: the owner of its custom state,
+	// set with StateOwner (the engine's takeStatesOf) and again at each turn while it lasts. The fighter reads it without
+	// a link to that fighter, which a match handed back does not hold. It means nothing outside a custom state.
 	StateOwnerCharacter OwnerCharacter
-	// StateOwner is the slot whose character's states and animations a custom
+	// StateOwner is the slot whose character's states a custom
 	// state is (while InOpponentStates): the one that sent the fighter there.
 	StateOwner int
 	// LocalScl is the localscl the fighter's position and speeds are written
@@ -1167,15 +1169,15 @@ type PauseRequest struct {
 }
 
 // AnimDefined reports whether animation no can be switched to: the invisible -2 always,
-// otherwise one of the table the animation comes from (the opponent's with fromOpponent).
+// otherwise one of the table of the character source names.
 // A fighter built without animations has no table to check, as in the tests.
-func (c *Context) AnimDefined(no int, fromOpponent bool) bool {
+func (c *Context) AnimDefined(no int, source AnimSource) bool {
 	if no == -2 {
 		return true
 	}
 	table := c.Anims
-	if fromOpponent {
-		table = c.OpponentAnims
+	if source.Anim != 0 {
+		table = c.characterOf(source).Anims
 	}
 	if len(table) == 0 {
 		return true
@@ -1185,13 +1187,13 @@ func (c *Context) AnimDefined(no int, fromOpponent bool) bool {
 }
 
 // ShownAnims is the table the current animation comes from (Ikemen GO's
-// c.animPN, char.go:5583-5595): the opponent's after ChangeAnim2, else the
-// character's own.
+// c.animPN, char.go:5583-5595): that of the character AnimSource names, else the
+// fighter's own.
 func (c *Context) ShownAnims() map[int]air.Animation {
-	if c.AnimFromOpponent {
-		return c.OpponentAnims
+	if c.AnimIsOwn() {
+		return c.Anims
 	}
-	return c.Anims
+	return c.AnimCharacter.Anims
 }
 
 // TeamStepKind is what a TagIn or TagOut asks of the team of a fighter.

@@ -268,7 +268,7 @@ func compileAnimElem(n animElemNode) code {
 }
 
 // DrawnAnim is the animation a fighter is drawn with: animation No, Time ticks
-// into it, FromOpponent when it is from the opponent's table.
+// into it, Source whose it is.
 //
 // Ikemen GO chooses the element to draw at two moments only (Animation.
 // UpdateSprite, v1.0.0): when the animation steps, before it steps
@@ -279,14 +279,14 @@ func compileAnimElem(n animElemNode) code {
 // first step, and the animation of the last step stays (animBackup,
 // char.go:12962-12966).
 type DrawnAnim struct {
-	No, Time     int
-	FromOpponent bool
+	No, Time int
+	Source   AnimSource
 }
 
 // DrawAnim makes the animation the fighter plays, at the time it is at, the one
 // it is drawn with.
 func (c *Context) DrawAnim() {
-	c.Drawn = DrawnAnim{No: c.Anim, Time: c.AnimElapsed, FromOpponent: c.AnimFromOpponent}
+	c.Drawn = DrawnAnim{No: c.Anim, Time: c.AnimElapsed, Source: c.AnimSource}
 }
 
 // SetAnimElem moves the animation the fighter shows, just restarted, to

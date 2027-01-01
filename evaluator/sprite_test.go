@@ -103,6 +103,11 @@ func TestDrawPal_ReadsThePaletteLastDrawn(t *testing.T) {
 	if got := evaluated(t, "DrawPal(Group)*10 + DrawPal(Index)", ctx); got.Number != 25 {
 		t.Errorf("in an animation just begun: %v, want 25", got)
 	}
+	ctx.Drawn = DrawnAnim{No: 10, Time: 4, Source: AnimSource{Anim: 2}}
+	if got := evaluated(t, "DrawPal(Group)*10 + DrawPal(Index)", ctx); got.Number != 25 {
+		t.Errorf("drawn with the animation of another player: %v, want 25", got)
+	}
+	ctx.Drawn = DrawnAnim{No: 200, Time: 4}
 	ctx.PalRemaps = ctx.PalRemaps.AfterRemapPal([2]int{2, 5}, [2]int{1, 7})
 	if got := evaluated(t, "DrawPal(Group)*10 + DrawPal(Index)", ctx); got.Number != 17 {
 		t.Errorf("once remapped: %v, want 17", got)
@@ -137,9 +142,25 @@ func TestSpriteTriggers_RefuseAnUnknownVariable(t *testing.T) {
 // The animation ChangeAnim2 takes from another character shows the fighter's own sprites (v1.0.0, char.go:4718-4724).
 func TestSpriteVar_InTheAnimationOfAnotherReadsTheFightersOwnSprite(t *testing.T) {
 	ctx := spriteContext()
-	ctx.AnimFromOpponent = true
-	ctx.OpponentAnims = map[int]air.Animation{10: {Number: 10, Frames: []air.Frame{{Group: 3, Image: 2, Time: -1}}}}
+	ctx.AnimSource = AnimSource{Anim: 2}
+	ctx.AnimCharacter.Anims = map[int]air.Animation{10: {Number: 10, Frames: []air.Frame{{Group: 3, Image: 2, Time: -1}}}}
 	if got := evaluated(t, "SpriteVar(width)", ctx); got.Number != 41 {
 		t.Errorf("SpriteVar(width) = %v, want 41, that of its own sprite", got)
+	}
+}
+
+// The animation shows the sprites of the player spriteplayerno names, and SpriteVar reads the sprite of that file
+// (v1.0.0, char.go:7420, bytecode.go:4390-4417).
+func TestSpriteVar_ReadsTheSpriteOfThePlayerTheSpritesComeFrom(t *testing.T) {
+	ctx := spriteContext()
+	ctx.Side, ctx.Team.Slot = 0, 0
+	ctx.Players = make([]*Context, 4)
+	enemy := &Context{Sheet: fakeSheet{{3, 2}: {Width: 7}}, Players: ctx.Players}
+	enemy.Side, enemy.Team.Slot = 1, 1
+	ctx.Players[1] = enemy
+	ctx.ChangeAnim(10, AnimSource{Sprites: 2})
+	ctx.AnimElapsed = 5
+	if got := evaluated(t, "SpriteVar(width)", ctx); got.Number != 7 {
+		t.Errorf("SpriteVar(width) = %v, want 7, that of the sprite of the player 2", got)
 	}
 }

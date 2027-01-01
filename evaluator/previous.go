@@ -22,11 +22,13 @@ func (c *Context) EnterMoveType(letter byte) {
 	c.ChangeMoveType(letter)
 }
 
-// ChangeAnim starts the animation number, the opponent's or the fighter's own (changeAnimEx, v1.0.0, char.go:4648-4665).
-func (c *Context) ChangeAnim(number int, fromOpponent bool) {
+// ChangeAnim starts the animation number of the character source names, with its sprites (changeAnimEx, v1.0.0,
+// char.go:4648-4690). The players of source must be present: see AnimSourceOf.
+func (c *Context) ChangeAnim(number int, source AnimSource) {
 	c.PrevAnim = c.Anim
 	c.Anim = number
-	c.AnimFromOpponent = fromOpponent
+	c.AnimSource = source
+	c.AnimCharacter = c.characterOf(source)
 	c.AnimElapsed = 0
 	c.RefreshClsnScale()
 }

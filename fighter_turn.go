@@ -50,7 +50,7 @@ func riseFromLyingDown(ctx *evaluator.Context, prog FighterProgram, runs *stateR
 		ctx.StateNo = 5120
 		ctx.ResetCounters()
 		ctx.StateChanged = true
-		return runs.followChanges(fighterPrograms{own: prog, opp: prog}, ctx, false)
+		return runs.followChanges(fighterPrograms{own: prog}, ctx, false)
 	}
 	if ctx.GetHit.DownRecoverTime > 0 {
 		ctx.GetHit.DownRecoverTime--
@@ -190,19 +190,14 @@ func (t *fighterTurn) readTables(round, tick int, seed int32) {
 	ctx.GameTime = tick
 	ctx.RandSeed = seed
 	ctx.YAccel = ctx.Consts.Lookup("movement.yaccel").Number
-	// The animation tables the triggers read: the fighter's own (set at its
-	// start when not precomputed) and the opponent's, which a ChangeAnim2
-	// shows, even one run later in this tick (built once when not precomputed).
+	// The animation table the triggers read: the fighter's own (set at its start when not precomputed).
 	if progs.own.animIndex != nil {
 		ctx.Anims = progs.own.animIndex
 	}
-	if progs.opp.animIndex != nil {
-		ctx.OpponentAnims = progs.opp.animIndex
-	} else if ctx.OpponentAnims == nil {
-		ctx.OpponentAnims = progs.opp.animationTable()
-	}
 	ctx.Sheet = progs.own.Sheet
-	setStateOwnerCharacter(ctx, progs.opp)
+	if ctx.InOpponentStates {
+		setStateOwnerCharacter(ctx, progs.of(ctx.StateOwner))
+	}
 }
 
 // readInput turns the fighter toward its opponent and recognizes its commands, unless the tick did.

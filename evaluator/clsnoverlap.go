@@ -72,7 +72,7 @@ func (c *Context) clsnOverlaps(own boxKind, id int, others boxKind) bool {
 func (c *Context) boxesTime() int {
 	run := c.runner()
 	hasActed := c.RunOrder <= run.RunOrder
-	isDrawnAnim := c.Drawn.No == c.Anim && c.Drawn.FromOpponent == c.AnimFromOpponent
+	isDrawnAnim := c.Drawn.No == c.Anim && c.Drawn.Source == c.AnimSource
 	if hasActed || !isDrawnAnim {
 		return c.AnimElapsed
 	}

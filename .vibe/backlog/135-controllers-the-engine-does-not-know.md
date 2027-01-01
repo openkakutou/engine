@@ -47,7 +47,6 @@ Left out: the angles, `xshear`, `focallength` and `projection` of an element; th
 - `HelperVar(ownprojectile)`, `preserve` and `clsnproxy` read back what was written, and the helper does nothing of it; a projectile's `ownpal` and `remappal` likewise.
 - `HitDefVar(guard.dist.height…)` and `depth…` read what the HitDef writes, else the constants: neither an `AttackDist` nor an earlier HitDef of the same state.
 - The `mul`, `dir`, `diradd` and `decay` of a `fall.envshake` are not kept from the HitDef.
-- `AnimPlayerNo` and `SpritePlayerNo` do not read the `animplayerno` and `spriteplayerno` of a `ChangeAnim`.
 - The x and y angles are kept and read, not drawn, nor `pivot`.
 - The game does not answer `Analog`, the length, position, volume and loop points of the music, `MotifVar`, `GameVar(persistlife)` and `persistmusic`, the name and the author of the lifebar, and a sound of the common file in `SoundVar`.
 - `IsHost` is always 0: v1.0.0 has a host online and in a replay, and the game does not play online yet. That is why it is not in `probe-triggers`, a recording being a replay. The lifebar's values, the music, `Analog`, `MotifVar`, `ProjClsnOverlap`, `XAngle` and `YAngle` are not in it either: tests of the engine and of the game alone cover them.

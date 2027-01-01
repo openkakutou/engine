@@ -366,7 +366,7 @@ func turnToward(ctx *evaluator.Context, dist float64) {
 		turnAnim = 6
 	}
 	if turnAnim >= 0 && ctx.Anim != turnAnim && len(ctx.Anims[turnAnim].Frames) > 0 {
-		ctx.ChangeAnim(turnAnim, false)
+		ctx.ChangeAnim(turnAnim, evaluator.AnimSource{})
 	}
 	ctx.Facing = ctx.Facing.Opposite()
 }
@@ -506,8 +506,8 @@ func (change *stateChange) apply(runner, on *evaluator.Context) {
 		if number < 0 && number != invisibleAnim {
 			number = 0
 		}
-		if on.AnimDefined(number, false) {
-			on.ChangeAnim(number, false)
+		if on.AnimDefined(number, evaluator.AnimSource{}) {
+			on.ChangeAnim(number, evaluator.AnimSource{})
 		}
 	}
 	if change.hasCtrl && change.ctrl >= 0 {

@@ -616,7 +616,7 @@ func TestHit_FighterInACustomStateGoesBackToItsOwnStatesWhenHit(t *testing.T) {
 			})
 			defender := &s.runtimes[match.SideP2].Context
 			defender.StateNo, defender.Ctrl = 8000, false
-			defender.InOpponentStates, defender.StateOwner, defender.AnimFromOpponent = true, int(match.SideP1), true
+			defender.InOpponentStates, defender.StateOwner, defender.AnimSource = true, int(match.SideP1), evaluator.AnimSource{Anim: int(match.SideP1) + 1}
 			own := map[int]air.Animation{c.state: {Frames: []air.Frame{{Time: -1}}}}
 			for n, anim := range defender.Anims {
 				own[n] = anim
@@ -637,8 +637,8 @@ func TestHit_FighterInACustomStateGoesBackToItsOwnStatesWhenHit(t *testing.T) {
 			if d.GetHit.Guarded != c.guard {
 				t.Fatalf("guarded %v, want %v", d.GetHit.Guarded, c.guard)
 			}
-			if d.StateNo != c.state || d.InOpponentStates || d.AnimFromOpponent {
-				t.Errorf("state %d in custom state %v animation of the owner %v, want state %d, back in its own states", d.StateNo, d.InOpponentStates, d.AnimFromOpponent, c.state)
+			if d.StateNo != c.state || d.InOpponentStates || !d.AnimIsOwn() {
+				t.Errorf("state %d in custom state %v animation of the owner %v, want state %d, back in its own states", d.StateNo, d.InOpponentStates, !d.AnimIsOwn(), c.state)
 			}
 			if d.Vars[1] != 1 || d.Vars[2] != 0 {
 				t.Errorf("var(1) %d var(2) %d, want 1 and 0 (its own state ran, not the owner's)", d.Vars[1], d.Vars[2])
@@ -1333,13 +1333,13 @@ func TestHit_AGetHitStateWithoutItsAnimLeavesTheOpponentsAnimation(t *testing.T)
 	})
 	defender := &s.runtimes[match.SideP2].Context
 	defender.StateNo, defender.Ctrl = 8000, false
-	defender.InOpponentStates, defender.StateOwner, defender.AnimFromOpponent = true, int(match.SideP1), true
+	defender.InOpponentStates, defender.StateOwner, defender.AnimSource = true, int(match.SideP1), evaluator.AnimSource{Anim: int(match.SideP1) + 1}
 	defender.Anims = map[int]air.Animation{0: {Frames: []air.Frame{{Time: -1}}}}
 	s.state.Fighters[match.SideP2].StateNo = 8000
 	s.step()
 	s.step()
 	d := s.ctx(match.SideP2)
-	if d.StateNo != 5000 || !d.AnimFromOpponent {
-		t.Errorf("state %d, animation from the opponent %v, want 5000 and true (anim 5000 is not in the defender's air)", d.StateNo, d.AnimFromOpponent)
+	if d.StateNo != 5000 || d.AnimIsOwn() {
+		t.Errorf("state %d, animation from the opponent %v, want 5000 and true (anim 5000 is not in the defender's air)", d.StateNo, !d.AnimIsOwn())
 	}
 }

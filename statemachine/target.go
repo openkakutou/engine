@@ -17,12 +17,6 @@ func init() {
 	registerActing("TargetAdd", applyTargetAdd)
 }
 
-// applyChangeAnim2 is ChangeAnim with the animation of the owner of the states of the fighter on, the opponent in a
-// custom state (bytecode.go:5529-5570): it shows its opponent's animation.
-func applyChangeAnim2(ctrl cns.Controller, runner, on *evaluator.Context) error {
-	return changeAnim(ctrl, runner, on, on.InOpponentStates)
-}
-
 // applyTargetAdd is targetAdd.Run (v1.0.0, bytecode.go:14906-14927, targetAddSctrl, char.go:9893-9907): the player or the
 // helper with the id playerid becomes a target of the fighter on, which counts it at once; the engine notes on the target
 // who holds it, also at once, when it was a target already too (ghv.addId).

@@ -3,6 +3,7 @@ package statemachine
 import (
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -222,7 +223,7 @@ func TestApplyController_ChangeAnim_ElemAndElemTime_MoveTheAnimationAtOnce(t *te
 // ChangeAnim2 looks the element up in the animations of the state's owner.
 func TestApplyController_ChangeAnim2_ElemIsLookedUpInTheOpponentsAnimation(t *testing.T) {
 	own := map[int]air.Animation{200: {Number: 200, Frames: []air.Frame{{Time: 1}, {Time: 1}, {Time: 1}}}}
-	ctx := evaluator.Context{Anims: own, OpponentAnims: threeElements, InOpponentStates: true}
+	ctx := evaluator.Context{Anims: own, InOpponentStates: true, StateOwner: int(match.SideP2), P2: &evaluator.Context{Anims: threeElements, FighterState: match.FighterState{Side: match.SideP2}}}
 	ctx = apply(t, controller("ChangeAnim2", "value", "200", "elem", "3"), ctx)
 	if ctx.AnimElapsed != 9 {
 		t.Errorf("AnimElapsed = %d, want 9, the opponent's element 3", ctx.AnimElapsed)
@@ -668,5 +669,33 @@ func TestGravity_InTheStatesOfACharacterOfAnotherSpace(t *testing.T) {
 	ctx = apply(t, controller("Gravity"), ctx)
 	if ctx.Velocity.Y != 6 {
 		t.Errorf("velocity %v, want 8 less 2", ctx.Velocity.Y)
+	}
+}
+
+// The parameters of ChangeAnim and ChangeAnim2 are evaluated in the order the compiler writes them, elem and elemtime
+// before the value (compiler_functions.go:580-611): the value reads what elem stored.
+func TestApplyController_ChangeAnim_ValueIsReadAfterElem(t *testing.T) {
+	for _, typ := range []string{"ChangeAnim", "ChangeAnim2"} {
+		ctx := apply(t, controller(typ, "elem", "1 + 0*(var(10) := 2)", "value", "300 + 0*(var(11) := var(10)*10+3)"), evaluator.Context{})
+		if ctx.Vars[11] != 23 {
+			t.Errorf("%s: var(11) = %d, want 23 (elem read before value)", typ, ctx.Vars[11])
+		}
+	}
+}
+
+// A player number that names nobody warns and is the fighter itself (changeAnim, v1.0.0, char.go:4698-4712); ChangeAnim2
+// reads none.
+func TestApplyController_ChangeAnim_InvalidPlayerNumber_WarnsAndChangesTheAnimationOfTheFighter(t *testing.T) {
+	ctx := apply(t, controller("ChangeAnim", "value", "200", "animplayerno", "9", "spriteplayerno", "7"), evaluator.Context{})
+	want := []string{"Invalid animPlayerNo: 9", "Invalid spritePlayerNo: 7"}
+	if !slices.Equal(ctx.Warnings, want) {
+		t.Errorf("warnings = %q, want %q", ctx.Warnings, want)
+	}
+	if ctx.Anim != 200 {
+		t.Errorf("Anim = %d, want 200, the fighter's own", ctx.Anim)
+	}
+	ctx = apply(t, controller("ChangeAnim2", "value", "200", "animplayerno", "9", "spriteplayerno", "7"), evaluator.Context{})
+	if len(ctx.Warnings) != 0 {
+		t.Errorf("ChangeAnim2 warnings = %q, want none: it reads neither number", ctx.Warnings)
 	}
 }

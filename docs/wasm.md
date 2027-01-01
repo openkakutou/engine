@@ -91,9 +91,12 @@ sound event, `common` unless prefixed `S`.
 array: `id`, `anim` (one of the owner's animations) and `animTime` (ticks
 into it), `x`, `y` (world position, Y up) and `facing`.
 
-A fighter's `animations` entry carries `fromOpponent` when it shows its
-opponent's animation (a thrown fighter in the thrower's state, after
-ChangeAnim2): draw it with the opponent's animations and sprites.
+A fighter's `animations` entry carries `fromOpponent` when it shows another
+player's animation (a thrown fighter in the thrower's state, after ChangeAnim2,
+or ChangeAnim with `animplayerno` or `readplayerid`): read the animation in that
+player's animations. `spritesFromOpponent` says that its sprites are another
+player's (ChangeAnim with `spriteplayerno` or `readplayerid`). Test each on its
+own: `spriteplayerno` sets the second alone, ChangeAnim2 the first alone.
 
 The match `state` carries `pauseTime` and `superTime`, the ticks left of a
 Pause and a SuperPause, `superDarken`: darken the screen while

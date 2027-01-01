@@ -56,7 +56,8 @@ func stepCommands(state *match.TeamState, programs *[match.MaxPlayers]FighterPro
 		// Every fighter turns before any acts: the first to act sees the others turned.
 		rt.Context.Facing = ctx.Facing
 		rt.Context.Anim, rt.Context.PrevAnim = ctx.Anim, ctx.PrevAnim
-		rt.Context.AnimElapsed, rt.Context.AnimFromOpponent = ctx.AnimElapsed, ctx.AnimFromOpponent
+		rt.Context.AnimElapsed = ctx.AnimElapsed
+		rt.Context.AnimSource, rt.Context.AnimCharacter = ctx.AnimSource, ctx.AnimCharacter
 	}
 	if ignoresKeys(ctx, ctx) {
 		rt.forgetKeys()

@@ -109,7 +109,7 @@ func land(ctx *evaluator.Context, prog FighterProgram, runs *stateRuns) error {
 	ctx.StateNo = 52
 	ctx.ResetCounters()
 	ctx.StateChanged = true
-	return runs.followChanges(fighterPrograms{own: prog, opp: prog}, ctx, false)
+	return runs.followChanges(fighterPrograms{own: prog}, ctx, false)
 }
 
 // warnIfMissing warns, as Ikemen GO's changeStateEx does (char.go:6639-

@@ -242,8 +242,8 @@ func enterAnim(ctx *evaluator.Context, def entryHeader) (animRestarted bool, err
 	}
 	// The state's anim is the fighter's own animation, even after a ChangeAnim2 took the
 	// opponent's (bytecode.go:5490, changeAnimEx's animPlayerNo, char.go:5031).
-	if hasAnim && animNo != -1 && ctx.AnimDefined(animNo, false) {
-		ctx.ChangeAnim(animNo, false)
+	if hasAnim && animNo != -1 && ctx.AnimDefined(animNo, evaluator.AnimSource{}) {
+		ctx.ChangeAnim(animNo, evaluator.AnimSource{})
 		animRestarted = true
 	}
 	return animRestarted, nil

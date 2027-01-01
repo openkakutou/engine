@@ -578,15 +578,15 @@ func init() {
 	// Family 8, animation and colours.
 	namedCases["changeanim"] = namedCase{
 		params:  map[string]string{"value": differs},
-		observe: bothOf(func(c *evaluator.Context) any { return [2]any{c.Anim, c.AnimFromOpponent} }),
-		want:    []any{[2]any{0, false}, [2]any{3, false}},
+		observe: bothOf(func(c *evaluator.Context) any { return [2]any{c.Anim, c.AnimSource.Anim} }),
+		want:    []any{[2]any{0, 0}, [2]any{3, 0}},
 	}
 	// ChangeAnim2 shows the animation of the owner of the states of the one named: another's, for the one in them.
 	namedCases["changeanim2"] = namedCase{
 		params:  map[string]string{"value": differs},
-		prepare: func(runner, enemy *evaluator.Context) { enemy.InOpponentStates = true },
-		observe: bothOf(func(c *evaluator.Context) any { return [2]any{c.Anim, c.AnimFromOpponent} }),
-		want:    []any{[2]any{0, false}, [2]any{3, true}},
+		prepare: func(runner, enemy *evaluator.Context) { enemy.InOpponentStates, enemy.P2 = true, runner },
+		observe: bothOf(func(c *evaluator.Context) any { return [2]any{c.Anim, c.AnimSource.Anim} }),
+		want:    []any{[2]any{0, 0}, [2]any{3, 1}},
 	}
 	// The effect is written on the one named, the version that gives the default blend is the runner's (bytecode.go:6035-6040).
 	namedCases["palfx"] = namedCase{

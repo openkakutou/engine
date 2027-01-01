@@ -84,9 +84,7 @@ func fighterTrigger(name string) readFunc {
 	case "animplayerno":
 		return func(ctx *Context) Value { return intValue(float64(ctx.animPlayerNo())) }
 	case "spriteplayerno":
-		// ChangeAnim2 keeps the character's own sprites (v1.0.0, char.go:4718-4724).
-		// shortcut: animplayerno and spriteplayerno of ChangeAnim are not read by the engine.
-		return func(ctx *Context) Value { return intValue(float64(ctx.selfSlot() + 1)) }
+		return func(ctx *Context) Value { return intValue(float64(ctx.SpriteSlot() + 1)) }
 	case "lastplayerid":
 		return func(ctx *Context) Value { return intValue(float64(ctx.lastID())) }
 	case "introstate", "outrostate", "ishost":
@@ -118,7 +116,7 @@ func fighterTrigger(name string) readFunc {
 		return func(ctx *Context) Value { return intValue(float64(animLength(ctx))) }
 	case "incustomanim":
 		// v1.0.0, bytecode.go:3348-3349.
-		return func(ctx *Context) Value { return boolValue(ctx.AnimFromOpponent) }
+		return func(ctx *Context) Value { return boolValue(!ctx.AnimIsOwn()) }
 	case "numtext":
 		return func(ctx *Context) Value { return intValue(float64(ctx.numText(-1))) }
 	case "topedge":

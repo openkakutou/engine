@@ -8,7 +8,6 @@ import (
 
 	"github.com/openkakutou/character/cmd"
 	"github.com/openkakutou/character/cns"
-	"github.com/openkakutou/engine/v2/evaluator"
 	"github.com/openkakutou/engine/v2/input"
 	"github.com/openkakutou/engine/v2/match"
 )
@@ -355,22 +354,6 @@ func TestTick_TheP2OfTheP2OfANeutralFighterIsNobody(t *testing.T) {
 	d.step()
 	if got := d.rts[match.SideP1].Context.Vars[0]; got != 5 {
 		t.Errorf("(P2, P2Dist X) + 5 read by a neutral fighter = %d, want 5: its P2 has nobody for P2", got)
-	}
-}
-
-// A fighter with no P2 that shows an animation of its opponent keeps the program it came from: the last P2 it had (the slot
-// the animation came from is not kept).
-func TestOpponentProgramSlot_WithNoP2IsTheLastOneItHad(t *testing.T) {
-	ctx := &evaluator.Context{}
-	ctx.Team = evaluator.TeamInfo{Slot: 0, Size: 1}
-	if got := opponentProgramSlot(ctx, -1, lastP2{slot: 1, known: true}); got != 1 {
-		t.Errorf("program slot with no P2 and a last one in slot 1 = %d, want 1", got)
-	}
-	if got := opponentProgramSlot(ctx, -1, lastP2{}); got != 0 {
-		t.Errorf("program slot with no P2 and none before = %d, want its own, 0", got)
-	}
-	if got := opponentProgramSlot(ctx, 3, lastP2{slot: 1, known: true}); got != 3 {
-		t.Errorf("program slot with a P2 in slot 3 = %d, want 3", got)
 	}
 }
 

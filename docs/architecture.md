@@ -91,7 +91,8 @@ flowchart LR
 
 - A redirection reads the fighter it names itself: `withRedirect` and its two quick variants (`evaluator/redirect.go`) set the reading state beside it (`readState`, `evaluator/reading.go`) and put the one before back. `ResetReading`, as a tick begins, drops what a recovered panic left. A fighter that is read twice (`enemy, enemy, X`, the reader itself) has the reading state of the innermost redirection while that one lasts.
 - Moments kept for a fighter that acts later: where the others stood as the tick began (`Context.TickStart`, set as the tick begins), the P2 decided at the start of its turn (nil when it has no enemy, then with the last P2 it had, `Context.P2Backup`, to turn to), chosen again when a ModifyPlayer changes a teamside in its turn. A fighter that acts sees those that acted before it as they are after their turn, those yet to act as the preparation left them.
-- What a fighter reads of the character whose states and animations it runs (a custom state, `ChangeAnim2`) is kept on the fighter itself: `Context.StateOwnerCharacter` (its constants, its `mugenversion`, whether it is of Ikemen GO), which the engine sets, so that they can be read from a match handed back.
+- What a fighter reads of the character whose states it runs in a custom state is kept on the fighter itself: `Context.StateOwnerCharacter` (its constants, its `mugenversion`, whether it is of Ikemen GO), which the engine sets, so that they can be read from a match handed back.
+- The players an animation and its sprites come from (`ChangeAnim`, `ChangeAnim2`, v1.0.0's `animPN` and `spritePN`) are kept on the fighter too: `Context.AnimSource` (their player numbers, 0 for its own) and `Context.AnimCharacter` (the animations and constants of the first, the sprite file of the second), set together by `Context.ChangeAnim`. They stay when the fighter is back in its own states (`evaluator/animsource.go`).
 
 ## `engine` (root)
 

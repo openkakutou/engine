@@ -180,7 +180,7 @@ func (r *tickRun) tickHelper(slot, serial int) error {
 	h.Context.Score, h.Context.ScoreBefore = state.Score, state.ScoreBefore
 	h.Context.BGPalFX, h.Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
 	inHitPause := h.HitPause > 0
-	res, err := tickFighter(fighterPrograms{own: prog, opp: programs[opponentProgramSlot(&h.Context, p2, rt.lastP2)], all: programs}, &h.FighterRuntime, helperIn, cfg.Tick, screen, cfg.Camera, state.Round, state.RandSeed)
+	res, err := tickFighter(fighterPrograms{own: prog, all: programs}, &h.FighterRuntime, helperIn, cfg.Tick, screen, cfg.Camera, state.Round, state.RandSeed)
 	if err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}

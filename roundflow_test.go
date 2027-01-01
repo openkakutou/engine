@@ -107,7 +107,7 @@ func TestPoseFighter_AFighterInItsOpponentsStatesEntersItsOwnPose(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt.Context.InOpponentStates, rt.Context.AnimFromOpponent = true, true
+	rt.Context.InOpponentStates, rt.Context.AnimSource = true, evaluator.AnimSource{Anim: 2}
 	result := round.RoundResult{Outcome: round.OutcomeKO, Winner: match.SideP1}
 	if err := poseFighter(FighterProgram{States: states}, &rt, &fs, match.SideP1, result); err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestPoseFighter_AFighterInItsOpponentsStatesEntersItsOwnPose(t *testing.T) 
 	if _, err := enterState(&rt.Context, def); err != nil {
 		t.Fatal(err)
 	}
-	if rt.Context.AnimFromOpponent {
+	if !rt.Context.AnimIsOwn() {
 		t.Error("its own pose shows its opponent's animation")
 	}
 }

@@ -26,7 +26,10 @@ func TestTickFighter_AMugenCharactersCommandsKeepTheQuirkInTheStatesOfAnIkemenOn
 		t.Fatal(err)
 	}
 	rt.Context.InOpponentStates = true
-	progs := fighterPrograms{own: own, opp: opp}
+	rt.Context.StateOwner = 1
+	var all [match.MaxPlayers]FighterProgram
+	all[0], all[1] = own, opp
+	progs := fighterPrograms{own: own, all: &all}
 	for tick, in := range []input.TickInput{{Left: true}, {}} {
 		if _, err := tickFighterAgainst(progs, &rt, &evaluator.Context{}, in, tick+1, [2]float64{}, evaluator.Camera{}, 1, 0); err != nil {
 			t.Fatal(err)

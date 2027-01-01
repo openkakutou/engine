@@ -56,7 +56,7 @@ func TestTick_ChangeStateByTheCurrentState_UsesTheNewAnimationsFirstFrameThisTic
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	out, err := tickFighterAgainst(fighterPrograms{own: prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestTick_ChangeStateIntoAStateWithAHitDef_ReportsItsHitDefThisTick(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	_, err = tickFighterAgainst(fighterPrograms{own: prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestTick_ChangeAnimByTheCurrentState_UsesTheNewAnimationsFirstFrameThisTick
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := tickFighterAgainst(fighterPrograms{own: prog, opp: prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
+	out, err := tickFighterAgainst(fighterPrograms{own: prog}, &rt, &evaluator.Context{}, input.TickInput{}, 1, [2]float64{}, evaluator.Camera{}, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
