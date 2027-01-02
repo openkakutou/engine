@@ -71,11 +71,6 @@ func flagSet(names ...string) (set AssertFlags) {
 // AssertFlagSet is a set of flags of known names.
 func AssertFlagSet(names ...string) AssertFlags { return flagSet(names...) }
 
-// With is f and other together.
-func (f AssertFlags) With(other AssertFlags) AssertFlags {
-	return AssertFlags{f[0] | other[0], f[1] | other[1]}
-}
-
 // KeptInHitPause are the flags of f that a WinMUGEN character's hit pause keeps
 // (char.go:12423-12434).
 func (f AssertFlags) KeptInHitPause() AssertFlags {

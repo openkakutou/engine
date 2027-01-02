@@ -66,7 +66,7 @@ flowchart TD
 
 - The core counts no round: `TickConfig.Round` tells it the wins the triggers read.
 - The match layer holds the only count: `Before` is the rounds before the one being played, `Progress()` has that one too once it is over. A host reads it and keeps none; `cmd/wasm`, which runs `Tick` without a runner, keeps its session's.
-- What a mode wants of the fight is a neutral setting: training, for instance, is flags the host asserts for everyone (`TickConfig.Asserted`), not a mode the engine knows.
+- What a mode wants of the fight is a neutral setting: training, for instance, is a common states file the host loads (`LoadModeFighterProgramFS`) and the name of its mode (`TickConfig.GameMode`), not a mode the engine knows.
 
 ## How the fighters read each other
 

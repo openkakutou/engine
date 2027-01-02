@@ -383,14 +383,13 @@ func (rt *FighterRuntime) koEcho(silent bool, frames int) (percent int) {
 // finishActions is the end of the action of every player and helper, once all have acted (actionFinish, v1.0.0,
 // char.go:12194-12255, 13396-13399): who has no life left is knocked out, unless a NoKO spares it. A KO asks for the sound of its char, added to sounds.
 func finishActions(state *match.TeamState, runtimes *[match.MaxPlayers]FighterRuntime, live []int, cfg TickConfig, sounds *[match.MaxPlayers][]evaluator.SoundEvent) {
-	spared, silent := cfg.Asserted.Has("globalnoko"), cfg.Asserted.Has("nokosnd")
+	var spared, silent bool
 	for _, i := range live {
 		spared = spared || GlobalAsserted(&runtimes[i], "globalnoko")
 		silent = silent || GlobalAsserted(&runtimes[i], "nokosnd")
 	}
 	finish := func(ref evaluator.TargetRef, rt *FighterRuntime) {
 		ctx := &rt.Context
-		ctx.Asserted = ctx.Asserted.With(cfg.Asserted)
 		ctx.NoKO = spared || ctx.Asserted.Has("noko")
 		if rt.HitPause <= 0 && !rt.heldByPause {
 			before := ctx.KnockedOut
@@ -490,6 +489,12 @@ func markOverKO(ctx *evaluator.Context) {
 // (GSF_intro, a global flag), which holds the round clock in RoundState 1.
 func IntroAsserted(rt *FighterRuntime) bool {
 	return GlobalAsserted(rt, "intro")
+}
+
+// CallsSkipped reports a fighter, or one of its helpers, asserting skipRoundDisplay and skipFightDisplay, which the
+// round clock reads (fightscreen.go:3534, 3630).
+func CallsSkipped(rt *FighterRuntime) (skipRound, skipFight bool) {
+	return GlobalAsserted(rt, "skiprounddisplay"), GlobalAsserted(rt, "skipfightdisplay")
 }
 
 // IntroSkipForbidden reports a fighter, or one of its helpers, asserting

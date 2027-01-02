@@ -510,3 +510,22 @@ func TestTick_AReversalDefLooksAtTheOverriddenClsn1OfBoth(t *testing.T) {
 		}
 	}
 }
+
+// The getpower of a hit a helper reverses is given to its player in the helper's next action, once (ghv.power and mhv.power
+// are added for every char, v1.0.0, char.go:12162-12169). markReversed leaves it in PendingHitPower, as this does.
+func TestTick_AHelperThatReverses_GivesItsPlayerTheGetPowerOnce(t *testing.T) {
+	state, progs, rts := projMatch(t, spawnerProgram(nil), 900)
+	gave := func(tick int, _ *match.MatchState, rts *[2]FighterRuntime) {
+		if tick == 3 {
+			rts[0].Helpers[0].Context.PendingHitPower = 50
+		}
+	}
+	all := runProjWith(t, state, progs, rts, make([]evaluator.Camera, 5), gave)
+	power := func(i int) int { return all[i].Fighters[0].Context.Power }
+	if got := power(2) - power(1); got != 50 {
+		t.Errorf("the player's power rose by %d in the helper's next action, want 50", got)
+	}
+	if got := power(3) - power(2); got != 0 {
+		t.Errorf("the player's power rose by %d a tick later, want it given once", got)
+	}
+}

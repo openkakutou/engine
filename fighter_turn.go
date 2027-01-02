@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"math"
 
 	"github.com/openkakutou/character/air"
@@ -234,7 +235,7 @@ func (t *fighterTurn) readFrame() {
 
 // runSpecialStates runs the special states before the current one.
 func (t *fighterTurn) runSpecialStates() error {
-	ctx, prog := t.ctx, t.prog
+	ctx := t.ctx
 	// Ikemen GO's actionRun (char.go): states -3, -2 then -1 run every
 	// tick, each as its own phase, before the current state. A ChangeState
 	// stops only the state it is in; the next phase still runs and sees the
@@ -244,19 +245,28 @@ func (t *fighterTurn) runSpecialStates() error {
 	ctx.TurnSounds = nil
 	t.runs = stateRuns{unsupported: t.runtime.Unsupported[:0], skippedCalls: t.runtime.SkippedCalls[:0]}
 	for _, number := range specialStates {
-		// A helper runs one only with its keyctrl (char.go:11934-11950), and a
-		// fighter in its opponent's states runs only its own -2.
-		if !prog.hasState(number) || (ctx.IsHelper && !helperRunsSpecial(ctx, number)) || (ctx.InOpponentStates && number != -2 && number != -4) {
-			continue
-		}
-		special, err := prog.stepIn(ctx, number, t.frozen)
-		if err != nil {
+		if err := t.runSpecialState(number); err != nil {
 			return err
 		}
-		t.runs.warnings = append(t.runs.warnings, special.Warnings...)
-		t.runs.unsupported = appendMissing(t.runs.unsupported, special.Unsupported)
-		t.runs.skippedCalls = appendMissing(t.runs.skippedCalls, special.SkippedCalls)
 	}
+	return nil
+}
+
+// runSpecialState runs the special state number when the fighter runs it, and collects what it reports.
+func (t *fighterTurn) runSpecialState(number int) error {
+	ctx, prog := t.ctx, t.prog
+	// A helper runs one only with its keyctrl (char.go:11934-11950), and a
+	// fighter in its opponent's states runs only its own -2.
+	if !prog.hasState(number) || (ctx.IsHelper && !helperRunsSpecial(ctx, number)) || (ctx.InOpponentStates && number != -2 && number != -4) {
+		return nil
+	}
+	special, err := prog.stepIn(ctx, number, t.frozen)
+	if err != nil {
+		return err
+	}
+	t.runs.warnings = append(t.runs.warnings, special.Warnings...)
+	t.runs.unsupported = appendMissing(t.runs.unsupported, special.Unsupported)
+	t.runs.skippedCalls = appendMissing(t.runs.skippedCalls, special.SkippedCalls)
 	return nil
 }
 
@@ -629,4 +639,32 @@ func gravityFor(ctx *evaluator.Context) float64 {
 		return 0
 	}
 	return ctx.Gravity()
+}
+
+// runGlobalState runs the Statedef -4 of a fighter or helper a pause holds: Ikemen GO's actionRun runs it before it looks
+// at the pause, so that no pause or super pause stops it (v1.0.0, char.go:11926-11931, 13385-13393; "not halted by
+// Pause/SuperPause" says data/training.zss). The states -3 to -1 and the current state wait for the pause to end. It
+// returns the warnings of the run.
+func runGlobalState(progs fighterPrograms, runtime *FighterRuntime, in input.TickInput, tick int, screen [2]float64, camera evaluator.Camera, round int, seed int32) ([]string, error) {
+	ctx := &runtime.Context
+	if !progs.own.hasState(-4) {
+		return nil, nil
+	}
+	t := &turnNow
+	*t = fighterTurn{progs: progs, prog: progs.own, runtime: runtime, ctx: ctx, in: in, frozen: runtime.HitPause > 0}
+	defer func() { *t = fighterTurn{} }()
+	ctx.ScreenLeft, ctx.ScreenRight = screen[0], screen[1]
+	ctx.Camera = camera
+	ctx.HitPauseTime = runtime.HitPause
+	t.readTables(round, tick, seed)
+	ctx.TurnSounds = nil
+	t.runs = stateRuns{unsupported: runtime.Unsupported[:0], skippedCalls: runtime.SkippedCalls[:0]}
+	err := t.runSpecialState(-4)
+	leaveState(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("Statedef -4: %w", err)
+	}
+	runtime.Unsupported, runtime.SkippedCalls = t.runs.unsupported, t.runs.skippedCalls
+	handOnSounds(ctx)
+	return t.runs.warnings, nil
 }

@@ -128,12 +128,15 @@ type Match struct {
 	// RecordedOn is the program the match was recorded on when it is not v1.0.0: nightly4aa65050, which
 	// has the five rules the engine corrects (docs/departures.md).
 	RecordedOn string `json:"recordedOn"`
-	P1         string `json:"p1"`
-	P2         string `json:"p2"`
-	P3         string `json:"p3"`
-	P4         string `json:"p4"`
-	TMode1     string `json:"tmode1"`
-	TMode2     string `json:"tmode2"`
+	// Mode is the game mode of Ikemen GO the match was recorded in, by the name setGameMode takes ("training"); empty is a
+	// quick versus. The engine's own run plays none: only the games that play the mode read it.
+	Mode   string `json:"mode"`
+	P1     string `json:"p1"`
+	P2     string `json:"p2"`
+	P3     string `json:"p3"`
+	P4     string `json:"p4"`
+	TMode1 string `json:"tmode1"`
+	TMode2 string `json:"tmode2"`
 	// Stage is the stage .def as Ikemen GO names it (record.sh passes it to
 	// -s and checks the bounds and start positions below against it).
 	Stage      string  `json:"stage"`

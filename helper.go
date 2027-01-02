@@ -146,6 +146,7 @@ func (r *tickRun) tickHelper(slot, serial int) error {
 	// does not run: both see the tick's screen and camera.
 	h.Context.ScreenLeft, h.Context.ScreenRight, h.Context.Camera = screen[0], screen[1], cfg.Camera
 	h.Context.HomeSide, h.Context.MatchNo = cfg.HomeSide, cfg.MatchNo
+	h.Context.GameMode = cfg.GameMode
 	h.Context.MatchInfo = cfg.MatchInfo
 	h.Context.Ikemen100Bugs = cfg.Ikemen100Bugs
 	h.shownPalFX = h.Context.PalFX
@@ -154,13 +155,6 @@ func (r *tickRun) tickHelper(slot, serial int) error {
 	backHeld := h.backHeld(rt)
 	h.holdsPlayersBack = backHeld && !h.Context.KeyCtrl[0]
 	h.unborn = false
-	if h.heldByPause {
-		settleInPause(&h.FighterRuntime)
-		h.Context.Guarding = canGuardNow(&h.Context, backHeld)
-		h.Context.MoveHit.Power = 0
-		holdInside(&h.FighterRuntime, cfg.limits(), cfg.Screen)
-		return nil
-	}
 	h.Context.Team = rt.Context.Team
 	h.Context.RoundStart = rt.Context.RoundStart
 	h.Context.RoundState, h.Context.RoundEnd = rt.Context.RoundState, rt.Context.RoundEnd
@@ -171,16 +165,19 @@ func (r *tickRun) tickHelper(slot, serial int) error {
 	helperIn := h.shifted
 	// Its keys were moved by the pairs as its commands were updated.
 	forgetInputShift(state, &h.FighterRuntime)
-	h.inputStepped = true // its commands were updated before anyone acted (stepHelperCommands)
-	h.jammed = false
+	if !h.heldByPause {
+		h.inputStepped = true // its commands were updated before anyone acted (stepHelperCommands)
+		h.jammed = false
+	}
 	h.Context.P2, h.Context.P2Slot = contextAt(state, runtimes, p2), p2
 	h.Context.Players = playersSeenBy(state, p2)
 	prepareCornerPush(&h.Context, runtimes, live, slot, h.Serial, state.SuperTime > 0, screen)
 	rt.hooks.forTurn(state, runtimes, programs, slot, &h.Context)
 	h.Context.Score, h.Context.ScoreBefore = state.Score, state.ScoreBefore
 	h.Context.BGPalFX, h.Context.SpecialFlags = state.BGPalFX, state.SpecialFlags
-	inHitPause := h.HitPause > 0
-	res, err := tickFighter(fighterPrograms{own: prog, all: programs}, &h.FighterRuntime, helperIn, cfg.Tick, screen, cfg.Camera, state.Round, state.RandSeed)
+	// Its turn is a player's: one prologue and one epilogue, whether a pause holds it (it runs its Statedef -4 and stands
+	// still) or not (actionRun, v1.0.0, char.go:11926-11931, 13385-13393).
+	res, err := r.tickOrFreeze(fighterPrograms{own: prog, all: programs}, &h.FighterRuntime, helperIn)
 	if err != nil {
 		return fmt.Errorf("helper %d: %w", h.Context.HelperID, err)
 	}
@@ -188,11 +185,10 @@ func (r *tickRun) tickHelper(slot, serial int) error {
 	state.Score = h.Context.Score
 	state.BGPalFX, state.SpecialFlags = h.Context.BGPalFX, h.Context.SpecialFlags
 	r.shareRoundTimer(h.Context.RoundTimer)
-	takeHitDamage(&h.Context)
-	// Given at the end of the turn, a pause or not (actionRun, v1.0.0, char.go:12166-12169).
-	h.Context.MoveHit.Power = 0
-	spendMoveTime(state, &h.FighterRuntime, inHitPause)
-	h.Context.DustSpacing++
+	if res.Frozen {
+		// A helper guards with the keys it is guarded with, its player's or its own (backHeld), not only with its own.
+		h.Context.Guarding = canGuardNow(&h.Context, backHeld)
+	}
 	h.Frame = res.Frame
 	rt.hooks.endTurn(&h.Context)
 	forgetHitsReceived(&h.FighterRuntime)

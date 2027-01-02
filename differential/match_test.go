@@ -46,6 +46,25 @@ func TestLoadMatch_ReadsTheConfigAndTheScript(t *testing.T) {
 	}
 }
 
+// A match folder names the mode of Ikemen GO it was recorded in; without one it is a quick versus.
+func TestLoadMatch_ReadsTheModeTheMatchWasRecordedIn(t *testing.T) {
+	for _, c := range []struct{ json, want string }{
+		{strings.Replace(sampleMatchJSON, `{"p1"`, `{"mode":"training","p1"`, 1), "training"},
+		{sampleMatchJSON, ""},
+	} {
+		dir := t.TempDir()
+		writeFile(t, dir, "match.json", c.json)
+		writeFile(t, dir, "inputs.txt", "3 R -\n")
+		m, err := LoadMatch(dir)
+		if err != nil {
+			t.Fatalf("LoadMatch: %v", err)
+		}
+		if m.Mode != c.want {
+			t.Errorf("mode = %q, want %q", m.Mode, c.want)
+		}
+	}
+}
+
 func TestLoadMatch_Errors(t *testing.T) {
 	cases := map[string]struct{ matchJSON, inputs, want string }{
 		"unknown key":    {`{"p1":"a","p2":"b","bogus":1}`, "1 - -\n", "bogus"},

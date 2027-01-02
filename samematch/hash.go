@@ -155,6 +155,8 @@ var skips = []skip{
 	{typ: reflect.TypeOf(engine.Explod{}), field: "Reflection", reason: "the explod's reflection (item 119), read by the host that draws it only"},
 	{typ: reflect.TypeOf(engine.Projectile{}), field: "Shadow", reason: "the projectile's projshadow (item 119), read by the host that draws it only"},
 	{typ: reflect.TypeOf(engine.Projectile{}), field: "Reflection", reason: "the projectile's projreflection (item 119), read by the host that draws it only"},
+	{typ: reflect.TypeOf(round.Clock{}), field: "skipRound", reason: "whether a fighter asserts skipRoundDisplay, set by the runner before each step; what it decides, when the fight starts, is hashed in the clock's intro"},
+	{typ: reflect.TypeOf(round.Clock{}), field: "skipFight", reason: "whether a fighter asserts skipFightDisplay, as skipRound"},
 	{typ: reflect.TypeOf(round.Clock{}), field: "leftFight", reason: "whether the last clock step took the round out of the fight, set by every step and read by the runner of the same tick for the round timer (item 099); what it counts, the timer, is hashed"},
 	{typ: reflect.TypeOf(round.Timings{}), field: "OverForceWinTime", reason: "over.forcewintime (item 104), 0 (the default 900) in every match here; what it decides, when the clock leaves the wait for the fighters at rest, is hashed in the clock's own counters"},
 	{typ: reflect.TypeOf(engine.RoundRunner{}), field: "roundTimer", reason: "the round's timer at its start (item 095), kept for the next round; the timer itself is hashed in the match state"},

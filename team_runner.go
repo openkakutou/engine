@@ -350,6 +350,7 @@ func (r *TeamRunner) Step(in [match.MaxPlayers]input.TickInput, cfg TickConfig) 
 			notOver = notOver || GlobalAsserted(&r.Match.Runtimes[slot], "roundnotover")
 		}
 	}
+	r.tellCalls(r.Clock)
 	r.Clock.SetPoseSkip(pressed, forbidden, notOver)
 	r.Clock.CountFrames(r.extra)
 	timeHeld, counted, kept := r.timeHeld(), r.Fight.Round, r.record
@@ -460,6 +461,19 @@ func (r *TeamRunner) turnsMatchLost() bool {
 	return false
 }
 
+// tellCalls gives clock what the fighters assert of skipRoundDisplay and skipFightDisplay.
+func (r *TeamRunner) tellCalls(clock *round.Clock) {
+	skipRound, skipFight := false, false
+	for slot := range match.MaxPlayers {
+		if !r.Match.State.IsPresent(slot) {
+			continue
+		}
+		roundCall, fightCall := CallsSkipped(&r.Match.Runtimes[slot])
+		skipRound, skipFight = skipRound || roundCall, skipFight || fightCall
+	}
+	clock.SkipCalls(skipRound, skipFight)
+}
+
 // clockArguments is what the fighters tell the round clock before its step:
 // whether one asserts intro, and whether every one on the field is at rest.
 func (r *TeamRunner) clockArguments() (intro, settled bool) {
@@ -479,6 +493,7 @@ func (r *TeamRunner) clockArguments() (intro, settled bool) {
 // fight (RoundState 2), as RoundRunner.InFightAfterStep does.
 func (r *TeamRunner) InFightAfterStep() bool {
 	next := *r.Clock
+	r.tellCalls(&next)
 	intro, settled := r.clockArguments()
 	next.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled)
 	return next.State() == 2

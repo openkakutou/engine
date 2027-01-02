@@ -64,3 +64,17 @@ func TestFightTime_CountsTheRoundsBefore(t *testing.T) {
 		t.Errorf("played %d, total %d, want 20 and 1120", info.TimePlayed, info.TimeTotal)
 	}
 }
+
+// The name of the host's mode, given in the tick's configuration, is what every fighter's GameMode trigger reads.
+func TestTick_TheFightersReadTheNameOfTheHostsMode(t *testing.T) {
+	for mode, want := range map[string]int{"training": 1, "versus": 0, "": 0} {
+		m := flagReaders(t, "nobg", `GameMode = "training"`)
+		_, err := TickTeams(m, noInput, TickConfig{Bounds: testBounds(), Tick: 1, ComboWindow: 60, GameMode: mode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := m.Runtimes[1].Context.Vars[0]; got != want {
+			t.Errorf("mode %q: GameMode = \"training\" reads %d, want %d", mode, got, want)
+		}
+	}
+}

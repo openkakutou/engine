@@ -35,7 +35,7 @@ Every feature and fix touching MUGEN/Ikemen GO formats or behavior must be compa
 
 Explicitly **not** in scope: menus, character selection, and overall game flow — that is `game` territory. See `github.com/openkakutou/roadmap`'s `.vibe/decisions/004` and `.vibe/decisions/008`.
 
-**No mode in the engine (MUST).** The engine is open for extension and closed to modification: nothing in it is there for one game mode (survival, arcade, training, bonus games...). A rule that a mode changes is a neutral setting the engine takes (`RoundRunner.Before.MaxDraws`, `TickConfig.Asserted`), the mode's file declares it (`rules.noDraws` in `game`'s `survival.jsonc`), and `game` passes it on. The `GameMode` trigger only reads the name the host gives.
+**No mode in the engine (MUST).** The engine is open for extension and closed to modification: nothing in it is there for one game mode (survival, arcade, training, bonus games...). A rule that a mode changes is a neutral setting the engine takes (`RoundRunner.Before.MaxDraws`, `TickConfig.GameMode`, the common states files a host names with `LoadModeFighterProgramFS`), the mode's file declares it (`rules.noDraws` in `game`'s `survival.jsonc`), and `game` passes it on. The `GameMode` trigger only reads the name the host gives.
 
 ## Cross-repo dependencies <!-- keep -->
 

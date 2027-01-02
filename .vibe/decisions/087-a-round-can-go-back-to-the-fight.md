@@ -25,3 +25,5 @@ stateDiagram-v2
 **Rejected alternatives:** two conditions in the engine on the turn, which matched the recording but came from no rule: the cause was `tag.zss`, not loaded. Keeping the last enemy as the P2, which triggers would read.
 **Checked with:** the 628 control fights, where none ends another way; one score changes, Ryo Saeba, whose bomb hits him first: nobody has the first attack then, as in v1.0.0 (char.go:12368-12371, bytecode.go:3321).
 **Known limits:** the last P2 is forgotten between rounds, where v1.0.0 keeps it. In a tick of several frames that goes back to the fight, the time is stepped before the fighters act, not after. `demo.zss`, `training.zss` and, in a match of two, `system.zss` are still not loaded.
+
+**Amendment (2027-01-01):** a host can now load `training.zss`: `LoadModeFighterProgramFS` takes the names of the common states files of its mode after `tag.zss`, and `TickConfig.GameMode` gives the name the file reads. The known limit "`training.zss` ... not loaded" is true of the engine's own loaders only.

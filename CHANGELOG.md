@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.157.0] - 2027-01-02
+
+### Added
+
+- `LoadModeFighterProgramFS` loads, after the common states of the action loader, the further common states files a game names for its mode, so that a mode's rules can live in a file as in Ikemen GO.
+- The round clock takes `SkipCalls`, and the round and team runners give it what the fighters assert of `skipRoundDisplay` and `skipFightDisplay`: a round whose fighters skip the calls starts its fight as soon as the introductions are over, as Ikemen GO's does.
+- `differential.Match` reads an optional `mode`, the game mode of Ikemen GO a match was recorded in.
+- `TickConfig.GameMode` gives every fighter and helper the name of the game's mode, which the `GameMode` trigger reads; it used to read an empty name in a match played through `Tick`.
+
+### Removed
+
+- `TickConfig.Asserted` and `AssertFlags.With`: the host that used them (Training's flags) gets its rules from a common states file now.
+
+### Fixed
+
+- A fighter or a helper that a Pause or a SuperPause holds still runs its `Statedef -4`, as in Ikemen GO v1.0.0 (`data/training.zss` relies on it); its current state and the other negative states wait for the pause to end.
+- The power a helper earns is given to its player in the helper's next action, as in Ikemen GO v1.0.0: the `givepower` of a hit that a helper of type `player` takes, and the `getpower` of a hit by its `ReversalDef` or its own projectile. It was never given.
+- The time since a projectile last touched (`ProjHitTime`, `ProjContactTime`, `ProjGuardedTime`, `ProjCancelTime`) counts for a helper that owns its projectiles; it stayed at its first value.
+- A helper that a pause holds reads the match's present round timer and pause time, and no longer those of the tick before the pause.
+
 ## [2.156.0] - 2027-01-01
 
 ### Added
@@ -1993,7 +2013,8 @@ What a player sees first, then what a host (the game that runs the engine) has t
 
 - The engine now models the live state of a match while two characters fight — each fighter's position, facing, movement, and current state, plus the round number and round timer — as the foundation later combat-simulation features build on.
 
-[Unreleased]: https://github.com/openkakutou/engine/compare/v2.156.0...HEAD
+[Unreleased]: https://github.com/openkakutou/engine/compare/v2.157.0...HEAD
+[2.157.0]: https://github.com/openkakutou/engine/compare/v2.156.0...v2.157.0
 [2.156.0]: https://github.com/openkakutou/engine/compare/v2.155.0...v2.156.0
 [2.155.0]: https://github.com/openkakutou/engine/compare/v2.154.0...v2.155.0
 [2.154.0]: https://github.com/openkakutou/engine/compare/v2.153.1...v2.154.0

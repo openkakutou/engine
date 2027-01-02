@@ -58,6 +58,7 @@ func (r *tickRun) shareTickSettings() {
 		runtimes[i].Context.ScreenLeft, runtimes[i].Context.ScreenRight = screen[0], screen[1]
 		runtimes[i].Context.Camera = cfg.Camera
 		runtimes[i].Context.HomeSide, runtimes[i].Context.MatchNo = cfg.HomeSide, cfg.MatchNo
+		runtimes[i].Context.GameMode = cfg.GameMode
 		runtimes[i].Context.MatchInfo = cfg.MatchInfo
 		runtimes[i].Context.Ikemen100Bugs = cfg.Ikemen100Bugs
 		setRoundProgress(&runtimes[i].Context, cfg.Round)
@@ -66,6 +67,7 @@ func (r *tickRun) shareTickSettings() {
 			helper.RoundState = runtimes[i].Context.RoundState
 			helper.ScreenLeft, helper.ScreenRight, helper.Camera = screen[0], screen[1], cfg.Camera
 			helper.HomeSide, helper.MatchNo = cfg.HomeSide, cfg.MatchNo
+			helper.GameMode = cfg.GameMode
 			helper.MatchInfo = cfg.MatchInfo
 			helper.Ikemen100Bugs = cfg.Ikemen100Bugs
 		}

@@ -168,11 +168,20 @@ func LoadTurnsFighterProgram(ch *character.Character, defPath string, searchDirs
 // the other loaders load none of them, so a match whose host does not ask for
 // the messages is not changed.
 func LoadActionFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
+	return LoadModeFighterProgramFS(fsys, ch, defName, nil, searchDirs...)
+}
+
+// LoadModeFighterProgramFS is LoadActionFighterProgramFS for a host whose mode has rules of its own in common states files:
+// modeStates are the names of those files, searched in the same folders and loaded after tag.zss, in the order of
+// Ikemen GO's Common.States (defaultConfig.ini:18). A file not found is named in missing. The files are the host's:
+// the engine does not know what mode they serve.
+func LoadModeFighterProgramFS(fsys fs.FS, ch *character.Character, defName string, modeStates []string, searchDirs ...string) (prog FighterProgram, missing []string, err error) {
 	dirs := []string{path.Dir(slashed(defName))}
 	for _, dir := range searchDirs {
 		dirs = append(dirs, slashed(dir))
 	}
-	return refused(assembleFighterProgram(fsAccess{fsys}, ch, dirs, actionCommon))
+	common := &commonData{states: slices.Concat(actionCommon.states, modeStates), commands: actionCommon.commands}
+	return refused(assembleFighterProgram(fsAccess{fsys}, ch, dirs, common))
 }
 
 // LoadActionFighterProgram is LoadActionFighterProgramFS over the disk, as

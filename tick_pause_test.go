@@ -152,3 +152,128 @@ func TestTick_TheEffectOfASuperPauseIsInTheSpaceOfTheFighterWhereItIsDrawn(t *te
 	}
 	t.Fatal("no effect")
 }
+
+// Statedef -4 is run for a fighter a pause holds, as for any other (actionRun runs it before it looks at the pause,
+// v1.0.0, char.go:11926-11931, and data/training.zss says it is "not halted by Pause/SuperPause"), while its current state
+// and the other negative states stand still.
+func TestTick_AFighterThePauseHoldsStillRunsItsStatedefMinus4(t *testing.T) {
+	pauser := counterProgram(ctrlWith("SuperPause", "Time = 0", map[string]string{"time": "10", "movetime": "3"}))
+	state, progs, rts := projMatch(t, pauser, 900)
+	held := counterProgram()
+	held.States[-4] = cns.StateDef{Number: -4, Controllers: []cns.Controller{ctrlWith("VarAdd", "1", map[string]string{"var(1)": "1"})}}
+	held.States[-2] = cns.StateDef{Number: -2, Controllers: []cns.Controller{ctrlWith("VarAdd", "1", map[string]string{"var(2)": "1"})}}
+	progs[1] = held
+	rt2, err := held.NewRuntime(state.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt2
+	_, all := runProj(t, state, progs, rts, 14)
+	vars := func(i, n int) int { return all[i].Fighters[match.SideP2].Context.Vars[n] }
+	if got := vars(10, 1) - vars(0, 1); got != 10 {
+		t.Errorf("Statedef -4 ran %d times in the 10 ticks of the pause, want 10", got)
+	}
+	if got := vars(10, 0) - vars(0, 0); got != 0 {
+		t.Errorf("its current state ran %d times in the pause, want 0", got)
+	}
+	if got := vars(10, 2) - vars(0, 2); got != 0 {
+		t.Errorf("Statedef -2 ran %d times in the pause, want 0", got)
+	}
+}
+
+// A helper held by a pause runs its Statedef -4 too, when it would outside the pause (v1.0.0, char.go:13385-13393,
+// 11926-11931); its events and its sounds are handed on as a player's.
+func TestTick_AHelperThePauseHoldsStillRunsItsStatedefMinus4(t *testing.T) {
+	pauser := counterProgram(ctrlWith("SuperPause", "Time = 0", map[string]string{"time": "10", "movetime": "3"}))
+	state, progs, rts := projMatch(t, pauser, 900)
+	owner := counterProgram(ctrlWith("Helper", "Time = 0", map[string]string{"stateno": "2000", "id": "5"}))
+	owner.States[2000] = cns.StateDef{Number: 2000, Type: cns.StateTypeStanding}
+	owner.States[-4] = cns.StateDef{Number: -4, Controllers: []cns.Controller{ctrlWith("VarAdd", "1", map[string]string{"var(4)": "1"})}}
+	progs[1] = owner
+	rt2, err := owner.NewRuntime(state.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt2
+	_, all := runProj(t, state, progs, rts, 14)
+	counted := func(i int) int { return all[i].Fighters[match.SideP2].Helpers[0].Context.Vars[4] }
+	if got := counted(10) - counted(0); got != 10 {
+		t.Errorf("the helper ran Statedef -4 %d times in the 10 ticks of the pause, want 10", got)
+	}
+}
+
+// heldHelperMatch is a match where P1 asks a SuperPause on tick 1 (it holds the others from tick 2, for 10 ticks) and P2 makes a
+// helper on tick 1, whose Statedef -4 (the owner's, for the helper alone) runs the controller. before is called ahead of
+// each tick.
+func heldHelperMatch(t *testing.T, minus4 cns.Controller, before func(tick int, s *match.MatchState, rts *[2]FighterRuntime)) []TickResult {
+	t.Helper()
+	pauser := counterProgram(ctrlWith("SuperPause", "Time = 0", map[string]string{"time": "10", "movetime": "3"}))
+	state, progs, rts := projMatch(t, pauser, 900)
+	owner := counterProgram(ctrlWith("Helper", "Time = 0", map[string]string{"stateno": "2000", "id": "5"}))
+	owner.States[2000] = cns.StateDef{Number: 2000, Type: cns.StateTypeStanding}
+	owner.States[-4] = cns.StateDef{Number: -4, Controllers: []cns.Controller{minus4}}
+	owner.Animations = append(owner.Animations, air.Animation{Number: 100, Frames: []air.Frame{{Time: -1}}})
+	progs[1] = owner
+	rt2, err := owner.NewRuntime(state.Fighters[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rts[1] = rt2
+	state.RoundTimer = 5000
+	// A round with a time limit, which RoundTimeAdd keeps the clock within.
+	round := &RoundProgress{State: 2, TimerMax: 5000}
+	var all []TickResult
+	s := *state
+	for tick := 1; tick <= 6; tick++ {
+		if before != nil {
+			before(tick, &s, &rts)
+		}
+		res, err := Tick(s, progs, rts, [2]input.TickInput{}, TickConfig{Bounds: testBounds(), Tick: tick, ComboWindow: 60, Round: round})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, rts = res.State, res.Fighters
+		all = append(all, res)
+	}
+	return all
+}
+
+// What a held helper's Statedef -4 asks for happens as it does for a helper that acts (v1.0.0, char.go:11926-11931,
+// 13385-13393): a Helper controller makes its helper in the pause.
+func TestTick_AHeldHelpersStatedefMinus4_MakesAHelper(t *testing.T) {
+	all := heldHelperMatch(t, ctrlWith("Helper", "IsHelper && RoundTime = 2 && NumHelper = 1", map[string]string{"stateno": "2000", "id": "6"}), nil)
+	if got := len(all[2].Helpers[match.SideP2]); got != 2 {
+		t.Errorf("P2 has %d helpers in the third tick, in the pause, want 2", got)
+	}
+}
+
+// A target controller of a held helper acts on its target.
+func TestTick_AHeldHelpersStatedefMinus4_ActsOnItsTarget(t *testing.T) {
+	target := func(tick int, _ *match.MatchState, rts *[2]FighterRuntime) {
+		if tick == 3 {
+			rts[1].Helpers[0].Context.Targets = []evaluator.TargetRef{{Slot: 0}}
+			rts[0].Context.MoveType = 'H' // a target is in a hit state, or it is dropped (dropTargets)
+		}
+	}
+	all := heldHelperMatch(t, ctrlWith("TargetLifeAdd", "IsHelper", map[string]string{"value": "-7"}), target)
+	health := func(i int) int { return all[i].Fighters[match.SideP1].Context.Health }
+	if got := health(1) - health(2); got != 7 {
+		t.Errorf("the target lost %d life in the third tick, in the pause, want 7", got)
+	}
+}
+
+// The clock is the match's: a RoundTimeAdd of a held helper moves it (sys.curRoundTime, v1.0.0).
+func TestTick_AHeldHelpersStatedefMinus4_MovesTheRoundTimer(t *testing.T) {
+	all := heldHelperMatch(t, ctrlWith("RoundTimeAdd", "IsHelper", map[string]string{"value": "-7"}), nil)
+	if got := all[1].State.RoundTimer - all[2].State.RoundTimer; got != 7 {
+		t.Errorf("the round timer went down %d in the third tick, in the pause, want 7", got)
+	}
+}
+
+// A projectile a held helper throws exists in the tick it was asked for.
+func TestTick_AHeldHelpersStatedefMinus4_ThrowsAProjectileAtOnce(t *testing.T) {
+	all := heldHelperMatch(t, ctrlWith("Projectile", "IsHelper && RoundTime = 2", map[string]string{"projanim": "100", "velocity": "0, 0"}), nil)
+	if got := len(all[2].Projectiles[match.SideP2]); got != 1 {
+		t.Errorf("P2 has %d projectiles in the third tick, in the pause, want 1", got)
+	}
+}

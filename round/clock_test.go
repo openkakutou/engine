@@ -503,3 +503,40 @@ func TestClock_RoundNotOverHoldsAFadeOutDueOnTheStepOfThePoses(t *testing.T) {
 		}
 	}
 }
+
+// fightscreen.go:3534-3536, 3630-3635: a fighter asserting skipRoundDisplay has no round call to wait for, and one
+// asserting skipFightDisplay, once the round call is over, cuts the ticks left of ctrl.time: the fight starts at the next
+// tick. With start.waittime 30, ctrl.time 50 and a call of 60, the clock reaches ctrl.time at the 31st step.
+func TestClock_SkippedCallsStartTheFightSooner(t *testing.T) {
+	timings := Timings{StartWaitTime: 30, CtrlTime: 50, CallTime: 60, OverWaitTime: 45, OverWinTime: 45, OverTime: 210}
+	for _, c := range []struct {
+		name                 string
+		skipRound, skipFight bool
+		want                 int
+	}{
+		{"no call skipped", false, false, 141},
+		{"the round call alone", true, false, 141},
+		{"the fight call alone", false, true, 92},
+		{"both", true, true, 32},
+	} {
+		clock := NewClock(timings)
+		clock.SkipCalls(c.skipRound, c.skipFight)
+		if n := stepUntil(clock, false, false, EventFightStart, 200); n != c.want {
+			t.Errorf("%s: the fight starts at step %d, want %d", c.name, n, c.want)
+		}
+	}
+}
+
+// The skip comes once the intro has reached ctrl.time: an intro that a fighter holds goes on.
+func TestClock_SkippedCallsWaitForTheIntrosOfTheFighters(t *testing.T) {
+	clock := NewClock(Timings{StartWaitTime: 30, CtrlTime: 50, CallTime: 60, OverWaitTime: 45, OverWinTime: 45, OverTime: 210})
+	clock.SkipCalls(true, true)
+	for range 100 {
+		if clock.Step(true, false, true) == EventFightStart {
+			t.Fatal("the fight started while a fighter asserts intro")
+		}
+	}
+	if n := stepUntil(clock, false, false, EventFightStart, 5); n != 2 {
+		t.Errorf("the fight starts %d steps after the intros, want 2: one to reach ctrl.time, one to skip", n)
+	}
+}

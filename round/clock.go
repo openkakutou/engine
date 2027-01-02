@@ -59,6 +59,8 @@ type Clock struct {
 	// call counts down the announcements' hold (Timings.CallTime), once the
 	// intro has reached ctrl.time.
 	call int
+	// skipRound and skipFight: a fighter asserts skipRoundDisplay, skipFightDisplay (SkipCalls).
+	skipRound, skipFight bool
 	// winPose counts down to the poses once RoundState 4 is reached.
 	winPose int
 	posed   bool
@@ -105,6 +107,28 @@ func NewClock(t Timings) *Clock {
 		forceWinTime = defaultForceWinTime
 	}
 	return &Clock{t: t, intro: t.StartWaitTime + t.CtrlTime + 1, call: t.CallTime, winPose: t.OverWinTime, settleWait: forceWinTime, fadeAge: -1}
+}
+
+// SkipCalls tells the clock, before a step, whether a fighter asserts skipRoundDisplay and skipFightDisplay.
+func (c *Clock) SkipCalls(skipRound, skipFight bool) {
+	c.skipRound, c.skipFight = skipRound, skipFight
+}
+
+// skipCalls is what FightScreenRound.handleRoundIntro does once the intro has reached ctrl.time. skipRoundDisplay alone
+// ends the round call only (roundDisplayPhase = 2, fightscreen.go:3534-3536): the fight call still waits its
+// callfight.time and holds the intro (3640-3652), which c.call counts. skipFightDisplay, once the round call is over,
+// ends the fight call for good and cuts the ticks of ctrl.time left (3630-3635), so the intro goes on in the same step.
+// shortcut: the clock does not know when the round call ends by itself (its animation, 3540-3625), only callfight.time:
+// skipFightDisplay alone takes effect when that has passed.
+func (c *Clock) skipCalls() {
+	if c.intro <= 0 || c.intro > c.t.CtrlTime || c.dialogue {
+		return
+	}
+	roundCallOver := c.skipRound || c.call == 0
+	if c.skipFight && roundCallOver {
+		c.call = 0
+		c.intro = min(c.intro, 1)
+	}
 }
 
 // State is Ikemen GO's RoundState (system.go:1908-1923): 0 before the
@@ -257,6 +281,7 @@ func (c *Clock) Step(intro, decided, settled bool) Event {
 		// found in the source).
 		return EventNone
 	}
+	c.skipCalls()
 	started := EventNone
 	switch {
 	case c.intro > c.t.CtrlTime:

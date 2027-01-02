@@ -208,6 +208,7 @@ func (r *RoundRunner) Step(in [2]input.TickInput, cfg TickConfig) error {
 	wasPlaying := r.dialogue.d.Active()
 	r.dialogue.hold(r.Clock)
 	r.Clock.CountFrames(r.extra)
+	r.tellCalls(r.Clock)
 	r.Clock.SetPoseSkip(anyButton(in), IntroSkipForbidden(&r.Runtimes[0]) || IntroSkipForbidden(&r.Runtimes[1]),
 		GlobalAsserted(&r.Runtimes[0], "roundnotover") || GlobalAsserted(&r.Runtimes[1], "roundnotover"))
 	timeHeld, counted, kept := r.timeHeld(), r.Fight.Round, r.record
@@ -300,11 +301,22 @@ func (r *RoundRunner) DialogueHidesBars() bool {
 	return r.dialogue.hidesBars(r.timings, r.dialoguePlayers())
 }
 
+// tellCalls gives clock what the fighters assert of skipRoundDisplay and skipFightDisplay.
+func (r *RoundRunner) tellCalls(clock *round.Clock) {
+	skipRound, skipFight := false, false
+	for i := range r.Runtimes {
+		roundCall, fightCall := CallsSkipped(&r.Runtimes[i])
+		skipRound, skipFight = skipRound || roundCall, skipFight || fightCall
+	}
+	clock.SkipCalls(skipRound, skipFight)
+}
+
 // InFightAfterStep reports whether the coming Step leaves the clock in the
 // fight (RoundState 2), the state its inputs and an AI's choices are judged on:
 // the clock's step on a copy, with what the fighters assert now.
 func (r *RoundRunner) InFightAfterStep() bool {
 	next := *r.Clock
+	r.tellCalls(&next)
 	intro := IntroAsserted(&r.Runtimes[0]) || IntroAsserted(&r.Runtimes[1])
 	settled := Settled(&r.Runtimes[0]) && Settled(&r.Runtimes[1])
 	next.Step(intro, r.Decided.Outcome != round.OutcomeNone, settled)

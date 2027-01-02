@@ -23,28 +23,32 @@ func pausedFor(state *match.TeamState, superMoveTime, pauseMoveTime int) bool {
 }
 
 // tickOrFreeze is tickFighter for a fighter the pause leaves moving, its
-// move time counting down; a frozen one stays as it was, showing its current
+// move time counting down (runtime.heldByPause tells which); a frozen one stays as it was, showing its current
 // frame.
 func (r *tickRun) tickOrFreeze(progs fighterPrograms, runtime *FighterRuntime, in input.TickInput) (fighterTickOutput, error) {
 	state, seed := r.state, r.state.RandSeed
-	if pausedFor(state, runtime.SuperMoveTime, runtime.PauseMoveTime) {
+	if runtime.heldByPause {
 		runtime.Context.Events, runtime.Context.SoundCuts = nil, evaluator.SoundCuts{}
 		settleInPause(runtime)
 		// Its commands were updated for the tick (stepCommands).
 		runtime.inputStepped = false
 		// A frozen fighter draws nothing, and hands on the match's seed as it is.
 		runtime.Context.RandSeed = seed
+		runtime.Unsupported, runtime.SkippedCalls = runtime.Unsupported[:0], runtime.SkippedCalls[:0]
+		warnings, err := runGlobalState(progs, runtime, in, r.cfg.Tick, r.screen, r.cfg.Camera, state.Round, state.RandSeed)
+		if err != nil {
+			return fighterTickOutput{}, err
+		}
 		// The guard flag is computed again from the keys, a guard state
 		// forcing it only while the fighter acts (char.go:11960-11968,
 		// 12332-12334).
 		runtime.Context.Guarding = canGuardNow(&runtime.Context, in.Directions(runtime.Context.Facing).Back)
 		takeHitPower(&runtime.Context)
-		runtime.Unsupported, runtime.SkippedCalls = runtime.Unsupported[:0], runtime.SkippedCalls[:0]
 		frame := runtime.shown
 		if !runtime.hasShown {
 			frame = currentFrame(findAnimation(progs.anims(&runtime.Context), runtime.Context.Anim), runtime.Context.AnimElapsed)
 		}
-		return fighterTickOutput{Frame: frame, Frozen: true}, nil
+		return fighterTickOutput{Frame: frame, Frozen: true, Warnings: warnings}, nil
 	}
 	inHitPause := runtime.HitPause > 0
 	out, err := tickFighter(progs, runtime, in, r.cfg.Tick, r.screen, r.cfg.Camera, state.Round, seed)

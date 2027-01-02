@@ -92,10 +92,6 @@ type TickConfig struct {
 	// (v1.0.0, fightScreen.stunbar and guardbar). The zero value keeps every fighter at its max, as Ikemen GO does by
 	// default; DizzySet and GuardBreakSet work either way.
 	DizzyPoints, GuardPoints bool
-	// Asserted are the AssertSpecial flags the host asserts for everyone in this tick (evaluator.AssertFlagSet). They
-	// hold from the moment every fighter and helper has acted: for the knock-outs, the hits and what the round reads
-	// of them. A flag read while a fighter acts (NoScore, NoFaceP2, the guard flags...) has no effect from here.
-	Asserted evaluator.AssertFlags
 	// Ikemen100Bugs plays the five bugs of Ikemen GO v1.0.0 that the engine corrects by default
 	// (docs/departures.md), all five together. It is for checking matches recorded on v1.0.0 tick for tick:
 	// a game leaves it off.
@@ -125,6 +121,9 @@ type TickConfig struct {
 	// of Ikemen GO's modes have (main.lua:2145); versus, training and watch have 0. See
 	// docs/home-side.md for the side of each mode.
 	HomeSide int
+	// GameMode is the name of the game's mode that the GameMode trigger reads, compared to a quoted name: the engine has
+	// no game modes, so it is empty unless the host gives the name of its own.
+	GameMode string
 	// MatchNo is the match's number in its run, from 1, that the trigger MatchNo reads; 0 is the first too.
 	MatchNo int
 	// MatchInfo is what the match tells every fighter: the stage's edges (left not below right means unset: Bounds
